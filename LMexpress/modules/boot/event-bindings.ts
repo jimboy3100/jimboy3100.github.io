@@ -25,15 +25,15 @@
 
     function bindLeaderboardCopyAndServerButtons() {
         $('#copySIPBtn').mouseenter(function () {
-            $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+            ($('#dropDown3')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
             $('#copySIPBtn').text(xT('pack.token'));
-            if ($('#clantag').val() !== '') $('#dropDown2')[0].style.setProperty('display', 'block', 'important');
-            else $('#dropDown')[0].style.setProperty('display', 'block', 'important');
+            if ($('#clantag').val() !== '') ($('#dropDown2')[0] as HTMLElement).style.setProperty('display', 'block', 'important');
+            else ($('#dropDown')[0] as HTMLElement).style.setProperty('display', 'block', 'important');
         });
         $('#leaderboard-menu').mouseleave(function () {
-            $('#dropDown')[0].style.setProperty('display', 'none', 'important');
-            $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
-            $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+            ($('#dropDown')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+            ($('#dropDown2')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+            ($('#dropDown3')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
             $('#copySIPBtn').text(xT('pack.copy'));
         });
 
@@ -106,8 +106,8 @@
         $('#message').click(function () { $('#message').focus(); });
         $('#reconnectBtn').click(function () { $('#server-reconnect').click(); });
         $('#reconnectBtn').mouseenter(function () {
-            $('#dropDown')[0].style.setProperty('display', 'none', 'important');
-            $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
+            ($('#dropDown')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+            ($('#dropDown2')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
             $('#copySIPBtn').text(xT('pack.copy'));
         });
     }
@@ -219,7 +219,7 @@
             if (typeof window.fancyCount2 !== 'function') return;
             if (window.fancyCount2($('#nick').val()) > 15) {
                 while (window.fancyCount2($('#nick').val()) > 15) {
-                    $('#nick').val($('#nick').val().slice(0, -1));
+                    $('#nick').val(($('#nick').val() as string).slice(0, -1)); /* #nick is an <input>: val() is a string */
                 }
             }
         });

@@ -215,7 +215,7 @@ function _lmSessionStats(update) {
     try {
         var raw = sessionStorage.getItem('lmSessionStats');
         if (raw) {
-            var o = JSON.parse(raw);
+            var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
             if (o && typeof o === 'object')
                 s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 };
         }
@@ -333,7 +333,7 @@ function _lmPersonalBests(update) {
     try {
         var raw = localStorage.getItem('lmPersonalBests');
         if (raw) {
-            var o = JSON.parse(raw);
+            var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
             if (o && typeof o === 'object')
                 s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 };
         }

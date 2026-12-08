@@ -230,7 +230,7 @@
                 return;
             if (window.fancyCount2($('#nick').val()) > 15) {
                 while (window.fancyCount2($('#nick').val()) > 15) {
-                    $('#nick').val($('#nick').val().slice(0, -1));
+                    $('#nick').val($('#nick').val().slice(0, -1)); /* #nick is an <input>: val() is a string */
                 }
             }
         });

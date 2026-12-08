@@ -15,11 +15,11 @@
  *   - val() and text(): a string, but some callers use it as more than one: they compare val() with a
  *     number (runtime-globals.js #gamemode), give its variable another value (app-party-state.js
  *     setPartyToken: the split array; master-client.js checkRegion: localStorage's string or null)
- *     or take text().split().pop() as a string (shop-modal.js, skin-grid-helpers.js findSDescription);
+ *     or take text().split().pop() as a string (shop-modal.js);
  *   - an element of a collection ([n], get(n), get(), toArray(), $.find): the callers read the
  *     element they know it is without a narrowing (video.play() in skins.js, input.value in
- *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js, a text node's nodeValue in
- *     LanguagePackHandler.js; themeworkshop.js and modal-chrome.js name the element type they read);
+ *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js; themeworkshop.js, modal-chrome.js,
+ *     LanguagePackHandler.js and boot/event-bindings.js name the element type they read);
  *   - window.$ and window.jQuery (engine.d.ts): the scripts test them before use (typed, the test is
  *     an error: always true). The jq() helpers of plugins.js and themeworkshop.js type their result
  *     (LmJQueryStatic | null in plugins.js, whose callers test it; LmJQueryStatic in themeworkshop.js,

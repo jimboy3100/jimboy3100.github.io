@@ -75,7 +75,7 @@
     function decodeEntities(s: string) {
         /** @type {Record<string, string>} */
         var named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
-        return s.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6}|#39);/gi, function (all, code) {
+        return s.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6}|#39);/gi, function (all: string, code: string) {
             var c = code.toLowerCase();
             if (named.hasOwnProperty(c)) return named[c];
             if (c.charAt(0) === '#') {
@@ -150,14 +150,15 @@
         var out: NfItem[] = [], seen: Record<number, number> = {};
         if (!Array.isArray(arr)) return out;
         for (var i = 0; i < arr.length; i++) {
-            var it = arr[i];
+            var it: Partial<Record<keyof NfItem, unknown>> | null = arr[i];
             if (!it || typeof it !== 'object') continue;
             var id = Number(it.id), t = Number(it.t);
             if (!Number.isFinite(id) || id < 1 || Math.floor(id) !== id || seen[id]) continue;
             if (!Number.isFinite(t) || t <= 0) continue;
-            if (TYPES.indexOf(it.ty) < 0 || CATEGORIES.indexOf(it.c) < 0 || typeof it.m !== 'string') continue;
+            /* indexOf finds only the strings of TYPES and CATEGORIES */
+            if (TYPES.indexOf(it.ty as string) < 0 || CATEGORIES.indexOf(it.c as string) < 0 || typeof it.m !== 'string') continue;
             seen[id] = 1;
-            out.push({ id: id, t: t, ty: it.ty, c: it.c, m: it.m.length > MAX_TEXT ? it.m.slice(0, MAX_TEXT) : it.m });
+            out.push({ id: id, t: t, ty: it.ty as string, c: it.c as string, m: it.m.length > MAX_TEXT ? it.m.slice(0, MAX_TEXT) : it.m });
         }
         out.sort(function (a, b) { return a.id - b.id; });
         if (out.length > MAX_ITEMS) out = out.slice(out.length - MAX_ITEMS);
@@ -169,7 +170,7 @@
         /** @type {NfState} */
         var state: NfState = { items: [], nextId: 1 };
         if (typeof raw !== 'string' || !raw || raw.length > MAX_BYTES * 4) return state;
-        var o = null;
+        var o: { items?: unknown, nextId?: unknown } | null = null;
         try { o = JSON.parse(raw); } catch (e) { return state; }
         if (!o || typeof o !== 'object') return state;
         state.items = sanitizeItems(o.items);

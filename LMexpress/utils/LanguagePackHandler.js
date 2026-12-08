@@ -240,7 +240,7 @@ window.lmApplyLanguagePack = function () {
         if (!t || typeof r[1] !== "string" || !r[1])
             return;
         for (var n = t.firstChild; n; n = n.nextSibling)
-            if (n.nodeType === 3 && /\S/.test(n.nodeValue)) {
+            if (n.nodeType === 3 && /\S/.test(n.nodeValue)) { /* a text node (type 3) has a string value */
                 n.nodeValue = r[1];
                 return;
             }

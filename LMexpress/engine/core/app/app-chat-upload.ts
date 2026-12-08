@@ -565,7 +565,7 @@
          * packet). Returns the group (count 1: a new line, which the caller shows and links), or null. */
         _lmChatRepeat(caseof, plId, nick, text, replay) {
             if (replay) return null;
-            var now = Date.now(), groups = this._lmChatRepeats || (this._lmChatRepeats = new Map());
+            var now = Date.now(), groups = this._lmChatRepeats || (this._lmChatRepeats = new Map<string, LmChatRepeat>());
             var connSeq = window.legendmod ? (window.legendmod._connectSeq || 0) : 0;
             if (this._lmChatRepeatSeq !== connSeq) {
                 groups.clear();

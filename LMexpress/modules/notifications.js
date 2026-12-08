@@ -160,6 +160,7 @@
                 continue;
             if (!Number.isFinite(t) || t <= 0)
                 continue;
+            /* indexOf finds only the strings of TYPES and CATEGORIES */
             if (TYPES.indexOf(it.ty) < 0 || CATEGORIES.indexOf(it.c) < 0 || typeof it.m !== 'string')
                 continue;
             seen[id] = 1;

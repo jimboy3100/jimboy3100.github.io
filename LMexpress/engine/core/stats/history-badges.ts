@@ -157,7 +157,7 @@ function lmTimeAlive(p: LmConnection | LmMbUnit | null | undefined, n: number, n
  * (sessionStorage: resets when the tab closes). Display only. */
 function _lmSessionStats(update?: { best: number, ms: number }) {
     var s = { g: 0, b: 0, t: 0 };
-    try { var raw = sessionStorage.getItem('lmSessionStats'); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
+    try { var raw = sessionStorage.getItem('lmSessionStats'); if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
     if (update) {
         s.g += 1;
         s.b = Math.max(s.b, +update.best || 0);
@@ -256,7 +256,7 @@ window._lmEventBanner = _lmEventBanner;
  * Returns which records this life broke (never on the very first recorded game). */
 function _lmPersonalBests(update?: { best: number, ms: number }) {
     var s = { m: 0, t: 0, g: 0 };
-    try { var raw = localStorage.getItem('lmPersonalBests'); if (raw) { var o = JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
+    try { var raw = localStorage.getItem('lmPersonalBests'); if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
     var res = { mass: false, time: false, best: s };
     if (update) {
         var m = Math.max(0, +update.best || 0), ms = Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
@@ -353,7 +353,7 @@ function lmMbUnitLifeEnd(sp: LmMbUnit | null | undefined, active: boolean, now?:
             _lmMatchHistory({
                 t: now, mass: mass, ms: Math.min(ms, 6 * 3600 * 1000), killer: null,
                 server: _lmHostOnly(window.legendmod && legendmod.ws),
-                mode: String(($('#gamemode option:selected').text() || '').trim() || $('#gamemode').val() || '').slice(0, 30),
+                mode: String(($('#gamemode option:selected').text() as string || '').trim() || $('#gamemode').val() || '').slice(0, 30),
                 slot: slot
             });
             _lmMatchHistoryRefreshOpen();
@@ -543,9 +543,9 @@ window._lmMatchHistoryServerRequest = _lmMatchHistoryServerRequest;
 /* type 1081 reply: keep plain numbers and a cut nick only, then refresh an open window */
 /* the type 1081 reply (server JSON) */
 function _lmMatchHistoryServerReply(msg: { games?: unknown } | null | undefined) {
-    var games = (msg && Array.isArray(msg.games) ? msg.games : []).slice(-50).map(function (g) {
+    var games = (msg && Array.isArray(msg.games) ? msg.games : []).slice(-50).map(function (g: Partial<Record<keyof LmServerGame, number | string | boolean | null>> | null) {
         g = g || {};
-        var n = function (v: number | string | null | undefined) { v = Number(v); return isFinite(v) && v > 0 ? Math.floor(v) : 0; };
+        var n = function (v: number | string | boolean | null | undefined) { v = Number(v); return isFinite(v) && v > 0 ? Math.floor(v) : 0; };
         return { time: n(g.time), aliveSecs: n(g.aliveSecs), finalMass: n(g.finalMass), highestMass: n(g.highestMass), topPosition: n(g.topPosition),
             playersEaten: n(g.playersEaten), virusesEaten: n(g.virusesEaten), killerNick: String(g.killerNick || '').slice(0, 44), killerMass: n(g.killerMass),
             killerVirus: !!g.killerVirus, killerBot: !!g.killerBot, killerKnown: !!g.killerKnown };

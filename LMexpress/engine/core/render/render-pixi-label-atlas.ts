@@ -693,7 +693,7 @@
          */
         _lmMassTexture(cell, text, font, fillStyle, strokeStyle, strokeWidth) {
             if (!this._lmTextOk()) return null;
-            var pool = this._lmMassTex || (this._lmMassTex = new Map());
+            var pool = this._lmMassTex || (this._lmMassTex = new Map<LmCell, LmMassEntry>());
             /* the style string is the same for every cell: made again only when a part changed */
             var sm = this._lmMassStyleMemo || (this._lmMassStyleMemo = { font: null, fill: null, stroke: null, sw: 0, fontRev: 0, style: '' });
             /* the font revision (runtime-globals.js) is part of the style: once fonts load, every

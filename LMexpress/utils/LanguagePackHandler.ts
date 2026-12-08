@@ -280,25 +280,25 @@ $("#musicUrl").attr('placeholder', Languageletter284a).attr('data-original-title
 /* the sound URL rows of Settings > Sounds, each by its own field (the old Sounds panel these spans
  * were counted in is gone); the first text only */
 [["messageSound", Languageletter287], ["commandSound", Languageletter288], ["virusSoundurl", Languageletter41d]].forEach(function (r) {
-    var t = $("#" + r[0]).closest(".input-box").find(".title-box")[0];
+    var t = $("#" + r[0]).closest(".input-box").find(".title-box")[0] as HTMLElement | undefined;
     if (!t || typeof r[1] !== "string" || !r[1]) return;
-    for (var n = t.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(n.nodeValue)) { n.nodeValue = r[1]; return; }
+    for (var n = t.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(n.nodeValue as string)) { /* a text node (type 3) has a string value */ n.nodeValue = r[1]; return; }
     t.insertBefore(document.createTextNode(r[1]), t.firstChild);
 });
 
 $("#copySIPBtn").text(Languageletter291).attr('data-original-title',Languageletter289);
 $("#copySIPBtn").text(Languageletter291).attr('data-original-title',Languageletter289);
         $("#copySIPBtn").off("mouseenter.lmLang").on("mouseenter.lmLang", function() {
-            $("#dropDown3")[0].style.setProperty("display", "none", "important");
+            ($("#dropDown3")[0] as HTMLElement).style.setProperty("display", "none", "important");
             $("#copySIPBtn").text(Languageletter290);
 			if ($("#clantag").val()!=""){
-				$("#dropDown2")[0].style.setProperty("display", "block", "important");
+				($("#dropDown2")[0] as HTMLElement).style.setProperty("display", "block", "important");
 			}
             else {
-				$("#dropDown")[0].style.setProperty("display", "block", "important");
+				($("#dropDown")[0] as HTMLElement).style.setProperty("display", "block", "important");
 				}
         });
-$("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () {$("#dropDown")[0].style.setProperty("display","none","important");$("#dropDown2")[0].style.setProperty("display","none","important");$("#dropDown3")[0].style.setProperty("display","none","important");$("#copySIPBtn").text(Languageletter291);});
+$("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () {($("#dropDown")[0] as HTMLElement).style.setProperty("display","none","important");($("#dropDown2")[0] as HTMLElement).style.setProperty("display","none","important");($("#dropDown3")[0] as HTMLElement).style.setProperty("display","none","important");$("#copySIPBtn").text(Languageletter291);});
 $("#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
 $("#copyLBBtn2").text(Languageletter290a).attr('data-original-title', Languageletter291a);
 $("#copySIPandPass").text(Languageletter290b).attr('data-original-title', Languageletter291b);
