@@ -866,8 +866,7 @@
         o.textContent = text;
         sel.appendChild(o);
     }
-    /** @param {number} n */
-    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+    var pad2 = root.lmUtil.pad2; /* utils/_namespace.js: first on every page, before the feature scripts */
     /** @param {number} t */
     function fmtTime(t) {
         var dt = new Date(t), today = new Date();
