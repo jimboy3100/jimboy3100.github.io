@@ -56,8 +56,15 @@
             this.noSkins = !!defaultmapsettings.noSkins;
             LM.showCustomSkins = !defaultmapsettings.noSkins;
             LM.showCustomSkin = !defaultmapsettings.noSkins;
-            /* lmUtil.lsGet: null when the storage is blocked (a throw stopped the boot step) */
-            if (null !== window.lmUtil.lsGet("scale_setting")) {
+            /* a blocked storage throws: null, as nothing stored (a throw stopped the boot step). Inline:
+             * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
+            var _lmSavedScale = null, _lmSavedRegion = null;
+            try {
+                _lmSavedScale = window.localStorage.getItem("scale_setting");
+                _lmSavedRegion = window.localStorage.getItem("location");
+            }
+            catch (e) { }
+            if (null !== _lmSavedScale) {
                 var parseScaleSettings = Number(readLocalStorageJSON("scale_setting", NaN));
                 if (isFinite(parseScaleSettings) &&
                     parseScaleSettings > 0) {
@@ -72,7 +79,6 @@
                 var quality = $("#quality").val();
                 this.getQuality(quality);
             }
-            var _lmSavedRegion = window.lmUtil.lsGet("location");
             if (null !== _lmSavedRegion) {
                 /* the saved region: application.region and the #region list (master-client.js owns them, STATE-8) */
                 master.setRegionCopies(_lmSavedRegion, ['app', 'list'], this);
