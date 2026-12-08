@@ -166,27 +166,44 @@
                 return (a.id || 0) > (b.id || 0);
             };
             /* Watch killer: wait up to t.wait (4 s) from t.startedAt for the killer's exact cell id.
-             * Neither ghost hints nor camera approach may extend the acquisition deadline (#134 LM-B02). */
+             * Neither ghost hints nor camera approach may extend the acquisition deadline (#134 LM-B02).
+             * If the indexed observation is hidden/duplicate, resolve an eligible visible canonical twin
+             * sharing its _lmCanonId before falling back to waiting (#146 B23/B24-R1). */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
-                if (obsEligible(ic)) {
-                    var kAcc = (ic.accID || ic._garixAccountID || 0) | 0;
-                    var kIds: Record<number, number> = {}; kIds[ic.id] = 1;
-                    var kCanon: Record<number, number> = {}; if (ic._lmCanonId) kCanon[ic._lmCanonId] = 1;
-                    var ktsz = ic.targetSize > 0 ? ic.targetSize : ic.size;
+                var acqCell: LmCell | null = obsEligible(ic) ? ic : null;
+                if (!acqCell) {
+                    var acqCanon = (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic._lmCanonId) ? ic._lmCanonId : 0;
+                    if (!acqCanon && t.canonIds) {
+                        for (var tck in t.canonIds) {
+                            if (Object.prototype.hasOwnProperty.call(t.canonIds, tck) && t.canonIds[tck]) { acqCanon = Number(tck); break; }
+                        }
+                    }
+                    if (acqCanon) {
+                        for (var ki = 0; ki < cs.length; ki++) {
+                            var kc = cs[ki];
+                            if (obsEligible(kc) && kc._lmCanonId === acqCanon && (!acqCell || betterObs(kc, acqCell))) acqCell = kc;
+                        }
+                    }
+                }
+                if (acqCell) {
+                    var kAcc = (acqCell.accID || acqCell._garixAccountID || 0) | 0;
+                    var kIds: Record<number, number> = {}; kIds[acqCell.id] = 1;
+                    var kCanon: Record<number, number> = {}; if (acqCell._lmCanonId) kCanon[acqCell._lmCanonId] = 1;
+                    var ktsz = acqCell.targetSize > 0 ? acqCell.targetSize : acqCell.size;
                     var kMassVal = ~~(ktsz * ktsz / 100);
-                    var kMass: Record<number, number> = {}; kMass[ic.id] = kMassVal;
-                    var kObsKey = ic._lmCanonId ? ('c:' + ic._lmCanonId) : ('i:' + ic.id);
+                    var kMass: Record<number, number> = {}; kMass[acqCell.id] = kMassVal;
+                    var kObsKey = acqCell._lmCanonId ? ('c:' + acqCell._lmCanonId) : ('i:' + acqCell.id);
                     var kObsMass: Record<string, number> = {}; kObsMass[kObsKey] = kMassVal;
-                    var kHistEntry: LmSpecCellHistEntry = { t: now, misses: 0, x: ic.x, y: ic.y, size: ic.size, mass: kMassVal, canon: ic._lmCanonId || undefined };
-                    var kCellHist: Record<number, LmSpecCellHistEntry> = {}; kCellHist[ic.id] = kHistEntry;
+                    var kHistEntry: LmSpecCellHistEntry = { t: now, misses: 0, x: acqCell.x, y: acqCell.y, size: acqCell.size, mass: kMassVal, canon: acqCell._lmCanonId || undefined };
+                    var kCellHist: Record<number, LmSpecCellHistEntry> = {}; kCellHist[acqCell.id] = kHistEntry;
                     var kCanonHist: Record<number, LmSpecCellHistEntry> = {};
-                    if (ic._lmCanonId) kCanonHist[ic._lmCanonId] = { t: now, misses: 0, x: ic.x, y: ic.y, size: ic.size, mass: kMassVal };
-                    t.nick = ic.nick || ''; t.color = ic.color; t.id = 0; t.anyColor = false; t.wait = 0;
+                    if (acqCell._lmCanonId) kCanonHist[acqCell._lmCanonId] = { t: now, misses: 0, x: acqCell.x, y: acqCell.y, size: acqCell.size, mass: kMassVal };
+                    t.nick = acqCell.nick || ''; t.color = acqCell.color; t.id = 0; t.anyColor = false; t.wait = 0;
                     t.provisional = false; t.cellIds = kIds; t.canonIds = kCanon; t.cellMass = kMass; t.obsMass = kObsMass;
                     t.cellHist = kCellHist; t.canonHist = kCanonHist; t.accId = kAcc || undefined;
                     t.coordRev = curCoordRev;
-                    t.x = ic.x; t.y = ic.y; t.mass = ~~(ic.size * ic.size / 100); t.tm = kMassVal; t.at = now;
+                    t.x = acqCell.x; t.y = acqCell.y; t.mass = ~~(acqCell.size * acqCell.size / 100); t.tm = kMassVal; t.at = now;
                 } else {
                     var deadlineStart = t.startedAt || t.at;
                     if (now - deadlineStart > (t.wait || 4000)) {
@@ -596,7 +613,15 @@
             if (!k || !k.cellId || k.virus || this.play) return false;
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) return false;
             var ic = this.indexedCells && this.indexedCells[k.cellId];
-            var best = ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0 ? ic : null;
+            var wkValid = (c: LmCell | null | undefined): c is LmCell => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0;
+            var best: LmCell | null = wkValid(ic) && !ic.invisible && !ic._lmMbPosDup ? ic : null;
+            if (!best && wkValid(ic) && ic._lmCanonId) {
+                var wcs = this.cells || [];
+                for (var wi = 0; wi < wcs.length; wi++) {
+                    var wc = wcs[wi];
+                    if (wkValid(wc) && !wc.invisible && !wc._lmMbPosDup && wc._lmCanonId === ic._lmCanonId) { best = wc; break; }
+                }
+            }
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate) this.sendSpectate();
@@ -606,9 +631,11 @@
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             var now = Date.now();
+            var wkCanonMap: Record<number, number> | undefined = wkValid(ic) && ic._lmCanonId ? {} : undefined;
+            if (wkCanonMap && ic && ic._lmCanonId) wkCanonMap[ic._lmCanonId] = 1;
             this._lmSpecCell = best ? this._lmSpecCellOf(best) :
                 /* not in view yet: wait up to 4 s for that id (or provisional leaderboard ghost meanwhile) */
-                { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: now, startedAt: now, wait: 4000, provisional: false, seq: this._connectSeq || 0 };
+                { id: k.cellId, nick: k.nick || '', anyColor: true, canonIds: wkCanonMap, x: vx, y: vy, mass: ~~k.mass, at: now, startedAt: now, wait: 4000, provisional: false, seq: this._connectSeq || 0 };
             return true;
         }
     });

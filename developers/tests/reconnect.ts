@@ -7285,8 +7285,15 @@ pending.push((async () => {
         onMsg({ data: new Uint8Array([250]).buffer }); /* unsupported opcode -> ignored */
         onMsg({ data: new Uint8Array([102]).buffer }); /* truncated 102 -> rejected */
         onMsg({ data: new Uint8Array([160, 1]).buffer }); /* malformed 160 -> rejected */
+        /* B20: malformed longer 102 ([102, 255], [102, 255, 255]) throwing in decodeMobileData also rejects via _lmRejectPkt */
+        r12Ctx.decodeMobileData = () => { throw new Error('bad protobuf'); };
+        const pdAccJs = rd('LMexpress/engine/core/world/proto-account.js');
+        vm.runInContext(pdAccJs, r12Ctx);
+        r12Lm._lmProtoEpoch = 1;
+        onMsg({ data: new Uint8Array([102, 255]).buffer });
+        onMsg({ data: new Uint8Array([102, 255, 255]).buffer });
         const afterBad = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99 &&
-            (r12Lm._lmIgnPktN as number) >= 2 && (r12Lm._lmBadPktN as number) >= 2 && (r12Lm as { lastValidPacket?: number }).lastValidPacket === undefined;
+            (r12Lm._lmIgnPktN as number) >= 2 && (r12Lm._lmBadPktN as number) >= 4 && (r12Lm as { lastValidPacket?: number }).lastValidPacket === undefined;
         onMsg({ data: new Uint8Array([18]).buffer });
         const afterValid = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === null && r12Lm._lmConnState === 'open' && handleCalls === 1;
         check('handshake LM-B12 & LM-B20: empty, unknown/unsupported (ignored), and truncated/malformed (rejected) frames keep watchdog armed; valid frame ends it',
@@ -7363,10 +7370,69 @@ pending.push((async () => {
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
         pdLm._connectSeq = 2; /* Reconnect invalidated opcode 85 session */
         lma.sendRecaptcha('staleTok');
-        const rejectedStale = sentOps.length === 0 && (ctrs.obsoleteAsyncProto || 0) === 1;
+        /* Repeated callback on already-settled stale v2 must still reject even on second call */
+        lma.sendRecaptcha('staleTokRepeat');
+        const rejectedStale = sentOps.length === 0 && (ctrs.obsoleteAsyncProto || 0) === 2;
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
         lma.sendRecaptcha('freshTok');
         const acceptedFresh = sentOps.length === 1 && sentOps[0] === 86;
+
+        /* Overlapping A -> B challenge: real CaptchaRouter binds ticket/onToken so late A token never hijacks B */
+        const capJs = rd('LMexpress/engine/captcha.js');
+        let onRenderCap: ((t: string) => void) | null = null;
+        const capTimers: Array<() => void> = [];
+        const reqFails: string[] = [];
+        const sentB18: number[] = [];
+        const capCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, DataView, ArrayBuffer, Uint8Array, TextDecoder,
+            Promise, setTimeout(fn: () => void) { capTimers.push(fn); return capTimers.length; },
+            clearTimeout() { },
+            document: { getElementById: () => ({ style: { display: '' } }), head: { appendChild() { } }, createElement: () => ({}) },
+            $: () => ({ val: () => '' }),
+            lmT: (k: string) => k, consoleMsgLM: '', smartbotslimited: false, _lmReplayQuiet: 0,
+            grecaptcha: { reset() { }, render(_id: string, opts: { callback: (t: string) => void }) { onRenderCap = opts.callback; return 1; } },
+            lmOpcodeReaders: { ownCell32: () => null },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmCounters: { inc: (k: string) => { ctrs[k] = (ctrs[k] || 0) + 1; } },
+            legendmod: null, LM: null, ogario: null, application: {}, drawRender: {}, LMEvents: { _has: () => false }, defaultmapsettings: {}
+        };
+        const capLm: Record<string, unknown> = {
+            _connectSeq: 1, socket: { id: 'A', readyState: 1 }, serverType: 'agario', play: false,
+            isSocketOpen: () => true,
+            createView: (n: number) => new DataView(new ArrayBuffer(n)),
+            sendMessage: (v: DataView) => { sentB18.push(v.getUint8(0)); return true; }
+        };
+        capCtx.legendmod = capCtx.LM = capCtx.ogario = capLm;
+        capCtx.core = { recaptchaResponse: (tok: string) => { (capLm as { sendRecaptcha(t: string): void }).sendRecaptcha(tok); } };
+        capCtx.window = capCtx;
+        vm.createContext(capCtx);
+        vm.runInContext(capJs + '\n' + pdJs + '\n' + aaJs, capCtx);
+        /* Trigger socket A request, capture its bound onToken before B overwrites active challenge */
+        let hookDoneCb: ((ok: boolean) => void) | null = (ok) => reqFails.push('A:' + ok);
+        (capCtx._lmHooks as unknown) = { emit(_n: string, q: { done: unknown }) { q.done = hookDoneCb; } };
+        const acRouter = capCtx.agarCaptcha as { requestCaptcha(f?: () => void, t?: (tok: string) => void): boolean; load(): void };
+        const origReqCap = acRouter.requestCaptcha;
+        const capturedTokens: Array<((tok: string) => void) | undefined> = [];
+        acRouter.requestCaptcha = function (onFail?: () => void, onTok?: (tok: string) => void) {
+            capturedTokens.push(onTok);
+            return origReqCap(onFail, onTok);
+        };
+        (capLm as { _lmOp85(dv: DataView): void })._lmOp85(new DataView(new Uint8Array([85, 1]).buffer));
+        /* Switch to B and open B's challenge while A was still pending */
+        capLm._connectSeq = 2; capLm.socket = { id: 'B', readyState: 1 };
+        hookDoneCb = (ok) => reqFails.push('B:' + ok);
+        (capCtx.myCaptcha as { ready: boolean }).ready = true;
+        acRouter.load = () => { };
+        (capLm as { _lmOp85(dv: DataView): void })._lmOp85(new DataView(new Uint8Array([85, 2]).buffer));
+        /* Fire A's bound onToken callback after B opened, and repeated onRender */
+        if (capturedTokens[0]) capturedTokens[0]('lateA');
+        const aBlockedOnB = sentB18.length === 0;
+        const callOnRender = onRenderCap as ((t: string) => void) | null;
+        if (callOnRender) {
+            callOnRender('tokenB');
+            callOnRender('tokenB-repeat');
+        }
+        const bSingleSend = sentB18.length === 1 && sentB18[0] === 86 && reqFails.join() === 'B:true';
 
         /* LM-B19: replayQuiet suppresses spawn / op21 live UI & bot side effects */
         sideFx.length = 0;
@@ -7376,8 +7442,9 @@ pending.push((async () => {
         lma._lmOp21();
         const quietClean = sideFx.length === 0 && (pdCtx.userBots as { isAlive: boolean }).isAlive === true;
         pdCtx._lmReplayQuiet = 0;
-        check('captcha/replay LM-B18 & LM-B19: stale v2 captcha token rejected after reconnect; _lmReplayQuiet suppresses op32/op21 live side effects',
-            rejectedStale && acceptedFresh && quietClean, JSON.stringify({ rejectedStale, acceptedFresh, quietClean, sideFx, sentOps, ctrs }));
+        check('captcha/replay LM-B18 & LM-B19: stale/overlapping/repeated v2 captcha token rejected; _lmReplayQuiet suppresses op32/op21 live side effects',
+            rejectedStale && acceptedFresh && aBlockedOnB && bSingleSend && quietClean,
+            JSON.stringify({ rejectedStale, acceptedFresh, aBlockedOnB, bSingleSend, sentB18, reqFails, quietClean, sideFx, sentOps, ctrs }));
     }
 
     /* LM-B26, LM-B27, LM-B28: async 102 replay context restore + global inflate waiter cap/eviction + delayed type 62 account isolation */
@@ -7472,6 +7539,25 @@ pending.push((async () => {
         check('proto LM-B28: global waiter backlog caps at 64, evicts stale epochs so fresh epochs acquire immediately, and preserves active concurrency cap <= 4',
             rejected65th && freshWaiterOk && peakBeforeDrain === 4 && peakActiveReaders <= 4,
             JSON.stringify({ rejected65th, freshWaiterOk, peakBeforeDrain, peakActiveReaders }));
+
+        /* B28-R1 8-epoch stress: 4 initial pinned + 8 epochs x 12 submissions each must never exceed 4 concurrent readers */
+        gates.length = 0; activeReaders = 0; peakActiveReaders = 0;
+        let stressEpoch = 0;
+        const stressPs: Array<Promise<unknown>> = [];
+        for (let i = 0; i < 4; i++) stressPs.push(npApi.decodeCompressedMobileData(new Uint8Array([1]), () => true).catch((e) => e));
+        for (let ep = 1; ep <= 8; ep++) {
+            stressEpoch = ep;
+            for (let j = 0; j < 12; j++) {
+                const myEp = ep;
+                stressPs.push(npApi.decodeCompressedMobileData(new Uint8Array([1]), () => stressEpoch === myEp).catch((e) => e));
+            }
+            await tick();
+        }
+        const stressPeakWhilePinned = peakActiveReaders;
+        while (gates.length) { gates.shift()!(); await tick(); }
+        await Promise.all(stressPs);
+        check('proto LM-B28-R1: 8 consecutive epoch resets x 12 submissions never exceed 4 active decoders',
+            stressPeakWhilePinned === 4 && peakActiveReaders <= 4, JSON.stringify({ stressPeakWhilePinned, peakActiveReaders }));
 
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });

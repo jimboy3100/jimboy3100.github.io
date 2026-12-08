@@ -48,7 +48,7 @@
      * untrusted: only the first LINK_SCAN characters are searched, at most LINK_MAX links per line, a link
      * is at most LINK_LEN long, and every other scheme (javascript:, data:...) stays escaped text. */
     var LINK_SCAN = 600, LINK_MAX = 4, LINK_LEN = 300;
-    var LINK_RE = /(?:https?|wss?):\/\/(?:\[[0-9a-fA-F:.%]+\][^\s<>"'`\\\[\]]*|[^\s<>"'`\\\[\]]+)|(?:www\.)?agar\.io\/[#?][^\s<>"'`\\\[\]]+|#[A-Za-z0-9]{6}(?![A-Za-z0-9])/gi;
+    var LINK_RE = /(?:https?|wss?):\/\/(?:\[[0-9a-fA-F:.%]+\]|[^\s<>"'`\\\[\]])+|(?:www\.)?agar\.io\/[#?][^\s<>"'`\\\[\]]+|#[A-Za-z0-9]{6}(?![A-Za-z0-9])/gi;
     type LmChatLinkTarget = { kind: 'url', href: string } | { kind: 'party', token: string } | { kind: 'server', token: string, pass: string };
 
     /** an agar.io party code (normalizeAgarPartyToken, config-party.js, when loaded; it marks a mobile
@@ -114,17 +114,20 @@
         while (links < LINK_MAX && (m = LINK_RE.exec(scan)) !== null) {
             var at = m.index, word = m[0];
             var before = at > 0 ? scan.charAt(at - 1) : '';
-            /* trailing punctuation of the sentence is not part of the link; balanced ")" and query/fragment "!"
-             * stay part of the link (e.g. https://example.com/a_(b) and https://example.com/?q=abc!) */
+            /* Trailing sentence punctuation is not part of the link. Policy:
+             * - Balanced ")" belonging to "(" in the URL stays.
+             * - Query/fragment "!" and ";" (when non-empty query/fragment exists) stay (#146 B11).
+             * - Query "?" when "?" already opened the query stays.
+             * - Trailing sentence ".", ",", ":", or standalone/unbalanced punctuation is stripped. */
             while (word.length > 1) {
                 var lastCh = word.charAt(word.length - 1);
                 if (lastCh === ')') {
                     if (word.split('(').length >= word.split(')').length) break;
-                } else if (lastCh === '!') {
+                } else if (lastCh === '!' || lastCh === ';') {
                     if (/[?#][^?#]/.test(word.slice(0, -1))) break;
                 } else if (lastCh === '?') {
                     if (word.slice(0, -1).indexOf('?') !== -1) break;
-                } else if (!/[.,;:]/.test(lastCh)) {
+                } else if (!/[.,:]/.test(lastCh)) {
                     break;
                 }
                 word = word.slice(0, -1);
@@ -468,12 +471,13 @@
     }
     /** @param {KeyboardEvent} e */
     function onChatJoinKeyDown(e: KeyboardEvent) {
-        if (!e || e.repeat || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar')) return;
+        if (!e || e.repeat || e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar')) return;
         var el = e.target;
         if (!el || !(el as Element).closest) return;
         var link = (el as Element).closest('a[data-lm-join]');
         if (!link || !link.closest('#chat-box, #toast-container')) return;
         e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
         _lmJoinFromChat(link.textContent);
     }
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {

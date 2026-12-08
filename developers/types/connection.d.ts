@@ -233,7 +233,8 @@ interface LmConnection {
     _lmLastSpawnDispatch?: LmSpawnDispatch | null;
     /* the captcha the server asked for holds a pending Quick Respawn: its answer (sendRecaptcha) hands it back */
     _lmCaptchaDone?: ((ok: boolean) => void) | null;
-    _lmV2CaptchaReq?: { seq: number; sock: WebSocket | null } | null;
+    _lmV2CaptchaId?: number;
+    _lmV2CaptchaReq?: { id?: number; seq: number; sock: WebSocket | null; settled?: boolean } | null;
     _lmPlayBackground?: boolean;
     /* the spawn of the main player (each protocol's own); sendNick2: the <skin>nick / Imsolo form */
     sendNick(nick: string): boolean;

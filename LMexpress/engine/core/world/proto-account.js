@@ -14,6 +14,8 @@
     window._lmMergeDescriptors(LM, {
         onMobileData: function (msg) {
             if (msg == null) {
+                if (typeof this._lmRejectPkt === 'function')
+                    this._lmRejectPkt();
                 return;
             }
             /* DEBUG: hex dump before decode to catch broken packets */
@@ -22,7 +24,10 @@
                 response = window.decodeMobileData(msg);
             }
             catch (decodeErr) {
-                window.lmCounters && window.lmCounters.inc('invalidPackets');
+                if (typeof this._lmRejectPkt === 'function')
+                    this._lmRejectPkt();
+                else
+                    window.lmCounters && window.lmCounters.inc('invalidPackets');
                 if (LM.isLegendWorld) {
                     var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(' ');
                     console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex, decodeErr);
@@ -33,8 +38,11 @@
              * async inflation never reorders causal responses and one exception never poisons the chain. */
             var compData = response && !response.uncompressedData && response.compressedData && response.compressedData.length ? response.compressedData : null;
             var isCompressed = !!compData;
-            if (!compData && (!response || !response.uncompressedData))
+            if (!compData && (!response || !response.uncompressedData)) {
+                if (typeof this._lmRejectPkt === 'function')
+                    this._lmRejectPkt();
                 return;
+            }
             var selfLM = this;
             var curSeq = this._connectSeq || 0;
             var curEpoch = this._lmProtoEpoch || 0;

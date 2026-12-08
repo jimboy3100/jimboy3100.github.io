@@ -46,16 +46,30 @@
             var h = w;
             var bytes = bitmap ? w * h * 4 : 0;
             var curGen = this._lmGlGen || 0;
-            var genMap = this._lmSkinGenBmp || (this._lmSkinGenBmp = {});
-            var genSlot = genMap[curGen] || (genMap[curGen] = { n: 0, bytes: 0 });
+            var genMap = this._lmSkinGenBmp;
+            var genSlot = genMap ? genMap[curGen] : undefined;
             if (bitmap) {
                 /* Per-generation queue limit prevents hung createImageBitmap jobs in an old context
-                 * from starving new generations, while global hard caps keep native memory bounded. */
-                if (genSlot.n >= this._lmSkinBmpMax ||
-                    (genSlot.bytes > 0 && genSlot.bytes + bytes > this._lmSkinQueueBytesMax) ||
+                 * from starving new generations, while global hard caps keep native memory bounded.
+                 * When native slots are exhausted, fall back to a bounded per-frame CPU upload (#146 B16). */
+                if ((genSlot && genSlot.n >= this._lmSkinBmpMax) ||
+                    (genSlot && genSlot.bytes > 0 && genSlot.bytes + bytes > this._lmSkinQueueBytesMax) ||
                     (this._lmSkinBmpN || 0) >= this._lmSkinBmpMax * 4 ||
                     ((this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax * 2)) {
-                    return true;
+                    var curFrame = this._glSkinFrame || 0;
+                    if (this._lmSkinCpuFbFrame !== curFrame) {
+                        this._lmSkinCpuFbFrame = curFrame;
+                        this._lmSkinCpuFbN = 0;
+                    }
+                    var canCpuFallback = (typeof HTMLCanvasElement !== 'undefined' && node instanceof HTMLCanvasElement && node.width > 0 && node.height > 0) ||
+                        (node.width > 0 && node.height > 0) ||
+                        (/** @type {number} */ ((node.naturalWidth) as number) > 0 && /** @type {number} */ ((node.naturalHeight) as number) > 0);
+                    if (!canCpuFallback || (this._lmSkinCpuFbN || 0) >= 2) return true;
+                    this._lmSkinCpuFbN = (this._lmSkinCpuFbN || 0) + 1;
+                    bitmap = false;
+                    canvas = typeof HTMLCanvasElement !== 'undefined' && node instanceof HTMLCanvasElement;
+                    sync = !canvas;
+                    bytes = 0;
                 }
             }
             var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
@@ -81,6 +95,8 @@
                     return Promise.reject(e);
                 }
             };
+            if (!genMap) genMap = this._lmSkinGenBmp = {};
+            if (!genSlot) genSlot = genMap[curGen] = { n: 0, bytes: 0 };
             this._lmSkinBmpN = (this._lmSkinBmpN || 0) + 1;
             this._lmSkinQBytes = (this._lmSkinQBytes || 0) + bytes;
             genSlot.n++;

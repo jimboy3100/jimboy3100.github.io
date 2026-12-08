@@ -14,18 +14,30 @@ function CaptchaRouter(arg?: unknown) {
     /* reCAPTCHA v2 (opcode 85) not loaded: wait for it ~15 s, then say so and give the menu back, as the
      * v3 path does (the request was dropped silently: the server waited for a token that could not come) */
     var _captchaV2Waiting = false;
-    /** @param {() => void} [onFail] the asker (a pending Quick Respawn) is told the captcha could not load */
-    function requestCaptcha(onFail?: () => void) {
+    var _captchaV2Gen = 0;
+    var _captchaV2Active: { gen: number; settled: boolean; onFail?: (() => void) | undefined; onToken?: ((token: string) => void) | undefined } | null = null;
+    /** @param {(() => void) | boolean} [onFail] @param {(token: string) => void} [onToken] */
+    function requestCaptcha(onFail?: (() => void) | boolean, onToken?: (token: string) => void) {
+        var ticket = {
+            gen: ++_captchaV2Gen,
+            settled: false,
+            onFail: typeof onFail === 'function' ? onFail : undefined,
+            onToken: typeof onToken === 'function' ? onToken : undefined
+        };
+        _captchaV2Active = ticket;
+        l._lmV2Ticket = ticket;
         if (l.ready) return l.render();
         if (_captchaV2Waiting) return false;
         _captchaV2Waiting = true;
         var tries = 0;
         (function wait() {
+            if (_captchaV2Active !== ticket || ticket.settled) { _captchaV2Waiting = false; return; }
             if (l.ready) { _captchaV2Waiting = false; l.render(); return; }
             if (++tries > 15) {
                 _captchaV2Waiting = false;
+                ticket.settled = true;
                 console.warn("[Captcha] reCAPTCHA v2 did not load; request dropped");
-                if (typeof onFail === 'function') onFail();
+                if (ticket.onFail) ticket.onFail();
                 if (window.toastr) toastr.error(lmT('game2.captchaLoadFailed'));
                 lmReopenMenu();
                 return;
@@ -257,7 +269,7 @@ function CaptchaRouter(arg?: unknown) {
  * @param {string} e the id of the element the v2 widget is rendered in
  * @param {unknown} [n] not used
  */
-interface Recaptcha { id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean; init(): void; show(): void; hide(): void; reset(): void; onRender(token: string): void; validateExpire(): void; onExpire(): void; render(): boolean; }
+interface Recaptcha { id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean; _lmV2Ticket?: { gen: number; settled: boolean; onFail?: (() => void) | undefined; onToken?: ((token: string) => void) | undefined } | null; init(): void; show(): void; hide(): void; reset(): void; onRender(token: string): void; validateExpire(): void; onExpire(): void; render(): boolean; }
 function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
     /** @type {Recaptcha & { sessionExpired?: boolean }} show() / validateExpire() keep the v2 session state on it */
     var i: Recaptcha & { sessionExpired?: boolean } = this;
@@ -281,6 +293,11 @@ function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
     }
     /** @param {string} t the v2 token */
     this.onRender = function(this: Recaptcha, t: string) {
+        var v2Ticket = i._lmV2Ticket || null;
+        if (v2Ticket) {
+            if (v2Ticket.settled) return;
+            v2Ticket.settled = true;
+        }
         window.cookieCaptchaOK = true;
         if (legendmod.botscaptcha) {
             legendmod.botscaptcha = null;
@@ -300,16 +317,8 @@ function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
         }
         console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " requestCaptcha bypass v2, v3 loaded");
         window.sendTimeOutTokenBots = true;
-        /*if(window.core) {
-				window.core.recaptchaResponse(_0x196a5a);
-			}*/
-        /*t ? (window.core.recaptchaResponse(t),
-        setTimeout(function() {
-            //grecaptcha.reset(myCaptcha.widget)
-            i.reset()
-            i.hide()
-        }, 100)) : i.show()*/
-        window.core.recaptchaResponse(t)
+        if (v2Ticket && v2Ticket.onToken) v2Ticket.onToken(t);
+        else window.core.recaptchaResponse(t);
         i.hide();
         i.reset();
 

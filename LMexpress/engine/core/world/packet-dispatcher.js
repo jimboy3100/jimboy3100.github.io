@@ -841,7 +841,10 @@
                  * (auth-pending): the token (sendRecaptcha) or a captcha that cannot load
                  * answers it */
                 var _lmV2Self = this, _lmV2Seq = this._connectSeq || 0, _lmV2Sock = this.socket;
-                this._lmV2CaptchaReq = { seq: _lmV2Seq, sock: _lmV2Sock };
+                var _lmV2NextId = (this._lmV2CaptchaId || 0) + 1;
+                this._lmV2CaptchaId = _lmV2NextId;
+                var _lmV2Req = { id: _lmV2NextId, seq: _lmV2Seq, sock: _lmV2Sock, settled: false };
+                this._lmV2CaptchaReq = _lmV2Req;
                 var _lmQ85 = { conn: this, done: null };
                 if (this === window.legendmod && window._lmHooks)
                     window._lmHooks.emit('captchaPending', _lmQ85);
@@ -851,7 +854,7 @@
                     var _lmAuth85Done = function (ok) {
                         if (_lmV2Self._lmCaptchaDone === _lmAuth85Done)
                             _lmV2Self._lmCaptchaDone = null;
-                        if ((_lmV2Self._connectSeq || 0) !== _lmV2Seq || _lmV2Self.socket !== _lmV2Sock)
+                        if (_lmV2Self._lmV2CaptchaReq !== _lmV2Req || (_lmV2Self._connectSeq || 0) !== _lmV2Seq || _lmV2Self.socket !== _lmV2Sock)
                             return;
                         _lmAuth85Req(ok);
                     };
@@ -862,12 +865,21 @@
                     grecaptcha.reset(window.captchawidget);
                     //window.captchawidget=null;
                 }
-                window.agarCaptcha.requestCaptcha(_lmAuth85 ? function () {
-                    if ((_lmV2Self._connectSeq || 0) === _lmV2Seq && _lmV2Self.socket === _lmV2Sock && _lmV2Self._lmV2CaptchaReq && _lmV2Self._lmV2CaptchaReq.seq === _lmV2Seq)
-                        _lmV2Self._lmV2CaptchaReq = null;
-                    if (_lmAuth85)
+                window.agarCaptcha.requestCaptcha(function () {
+                    if (_lmV2Req.settled)
+                        return;
+                    _lmV2Req.settled = true;
+                    if (_lmAuth85 && _lmV2Self._lmV2CaptchaReq === _lmV2Req && (_lmV2Self._connectSeq || 0) === _lmV2Seq && _lmV2Self.socket === _lmV2Sock)
                         _lmAuth85(false);
-                } : undefined);
+                }, function (tok) {
+                    if (_lmV2Req.settled || _lmV2Self._lmV2CaptchaReq !== _lmV2Req ||
+                        (_lmV2Self._connectSeq || 0) !== _lmV2Seq || _lmV2Self.socket !== _lmV2Sock) {
+                        _lmV2Req.settled = true;
+                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        return;
+                    }
+                    _lmV2Self.sendRecaptcha(tok);
+                });
                 //window.master.recaptchaRequested();
             }
             //}

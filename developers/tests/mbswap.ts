@@ -3663,7 +3663,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         'function lmTestReprojectUnit(u, oldT) { return ({' + uxfAst.symbol('_lmReproject') + '})._lmReproject.call(u, oldT); }', rCtx);
 
     type FollowLM = typeof rLM & {
-        _lmSpecCell: { x: number; y: number; mass: number; coordRev?: number; cellHist?: Record<number, { x: number; y: number }>; canonHist?: Record<number, { x: number; y: number }>; next?: { nick?: string } | null } | null;
+        _lmSpecCell: { id?: number; nick?: string; anyColor?: boolean; at?: number; startedAt?: number; wait?: number; provisional?: boolean; seq?: number; x: number; y: number; mass: number; coordRev?: number; cellHist?: Record<number, { x: number; y: number }>; canonHist?: Record<number, { x: number; y: number }>; next?: { nick?: string } | null } | null;
         _lmSpecCellPick(x: number, y: number): unknown;
         _lmSpecCellPos(): { x: number; y: number; mass: number } | null;
         _lmSpecCellEaten(eid: number, eater: FlipCell, victim: FlipCell): void;
@@ -3732,9 +3732,24 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const armed = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
         flm.cells = [eater]; flm.indexedCells = { 500: eater };
         const handed = flm._lmSpecCellPos();
+        const picked = {
+            stayedOnVictim: !!stayedOnVictim, armed, handed, nextNick: flm._lmSpecCell && (flm._lmSpecCell as { nick?: string }).nick
+        };
         check('follow LM-B24: hidden duplicate removal keeps follow on live victim; physical death with lingering duplicate transfers follow to eater',
             !!stayedOnVictim && armed && !!handed && flm._lmSpecCell!.x === 500 && flm._lmSpecCell !== null,
-            JSON.stringify({ stayedOnVictim: !!stayedOnVictim, armed, handed, nextNick: flm._lmSpecCell && (flm._lmSpecCell as { nick?: string }).nick }));
+            JSON.stringify(picked));
+
+        /* B23/B24-R1: Watch killer exact-ID acquisition resolves visible canonical twin when indexed cell is hidden/duplicate */
+        flm._lmSpecCellStop();
+        const hidKiller = mkCell({ id: 100, _lmCanonId: 10, nick: 'Killer', color: '#f00', x: 9999, y: 9999, size: 120, invisible: true, _lmMbPosDup: true });
+        const visTwin = mkCell({ id: 200, _lmCanonId: 10, nick: 'Killer', color: '#f00', x: 750, y: -250, size: 120, invisible: false });
+        flm.cells = [hidKiller, visTwin];
+        flm.indexedCells = { 100: hidKiller, 200: visTwin };
+        flm._lmSpecCell = { id: 100, nick: 'Killer', anyColor: true, x: 0, y: 0, mass: 100, at: 1000, startedAt: 1000, wait: 4000, provisional: false, seq: 1 };
+        const acqPos = flm._lmSpecCellPos();
+        check('follow LM-B23/B24-R1: Watch killer resolves visible canonical twin when exact indexed cell is hidden/duplicate',
+            !!acqPos && acqPos.x === 750 && acqPos.y === -250 && !!flm._lmSpecCell && flm._lmSpecCell.id === 0,
+            JSON.stringify({ acqPos, rec: flm._lmSpecCell }));
     }
 
     /* LM-B22: Rotate Map + inter-frame incoming food packet & eat never corrupts flipped pellet identity */

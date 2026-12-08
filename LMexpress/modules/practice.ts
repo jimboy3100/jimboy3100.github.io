@@ -352,16 +352,20 @@
         l.protocolKey = 0;
         l.clientKey = null;
         window.lmSetLegendWorld(false, 'practice start');
+        if (ses !== run) return !!ses;
         l.vnr = 0;
         /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
         if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
+        if (ses !== run) return !!ses;
         if (!l.playerNick) l.playerNick = (c as PrConfig).name;
         run.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ ((S.createWorld(c)) as PrWorld);
+        if (ses !== run) return !!ses;
         run.view = S.createView();
         run.key = S.bestKey(c);
         var b = loadStore().best[run.key];
         run.best = b ? { s: b.s, g: b.g } : null;
+        if (ses !== run) return !!ses;
         P.on = true;
         run.initializing = false;
         /* the timer and every frame belong to this run (loop, feed and finished check it) */

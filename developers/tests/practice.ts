@@ -1320,6 +1320,29 @@ S.SPLIT_MODES.forEach(mode => {
         try { started = A.P.start({}, { confirm: true }); } catch (e) { midInitErr = String(e); }
         check('practice LM-B08: synchronous stop inside flushCellsData during initialization does not throw and leaves no orphaned timer/session',
             !midInitErr && !started && timerCount === 0 && A.P.state().on === false, JSON.stringify({ midInitErr, started, timerCount, state: A.P.state() }));
+
+        /* Re-audit B08: synchronous stop triggered inside lmSetGameMode(':ffa', 'practice start') */
+        const B = mkArena();
+        (B.lm as { gameMode?: string }).gameMode = ':expandingland';
+        let modeErr = '', modeTimers = 0, modeStopFired = false;
+        const origMode = (B.page as { lmSetGameMode: (m: string, why: string) => void }).lmSetGameMode;
+        const origSetInt2 = B.page.setInterval;
+        B.page.setInterval = ((...args: unknown[]) => {
+            modeTimers++;
+            return (origSetInt2 as (...a: unknown[]) => number).apply(B.page, args);
+        }) as typeof B.page.setInterval;
+        (B.page as { lmSetGameMode: (m: string, why: string) => void }).lmSetGameMode = function (m: string, why: string) {
+            origMode.call(B.page, m, why);
+            if (why === 'practice start' && !modeStopFired) {
+                modeStopFired = true;
+                B.P.stop(false);
+            }
+        };
+        let modeStarted = false;
+        try { modeStarted = B.P.start({}, { confirm: true }); } catch (e) { modeErr = String(e); }
+        check('practice B08-reentry: synchronous stop inside lmSetGameMode leaves P.on=false, socket=null, and 0 orphan timers',
+            !modeErr && !modeStarted && modeTimers === 0 && !B.P.on && B.P.state().on === false && !(B.lm as { socket: unknown }).socket,
+            JSON.stringify({ modeErr, modeStarted, modeTimers, on: B.P.on, sock: (B.lm as { socket: unknown }).socket }));
     }
 }
 

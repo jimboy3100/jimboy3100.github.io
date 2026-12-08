@@ -569,11 +569,33 @@
         return curProj;
     }
     function activeMusicBuffer(proj) {
-        if (!proj || !localAudioBuf || !localAudioMeta || !proj.audio.enabled || !proj.audio.fileName)
+        if (!proj || !localAudioBuf || !localAudioMeta || !proj.audio.enabled || !proj.audio.fileName || !proj.audio.assetSig)
             return null;
-        if (proj.audio.assetSig)
-            return proj.audio.assetSig === localAudioMeta.sig ? localAudioBuf : null;
-        return proj.audio.fileName === localAudioMeta.fileName ? localAudioBuf : null;
+        return proj.audio.assetSig === localAudioMeta.sig ? localAudioBuf : null;
+    }
+    function computeAudioContentSig(rawBytes) {
+        var byteLen = rawBytes.byteLength;
+        var syncFallback = function () {
+            var h1 = 0x811c9dc5 >>> 0, h2 = 0x01000193 >>> 0;
+            for (var i = 0; i < byteLen; i++) {
+                var b = rawBytes[i];
+                h1 = Math.imul(h1 ^ b, 16777619) >>> 0;
+                h2 = Math.imul(h2 ^ (b + (i & 255)), 2166136261) >>> 0;
+            }
+            return ('h64:' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0') + ':' + byteLen).slice(0, 120);
+        };
+        try {
+            if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+                return crypto.subtle.digest('SHA-256', rawBytes.slice()).then(function (digest) {
+                    var view = new Uint8Array(digest), hex = '';
+                    for (var i = 0; i < view.length; i++)
+                        hex += view[i].toString(16).padStart(2, '0');
+                    return ('sha256:' + hex + ':' + byteLen).slice(0, 120);
+                }, syncFallback);
+            }
+        }
+        catch (eDig) { }
+        return Promise.resolve(syncFallback());
     }
     function pushUndo() {
         if (!curProj)
@@ -1562,18 +1584,20 @@
             var p = ensureProject();
             if (!p)
                 return;
-            var pickedName = f.name, pickedSize = f.size;
+            var pickedName = f.name;
             var reqGen = ++audioImportGen, reqRec = p.recId, reqSess = sessionGen;
             f.arrayBuffer().then(function (buf) {
                 if (!canEnterCinematic().ok || audioImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
                     return;
+                var bytesCopy = new Uint8Array(buf.slice(0));
                 var Ctx = window.AudioContext || window.webkitAudioContext;
                 if (!Ctx)
                     return;
                 var tmp = new Ctx();
-                tmp.decodeAudioData(buf).then(function (decoded) {
+                Promise.all([computeAudioContentSig(bytesCopy), tmp.decodeAudioData(buf)]).then(function (pair) {
                     if (!canEnterCinematic().ok || audioImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
                         return;
+                    var cleanSig = pair[0], decoded = pair[1];
                     var decodedCh = Math.max(1, decoded.numberOfChannels | 0);
                     var decodedBytes = decoded.length * decodedCh * 4;
                     if (decodedCh > MAX_AUDIO_CHANNELS) {
@@ -1587,7 +1611,6 @@
                     pushUndo();
                     localAudioBuf = decoded;
                     var cleanAudioName = sanitizeText(pickedName, 80);
-                    var cleanSig = cleanAudioName + ':' + pickedSize + ':' + Math.round(decoded.duration * 1000);
                     localAudioMeta = { fileName: cleanAudioName, sig: cleanSig };
                     curProj.audio.enabled = true;
                     curProj.audio.fileName = cleanAudioName;
@@ -1812,6 +1835,12 @@
                         toast('info', TC('cineCancelled', 'Cancelled'));
                         return;
                     }
+                }
+                if (parsed.audio.enabled && parsed.audio.fileName && !parsed.audio.assetSig &&
+                    localAudioBuf && localAudioMeta && parsed.audio.fileName === localAudioMeta.fileName &&
+                    typeof window.confirm === 'function' &&
+                    window.confirm(TC('cineConfirmLegacyAudio', 'Project has no audio digest. Bind loaded "' + localAudioMeta.fileName + '"?'))) {
+                    parsed.audio.assetSig = localAudioMeta.sig;
                 }
                 pushUndo();
                 parsed.recId = curProj.recId;

@@ -3281,6 +3281,35 @@ async function runRest(): Promise<void> {
         const gen2Queued = dr._lmQueueSkinUpload(gen2Img, 'g2_0', false);
         const gen2Active = !!dr._lmSkinPend && dr._lmSkinPend.nodes.has(gen2Img);
 
+        /* B16-R1: canvas-only generations do not allocate empty _lmSkinGenBmp entries */
+        const FakeCanvas = pxCtx.HTMLCanvasElement as new () => { width: number; height: number };
+        const fakeCanvasCtor = pxCtx.HTMLCanvasElement = class { width = 128; height = 128; };
+        void FakeCanvas;
+        for (let cg = 10; cg < 110; cg++) {
+            dr._lmGlGen = cg;
+            dr._lmQueueSkinUpload(new fakeCanvasCtor(), 'cv_' + cg, false);
+        }
+        const genKeysAfterCanvas = Object.keys((dr as unknown as { _lmSkinGenBmp?: Record<string, unknown> })._lmSkinGenBmp || {});
+        const b16R1NoLeak = genKeysAfterCanvas.join() === '1,2';
+
+        /* B16 starvation fallback: exhaust global native limit (32 unresolved across 4 gens), verify gen 5 falls back cleanly */
+        dr._lmGlGen = 2;
+        for (let i = 1; i < 8; i++) dr._lmQueueSkinUpload(new FakeHtmlImg(), 'g2_' + i, false);
+        dr._lmGlGen = 3;
+        for (let i = 0; i < 8; i++) dr._lmQueueSkinUpload(new FakeHtmlImg(), 'g3_' + i, false);
+        dr._lmGlGen = 4;
+        for (let i = 0; i < 8; i++) dr._lmQueueSkinUpload(new FakeHtmlImg(), 'g4_' + i, false);
+        dr._lmGlGen = 5;
+        const readyList = (dr as unknown as { _lmSkinReady?: Array<{ sync?: boolean }> })._lmSkinReady || [];
+        const preReady = readyList.length;
+        const gen5Img1 = new FakeHtmlImg(), gen5Img2 = new FakeHtmlImg(), gen5Img3 = new FakeHtmlImg();
+        dr._lmQueueSkinUpload(gen5Img1, 'g5_1', false);
+        dr._lmQueueSkinUpload(gen5Img2, 'g5_2', false);
+        dr._lmQueueSkinUpload(gen5Img3, 'g5_3', false);
+        const fbAdded = readyList.length - preReady;
+        const b16FallbackOk = dr._lmSkinBmpN === 32 && fbAdded === 2 && readyList.slice(preReady).every((j) => j.sync === true);
+        dr._lmGlGen = 2;
+
         /* LM-B17: failed node 1 records -1; repeat calls with failed node 1 skip re-upload; healthy node 2 clears -1 and retries */
         const n1 = new FakeHtmlImg(), n2 = new FakeHtmlImg();
         const key17 = 'https://skins.example/b17.png';
@@ -3295,9 +3324,9 @@ async function runRest(): Promise<void> {
             return 7;
         };
         const r2 = dr._lmSkinLayerOf(key17, n2, false);
-        check('skin upload LM-B16 & LM-B17: hung old-GL decodes do not starve new GL generation; replacement healthy node clears negative glSkinMap entry',
-            gen1AtCap && gen2Queued && gen2Active && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2,
-            { gen1AtCap, gen2Queued, gen2Active, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
+        check('skin upload LM-B16/B16-R1 & LM-B17: hung old-GL decodes trigger bounded CPU fallback without leaking empty generation entries; replacement healthy node retries',
+            gen1AtCap && gen2Queued && gen2Active && b16R1NoLeak && b16FallbackOk && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2,
+            { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

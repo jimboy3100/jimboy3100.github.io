@@ -1757,20 +1757,23 @@ unnamedLeaderboard();
     const jApi = jObj.LM.chat;
     const parensH = jApi.linkify('see https://example.com/a_(b) and (https://example.com/x_(y))!');
     const queryBangH = jApi.linkify('check https://example.com/?q=abc! now');
+    const querySemiH = jApi.linkify('query https://example.com/?q=a,b; and sentence https://example.com; end');
     const ipv6H = jApi.linkify('open https://[2001:db8::1]/p or wss://[::1]:8080/ws or https://agar.io/?sip=wss://[::1]:8080 ok');
     const parensOk = parensH.indexOf('href="https://example.com/a_(b)"') > 0 && parensH.indexOf('href="https://example.com/x_(y)"') > 0;
     const queryBangOk = queryBangH.indexOf('href="https://example.com/?q=abc!"') > 0;
+    const querySemiOk = querySemiH.indexOf('href="https://example.com/?q=a,b;"') > 0 && querySemiH.indexOf('>https://example.com</a>;') > 0;
     const ipv6Ok = ipv6H.indexOf('href="https://[2001:db8::1]/p"') > 0 &&
         ipv6H.indexOf('data-lm-join="1"') > 0 && ipv6H.indexOf('>wss://[::1]:8080/ws</a>') > 0 &&
+        ipv6H.indexOf('>https://agar.io/?sip=wss://[::1]:8080</a>') > 0 &&
         jApi.linkTarget('https://[2001:db8::1]')?.href === 'https://[2001:db8::1]';
-    check('chat links LM-B11: URL scanner preserves balanced parens, query "!", and bracketed IPv6', parensOk && queryBangOk && ipv6Ok, JSON.stringify({ parensH, queryBangH, ipv6H }));
+    check('chat links LM-B11: URL scanner preserves balanced parens, query "!" / ";", and bracketed IPv6', parensOk && queryBangOk && querySemiOk && ipv6Ok, JSON.stringify({ parensH, queryBangH, querySemiH, ipv6H }));
     const joinHtml = jApi.linkify('join #ABC123');
     const hasTabindex = joinHtml.indexOf('tabindex="0"') > 0 && joinHtml.indexOf('role="button"') > 0;
     let prevented = 0;
     const mkTarget = () => ({
         textContent: '#ABC123',
         closest(sel) {
-            if (sel === 'a[data-lm-join]')
+            if (sel === 'a[data-lm-join]' || sel.indexOf('a[data-lm-join]') >= 0)
                 return this;
             if (sel === '#chat-box, #toast-container')
                 return {};
@@ -1784,6 +1787,67 @@ unnamedLeaderboard();
         kd({ key: 'Enter', repeat: true, target: mkTarget(), preventDefault() { prevented++; } });
     }
     check('chat links LM-B15: join anchor has tabindex="0" and keyboard Enter/Space opens prompt once per key press', hasTabindex && typeof kd === 'function' && prevented === 2 && jToasts.length === 2, JSON.stringify({ joinHtml, prevented, toasts: jToasts.length }));
+    /* #146 B15-R1: focused interactive chat join link keeps Tab/Space/Enter ownership across input-handlers.js + chat-embeds.js in both dispatch orders */
+    const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
+    const fnUiIdx = ihSrc.indexOf('function _isInteractiveUi');
+    const fnUpIdx = ihSrc.indexOf('document.onkeyup', fnUiIdx);
+    const keySlice = ihSrc.slice(fnUiIdx, fnUpIdx);
+    const cmdsFired = [];
+    const ihCtx = {
+        console: { log() { }, warn() { }, error() { } }, Object, Array,
+        document: {},
+        application: {},
+        $: () => ({ is: () => false, hide() { } }),
+        keyBlind: {},
+        _lmBrowserKeys: {},
+        _lmHeldByCode: {},
+        _lmKeyPressId: {},
+        _lmHeldCmd: {},
+        _lmPressSeq: 0,
+        hotkeys: { SPACE: 'hk-split', ENTER: 'hk-chat', TAB: 'hk-mb' },
+        hotkeysCommand: {
+            'hk-split': { keyDown() { cmdsFired.push('split'); } },
+            'hk-chat': { keyDown() { cmdsFired.push('chat'); } },
+            'hk-mb': { keyDown() { cmdsFired.push('mb'); } }
+        },
+        hotkeysSetup: {
+            inputClassName: 'hotkey-box',
+            getPressedKey: (ev) => (ev.key === ' ' ? 'SPACE' : ev.key === 'Enter' ? 'ENTER' : ev.key === 'Tab' ? 'TAB' : ev.key.toUpperCase())
+        }
+    };
+    vm.createContext(ihCtx);
+    vm.runInContext(keySlice, ihCtx);
+    const ihDown = ihCtx.document.onkeydown;
+    const runPair = (first, key, keyCode, onCanvas) => {
+        const tgt = onCanvas
+            ? { id: 'canvas', tagName: 'CANVAS', closest: () => null }
+            : Object.assign({ id: '', tagName: 'A' }, mkTarget());
+        let stopped = false, defPrev = false;
+        const ev = {
+            key, keyCode, target: tgt, repeat: false, defaultPrevented: false,
+            preventDefault() { defPrev = true; this.defaultPrevented = true; },
+            stopPropagation() { stopped = true; }
+        };
+        if (first === 'ih') {
+            ihDown(ev);
+            if (!stopped && kd)
+                kd(ev);
+        }
+        else {
+            if (kd)
+                kd(ev);
+            if (!stopped)
+                ihDown(ev);
+        }
+        return { defPrev, stopped };
+    };
+    const tBefore = jToasts.length;
+    const sp1 = runPair('ih', ' ', 32), en1 = runPair('ih', 'Enter', 13), tb1 = runPair('ih', 'Tab', 9);
+    const sp2 = runPair('chat', ' ', 32), en2 = runPair('chat', 'Enter', 13), tb2 = runPair('chat', 'Tab', 9);
+    const b15NoGame = cmdsFired.length === 0 && !tb1.defPrev && !tb2.defPrev && sp1.defPrev && en1.defPrev && sp2.defPrev && en2.defPrev && (jToasts.length - tBefore) === 4;
+    runPair('ih', ' ', 32, true);
+    const canvasSplits = cmdsFired.join() === 'split';
+    check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits', b15NoGame && canvasSplits, JSON.stringify({ b15NoGame, canvasSplits, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2 }));
 }
 outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

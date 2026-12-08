@@ -2296,6 +2296,8 @@ interface DrawRender {
     _lmSkinBankNo: boolean;
     _lmSkinBmpN: number;
     _lmSkinGenBmp?: Record<number, { n: number; bytes: number }> | undefined;
+    _lmSkinCpuFbFrame?: number;
+    _lmSkinCpuFbN?: number;
     _lmSkinCpuScratch: LmSkinCanvas | null;
     _lmSkinGpuScratch: LmSkinCanvas | null;
     /* queued skin jobs by node and by key */

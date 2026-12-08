@@ -414,22 +414,33 @@
     var _lmBrowserKeys = {};
     ['ALT', 'F1', 'F3', 'F6', 'F7', 'F10'].concat('Z D F G H S B L . O U M /'.split(' ').map(function (k) { return 'CTRL+' + k; }))
         .forEach(function (k) { _lmBrowserKeys[k] = true; });
+    /** Interactive controls (e.g. focusable chat join links, buttons) own Tab/Enter/Space navigation (#146 B15-R1). */
+    function _isInteractiveUi(el) {
+        var node = el;
+        if (!node || typeof node.closest !== 'function')
+            return false;
+        var hit = node.closest('a[data-lm-join], a[href], button, [role="button"], [tabindex]:not([tabindex="-1"])');
+        return !!hit && hit.id !== 'canvas';
+    }
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);
-        if (pressedKey === 'TAB' || event.keyCode === 9) {
-            if (!event.target || ( /** @type {HTMLElement} */(event.target).tagName !== 'INPUT' && /** @type {HTMLElement} */ (event.target).tagName !== 'TEXTAREA')) {
-                event.preventDefault();
-            }
-        }
         /* Typing in any text field (input, textarea such as #import-settings, select, contenteditable) must not trigger hotkeys.
          * A focused <select> uses letters and arrows to pick options (UP/DOWN are command keys). */
         /* cast: the focused element, its input fields read (undefined on other elements, on the
          * document and on {}) */
         var _hkTarget = /** @type {HTMLInputElement} */ (event.target || {});
         var _isTypingTarget = _hkTarget.tagName === 'INPUT' || _hkTarget.tagName === 'TEXTAREA' || _hkTarget.tagName === 'SELECT' || _hkTarget.isContentEditable === true;
+        var _isUiControl = !_isTypingTarget && _isInteractiveUi(event.target);
+        var _isUiKey = _isUiControl && (event.keyCode === 9 || event.keyCode === 13 || event.keyCode === 32 ||
+            pressedKey === 'TAB' || pressedKey === 'ENTER' || pressedKey === 'SPACE');
+        if (pressedKey === 'TAB' || event.keyCode === 9) {
+            if (!_isTypingTarget && !_isUiControl) {
+                event.preventDefault();
+            }
+        }
         /* cancelled on every keydown of the key (its auto-repeat too); the handler goes on, so a
          * bound key still runs its command. The menu check runs only for these keys. */
-        if (!_isTypingTarget && Object.prototype.hasOwnProperty.call(_lmBrowserKeys, pressedKey) && !$('#overlays').is(':visible'))
+        if (!_isTypingTarget && !_isUiKey && Object.prototype.hasOwnProperty.call(_lmBrowserKeys, pressedKey) && !$('#overlays').is(':visible'))
             event.preventDefault();
         /* ESC always reaches the handler (opening the menu), as before. */
         var _isEscOutsideInput = pressedKey === 'ESC' && _hkTarget.tagName !== 'INPUT';
@@ -450,7 +461,7 @@
          * ignored. A repeat belongs to the press that started it, released at its keyup. */
         var _lmHeldName = event.repeat ? _lmHeldByCode[event.keyCode] : '';
         if (_lmHeldName) {
-            if ((!_isTypingTarget && hotkeys[_lmHeldName]) || _hkTarget.className === hotkeysSetup.inputClassName)
+            if ((!_isTypingTarget && !_isUiKey && hotkeys[_lmHeldName]) || _hkTarget.className === hotkeysSetup.inputClassName)
                 event.preventDefault();
             return;
         }
@@ -460,7 +471,7 @@
          * and Enter did nothing. Both run the chat command, never what Enter is bound to. */
         var _lmChatSend = _hkTarget.tagName === 'INPUT' && _hkTarget.id === 'message' && !event.isComposing && (event.keyCode === 13 ||
             (pressedKey === hotkeys['spec-messageKey'] && !(event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey)));
-        if ((!_isTypingTarget || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
+        if (((!_isTypingTarget && !_isUiKey) || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
             _lmHeldByCode[event.keyCode] = pressedKey;
             _lmKeyPressId[pressedKey] = ++_lmPressSeq;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
@@ -495,7 +506,7 @@
                 '' !== i && hotkeysCommand[i] && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
             }
         }
-        else if (!_isTypingTarget && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {
+        else if (!_isTypingTarget && !_isUiKey && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {
             /* auto-repeat of a held hotkey: the first keydown cancelled the browser
              * shortcut (CTRL+D bookmark, CTRL+L address bar, ...), the repeats did not */
             event.preventDefault();

@@ -436,12 +436,13 @@
         sendRecaptcha(token) {
             var v2 = this._lmV2CaptchaReq;
             if (v2) {
-                this._lmV2CaptchaReq = null;
-                if ((this._connectSeq || 0) !== v2.seq || this.socket !== v2.sock) {
+                if (v2.settled || (this._connectSeq || 0) !== v2.seq || this.socket !== v2.sock) {
+                    v2.settled = true;
                     window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                     this._lmCaptchaDone = null;
                     return;
                 }
+                v2.settled = true;
             }
             var view = this.createView(2 + token.length);
             view.setUint8(0, 86);

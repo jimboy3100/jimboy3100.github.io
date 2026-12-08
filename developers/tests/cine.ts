@@ -814,11 +814,15 @@ void (async function () {
         c32InfoShown && c32WarnOnExport && c29TimeoutAbortedCleanly && c28CompFpsLabel &&
         c30ModesExplicit && rejectedForeign && acceptedForeignConfirmed);
 
-    /* #146 LM-B29: Undo/Redo metadata mismatching loaded local audio buffer is flagged and never exports wrong track */
+    /* #146 LM-B29: content digest prevents same-(name,size,duration) collisions and rejects unverified legacy filename match */
     const audInp = inputs.find((i) => String(i.accept || '').includes('audio'))!;
     const undoBtn = btns.find((b) => String(b.textContent || '') === '\u21b6')!;
     const redoBtn = btns.find((b) => String(b.textContent || '') === '\u21b7')!;
-    const mkAudFile = (name: string, size: number) => ({ name, size, lastModified: 1000, arrayBuffer: () => Promise.resolve(new ArrayBuffer(size)) });
+    const mkAudFile = (name: string, fill: number, size = 111) => {
+        const bytes = new Uint8Array(size);
+        bytes.fill(fill);
+        return { name, size, lastModified: 1000, arrayBuffer: () => Promise.resolve(bytes.buffer) };
+    };
     (env.ctx as { AudioContext?: unknown }).AudioContext = class {
         decodeAudioData() { return Promise.resolve({ duration: 4, length: 176400, numberOfChannels: 2, sampleRate: 44100 }); }
         createBufferSource() { return { buffer: null, connect() { }, start() { }, stop() { } }; }
@@ -826,11 +830,11 @@ void (async function () {
         createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
         close() { return Promise.resolve(); }
     };
-    audInp.files = [mkAudFile('trackA.wav', 111)];
+    audInp.files = [mkAudFile('sameTrack.wav', 1, 111)];
     if (audInp._ch) audInp._ch.forEach((f) => f());
     await new Promise((r) => origSetTimeout(() => r(undefined), 15));
     const afterA = Object.assign({}, (stored[key] as { audio: { fileName: string; assetSig?: string } }).audio);
-    audInp.files = [mkAudFile('trackB.wav', 222)];
+    audInp.files = [mkAudFile('sameTrack.wav', 2, 111)];
     if (audInp._ch) audInp._ch.forEach((f) => f());
     await new Promise((r) => origSetTimeout(() => r(undefined), 15));
     const afterB = Object.assign({}, (stored[key] as { audio: { fileName: string; assetSig?: string } }).audio);
@@ -844,11 +848,24 @@ void (async function () {
     if (scheduledTimeouts.length) scheduledTimeouts[scheduledTimeouts.length - 1]();
     redoBtn.click();
     const redoMatchesB = !String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required') &&
-        (stored[key] as { audio: { fileName: string } }).audio.fileName === 'trackB.wav';
-    const b29Ok = afterA.fileName === 'trackA.wav' && !!afterA.assetSig && afterB.fileName === 'trackB.wav' &&
-        undoMetaA.fileName === 'trackA.wav' && undoShowsMissing && undoExpWarned && redoMatchesB;
-    if (!b29Ok) console.log('LM-B29 diag:', JSON.stringify({ afterA, afterB, undoMetaA, undoShowsMissing, undoExpWarned, redoMatchesB, info: infoSpan ? infoSpan.textContent : '', busy: env.cine.isBusy() }));
-    check('audit guard LM-B29: Undo/Redo detects mismatched audio buffer identity against loaded track', b29Ok);
+        (stored[key] as { audio: { fileName: string } }).audio.fileName === 'sameTrack.wav';
+    /* Legacy JSON without assetSig sharing same filename rejects auto-bind when declined */
+    const legacyNoSigJson = JSON.stringify({
+        v: 1, recId: key, recDurMs: 20000, inMs: 0, outMs: 4200,
+        cameraTrack: [], speedTrack: [], overlays: [],
+        output: { preset: '720p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+        audio: { enabled: true, fileName: 'sameTrack.wav', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+    });
+    confirmAnswer = false;
+    jsonInp.files = [{ size: legacyNoSigJson.length, text: () => Promise.resolve(legacyNoSigJson) }];
+    if (jsonInp._ch) jsonInp._ch.forEach((f) => f());
+    await new Promise((r) => origSetTimeout(() => r(undefined), 15));
+    const legacyDeclinedMissing = String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required');
+    const b29Ok = afterA.fileName === 'sameTrack.wav' && !!afterA.assetSig && afterB.fileName === 'sameTrack.wav' &&
+        !!afterB.assetSig && afterA.assetSig !== afterB.assetSig &&
+        undoMetaA.fileName === 'sameTrack.wav' && undoShowsMissing && undoExpWarned && redoMatchesB && legacyDeclinedMissing;
+    if (!b29Ok) console.log('LM-B29 diag:', JSON.stringify({ afterA, afterB, undoMetaA, undoShowsMissing, undoExpWarned, redoMatchesB, legacyDeclinedMissing, info: infoSpan ? infoSpan.textContent : '', busy: env.cine.isBusy() }));
+    check('audit guard LM-B29: content digest prevents same-name/size/duration collisions and legacy import declines unverified filename match', b29Ok);
 
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');

@@ -13,8 +13,18 @@ function CaptchaRouter(arg) {
     /* reCAPTCHA v2 (opcode 85) not loaded: wait for it ~15 s, then say so and give the menu back, as the
      * v3 path does (the request was dropped silently: the server waited for a token that could not come) */
     var _captchaV2Waiting = false;
-    /** @param {() => void} [onFail] the asker (a pending Quick Respawn) is told the captcha could not load */
-    function requestCaptcha(onFail) {
+    var _captchaV2Gen = 0;
+    var _captchaV2Active = null;
+    /** @param {(() => void) | boolean} [onFail] @param {(token: string) => void} [onToken] */
+    function requestCaptcha(onFail, onToken) {
+        var ticket = {
+            gen: ++_captchaV2Gen,
+            settled: false,
+            onFail: typeof onFail === 'function' ? onFail : undefined,
+            onToken: typeof onToken === 'function' ? onToken : undefined
+        };
+        _captchaV2Active = ticket;
+        l._lmV2Ticket = ticket;
         if (l.ready)
             return l.render();
         if (_captchaV2Waiting)
@@ -22,6 +32,10 @@ function CaptchaRouter(arg) {
         _captchaV2Waiting = true;
         var tries = 0;
         (function wait() {
+            if (_captchaV2Active !== ticket || ticket.settled) {
+                _captchaV2Waiting = false;
+                return;
+            }
             if (l.ready) {
                 _captchaV2Waiting = false;
                 l.render();
@@ -29,9 +43,10 @@ function CaptchaRouter(arg) {
             }
             if (++tries > 15) {
                 _captchaV2Waiting = false;
+                ticket.settled = true;
                 console.warn("[Captcha] reCAPTCHA v2 did not load; request dropped");
-                if (typeof onFail === 'function')
-                    onFail();
+                if (ticket.onFail)
+                    ticket.onFail();
                 if (window.toastr)
                     toastr.error(lmT('game2.captchaLoadFailed'));
                 lmReopenMenu();
@@ -324,6 +339,12 @@ function Recaptcha(curtin, e, _n) {
     };
     /** @param {string} t the v2 token */
     this.onRender = function (t) {
+        var v2Ticket = i._lmV2Ticket || null;
+        if (v2Ticket) {
+            if (v2Ticket.settled)
+                return;
+            v2Ticket.settled = true;
+        }
         window.cookieCaptchaOK = true;
         if (legendmod.botscaptcha) {
             legendmod.botscaptcha = null;
@@ -344,16 +365,10 @@ function Recaptcha(curtin, e, _n) {
         }
         console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " requestCaptcha bypass v2, v3 loaded");
         window.sendTimeOutTokenBots = true;
-        /*if(window.core) {
-                window.core.recaptchaResponse(_0x196a5a);
-            }*/
-        /*t ? (window.core.recaptchaResponse(t),
-        setTimeout(function() {
-            //grecaptcha.reset(myCaptcha.widget)
-            i.reset()
-            i.hide()
-        }, 100)) : i.show()*/
-        window.core.recaptchaResponse(t);
+        if (v2Ticket && v2Ticket.onToken)
+            v2Ticket.onToken(t);
+        else
+            window.core.recaptchaResponse(t);
         i.hide();
         i.reset();
     };
