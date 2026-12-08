@@ -2824,6 +2824,33 @@ pending.push((async () => {
         /^ABCDEF true \{"ABCDEF".* ABCDEF window$/.test(c500), c500);
 })());
 
+/* the room link's QR code (_lmQrSvg): both copies of its format information (error correction M and
+ * the mask) hold the same valid word where ISO 18004 puts them; the copy beside the top-left finder
+ * was transposed (row and column swapped), so a reader of that copy found no valid format */
+(() => {
+    const p = roomPage();
+    /* the 8 format words of level M (ISO 18004 table C.1, masks 0-7), bit 14 first */
+    const M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'].map((b) => parseInt(b, 2));
+    const read = (text: string): string => {
+        const svg = (p.ctx._lmQrSvg as (t: string) => { attrs: Record<string, string>; children: { attrs: Record<string, string> }[] })(text);
+        const size = +svg.attrs.viewBox.split(' ')[2];
+        const g: number[][] = [];
+        for (let r = 0; r < size; r++) g.push(new Array<number>(size).fill(0));
+        String(svg.children[0].attrs.d).replace(/M(\d+),(\d+)/g, (_m, c: string, r: string) => { g[+r][+c] = 1; return ''; });
+        let a = 0, b = 0;
+        /* grid[row][col]; bit i of the word */
+        for (let i = 0; i < 6; i++) a |= g[i][8] << i;
+        a |= g[7][8] << 6 | g[8][8] << 7 | g[8][7] << 8;
+        for (let i = 9; i < 15; i++) a |= g[8][14 - i] << i;
+        for (let i = 0; i < 8; i++) b |= g[8][size - 1 - i] << i;
+        for (let i = 8; i < 15; i++) b |= g[size - 15 + i][8] << i;
+        return size + ':' + (a === b && M.indexOf(a) !== -1 ? 'M' + M.indexOf(a) : a.toString(2) + '/' + b.toString(2)) + (g[size - 8][8] ? '' : ' nodark');
+    };
+    const qs = ['https://www.legendmod.ml/play.html?room=ABC234', 'https://www.legendmod.ml/play.html?room=ZZZZZZ&x=' + 'y'.repeat(30)].map(read);
+    check('private room QR: both format information copies hold the same level M word at their ISO 18004 places (versions 4 and 5 here)',
+        qs.every((q) => /^\d+:M[0-7]$/.test(q)) && qs[0].split(':')[0] === '33' && qs[1].split(':')[0] === '37', qs.join(' | '));
+})();
+
 /* BOT-09: one protocol version. master.setProtocolVersion (the version read from agario.core.js)
  * changes master's only; the real onOpen sends master's in the 254 handshake, the player's copy
  * follows it and the in-page bots (window.gameBots) get the same version, with no reload */

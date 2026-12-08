@@ -324,11 +324,14 @@ function _lmQrSvg(text: string): SVGSVGElement {
         var rem = fmtData;
         for (var rbi = 0; rbi < 10; rbi++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
         var fmt = ((fmtData << 10) | rem) ^ 0x5412;
-        for (var i = 0; i < 6; i++) grid[8][i] = (fmt >> i) & 1;
-        grid[8][7] = (fmt >> 6) & 1;
+        /* grid[row][col]: the first copy runs down column 8 (bits 0-5, 6 at row 7) and left along
+         * row 8 (bit 8 at column 7, bits 9-14 at columns 5..0), as ISO 18004 places it (it was
+         * transposed: only the second copy could be read) */
+        for (var i = 0; i < 6; i++) grid[i][8] = (fmt >> i) & 1;
+        grid[7][8] = (fmt >> 6) & 1;
         grid[8][8] = (fmt >> 7) & 1;
-        grid[7][8] = (fmt >> 8) & 1;
-        for (var j = 9; j < 15; j++) grid[14 - j][8] = (fmt >> j) & 1;
+        grid[8][7] = (fmt >> 8) & 1;
+        for (var j = 9; j < 15; j++) grid[8][14 - j] = (fmt >> j) & 1;
         for (var k = 0; k < 8; k++) grid[8][size - 1 - k] = (fmt >> k) & 1;
         for (var l = 8; l < 15; l++) grid[size - 15 + l][8] = (fmt >> l) & 1;
         grid[size - 8][8] = 1;
