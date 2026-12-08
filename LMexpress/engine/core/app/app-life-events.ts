@@ -412,9 +412,9 @@
             this._lmLifeInputEnd(true);
             if (this.macroFeedActive) {
                 this.macroFeedActive = false;
-                if (this.macroFeedFrame != null) {
-                    window.cancelAnimationFrame(this.macroFeedFrame);
-                    this.macroFeedFrame = null;
+                if (this.macroFeedTimer != null) {
+                    clearTimeout(this.macroFeedTimer);
+                    this.macroFeedTimer = null;
                 }
             }
             if (this.macrobotFeedActive) this.macrobotFeed(false);

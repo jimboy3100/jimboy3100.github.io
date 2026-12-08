@@ -189,16 +189,18 @@ interface LmApplication {
     /* the camera position of the spectated ghost (getghostX / getghostY) */
     ghostX: number;
     ghostY: number;
-    /* the feed macros: timers (null: none), the frame of the held feed loops */
+    /* the feed macros: timers (null: none), the timer of the held and bot feed loops */
     feedInterval: number | null;
     feedIntervalPerm: number | null;
     macroFeedActive?: boolean;
-    macroFeedFrame?: number | null;
+    macroFeedTimer?: number | null;
     macrobotFeedActive?: boolean;
-    macrobotFeedFrame?: number | null;
+    macrobotFeedTimer?: number | null;
     _lmBotFeedTok?: number;
     _lmHeldFeedTok?: number;
-    _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', frameKey: 'macrobotFeedFrame' | 'macroFeedFrame', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: () => void): void;
+    _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', timerKey: 'macrobotFeedTimer' | 'macroFeedTimer', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: () => void): void;
+    /* the time (ms) from one macro feed to the next: max(10, macroFeeding) */
+    _lmMacroFeedGap(): number;
     feed(bound?: LmMacroId | null): boolean;
     _lmFeedTick(bind: LmFeedBind, mode: 'bot' | 'perm' | 'held'): boolean;
     macroFeedPerm(on?: boolean): void;

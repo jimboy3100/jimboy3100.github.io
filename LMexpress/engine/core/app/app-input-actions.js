@@ -13,6 +13,16 @@
         feed(bound) {
             return !!(window.core && window.core.eject && window.core.eject(bound));
         },
+        /* The time from one feed of a macro feed to the next (held, bot and permanent): Settings "Macro
+         * feeding" (macroFeeding, 1..160 ms, default 80), at least 10 ms (100 feeds a second at most).
+         * The permanent feed always had this floor; the held and bot feeds ran at most one feed per
+         * animation frame, so 10 ms gave 30 / 60 / 100 feeds a second at 30 / 60 / 144 fps and 1..9 ms
+         * up to the screen's refresh rate. On time (#136 LAT-04) they get the setting at any frame rate,
+         * never more than the 100 a second a 144 Hz screen gave at 10 ms. Read at each feed: a change
+         * of the setting applies to the next one. */
+        _lmMacroFeedGap() {
+            return Math.max(10, Number(defaultmapsettings.macroFeeding) || 10);
+        },
         /* One feed of a held or permanent feed. It feeds the player it started on (bind.to,
          * lmActiveUnit(true) at the press) and ends (false) when that player is gone: switched
          * away, dead, reconnected (window.core.act refuses). The phone's held Feed button ends
@@ -46,9 +56,6 @@
                     return;
                 }
                 var app = this, bind = { to: lmActiveUnit(true) };
-                var permDelay = function () {
-                    return Math.max(10, Number(defaultmapsettings.macroFeeding) || 10);
-                };
                 var permTick = function () {
                     if (!app.feedIntervalPerm)
                         return;
@@ -57,7 +64,7 @@
                             app.feedIntervalPerm = null;
                             return;
                         }
-                        app.feedIntervalPerm = setTimeout(permTick, permDelay());
+                        app.feedIntervalPerm = setTimeout(permTick, app._lmMacroFeedGap());
                     }
                     catch (ePerm) {
                         clearTimeout(/** @type {number} */ (app.feedIntervalPerm));
@@ -66,26 +73,34 @@
                     }
                 };
                 this.feed();
-                this.feedIntervalPerm = setTimeout(permTick, permDelay());
+                this.feedIntervalPerm = setTimeout(permTick, this._lmMacroFeedGap());
             }
         },
-        /* Shared RAF macro-feed loop for bot and player holds (#134 LM-B29): per-run token
-         * and try/catch cleanup ensure a throwing send leaves active=false and frame=null. */
-        _lmStartMacroFeedLoop(activeKey, frameKey, tokKey, feedKind, initSend) {
+        /* The held and bot macro feed (#134 LM-B29, #136 LAT-04): the first feed at the press
+         * (initSend), then one each _lmMacroFeedGap() ms by the clock (lmClockMs), at any frame
+         * rate: it ran at most one feed per animation frame, 30 a second at 30 fps. One timer per
+         * run (timerKey) and at most one feed per run of it, never a queue: a timer late by less
+         * than a gap keeps the cadence (the next feed due a gap after the one before, at least half
+         * a gap after this one); a stall of a gap or more (a busy main thread) gives one feed and
+         * the cadence goes on from then: the feeds it missed are not sent. A hidden tab is fed
+         * nothing (the animation frames stopped there too; the release paths end a held key when
+         * the tab hides). A per-run token: a stop or a new press ends the run at once (its timer
+         * cleared; a timer already due does nothing); a throwing send leaves active false and no
+         * timer. */
+        _lmStartMacroFeedLoop(activeKey, timerKey, tokKey, feedKind, initSend) {
             if (this[activeKey])
                 return;
             var app = this, bind = { to: lmActiveUnit(true) };
             var tok = ((this[tokKey] || 0) + 1);
             this[tokKey] = tok;
             this[activeKey] = true;
-            var lastFeedTime = performance.now();
             var stopRun = function () {
                 if (app[tokKey] !== tok)
                     return;
                 app[activeKey] = false;
-                if (app[frameKey] != null) {
-                    window.cancelAnimationFrame(/** @type {number} */ (app[frameKey]));
-                    app[frameKey] = null;
+                if (app[timerKey] != null) {
+                    clearTimeout(/** @type {number} */ (app[timerKey]));
+                    app[timerKey] = null;
                 }
             };
             try {
@@ -97,38 +112,47 @@
             }
             if (app[tokKey] !== tok || !app[activeKey])
                 return;
-            /** @param {number} now */
-            function loop(now) {
+            /* the time the next feed is due (lmClockMs) */
+            var due = lmClockMs() + app._lmMacroFeedGap();
+            var arm = function () {
+                app[timerKey] = setTimeout(step, Math.max(1, Math.ceil(due - lmClockMs())));
+            };
+            function step() {
                 if (app[tokKey] !== tok || !app[activeKey]) {
                     if (app[tokKey] === tok)
-                        app[frameKey] = null;
+                        app[timerKey] = null;
                     return;
                 }
-                var delay = Number(defaultmapsettings.macroFeeding) || 10;
-                if (delay < 1)
-                    delay = 1;
-                if (now - lastFeedTime >= delay) {
-                    lastFeedTime = (now - lastFeedTime > 4 * delay) ? now : lastFeedTime + delay;
-                    try {
-                        if (!app._lmFeedTick(bind, feedKind)) {
-                            stopRun();
-                            return;
+                app[timerKey] = null;
+                var now = lmClockMs(), gap = app._lmMacroFeedGap();
+                if (now >= due) {
+                    due = now - due >= gap ? now + gap : Math.max(due + gap, now + gap / 2);
+                    if (!(typeof document !== 'undefined' && document.hidden)) {
+                        try {
+                            if (!app._lmFeedTick(bind, feedKind)) {
+                                stopRun();
+                                return;
+                            }
                         }
-                    }
-                    catch (e) {
-                        stopRun();
-                        throw e;
+                        catch (e) {
+                            stopRun();
+                            throw e;
+                        }
+                        /* stopped (or pressed again) during the feed */
+                        if (app[tokKey] !== tok || !app[activeKey])
+                            return;
                     }
                 }
-                if (app[tokKey] !== tok || !app[activeKey]) {
-                    if (app[tokKey] === tok)
-                        app[frameKey] = null;
-                    return;
+                try {
+                    arm();
                 }
-                app[frameKey] = window.requestAnimationFrame(loop);
+                catch (e) {
+                    stopRun();
+                    throw e;
+                }
             }
             try {
-                app[frameKey] = window.requestAnimationFrame(loop);
+                arm();
             }
             catch (e) {
                 stopRun();
@@ -138,14 +162,14 @@
         macrobotFeed(on) {
             if (on) {
                 var app = this;
-                this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedFrame', '_lmBotFeedTok', 'bot', function () { app.Botseject(); });
+                this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedTimer', '_lmBotFeedTok', 'bot', function () { app.Botseject(); });
             }
             else {
                 this._lmBotFeedTok = (this._lmBotFeedTok || 0) + 1;
                 this.macrobotFeedActive = false;
-                if (this.macrobotFeedFrame != null) {
-                    window.cancelAnimationFrame(this.macrobotFeedFrame);
-                    this.macrobotFeedFrame = null;
+                if (this.macrobotFeedTimer != null) {
+                    clearTimeout(this.macrobotFeedTimer);
+                    this.macrobotFeedTimer = null;
                 }
                 if (this.feedInterval) {
                     clearInterval(this.feedInterval);
@@ -156,7 +180,7 @@
         macroFeed(on) {
             if (on) {
                 var app = this;
-                this._lmStartMacroFeedLoop('macroFeedActive', 'macroFeedFrame', '_lmHeldFeedTok', 'held', function () { app.feed(); });
+                this._lmStartMacroFeedLoop('macroFeedActive', 'macroFeedTimer', '_lmHeldFeedTok', 'held', function () { app.feed(); });
             }
             else {
                 /* E and a mouse button bound to macro feed share this loop: releasing
@@ -166,9 +190,9 @@
                 }
                 this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
                 this.macroFeedActive = false;
-                if (this.macroFeedFrame != null) {
-                    window.cancelAnimationFrame(this.macroFeedFrame);
-                    this.macroFeedFrame = null;
+                if (this.macroFeedTimer != null) {
+                    clearTimeout(this.macroFeedTimer);
+                    this.macroFeedTimer = null;
                 }
                 if (this.feedInterval) {
                     clearInterval(this.feedInterval);

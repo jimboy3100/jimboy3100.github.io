@@ -138,6 +138,8 @@ interface SwapCtx extends vm.Context {
         _lmQuickValid?: (r: unknown) => boolean;
         macroFeed?(on: boolean): void;
         macroFeedActive?: boolean;
+        macrobotFeed?(on: boolean): void;
+        macrobotFeedActive?: boolean;
         setPause?(): void;
         pause?: boolean;
         split16?(): void;
@@ -1971,6 +1973,12 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     /* setPause's #pause-hud update (a file without it runs the same checks without it) */
     const ph = block(v4, '\n        _lmSyncPauseHud(');
     if (ph) ms.push(ph);
+    /* the application's Botseject (the bot macro feed's send; window.core.Botseject has the same name) */
+    const be = block(v4, '\n        Botseject(bound) {\n            return !!(');
+    if (be) ms.push(be);
+    /* the macro feed's time from one feed to the next (#136 LAT-04; a file without it runs the same checks) */
+    const fg = block(v4, '\n        _lmMacroFeedGap(');
+    if (fg) ms.push(fg);
     if (ca < 0 || cb < 0 || !au || ms.some((m) => !m)) check('held input code found (lmActiveUnit, window.core.act, feeds, macros, Pause, dance)', false);
     else {
         const make = () => {
@@ -1988,15 +1996,15 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
                 'window._lmSplitDelay = function (n) { return 40 * n; };', c);
             const who = (name: string, o: object): void => {
-                Object.assign(o, { socket: {}, sendEject() { sent.push(name + ':feed'); }, sendSplit() { sent.push(name + ':split'); } });
+                Object.assign(o, { socket: {}, sendEject() { sent.push(name + ':feed'); }, sendSplit() { sent.push(name + ':split'); }, sendBotEject() { sent.push(name + ':bot'); } });
             };
             who('P1', c.legendmod); c.legendmod.serverType = 'agario'; c.legendmod.resetTargetPosition = () => { };
             who('P2', e.unit(1));
             c.application._lmLifeStartAt = 1;
-            const run = (ms2: number): void => advanceClock(clk, ms2);
+            const run = (ms2: number, frameMs?: number): void => advanceClock(clk, ms2, frameMs);
             /* the switch key (Tab): P1 <-> P2 */
             const tab = () => c.application.multiboxchange();
-            return { e, c, app: c.application, sent, run, tab, n: (name: string, from?: number) => sent.slice(from || 0).filter((s) => s.indexOf(name + ':') === 0).length };
+            return { e, c, clk, app: c.application, sent, run, tab, n: (name: string, from?: number) => sent.slice(from || 0).filter((s) => s.indexOf(name + ':') === 0).length };
         };
         {
             const t = make();
@@ -2091,6 +2099,63 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             t.tab();
             check('dance and Limit position held on P1, the switch to P2: both end at the switch (P2 does not dance / keep the line)', t.c.legendmod.dance === false && rd(t.c, 'followStraight') === false,
                 'dance ' + t.c.legendmod.dance + ', straight ' + t.c.followStraight);
+        }
+        /* #136 LAT-04: the held macro feed (E, a mouse or pad button, the phone's Feed) and the bot macro
+         * feed run on time, not on frames: one feed at the press, then one every Macro feeding ms
+         * (macroFeeding, at least 10 ms as the permanent feed: at most 100 a second, what a 144 Hz screen
+         * gave the held feed at 10 ms) at 30, 60 and 144 frames a second alike. A 500 ms stall resumes
+         * from its end (no burst of the missed feeds); the keyup stops it at once; a hidden tab feeds nothing. */
+        {
+            type FeedCtx = { defaultmapsettings: { macroFeeding: number }; document?: { hidden: boolean } };
+            const held = (gap: number, fps: number, bot: boolean) => {
+                const t = make(), s = t.c as unknown as FeedCtx, kind = bot ? 'P1:bot' : 'P1:feed';
+                s.defaultmapsettings.macroFeeding = gap;
+                t.c._lmMacroFeedHeld = () => true;
+                const cnt = (from?: number): number => t.sent.slice(from || 0).filter((x) => x === kind).length;
+                if (bot) t.app.macrobotFeed!(true); else t.app.macroFeed!(true);
+                const first = cnt();
+                t.run(1000, 1000 / fps);
+                return { t, s, fm: 1000 / fps, first, second: cnt(), cnt };
+            };
+            const rates: string[] = [];
+            let rateOk = true;
+            for (const bot of [false, true]) for (const gap of [5, 10, 80]) for (const fps of [30, 60, 144]) {
+                const r = held(gap, fps, bot), want = 1 + Math.floor(1000 / Math.max(10, gap));
+                rates.push((bot ? 'bot ' : 'held ') + gap + ' ms @' + fps + ' fps: ' + r.second);
+                if (r.first !== 1 || r.second !== want) rateOk = false;
+            }
+            console.log('     LAT-04 feeds in the first 1000 ms (the press included): ' + rates.join(', '));
+            check('LAT-04 held and bot macro feed: the first feed at the press, then one every max(10, Macro feeding) ms over 1 s at 30, 60 and 144 fps alike (101 at 10 ms, 13 at 80 ms; 5 ms gives 101, no more than 144 fps gave at 10 ms)', rateOk, rates.join(', '));
+            {
+                const r = held(10, 60, false), at = r.t.sent.length;
+                r.t.clk.now += 500; /* the main thread blocked for 500 ms: no timer and no frame ran */
+                r.t.run(1, r.fm);
+                const burst = r.cnt(at);
+                r.t.run(99, r.fm);
+                check('LAT-04 a 500 ms stall while E is held: one feed at its end (not the 50 it missed), then one every 10 ms from there', burst === 1 && r.cnt(at) === 11, 'at the end ' + burst + ', in 100 ms ' + r.cnt(at));
+            }
+            for (const bot of [false, true]) {
+                const t = make(), at0 = t.sent.length;
+                t.c._lmMacroFeedHeld = () => true;
+                if (bot) t.app.macrobotFeed!(true); else t.app.macroFeed!(true);
+                t.run(5, 1000 / 60);
+                t.c._lmMacroFeedHeld = () => false;
+                if (bot) t.app.macrobotFeed!(false); else t.app.macroFeed!(false);
+                t.run(500, 1000 / 60);
+                check('LAT-04 ' + (bot ? 'bot' : 'held') + ' macro feed let go 5 ms after the press: only the press\'s feed, nothing after the keyup',
+                    t.sent.length - at0 === 1 && !(bot ? t.app.macrobotFeedActive : t.app.macroFeedActive), t.sent.slice(at0).join());
+            }
+            {
+                const r = held(10, 60, false);
+                r.s.document = { hidden: true }; /* hidden while still read as held (the phone's Feed) */
+                const at = r.t.sent.length;
+                r.t.run(500, r.fm);
+                const hid = r.cnt(at);
+                r.s.document.hidden = false;
+                const at2 = r.t.sent.length;
+                r.t.run(100, r.fm);
+                check('LAT-04 a hidden tab: no feed while hidden; shown again, one every 10 ms (no burst)', hid === 0 && r.cnt(at2) === 10, 'hidden ' + hid + ', shown 100 ms ' + r.cnt(at2));
+            }
         }
     }
 }

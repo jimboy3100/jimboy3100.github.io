@@ -2467,7 +2467,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     const b28Ok = b28Err === 'send boom' && !appActCtx.window.lockPosition && !appActCtx.window._lmLockBy;
     let b29Err = '';
     try { appAct.macroFeed!(true); } catch (e) { b29Err = (e as Error).message; }
-    const b29Ok = b29Err === 'eject boom' && !appAct.macroFeedActive && appAct.macroFeedFrame == null;
+    const b29Ok = b29Err === 'eject boom' && !appAct.macroFeedActive && appAct.macroFeedTimer == null;
     check('#134 LM-B28/B29: throwing split/macro-feed clears lockPosition and active loop state', b28Ok && b29Ok);
 
     /* LM-B30/B31: input-handlers press tokens & press-time held command identity */

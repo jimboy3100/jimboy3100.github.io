@@ -6,8 +6,8 @@
  *   needBlock(src, head, file)      codeBlock, or an Error naming the file
  *   TestCell                        the fields and constructor of the game's cell class (ogarbasicassembly)
  *                                   for the stand-in cell classes of the tests
- *   advanceClock(clock, ms)         a virtual clock { now, timers, frames } moved on: its timers in time
- *                                   order and the animation frames every 16 ms
+ *   advanceClock(clock, ms, frameMs?) a virtual clock { now, timers, frames } moved on: its timers in time
+ *                                   order and the animation frames every frameMs (default 16) ms
  *   sccs(graph, order?)             the strongly connected groups of more than one node of a graph
  *   loadNamespace(ctx)              modules/utils/_namespace.js run in a vm context, as the first file of
  *                                   every module list: window.LM and window.lmWinGet / lmWinSet
@@ -94,12 +94,13 @@ class TestCell {
         this.targetSize = size;
     }
 }
-/* moves the clock on by ms: each timer runs at its time, the requested frames every 16 ms */
-function advanceClock(c, ms) {
-    const end = c.now + ms;
+/* moves the clock on by ms: each timer runs at its time, the requested frames every frameMs ms
+ * (16 when not given; 1000 / fps for a frame rate) */
+function advanceClock(c, ms, frameMs) {
+    const end = c.now + ms, fm = frameMs || 16;
     for (let g = 0; g < 100000 && c.now < end; g++) {
         c.timers.sort((x, y) => x.at - y.at);
-        const nf = (Math.floor(c.now / 16) + 1) * 16, nt = c.timers.length ? c.timers[0].at : Infinity;
+        const nf = (Math.floor(c.now / fm + 1e-9) + 1) * fm, nt = c.timers.length ? c.timers[0].at : Infinity;
         c.now = Math.max(c.now, Math.min(nt, nf, end));
         const due = c.timers.length && c.timers[0].at <= c.now ? c.timers.shift() : undefined;
         if (due) {
