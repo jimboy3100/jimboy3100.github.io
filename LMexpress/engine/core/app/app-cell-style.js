@@ -38,7 +38,8 @@
         setVirusStrokeColor(size) {
             /* against the player you control: the selected unit while it has own cells (compareCells,
              * as its split ranges and stats), also with the main player dead; else the main player */
-            const _lmVp = ogario._lmUnitPlaying && getActiveSpect(window.multiboxPlayerEnabled) || ogario;
+            const _lmVu = ogario._lmUnitPlaying ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+            const _lmVp = _lmVu || ogario;
             if ((ogario.play || _lmVp !== ogario) && _lmVp.playerMaxMass !== 0) {
                 const floor = Math.floor(size * size / 100);
                 const _lmVDiv = this.selectBiggestCell ? _lmVp.playerMaxMass : _lmVp.playerMinMass;
@@ -48,9 +49,36 @@
                 if (biggestCell > 0.76) {
                     return '#FFDC00';
                 }
+                /* #137: harmless (the theme's virusHarmlessColor, pink by default, as Delta) when that
+                 * player already has the most cells: the virus cannot pop it, touching it only eats it */
+                const _lmVn = _lmVu ? (_lmVu._lmOwn ? _lmVu._lmOwn.length : 0) : ogario.playerCells.length;
+                if (_lmVn > 0 && _lmVn >= this.lmMaxPlayerCells()) {
+                    return defaultSettings.virusHarmlessColor || '#ff69b4';
+                }
                 return '#C80000';
             }
             return defaultSettings.virusStrokeColor;
+        },
+        /* The most cells a player can have (a virus cannot pop a player that has them all): the agar.io
+         * client configuration's maxPlayerCells on agar.io (getAgarGameplayCapabilities, a local
+         * prediction, config-values.js), else 16. Read per virus per frame, so the value is kept for
+         * one second (and while the server type and game mode stay the same): no capability snapshot
+         * is built per frame. The same rule as autoplay's _apMaxCells (autoplay.js, #129 AP-17). */
+        lmMaxPlayerCells() {
+            const LM = window.legendmod;
+            const now = Date.now();
+            const memo = this._lmMaxCellsMemo || (this._lmMaxCellsMemo = { at: -Infinity, type: '', mode: '', n: 16 });
+            const type = LM ? String(LM.serverType || '') : '';
+            const mode = LM ? String(LM.gameMode || '') : '';
+            if (now - memo.at < 1000 && memo.type === type && memo.mode === mode)
+                return memo.n;
+            memo.at = now;
+            memo.type = type;
+            memo.mode = mode;
+            const cap = type === 'agario' && typeof window.getAgarGameplayCapabilities === 'function' ? window.getAgarGameplayCapabilities(undefined) : null;
+            const m = cap ? cap.maxPlayerCells : null;
+            memo.n = typeof m === 'number' && Number.isSafeInteger(m) && m > 0 ? m : 16;
+            return memo.n;
         },
         setAutoHideCellInfo(t) {
             return t <= 40 || ogario.viewScale < 0.5 && t < 550 && t < 25 / ogario.viewScale;

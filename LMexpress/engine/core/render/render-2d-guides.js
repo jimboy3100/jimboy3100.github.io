@@ -227,12 +227,14 @@
                 ctx.setLineDash(this._lmSplitDash || (this._lmSplitDash = [8, 6]));
                 ctx.lineWidth = Math.max(1, Number(defaultSettings.cursorTrackingSize) || 2);
                 var _pred = this._lmSplitPred, _baseAlpha = ctx.globalAlpha;
+                /* #137: the theme's cursor tracking colour (as the bubble style) at the line's 0.4 and the
+                 * target ring's 0.6 alpha, through globalAlpha: no colour string is built per frame */
+                ctx.strokeStyle = defaultSettings.cursorTrackingColor || '#00e6ff';
                 for (var i = 0; i < playerCells.length; i++) {
                     var cell = playerCells[i];
                     if (!cell || !cell.isInView() || isNaN(cell.x) || isNaN(cell.y))
                         continue;
-                    if (_pred)
-                        ctx.globalAlpha = cell._lmNoSplit ? _baseAlpha * 0.3 : _baseAlpha;
+                    var _cellAlpha = _pred && cell._lmNoSplit ? _baseAlpha * 0.3 : _baseAlpha;
                     /* Gameplay calculation stays authoritative */
                     var rawCellX = cell.x;
                     var rawCellY = cell.y;
@@ -246,11 +248,11 @@
                     ctx.beginPath();
                     ctx.moveTo(fromPoint.x, fromPoint.y);
                     ctx.lineTo(targetPoint.x, targetPoint.y);
-                    ctx.strokeStyle = 'rgba(0, 230, 255, 0.4)';
+                    ctx.globalAlpha = _cellAlpha * 0.4;
                     ctx.stroke();
                     ctx.beginPath();
                     ctx.arc(targetPoint.x, targetPoint.y, Math.max(12, cell.size * 0.7), 0, Math.PI * 2);
-                    ctx.strokeStyle = 'rgba(0, 230, 255, 0.6)';
+                    ctx.globalAlpha = _cellAlpha * 0.6;
                     ctx.stroke();
                 }
             }

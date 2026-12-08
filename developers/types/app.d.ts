@@ -608,6 +608,9 @@ interface LmApplication {
     dTok(ctx: CanvasRenderingContext2D, size: number): void;
     setVirusColor(size: number): string;
     setVirusStrokeColor(size: number): string;
+    /* the most cells a player can have (app-cell-style.js; kept one second in _lmMaxCellsMemo) */
+    lmMaxPlayerCells(): number;
+    _lmMaxCellsMemo?: { at: number; type: string; mode: string; n: number };
     setAutoHideCellInfo(t: number): boolean;
     setParty(): void;
     createParty(): void;

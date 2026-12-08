@@ -789,6 +789,9 @@ var defaultSettings = {
     virusStrokeColor: '#47517a',
     mVirusColor: '#ce6363',
     mVirusStrokeColor: '#b95959',
+    /* the virus stroke of "Virus colours" (setVirusStrokeColor) when your player has the most cells:
+     * that virus cannot pop it, touching it only eats it (#137) */
+    virusHarmlessColor: '#ff69b4',
     foodColor: '#47517a',
     teammatesIndColor: '#ffffff',
     /* the colour of each multibox player slot P1..P6 (Theme > Basic theming): its ring, minimap

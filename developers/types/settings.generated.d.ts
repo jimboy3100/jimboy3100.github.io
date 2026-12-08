@@ -258,6 +258,7 @@ type LmThemeValues = {
     virusStrokeColor: string; /* color */
     mVirusColor: string; /* color */
     mVirusStrokeColor: string; /* color */
+    virusHarmlessColor: string; /* color */
     foodColor: string; /* color */
     teammatesIndColor: string; /* color */
     mbRingColorP1: string; /* color */

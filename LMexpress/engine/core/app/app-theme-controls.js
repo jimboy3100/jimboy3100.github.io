@@ -206,6 +206,7 @@
             this.addColorBox('#theme-main', 'virusStrokeColor');
             this.addColorBox('#theme-main', 'mVirusColor');
             this.addColorBox('#theme-main', 'mVirusStrokeColor');
+            this.addColorBox('#theme-main', 'virusHarmlessColor');
             this.addColorBox('#theme-main', 'virusGlowColor');
             this.addColorBox('#theme-main', 'foodColor', 'setFoodColor');
             this.addColorBox('#theme-main', 'teammatesIndColor', 'setIndicatorColor');
