@@ -1569,8 +1569,9 @@ window.socket3NumberTries = 0;
 var customLMID = Math.floor(Math.random() * 100000);
 window.agarversion = "v15/10935/";
 window.getLatestID = "10935";
-window.getLatestconfigVersion = window.localStorage.getItem('EnvConfig.configVersion');
-window.getLatestID = window.localStorage.getItem("getLatestID");
+/* lmUtil.lsGet (modules/utils/_namespace.js): null when the storage is blocked (a throw stopped this file) */
+window.getLatestconfigVersion = window.lmUtil.lsGet('EnvConfig.configVersion');
+window.getLatestID = window.lmUtil.lsGet("getLatestID");
 if (window.getLatestID != null && window.getLatestconfigVersion != null && window.getLatestID != undefined && window.getLatestconfigVersion != undefined) {
     window.agarversion = "v" + window.getLatestconfigVersion + "/" + window.getLatestID + "/";
 }
@@ -1590,8 +1591,8 @@ if (window.getLatestID != null && window.getLatestconfigVersion != null && windo
                 console.log('%c[CONFIG]%c Updated config: ' + window.getLatestID + ' -> ' + configId, 'color:#4CAF50;font-weight:bold', 'color:inherit');
                 window.getLatestID = configId;
                 window.agarversion = 'v15/' + configId + '/';
-                window.localStorage.setItem('getLatestID', configId);
-                window.localStorage.setItem('EnvConfig.configVersion', '15');
+                window.lmUtil.lsSet('getLatestID', configId);
+                window.lmUtil.lsSet('EnvConfig.configVersion', '15');
             }
         });
         xhr.addEventListener('error', function () {
