@@ -2271,7 +2271,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     g.lmWinGet = (n: string) => g[n];
     g.lmWinSet = (n: string, v: unknown) => { g[n] = v; };
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), ctx, { filename: 'settings-io.js' });
-    interface IoApi { rollbackHistory(id: string): boolean; _syncHelpers: { applyPulledSync(p: Record<string, string>, at: number, o: string): void } }
+    interface IoApi {
+        rollbackHistory(id: string): boolean;
+        previewRollback(id: string): { bag: string; key: string; from: unknown; to: unknown }[] | null;
+        _syncHelpers: { applyPulledSync(p: Record<string, string>, at: number, o: string): void };
+    }
     const io = (g.LM as { settings: IoApi }).settings;
     const T = ctx.defaultSettings as unknown as Record<string, unknown>;
     const TD = vm.runInContext('LM_THEME_DEFAULTS', ctx) as Record<string, unknown>;
@@ -2285,6 +2289,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         { id: 'h0', t: now, bag: 'ogarioHotkeys', diff: { Q: [{ bad: 1 }, 'hk-split'], W: ['hk-feed', null] } },
         { id: 'h1', t: now - 5000, bag: 'ogarioThemeSettings', diff: { borderGlowSize: [100, 10], hudScale: ['x', TD.hudScale] } }
     ]));
+    /* Restore's preview: every setting it would change with the value it gets (fitted, unbound, the
+     * default), the unchanged ones left out; it writes nothing */
+    const histBefore = ctx.localStorage.getItem('lmSettingsHistory');
+    const pv = io.previewRollback('h1') || [];
+    const pvKeys = pv.map((c) => c.bag + ':' + c.key + '=' + J(c.from) + '>' + J(c.to)).sort();
+    check('history preview: the changes Restore would make (hotkey unbound / bound, border glow fitted 10 -> 40), nothing written',
+        J(pvKeys) === J(['ogarioHotkeys:Q="hk-split">null', 'ogarioHotkeys:W=null>"hk-feed"', 'ogarioThemeSettings:borderGlowSize=10>40']) &&
+        ctx.localStorage.getItem('lmSettingsHistory') === histBefore && ctx.localStorage.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) && io.previewRollback('nope') === null, J(pvKeys));
     const rolled = io.rollbackHistory('h1');
     const storedT = JSON.parse(ctx.localStorage.getItem('ogarioThemeSettings')!) as Record<string, unknown>;
     check('history Undo: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default, live and stored',

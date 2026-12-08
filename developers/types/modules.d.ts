@@ -662,6 +662,8 @@ interface LmSettingsModule {
     recordHistory?: (bag: LmSettingsHistoryBag, current: object, coalesce?: boolean) => void;
     getHistory?: () => LmSettingsHistoryEntry[];
     rollbackHistory?: (id: string) => boolean;
+    /* what rollbackHistory(id) would change, written nowhere (null: the entry is gone) */
+    previewRollback?: (id: string) => LmSettingsRollbackChange[] | null;
     clearHistory?: () => void;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
@@ -682,6 +684,13 @@ interface LmSettingsHistoryEntry {
     t: number;
     bag: LmSettingsHistoryBag;
     diff: Record<string, [unknown, unknown]>;
+}
+/* one setting a Restore changes: its stored value now and the one it gets (null: none) */
+interface LmSettingsRollbackChange {
+    bag: LmSettingsHistoryBag;
+    key: string;
+    from: unknown;
+    to: unknown;
 }
 interface LmUiFakeHistoryStep {
     nick: string;

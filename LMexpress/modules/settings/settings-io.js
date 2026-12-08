@@ -654,18 +654,11 @@
         }
         catch (eRh) { }
     }
-    /** @param {string} id @returns {boolean} */
-    function rollbackHistory(id) {
-        var list = readHistory();
-        var idx = -1;
-        for (var i = 0; i < list.length; i++) {
-            if (list[i].id === id) {
-                idx = i;
-                break;
-            }
-        }
-        if (idx < 0)
-            return false;
+    /** The stored bags as a restore of the entry at idx (of the newest-first list) would write
+     * them: each entry from the newest down to it undone. Deleted: the keys it takes back to the
+     * default. Reads localStorage only; nothing is written.
+     * @param {LmSettingsHistoryEntry[]} list @param {number} idx */
+    function rollbackTargets(list, idx) {
         /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
         var targets = Object.create(null);
         /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, boolean>>>} */
@@ -694,6 +687,72 @@
             if (bag === 'ogarioSettings' && typeof lmCellPhysicsRollback === 'function')
                 lmCellPhysicsRollback(entry.diff, cur, del);
         }
+        return { targets: targets, deletedByBag: deletedByBag };
+    }
+    /** @param {string} id @returns {number} the entry's place in the list, -1 when it is gone */
+    function historyIndex(list, id) {
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id)
+                return i;
+        }
+        return -1;
+    }
+    /** What Restore of an entry would change, before it applies: each setting whose stored value
+     * differs from the one it would get (a key taken back to its default shows the default; a
+     * theme value fitted as the restore fits it). null when the entry is gone.
+     * @param {string} id @returns {LmSettingsRollbackChange[] | null} */
+    function previewRollback(id) {
+        var list = readHistory();
+        var idx = historyIndex(list, id);
+        if (idx < 0)
+            return null;
+        var plan = rollbackTargets(list, idx);
+        /** @type {LmSettingsRollbackChange[]} */
+        var out = [];
+        for (var b = 0; b < HISTORY_BAGS.length; b++) {
+            var bag = HISTORY_BAGS[b];
+            var tgt = plan.targets[bag];
+            if (!tgt)
+                continue;
+            var cur = readStoredBag(bag);
+            var del = plan.deletedByBag[bag] || {};
+            var defs = bag === 'ogarioSettings' ? (typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS : null)
+                : bag === 'ogarioThemeSettings' ? (typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null) : null;
+            var seen = Object.create(null);
+            var keys = Object.keys(tgt).concat(Object.keys(del), Object.keys(cur));
+            for (var k = 0; k < keys.length; k++) {
+                var key = keys[k];
+                if (seen[key])
+                    continue;
+                seen[key] = true;
+                var has = Object.prototype.hasOwnProperty.call(tgt, key);
+                /* a key the bag never had and the restore does not touch stays as it is */
+                if (!has && !del[key])
+                    continue;
+                var to = has ? tgt[key] : (defs && Object.prototype.hasOwnProperty.call(defs, key) ? defs[key] : null);
+                if (has && bag === 'ogarioThemeSettings' && defs && Object.prototype.hasOwnProperty.call(defs, key) && typeof lmThemeValue === 'function') {
+                    var fit = lmThemeValue(key, to);
+                    to = fit === undefined ? defs[key] : fit;
+                }
+                /* a binding that is not a command name is left out by the restore: unbound */
+                if (bag === 'ogarioHotkeys' && typeof to !== 'string')
+                    to = null;
+                var from = Object.prototype.hasOwnProperty.call(cur, key) ? cur[key] : (defs && Object.prototype.hasOwnProperty.call(defs, key) ? defs[key] : null);
+                if (sameHistVal(from, to))
+                    continue;
+                out.push({ bag: bag, key: key, from: from === undefined ? null : from, to: to === undefined ? null : to });
+            }
+        }
+        return out;
+    }
+    /** @param {string} id @returns {boolean} */
+    function rollbackHistory(id) {
+        var list = readHistory();
+        var idx = historyIndex(list, id);
+        if (idx < 0)
+            return false;
+        var plan = rollbackTargets(list, idx);
+        var targets = plan.targets, deletedByBag = plan.deletedByBag;
         _histPaused = true;
         try {
             var app = window.application;
@@ -1151,6 +1210,7 @@
     LM.settings.recordHistory = recordHistory;
     LM.settings.getHistory = readHistory;
     LM.settings.rollbackHistory = rollbackHistory;
+    LM.settings.previewRollback = previewRollback;
     LM.settings.clearHistory = clearHistory;
     LM.settings.initAutoSync = initAutoSync;
     LM.settings.syncPushNow = syncPushNow;

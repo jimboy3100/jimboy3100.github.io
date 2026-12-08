@@ -245,16 +245,66 @@
             $('#import-settings-btn').click();
         }
     }
-    /** @param {unknown} v */
-    function fmtHistVal(v) {
-        if (v === null || v === undefined)
+    /* a colour value of the settings or the theme (#rgb, #rrggbb, #rrggbbaa, rgb() / rgba()) */
+    var HIST_COLOR = /^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\([\d\s.,%]+\))$/i;
+    /** The name a history row shows for a setting: its label in the chosen language (the Settings
+     * and Theme rows' own names, textLanguage), the key itself when it has none. A hotkey binding's
+     * key is the keyboard key, shown as it is.
+     * @param {LmSettingsHistoryBag} bag @param {string} key */
+    function histKeyLabel(bag, key) {
+        if (bag === 'ogarioHotkeys')
+            return key;
+        var tl = window.textLanguage, s = tl ? tl[key] : undefined;
+        return typeof s === 'string' && s ? s : key;
+    }
+    /** @param {LmSettingsHistoryBag} bag @param {unknown} v */
+    function fmtHistVal(bag, v) {
+        if (v === null || v === undefined || v === '')
             return '—';
         if (typeof v === 'boolean')
-            return v ? 'ON' : 'OFF';
+            return v ? xT('lmx.ex.historyOn') : xT('lmx.ex.historyOff');
+        /* a hotkey binding is a command id: its name in the Hotkeys window */
+        if (bag === 'ogarioHotkeys' && typeof v === 'string' && typeof hotkeysCommand !== 'undefined' && hotkeysCommand && hotkeysCommand[v]) {
+            try {
+                var hl = hotkeysCommand[v].label;
+                if (hl)
+                    return hl;
+            }
+            catch (eL) { }
+        }
         var s = typeof v === 'string' ? v : JSON.stringify(v);
         if (s === undefined)
             return '—';
-        return s.length > 24 ? s.slice(0, 21) + '...' : s;
+        return s.length > 40 ? s.slice(0, 37) + '...' : s;
+    }
+    /** A value of a history line: its text, after a swatch when it is a colour.
+     * @param {LmSettingsHistoryBag} bag @param {unknown} v @returns {HTMLSpanElement} */
+    function histValNode(bag, v) {
+        var span = document.createElement('span');
+        span.className = 'lm-hist-val';
+        if (typeof v === 'string' && HIST_COLOR.test(v.trim())) {
+            var sw = document.createElement('span');
+            sw.className = 'lm-hist-sw';
+            sw.style.backgroundColor = v.trim();
+            span.appendChild(sw);
+        }
+        span.appendChild(document.createTextNode(fmtHistVal(bag, v)));
+        return span;
+    }
+    /** One change: "<name>: <before> → <after>" (the key as its tooltip).
+     * @param {LmSettingsHistoryBag} bag @param {string} key @param {unknown} from @param {unknown} to */
+    function histLine(bag, key, from, to) {
+        var line = document.createElement('div');
+        line.className = 'lm-hist-line';
+        var name = document.createElement('span');
+        name.className = 'lm-hist-key';
+        name.textContent = histKeyLabel(bag, key) + ': ';
+        name.title = key;
+        line.appendChild(name);
+        line.appendChild(histValNode(bag, from));
+        line.appendChild(document.createTextNode(' → '));
+        line.appendChild(histValNode(bag, to));
+        return line;
     }
     /** @param {LmSettingsHistoryBag} bag */
     function histBagLabel(bag) {
@@ -279,6 +329,13 @@
                 '.lm-hist-meta{font-size:11px;opacity:.75;display:flex;align-items:center;gap:6px;margin-bottom:4px}' +
                 '.lm-hist-bag{padding:1px 6px;border-radius:4px;background:rgba(88,166,255,.18);color:#79c0ff;font-weight:600;text-transform:uppercase;font-size:10px}' +
                 '.lm-hist-diffs{font-size:12px;line-height:1.45;word-break:break-word}' +
+                '.lm-hist-key{opacity:.8}' +
+                '.lm-hist-sw{display:inline-block;width:11px;height:11px;margin-right:3px;border-radius:2px;border:1px solid rgba(255,255,255,.45);vertical-align:-1px}' +
+                '.lm-hist-more{background:none;border:0;padding:0;color:#79c0ff;cursor:pointer;font-size:11px}' +
+                '.lm-hist-preview{margin-top:7px;padding:7px 9px;border-radius:5px;background:rgba(255,193,7,.08);border:1px solid rgba(255,193,7,.35);font-size:12px}' +
+                '.lm-hist-preview-head{font-weight:600;margin-bottom:4px}' +
+                '.lm-hist-plist{max-height:180px;overflow:auto;margin-bottom:6px}' +
+                '.lm-hist-pbtns{display:flex;gap:6px;justify-content:flex-end}' +
                 '.lm-hist-empty{padding:26px 12px;text-align:center;opacity:.7;font-size:13px}' +
                 '#lm-history-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid rgba(255,255,255,.1)}';
         document.head.appendChild(st);
@@ -355,31 +412,78 @@
                     ts.textContent = new Date(entry.t).toLocaleString();
                     meta.appendChild(badge);
                     meta.appendChild(ts);
+                    /* the first 3 changes; "+N more" shows all of them, "Show less" the 3 again */
                     var diffs = document.createElement('div');
                     diffs.className = 'lm-hist-diffs';
                     var dKeys = Object.keys(entry.diff);
-                    var parts = [];
-                    var shown = Math.min(3, dKeys.length);
-                    for (var j = 0; j < shown; j++) {
-                        var dk = dKeys[j];
-                        var pair = entry.diff[dk];
-                        parts.push(dk + ': ' + fmtHistVal(pair[0]) + ' -> ' + fmtHistVal(pair[1]));
-                    }
-                    if (dKeys.length > shown)
-                        parts.push(xT('lmx.ex.historyMore', [String(dKeys.length - shown)]));
-                    diffs.textContent = parts.join(' | ');
+                    var expanded = false;
+                    var fillDiffs = function () {
+                        diffs.textContent = '';
+                        var shown = expanded ? dKeys.length : Math.min(3, dKeys.length);
+                        for (var j = 0; j < shown; j++) {
+                            var pair = entry.diff[dKeys[j]];
+                            diffs.appendChild(histLine(entry.bag, dKeys[j], pair ? pair[0] : null, pair ? pair[1] : null));
+                        }
+                        if (dKeys.length > 3) {
+                            var more = document.createElement('button');
+                            more.type = 'button';
+                            more.className = 'lm-hist-more';
+                            more.textContent = expanded ? xT('lmx.ex.historyShowLess') : xT('lmx.ex.historyMore', [String(dKeys.length - shown)]);
+                            more.addEventListener('click', function () { expanded = !expanded; fillDiffs(); });
+                            diffs.appendChild(more);
+                        }
+                    };
+                    fillDiffs();
                     info.appendChild(meta);
                     info.appendChild(diffs);
                     var btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'btn btn-xs btn-success';
                     btn.textContent = xT('lmx.ex.historyRestore');
+                    /* Restore first shows what it would change (previewRollback); Apply restores */
                     btn.addEventListener('click', function () {
-                        if (LM.settings && typeof LM.settings.rollbackHistory === 'function' && LM.settings.rollbackHistory(entry.id)) {
-                            if (window.toastr)
-                                toastr.success(xT('lmx.ex.historyRestored'));
+                        var openPv = listEl.querySelector('.lm-hist-preview');
+                        if (openPv)
+                            openPv.remove();
+                        var changes = LM.settings && typeof LM.settings.previewRollback === 'function' ? LM.settings.previewRollback(entry.id) : [];
+                        if (!changes) {
                             renderRows();
+                            return;
                         }
+                        var pv = document.createElement('div');
+                        pv.className = 'lm-hist-preview';
+                        var pvHead = document.createElement('div');
+                        pvHead.className = 'lm-hist-preview-head';
+                        pvHead.textContent = !changes.length ? xT('lmx.ex.historyNothing')
+                            : changes.length === 1 ? xT('lmx.ex.historyPreviewOne') : xT('lmx.ex.historyPreview', [String(changes.length)]);
+                        pv.appendChild(pvHead);
+                        var pvList = document.createElement('div');
+                        pvList.className = 'lm-hist-plist';
+                        for (var c = 0; c < changes.length; c++)
+                            pvList.appendChild(histLine(changes[c].bag, changes[c].key, changes[c].from, changes[c].to));
+                        pv.appendChild(pvList);
+                        var pvBtns = document.createElement('div');
+                        pvBtns.className = 'lm-hist-pbtns';
+                        var cancel = document.createElement('button');
+                        cancel.type = 'button';
+                        cancel.className = 'btn btn-xs btn-default';
+                        cancel.textContent = xT('lmx.ex.historyCancel');
+                        cancel.addEventListener('click', function () { pv.remove(); });
+                        var apply = document.createElement('button');
+                        apply.type = 'button';
+                        apply.className = 'btn btn-xs btn-success';
+                        apply.textContent = xT('lmx.ex.historyApply');
+                        apply.addEventListener('click', function () {
+                            if (LM.settings && typeof LM.settings.rollbackHistory === 'function' && LM.settings.rollbackHistory(entry.id)) {
+                                if (window.toastr)
+                                    toastr.success(xT('lmx.ex.historyRestored'));
+                            }
+                            renderRows();
+                        });
+                        pvBtns.appendChild(cancel);
+                        pvBtns.appendChild(apply);
+                        pv.appendChild(pvBtns);
+                        info.appendChild(pv);
                     });
                     row.appendChild(info);
                     row.appendChild(btn);
