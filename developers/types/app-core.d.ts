@@ -452,6 +452,9 @@ interface Window {
     noOgarioSocket: boolean;
     /* app/app-server-session.js: the replay token of the replay being joined */
     replayToken: string | null;
+    /* app/app-server-session.js: the server identity of a game address (its token: the address bar's
+     * ?sip= and the Join box; an agar.io arena id, a private server's host), for windows naming a server */
+    _lmServerIdentity?: (ws: string, isRoomUrl: ((url: string) => boolean) | undefined) => { text: string | null | undefined, needBtoa: boolean, serverIP?: string, serverArena?: string };
     /* app/app-play-controls.js: the Expanding Land spectate button follows the world */
     _lwUpdateWorldSpecBtn: () => void;
     /* app/app-profile-identity.js: the owned agar.io skin is looked up once; the nick it was set for */

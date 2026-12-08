@@ -115,6 +115,11 @@
         return out;
     }
 
+    /** "1 switch", "{count} switches" @param {number} n @returns {string} */
+    function fakeSwitchCount(n: number): string {
+        return n === 1 ? fkT('lmx.fake.switchOne') : fkT('lmx.fake.switches', { count: String(n) });
+    }
+
     function normalizeServerKey(wsUrl: unknown): string {
         var s = String(wsUrl || '').trim();
         if (!s) return 'default';
@@ -352,57 +357,74 @@
         }
     }
 
+    /** The name a row gives its server: the token of the address bar's ?sip= link and the Join box
+     * (an agar.io arena id such as 8pr1cbc, a private or LegendWorld server's host and path), from the
+     * server session's own identity (app-server-session.js, window._lmServerIdentity); the stored
+     * address as it is when that is not loaded or names nothing.
+     * @param {string} serverKey the stored address (normalizeServerKey) @returns {string} */
+    function fakeServerLabel(serverKey: string): string {
+        if (!serverKey || serverKey === 'default') return '—';
+        var ident = window._lmServerIdentity;
+        if (typeof ident === 'function') {
+            try {
+                var text = ident('wss://' + serverKey, window._lmIsRoomUrl).text;
+                /* an agar.io region the arena token cannot pack keeps its address: region/ip */
+                if (text) return String(text).replace(/^wss?:\/\//i, '').replace(/^web-arenas-live-v25-0\.agario\.miniclippt\.com\//i, '');
+            } catch (e) { }
+        }
+        return serverKey;
+    }
+
+    /* the window's own parts on the theme's window variables (theme/ui-kit.js: --lm-w-*, set from the
+     * theme's --lm-pc/--lm-pc2/--lm-tc/--lm-mc by app-theme-apply.js), as the Practice, Discovery and
+     * Small Tools windows do; its frame, header, title, close button and footer are the shared modal
+     * chrome (theme/modal-chrome.js) */
     function ensureFakeModalStyle() {
         if (document.getElementById('lm-fake-style')) return;
         var st = document.createElement('style');
         st.id = 'lm-fake-style';
-        st.textContent =
-            '#lm-fake-backdrop{position:fixed;inset:0;z-index:10060;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:16px}' +
-            '#lm-fake-box{width:min(660px,96vw);max-height:84vh;display:flex;flex-direction:column;background:var(--lm-bg-panel,#161b22);color:var(--lm-text,#e6edf3);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 16px 48px rgba(0,0,0,.55);overflow:hidden}' +
-            '#lm-fake-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.1)}' +
-            '#lm-fake-head h3{margin:0;font-size:15px;font-weight:600}' +
-            '#lm-fake-controls{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.08);flex-wrap:wrap}' +
-            '#lm-fake-filter{flex:1;min-width:160px;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(255,255,255,.16);border-radius:4px;padding:5px 9px;font-size:12px}' +
-            '#lm-fake-list{flex:1;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}' +
-            '.lm-fake-row{padding:9px 11px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}' +
-            '.lm-fake-meta{font-size:11px;opacity:.78;display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}' +
-            '.lm-fake-badge{padding:1px 6px;border-radius:4px;background:rgba(255,193,7,.2);color:#ffd54f;font-weight:600;font-size:10px}' +
-            '.lm-fake-chain{font-size:12px;line-height:1.45;word-break:break-word}' +
-            '.lm-fake-empty{padding:26px 12px;text-align:center;opacity:.7;font-size:13px}' +
-            '#lm-fake-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid rgba(255,255,255,.1)}';
+        st.textContent = // i18n-ok: stylesheet CSS only, no UI text
+            '#lm-fake-modal .lm-modal-container{width:660px;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);font-size:var(--lm-w-fs,12px)}' +
+            '#lm-fake-controls{display:flex;gap:var(--lm-w-gap,6px);flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
+            '#lm-fake-filter{flex:1;min-width:160px;min-height:var(--lm-w-ctl,28px);box-sizing:border-box;background:var(--lm-w-field,var(--lm-pc2,#002f52));color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px);padding:2px 8px;font:inherit}' +
+            '#lm-fake-modal .lm-fake-btn{min-height:var(--lm-w-ctl,28px);padding:2px 12px;border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc,#fff);font:inherit;cursor:pointer}' +
+            '#lm-fake-modal .lm-fake-btn:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.14))}' +
+            '#lm-fake-list{padding:10px 14px;display:flex;flex-direction:column;gap:8px}' +
+            '.lm-fake-row{padding:8px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.04));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
+            '.lm-fake-meta{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7);display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}' +
+            '.lm-fake-badge{padding:0 6px;border-radius:var(--lm-radius-s,4px);border:1px solid var(--lm-w-acc,var(--lm-mc,#01d9cc));color:var(--lm-w-acc,var(--lm-mc,#01d9cc));font-weight:600}' +
+            '.lm-fake-chain{line-height:1.45;word-break:break-word}' +
+            '.lm-fake-empty{padding:26px 12px;text-align:center;color:var(--lm-tc2,#8096a7)}';
         document.head.appendChild(st);
     }
 
     function openFakeDetectorModal() {
+        /* the shared overlay (theme/modal-chrome.js, loaded before this file): its backdrop click and Esc
+         * (with the window stack) close it; it replaces an open one */
+        var mkOverlay = LM.ui && LM.ui.createModalOverlay;
+        if (typeof mkOverlay !== 'function') return;
+        _fakeModalRefresh = null;
+        var ov = mkOverlay('lm-fake-modal', 1000000);
         ensureFakeModalStyle();
-        if (typeof _fakeModalRefresh === 'function') _fakeModalRefresh = null;
-        var old = document.getElementById('lm-fake-backdrop');
-        if (old) old.remove();
-
         var onlyCurrent = true;
-        var backdrop = document.createElement('div');
-        backdrop.id = 'lm-fake-backdrop';
-        var box = document.createElement('div');
-        box.id = 'lm-fake-box';
+        function closeFakeModal() {
+            _fakeModalRefresh = null;
+            ov.remove();
+        }
 
+        var box = document.createElement('div');
+        box.className = 'lm-modal-container lm-w';
         var head = document.createElement('div');
-        head.id = 'lm-fake-head';
-        var title = document.createElement('h3');
+        head.className = 'lm-modal-header';
+        var title = document.createElement('div');
+        title.className = 'lm-modal-title';
         title.textContent = fkT('lmx.fake.title');
         var closeBtn = document.createElement('button');
         closeBtn.type = 'button';
-        closeBtn.className = 'btn btn-xs btn-default';
+        closeBtn.className = 'lm-modal-close';
         closeBtn.textContent = '×';
-        function onEsc(ev: KeyboardEvent) {
-            if (ev.key === 'Escape') closeFakeModal();
-        }
-        function closeFakeModal() {
-            _fakeModalRefresh = null;
-            document.removeEventListener('keydown', onEsc);
-            backdrop.remove();
-        }
+        closeBtn.setAttribute('aria-label', fkT('close'));
         closeBtn.addEventListener('click', closeFakeModal);
-        document.addEventListener('keydown', onEsc);
         head.appendChild(title);
         head.appendChild(closeBtn);
 
@@ -414,23 +436,24 @@
         searchIn.placeholder = fkT('lmx.fake.search');
         var scopeBtn = document.createElement('button');
         scopeBtn.type = 'button';
-        scopeBtn.className = 'btn btn-xs btn-primary';
+        scopeBtn.className = 'lm-fake-btn';
         controls.appendChild(searchIn);
         controls.appendChild(scopeBtn);
 
         var listEl = document.createElement('div');
         listEl.id = 'lm-fake-list';
+        listEl.className = 'lm-modal-body';
 
         var foot = document.createElement('div');
-        foot.id = 'lm-fake-foot';
+        foot.className = 'lm-modal-footer';
         var clearBtn = document.createElement('button');
         clearBtn.type = 'button';
-        clearBtn.className = 'btn btn-xs btn-danger';
+        clearBtn.className = 'btn btn-sm btn-danger';
         clearBtn.textContent = fkT('lmx.fake.clear');
         var doneBtn = document.createElement('button');
         doneBtn.type = 'button';
-        doneBtn.className = 'btn btn-xs btn-default';
-        doneBtn.textContent = fkT('lmx.ex.historyClose');
+        doneBtn.className = 'lm-fake-btn';
+        doneBtn.textContent = fkT('close');
         doneBtn.addEventListener('click', closeFakeModal);
         foot.appendChild(clearBtn);
         foot.appendChild(doneBtn);
@@ -439,11 +462,12 @@
         box.appendChild(controls);
         box.appendChild(listEl);
         box.appendChild(foot);
-        backdrop.appendChild(box);
-        backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop) closeFakeModal(); });
-        document.body.appendChild(backdrop);
+        ov.appendChild(box);
+        document.body.appendChild(ov);
 
         function render() {
+            /* closed by the overlay's own backdrop click or Esc: the IndexedDB load no longer redraws it */
+            if (!ov.isConnected) { if (_fakeModalRefresh === render) _fakeModalRefresh = null; return; }
             var curSrv = normalizeServerKey(window.legendmod && window.legendmod.ws);
             scopeBtn.textContent = fkT(onlyCurrent ? 'lmx.fake.thisServer' : 'lmx.fake.allServers');
             var q = String(searchIn.value || '').trim().toLowerCase();
@@ -455,7 +479,8 @@
                 var nicks: string[] = [];
                 for (var h = 0; h < r.history.length; h++) nicks.push(r.history[h].nick);
                 var chainStr = nicks.join(' -> ');
-                if (q && chainStr.toLowerCase().indexOf(q) < 0 && String(r.wireId).indexOf(q) < 0 && r.server.toLowerCase().indexOf(q) < 0) continue;
+                var srvName = fakeServerLabel(r.server);
+                if (q && chainStr.toLowerCase().indexOf(q) < 0 && String(r.wireId).indexOf(q) < 0 && r.server.toLowerCase().indexOf(q) < 0 && srvName.toLowerCase().indexOf(q) < 0) continue;
                 shown++;
                 var rowEl = document.createElement('div');
                 rowEl.className = 'lm-fake-row';
@@ -463,9 +488,10 @@
                 metaEl.className = 'lm-fake-meta';
                 var badge = document.createElement('span');
                 badge.className = 'lm-fake-badge';
-                badge.textContent = '#' + r.wireId + ' · ' + fkT('lmx.fake.switches', { count: String(r.switches) });
+                badge.textContent = '#' + r.wireId + ' · ' + fakeSwitchCount(r.switches);
                 var srvSpan = document.createElement('span');
-                srvSpan.textContent = r.server + ' · ' + new Date(r.updatedAt).toLocaleTimeString();
+                srvSpan.textContent = srvName + ' · ' + new Date(r.updatedAt).toLocaleTimeString();
+                srvSpan.title = r.server;
                 metaEl.appendChild(badge);
                 metaEl.appendChild(srvSpan);
                 var chainEl = document.createElement('div');
@@ -500,7 +526,7 @@
     LM.ui.getFakeHistory        = getFakeHistory;
     LM.ui.clearFakeHistory      = clearFakeHistory;
     LM.ui.openFakeDetectorModal = openFakeDetectorModal;
-    LM.ui._fakeHelpers          = { normalizeServerKey: normalizeServerKey, recordEntries: recordFakeEntries };
+    LM.ui._fakeHelpers          = { normalizeServerKey: normalizeServerKey, recordEntries: recordFakeEntries, serverLabel: fakeServerLabel, switchCount: fakeSwitchCount };
     LM.ui.appendLog4 = appendLog4;
     LM.ui.bumpLog    = bumpLog;
     LM.ui.newsubmit  = newsubmit;

@@ -372,5 +372,8 @@
         return result;
     }
     /* lm-server-codec:end */
+    /* the same identity for the windows that name a server by its token (the fake detector's rows,
+     * modules/ui/hud-logs.js), so they name it as the address bar and the Join box do */
+    window._lmServerIdentity = deriveServerIdentity;
     window._lmCore_app_server_session = true;
 })();

@@ -800,6 +800,35 @@ compressedLimits('');
     const recentKept = rec(row(4990, 'Renamed'), 'srv', 6001).length === 1;
     check('fake detector: 5000 wire ids without a nick switch keep at most 600 + 64 entries (the oldest forgotten, a recent one kept)', oldGone && recentKept);
 
+    /* fakeui (owner request): a row named its server by the stored websocket address
+     * (web-arenas-live-v25-0.agario.miniclippt.com/us-east-1/54-236-34-93) and counted "1 switches"; it
+     * names it by the token of the address bar's ?sip= (the server session's deriveServerIdentity, the real
+     * codec here) and says "1 switch" in the English pack */
+    {
+        const repo = path.join(__dirname, '..', '..');
+        const rg = fs.readFileSync(path.join(repo, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ss = fs.readFileSync(path.join(repo, 'LMexpress', 'engine', 'core', 'app', 'app-server-session.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ra = rg.indexOf('const ranges'), rb = rg.indexOf('];', rg.indexOf('const awsRegions')) + 2;
+        const ca = ss.indexOf('/* lm-server-codec:begin */'), cb = ss.indexOf('/* lm-server-codec:end */', ca);
+        const pack = JSON.parse(fs.readFileSync(path.join(repo, 'developers', 'i18n', 'src', 'lmx.json'), 'utf8')) as Record<string, { en: string }>;
+        const lctx = fctx as unknown as { lmT: (k: string) => string; LM: { ui: { _fakeHelpers: { serverLabel?: (k: string) => string; switchCount?: (n: number) => string } } } };
+        lctx.lmT = (k: string) => (pack[k] ? pack[k].en : k);
+        if (ra >= 0 && ca >= 0 && cb > ca) {
+            vm.runInContext(rg.slice(ra, rb) + '\n' + ss.slice(ca, cb) + '\nwindow._lmServerIdentity = deriveServerIdentity;\nwindow._lmArenaDecode = decodeLiveAddress;', fctx);
+        }
+        const fh = lctx.LM.ui._fakeHelpers;
+        const decode = (fctx as unknown as { _lmArenaDecode?: (t: string) => { ws: string | null } })._lmArenaDecode;
+        const wsKey = 'web-arenas-live-v25-0.agario.miniclippt.com/us-east-1/54-236-34-93';
+        const arena = typeof fh.serverLabel === 'function' ? fh.serverLabel(wsKey) : wsKey;
+        const arenaOk = /^[a-z0-9]{7}$/.test(arena) && !!decode && decode(arena).ws === 'wss://' + wsKey;
+        const oldArena = typeof fh.serverLabel === 'function' ? fh.serverLabel('live-arena-8pr1cbc.agar.io:443') : '';
+        const priv = typeof fh.serverLabel === 'function' ? fh.serverLabel('ffa.legendmod.ml:8080/el-teams') : '';
+        const counts = typeof fh.switchCount === 'function' ? [fh.switchCount(1), fh.switchCount(3)] : [];
+        check('fakeui: a fake detector row names its server by the ?sip= token (' + arena + ', old live-arena: ' + oldArena + ', private: ' + priv +
+            ') and counts "' + counts.join('", "') + '"',
+            arenaOk && oldArena === '8pr1cbc' && priv === 'ffa.legendmod.ml:8080/el-teams' && counts[0] === '1 switch' && counts[1] === '3 switches');
+    }
+
     /* bh21: its IndexedDB store (lm_fake_detector/switches) kept every switched id of every session and was
      * read whole at the first board; over 600 rows the ones the prune drops are deleted from it (the oldest) */
     const deleted: string[] = [];

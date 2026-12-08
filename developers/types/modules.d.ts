@@ -372,6 +372,8 @@ interface LmUi {
     _fakeHelpers?: {
         normalizeServerKey: (wsUrl: unknown) => string;
         recordEntries: (entries: ArrayLike<{ nick?: unknown; id?: unknown; wireId?: unknown; hasWireId?: unknown }>, serverKey: string, now?: number) => LmUiFakeChange[];
+        serverLabel: (serverKey: string) => string;
+        switchCount: (n: number) => string;
     };
     /* ui/leaderboard-skins.js */
     SLOT_COUNT?: number;
