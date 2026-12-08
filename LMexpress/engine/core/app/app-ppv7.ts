@@ -1274,6 +1274,11 @@
             /* Opcode 99 chat is not part of the agar.io protocol (chat 99 is already skipped
              * there), and Sigmally/Senpa would read the raw byte as another opcode. */
             if (window.legendmod.integrity || window.legendmod.serverType === 'sigmally' || window.legendmod.serverType === 'senpa') return;
+            /* Expanding Land neither: it reads this UTF-16 text as UTF-8 (its first unit's high byte is
+             * not 0, see buildChat99View), so nobody can read it there, and its 2 s chat window restarts
+             * even for a line it drops: every 10 s (repeatSendingSpecialSkins) a line typed right after
+             * was dropped by the server with no warning (the client's own 2 s check never saw this packet) */
+            if (_isExpandingLandClient(window.legendmod)) return;
             var encodedText = window.encodeLMInvisibleData(dataObj);
             if (!encodedText) return;
             try {
