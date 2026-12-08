@@ -542,7 +542,10 @@ function loadLegendPage(): void {
         if (activeFetch) { try { activeFetch.abort(); } catch (e) { } activeFetch = null; }
         cleanupFetch();
     }
-    function onEarlyHide(): void {
+    /* a page kept in the back/forward cache (persisted) resumes as it was: its timers continue and a
+     * request the browser dropped fails into the retry / error path, so only a real unload aborts (#133 N9) */
+    function onEarlyHide(ev?: Event): void {
+        if (ev && (ev as PageTransitionEvent).persisted) return;
         abortFetch();
     }
     /* Observe pagehide immediately before storage read completes (#133 N9). */
@@ -656,7 +659,9 @@ function writeLegendPage(html: string, source: string, boot: LmxLegendBootCallba
     if (cancelLeftovers) page = addLeftoverCancel(page);
     page = lmxPrepareOrderedWrite(page);
     var settled = false, handledFailure = false, activeRoot: Element | null = null, postWriteRoot: Element | null = null, extraTimer: ReturnType<typeof setTimeout> | null = null, pageUnloading = false, hideAttached = false, postHideAttached = false;
-    function onHide(): void {
+    function onHide(ev?: Event): void {
+        /* into the back/forward cache: the boot resumes with the page (#133 N9) */
+        if (ev && (ev as PageTransitionEvent).persisted) return;
         pageUnloading = true;
         clearTimeout(readinessTimer);
         cancelExtra();

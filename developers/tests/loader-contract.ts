@@ -3097,6 +3097,18 @@ async function verifyLoaderUserscriptSecurity(): Promise<void> {
     for (const h of n9.winListeners.pagehide || []) h();
     while (n9.timers.length) n9.timers.shift()!.f();
 
+    /* N9: a page kept in the back/forward cache (persisted) is not torn down: its boot goes on when the read settles */
+    let n9bResolve: (v: unknown) => void = () => { };
+    let n9bFetched = 0;
+    const n9b = bootUs({
+        gmObj: { getValue: () => new Promise((r) => { n9bResolve = r; }) },
+        gmXhr() { n9bFetched++; return { abort() { } }; }
+    });
+    for (const h of n9b.winListeners.pagehide || []) (h as (e: unknown) => void)({ persisted: true });
+    n9bResolve(null);
+    await new Promise<void>((r) => setImmediate(r));
+    assert.equal(n9bFetched, 1, 'N9: a persisted pagehide does not abort the pending boot');
+
     /* N7: throwing document.write detaches lmx-init listeners */
     const n7 = bootUs({
         gmGet: () => null,
