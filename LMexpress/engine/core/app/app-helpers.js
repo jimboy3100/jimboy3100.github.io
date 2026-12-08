@@ -550,7 +550,10 @@ function lmTextCacheEvict(cache, bytes, maxCount, maxBytes, keepFrame, limit) {
  * together do not all fall due in the same frame). Over the budget only urgent ones may
  * redraw; while busy (the last frame had to defer some) the budget too goes to urgent ones
  * only, so the first cells in draw order cannot take it in every frame. The rest show their
- * previous value (a new cell: no mass) a frame or a few longer.
+ * previous value (a new cell: no mass) a frame or a few longer. Since #141 item 3 the mass
+ * text is drawn from a glyph atlas (_lmMassGlyphDraw, always the current value); this budget
+ * only serves the texts it does not draw (other characters, a stroked label under a text
+ * alpha below 1).
  */
 /**
  * @param {{ txt?: string, style?: string, due: number } | null | undefined} entry

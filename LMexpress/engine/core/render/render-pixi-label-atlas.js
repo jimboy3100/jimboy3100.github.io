@@ -5,6 +5,14 @@
 (function () {
     var LM = window.legendmod = (window.legendmod || {});
     var drawRender = window.drawRender;
+    /* the characters of every mass text the glyph atlas draws (#141 item 3): digits, 12.3k and
+     * 1.2M (massFormat 2 and 3), the relative mass 1.25x and = (hudRelativeMass). Any other
+     * text keeps a raster of its own (_lmMassTexture) */
+    var LM_MASS_GLYPH_OK = new Uint8Array(128);
+    for (var mgi = 0, mgs = '0123456789.kMx='; mgi < mgs.length; mgi++)
+        LM_MASS_GLYPH_OK[mgs.charCodeAt(mgi)] = 1;
+    /* the fill of a glyph's stroke raster: nothing (fillText draws no pixel) */
+    var LM_MASS_CLEAR = 'rgba(0,0,0,0)';
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes
          * (render-pixi-text.js) */
@@ -786,7 +794,8 @@
             return [w, h];
         },
         /*
-         * Mass text of one cell: its own texture, drawn again in place when the text changes
+         * Mass text of one cell that the glyph atlas does not draw (_lmMassGlyphDraw): its own
+         * texture, drawn again in place when the text changes
          * (lmMassTexDue), instead of a new glTextCache texture for every mass value. Same raster
          * as getOrCreateTextTexture. Per frame: redraws while they took under 2 ms (only urgent
          * ones while busy), then at most 6 urgent ones (new cell, new style, value past its
@@ -897,6 +906,106 @@
             var up = size.length > 3 && stage && stage.stage ? stage.stage.cost : 0;
             this._lmMassSpent = (this._lmMassSpent || 0) + (t1 - t0) + up;
             return entry;
+        },
+        /*
+         * Mass text from a glyph atlas (#141 item 3): each character of the mass font and style is
+         * rastered once into the label atlas (glTextCache entries through _lmTextCached, the same
+         * _lmRasterText as every label), and the text is laid out from them in every frame, one
+         * quad per character: the value shown is always the current one, with no raster per
+         * value (_lmMassTexture redrew one per cell and value within 2 ms a frame, so a value could
+         * show up to 2 s late). The quads are placed by the advance widths of the characters, the
+         * text centred where the raster of the whole text centred it, at the same font, colours,
+         * stroke and height. With a stroke, the stroke rasters of all characters are drawn first
+         * and the fills over them, as strokeText then fillText draw a whole text. False: not drawn
+         * here (a character outside LM_MASS_GLYPH_OK, a stroked label under a text alpha below 1,
+         * where the fills over the strokes would differ from one raster drawn at that alpha, or a
+         * raster that failed); the caller then draws the text's own raster (_lmMassTexture).
+         */
+        _lmMassGlyphDraw(text, font, fillStyle, strokeStyle, strokeWidth, worldX, worldY, offsetY, worldH, z) {
+            var n = text.length;
+            if (!n || n > 16 || !(worldH > 0) || !this._lmTextOk())
+                return false;
+            var rev = window._lmFontRev || 0, gs = this._lmMassGlyphs;
+            if (!gs || gs.font !== font || gs.fill !== fillStyle || gs.stroke !== strokeStyle || gs.sw !== strokeWidth || gs.rev !== rev) {
+                /* glyphs of another style or font revision leave by the text cache's own trimming */
+                gs = this._lmMassGlyphs = { font: font, fill: fillStyle, stroke: strokeStyle, sw: strokeWidth, rev: rev, sep: !!(strokeStyle && strokeWidth > 0), g: [] };
+            }
+            if (gs.sep && (defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1) < 1)
+                return false;
+            var frame = this._lmTextFrame || 0, list = this._lmMassGlyphList || (this._lmMassGlyphList = []), total = 0, i, g;
+            try {
+                for (i = 0; i < n; i++) {
+                    g = this._lmMassGlyph(gs, text.charCodeAt(i), frame);
+                    if (!g)
+                        return false;
+                    list[i] = g;
+                    total += g.adv;
+                }
+                var h = list[0].fill.h;
+                if (!(h > 0))
+                    return false;
+                /* world units per raster pixel; the centre moved as drawPixiTextQuad moves it */
+                var k = worldH / h, halfH = worldH * 0.5;
+                var pt = this.getLegendWorldAttachedRenderPoint(worldX, worldY, this._elMapPointA);
+                var cx = pt.x, cy = pt.y;
+                /* pass 0: the strokes (a stroked style only), pass 1: the fills */
+                for (var pass = gs.sep ? 0 : 1; pass < 2; pass++) {
+                    var pen = -0.5 * total;
+                    for (i = 0; i < n; i++) {
+                        g = list[i];
+                        var e = (pass ? g.fill : g.line);
+                        /* each raster has its character centred in its box (_lmRasterText) */
+                        this._lmTextQuadAt(e, cx + (pen + 0.5 * g.adv) * k, cy, 0.5 * e.w * k, halfH, offsetY, z, -1);
+                        pen += g.adv;
+                    }
+                }
+                return true;
+            }
+            finally {
+                for (i = 0; i < n; i++)
+                    list[i] = null;
+            }
+        },
+        /* The glyph of character code c in the glyph set gs, its rasters current in this frame
+         * (frame): looked up in the text cache once per frame (kept there, in its LRU order, while
+         * drawn; made again after a cache trim, an atlas reset or a lost context), made on its
+         * first use (one measure, one or two rasters). null: not a mass glyph, or no raster */
+        _lmMassGlyph(gs, c, frame) {
+            var g = gs.g[c];
+            if (g && g.at === frame)
+                return g;
+            if (!g) {
+                if (!(c < 128 && LM_MASS_GLYPH_OK[c]))
+                    return null;
+                var ctx = this._textCtx;
+                if (!ctx)
+                    return null;
+                var ch = String.fromCharCode(c);
+                ctx.font = gs.font;
+                var adv = ctx.measureText(ch).width;
+                if (!(adv >= 0 && Number.isFinite(adv)))
+                    return null;
+                /* the fill raster keeps the stroke width for its box padding (no stroke drawn in
+                 * it): fill and stroke rasters of a character have the same box */
+                g = gs.g[c] = {
+                    ch: ch, adv: adv, at: -1, fill: null, line: null,
+                    fillKey: this._lmTextKey(ch, gs.font, gs.fill, gs.sep ? null : gs.stroke, gs.sw, gs.rev),
+                    lineKey: gs.sep ? this._lmTextKey(ch, gs.font, LM_MASS_CLEAR, gs.stroke, gs.sw, gs.rev) : ''
+                };
+            }
+            var line = null;
+            if (gs.sep) {
+                line = this._lmTextCached(g.lineKey, null, g.ch, gs.font, LM_MASS_CLEAR, gs.stroke, gs.sw);
+                if (!line)
+                    return null;
+            }
+            var fill = this._lmTextCached(g.fillKey, null, g.ch, gs.font, gs.fill, gs.sep ? null : gs.stroke, gs.sw);
+            if (!fill)
+                return null;
+            g.fill = fill;
+            g.line = line;
+            g.at = frame;
+            return g;
         },
         /*
          * Once per frame before the WebGL nick/mass pass: the mass redraw time and count start
@@ -1733,23 +1842,44 @@
                 if (!cell.isVirus && (defaultmapsettings.massFormat === 3 || defaultmapsettings.hudRelativeMass) && window.LMHudHelpers) {
                     massStr = window.LMHudHelpers.massText(massVal, cell);
                 }
-                /* one texture per cell, redrawn when the text changes (_lmMassTexture) */
-                var massEntry = this._lmMassTexture(cell, massStr, massFont, massColor, massStrokeColor, massStrokeW);
+                /* Mass update interval (massUpdateInterval, as Cell.setMass for Canvas2D): a new
+                 * text is shown only once the last one was shown that long */
+                var massMu = +defaultmapsettings.massUpdateInterval || 0;
+                if (massMu > 0) {
+                    var shownMap = this._lmMassShown || (this._lmMassShown = new WeakMap());
+                    var shown = shownMap.get(cell);
+                    if (!shown)
+                        shownMap.set(cell, { txt: massStr, at: Date.now() });
+                    else if (shown.txt !== massStr) {
+                        var shownNow = Date.now();
+                        if (shownNow - shown.at < massMu && shownNow >= shown.at)
+                            massStr = shown.txt;
+                        else {
+                            shown.txt = massStr;
+                            shown.at = shownNow;
+                        }
+                    }
+                }
+                /*
+                 * Stack mass below nickname without any circle-chord fit.
+                 * Width affects horizontal extent only, never height.
+                 * Its baseline where the Canvas2D one is (drawMass): the mass font in CSS
+                 * pixels as Cell.setFontSize makes it, its box right below the nick box.
+                 */
+                var massPx = cell.isVirus
+                    ? Math.max(4, Math.round(26 * viewScale * configuredMassScale))
+                    : Math.max(1, Math.round(nickPx * 0.85 * normalizedMassScale));
+                var massOffsetY = (nickWorldH > 0
+                    ? (nickPxFit + 2 * ~~(nickPxFit * 0.2) + massPx + 2 * ~~(massPx * 0.2)) * 0.5 / viewScale
+                    : 0) +
+                    this._lmLabelBase(massPx) / viewScale -
+                    this._lmLabelBase(massFontSize) * massWorldH / Math.ceil(massFontSize * 1.4);
+                /* the current value from the glyph atlas (#141 item 3) */
+                var massGlyphs = this._lmMassGlyphDraw(massStr, massFont, massColor, massStrokeColor, massStrokeW, cell.x, cell.y, massOffsetY, massWorldH, z);
+                /* else one texture per cell, redrawn when the text changes (_lmMassTexture) */
+                var massEntry = massGlyphs ? null :
+                    this._lmMassTexture(cell, massStr, massFont, massColor, massStrokeColor, massStrokeW);
                 if (massEntry) {
-                    /*
-                     * Stack mass below nickname without any circle-chord fit.
-                     * Width affects horizontal extent only, never height.
-                     * Its baseline where the Canvas2D one is (drawMass): the mass font in CSS
-                     * pixels as Cell.setFontSize makes it, its box right below the nick box.
-                     */
-                    var massPx = cell.isVirus
-                        ? Math.max(4, Math.round(26 * viewScale * configuredMassScale))
-                        : Math.max(1, Math.round(nickPx * 0.85 * normalizedMassScale));
-                    var massOffsetY = (nickWorldH > 0
-                        ? (nickPxFit + 2 * ~~(nickPxFit * 0.2) + massPx + 2 * ~~(massPx * 0.2)) * 0.5 / viewScale
-                        : 0) +
-                        this._lmLabelBase(massPx) / viewScale -
-                        this._lmLabelBase(massFontSize) * massWorldH / Math.ceil(massFontSize * 1.4);
                     this.drawPixiTextQuad(massEntry, cell.x, cell.y, massOffsetY, massWorldH, z);
                 }
             }

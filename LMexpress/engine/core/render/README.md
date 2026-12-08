@@ -225,7 +225,11 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   in one instanced Mesh.
   Skins: the layers the upload queue fills (`uploadSkinTexture`, `_lmSkinGpuPut`, render-pixi-skin-gpu.js)
   on PixiJS's context (`_lmSkinGl`, render-pixi-gl.js), the two skin arrays PixiJS texture array sources
-  (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`).
+  (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`). Each layer has its mip levels (512 down to 1, #141
+  item 5; ~171 MB an array instead of 128 MB), made again on the GPU after every write of the
+  layer (`_lmSkinMips`, `_lmRawGlLayerMips`: a skin, a GIF frame's layer, a video frame) and
+  sampled trilinear with `textureGrad` (gradients taken before any discard); an array whose levels
+  cannot be made is sampled from its base level, as before.
   Jelly: the vertex / index writer of the jelly batch (`_lmJellyPack`) and its GLSL (`_lmGlslJelly`, both
   render-pixi-cell-pack.js) in an indexed fill mesh and a band mesh, depth LEQUAL.
 - `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the text pass
@@ -233,6 +237,13 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   render-pixi-label-atlas.js: pages as PixiJS texture array sources (`_lmPixiTexArray`, defined in this
   file), uploads through `_lmTextGl` (render-pixi-gl.js)), each batch one Mesh with the atlas GLSL
   (`_lmGlslTextAtlas`, render-pixi-label-atlas.js), depth LEQUAL.
+  Mass text (#141 item 3) is laid out every frame from a glyph atlas (`_lmMassGlyphDraw`,
+  `_lmMassGlyph`): each character of `0123456789.kMx=` in the mass font, colours and stroke is
+  rastered once into the label atlas (text cache entries), one quad per character by its advance
+  width, the stroke rasters of a text before its fills; so the value shown is always the current
+  one (`massUpdateInterval` still holds a value that long). A text with other characters, or a
+  stroked one under a text alpha below 1, keeps its own raster per cell (`_lmMassTexture`, budget
+  `lmMassTexDue`).
   Fonts that finish loading (`window._lmFontRev`, one `loadingdone` listener in `runtime-globals.js`)
   give the nick and FX text keys, the mass style, the measured label widths (`_lmEmCheck`) and the FX
   text offsets (`_lmPixiTextOff`) a new revision: labels rastered with a fallback font are made again,

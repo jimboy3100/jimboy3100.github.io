@@ -521,6 +521,19 @@ interface LmTextEntry {
 interface LmMassEntry extends LmTextEntry {
     txt: string; style: string; at: number; due: number;
 }
+/* one character of the mass glyph atlas (_lmMassGlyph): its advance width in raster pixels,
+ * its fill raster and (a stroked style) its stroke raster, current in text frame at */
+interface LmMassGlyph {
+    ch: string; adv: number; at: number;
+    fill: LmTextEntry | null; line: LmTextEntry | null;
+    fillKey: string; lineKey: string;
+}
+/* the mass glyphs of one font, colours, stroke and font revision; sep: stroke rasters apart
+ * from the fills; g: by character code */
+interface LmMassGlyphSet {
+    font: string; fill: string; stroke: string | null; sw: number; rev: number; sep: boolean;
+    g: (LmMassGlyph | undefined)[];
+}
 /* app/app-helpers.js lmTextAtlasNew / lmTextAtlasAlloc: the shelf allocator of the atlas pages */
 interface LmAtlasShelf { y: number; h: number; used: number; free: number[]; }
 interface LmAtlasPage { top: number; shelves: LmAtlasShelf[]; }
@@ -1610,6 +1623,13 @@ interface DrawRender {
     _lmRasterText(text: string, font: string, fillStyle: string, strokeStyle: string | null | undefined, strokeWidth: number | undefined, stage?: LmTextAtlas | null): number[] | null;
     _lmRasterImage(src: LmMarkSource): number[] | null;
     _lmMassTexture(cell: LmCell, text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number): LmMassEntry | null;
+    /* the mass text drawn from the glyph atlas; false: not drawn (the caller uses _lmMassTexture) */
+    _lmMassGlyphDraw(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, worldX: number, worldY: number, offsetY: number, worldH: number, z: number): boolean;
+    _lmMassGlyph(gs: LmMassGlyphSet, c: number, frame: number): LmMassGlyph | null;
+    _lmMassGlyphs: LmMassGlyphSet | null;
+    _lmMassGlyphList: (LmMassGlyph | null)[];
+    /* the mass text shown per cell and when it was set (massUpdateInterval) */
+    _lmMassShown: WeakMap<LmCell, { txt: string; at: number }> | null;
     _lmTextFrameBegin(): void;
     _lmTextIdle(): void;
     /* targetWorldH <= 0: the texture's own height on screen */
