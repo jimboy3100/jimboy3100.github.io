@@ -23,8 +23,8 @@
     var initRoot: HTMLElement | null = null;
     /** @type {(() => void) | null} */
     var engineWait: (() => void) | null = null;
-    /** @type {(() => void) | null} */
-    var waitPagehide: (() => void) | null = null;
+    /** @type {((ev?: Event) => void) | null} */
+    var waitPagehide: ((ev?: Event) => void) | null = null;
     var INIT_DOM_WAIT_MS = 15000;
 
     function engineFailed() {
@@ -273,13 +273,16 @@
                 failInitState(new Error(boot.requiredFailed ? 'Required module failed to load: ' + boot.requiredFailed : engineFailed() ? (boot.initError || 'Engine initialization failed') : window._lmStaticInitPending ? 'engine startup did not complete' : 'required message-box did not appear'));
             }, INIT_DOM_WAIT_MS);
             if (typeof window.addEventListener === 'function' && typeof window.removeEventListener === 'function') {
-                waitPagehide = function () {
+                /* a page kept in the back/forward cache (persisted) resumes as it was, its wait with it
+                 * (#133 N9): only a real unload stops the wait (stopInitWait removes this listener) */
+                waitPagehide = function (ev?: Event) {
+                    if (ev && (ev as PageTransitionEvent).persisted) return;
                     if (initState === 'waiting') {
                         stopInitWait();
                         cancelServerStartupWork();
                     }
                 };
-                window.addEventListener('pagehide', waitPagehide, { once: true });
+                window.addEventListener('pagehide', waitPagehide);
             }
             tryStart();
         } catch (e) {
