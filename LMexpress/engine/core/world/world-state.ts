@@ -731,8 +731,9 @@
          * oscillator of one internal displacement q, a second harmonic, pressure, spin
          * and four impulses, stepped at a fixed 1/60 s (at most 3 steps a frame; a frame
          * over 100 ms is dropped; the contour is interpolated between two steps). Its
-         * inputs are only what the client observed: the packet velocity (lmObsVelocity:
-         * _lmVX, _lmVY, _lmVelocityAt), the eats of the main connection (liquidEat), a
+         * inputs are only what the client observed: the accepted positions of the world updates
+         * that committed (liquidMotionOpen .. liquidMotionCommit: per source, at its receive time),
+         * the eats of the main connection (liquidEat), a
          * virus' accepted growth (targetSize) and the overlap of two drawn cells of one source. The other cells
          * get a round contour. A source, socket generation or display transform change
          * settles the slot; a gap over 0.35 s or a speed beyond the clamp restarts only
@@ -854,6 +855,9 @@
             shotKick: 0.8
         },
         _lmLqRt: null,
+        /* the last token given to a world update's accepted motion (liquidMotionOpen): never reset,
+         * so a token of an older update or runtime never closes a newer one */
+        _lmLqMsn: 0,
         /* the runtime of the Liquid frames (made on the first one, dropped by clearLiquid) */
         /** @returns {LmLiquidRuntime} */
         liquidStart: function (): LmLiquidRuntime {
@@ -864,7 +868,8 @@
                 frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, dom: 0,
                 wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
                 wpk: 0, wep: -1, wat: NaN, wg: new Float64Array(8),
-                cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0, eats: [], en: 0
+                cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0, eats: [], en: 0,
+                mq: [], mn: 0, mtk: 0, msrc: -1, mgen: -1, mat: 0, mb: new Float64Array(10)
             };
             for (var pi = 0; pi < this._lmLqK.pieceCap; pi++) rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
             for (var ei = 0; ei < this._lmLqK.eatCap; ei++) rt.eats.push({ eater: null, victim: null, sx: 0, sy: 0, size: 0, player: false });
@@ -887,7 +892,8 @@
                 mx: 0, my: 0, mp: 0,
                 wall: new Float64Array(15), wnx: 0, wny: 0,
                 virAt: NaN, popAt: NaN, fed: 0, csh: 0,
-                t2c: 0, t2s: 0, k2c: 0, k2s: 0, mom: 0, mt: 0
+                t2c: 0, t2s: 0, k2c: 0, k2s: 0, mom: 0, mt: 0,
+                mk: 0, msx: 0, msy: 0, ok: 0, oc: 0, ost: 0, osrc: -1, ogen: -1, oxf: 0, oxv: 0, ox: 0, oy: 0, oat: 0
             };
             rt.slots.push(s);
             return s;
@@ -960,6 +966,8 @@
             s.seen = rt.frame;
             this.liquidKeys(s, cell);
             s.velAt = 0;
+            /* no accepted position of the slot's earlier cell (liquidMotionCommit) reaches this one */
+            s.mk = s.ok = s.oc = 0;
             s.size = cell.targetSize;
             /* a fixed start phase per slot life (golden angle): no random numbers */
             s.phase = (s.stamp * 2.399963229728653) % (2 * Math.PI);
@@ -989,26 +997,28 @@
             this.liquidRelease(rt, s);
             return rt.free.pop() || null;
         },
-        /* A new velocity sample of the cell (lmObsVelocity), in radii per second: a smoothed
-         * velocity, its acceleration (the force on the material) and a bounded turn (spin).
-         * A gap, a step back or a jump beyond the clamp restarts the history without a kick. */
+        /* Live play (#126 A10, A25 §2-4): the newest accepted position of the cell that committed
+         * (liquidMotionCommit) since the last frame, at its update's receive time, into the motion
+         * history (liquidTrack). Only one of the slot's own life (stamp) and of the source, socket
+         * generation and display transforms the slot is keyed to now: a position of another
+         * source, an older socket or another transform is never set against this one. Nothing
+         * of lmObsVelocity (its times are when the packets were handled). */
         /** @param {LmLiquidSlot} s @param {LmCell} cell */
-        liquidObserve: function (s: LmLiquidSlot, cell: LmCell) {
-            var at = cell._lmVelocityAt;
-            if (!(at > 0) || at === s.velAt) return;
-            var wx = cell._lmVX, wy = cell._lmVY;
-            if (typeof wx !== 'number' || typeof wy !== 'number') return;
-            this.liquidSample(s, cell, at, wx, wy);
+        liquidAccepted: function (s: LmLiquidSlot, cell: LmCell) {
+            if (!s.ok || s.ok === s.oc) return;
+            s.oc = s.ok;
+            if (s.ost !== s.stamp || s.osrc !== s.src || s.ogen !== s.gen || s.oxf !== s.xf || s.oxv !== s.xv) return;
+            this.liquidTrack(s, cell, s.oat, s.ox, s.oy);
         },
-        /* In a replay and in Practice (#126 A25) the material's velocity comes from the accepted
-         * target position (targetX, targetY: the last world update handled) on the recording's or
-         * the simulation's clock (at: lmReplayClockMs, LMPractice.liquidClockMs), not from
-         * lmObsVelocity, whose times are when the packets were handled (another playback speed would
-         * scale it; Practice feeds up to four ticks at one wake). The first position, a step back of the clock or a
+        /* An accepted position (x, y) of the cell at time at into the motion history: in live play
+         * a committed world update's (liquidAccepted, its receive time), in a replay and in
+         * Practice (#126 A25) the target position (targetX, targetY: the last world update
+         * handled) on the recording's or the simulation's clock (lmReplayClockMs,
+         * LMPractice.liquidClockMs: another playback speed would scale handling times; Practice
+         * feeds up to four ticks at one wake). The first position, a step back of the clock or a
          * gap starts the history again without a kick; one clock time gives one sample. */
-        /** @param {LmLiquidSlot} s @param {LmCell} cell @param {number} at */
-        liquidTrack: function (s: LmLiquidSlot, cell: LmCell, at: number) {
-            var x = cell.targetX, y = cell.targetY;
+        /** @param {LmLiquidSlot} s @param {LmCell} cell @param {number} at @param {number} x @param {number} y */
+        liquidTrack: function (s: LmLiquidSlot, cell: LmCell, at: number, x: number, y: number) {
             if (!(at > 0) || at === s.velAt || !isFinite(x) || !isFinite(y)) return;
             if (!(s.velAt > 0) || at < s.velAt) {
                 s.px = x; s.py = y; s.velAt = at;
@@ -1586,6 +1596,88 @@
             for (var i = 0; i < rt.en; i++) { var e = rt.eats[i] as LmLiquidEat; e.eater = e.victim = null; }
             rt.en = 0;
         },
+        /*
+         * The accepted motion of one world update (#126 A10, A25 §2-4; only while Liquid runs):
+         * the update of source src (0 the main connection, agar-world-updates.js updateCells; else
+         * that multibox unit or Full Map tile, spect.js updateCells) with socket generation gen,
+         * received at at (ms, the performance.now() clock: one clock for every source) opens it
+         * (liquidMotionOpen, after the walk that proved it whole), each record of a cell holding a
+         * slot stages its accepted position (liquidMotionStage: the last record of a cell wins, at
+         * most one entry per slot, so at most maxSlots), and only the update's commit publishes them
+         * (liquidMotionCommit: the main connection's after its removals, a unit's after its
+         * calibration) when the source, its generation and its coordinate basis (liquidBasis) are
+         * still the ones it opened with. A fault (#119), a refused or quarantined update, a world
+         * reset of that source (clearLiquid) or any update not committed publishes nothing
+         * (liquidMotionDrop). One update at a time: a nested one stages nothing. Each published
+         * position carries its source, generation and transform epochs (liquidAccepted proves them
+         * against the slot's keys). Nothing is made per update or per record.
+         */
+        /* the coordinate basis of a source into rt.mb from o: a unit's display transform (mb-twins.js
+         * lmMbXfSig: its revision and where it puts two raw points), the main connection's Rotate Map */
+        /** @param {LmLiquidRuntime} rt @param {LmMbUnit | null} sp @param {number} o */
+        liquidBasis: function (rt: LmLiquidRuntime, sp: LmMbUnit | null, o: number) {
+            var b = rt.mb;
+            if (sp && typeof lmMbXfSig === 'function') { lmMbXfSig(sp, b, o); return; }
+            b[o] = typeof this.vnr === 'number' ? this.vnr : -1;
+            b[o + 1] = b[o + 2] = b[o + 3] = b[o + 4] = 0;
+        },
+        /* the token of the update (0: none, Liquid not running or another update open) */
+        /** @param {number} src @param {number} gen @param {number} at @param {LmMbUnit | null} sp @returns {number} */
+        liquidMotionOpen: function (src: number, gen: number, at: number, sp: LmMbUnit | null): number {
+            var rt = this._lmLqRt;
+            if (!rt || rt.mtk || !(at > 0) || !isFinite(at)) return 0;
+            rt.mtk = ++this._lmLqMsn;
+            rt.msrc = src; rt.mgen = gen; rt.mat = at; rt.mn = 0;
+            this.liquidBasis(rt, sp, 0);
+            return rt.mtk;
+        },
+        /* a record of the open update tok: cell (holding slot s) accepted at (x, y) */
+        /** @param {number} tok @param {LmLiquidSlot} s @param {LmCell} cell @param {number} x @param {number} y */
+        liquidMotionStage: function (tok: number, s: LmLiquidSlot, cell: LmCell, x: number, y: number) {
+            var rt = this._lmLqRt;
+            if (!rt || !tok || tok !== rt.mtk || s.cell !== cell || cell._lmLq !== s || cell.removed ||
+                s.src !== rt.msrc || this.liquidSrc(cell) !== rt.msrc || cell._lmGen !== rt.mgen || !isFinite(x) || !isFinite(y)) return;
+            if (s.mk !== tok) {
+                if (rt.mn >= this._lmLqK.maxSlots) return;
+                rt.mq[rt.mn++] = s;
+                s.mk = tok;
+            }
+            s.msx = x; s.msy = y;
+        },
+        /* the commit of source src's open update (gen and sp: its generation and unit now); returns
+         * how many positions it published. Another source's open update is left to its own commit. */
+        /** @param {number} src @param {number} gen @param {LmMbUnit | null} sp @returns {number} */
+        liquidMotionCommit: function (src: number, gen: number, sp: LmMbUnit | null): number {
+            var rt = this._lmLqRt;
+            if (!rt || !rt.mtk || rt.msrc !== src) return 0;
+            var tok = rt.mtk, b = rt.mb, n = 0, i: number;
+            try {
+                if (gen !== rt.mgen) return 0;
+                /* a basis changed while the update was applied (a calibration): its positions are of two */
+                this.liquidBasis(rt, sp, 5);
+                for (i = 0; i < 5; i++) if (!(b[i] === b[i + 5])) return 0;
+                var xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[src] || 0) : 0;
+                var xv = typeof _lmMbXfEpV !== 'undefined' ? _lmMbXfEpV : 0;
+                for (i = 0; i < rt.mn; i++) {
+                    var s = rt.mq[i] as LmLiquidSlot, c = s.cell;
+                    if (s.mk !== tok || !c || c._lmLq !== s || c.removed || s.src !== src) continue;
+                    s.ok = tok; s.ost = s.stamp; s.osrc = src; s.ogen = gen; s.oxf = xf; s.oxv = xv;
+                    s.ox = s.msx; s.oy = s.msy; s.oat = rt.mat;
+                    n++;
+                }
+                return n;
+            }
+            finally { this.liquidMotionDrop(tok); }
+        },
+        /* the update tok is over: what it staged and did not publish is dropped (an older token: nothing) */
+        /** @param {number} tok */
+        liquidMotionDrop: function (tok: number) {
+            var rt = this._lmLqRt;
+            if (!rt || !tok || rt.mtk !== tok) return;
+            for (var i = 0; i < rt.mn; i++) { (rt.mq[i] as LmLiquidSlot).mk = 0; rt.mq[i] = null; }
+            rt.mn = 0;
+            rt.mtk = 0;
+        },
         /* The very slight reaction of an own split or feed (_lmLqK splitAmp / feedAmp): a membrane
          * bulge toward (x, y) (a direction), nothing else; only a slot of a cell big enough on the
          * screen, none while a replay is paused or re-handles its packets for a seek. */
@@ -2044,8 +2136,8 @@
                     s.velAt = 0;
                 }
                 if (!paused) {
-                    if (dom !== 0) this.liquidTrack(s, cell, now);
-                    else this.liquidObserve(s, cell);
+                    if (dom !== 0) this.liquidTrack(s, cell, now, cell.targetX, cell.targetY);
+                    else this.liquidAccepted(s, cell);
                     /* a virus that grew (fed): pressure from inside, once per accepted radius change
                      * (targetSize: the radius of the world update handled; #126 A24/A25), never from
                      * the drawn size easing toward it frame by frame. Not across a gap or a new
@@ -2101,6 +2193,8 @@
         /** @param {LmCell[]} cells @param {number} [src] */
         clearLiquid: function (cells: LmCell[], src?: number) {
             var rt = this._lmLqRt, k: number, s: LmLiquidSlot, c: LmCell | null, one = src !== undefined;
+            /* the open update's accepted positions (liquidMotionStage) of the source that went, or of all */
+            if (rt && rt.mtk && (!one || rt.msrc === src)) this.liquidMotionDrop(rt.mtk);
             if (rt && one) {
                 for (k = 0; k < rt.slots.length; k++) {
                     s = rt.slots[k] as LmLiquidSlot; c = s.cell;

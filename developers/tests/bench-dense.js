@@ -52,6 +52,8 @@ function loadJelly(opts = {}) {
     const qtSrc = _lmReadSource(opts.qt || _lmResolvePath('ogario/' + ('wasm_quadtree.js'))).replace(/\r\n/g, '\n');
     const pqtSrc = _lmReadSource(_lmResolvePath('ogario/' + ('quadtree.js')));
     const wasmBytes = fs.readFileSync(path.join(root, 'wasm', 'quadtree.wasm'));
+    /* a unit's display-transform signature (mb-twins.js), Liquid's per-update coordinate basis */
+    const xfSig = sliceBetween(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-twins.js'), 'utf8').replace(/\r\n/g, '\n'), 'function lmMbXfSig(', '\nfunction _lmMbXfChanged(');
     const cellBody = sliceBetween(src, '        this.updateNumPoints = function () {', '        this.update = function (x, y, mass, isVirus, isPlayer, nick) {') +
         sliceBetween(src, '        this.isInView = function () {', '        this.isInV = function () {');
     /* The frame's preparation pass, when the source has it as an LM function (it sits just
@@ -84,7 +86,7 @@ function loadJelly(opts = {}) {
          * that does not contribute, window._tOldGen a socket generation that is not current */
         'function _lmMbFeeds(c) { return !(window._tNoFeed && c.spectator === window._tNoFeed); }\n' +
         'function _lmMbGenCurrent(c) { return !(window._tOldGen && c._lmGen === window._tOldGen); }\n' +
-        pqtSrc + '\n' + qtSrc + '\n' +
+        xfSig + '\n' + pqtSrc + '\n' + qtSrc + '\n' +
         'var LM = ({ quadtree: null,\n' + lmBody + '});\n' +
         'LM.cells = []; LM.viewX = 0; LM.viewY = 0; LM.camMinX = 0; LM.camMinY = 0; LM.camMaxX = 0; LM.camMaxY = 0; LM.hideSmallBots = false;\n' +
         'function Cell() {\n' + cellBody + '}\n' +
@@ -469,13 +471,37 @@ function liquidChecks(J, check) {
                 v.push(p.x, p.y, p.rl);
         return v;
     };
+    /* live play (#126 A10, A25): one committed world update per source of the cells of list at
+     * time at, each record at its cell's position (or pos(c)); only cells holding a slot stage */
+    const motion = (list, at, pos) => {
+        const srcs = [];
+        for (const c of list) {
+            if (c.isFood)
+                continue;
+            if (c._lmGen === undefined)
+                c._lmGen = 0;
+            const sc = c.spectator || 0;
+            if (srcs.indexOf(sc) < 0)
+                srcs.push(sc);
+        }
+        for (const src of srcs) {
+            const tok = LM.liquidMotionOpen(src, 0, at, null);
+            for (const c of list) {
+                if (c.isFood || (c.spectator || 0) !== src || !c._lmLq)
+                    continue;
+                const p = pos ? pos(c) : null;
+                LM.liquidMotionStage(tok, c._lmLq, c, p ? p[0] : c.x, p ? p[1] : c.y);
+            }
+            LM.liquidMotionCommit(src, 0, null);
+        }
+    };
     const run = (frames) => {
         LM.clearLiquid(LM.cells);
         const cells = makeScene(J, 400, 100, 777);
         t = 1000;
         let deformed = 0, spread = 1;
         for (let f = 0; f < frames; f++) {
-            /* a packet every 3 frames; half of the bodies turn round every 12 frames */
+            /* a committed update every 3 frames; half of the bodies turn round every 12 frames */
             if (f % 3 === 0) {
                 for (let i = 0; i < cells.length; i++) {
                     const c = cells[i];
@@ -485,10 +511,8 @@ function liquidChecks(J, check) {
                         c.vx = -c.vx;
                         c.vy = -c.vy;
                     }
-                    c._lmVX = c.vx * 0.06;
-                    c._lmVY = c.vy * 0.06;
-                    c._lmVelocityAt = t;
                 }
+                motion(cells, t);
             }
             stepWorld(J, cells);
             frame();
@@ -725,6 +749,8 @@ function liquidChecks(J, check) {
     LM.clearLiquid(LM.cells);
     resyncChecks();
     LM.clearLiquid(LM.cells);
+    motionChecks();
+    LM.clearLiquid(LM.cells);
     /* #126 A26 §3 / A28 §2: the map wall. A proven border (the map owner applied this socket's
      * current server border) flattens the side of a cell facing it, steadily (no growth, no wake
      * while resting), both walls in a corner, a sliding cell turns; no ray ever reaches past
@@ -842,18 +868,17 @@ function liquidChecks(J, check) {
         /* sliding along the wall turns the material; within the spin bound */
         let spin = 0;
         for (let f = 0; f < 60; f++) {
-            if (f % 3 === 0) {
-                right._lmVX = 0;
-                right._lmVY = 0.3;
-                right._lmVelocityAt = t;
-            }
+            if (f % 3 === 0)
+                motion([right], t);
             right.y += 5;
             frame();
             if (rs)
                 spin = rs.spin;
         }
-        right._lmVY = 0;
-        right._lmVelocityAt = t;
+        /* then at rest: two updates at the same place */
+        motion([right], t);
+        frame();
+        motion([right], t);
         check('liquid wall: sliding along a wall turns the material (spin ' + spin.toFixed(3) + ')', spin !== 0 && Math.abs(spin) <= K.maxSpin);
         /* an unproven border (the map owner applied another box, or an older socket's): eased out, round */
         L.mapMinX = -1999;
@@ -1096,16 +1121,11 @@ function liquidChecks(J, check) {
         check('liquid touch: eats from many directions saturate the pressure (' + four.toFixed(4) + ', a sum would clamp at 1); one past four stronger directions adds only pressure', !!es && Math.abs(four - union) < 1e-12 && es.impulseCount === 4 && five > four && five < 1);
         /* sliding past each other: both turn the same way; still neighbours do not */
         let spin1 = 0, spin2 = 0;
+        const t0 = t, sy1 = slide1.y, sy2 = slide2.y;
         for (let f = 0; f < 30; f++) {
-            if (f % 3 === 0) {
-                slide1._lmVX = 0;
-                slide1._lmVY = 0.2;
-                slide1._lmVelocityAt = t;
-                slide2._lmVX = 0;
-                slide2._lmVY = -0.2;
-                slide2._lmVelocityAt = t;
-            }
-            /* (the accepted velocities only: the two stay in touch for the check) */
+            /* (the accepted positions only, 0.2 a ms apart: the two drawn stay in touch for the check) */
+            if (f % 3 === 0)
+                motion([slide1, slide2], t, (c) => [c.x, c === slide1 ? sy1 + 0.2 * (t - t0) : sy2 - 0.2 * (t - t0)]);
             frame();
         }
         const s1 = slot(slide1), s2 = slot(slide2), q1 = slot(still1), q2 = slot(still2);
@@ -1360,13 +1380,7 @@ function liquidChecks(J, check) {
         t = 1000;
         for (let f = 0; f < 60; f++) {
             if (f % 3 === 0)
-                for (const c of cells) {
-                    if (!c.isFood) {
-                        c._lmVX = c.vx * 0.06;
-                        c._lmVY = c.vy * 0.06;
-                        c._lmVelocityAt = t;
-                    }
-                }
+                motion(cells, t);
             stepWorld(J, cells);
             frame();
         }
@@ -1406,6 +1420,142 @@ function liquidChecks(J, check) {
         frame();
         const fresh = !!mainCell && !!mainCell._lmLq && mainCell._lmLq.impulseCount === 0 && hadImpulse === 1;
         check('liquid resync: a main world reset beside units releases only its slots, pieces and wall history; the units\' material goes on; its cells start again at rest', spec.length > 10 && kept && dropped && fresh);
+    }
+    /* #126 A10, A25 §2-4: live play takes a cell's motion only from the accepted positions of world
+     * updates that committed: staged per record (the last of a cell wins), published at the commit
+     * with the update's source, generation and basis, none from a faulted, nested or refused update,
+     * none across a world reset of that source, none of another source or of a changed basis; the
+     * history then follows the committed positions on their receive times. */
+    function motionChecks() {
+        const L = LM;
+        const mk = (x, src) => {
+            const c = new J.Cell();
+            c.id = 7e6 + x;
+            c.x = c.targetX = x;
+            c.y = c.targetY = 0;
+            c.size = c.targetSize = 150;
+            c.isVirus = false;
+            c.isFood = false;
+            c.removed = false;
+            c.invisible = false;
+            c.points = [];
+            c.pointsVel = [];
+            c.maxPointRad = 0;
+            c.vx = 0;
+            c.vy = 0;
+            c._lmGen = 0;
+            if (src)
+                c.spectator = src;
+            return c;
+        };
+        setCamera(J);
+        L.vnr = 0;
+        const m = mk(-600, 0), u = mk(600, 2);
+        LM.cells = [m, u];
+        t = 1000;
+        for (let f = 0; f < 3; f++)
+            frame();
+        const sm = m._lmLq, su = u._lmLq;
+        if (!sm || !su) {
+            check('liquid motion: the two cells hold slots', false);
+            return;
+        }
+        /* Liquid off: nothing opens */
+        const rt0 = L._lmLqRt || null;
+        L._lmLqRt = null;
+        const offTok = LM.liquidMotionOpen(0, 0, t, null);
+        L._lmLqRt = rt0;
+        /* staged, then published only at the commit; the last record of a cell wins */
+        let tok = LM.liquidMotionOpen(0, 0, t, null);
+        LM.liquidMotionStage(tok, sm, m, m.x + 3, 0);
+        LM.liquidMotionStage(tok, sm, m, m.x + 5, 0);
+        const unseen = sm.ok === 0 && sm.mk === tok;
+        const nested = LM.liquidMotionOpen(2, 0, t, null);
+        /* a unit's cell is no record of the main connection's update */
+        LM.liquidMotionStage(tok, su, u, u.x + 5, 0);
+        const foreign = su.mk === 0;
+        const n1 = LM.liquidMotionCommit(0, 0, null);
+        const published = n1 === 1 && sm.ok === tok && sm.ox === m.x + 5 && sm.osrc === 0 && sm.ogen === 0 && sm.oat === t && su.ok === 0 && sm.mk === 0 && !!L._lmLqRt && L._lmLqRt.mtk === 0;
+        check('liquid motion: an update\'s accepted position is staged (the last record of a cell wins) and published only at its commit, of its own source only; one update at a time, none while Liquid is off', offTok === 0 && unseen && nested === 0 && foreign && published);
+        /* a faulted update (dropped) publishes nothing, nor does its commit after the drop; a stale
+         * token closes no newer update */
+        const okBefore = sm.ok, oxBefore = sm.ox;
+        tok = LM.liquidMotionOpen(0, 0, t + 5, null);
+        LM.liquidMotionStage(tok, sm, m, m.x + 50, 0);
+        LM.liquidMotionDrop(tok);
+        const n2 = LM.liquidMotionCommit(0, 0, null);
+        const tok2 = LM.liquidMotionOpen(0, 0, t + 6, null);
+        LM.liquidMotionDrop(tok);
+        const stillOpen = !!L._lmLqRt && L._lmLqRt.mtk === tok2;
+        LM.liquidMotionDrop(tok2);
+        check('liquid motion: a faulted update publishes nothing; an older token closes no newer update', n2 === 0 && sm.ok === okBefore && sm.ox === oxBefore && sm.mk === 0 && stillOpen && tok2 > tok);
+        /* another socket generation or a changed basis at the commit (the main connection's Rotate
+         * Map; a unit's transform after its calibration, mb-twins.js lmMbXfSig) publishes nothing */
+        tok = LM.liquidMotionOpen(0, 0, t + 7, null);
+        LM.liquidMotionStage(tok, sm, m, m.x + 60, 0);
+        const nGen = LM.liquidMotionCommit(0, 1, null);
+        tok = LM.liquidMotionOpen(0, 0, t + 8, null);
+        LM.liquidMotionStage(tok, sm, m, m.x + 60, 0);
+        L.vnr = 1;
+        const nVnr = LM.liquidMotionCommit(0, 0, null);
+        L.vnr = 0;
+        const sp = { _lmXfRev: 4, k: 1, getX(x) { return x * this.k; }, getY(y) { return y; } };
+        tok = LM.liquidMotionOpen(2, 0, t + 9, sp);
+        LM.liquidMotionStage(tok, su, u, u.x + 60, 0);
+        sp.k = 2;
+        const nXf = LM.liquidMotionCommit(2, 0, sp);
+        sp.k = 1;
+        tok = LM.liquidMotionOpen(2, 0, t + 10, sp);
+        LM.liquidMotionStage(tok, su, u, u.x + 7, 0);
+        LM.liquidMotionStage(tok, sm, m, m.x + 7, 0);
+        const nU = LM.liquidMotionCommit(2, 0, sp);
+        check('liquid motion: another socket generation or a basis changed while the update was applied publishes nothing; a unit\'s update publishes its own cells only', nGen === 0 && nVnr === 0 && nXf === 0 && sm.ok === okBefore && nU === 1 && su.osrc === 2 && su.ox === u.x + 7 && sm.ox === oxBefore);
+        /* a world reset of the main connection drops its open update; a unit's open one goes on */
+        tok = LM.liquidMotionOpen(0, 0, t + 11, null);
+        LM.liquidMotionStage(tok, sm, m, m.x + 9, 0);
+        LM.clearLiquid([], 0);
+        const mainGone = !!L._lmLqRt && L._lmLqRt.mtk === 0 && sm.mk === 0 && LM.liquidMotionCommit(0, 0, null) === 0;
+        tok = LM.liquidMotionOpen(2, 0, t + 12, sp);
+        LM.liquidMotionStage(tok, su, u, u.x + 9, 0);
+        LM.clearLiquid([], 0);
+        const unitKept = LM.liquidMotionCommit(2, 0, sp) === 1 && su.ox === u.x + 9;
+        frame();
+        /* the main cell's new slot life carries no position of the old one */
+        const fresh = !!m._lmLq && m._lmLq.ok === 0 && m._lmLq.velAt === 0;
+        check('liquid motion: a world reset of the main connection drops its staged positions and its cells start without them; a unit\'s update goes on', mainGone && unitKept && fresh);
+        /* the history follows the committed positions on their receive times: 0.3 a ms to the right
+         * gives that velocity (radii a second, clamped); a faulted update between moves nothing; a
+         * published position of another source (a slot now keyed to another) is not read */
+        const s2 = m._lmLq;
+        if (!s2) {
+            check('liquid motion: the main cell holds a slot again', false);
+            return;
+        }
+        let faultOk = true;
+        for (let f = 0; f < 30; f++) {
+            if (f % 3 === 0)
+                motion([m], t, (c) => [c.x + 0.3 * (t - 1000), 0]);
+            if (f === 14) {
+                const vBefore = s2.velAt;
+                tok = LM.liquidMotionOpen(0, 0, t, null);
+                LM.liquidMotionStage(tok, s2, m, -1e5, 0);
+                LM.liquidMotionDrop(tok);
+                frame();
+                if (s2.velAt !== vBefore)
+                    faultOk = false;
+                continue;
+            }
+            frame();
+        }
+        const want = Math.min(0.3 * 1000 / m.size, 14);
+        const moving = s2.sampled && s2.vx > want * 0.9 && s2.vx < want * 1.1 && Math.abs(s2.vy) < 1e-9;
+        motion([m], t + 50, (c) => [c.x + 1e4, 0]);
+        s2.osrc = 2;
+        const vxBefore = s2.vx, atBefore = s2.velAt;
+        frame();
+        const keyed = s2.vx === vxBefore && s2.velAt === atBefore;
+        check('liquid motion: the material\'s velocity follows the committed positions on their receive times (' + s2.vx.toFixed(3) + ' of ' + want.toFixed(3) +
+            ' radii a second); a faulted update moves nothing; a position published for another source is not read', moving && faultOk && keyed);
     }
     /* #126 A25: Practice runs on its simulation's ticks (LMPractice.liquidClockMs of the run whose
      * stand-in socket is LM's), as a replay on its recording's: it deforms from the accepted

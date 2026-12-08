@@ -139,7 +139,13 @@ var _lmMbCanonForks: Map<LmCell, number> = new Map();
 /** Capture a source's current display-transform signature for cross-frame stall stability checks.
  * @param {LmMbUnit} sp @param {number} s */
 function _lmMbXfSet(sp: LmMbUnit, s: number): void {
-    var o = s * 5, cur = _lmMbXfCur;
+    lmMbXfSig(sp, _lmMbXfCur, s * 5);
+}
+/** A unit's display-transform signature (its revision and where it puts two raw points) into
+ * cur[o .. o + 4]: the hide step's (_lmMbXfSet) and Liquid's per-update basis (world-state.js
+ * liquidBasis, #126 A10).
+ * @param {LmMbUnit} sp @param {number[] | Float64Array} cur @param {number} o */
+function lmMbXfSig(sp: LmMbUnit, cur: number[] | Float64Array, o: number): void {
     if (typeof sp.getX === 'function' && typeof sp.getY === 'function') {
         cur[o] = sp._lmXfRev || 0;
         cur[o + 1] = sp.getX(0);

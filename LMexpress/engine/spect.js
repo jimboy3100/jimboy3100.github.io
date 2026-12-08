@@ -1871,15 +1871,34 @@ class Spect {
             return false;
         const sock = this.socket, gen = this.connectionGeneration;
         this._lmWuStep = 0;
+        /* Liquid physics (#126 A10, A25): the update's accepted motion, staged per record and
+         * published only at its commit (liquidMotionCommit below), at its receive time (_lmMsgRx
+         * while a queued message is handled) on the performance.now() clock of every source; a
+         * refused, quarantined or faulted update publishes none (liquidMotionDrop) */
+        let lqMt = 0;
+        if (legendmod._lmLqRt) {
+            try {
+                lqMt = legendmod.liquidMotionOpen(this.number, gen || 0, this._lmMsgRx || performance.now(), this);
+            }
+            catch (eLqM) {
+                lqMt = 0;
+            }
+        }
         try {
             return this._lmApplyWorldDelta(view, offset);
         }
         catch (e) {
+            if (lqMt)
+                legendmod.liquidMotionDrop(lqMt);
             if (typeof lmFmFault === 'function')
                 lmFmFault('delta-apply-fault', this.number, gen, 0);
             if (this.socket === sock && this.connectionGeneration === gen && !this._lmQuarantineTileDelta('world apply exception'))
                 this._lmWuFaultDrops(view, offset);
             throw e;
+        }
+        finally {
+            if (lqMt && legendmod._lmLqRt)
+                legendmod.liquidMotionDrop(lqMt);
         }
     }
     /** @param {LmWuBuffer} view @param {number} offset */
@@ -1968,6 +1987,8 @@ class Spect {
         const hasLookName = typeof lmMbLookName === 'function', hasRawName = typeof lmMbRawName === 'function';
         const hasNickOwns = typeof lmMbNickOwns === 'function', hasLookPut = typeof lmMbLookPut === 'function';
         const ownAny = !this._lmOwnIds || this._lmOwnIds.size > 0;
+        /* Liquid physics: the open update's accepted motion (updateCells: liquidMotionOpen; 0 none) */
+        const lqMt = legendmod._lmLqRt ? legendmod._lmLqRt.mtk : 0;
         /* the teammates' colours by nick for this packet (undefined: not made yet, null: none) */
         let mateCols;
         for (length = 0; length < eatEventsLength; length++) {
@@ -2355,6 +2376,14 @@ class Spect {
             cell.isVirus = isVirus;
             cell.isEjected = isEjected;
             cell.invisible = invisible;
+            /* Liquid physics: the accepted position of a cell holding a slot, published only when the
+             * update commits (liquidMotionStage; a look only, never thrown into the packet) */
+            if (lqMt && cell._lmLq && !isFood) {
+                try {
+                    legendmod.liquidMotionStage(lqMt, cell._lmLq, cell, x, y);
+                }
+                catch (eLqM) { }
+            }
             /* the observation as this connection sent it (source, socket generation, raw id, raw
              * position) is set where the cell is made / updated above; reprojection and the food
              * checks use those, never the drawn (interpolated, mirrored or snapped) position.
@@ -2463,6 +2492,14 @@ class Spect {
         this._lmWorldApplyAt = performance.now();
         this._lmWorldAt = this._lmMsgRx || this._lmWorldApplyAt;
         this._lmBadRun = 0;
+        /* Liquid physics: this whole update's accepted motion, when this connection, its socket
+         * generation and its transform (after the calibration above) are the ones it opened with */
+        if (lqMt && legendmod._lmLqRt) {
+            try {
+                legendmod.liquidMotionCommit(this.number, this.connectionGeneration || 0, this);
+            }
+            catch (eLqM) { }
+        }
         /* AUTH-3: a spectator's written state follows it (fresh, calibrated, arrived) */
         this._lmTileSync(this._lmWorldAt);
         /* the merge timing state of this unit's own cells: only an update applied whole (a

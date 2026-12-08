@@ -462,6 +462,14 @@ interface LmLiquidSlot {
     /* the contact tensor (#126 A27 §4.1): this frame's sum over every contact (t2c, t2s) and its blend
      * (k2c, k2s); a mother virus: the class this frame (mt 0 or 1) and its eased share (mom) */
     t2c: number; t2s: number; k2c: number; k2s: number; mom: number; mt: number;
+    /* accepted motion (#126 A10, A25: liquidMotionStage .. liquidAccepted): mk the token of the
+     * update it is staged in (0: none) and msx, msy the staged position; ok the token of the last
+     * published position (0: none) and oc the last one read, ost the slot stamp, osrc, ogen, oxf, oxv
+     * the source, socket generation and transform epochs it was published under, ox, oy the position
+     * and oat its update's receive time (ms, performance.now()) */
+    mk: number; msx: number; msy: number;
+    ok: number; oc: number; ost: number; osrc: number; ogen: number; oxf: number; oxv: number;
+    ox: number; oy: number; oat: number;
 }
 /* The Liquid runtime: every slot made (at most maxSlots), the free ones, this frame's live ones,
  * the admission and sweep scratch lists, the frame counter, the step clock (clock ms, acc s,
@@ -489,6 +497,10 @@ interface LmLiquidRuntime {
     pieces: LmLiquidPiece[]; pn: number;
     /* the held eats of the main world update being applied (eatCap made at the start) and how many (en) */
     eats: LmLiquidEat[]; en: number;
+    /* the open world update's accepted motion (liquidMotionOpen): the slots staged (mq, the first mn;
+     * at most maxSlots), its token (mtk, 0: none open), source, socket generation and receive time
+     * (ms, performance.now()), and its coordinate basis at the open (mb[0..4]) and the commit (mb[5..9]) */
+    mq: (LmLiquidSlot | null)[]; mn: number; mtk: number; msrc: number; mgen: number; mat: number; mb: Float64Array;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
@@ -842,6 +854,7 @@ interface LmConnection {
     _lmJellyVisHook?: boolean | undefined;
     _lmLqK: LmLiquidConstants;
     _lmLqRt: LmLiquidRuntime | null;
+    _lmLqMsn: number;
     jellyInView(cell: LmCell, pad: number): boolean;
     liquidStart(): LmLiquidRuntime;
     liquidSlotNew(rt: LmLiquidRuntime): LmLiquidSlot;
@@ -854,8 +867,8 @@ interface LmConnection {
     liquidRelease(rt: LmLiquidRuntime, s: LmLiquidSlot): void;
     liquidEvict(rt: LmLiquidRuntime, below?: number): LmLiquidSlot | null;
     liquidProven(cell: LmCell): boolean;
-    liquidObserve(s: LmLiquidSlot, cell: LmCell): void;
-    liquidTrack(s: LmLiquidSlot, cell: LmCell, at: number): void;
+    liquidAccepted(s: LmLiquidSlot, cell: LmCell): void;
+    liquidTrack(s: LmLiquidSlot, cell: LmCell, at: number, x: number, y: number): void;
     liquidSample(s: LmLiquidSlot, cell: LmCell, at: number, wx: number, wy: number): void;
     liquidImpulse(s: LmLiquidSlot, x: number, y: number, strength: number, life: number, press?: number): void;
     liquidFill(s: LmLiquidSlot, a: number): void;
@@ -873,6 +886,11 @@ interface LmConnection {
     liquidEatStage(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
     liquidEatsCommit(): void;
     liquidEatsDrop(): void;
+    liquidBasis(rt: LmLiquidRuntime, sp: LmMbUnit | null, o: number): void;
+    liquidMotionOpen(src: number, gen: number, at: number, sp: LmMbUnit | null): number;
+    liquidMotionStage(tok: number, s: LmLiquidSlot, cell: LmCell, x: number, y: number): void;
+    liquidMotionCommit(src: number, gen: number, sp: LmMbUnit | null): number;
+    liquidMotionDrop(tok: number): void;
     liquidReact(s: LmLiquidSlot, x: number, y: number, amp: number, life: number): void;
     liquidSplit(cell: object, dx: number, dy: number): void;
     liquidFind(rt: LmLiquidRuntime, cell: object): LmLiquidSlot | null;

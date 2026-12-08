@@ -56,14 +56,23 @@
             this._lmWuStep = 0;
             /* Liquid physics: the new ejected cells of this update only (liquidFeeds) */
             /* and its eats, shown only when it commits (liquidEatStage) */
-            if (this._lmLqRt) { this._lmLqRt.feed.length = 0; this.liquidEatsDrop(); }
+            /* and its accepted motion, published only when it commits (#126 A10, A25: liquidMotionOpen;
+             * the receive time on the performance.now() clock of every source) */
+            var lqMt = 0;
+            if (this._lmLqRt) {
+                this._lmLqRt.feed.length = 0; this.liquidEatsDrop();
+                try { lqMt = this.liquidMotionOpen(0, this._connectSeq || 0, performance.now(), null); } catch (eLqM) { lqMt = 0; }
+            }
             try {
                 this._lmUpdateCellsRun(view, offset);
             } catch (e) {
-                /* a failed update shows none of its eats (#126 A24, A28 §7) */
-                if (this._lmLqRt) this.liquidEatsDrop();
+                /* a failed update shows none of its eats (#126 A24, A28 §7) nor its motion (A10) */
+                if (this._lmLqRt) { this.liquidEatsDrop(); this.liquidMotionDrop(lqMt); }
                 this._lmWuFault(view, offset, rem);
                 throw e;
+            } finally {
+                /* an update that did not reach its commit publishes nothing */
+                if (lqMt && this._lmLqRt) this.liquidMotionDrop(lqMt);
             }
         },
         /* #119: a step of a whole world update's apply threw (a record's look, skin or list callback,
@@ -225,8 +234,10 @@
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
-            /* Liquid physics: the eats and an own feed of this committed update (a look only, never
-             * thrown; the eats before the merge timing reads their pop evidence at worldCommitted) */
+            /* Liquid physics: the accepted motion, the eats and an own feed of this committed update
+             * (a look only, never thrown; the eats before the merge timing reads their pop evidence at
+             * worldCommitted) */
+            if (this._lmLqRt && this._lmLqRt.mtk) { try { this.liquidMotionCommit(0, this._connectSeq || 0, null); } catch (eLqM) { } }
             if (this._lmLqRt && this._lmLqRt.en) { try { this.liquidEatsCommit(); } catch (eLqE) { } }
             if (this._lmLqRt && this._lmLqRt.feed.length) { try { this.liquidFeeds(this.playerCells); } catch (eLq) { } }
             if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
@@ -698,6 +709,8 @@
                 look: null, cell: undefined, isNew: false
             });
             var _lmLegacy = this._lmWuLegacy();
+            /* Liquid physics: the open update's accepted motion (updateCells: liquidMotionOpen; 0 none) */
+            var _lmLqMt = this._lmLqRt ? this._lmLqRt.mtk : 0;
             for (;;) {
                 //extendedFlags = false;
                 var id = /** @type {CellId} the main connection: the id as sent */ ((view.readUInt32LE(offset)) as CellId);
@@ -784,6 +797,9 @@
                 /* Liquid physics: a new ejected cell or virus, for the feed and virus shot reactions at
                  * the commit (liquidFeeds) */
                 if (rec.isNew && (rec.isEjected || rec.isVirus) && this._lmLqRt) this.liquidFeedSeen(_lmRc);
+                /* and the accepted position of a cell holding a slot, published only when the update
+                 * commits (liquidMotionStage; a look only, never thrown into the packet) */
+                if (_lmLqMt && _lmRc._lmLq && !rec.isFood) { try { this.liquidMotionStage(_lmLqMt, _lmRc._lmLq, _lmRc, rec.x, rec.y); } catch (eLqM) { } }
             }
             /* (no cell kept past the packet) */
             rec.look = null; rec.cell = undefined;
