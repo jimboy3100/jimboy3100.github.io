@@ -133,6 +133,9 @@
                 if (_lmTrMatch && window.LM && window.LM.i18n && typeof window.LM.i18n.translateOutgoing === 'function') {
                     var _chatApp = this, _trLang = _lmTrMatch[1].toLowerCase(), _trBody = _lmTrMatch[2].trim();
                     if (!_trBody) return false;
+                    /* no chat path (the checks of the send below): not sent, so the caller keeps the
+                     * text and warns instead of a line lost after the translation */
+                    if (!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this.isSocketOpen())) return false;
                     window.LM.i18n.translateOutgoing(_trLang, _trBody).then(function (translated) {
                         _chatApp._lmSendingTranslated = true;
                         try { _chatApp.sendChatMessage(type, translated || _trBody); }

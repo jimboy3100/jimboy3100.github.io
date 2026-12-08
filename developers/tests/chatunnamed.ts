@@ -616,6 +616,23 @@ const msgText = (html: string): string | null => {
             cleanAfterFail && rOk === true && sent.length === 1 && b.app.chatHistory.length === 1 && !!b.app._lmElSentChat && b.app._lmElSentChat.length === 1);
     }
 
+    // a translated line ("/de text") with no chat path returns false before translating (enterChatMessage keeps
+    // the text and warns); it returned true and the line was lost after the translation
+    {
+        const b = boot();
+        const relayOpen = [false];
+        let translations = 0;
+        Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => false });
+        b.ctx.LM.i18n = { translateOutgoing: (_l: string, t: string) => { translations++; return { then: () => t }; } };
+        b.app.isSocketOpen = () => relayOpen[0];
+        vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
+        const rClosed = b.app.sendChatMessage(101, '/de hi');
+        relayOpen[0] = true;
+        const rOpen = b.app.sendChatMessage(101, '/de hi');
+        check('a translated line with no chat path is not sent (false, not translated); with the relay open it is',
+            rClosed === false && rOpen === true && translations === 1);
+    }
+
     // #61: sendCommand shares 500ms rate limit, works with relay absent + game open, updates EL 2s cooldown only on success, obeys tag
     {
         let fakeNow = 10000;
