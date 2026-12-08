@@ -997,6 +997,21 @@ async function translatedTypedLine() {
     check('"/fr text": nothing is sent before the translation, not the typed "/fr text" on any path', nothingYet, all);
     check('"/fr text": a translation inside the 500 ms window of another line waits for it', waited, all);
     check('"/fr text": chat 99, the relay and AgarTool all get the translation', game99.join() === 'ok,bonjour' && relay.join() === 'ok,bonjour' && agarTool.join() === 'ok,bonjour' && warned.length === 0, all);
+    /* the player joined another server while the line waited for its translation: it goes nowhere
+     * (it went to the new server's chat 99, relay and AgarTool), the player is told */
+    const connObj = lmConn;
+    connObj._connectSeq = 4;
+    timers.length = 0;
+    fakeNow = 20000;
+    box.value = '/fr salut';
+    appObj.enterChatMessage();
+    connObj._connectSeq = 5;
+    resolveTr('bonjour 2');
+    for (let i = 0; i < 5; i++)
+        await Promise.resolve();
+    timers.forEach((t) => t.fn());
+    const moved = JSON.stringify({ game99, relay, agarTool, warned });
+    check('"/fr text": a line whose connection changed while it waited is sent nowhere, with a warning', game99.indexOf('bonjour 2') < 0 && relay.indexOf('bonjour 2') < 0 && agarTool.indexOf('bonjour 2') < 0 && warned.length === 1, moved);
 }
 outgoingTranslation().then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

@@ -188,7 +188,8 @@
                         return !!(sentRelay || sent99 || sentAT);
                     };
                     /* "/fr text" (i18n/chat-translation.js): every copy is the translation, sent once it
-                     * settles (within 8 s); the game server's chat 99 and AgarTool got the typed "/fr text".
+                     * settles (within 8 s), on the connection it was typed on only; the game server's chat 99
+                     * and AgarTool got the typed "/fr text".
                      * A line meanwhile started the 500 ms or Expanding Land's 2 s window, which dropped the
                      * translation without a word: it waits for them (once, at most 2.1 s) */
                     var _lmI18n = window.LM && window.LM.i18n;
@@ -201,9 +202,17 @@
                             return;
                         }
                         var _lmTrBody = _lmTr.body;
+                        /* the line belongs to the connection it was typed on: one that connected
+                         * elsewhere (another server, a reconnect) or disconnected while it waited (the
+                         * translation up to 8 s, the windows up to 2.1 s) sends it nowhere */
+                        var _lmTrSeq = legendmod._connectSeq || 0;
                         _lmI18n.translateOutgoing(_lmTr.lang, _lmTrBody).then(function (translated) {
                             var line = translated || _lmTrBody;
                             var go = function () {
+                                if ((legendmod._connectSeq || 0) !== _lmTrSeq) {
+                                    toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                                    return;
+                                }
                                 app._lmSendingTranslated = true;
                                 var ok = false;
                                 try { ok = sendLine(line); } finally { app._lmSendingTranslated = false; }
