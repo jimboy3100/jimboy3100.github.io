@@ -63,6 +63,8 @@
       "inputs": [
         "developers/loader/**",
         "developers/loader/shared.ts",
+        "developers/tsconfig.loader-userscript.json",
+        "developers/tsconfig.loader-extension.json",
         "developers/i18n/src/**",
         "developers/tools/build-typescript.js",
         "developers/package.json",
