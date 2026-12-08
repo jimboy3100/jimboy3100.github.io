@@ -120,9 +120,11 @@
                     out = 'https://i.imgur.com/' + imgurPage[1] + '.png';
                 else if (giphyPage)
                     out = 'https://media.giphy.com/media/' + giphyPage[1] + '/giphy.mp4';
-                else if (url.startsWith('http://'))
-                    out = url.replace('http://', 'https://');
-                else if (url.startsWith('https://') || url.startsWith('data:'))
+                /* the scheme is matched case-insensitively and written lower case: "Https://x" and
+                 * "HTTP://x" are links already, not hosts to prefix with https:// */
+                else if (/^https?:\/\//i.test(url))
+                    out = 'https://' + url.replace(/^https?:\/\//i, '');
+                else if (/^data:/i.test(url))
                     out = url;
                 else if (url.startsWith('//'))
                     out = 'https:' + url;

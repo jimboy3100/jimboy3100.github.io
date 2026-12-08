@@ -118,8 +118,10 @@
                 var giphyPage = imgurPage ? null : /^(?:https?:\/\/)?(?:www\.)?giphy\.com\/(?:gifs\/(?:[\w-]*-)?|embed\/)([a-zA-Z0-9]{6,40})\/?(?:[?#].*)?$/i.exec(url);
                 if (imgurPage) out = 'https://i.imgur.com/' + imgurPage[1] + '.png';
                 else if (giphyPage) out = 'https://media.giphy.com/media/' + giphyPage[1] + '/giphy.mp4';
-                else if (url.startsWith('http://')) out = url.replace('http://', 'https://');
-                else if (url.startsWith('https://') || url.startsWith('data:')) out = url;
+                /* the scheme is matched case-insensitively and written lower case: "Https://x" and
+                 * "HTTP://x" are links already, not hosts to prefix with https:// */
+                else if (/^https?:\/\//i.test(url)) out = 'https://' + url.replace(/^https?:\/\//i, '');
+                else if (/^data:/i.test(url)) out = url;
                 else if (url.startsWith('//')) out = 'https:' + url;
                 else if (url.includes('imgur.com') || url.includes('hizliresim.com')) out = 'https://' + url;
                 else if (/^[a-zA-Z0-9]{5,12}(\.(png|jpg|jpeg|gif))?$/i.test(url)) out = 'https://i.imgur.com/' + url.split('.')[0] + '.png';

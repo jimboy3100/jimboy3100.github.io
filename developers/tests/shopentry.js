@@ -2232,6 +2232,14 @@ async function runRest() {
         for (const f of ['LMexpress/engine/core/protocols/ppv7', 'LMexpress/engine/core/app/app-skin-lookup', 'LMexpress/engine/core/app/app-hud'])
             vm.runInContext(rd(f + '.js'), sCtx, { filename: f + '.js' });
         vm.runInContext('application.checkSkinURL = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-menu-visibility.js'), 'checkSkinURL: function (url) {', 'app-menu-visibility.js') + '}).checkSkinURL;', sCtx);
+        /* checkSkinURL matches the scheme case-insensitively: a link typed "Https://..." or "HTTP://..." is
+         * not a host to prefix (it became "https://Https://..."); the scheme comes out lower case */
+        {
+            const csu = vm.runInContext('application.checkSkinURL', sCtx);
+            const got = [csu('Https://skins.example/A.png'), csu('HTTP://skins.example/B.png'), csu('http://skins.example/c.png'), csu('https://skins.example/d.png'), csu('skins.example/e.png'), csu('DATA:image/png;base64,AA')];
+            check('skin URL: the http/https scheme is matched case-insensitively and written lower case (no "https://Https://")', got[0] === 'https://skins.example/A.png' && got[1] === 'https://skins.example/B.png' && got[2] === 'https://skins.example/c.png' &&
+                got[3] === 'https://skins.example/d.png' && got[4] === 'https://skins.example/e.png' && got[5] === 'DATA:image/png;base64,AA', { got });
+        }
         const readPpv7 = vm.runInContext('({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-ppv7.js'), 'readPpv7(view) {', 'app-ppv7.js') + '}).readPpv7', sCtx);
         const tApp = app;
         const cachedSkins = [];
