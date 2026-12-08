@@ -75,7 +75,7 @@
                 lmSetRecLive(true, 'recording');
                 window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [] };
                 /* the server's protocol, so a replay is read the same way whatever its file is called */
-                if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} */ ((this.serverType) as LmReplayProtocol)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
+                if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} */ ((this.serverType) as LmReplayProtocol)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm!.p = this.serverType!;
                 /* Dying Light at the start (window._lmRecDl): nothing when it is off */
                 if (typeof window._lmRecDl === 'function') window._lmRecDl();
                 window.RecordedProtocolArenas.push(window.temporaryRecordedProtocol)

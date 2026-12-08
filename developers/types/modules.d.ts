@@ -899,8 +899,8 @@ type RsData = { id?: string, buf: ArrayBufferLike, lens: ArrayBufferLike, spec: 
 type RsEntryIn = { packets: DataView[], spec: RsSpec, side: RsStored, key: string, name: string, tags?: string[], clip?: boolean };
 type RsUrlJob = { url: string, name: string, start?: unknown, end?: unknown };
 type RsUrlOpts = { fetch: (url: string, opts: RequestInit) => Promise<Response>, done: (text: string, job: RsUrlJob, current: () => boolean) => void, fail: (e: unknown, job: RsUrlJob) => void, limit: () => number };
-/* window.RecordedProtocol[key]: the packets, with the Studio's fields */
-type RsRecording = DataView[] & { _lm?: RsLive, _lmSide?: RsSide, _lmLib?: string, _lmSaving?: boolean };
+/* window.RecordedProtocol[key]: the packets, with the Studio's fields (_lm: the record of a live recording, read as RsLive) */
+type RsRecording = DataView[] & { _lm?: LmRecordingMeta,_lmSide?: RsSide, _lmLib?: string, _lmSaving?: boolean };
 type RsRec = { key: string, arr: RsRecording, spec: RsSpec, side: RsSide, n: number, t: number[], marks: RsMark[], cps: number[], cpSet: Record<number, number>, carry: RsFlat, own: number[], cpsScan: number, marksAt: number, refAt: number, endT: number };
 /* the starting state of a world reset (grab): the CARRY fields of window.legendmod */
 type RsCarry = Record<string, unknown>;

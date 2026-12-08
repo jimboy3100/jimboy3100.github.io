@@ -15,7 +15,7 @@ interface LmRecording extends Array<DataView> {
     _lmSaving?: boolean;
     _lmLib?: string;
     _lmSide?: LmRecordingSide;
-    _lm?: any; /* the Replay Studio record (packet-dispatcher.js, unchecked; read by modules/replaystudio.js) */
+    _lm?: LmRecordingMeta; /* the Replay Studio record (world/ws-replay.js makes it, packet-dispatcher.js fills it; read by modules/replaystudio.js) */
 }
 /* a recording's Studio data as modules/replaystudio.js keeps it (its RsLive and RsSide): packet times
  * (ms), samples, events, cursor, Dying Light changes and the protocol; the sidecar also says whether
