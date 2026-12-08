@@ -471,6 +471,12 @@
         modal.appendChild(msgEl);
         body = el('div', 'flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:var(--lm-w-pad,8px 12px 12px);');
         modal.appendChild(body);
+        /* the wheel and mouse buttons over the window or its backdrop are not game input: the
+         * wheel zoomed the game behind it (document.body's wheel handler) and a mouse button bound
+         * in the Hotkeys window ran its command on a click on a tab, the cross or the backdrop
+         * (window.onmousedown); the shared shield of the other windows (LM.ui.shield, theme/ui-kit.js) */
+        var u = window.LM && window.LM.ui;
+        if (u && u.shield) { u.shield(backdrop); u.shield(modal); }
         document.body.appendChild(backdrop);
         document.body.appendChild(modal);
         window.addEventListener('keydown', onKey, true);
