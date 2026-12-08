@@ -262,10 +262,28 @@ function CaptchaRouter(arg) {
             enumerable: !1
         });
         window.cookieCaptchaOK = true;
-        /* the requests that waited for this load go now, not at their next 1 s poll */
+        /* the requests that waited for this load go now, not at their next 1 s poll: with the widget
+         * held while they are woken, they all wait in the queue by class, so the most urgent one runs
+         * first (in their wait order a passive tile's check ran before the controlled player's) */
         var waiting = _captchaLoadWait.splice(0);
-        for (var i = 0; i < waiting.length; i++)
-            waiting[i]();
+        if (!waiting.length)
+            return;
+        var wasBusy = _captchaV3Busy;
+        _captchaV3Busy = true;
+        for (var i = 0; i < waiting.length; i++) {
+            try {
+                waiting[i]();
+            }
+            catch (err) {
+                console.warn("[Captcha] a waiting request failed:", err);
+            }
+        }
+        _captchaV3Busy = wasBusy;
+        if (wasBusy)
+            return;
+        var first = _captchaTake();
+        if (first)
+            requestCaptchaV3(first.t, first.e, 0, first.retried, first.owner);
         //var t = document.createElement("script");
         //t.setAttribute("src", "https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit"),
         //document.head.appendChild(t)
