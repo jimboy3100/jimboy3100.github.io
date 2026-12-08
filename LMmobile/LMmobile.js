@@ -2682,6 +2682,11 @@
                 pOn = false;
                 pDist = 0;
             }
+            else if (pOn && e.targetTouches.length === 2) {
+                /* a third finger was down during the pinch and one finger lifted: the pinch goes on with
+                 * the two left, measured from here (the distance of the old pair made one zoom jump) */
+                pDist = dist(e.targetTouches[0], e.targetTouches[1]);
+            }
         }, { passive: true });
         /* ═══════════════════════════════════════════════════════
          *  HAPTIC FEEDBACK
