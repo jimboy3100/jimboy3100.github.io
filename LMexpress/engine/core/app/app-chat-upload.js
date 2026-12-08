@@ -385,6 +385,13 @@
                 }
             }
         },
+        /* the chat id a mute / unmute button carries (data-user-id): a relay or game-server chat id is a
+         * number, an AgarTool player's is its text id ('at:' + id, modules/agartool.js), which parseInt
+         * made NaN: muting or unmuting an AgarTool player did nothing */
+        chatUserIdOf(attr) {
+            var s = String(attr == null ? '' : attr);
+            return /^\d+$/.test(s) ? parseInt(s, 10) : s;
+        },
         isChatUserMuted(id) {
             /* null: our own id before the relay gave one, never muted */
             if (id != null && this.chatMutedUserIDs.indexOf(id) !== -1) {

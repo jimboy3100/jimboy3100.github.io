@@ -488,16 +488,17 @@
             });
             $(document).on("click", ".mute-user", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
-                app.muteChatUser(parseInt($(this).attr("data-user-id")));
+                /* chatUserIdOf: an AgarTool player's id is text (parseInt made it NaN) */
+                app.muteChatUser(app.chatUserIdOf($(this).attr("data-user-id")));
             });
             $(document).on("click", ".btn-mute-user", /** @this {HTMLElement} */ function () {
                 var template = $(this);
-                app.muteChatUser(parseInt(template.attr("data-user-id")));
+                app.muteChatUser(app.chatUserIdOf(template.attr("data-user-id")));
                 template.removeClass("btn-red btn-mute-user").addClass("btn-green btn-unmute-user").text(textLanguage.unmute);
             });
             $(document).on("click", ".btn-unmute-user", /** @this {HTMLElement} */ function () {
                 var template = $(this);
-                app.unmuteChatUser(parseInt(template.attr("data-user-id")));
+                app.unmuteChatUser(app.chatUserIdOf(template.attr("data-user-id")));
                 template.removeClass("btn-green btn-unmute-user").addClass("btn-red btn-mute-user").text(textLanguage.mute);
             });
             $(document).on("click", ".chat-sound-notifications", /** @param {LmJqEvent} result */ function (result) {

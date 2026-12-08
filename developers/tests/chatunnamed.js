@@ -727,6 +727,35 @@ const msgText = (html) => {
         b.app.unmuteChatUser(204);
         check('#62/#66: srv chat id cache stays <=1000 keeping muted IDs; unmute preserves shared _lmMutedNicks until last ID unmuted', bounded && mutedPreserved && sharedKept && lastCleared);
     }
+    /* the mute / unmute buttons (app-ui-bindings.js) read the chat id from data-user-id: an AgarTool
+     * player's is text ('at:' + id, agartool.js), which parseInt made NaN, so its mute button did nothing */
+    {
+        const b = boot();
+        b.ctx.textLanguage = { userMuted: '%user% muted', userUnmuted: '%user% unmuted', unmute: 'Unmute' };
+        b.app.chatMutedUsers = {};
+        b.app.chatMutedUserIDs = [];
+        b.app._lmAskedToast = () => { };
+        vm.runInContext([
+            'application.addChatUser = function ' + mAdd.replace(/^addChatUser/, ''),
+            'application.getChatUserNick = function ' + mGetNick.replace(/^getChatUserNick/, ''),
+            'application.muteChatUser = function ' + mMute.replace(/^muteChatUser/, ''),
+            'application.unmuteChatUser = function ' + mUnmute.replace(/^unmuteChatUser/, ''),
+            'application.isChatUserMuted = function ' + mIsMuted.replace(/^isChatUserMuted/, ''),
+            'application.chatUserIdOf = function ' + mainAst.members('chatUserIdOf').replace(/^chatUserIdOf/, '')
+        ].join(';\n') + ';', b.ctx);
+        const idOf = b.app.chatUserIdOf;
+        b.app.addChatUser('at:x9', 'AtBob');
+        b.app.muteChatUser(idOf('at:x9'));
+        const atMuted = b.app.isChatUserMuted('at:x9') && !!b.app._lmMutedNicks && b.app._lmMutedNicks.has('AtBob');
+        b.app.unmuteChatUser(idOf('at:x9'));
+        const atUnmuted = !b.app.isChatUserMuted('at:x9');
+        b.app.addChatUser(77, 'Relay77');
+        b.app.muteChatUser(idOf('77'));
+        const relayMuted = idOf('77') === 77 && b.app.isChatUserMuted(77) && idOf(1073741825) === 1073741825;
+        const bindings = src.indexOf('app.muteChatUser(app.chatUserIdOf(') !== -1 && src.indexOf('app.unmuteChatUser(app.chatUserIdOf(') !== -1 &&
+            !/muteChatUser\(parseInt\(/.test(src);
+        check('mute buttons: an AgarTool player (text id) is muted and unmuted; relay ids stay numbers; the buttons read the id with chatUserIdOf', atMuted && atUnmuted && relayMuted && bindings, JSON.stringify({ atMuted, atUnmuted, relayMuted, bindings }));
+    }
 }
 /* Chat markup boundary: preserve valid colours and render invalid values as no colour. */
 {

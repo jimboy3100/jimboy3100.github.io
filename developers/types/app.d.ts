@@ -60,6 +60,8 @@ interface LmApplication {
     _lmAskedToast(type: LmToastType, message: string, title?: string, options?: Record<string, unknown>): unknown;
     muteChatUser(id: LmChatUserId): void;
     unmuteChatUser(id: LmChatUserId): void;
+    /* a mute / unmute button's data-user-id as a chat id: digits a number, any other text as it is */
+    chatUserIdOf(attr: unknown): LmChatUserId;
     /* null: our own id before the relay gave one (never in the list) */
     isChatUserMuted(id: LmChatUserId | null): boolean;
     /* a line under a nick muteChatUser muted (_lmMutedNicks), never one of your own id */
