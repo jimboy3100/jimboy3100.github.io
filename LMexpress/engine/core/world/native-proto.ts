@@ -92,12 +92,22 @@ function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => boolean)
         if (_lmActiveInflates > 0) _lmActiveInflates--;
     };
     return acquire.then(function () {
-        if (stillValid && !stillValid()) throw new Error('Obsolete inflate skipped');
-        return fn();
-    }).then(
-        function (val) { release(); return val; },
-        function (err) { release(); throw err; }
-    );
+        if (stillValid && !stillValid()) {
+            release();
+            throw new Error('Obsolete inflate skipped');
+        }
+        var resP: Promise<T>;
+        try {
+            resP = fn();
+        } catch (syncErr) {
+            release();
+            throw syncErr;
+        }
+        return resP.then(
+            function (val) { release(); return val; },
+            function (err) { release(); throw err; }
+        );
+    });
 }
 
 function _lmReadBoundedStream(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
@@ -132,6 +142,7 @@ function _lmReadBoundedStream(stream: ReadableStream<Uint8Array>): Promise<Uint8
 /** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
 window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer, stillValid?: () => boolean): Promise<LmProtoMessage> {
     if (stillValid && !stillValid()) return Promise.reject(new Error('Obsolete inflate skipped'));
+    if (!compressed) return Promise.reject(new Error('uncompressedData schema not loaded'));
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
     }

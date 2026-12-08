@@ -97,10 +97,20 @@ function _lmWithInflateSlot(fn, stillValid) {
             _lmActiveInflates--;
     };
     return acquire.then(function () {
-        if (stillValid && !stillValid())
+        if (stillValid && !stillValid()) {
+            release();
             throw new Error('Obsolete inflate skipped');
-        return fn();
-    }).then(function (val) { release(); return val; }, function (err) { release(); throw err; });
+        }
+        var resP;
+        try {
+            resP = fn();
+        }
+        catch (syncErr) {
+            release();
+            throw syncErr;
+        }
+        return resP.then(function (val) { release(); return val; }, function (err) { release(); throw err; });
+    });
 }
 function _lmReadBoundedStream(stream) {
     var reader = stream.getReader();
@@ -134,6 +144,8 @@ function _lmReadBoundedStream(stream) {
 window.decodeCompressedMobileData = function (bytes, stillValid) {
     if (stillValid && !stillValid())
         return Promise.reject(new Error('Obsolete inflate skipped'));
+    if (!compressed)
+        return Promise.reject(new Error('uncompressedData schema not loaded'));
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
     }

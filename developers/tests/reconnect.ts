@@ -228,7 +228,7 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
     const makeMethods = new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (sc: unknown) => Record<string, unknown>;
     LM = Object.assign(makeMethods(scope), {
         flushCellsData() { flushes.push(w.now); }, replayfunctions: noop, flushMegaFFAscore: noop,
-        _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop, createView: () => stub, sendMessage: noop, onOpen: noop, onMessage: noop,
+        _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop, createView: () => stub, sendMessage: () => true, onOpen: noop, onMessage: noop,
         onError(this: WorldLM) { this.flushCellsData(); }, mapEvent: {}, decayInfo: {}
     }) as unknown as WorldLM;
     base.LM = LM;
@@ -582,7 +582,7 @@ pending.push((async () => {
     const stub = mkStub(), noop = (): void => { };
     const base: Record<string, unknown> = { window: w.win, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0,
         clearTimeout: (id: number) => { const i = w.timers.findIndex((x) => x.id === id); if (i >= 0) w.timers.splice(i, 1); },
-        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
+        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, DataView, undefined };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     const real = (new Function('scope', 'with (scope) { return ({' + srcAst.members('LM/onOpen', 'onError') + '}); }') as (sc: unknown) => { onOpen(): void; onMessage(e: { data: ArrayBuffer }): void })(scope);
     Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
@@ -7077,9 +7077,10 @@ pending.push((async () => {
             Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array,
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             LMEvents: { _has: () => true, emit: (n: string) => { if (n === 'split') splits++; } },
+            _lmRecLive: true,
+            _lmHooks: { emit: (n: string) => { if (n === 'splitSent') lmSplits++; } },
             _lmRecEv: (ty: string) => { if (ty === 'p') recs++; },
-            _lmSplitSent: () => { lmSplits++; },
-            lmSetFreeSpectate: (v: boolean) => { (lm5 as { isFreeSpectate: boolean }).isFreeSpectate = !!v; },
+            lmSetFreeSpectate: (_c: unknown, v: boolean) => { (lm5 as { isFreeSpectate: boolean }).isFreeSpectate = !!v; },
             lmSendCipherSequence: (_lm: unknown, v: DataView) => { sent.push(v.getUint8(0)); return wireOk; },
             lmSendViewBytes: () => wireOk,
             Settings: {}, drawRender: {}, hotkeysSetup() { }, master: null, application: {}, lmRecSplitHold() { },
@@ -7170,12 +7171,14 @@ pending.push((async () => {
         const gToken = 'eyJhbGciOiJub25lIn0.' + jwtPayload + '.sig';
         const u: Record<string, unknown> = {
             number: 2, _lmAccClick: 1, _lmPendProv: 'google', MultiTokenReady: (t: string, ty: number) => logins.push(ty + ':' + t),
+            sendGplusToken: (t: string) => logins.push('g:' + t), sendFbToken: (t: string) => logins.push('f:' + t),
             _lmSpawn: (w: string) => spawns.push(w), _lmPendBound: () => true, facebook2: '', google2: ''
         };
         const store: Record<string, string> = {};
         const mCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, Date, Math, JSON, String, Number, Boolean,
             Uint8Array, atob, btoa, clearTimeout() { }, setTimeout() { return 1; },
+            _lmDecodeJwtPayload: (tok: string) => JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString('utf8')),
             localStorage: { getItem: (k: string) => store[k] || null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem() { } },
             lmT: (k: string, a?: unknown[]) => k + (a ? ':' + a.join() : ''),
             _lmG1e: (s: unknown) => String(s),
@@ -7194,6 +7197,8 @@ pending.push((async () => {
         (mCtx.lmMbAccClickDone as (u: unknown) => void)(u);
         const blockedByGoogle = spawns.join() === 'hello' && logins.length === 0 && toasts.some((s) => s.indexOf('game2.mbAcc.taken:P1') >= 0);
         spawns.length = 0;
+        u._lmAccClick = 1;
+        mCtx.MultiPending = u;
         (mCtx.master as { context: string }).context = 'facebook';
         (mCtx.lmMbAccClickDone as (u: unknown) => void)(u);
         const allowedWithFb = spawns.length === 0 && logins.length === 1;
@@ -7383,7 +7388,9 @@ pending.push((async () => {
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             _lmReplayQuiet: 0, _lmRpAt: -1, _lmRpSess: 0,
             _lmAccountEpoch: 1,
+            defaultmapsettings: {},
             _isExpandingLandClient: () => false,
+            _lmProtoRoot: { lookupType(n: string) { return n === 'Data' ? {} : { decode: (buf: Uint8Array) => ({ decodedLen: buf.byteLength }) }; } },
             decodeMobileData: () => ({ compressedData: new Uint8Array([1, 2, 3]) }),
             master: { accessToken: 'tok', userID: 'u1' },
             lmIdentitySet() { npCtx._idCalls = ((npCtx._idCalls as number) || 0) + 1; },
@@ -7395,7 +7402,7 @@ pending.push((async () => {
         };
         const unpTrace: Array<{ q: unknown; at: unknown; sess: unknown }> = [];
         const npLm: Record<string, unknown> = {
-            _connectSeq: 1, _lmProtoEpoch: 1, _lmLife: 1, socket: { readyState: 1 }, isLegendWorld: false,
+            _connectSeq: 1, _lmProtoEpoch: 1, _lmAccountResponseEpoch: 1, _lmLife: 1, socket: { readyState: 1 }, isLegendWorld: false,
             user: { stats: null, level: 1, xp: 0 },
             displayStats(s: unknown) { (npCtx.application as { userStats: unknown }).userStats = s; },
             agarExp: () => 100,
@@ -7418,8 +7425,11 @@ pending.push((async () => {
         };
         /* LM-B28: test global waiter cap & stale epoch eviction using real decodeCompressedMobileData */
         const gates: Array<() => void> = [];
+        let activeReaders = 0, peakActiveReaders = 0;
         npCtx.Blob = class {
             stream() {
+                activeReaders++;
+                if (activeReaders > peakActiveReaders) peakActiveReaders = activeReaders;
                 return {
                     pipeThrough() {
                         return {
@@ -7428,9 +7438,10 @@ pending.push((async () => {
                                 return {
                                     read() {
                                         if (step++ === 0) return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
+                                        activeReaders--;
                                         return Promise.resolve({ done: true, value: undefined });
                                     },
-                                    cancel() { return Promise.resolve(); }
+                                    cancel() { activeReaders--; return Promise.resolve(); }
                                 };
                             }
                         };
@@ -7447,13 +7458,17 @@ pending.push((async () => {
         epoch1Valid = false;
         let freshWaiterOk = false;
         const freshP = npApi.decodeCompressedMobileData(new Uint8Array([1]), () => true).then(() => { freshWaiterOk = true; });
-        while (gates.length) gates.shift()!();
-        await tick(); await tick();
-        while (gates.length) gates.shift()!();
+        await tick();
+        const peakBeforeDrain = peakActiveReaders;
+        while (gates.length) {
+            gates.shift()!();
+            await tick();
+        }
         await Promise.all(stalePs);
         await freshP;
-        check('proto LM-B28: global waiter backlog caps at 64, evicts stale epochs so fresh epochs acquire immediately',
-            rejected65th && freshWaiterOk, JSON.stringify({ rejected65th, freshWaiterOk }));
+        check('proto LM-B28: global waiter backlog caps at 64, evicts stale epochs so fresh epochs acquire immediately, and preserves active concurrency cap <= 4',
+            rejected65th && freshWaiterOk && peakBeforeDrain === 4 && peakActiveReaders <= 4,
+            JSON.stringify({ rejected65th, freshWaiterOk, peakBeforeDrain, peakActiveReaders }));
 
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
@@ -7488,7 +7503,8 @@ pending.push((async () => {
         };
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res(goMsg)); });
         (npLm as { onMobileData(m: Uint8Array): void }).onMobileData(new Uint8Array([1]));
-        npCtx._lmAccountEpoch = 2; /* account changed before inflate resolved */
+        npLm._lmAccountResponseEpoch = 2; /* account changed before inflate resolved */
+        npCtx._lmAccountEpoch = 2;
         if (gates.length) gates.pop()!();
         await tick(); await tick();
         const killerSet = !!(npLm._lmKiller && (npLm._lmKiller as { cellId?: number }).cellId === 777);

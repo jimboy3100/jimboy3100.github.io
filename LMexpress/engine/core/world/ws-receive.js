@@ -31,7 +31,7 @@
                 var _lmNd = this._lmND;
                 if (_lmNd)
                     _lmNd.msgAt = performance.now();
-                var _lmRawMsg = message instanceof DataView ? message : (message && message.data);
+                var _lmRawMsg = (message && typeof message === 'object' && 'data' in message) ? message.data : message;
                 var _lmMsgBytes = _lmRawMsg ? (typeof _lmRawMsg.byteLength === 'number' ? _lmRawMsg.byteLength : (typeof _lmRawMsg.length === 'number' ? _lmRawMsg.length : 0)) : 0;
                 var _lmPreBad = this._lmBadPktN || 0, _lmPreIgn = this._lmIgnPktN || 0, _lmPreWu = this._lmWuBadN;
                 /* the family's reading of the message: Sigmally and Senpa (their own parsers), Garix and the agar.io

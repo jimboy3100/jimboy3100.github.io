@@ -146,7 +146,7 @@ function world(opts) {
     const makeMethods = new Function('scope', 'with (scope) { return ({' + methods + '}); }');
     LM = Object.assign(makeMethods(scope), {
         flushCellsData() { flushes.push(w.now); }, replayfunctions: noop, flushMegaFFAscore: noop,
-        _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop, createView: () => stub, sendMessage: noop, onOpen: noop, onMessage: noop,
+        _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop, createView: () => stub, sendMessage: () => true, onOpen: noop, onMessage: noop,
         onError() { this.flushCellsData(); }, mapEvent: {}, decayInfo: {}
     });
     base.LM = LM;
@@ -591,7 +591,7 @@ pending.push((async () => {
     const base = { window: w.win, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0,
         clearTimeout: (id) => { const i = w.timers.findIndex((x) => x.id === id); if (i >= 0)
             w.timers.splice(i, 1); },
-        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
+        setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, DataView, undefined };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     const real = new Function('scope', 'with (scope) { return ({' + srcAst.members('LM/onOpen', 'onError') + '}); }')(scope);
     Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
@@ -7036,10 +7036,12 @@ pending.push((async () => {
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             LMEvents: { _has: () => true, emit: (n) => { if (n === 'split')
                     splits++; } },
+            _lmRecLive: true,
+            _lmHooks: { emit: (n) => { if (n === 'splitSent')
+                    lmSplits++; } },
             _lmRecEv: (ty) => { if (ty === 'p')
                 recs++; },
-            _lmSplitSent: () => { lmSplits++; },
-            lmSetFreeSpectate: (v) => { lm5.isFreeSpectate = !!v; },
+            lmSetFreeSpectate: (_c, v) => { lm5.isFreeSpectate = !!v; },
             lmSendCipherSequence: (_lm, v) => { sent.push(v.getUint8(0)); return wireOk; },
             lmSendViewBytes: () => wireOk,
             Settings: {}, drawRender: {}, hotkeysSetup() { }, master: null, application: {}, lmRecSplitHold() { },
@@ -7121,12 +7123,14 @@ pending.push((async () => {
         const gToken = 'eyJhbGciOiJub25lIn0.' + jwtPayload + '.sig';
         const u = {
             number: 2, _lmAccClick: 1, _lmPendProv: 'google', MultiTokenReady: (t, ty) => logins.push(ty + ':' + t),
+            sendGplusToken: (t) => logins.push('g:' + t), sendFbToken: (t) => logins.push('f:' + t),
             _lmSpawn: (w) => spawns.push(w), _lmPendBound: () => true, facebook2: '', google2: ''
         };
         const store = {};
         const mCtx = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, Date, Math, JSON, String, Number, Boolean,
             Uint8Array, atob, btoa, clearTimeout() { }, setTimeout() { return 1; },
+            _lmDecodeJwtPayload: (tok) => JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString('utf8')),
             localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem() { } },
             lmT: (k, a) => k + (a ? ':' + a.join() : ''),
             _lmG1e: (s) => String(s),
@@ -7145,6 +7149,8 @@ pending.push((async () => {
         mCtx.lmMbAccClickDone(u);
         const blockedByGoogle = spawns.join() === 'hello' && logins.length === 0 && toasts.some((s) => s.indexOf('game2.mbAcc.taken:P1') >= 0);
         spawns.length = 0;
+        u._lmAccClick = 1;
+        mCtx.MultiPending = u;
         mCtx.master.context = 'facebook';
         mCtx.lmMbAccClickDone(u);
         const allowedWithFb = spawns.length === 0 && logins.length === 1;
@@ -7325,7 +7331,9 @@ pending.push((async () => {
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             _lmReplayQuiet: 0, _lmRpAt: -1, _lmRpSess: 0,
             _lmAccountEpoch: 1,
+            defaultmapsettings: {},
             _isExpandingLandClient: () => false,
+            _lmProtoRoot: { lookupType(n) { return n === 'Data' ? {} : { decode: (buf) => ({ decodedLen: buf.byteLength }) }; } },
             decodeMobileData: () => ({ compressedData: new Uint8Array([1, 2, 3]) }),
             master: { accessToken: 'tok', userID: 'u1' },
             lmIdentitySet() { npCtx._idCalls = (npCtx._idCalls || 0) + 1; },
@@ -7337,7 +7345,7 @@ pending.push((async () => {
         };
         const unpTrace = [];
         const npLm = {
-            _connectSeq: 1, _lmProtoEpoch: 1, _lmLife: 1, socket: { readyState: 1 }, isLegendWorld: false,
+            _connectSeq: 1, _lmProtoEpoch: 1, _lmAccountResponseEpoch: 1, _lmLife: 1, socket: { readyState: 1 }, isLegendWorld: false,
             user: { stats: null, level: 1, xp: 0 },
             displayStats(s) { npCtx.application.userStats = s; },
             agarExp: () => 100,
@@ -7358,8 +7366,12 @@ pending.push((async () => {
         const npApi = npCtx;
         /* LM-B28: test global waiter cap & stale epoch eviction using real decodeCompressedMobileData */
         const gates = [];
+        let activeReaders = 0, peakActiveReaders = 0;
         npCtx.Blob = class {
             stream() {
+                activeReaders++;
+                if (activeReaders > peakActiveReaders)
+                    peakActiveReaders = activeReaders;
                 return {
                     pipeThrough() {
                         return {
@@ -7369,9 +7381,10 @@ pending.push((async () => {
                                     read() {
                                         if (step++ === 0)
                                             return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
+                                        activeReaders--;
                                         return Promise.resolve({ done: true, value: undefined });
                                     },
-                                    cancel() { return Promise.resolve(); }
+                                    cancel() { activeReaders--; return Promise.resolve(); }
                                 };
                             }
                         };
@@ -7390,15 +7403,15 @@ pending.push((async () => {
         epoch1Valid = false;
         let freshWaiterOk = false;
         const freshP = npApi.decodeCompressedMobileData(new Uint8Array([1]), () => true).then(() => { freshWaiterOk = true; });
-        while (gates.length)
-            gates.shift()();
         await tick();
-        await tick();
-        while (gates.length)
+        const peakBeforeDrain = peakActiveReaders;
+        while (gates.length) {
             gates.shift()();
+            await tick();
+        }
         await Promise.all(stalePs);
         await freshP;
-        check('proto LM-B28: global waiter backlog caps at 64, evicts stale epochs so fresh epochs acquire immediately', rejected65th && freshWaiterOk, JSON.stringify({ rejected65th, freshWaiterOk }));
+        check('proto LM-B28: global waiter backlog caps at 64, evicts stale epochs so fresh epochs acquire immediately, and preserves active concurrency cap <= 4', rejected65th && freshWaiterOk && peakBeforeDrain === 4 && peakActiveReaders <= 4, JSON.stringify({ rejected65th, freshWaiterOk, peakBeforeDrain, peakActiveReaders }));
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
         void origDecode;
@@ -7435,7 +7448,8 @@ pending.push((async () => {
         };
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res(goMsg)); });
         npLm.onMobileData(new Uint8Array([1]));
-        npCtx._lmAccountEpoch = 2; /* account changed before inflate resolved */
+        npLm._lmAccountResponseEpoch = 2; /* account changed before inflate resolved */
+        npCtx._lmAccountEpoch = 2;
         if (gates.length)
             gates.pop()();
         await tick();
