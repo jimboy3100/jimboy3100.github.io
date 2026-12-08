@@ -6,11 +6,12 @@ interface LmChallengeTrialV1 {
     readonly trophies: number;
 }
 /* Metadata of a published day. apiVersion 1: a Practice scenario package (play); 2: a live trophy
- * package (live.ts, live-api.d.ts), read here for its banner and description only, never played. */
+ * package (live.ts, live-api.d.ts); 3: a grouped Daily Trophy SDK day (sdk/spec/authoring.md).
+ * Versions 2 and 3 are read here for their banner and description only, never played. */
 interface LmChallengeDayV1 {
     readonly date: string;
     readonly revision: number;
-    readonly apiVersion: 1 | 2;
+    readonly apiVersion: 1 | 2 | 3;
     readonly title: string;
     readonly introduction: string;
     readonly capabilities: readonly string[];
@@ -89,7 +90,7 @@ const LMChallengeSDK = (function () {
         if (rev === undefined) return null;
         const d = record(await transport.readJson(directory(date, rev) + 'description.json', signal));
         const api = d.apiVersion;
-        if (signal.aborted || d.date !== date || d.revision !== rev || (api !== 1 && api !== 2) || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32) throw new Error('Invalid daily package');
+        if (signal.aborted || d.date !== date || d.revision !== rev || (api !== 1 && api !== 2 && api !== 3) || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32) throw new Error('Invalid daily package');
         const capabilities = Object.freeze((d.capabilities as unknown[]).map(v => string(v, 64)));
         if (new Set(capabilities).size !== capabilities.length || capabilities.some(v => !/^[a-z][a-z0-9.-]*$/.test(v))) throw new Error('Invalid capabilities');
         const trials = Object.freeze((d.trials as unknown[]).map((raw, i) => {

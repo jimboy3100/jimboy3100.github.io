@@ -9,7 +9,13 @@
  *
  * Owns: the UTC calendar and ledger keys, the award totals, capability negotiation against the
  * registry (sdk/spec/capabilities.json, mirrored in REGISTRY and checked equal by
- * developers/tests/trophy-sdk.js). */
+ * developers/tests/trophy-sdk.js), the authoring library (defineGroupedDay), grouped day
+ * registration and the reference dispatcher, and the attachment runtime: one adapter, one
+ * generation-checked evidence ingress, one bounded queue, one day machine, atomic ledger writes.
+ *
+ * Nothing here is called by gameplay code except the adapter's sink.publish, which validates and
+ * queues synchronously (cost proportional to the records of one transaction) and never throws.
+ * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies = (function () {
     'use strict';
     const contract = Object.freeze({ major: 1, minor: 0, version: '1.0.0' });
@@ -17,6 +23,8 @@ const DailyTrophies = (function () {
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
     });
+    /* the API 2 slot checkpoint bound (core/live.ts), checked when a record is read */
+    const SLOT_CHARS = 4096;
     const entry = (view, ...requires) => Object.freeze({ view, requires: Object.freeze(requires) });
     const REGISTRY = Object.freeze({
         'source.agario.live': entry(null, 'lifecycle'),
@@ -65,6 +73,7 @@ const DailyTrophies = (function () {
         return Object.freeze({ trophies, slots: seen.size, days: daysSeen.size });
     }
     const ID = /^[a-z][a-z0-9.-]*$/;
+    const posInt = (x) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 1;
     /* capability negotiation for one mode (capabilities.md "Negotiation"): an offer counts only in a
      * listed mode and only when everything it requires is offered too */
     function negotiate(required, descriptor, mode) {
@@ -109,5 +118,1148 @@ const DailyTrophies = (function () {
         }
         return Object.freeze({ ok: missing.length === 0, missing: Object.freeze(missing) });
     }
-    return Object.freeze({ contract, limits, negotiate, isDate, utcDay, key, totals });
+    /* the offers of one mode, one per id (its highest revision) */
+    function offersIn(descriptor, mode) {
+        const best = new Map();
+        for (const o of descriptor.capabilities) {
+            if (o && typeof o.id === 'string' && ID.test(o.id) && posInt(o.revision) && Array.isArray(o.modes) && o.modes.indexOf(mode) >= 0)
+                best.set(o.id, Math.max(best.get(o.id) || 0, o.revision));
+        }
+        return Object.freeze(Array.from(best, ([id, revision]) => Object.freeze({ id, revision })));
+    }
+    /* ---------------------------------------------------------------- authoring library (authoring.md) */
+    const identity = (x) => typeof x === 'string' && x.length > 0 && x.length <= 160;
+    function validOwnership(f) {
+        const a = f.ownedLives;
+        if (!identity(f.localLife) || !Array.isArray(a) || a.length === 0 || a.length > 64)
+            return false;
+        let found = false;
+        const seen = a.length > 8 ? new Set() : null;
+        for (let i = 0; i < a.length; i++) {
+            const owner = a[i];
+            if (!identity(owner))
+                return false;
+            if (seen) {
+                if (seen.has(owner))
+                    return false;
+                seen.add(owner);
+            }
+            else if (a.indexOf(owner) !== i)
+                return false;
+            if (owner === f.localLife)
+                found = true;
+        }
+        return found;
+    }
+    function independent(f, owner) { return identity(owner) && !f.ownedLives.includes(owner); }
+    function slotsFromMask(mask) {
+        const out = [];
+        for (let i = 0; i < 5; i++)
+            if (mask & (1 << i))
+                out.push((i + 1));
+        return out;
+    }
+    const BOUNDARIES = ['gap', 'life-end', 'reset', 'ineligible', 'combat-settled'];
+    /* checkpoint data: JSON, bounded; a value JSON cannot hold or a checkpoint over the bound throws */
+    function jsonData(value) {
+        const text = JSON.stringify(value);
+        if (typeof text !== 'string' || text.length > limits.groupCheckpointChars)
+            throw new Error('Checkpoint too large');
+        const parsed = JSON.parse(text);
+        return parsed; /* JSON.parse of JSON.stringify output is JSON data */
+    }
+    /* The standard grouped-day wrapper (authoring.md "defineGroupedDay"): the January 1-3 candidates'
+     * contract boundary, unchanged in behaviour (header validation, ordering, gaps, boundaries). */
+    function defineGroupedDay(h) {
+        const ids = h.capabilities.slice().sort();
+        if (new Set(ids).size !== ids.length)
+            throw new Error('Duplicate capabilities');
+        const requiredCapabilities = Object.freeze(ids.map(id => Object.freeze({ id, minimumRevision: 1 })));
+        const date = h.date, revision = h.revision, schema = h.schema;
+        return Object.freeze({
+            apiVersion: 3, date, revision, checkpointSchema: schema, requiredCapabilities,
+            create(cp) {
+                if (cp && (cp.version !== 1 || cp.date !== date || cp.revision !== revision || cp.schema !== schema))
+                    throw new Error('Incompatible checkpoint');
+                const machine = h.create(cp ? h.restore(cp.data) : undefined);
+                let lastSeq = -1, lastAt = -1, stream = null, life = null, failed = false;
+                const reset = () => { machine.resetContinuity(); stream = null; life = null; };
+                return Object.freeze({
+                    acceptMask(m) {
+                        if (failed)
+                            throw new Error('Evaluator faulted');
+                        try {
+                            if (!m || m.version !== 1 || !identity(m.stream) || !identity(m.life) || !Number.isSafeInteger(m.seq) || m.seq < 1 || !Number.isFinite(m.at) || m.at < 0 || !validOwnership(m) || m.life !== m.localLife)
+                                throw new Error('Invalid canonical header');
+                            if (m.seq <= lastSeq)
+                                return 0;
+                            if (m.at < lastAt)
+                                throw new Error('Clock reversed');
+                            const gap = lastSeq >= 0 && m.seq !== lastSeq + 1;
+                            const same = !gap && stream === m.stream && life === m.life;
+                            lastSeq = m.seq;
+                            lastAt = m.at;
+                            if (!same)
+                                reset();
+                            if (m.kind === 'boundary') {
+                                if (BOUNDARIES.indexOf(m.reason) < 0)
+                                    throw new Error('Unknown boundary');
+                                const mask = m.reason === 'combat-settled' && same && m.complete === true && h.settle ? h.settle(machine, true) : 0;
+                                reset();
+                                return mask;
+                            }
+                            if (m.kind !== 'frame' || typeof m.eligible !== 'boolean' || typeof m.continuity !== 'boolean' || typeof m.spawnConfirmed !== 'boolean')
+                                throw new Error('Invalid canonical message');
+                            if (!m.eligible || !m.continuity || gap) {
+                                reset();
+                                return 0;
+                            }
+                            stream = m.stream;
+                            life = m.life;
+                            const mask = machine.acceptMask(h.project(m));
+                            if (!Number.isInteger(mask) || mask < 0 || mask > 31)
+                                throw new Error('Invalid mask');
+                            return mask;
+                        }
+                        catch (e) {
+                            failed = true;
+                            reset();
+                            throw e;
+                        }
+                    },
+                    checkpoint() {
+                        if (failed)
+                            throw new Error('Evaluator faulted');
+                        const data = jsonData(h.restore(machine.snapshot()));
+                        return Object.freeze({ version: 1, date, revision, schema, data });
+                    },
+                    progress(slot) {
+                        if (failed)
+                            throw new Error('Evaluator faulted');
+                        return h.objectives(machine.snapshot(), slot);
+                    },
+                    resetContinuity: reset
+                });
+            }
+        });
+    }
+    const authoring = Object.freeze({ slotsFromMask, identity, validOwnership, independent, defineGroupedDay });
+    /* ---------------------------------------------------------------- registration and the reference dispatcher */
+    /* a grouped day package; sorted: the requirements must be sorted (a registered package) */
+    function validDay(day, sorted) {
+        if (!day || day.apiVersion !== 3 || !isDate(day.date) || !posInt(day.revision) || !posInt(day.checkpointSchema) || typeof day.create !== 'function' ||
+            (day.migrateV2 !== undefined && typeof day.migrateV2 !== 'function') || !Array.isArray(day.requiredCapabilities) || day.requiredCapabilities.length > 64)
+            throw new Error('Unsupported day definition');
+        let previous = '';
+        const seen = new Set();
+        for (const c of day.requiredCapabilities) {
+            if (!c || typeof c.id !== 'string' || !ID.test(c.id) || !posInt(c.minimumRevision) || seen.has(c.id) || (sorted && c.id <= previous))
+                throw new Error('Invalid requirement');
+            seen.add(c.id);
+            previous = c.id;
+        }
+    }
+    const loaded = new Map();
+    let loading = null;
+    let chain = Promise.resolve();
+    function registerDay(day) {
+        validDay(day, true);
+        const slot = loading;
+        if (!slot || slot.day || day.date !== slot.date || day.revision !== slot.revision)
+            throw new Error('Unexpected day registration');
+        slot.day = day;
+    }
+    /* one load at a time, so a registration always belongs to the load in progress */
+    function loadDay(date, revision, loadScript) {
+        const id = date + '/r' + revision;
+        const known = loaded.get(id);
+        if (known)
+            return Promise.resolve(known);
+        const run = chain.then(async function () {
+            const again = loaded.get(id);
+            if (again)
+                return again;
+            if (!isDate(date) || !posInt(revision))
+                throw new Error('Invalid day ' + id);
+            const slot = { date, revision, day: null };
+            loading = slot;
+            try {
+                await loadScript();
+                const day = slot.day;
+                if (!day)
+                    throw new Error('Day ' + id + ' did not register');
+                loaded.set(id, day);
+                return day;
+            }
+            finally {
+                if (loading === slot)
+                    loading = null;
+            }
+        });
+        chain = run.catch(() => undefined);
+        return run;
+    }
+    /* the deterministic in-memory reference (the January 1-3 candidates' activate): negotiation of
+     * exact revisions once, then one machine; any throw deactivates it */
+    function dispatcher(day, offers, checkpoint) {
+        validDay(day, false);
+        const available = new Map();
+        for (const c of offers) {
+            if (!c || typeof c.id !== 'string' || !ID.test(c.id) || !posInt(c.revision) || available.has(c.id))
+                throw new Error('Invalid capability offer');
+            available.set(c.id, c.revision);
+        }
+        const required = new Set();
+        for (const c of day.requiredCapabilities) {
+            required.add(c.id);
+            if ((available.get(c.id) || 0) < c.minimumRevision)
+                throw new Error('Missing capability ' + c.id);
+        }
+        const machine = day.create(checkpoint || null);
+        let active = true;
+        return Object.freeze({
+            date: day.date,
+            wants: (capability) => active && required.has(capability),
+            accept(message) {
+                if (!active)
+                    return 0;
+                try {
+                    const m = machine.acceptMask(message);
+                    if (!Number.isInteger(m) || m < 0 || m > 31)
+                        throw new Error('Invalid mask');
+                    return m;
+                }
+                catch (e) {
+                    active = false;
+                    throw e;
+                }
+            },
+            checkpoint() { if (!active)
+                throw new Error('Dispatcher inactive'); return machine.checkpoint(); },
+            progress(slot) { if (!active)
+                throw new Error('Dispatcher inactive'); return machine.progress(slot); },
+            stop() { if (active) {
+                active = false;
+                machine.resetContinuity();
+            } }
+        });
+    }
+    /* ---------------------------------------------------------------- ledger validation (persistence.md) */
+    function validCheckpoint(raw, date, revision, schema) {
+        const c = raw;
+        if (!c || typeof c !== 'object' || c.version !== 1 || c.date !== date || c.revision !== revision || c.schema !== schema || c.data === undefined)
+            throw new Error('Invalid checkpoint');
+        return Object.freeze({ version: 1, date, revision, schema, data: jsonData(c.data) });
+    }
+    function validRecord(raw, id) {
+        if (raw === null || raw === undefined)
+            return null;
+        const r = raw;
+        if (typeof r !== 'object' || r.id !== id || typeof r.scope !== 'string' || !posInt(r.year) || typeof r.date !== 'string' || !posInt(r.seq) ||
+            !Array.isArray(r.slots) || r.slots.length !== 5)
+            throw new Error('Corrupt record');
+        r.slots.forEach(function (s, i) {
+            if (!s || s.slot !== i + 1 || !posInt(s.revision) || !posInt(s.schema) || !Array.isArray(s.stages) || s.stages.length > limits.stagesPerSlot ||
+                s.stages.some(x => typeof x !== 'string') || JSON.stringify(s.checkpoint === undefined ? null : s.checkpoint).length > SLOT_CHARS)
+                throw new Error('Corrupt record');
+        });
+        const g = r.group;
+        if (g !== undefined && (!g || g.api !== 3 || !posInt(g.revision) || !posInt(g.schema)))
+            throw new Error('Corrupt record');
+        if (g)
+            validCheckpoint(g.checkpoint, r.date, g.revision, g.schema);
+        return r;
+    }
+    /* ---------------------------------------------------------------- evidence validation (evidence.md) */
+    function bad() { return new Error('Malformed evidence'); }
+    const obj = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x))
+        throw bad(); return x; };
+    const tok = (x) => { if (!identity(x))
+        throw bad(); return x; };
+    const bool = (x) => { if (typeof x !== 'boolean')
+        throw bad(); return x; };
+    const count = (x) => { if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < 0)
+        throw bad(); return x; };
+    const mass = (x) => { if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1e9)
+        throw bad(); return x; };
+    const time = (x) => { if (typeof x !== 'number' || !Number.isFinite(x) || x < 0)
+        throw bad(); return x; };
+    const list = (x, max) => { if (!Array.isArray(x) || x.length > max)
+        throw bad(); return x; };
+    const tokens = (x, max) => Object.freeze(list(x, max).map(tok));
+    function oneOf(x, allowed) {
+        for (const a of allowed)
+            if (x === a)
+                return a;
+        throw bad();
+    }
+    function copyWorld(raw, cells, interval) {
+        const v = obj(raw);
+        return Object.freeze({
+            mass: mass(v.mass), count: count(v.count),
+            ...(cells ? {
+                births: count(v.births),
+                cells: Object.freeze(list(v.cells, limits.ownCellsMax).map(function (c) { const o = obj(c); return Object.freeze({ id: tok(o.id), mass: mass(o.mass), owner: tok(o.owner) }); }))
+            } : {}),
+            ...(interval ? { intervalMs: time(v.intervalMs) } : {})
+        });
+    }
+    function copyRank(raw) {
+        const v = obj(raw);
+        const rank = v.rank === null ? null : count(v.rank);
+        if (rank === 0)
+            throw bad();
+        return Object.freeze({ owner: v.owner === null ? null : tok(v.owner), rank, fresh: bool(v.fresh), population: count(v.population), epoch: count(v.epoch) });
+    }
+    function copyCombat(raw) {
+        return Object.freeze(list(raw, limits.combatMax).map(function (x) {
+            const v = obj(x);
+            return Object.freeze({
+                victim: tok(v.victim), eater: tok(v.eater), victimOwner: tok(v.victimOwner), eaterOwner: v.eaterOwner === null ? null : tok(v.eaterOwner),
+                kind: oneOf(v.kind, ['enemy', 'loss', 'merge', 'unknown-loss']), mass: mass(v.mass)
+            });
+        }));
+    }
+    function copySplit(raw) {
+        return Object.freeze(list(raw, limits.splitMax).map(function (x) {
+            const v = obj(x);
+            switch (v.kind) {
+                case 'split': return Object.freeze({ kind: 'split', owner: tok(v.owner), action: tok(v.action), children: tokens(v.children, limits.ownCellsMax), beforeMass: mass(v.beforeMass), beforeCount: count(v.beforeCount) });
+                case 'loss': return Object.freeze({ kind: 'loss', victimOwner: tok(v.victimOwner), eaterOwner: tok(v.eaterOwner), victim: tok(v.victim), eater: tok(v.eater), mass: mass(v.mass), eaterMass: mass(v.eaterMass) });
+                case 'virus': return Object.freeze({ kind: 'virus', eaterOwner: tok(v.eaterOwner), eater: tok(v.eater), virus: tok(v.virus), beforeMass: mass(v.beforeMass), ordinaryNearby: bool(v.ordinaryNearby) });
+                case 'capture': return Object.freeze({ kind: 'capture', victimOwner: tok(v.victimOwner), eaterOwner: tok(v.eaterOwner), victim: tok(v.victim), eater: tok(v.eater), mass: mass(v.mass) });
+                case 'unknown-loss': return Object.freeze({ kind: 'unknown-loss' });
+                default: throw bad();
+            }
+        }));
+    }
+    function copyCooperative(raw) {
+        const v = obj(raw);
+        const events = Object.freeze(list(v.events, limits.cooperativeMax).map(function (x) {
+            const e = obj(x), lo = time(e.lo), hi = time(e.hi);
+            if (hi < lo)
+                throw bad();
+            switch (e.kind) {
+                case 'begin': return Object.freeze({ kind: 'begin', lo, hi, attacker: tok(e.attacker), donor: tok(e.donor), enemyOwner: tok(e.enemyOwner), target: tok(e.target), root: tok(e.root), initialMass: mass(e.initialMass), targetMass: mass(e.targetMass) });
+                case 'donor-split': {
+                    const c = tokens(e.children, 2);
+                    if (c.length !== 2)
+                        throw bad();
+                    return Object.freeze({ kind: 'donor-split', lo, hi, owner: tok(e.owner), parent: tok(e.parent), children: Object.freeze([c[0], c[1]]) });
+                }
+                case 'jump': return Object.freeze({ kind: 'jump', lo, hi, owner: tok(e.owner), action: tok(e.action), cell: tok(e.cell), totalBefore: mass(e.totalBefore), cellMass: mass(e.cellMass) });
+                case 'transfer': return Object.freeze({ kind: 'transfer', lo, hi, victimOwner: tok(e.victimOwner), eaterOwner: tok(e.eaterOwner), victim: tok(e.victim), eater: tok(e.eater), action: tok(e.action), mass: mass(e.mass), inJump: bool(e.inJump) });
+                case 'kill': return Object.freeze({ kind: 'kill', lo, hi, eaterOwner: tok(e.eaterOwner), victim: tok(e.victim), owner: tok(e.owner), eater: tok(e.eater), action: tok(e.action), mass: mass(e.mass), eaterMass: mass(e.eaterMass), inJump: bool(e.inJump) });
+                case 'interference': return Object.freeze({ kind: 'interference', lo, hi });
+                default: throw bad();
+            }
+        }));
+        return Object.freeze({ events, alive: tokens(v.alive, limits.cooperativeMax), donorLeaves: tokens(v.donorLeaves, limits.cooperativeMax) });
+    }
+    function copyConsumption(raw) {
+        return Object.freeze(list(raw, limits.consumptionMax).map(function (x) {
+            const v = obj(x);
+            switch (v.kind) {
+                case 'eat': return Object.freeze({ kind: 'eat', target: oneOf(v.target, ['food', 'virus', 'ejected', 'cell', 'ownUnit']), mass: mass(v.mass) });
+                case 'loss': return Object.freeze({ kind: 'loss', by: oneOf(v.by, ['cell', 'virus', 'ownUnit', 'unknown']), mass: mass(v.mass) });
+                case 'merge': return Object.freeze({ kind: 'merge', mass: mass(v.mass) });
+                case 'own.added':
+                case 'own.removed': return Object.freeze({ kind: v.kind, mass: mass(v.mass) });
+                default: throw bad();
+            }
+        }));
+    }
+    function copyBoard(raw) {
+        const v = obj(raw), listed = count(v.listed), rank = count(v.rank);
+        if (listed < 1 || listed > 1000 || rank > listed)
+            throw bad();
+        return Object.freeze({ rank, listed, intervalMs: time(v.intervalMs), worst: count(v.worst) });
+    }
+    const REASONS = ['', 'idle', 'source', 'server', 'mode', 'practice', 'replay', 'assisted', 'spectating', 'account', 'unsupported'];
+    let attachments = 0;
+    function attach(P, adapter) {
+        const aid = ++attachments;
+        let state = 'attaching', reason = '', missing = Object.freeze([]);
+        const counters = { accepted: 0, delivered: 0, stale: 0, duplicate: 0, malformed: 0, gaps: 0, overflow: 0, faults: 0, late: 0 };
+        /* generation -> still open */
+        const issued = new Map();
+        let generations = 0, generation = '', sub = null, lastSeq = 0, lastAt = -Infinity;
+        let status = null;
+        let group = null, act = 0, activating = false, blocked = '', lastDate = '', lastRevision = 0, lastWall = -Infinity;
+        let detached = false, detaching = null;
+        const queue = [];
+        let head = 0, frameSince = false, hdr = null, pumpCancel = null, daySeq = 0;
+        let readyResolve = () => undefined;
+        const ready = new Promise(function (resolve) { readyResolve = resolve; });
+        const descriptor = adapter && typeof adapter === 'object' ? adapter.descriptor : null;
+        const notify = () => { try {
+            P.onChange();
+        }
+        catch (e) { /* the host's repaint is not ours */ } };
+        function setState(next, why) {
+            if (state === 'detached')
+                return;
+            if (next === state && why === reason)
+                return;
+            state = next;
+            reason = why;
+            notify();
+        }
+        function invalidate() { act++; activating = false; }
+        /* ---- subscriptions: the new generation is open before subscribe, the old one closed after it */
+        const sink = Object.freeze({
+            publish(m) {
+                try {
+                    ingest(m);
+                }
+                catch (e) {
+                    counters.faults++;
+                }
+            }
+        });
+        function subscribe(reqs) {
+            const old = sub, oldGen = generation;
+            const gen = 'a' + aid + '.g' + (++generations);
+            generation = gen;
+            issued.set(gen, true);
+            lastSeq = 0;
+            lastAt = -Infinity;
+            sub = null;
+            if (oldGen)
+                issued.set(oldGen, false);
+            try {
+                const request = Object.freeze({
+                    contractMajor: contract.major, contractMinor: contract.minor, generation: gen,
+                    capabilities: Object.freeze(reqs.map(r => Object.freeze({ id: r.id, minimumRevision: r.minimumRevision })))
+                });
+                const s = adapter.subscribe(request, sink);
+                if (!s || typeof s.close !== 'function')
+                    throw new Error('Invalid subscription');
+                if (generation === gen && !detached)
+                    sub = s;
+                else {
+                    issued.set(gen, false);
+                    s.close();
+                }
+            }
+            catch (e) {
+                issued.set(gen, false);
+                setState('incompatible', 'subscribe');
+            }
+            if (old)
+                try {
+                    old.close();
+                }
+                catch (e) { /* closing is idempotent and best effort */ }
+        }
+        /* ---- the queue of day messages: bounded, delivered in slices */
+        function live() {
+            const g = group;
+            return g && g.disp && !g.closing && !g.suspended ? g : null;
+        }
+        function push(p) {
+            if (queue.length - head >= limits.queueMax) {
+                /* overflow: the queued evidence is dropped for one gap; no catch-up burst */
+                counters.overflow++;
+                queue.length = 0;
+                head = 0;
+                frameSince = false;
+                if (hdr)
+                    queue.push(boundaryOf('gap'));
+            }
+            else
+                queue.push(p);
+            if (!pumpCancel)
+                pumpCancel = P.schedule(pump, 0);
+        }
+        function boundaryOf(why, complete) {
+            const h = hdr;
+            return Object.freeze({
+                kind: 'boundary', version: 1, stream: h.stream, life: h.life, at: h.at, localLife: h.localLife, ownedLives: h.ownedLives,
+                reason: why, ...(complete === undefined ? {} : { complete })
+            });
+        }
+        /* a boundary is sent only after a frame since the previous one, with that frame's identity */
+        function brk(why, complete) {
+            if (!live() || !frameSince || !hdr)
+                return;
+            frameSince = false;
+            push(boundaryOf(why, complete));
+        }
+        function pump() {
+            pumpCancel = null;
+            const g = group;
+            if (!g || !g.disp) {
+                queue.length = 0;
+                head = 0;
+                return;
+            }
+            const start = P.mono();
+            let delivered = false;
+            while (head < queue.length && group === g && g.disp) {
+                if (delivered && P.mono() - start >= limits.budgetMs) {
+                    pumpCancel = P.schedule(pump, 0);
+                    break;
+                }
+                deliver(g, queue[head++]);
+                delivered = true;
+            }
+            if (head >= queue.length) {
+                queue.length = 0;
+                head = 0;
+            }
+            if (group === g && g.dirty && !g.dead && P.mono() - g.lastSave >= limits.saveEveryMs)
+                void save(g);
+            if (delivered)
+                notify();
+        }
+        function deliver(g, p) {
+            const disp = g.disp;
+            if (!disp)
+                return;
+            const msg = Object.freeze({ ...p, seq: ++daySeq });
+            const t = P.mono();
+            let mask = 0;
+            try {
+                mask = disp.accept(msg);
+            }
+            catch (e) {
+                fault(g, 'throw');
+                return;
+            }
+            const dt = P.mono() - t;
+            counters.delivered++;
+            g.calls++;
+            g.cost += dt;
+            if (dt > limits.callMs) {
+                fault(g, 'slow');
+                return;
+            }
+            if (g.calls >= 1000) {
+                if (g.cost > limits.costMs) {
+                    fault(g, 'slow');
+                    return;
+                }
+                g.calls = 0;
+                g.cost = 0;
+            }
+            g.dirty = true;
+            const fresh = mask & ~(g.awarded | g.pending) & 31;
+            if (fresh) {
+                /* candidates: the checkpoint of the same machine state is prepared with them */
+                if (!prepare(g))
+                    return;
+                g.pending |= fresh;
+                void save(g);
+            }
+            else if (msg.kind === 'boundary' && msg.reason !== 'combat-settled')
+                void save(g);
+        }
+        function prepare(g) {
+            if (!g.disp)
+                return false;
+            try {
+                g.good = validCheckpoint(g.disp.checkpoint(), g.day.date, g.day.revision, g.day.checkpointSchema);
+                return true;
+            }
+            catch (e) {
+                fault(g, 'checkpoint');
+                return false;
+            }
+        }
+        /* a machine fault: discard it and restart from the newest valid checkpoint, at most restartsMax times */
+        function fault(g, why) {
+            counters.faults++;
+            const d = g.disp;
+            g.disp = null;
+            if (d)
+                try {
+                    d.stop();
+                }
+                catch (e) { /* a faulted machine may throw again */ }
+            if (++g.restarts <= limits.restartsMax) {
+                try {
+                    g.disp = dispatcher(g.day, g.offers, g.good || undefined);
+                    return;
+                }
+                catch (e) {
+                    why = 'restore';
+                }
+            }
+            blocked = g.key;
+            void finish(g, 'faulted', why);
+        }
+        function progressRows(g, slot) {
+            if (!g.disp)
+                return Object.freeze([]);
+            const raw = g.disp.progress(slot);
+            if (!Array.isArray(raw) || raw.length > limits.objectivesPerSlot)
+                throw new Error('Invalid progress');
+            const rows = raw;
+            return Object.freeze(rows.map(function (x) {
+                const o = obj(x);
+                if (typeof o.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(o.id) || typeof o.label !== 'string' || !o.label.trim() || o.label.length > 80 ||
+                    typeof o.current !== 'number' || !Number.isFinite(o.current) || typeof o.target !== 'number' || !Number.isFinite(o.target) || typeof o.done !== 'boolean' ||
+                    typeof o.unit !== 'string' || o.unit.length > 16)
+                    throw new Error('Invalid progress');
+                return Object.freeze({ id: o.id, label: o.label, current: o.current, target: o.target, done: o.done, unit: o.unit });
+            }));
+        }
+        /* ---- the ledger: one atomic write of the record (its API 2 slots kept), the group and the new awards */
+        function save(g) {
+            if (g.dead)
+                return Promise.resolve();
+            g.again = true;
+            if (!g.saving)
+                g.saving = writeLoop(g).then(() => { g.saving = null; }, () => { g.saving = null; });
+            return g.saving;
+        }
+        async function writeLoop(g) {
+            while (g.again && !g.dead) {
+                g.again = false;
+                if (!g.dirty && !g.pending)
+                    return;
+                if (g.disp) {
+                    try {
+                        g.good = validCheckpoint(g.disp.checkpoint(), g.day.date, g.day.revision, g.day.checkpointSchema);
+                        for (let n = 1; n <= 5; n++) {
+                            const st = g.stages[n - 1];
+                            progressRows(g, n).forEach(p => { if (p.done && st.indexOf(p.id) < 0 && st.length < limits.stagesPerSlot)
+                                st.push(p.id); });
+                        }
+                    }
+                    catch (e) {
+                        fault(g, 'checkpoint');
+                        if (g.dead)
+                            return;
+                    }
+                }
+                const cp = g.good;
+                if (!cp)
+                    return;
+                const base = g.record, bits = g.pending, wall = P.wall(), day = g.day;
+                const slots = Object.freeze([1, 2, 3, 4, 5].map(function (n) {
+                    const s = base ? base.slots[n - 1] : undefined;
+                    return Object.freeze({
+                        slot: n, revision: s ? s.revision : day.revision, schema: s ? s.schema : day.checkpointSchema,
+                        checkpoint: s ? s.checkpoint : null, stages: Object.freeze(g.stages[n - 1].slice())
+                    });
+                }));
+                const record = Object.freeze({
+                    id: g.key, scope: g.scope, year: g.year, date: g.date, seq: (base ? base.seq : 0) + 1, slots,
+                    group: Object.freeze({ api: 3, revision: day.revision, schema: day.checkpointSchema, checkpoint: cp }), updatedAt: wall
+                });
+                const awards = Object.freeze(slotsFromMask(bits).map(slot => Object.freeze({
+                    id: g.key + '|' + slot, scope: g.scope, year: g.year, date: g.date, slot, trophies: slot, revision: day.revision, at: wall
+                })));
+                g.dirty = false;
+                g.lastSave = P.mono();
+                let result;
+                try {
+                    result = await g.store.write(Object.freeze({ key: g.key, expectSeq: base ? base.seq : 0, record, awards }));
+                }
+                catch (e) {
+                    g.dirty = true;
+                    retry(g);
+                    return;
+                }
+                if (result === 'conflict') {
+                    /* another writer changed the record: stop, never merge stale state over it */
+                    blocked = g.key;
+                    g.dead = true;
+                    void finish(g, 'conflict', 'write');
+                    return;
+                }
+                g.record = record;
+                g.awarded |= bits;
+                g.pending &= ~bits;
+                g.tries = 0;
+                if (g.cancelRetry) {
+                    g.cancelRetry();
+                    g.cancelRetry = null;
+                }
+                if (state === 'saveFailed' && group === g)
+                    setState(g.suspended ? 'unavailable' : 'tracking', g.date);
+                /* an award is announced only after its write committed */
+                for (const a of awards)
+                    try {
+                        P.onAward(a);
+                    }
+                    catch (e) { /* the host's notice is not ours */ }
+                if (awards.length)
+                    notify();
+            }
+        }
+        function retry(g) {
+            g.tries++;
+            if (group === g && !g.closing)
+                setState('saveFailed', 'write');
+            if (g.tries > 8 || g.cancelRetry || g.dead)
+                return;
+            g.cancelRetry = P.schedule(function () { g.cancelRetry = null; void save(g); }, Math.min(60000, 1000 * Math.pow(2, g.tries)));
+        }
+        /* end the group: deliver what is queued, save, release the lease, subscribe to status only */
+        function finish(g, next, why) {
+            if (g.closing)
+                return g.closing;
+            g.closing = (async function () {
+                if (group === g) {
+                    while (head < queue.length && g.disp)
+                        deliver(g, queue[head++]);
+                    queue.length = 0;
+                    head = 0;
+                    frameSince = false;
+                    hdr = null;
+                    if (pumpCancel) {
+                        pumpCancel();
+                        pumpCancel = null;
+                    }
+                }
+                if (!g.dead) {
+                    g.again = true;
+                    await save(g);
+                }
+                if (g.saving)
+                    await g.saving;
+                g.dead = true;
+                if (g.cancelRetry) {
+                    g.cancelRetry();
+                    g.cancelRetry = null;
+                }
+                if (g.disp)
+                    try {
+                        g.disp.stop();
+                    }
+                    catch (e) { /* already faulted */ }
+                try {
+                    g.release();
+                }
+                catch (e) { /* the lease is released by the platform anyway */ }
+                if (group === g) {
+                    group = null;
+                    if (!detached)
+                        subscribe([]);
+                    setState(next, why);
+                }
+            })();
+            return g.closing;
+        }
+        /* ---- activation (lifecycle-and-clocks.md "Activation"): every step generation-checked */
+        function maybeActivate() {
+            const st = status;
+            if (detached || group || activating || !st || !st.eligible || !st.scope)
+                return;
+            const u = utcDay(P.wall());
+            const k = key(st.scope, u.year, u.date);
+            if (blocked === k || blocked === k + '|' + st.mode)
+                return;
+            void activate(++act, st, u);
+        }
+        async function activate(token, st, u) {
+            activating = true;
+            const scope = st.scope, mode = st.mode, k = key(scope, u.year, u.date);
+            let release = null;
+            const stale = () => token !== act || detached;
+            const block = (s, why, byMode) => { blocked = k + (byMode ? '|' + mode : ''); setState(s, why); };
+            lastDate = u.date;
+            lastRevision = 0;
+            try {
+                if (!u.annual) {
+                    block('unpublished', u.date, false);
+                    return;
+                }
+                let day = null;
+                try {
+                    day = await P.resolveDay(u.date);
+                }
+                catch (e) {
+                    if (!stale())
+                        block('faulted', 'load', false);
+                    return;
+                }
+                if (stale())
+                    return;
+                if (!day) {
+                    block('unpublished', u.date, false);
+                    return;
+                }
+                try {
+                    validDay(day, true);
+                    if (day.date !== u.date)
+                        throw new Error('date');
+                }
+                catch (e) {
+                    block('incompatible', 'day', false);
+                    return;
+                }
+                lastRevision = day.revision;
+                const neg = negotiate(day.requiredCapabilities, descriptor, mode);
+                if (!neg.ok) {
+                    missing = neg.missing;
+                    block('unavailable', 'capabilities', true);
+                    return;
+                }
+                try {
+                    release = await P.lease(scope);
+                }
+                catch (e) {
+                    if (!stale())
+                        block('storage', 'lease', false);
+                    return;
+                }
+                if (stale())
+                    return;
+                if (!release) {
+                    block('otherTab', 'lease', false);
+                    return;
+                }
+                let store, read;
+                try {
+                    store = await P.openStore();
+                    read = await store.read(k);
+                }
+                catch (e) {
+                    if (!stale())
+                        block('storage', 'read', false);
+                    return;
+                }
+                if (stale())
+                    return;
+                let record;
+                try {
+                    record = validRecord(read.record, k);
+                }
+                catch (e) {
+                    block('corrupt', 'record', false);
+                    return;
+                }
+                let cp = null;
+                const migrate = day.migrateV2;
+                try {
+                    if (record && record.group)
+                        cp = record.group.checkpoint;
+                    else if (record && migrate) {
+                        const v2 = record.slots.filter(s => s.checkpoint !== null && s.checkpoint !== undefined)
+                            .map(s => Object.freeze({ slot: s.slot, revision: s.revision, schema: s.schema, data: s.checkpoint }));
+                        if (v2.length)
+                            cp = migrate(Object.freeze(v2));
+                        if (cp)
+                            cp = validCheckpoint(cp, day.date, day.revision, day.checkpointSchema);
+                    }
+                }
+                catch (e) {
+                    block('faulted', 'migrate', false);
+                    return;
+                }
+                const offers = offersIn(descriptor, mode);
+                let disp;
+                try {
+                    disp = dispatcher(day, offers, cp || undefined);
+                }
+                catch (e) {
+                    block('faulted', 'restore', false);
+                    return;
+                }
+                const views = new Set(), ids = new Set(day.requiredCapabilities.map(c => c.id));
+                ids.forEach(id => { const e = REGISTRY[id]; if (e && e.view)
+                    views.add(e.view); });
+                const awarded = (Array.isArray(read.awarded) ? read.awarded : []).reduce((m, s) => Number.isInteger(s) && s >= 1 && s <= 5 ? m | (1 << (s - 1)) : m, 0);
+                const lease = release;
+                release = null;
+                group = {
+                    scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, views, cells: ids.has('world.cells'), interval: ids.has('world.interval'),
+                    store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
+                    stages: ([0, 1, 2, 3, 4]).map(i => record ? record.slots[i].stages.slice(0, limits.stagesPerSlot) : []),
+                    restarts: 0, suspended: false, closing: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
+                };
+                daySeq = 0;
+                frameSince = false;
+                hdr = null;
+                queue.length = 0;
+                head = 0;
+                lastWall = P.wall();
+                missing = Object.freeze([]);
+                setState('tracking', u.date);
+                /* the evidence of the day, from a new generation on; the old one is closed */
+                subscribe(day.requiredCapabilities);
+                const now = status;
+                if (now && now.mode !== mode)
+                    renegotiate(now.mode);
+            }
+            finally {
+                if (release)
+                    try {
+                        release();
+                    }
+                    catch (e) { /* best effort */ }
+                if (token === act)
+                    activating = false;
+                readyResolve();
+            }
+        }
+        function renegotiate(mode) {
+            const g = group;
+            if (!g || g.closing || !descriptor)
+                return;
+            const neg = negotiate(g.day.requiredCapabilities, descriptor, mode);
+            if (!neg.ok) {
+                if (!g.suspended) {
+                    brk('ineligible');
+                    g.suspended = true;
+                }
+                missing = neg.missing;
+                setState('unavailable', 'mode');
+            }
+            else if (g.suspended) {
+                g.suspended = false;
+                missing = Object.freeze([]);
+                setState(g.tries ? 'saveFailed' : 'tracking', g.date);
+            }
+        }
+        /* ---- ingress: one sink, generation, sequence and clock checks, then one handler per kind */
+        function ingest(raw) {
+            if (detached) {
+                counters.late++;
+                return;
+            }
+            const m = raw;
+            if (!m || typeof m !== 'object' || typeof m.generation !== 'string') {
+                counters.malformed++;
+                return;
+            }
+            const open = issued.get(m.generation);
+            if (open === undefined) {
+                counters.stale++;
+                return;
+            }
+            if (!open) {
+                counters.late++;
+                return;
+            }
+            if (typeof m.seq !== 'number' || !Number.isSafeInteger(m.seq) || m.seq < 1 || typeof m.at !== 'number' || !Number.isFinite(m.at) || m.at < 0) {
+                counters.malformed++;
+                brk('gap');
+                return;
+            }
+            if (m.seq <= lastSeq) {
+                counters.duplicate++;
+                return;
+            }
+            if (m.seq > lastSeq + 1) {
+                counters.gaps++;
+                brk('gap');
+            }
+            lastSeq = m.seq;
+            if (m.at < lastAt) {
+                counters.gaps++;
+                brk('gap');
+                return;
+            }
+            lastAt = m.at;
+            counters.accepted++;
+            const msg = raw;
+            try {
+                switch (msg.kind) {
+                    case 'status':
+                        onStatus(msg);
+                        return;
+                    case 'lifecycle':
+                        onLifecycle(msg);
+                        return;
+                    case 'gap':
+                        oneOf(msg.reason, ['stall', 'fault', 'overflow', 'invalid', 'clock', 'capability']);
+                        counters.gaps++;
+                        brk('gap');
+                        return;
+                    case 'transaction':
+                        onTransaction(msg);
+                        return;
+                    default: throw bad();
+                }
+            }
+            catch (e) {
+                counters.malformed++;
+                brk('gap');
+            }
+        }
+        function onStatus(m) {
+            const v = obj(m);
+            if (!identity(v.session) || typeof v.scope !== 'string' || v.scope.length > 160 || typeof v.mode !== 'string' || v.mode.length > 64)
+                throw bad();
+            const next = Object.freeze({ kind: 'status', generation: m.generation, seq: m.seq, at: m.at, session: v.session, scope: v.scope, mode: v.mode, eligible: bool(v.eligible), reason: oneOf(v.reason, REASONS) });
+            const prev = status;
+            status = next;
+            const g = group;
+            if (g && !g.closing) {
+                if (next.scope !== g.scope) {
+                    /* scopes never merge: save and stop, then activate for the new scope */
+                    brk('ineligible');
+                    void finish(g, 'idle', 'scope').then(maybeActivate);
+                    return;
+                }
+                if (prev && prev.eligible && !next.eligible)
+                    brk('ineligible');
+                if (!prev || prev.mode !== next.mode)
+                    renegotiate(next.mode);
+            }
+            else if (activating && prev && prev.scope !== next.scope)
+                invalidate();
+            if (!group && !activating && (state === 'attaching' || state === 'tracking'))
+                setState('idle', next.reason);
+            maybeActivate();
+        }
+        function onLifecycle(m) {
+            const v = obj(m);
+            switch (v.transition) {
+                case 'life.start':
+                    tok(v.stream);
+                    tok(v.life);
+                    bool(v.spawnConfirmed);
+                    maybeActivate();
+                    return;
+                case 'life.end':
+                    tok(v.stream);
+                    tok(v.life);
+                    oneOf(v.cause, ['death', 'disconnect', 'reset', 'ineligible', 'rollover', 'stop']);
+                    brk('life-end');
+                    return;
+                case 'reset':
+                    oneOf(v.reason, ['world', 'server', 'connection']);
+                    brk('reset');
+                    return;
+                case 'combat.settled': {
+                    const stream = tok(v.stream), life = tok(v.life), complete = bool(v.complete), h = hdr;
+                    brk('combat-settled', complete && !!h && h.stream === stream && h.life === life);
+                    return;
+                }
+                default: throw bad();
+            }
+        }
+        function onTransaction(m) {
+            const g = live(), st = status;
+            if (!g || !st)
+                return;
+            const wall = P.wall();
+            if (wall >= g.end || wall < lastWall - 2000) {
+                /* UTC midnight (the new date activates at once) or a wall clock set back: tracking ends */
+                if (wall < g.end)
+                    blocked = g.key;
+                brk('ineligible');
+                void finish(g, 'idle', wall >= g.end ? 'rollover' : 'clock').then(maybeActivate);
+                return;
+            }
+            if (wall > lastWall)
+                lastWall = wall;
+            const v = obj(m);
+            const source = oneOf(v.source, ['world', 'board']);
+            if (source === 'board' && !g.views.has('board'))
+                return;
+            tok(v.session);
+            tok(v.server);
+            count(v.connection);
+            count(v.epoch);
+            count(v.packet);
+            if (v.scope !== st.scope)
+                throw bad();
+            const stream = tok(v.stream), life = tok(v.life), owners = obj(v.owners), local = tok(owners.local);
+            const units = tokens(owners.units, limits.ownersMax - 1);
+            bool(owners.complete);
+            if (local !== life)
+                throw bad();
+            const ownedLives = Object.freeze([local].concat(units));
+            if (!validOwnership({ localLife: local, ownedLives }))
+                throw bad();
+            const complete = bool(v.complete), spawnConfirmed = bool(v.spawnConfirmed);
+            if (v.time !== null) {
+                const t = obj(v.time);
+                if (time(t.hi) < time(t.lo))
+                    throw bad();
+            }
+            const base = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
+            const has = (view) => g.views.has(view);
+            const frame = source === 'board' ? Object.freeze({ ...base, board: copyBoard(v.board) }) : Object.freeze({
+                ...base,
+                ...(has('world') ? { world: copyWorld(v.world, g.cells, g.interval) } : {}),
+                ...(has('rank') ? { rank: copyRank(v.rank) } : {}),
+                ...(has('combat') ? { combat: copyCombat(v.combat) } : {}),
+                ...(has('splitInteractions') ? { splitInteractions: copySplit(v.splitInteractions) } : {}),
+                ...(has('cooperativeMotion') ? { cooperativeMotion: copyCooperative(v.cooperativeMotion) } : {}),
+                ...(has('consumption') ? { consumption: copyConsumption(v.consumption) } : {})
+            });
+            hdr = Object.freeze({ stream, life, localLife: local, ownedLives, at: m.at });
+            frameSince = true;
+            push(frame);
+        }
+        /* ---- the attachment */
+        function view(g) {
+            return Object.freeze({
+                date: g.date, year: g.year, revision: g.day.revision,
+                slots: Object.freeze([1, 2, 3, 4, 5].map(function (n) {
+                    let progress = Object.freeze([]);
+                    try {
+                        progress = progressRows(g, n);
+                    }
+                    catch (e) { /* invalid progress is shown as none */ }
+                    return Object.freeze({ slot: n, trophies: n, completed: (g.awarded & (1 << (n - 1))) !== 0, progress });
+                }))
+            });
+        }
+        function diagnostics() {
+            const g = group;
+            return Object.freeze({
+                state, reason, adapterId: descriptor && typeof descriptor.adapterId === 'string' ? descriptor.adapterId.slice(0, 64) : '', generation,
+                date: g ? g.date : lastDate, revision: g ? g.day.revision : lastRevision, missing, counters: Object.freeze(Object.assign({}, counters)),
+                view: g && !g.dead ? view(g) : null
+            });
+        }
+        function detach() {
+            if (detaching)
+                return detaching;
+            detached = true;
+            invalidate();
+            detaching = (async function () {
+                const g = group;
+                if (g)
+                    await finish(g, 'detached', '');
+                group = null;
+                issued.forEach((_, gen) => issued.set(gen, false));
+                const s = sub;
+                sub = null;
+                if (s)
+                    try {
+                        s.close();
+                    }
+                    catch (e) { /* idempotent */ }
+                setState('detached', '');
+                readyResolve();
+            })();
+            return detaching;
+        }
+        const attachment = Object.freeze({ ready, diagnostics, detach });
+        const d = descriptor;
+        if (!d || typeof adapter.subscribe !== 'function' || typeof d.adapterId !== 'string' || !d.adapterId || d.adapterId.length > 64 || d.contractMajor !== contract.major ||
+            !Array.isArray(d.capabilities) || !Array.isArray(d.unavailable)) {
+            setState('incompatible', 'descriptor');
+            readyResolve();
+            return attachment;
+        }
+        subscribe([]);
+        if (!activating && !group) {
+            if (state === 'attaching')
+                setState('idle', '');
+            readyResolve();
+        }
+        return attachment;
+    }
+    function create(platform) {
+        if (!platform || typeof platform.mono !== 'function' || typeof platform.wall !== 'function' || typeof platform.schedule !== 'function' ||
+            typeof platform.openStore !== 'function' || typeof platform.lease !== 'function' || typeof platform.resolveDay !== 'function')
+            throw new Error('Invalid platform');
+        return Object.freeze({
+            attach(adapter) {
+                return Promise.resolve().then(() => attach(platform, adapter));
+            }
+        });
+    }
+    return Object.freeze({ contract, limits, authoring, registerDay, loadDay, negotiate, dispatcher, create, isDate, utcDay, key, totals });
 })();

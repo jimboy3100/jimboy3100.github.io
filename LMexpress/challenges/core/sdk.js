@@ -49,7 +49,7 @@ const LMChallengeSDK = (function () {
             return null;
         const d = record(await transport.readJson(directory(date, rev) + 'description.json', signal));
         const api = d.apiVersion;
-        if (signal.aborted || d.date !== date || d.revision !== rev || (api !== 1 && api !== 2) || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32)
+        if (signal.aborted || d.date !== date || d.revision !== rev || (api !== 1 && api !== 2 && api !== 3) || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32)
             throw new Error('Invalid daily package');
         const capabilities = Object.freeze(d.capabilities.map(v => string(v, 64)));
         if (new Set(capabilities).size !== capabilities.length || capabilities.some(v => !/^[a-z][a-z0-9.-]*$/.test(v)))
