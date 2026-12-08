@@ -356,8 +356,8 @@ function readModulesBundle(root: string = ROOT): string {
         }
         list.push(p);
     }
-    /* the modules of the retired LMexpress.sniff*.js and legend.sniff2.js (comment-only stubs since
-     * 2026-12-08): play.html loads them directly */
+    /* the modules of the old loaders LMexpress.sniff*.js and legend.sniff2.js (deleted on 2026-12-08):
+     * play.html loads them directly */
     for (const rel of ['boot/launch-params.js', 'skins/animated-skins.js', 'userscripts/userscripts.js', 'ui/hud-fixes.js', 'voice/voice-chat.js', 'boot/post-boot.js']) {
         const m = path.join(lmDir, 'modules', rel);
         if (!seen.has(m) && fs.existsSync(m)) { seen.add(m); list.push(m); }

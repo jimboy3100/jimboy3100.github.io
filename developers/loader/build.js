@@ -101,7 +101,6 @@ const CORE_OWNER = 'LMexpress/engine/core/loader/feature-loaders.js';
 const CORE_MASTER = 'LMexpress/engine/ogario.v4.master.js';
 const CORE_MAIN = 'LMexpress/LMexpress.js';
 const CORE_ENGINE = 'LMexpress/engine/ogario.v4.js';
-/* the retired LMexpress.sniff*.js and legend.sniff2.js (2026-12-08) are comment-only stubs, not loaders */
 const CORE_PUBLIC_ADAPTERS = [
     'LMexpress/lm_extended_ui.js'
 ];

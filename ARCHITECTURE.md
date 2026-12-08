@@ -17,7 +17,7 @@ Engine paths are under `LMexpress/engine/`.
 | Render | `core/render/`: PixiJS (the only game renderer) with the Canvas2D painters `render-2d-*` as the input of its canvas backend; `render-pixi-gl.js` holds the only raw GL calls; the overlay canvas is a PixiJS top layer, the background canvas and Dying Light stay DOM canvases ([render README](LMexpress/engine/core/render/README.md)) | `render-network`, `render-engine-privates`, `engine-render-privates`, `raw-gl` |
 | UI | `core/ui/`, `core/app/` (menus, HUD, skins, profiles, chat), `core/input/`, `hotkeysCommand.js`, `gamepad.js`, `skinresolver.js`, `LMexpress/modules/ui/` | `input-no-protobuf-reader`; the domain core reaches it only through state, `LMEvents` or `_lmHooks` (`core-ui`) |
 | Features | `LMexpress/modules/*` (the domain modules and lazy features; `modules/utils/` and `modules/i18n/` are shared), `core/economy/`, `core/account/`, `core/rooms/`, `core/stats/`, `core/agar-config/`, `mergetimer.js`, `autoplay.js`, `anti.js`, `LMexpress/utils/` | `feature-dom-debt` (agar-config, stats, rooms), `feature-feature`, `engine-feature-privates`, `modules-engine-privates`; from the engine core: `core-features`, `core-mergetimer` |
-| Compatibility | `LMexpress/LMexpress.js` (`window.init`), the thin `lm_extended_ui.js`, `skinsAndDeals.js` loaders, the comment-only stubs `LMexpress.sniff*.js` and `legend.sniff2.js` at old addresses (retired on 2026-12-08), the bootloaders `ogario.v4.js` and `ogario.v4.master.js` of the old URLs, the `window.*` globals and `window.LMEvents` | the public contract: `public-url-contract.js` |
+| Compatibility | `LMexpress/LMexpress.js` (`window.init`), the thin `lm_extended_ui.js`, `skinsAndDeals.js` loaders (the old `LMexpress.sniff*.js` and `legend.sniff2.js` were deleted on 2026-12-08), the bootloaders `ogario.v4.js` and `ogario.v4.master.js` of the old URLs, the `window.*` globals and `window.LMEvents` | the public contract: `public-url-contract.js` |
 
 - **Boot and loaders.** `play.html` lists the scripts in order (below; `developers/tests/loader-contract.js`);
   the old game page `LMexpress/LMexpress.html` is a redirect to it since 2026-12-08.
@@ -46,7 +46,7 @@ Engine paths are under `LMexpress/engine/`.
   `LMexpress/LMexpress.user.js` and the extension `LMexpress/extension/content.js` (one shared
   bootstrap, `developers/loader/shared.js`), `LMexpress/LMexpress.js` (`window.init(modVersion,
   loaderName)` stays synchronous), the thin `lm_extended_ui.js` / `skinsAndDeals.js` loaders (the old
-  `LMexpress.sniff*.js` / `legend.sniff2.js` are comment-only stubs since 2026-12-08), the `window.*` globals scripts use (`window.core`,
+  `LMexpress.sniff*.js` / `legend.sniff2.js` were deleted on 2026-12-08), the `window.*` globals scripts use (`window.core`,
   `window.legendmod`, `window.application`, `window.drawRender`) and `window.LMEvents`
   ([developers/LMEvents.md](developers/LMEvents.md)). Public URLs: `developers/audit/public-urls.json`,
   checked by `developers/tests/public-url-contract.js`.

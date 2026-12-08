@@ -169,10 +169,10 @@ load guard, registers its exports on the shared `window.LM` namespace, and sets 
 such as `utils/_namespace.js`, have their own tags) the thin loaders queue their lists in strict order
 through `window._lmLoader`: `LMexpress.js` (its tag on the page), `lm_extended_ui.js` (started at boot by
 `engine/core/loader/feature-loaders.js`) and `skinsAndDeals.js` (loaded on demand by `shop/shop-loader.js`);
-`LMexpress.sniff*.js` and `legend.sniff2.js`, the old loaders that no page of this repository loads, were
-retired on 2026-12-08 (owner decision) to comment-only stubs: their URLs stay for older installations and
-saved pages, which now get a script that does nothing (`developers/audit/public-urls.json`; ARCHITECTURE.md,
-compatibility layer). `skins/skins.js` went the same way.
+`LMexpress.sniff*.js` and `legend.sniff2.js`, the old loaders that no page of this repository loads, became
+comment-only stubs and were then deleted on 2026-12-08 (owner decision): older installations and saved
+pages that still ask for them get a 404 (manifest.json records). `skins/skins.js` stays as a comment-only stub
+at its address (`developers/audit/public-urls.json`; ARCHITECTURE.md, compatibility layer).
 
 | Subdirectory | Modules | Purpose |
 | --- | --- | --- |

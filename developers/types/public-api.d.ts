@@ -223,7 +223,6 @@ interface Window {
     readonly _lmReplayPaused?: boolean;            /* written by lmSetReplayPaused (replay/replay-runtime.js) */
     _lmStaticInitPending?: boolean;                /* engine/ogario.v4.static.js (true), boot/core-init.js (false) */
     _lmLaunchParamsLoaded?: boolean;               /* modules/boot/launch-params.js */
-    _lmLegendSniff2Loaded?: boolean;               /* LMexpress/legend.sniff2.js */
     _lmExtendedUiInitDone?: boolean;               /* LMexpress/lm_extended_ui.js */
     addBox: () => Spect | null;                    /* engine/spect/factories.js: a multibox / spectator unit */
     /* modules/boot/boot-state.js, boot/launch-params.js, modules/dyinglight/dyinglight.js: localStorage 'dyinglight1load' ('yes': on) */

@@ -306,7 +306,6 @@ breaks the scripts that use it.
 | `window._lmExtendedUiInitDone` | `boolean` | public-api.d.ts | loaders |
 | `window._lmHudScaleLimit` | `(screenH?: number \| undefined) => number` | config.d.ts | mobile |
 | `window._lmLaunchParamsLoaded` | `boolean` | public-api.d.ts | loaders |
-| `window._lmLegendSniff2Loaded` | `boolean` | public-api.d.ts | loaders |
 | `window._lmLoader` | `LmLoader` | lm-globals.d.ts | loaders |
 | `window._lmMobileFeedHeld` | `() => boolean` | public-api.d.ts | mobile |
 | `window._lmMobileFeedStop` | `() => void` | public-api.d.ts | mobile |
