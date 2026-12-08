@@ -6,7 +6,7 @@ Status: infrastructure only. No expansion is published, no game menu or website 
 
 - core/sdk.ts: versioned classic-script contract and on-demand package/session coordinator. Compile through the repository's existing classic TypeScript builder.
 - manifest.json: published dates and immutable revision numbers. It intentionally starts empty.
-- days/MM-DD/rN/: one independently programmed expansion, its banner, public description, and tests. The same date recurs every year. All 365 annual dates have an initial r1 directory with separate banner/ and templates/ subdirectories, retained in Git with empty .gitkeep files. These are reserved locations, not published expansions.
+- days/MM-DD/rN/: one independently programmed expansion, its banner, public description, and tests. The same date recurs every year. All 365 annual dates have an initial r1 directory with separate banner/ and templates/ subdirectories, retained in Git with empty .gitkeep files. Both subdirectories also contain their own assets/ directory. These are reserved locations, not published expansions.
 - days/README.md: package authoring and publication contract.
 - core/banner.ts and banner.css: shared metadata-only banner presentation, loaded only by an opened banner page.
 - core/banner-overlay.ts: Clan-style 940 × 560 menu frame with a 490px iframe and red Close button. Loaded on demand by the future menu owner; no boot hook.
