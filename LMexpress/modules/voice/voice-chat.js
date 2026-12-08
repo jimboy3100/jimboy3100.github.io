@@ -46,10 +46,15 @@
             'es': 'Spanish'
         };
         var cfg = {};
-        cfg.prefix = window.lmUtil.lsGet('prefix'); /* null when the storage is blocked */
+        /* a blocked storage throws: as nothing stored. Inline: LMexpress.sniff3.js loads this file without
+         * utils/_namespace.js (window.lmUtil) */
+        try {
+            cfg.prefix = localStorage.getItem('prefix');
+            cfg.lang = localStorage.getItem('lang');
+        }
+        catch (e) { }
         if (cfg.prefix == null)
             cfg.prefix = '🎤';
-        cfg.lang = window.lmUtil.lsGet('lang');
         if (cfg.lang == null)
             cfg.lang = 'en-US';
         $('#message-box').mousedown(/** @param {{ target: EventTarget | null, stopPropagation(): void, preventDefault(): void }} e */ function (e) {
@@ -163,9 +168,15 @@
         $('#voice-lang').change(function () { fnConfigSave(); });
         function fnConfigSave() {
             cfg.prefix = /** @type {string} */ ($('#voice-prefix').val());
-            window.lmUtil.lsSet('prefix', cfg.prefix);
+            try {
+                localStorage.setItem('prefix', cfg.prefix);
+            }
+            catch (e) { }
             cfg.lang = /** @type {string} */ ($('#voice-lang').val());
-            window.lmUtil.lsSet('lang', cfg.lang);
+            try {
+                localStorage.setItem('lang', cfg.lang);
+            }
+            catch (e) { }
             if (recognition) {
                 recognition.lang = cfg.lang !== 'default' ? cfg.lang : '';
             }
