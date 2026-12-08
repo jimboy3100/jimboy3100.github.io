@@ -350,8 +350,10 @@ const STRICT_FLAGS = ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes'
     'useUnknownInCatchVariables', 'alwaysStrict'] as const;
 const REQUIRED_TRUE = ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride',
     'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters'] as const;
-/* skipLibCheck is not required false here: see the header (ownDeclarationProblems checks LM's own .d.ts) */
-const REQUIRED_FALSE = ['allowJs', 'checkJs'] as const;
+/* skipLibCheck is not required false here: see the header (ownDeclarationProblems checks LM's own .d.ts).
+ * allowUnreachableCode and allowUnusedLabels false: unreachable statements and unused labels are errors, not
+ * editor hints (ENGINEERING-MODERNISATION.md Phase 2; every project of the eight sets them). */
+const REQUIRED_FALSE = ['allowJs', 'checkJs', 'allowUnreachableCode', 'allowUnusedLabels'] as const;
 const FORBIDDEN_TRUE = ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'] as const;
 
 function configObject(value: unknown, label: string): JsonObject {

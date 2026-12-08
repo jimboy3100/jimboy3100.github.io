@@ -673,7 +673,8 @@ function assertBrowserConfigContracts() {
             target: 'es2020', lib: ['es2022', 'dom', 'dom.iterable'], types: [], noEmit: true, strict: true,
             exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
             noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
-            allowJs: false, checkJs: false, noImplicitAny: true, strictNullChecks: true, alwaysStrict: true
+            allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
+            noImplicitAny: true, strictNullChecks: true, alwaysStrict: true
         });
         const appFiles = ['types/lm-globals.d.ts', 'a.ts'];
         const config = (files, opts = options()) => ({ compilerOptions: opts, files });
@@ -692,8 +693,11 @@ function assertBrowserConfigContracts() {
             rejects(appFiles, flip(key, false), new RegExp('expected ' + key + '=true'));
             rejects(appFiles, without(key), new RegExp('expected ' + key + '=true'));
         }
-        for (const key of ['allowJs', 'checkJs'])
+        for (const key of ['allowJs', 'checkJs', 'allowUnreachableCode', 'allowUnusedLabels'])
             rejects(appFiles, flip(key, true), new RegExp('expected ' + key + '=false'));
+        // unset is tsc's default: unreachable code and unused labels only as editor hints, not errors
+        for (const key of ['allowUnreachableCode', 'allowUnusedLabels'])
+            rejects(appFiles, without(key), new RegExp('expected ' + key + '=false'));
         // skipLibCheck may be on (the pixi.js declarations); typecheck.js checks LM's own .d.ts without it
         assert.equal(valid(appFiles, app, flip('skipLibCheck', true)), 1);
         for (const key of ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes', 'strictBindCallApply',
@@ -733,7 +737,7 @@ function assertBrowserConfigContracts() {
         const compilerOptions = { target: 'ES2020', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], noEmit: true,
             strict: true, exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
             noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
-            allowJs: false, checkJs: false };
+            allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false };
         const writeApp = (cfg) => put('tsconfig.check.json', JSON.stringify(cfg));
         writeApp({ compilerOptions, files: appFiles });
         assert.equal(tc.auditBrowserConfig(tsc, app, root), 1);

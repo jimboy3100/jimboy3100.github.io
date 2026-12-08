@@ -185,6 +185,7 @@ function validateConfig(ts: TsCompiler, parsed: import('typescript').ParsedComma
         !o.strict || !o.exactOptionalPropertyTypes || !o.noImplicitReturns ||
         !o.noImplicitOverride || !o.noFallthroughCasesInSwitch ||
         !o.noUnusedLocals || !o.noUnusedParameters ||
+        o.allowUnreachableCode !== false || o.allowUnusedLabels !== false ||
         o.skipLibCheck !== false || o.allowJs !== false || o.checkJs !== false || !o.noEmitOnError ||
         o.noEmit || o.declaration || o.declarationMap || o.sourceMap || o.inlineSourceMap ||
         o.incremental || o.composite || o.outFile || o.paths || o.plugins ||
