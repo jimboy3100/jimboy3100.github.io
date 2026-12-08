@@ -594,6 +594,11 @@ interface LmChatModule {
     youtubeId?: (url: string) => string | null;
     hostIs?: (value: string, re: RegExp) => boolean;
     safeChatUrl?: (value: unknown) => boolean;
+    /* a chat line as HTML with its links (plain: escape + emoticons of the other parts), what a link
+     * text is, and the click of a join link (asks first; true when it asked) */
+    linkify?: (raw: unknown, plain?: (s: string) => string) => string;
+    linkTarget?: (text: unknown) => ({ kind: 'url', href: string } | { kind: 'party', token: string } | { kind: 'server', token: string, pass: string }) | null;
+    joinFromChat?: (text: unknown) => boolean;
     handleCommand?: (MSGCOMMANDS: string, MSGNICK: string, MSGEL: { length: number, remove(): unknown } | null | undefined, trusted?: boolean) => void;
     isLegendExpress?: () => 'True' | 'False';
     parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */

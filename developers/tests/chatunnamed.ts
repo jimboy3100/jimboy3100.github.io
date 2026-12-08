@@ -1109,7 +1109,7 @@ const msgText = (html: string): string | null => {
     const pmSrc = mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText');
     const ms: Record<string, boolean> = { showChatImages: true, chatEmoticons: false, imgurProxy: false };
     const pmCtx = vm.createContext({
-        defaultmapsettings: ms, String,
+        defaultmapsettings: ms, String, window: {},
         _lmSkinRes: () => ({ resolve: (u: string) => ({ kind: 'proxy', cands: ['https://wsrv.nl/?url=' + u] }) })
     });
     const pm = vm.runInContext('({' + pmSrc + ',\n escapeHTML: function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); },\n' +
@@ -1144,6 +1144,103 @@ const msgText = (html: string): string | null => {
     check('chat picture off: the text stays in the chat, no bubble with the [img] link; a plain line keeps its bubble',
         b.box.length === 2 && (b.box[0] || '').indexOf('[img]') === -1 && (b.box[0] || '').indexOf('hi') !== -1 &&
         !map.has('Bob') && map.has('Ann') && map.get('Ann')!.message === 'hello & bye',
+        JSON.stringify({ box: b.box, hist: b.app.chatHistory }));
+}
+
+/* chat links (chat-embeds.js linkify / joinFromChat, used by _lmChatText): plain links open in a new tab,
+ * party links/codes and server addresses are join links that ask first and join through _lmAcceptServer
+ * (#party-token + #join-party-btn-2, #server-token + #server-join); other schemes and markup stay text */
+{
+    type Clicks = { fn: () => void };
+    const vals: Record<string, string> = { '#nick': 'Me', '#clantag': '' };
+    const clicked: string[] = [];
+    const toasts: Array<{ html: string, accept: Clicks[], cleared: boolean }> = [];
+    const jq = (sel: string) => {
+        const o: Record<string, unknown> = {
+            val: (v?: unknown) => v === undefined ? (vals[sel] || '') : (vals[sel] = String(v), o),
+            first: () => o, trigger: () => o, click: () => { clicked.push(sel); return o; }
+        };
+        return o;
+    };
+    let replay = false;
+    const lObj: Record<string, unknown> = {
+        console, String, Number, Object, RegExp, URL, $: jq,
+        lmReplayActive: () => replay, Premadeletter24: 'Accept', Premadeletter25: 'No way',
+        legendmod: { socket: {}, _connectSeq: 1, ws: 'wss://a' }, application: {}
+    };
+    lObj.toastr = {
+        warning: (html: string) => {
+            const rec = { html, accept: [] as Clicks[], cleared: false };
+            toasts.push(rec);
+            const t = { 0: undefined, css: () => t, find: (s: string) => ({ attr() { }, click(fn: () => void) { if (s === '#acceptServer') rec.accept.push({ fn }); } }), rec };
+            return t;
+        },
+        clear: (t: { rec: { cleared: boolean } }) => { t.rec.cleared = true; }
+    };
+    lObj.window = lObj; lObj.self = lObj;
+    const lctx = vm.createContext(lObj);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), lctx);
+    type LinkTarget = { kind: string, token?: string, href?: string, pass?: string };
+    const chatApi = (lObj.LM as { chat: { linkify(raw: string, plain: (s: string) => string): string, linkTarget(t: string): LinkTarget | null, joinFromChat(t: string): boolean } }).chat;
+    const lk = (s: string) => chatApi.linkify(s, (x: string) => '{' + x.replace(/</g, '&lt;') + '}');
+    const kinds = ['https://example.com/a?b=1', 'https://agar.io/#ABC123', 'agar.io/#XYZ789', 'https://r.agar.io/?party=QWE456', '#PRT123',
+        'wss://ffa.legendmod.ml:8080', 'https://agar.io/?sip=wss://ffa.legendmod.ml:8080&pass=tg', 'https://agar.io/#battle', '#lowerc']
+        .map((s) => { const t = chatApi.linkTarget(s); return t ? t.kind + ':' + (t.token || t.href) + (t.pass ? '/' + t.pass : '') : 'text'; });
+    check('chat links: a plain link, party links (#, ?party=, a #CODE) and server addresses (wss://, ?sip=) are told apart',
+        kinds.join(' ') === 'url:https://example.com/a?b=1 party:ABC123 party:XYZ789 party:QWE456 party:PRT123 server:wss://ffa.legendmod.ml:8080 server:wss://ffa.legendmod.ml:8080/tg url:https://agar.io/#battle text',
+        kinds.join(' '));
+    const h1 = lk('see https://example.com/x. and <b>');
+    check('chat links: a plain link opens in a new tab without the opener, the text around it goes through the line\'s own escaping',
+        h1 === '{see }<a class="lm-chat-link" href="https://example.com/x" target="_blank" rel="noopener noreferrer">https://example.com/x</a>{. and &lt;b>}', h1);
+    const h2 = lk('join agar.io/#ABC123 or wss://ffa.legendmod.ml:8080');
+    check('chat links: a party link and a server address are join links (no href, no inline handler)',
+        (h2.match(/data-lm-join="1"/g) || []).length === 2 && h2.indexOf('href') === -1 && h2.indexOf('onclick') === -1 && h2.indexOf('>agar.io/#ABC123</a>') > 0, h2);
+    const h3 = lk('javascript:alert(1) data:text/html,x https://x.io/"onmouseover="alert(1) ftp://a.b');
+    check('chat links: javascript:, data: and ftp: stay text; a quote ends a link, so no attribute is injected',
+        (h3.match(/<a [^>]*>/g) || []).join() === '<a class="lm-chat-link" href="https://x.io/" target="_blank" rel="noopener noreferrer">' && h3.indexOf('{javascript:alert(1) data:text/html,x }') === 0 && h3.indexOf('{"onmouseover="alert(1) ftp://a.b}') > 0, h3);
+    const many = lk(Array.from({ length: 9 }, (_v, i) => 'https://e.com/' + i).join(' '));
+    check('chat links: at most 4 links in a line, the rest stays text', (many.match(/<a /g) || []).length === 4, many);
+    check('chat links: a line without links is the plain text', lk('hi <3') === '{hi &lt;3}');
+    /* the click asks first; only Accept joins, through the existing owners */
+    check('chat join: a plain link asks nothing', chatApi.joinFromChat('https://example.com/') === false && toasts.length === 0);
+    const asked = chatApi.joinFromChat('https://agar.io/#ABC123');
+    check('chat join: a party link asks in a toast and joins nothing before Accept',
+        asked === true && toasts.length === 1 && toasts[0].html.indexOf('ABC123') > 0 && toasts[0].html.indexOf('id="acceptServer"') > 0 && clicked.length === 0 && !vals['#party-token'],
+        JSON.stringify({ toasts, clicked, vals }));
+    toasts[0].accept[0].fn();
+    check('chat join: Accept joins the party through #party-token and Join party (as _lmAcceptServer)',
+        vals['#party-token'] === 'ABC123' && clicked.join() === '#join-party-btn-2', JSON.stringify({ clicked, vals }));
+    clicked.length = 0;
+    chatApi.joinFromChat('https://agar.io/?sip=wss://ffa.legendmod.ml:8080&pass=tg');
+    check('chat join: a second question replaces the first', toasts.length === 2 && toasts[0].cleared);
+    toasts[1].accept[0].fn();
+    check('chat join: Accept of a ?sip= link joins the server through #server-token and Join, with its pass as the tag',
+        vals['#server-token'] === 'wss://ffa.legendmod.ml:8080' && vals['#clantag'] === 'tg' && clicked.join() === '#server-join', JSON.stringify({ clicked, vals }));
+    clicked.length = 0;
+    toasts[1].accept[0].fn();
+    check('chat join: Accept works once', clicked.length === 0);
+    replay = true;
+    check('chat join: nothing is asked while a replay plays', chatApi.joinFromChat('#PRT123') === false && toasts.length === 2);
+    replay = false;
+    chatApi.joinFromChat('#PRT123');
+    (lObj.legendmod as { _connectSeq: number })._connectSeq = 2;
+    toasts[2].accept[0].fn();
+    check('chat join: Accept after the connection changed does nothing', clicked.length === 0);
+}
+/* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
+{
+    const b = boot();
+    const ms = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
+    ms.showChatImages = false; ms.chatEmoticons = false;
+    (b.ctx as unknown as { URL: typeof URL }).URL = URL;
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), b.ctx);
+    vm.runInContext('(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + '});\n' +
+        ' application.parseMessage = m.parseMessage; application._lmChatText = m._lmChatText; application.parseEmoticons = function (t) { return t; }; })();', b.ctx);
+    b.send('Bob', 'join https://agar.io/#ABC123 now');
+    b.send('Ann', 'hi [img]https://i.imgur.com/abcdefg.png[/img] see https://example.com');
+    const map = b.bubbles();
+    check('chat link line: a join link in the chat box, the bubble keeps the raw text; pictures off still has no bubble',
+        (b.box[0] || '').indexOf('data-lm-join="1"') > 0 && map.has('Bob') && map.get('Bob')!.message === 'join https://agar.io/#ABC123 now' && !map.has('Ann'),
         JSON.stringify({ box: b.box, hist: b.app.chatHistory }));
 }
 

@@ -439,13 +439,19 @@
                 return defaultmapsettings.showChatVideos ? '<iframe type=\"text/html\" width=\"100%\" height=\"auto\" src=\"https://www.youtube.com/embed/' + /** @type {RegExpMatchArray} */ (string.match(url))[1] + '?vq=tiny\" loading=\"lazy\" frameborder=\"0\"></iframe>' : '';
             return this._lmChatText(string);
         },
-        /* chat text as HTML: escaped (escapeHTML), with emoticons when they are on */
+        /* chat text as HTML: escaped (escapeHTML), with emoticons when they are on; its links, party
+         * links/codes and server addresses clickable (LM.chat.linkify, chat-embeds.js) when that is loaded */
         _lmChatText(string) {
-            let escapedHtml = this.escapeHTML(string);
-            if (defaultmapsettings.chatEmoticons) {
-                escapedHtml = this.parseEmoticons(escapedHtml);
-            }
-            return escapedHtml;
+            var self = this;
+            var plain = function (s) {
+                let escapedHtml = self.escapeHTML(s);
+                if (defaultmapsettings.chatEmoticons) {
+                    escapedHtml = self.parseEmoticons(escapedHtml);
+                }
+                return escapedHtml;
+            };
+            var lmChat = window.LM && window.LM.chat;
+            return lmChat && typeof lmChat.linkify === 'function' ? lmChat.linkify(string, plain) : plain(string);
         },
         /* a chat picture shown through the Imgur proxy goes back to its own URL (data-lm-fallback-src)
          * when the proxy fails: one capture listener on the document (error events do not bubble),
@@ -568,17 +574,21 @@
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1)
                         return;
                     if (a = this.escapeHTML(a), 101 === caseof) {
+                        /* the chat links (_lmChatText) are not markup for the bubbles: a line with a link
+                         * keeps its bubble, in its raw text */
+                        var _lmNoLinks = /** @param {string} h */ function (h) { return h.indexOf('lm-chat-link') === -1 ? h : h.replace(/<a class="lm-chat-link[^>]*>|<\/a>/g, ''); };
+                        var _lmNPlain = _lmNoLinks(n);
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
                             'nick': rawNick,
-                            'message': n.indexOf('<') !== -1 ? n : rawText,
+                            'message': _lmNPlain.indexOf('<') !== -1 ? n : rawText,
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
                             /* no bubble: the sender's cells are not known, or a chat picture was taken
                              * out with pictures off (its raw text kept the [img] link; a shown picture
                              * has no bubble either) */
-                            'noBubble': _lmUnn || (n.indexOf('<') === -1 && typeof this._lmChatText === 'function' && n !== this._lmChatText(rawText)),
+                            'noBubble': _lmUnn || (_lmNPlain.indexOf('<') === -1 && typeof this._lmChatText === 'function' && _lmNPlain !== _lmNoLinks(this._lmChatText(rawText))),
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });

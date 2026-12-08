@@ -43,6 +43,92 @@
     function _lmSafeChatUrl(value) {
         return /^https?:\/\/[^\s"'<>`\\]+$/i.test(String(value || ''));
     }
+    /* Links in chat lines (linkify, called by application._lmChatText): a plain http(s) link opens in a
+     * new tab; an agar.io party link or #CODE and a server address (ws:// or wss://, a ?sip= link) become
+     * join links, which ask first (joinFromChat) and join through _lmAcceptServer. Relay lines are
+     * untrusted: only the first LINK_SCAN characters are searched, at most LINK_MAX links per line, a link
+     * is at most LINK_LEN long, and every other scheme (javascript:, data:...) stays escaped text. */
+    var LINK_SCAN = 600, LINK_MAX = 4, LINK_LEN = 300;
+    var LINK_RE = /(?:https?|wss?):\/\/[^\s<>"'`\\\[\]]+|(?:www\.)?agar\.io\/[#?][^\s<>"'`\\\[\]]+|#[A-Za-z0-9]{6}(?![A-Za-z0-9])/gi;
+    /** an agar.io party code (normalizeAgarPartyToken, config-party.js, when loaded; it marks a mobile
+     *  code in _lmLastPartyTokenMobile, which this check leaves as it was) @param {string} code */
+    function partyTarget(code) {
+        var tok = code;
+        if (typeof window.normalizeAgarPartyToken === 'function') {
+            var mobile = window._lmLastPartyTokenMobile;
+            tok = window.normalizeAgarPartyToken(code);
+            window._lmLastPartyTokenMobile = !!mobile;
+        }
+        return /^[A-Z0-9]{4,12}$/.test(tok) ? { kind: 'party', token: tok } : null;
+    }
+    /** What a link text of a chat line is: null (stays text), a plain link, a party or a server.
+     *  @param {unknown} text */
+    function _lmChatLinkTarget(text) {
+        var s = String(text == null ? '' : text);
+        if (!s || s.length > LINK_LEN || /[\s"'<>`\\]/.test(s))
+            return null;
+        if (s.charAt(0) === '#')
+            return /^#[A-Z0-9]{6}$/.test(s) ? partyTarget(s.slice(1)) : null;
+        var full = /^(?:www\.)?agar\.io\//i.test(s) ? 'https://' + s : s;
+        var u;
+        try {
+            u = new URL(full);
+        }
+        catch (e) {
+            return null;
+        }
+        if (u.protocol === 'ws:' || u.protocol === 'wss:') {
+            /* the replay player's own address is not a server */
+            if (/(^|\.)imsolo\.pro\.replay$/i.test(u.hostname))
+                return null;
+            return { kind: 'server', token: full, pass: '' };
+        }
+        if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !_lmSafeChatUrl(full))
+            return null;
+        var host = u.hostname.toLowerCase();
+        if (host === 'agar.io' || /\.agar\.io$/.test(host)) {
+            var code = u.hash.length > 1 ? u.hash.slice(1) : (u.searchParams.get('party') || '');
+            var party = code ? partyTarget(code) : null;
+            if (party)
+                return party;
+        }
+        /* a ?sip= link: the server token as the [srv] invite (MsgServCommandsreturner) takes it */
+        var sip = String(u.searchParams.get('sip') || '').trim().replace('live-arena-', '').replace('.agar.io', '');
+        if (sip && /^[\w.:\/?&=%~+-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) {
+            return { kind: 'server', token: sip, pass: String(u.searchParams.get('pass') || '').slice(0, 40) };
+        }
+        return { kind: 'url', href: full };
+    }
+    /** A chat line as HTML: link texts as links, every other part through plain (escape and emoticons).
+     *  @param {unknown} raw @param {(s: string) => string} [plain] */
+    function _lmChatLinkify(raw, plain) {
+        var s = String(raw == null ? '' : raw);
+        var text = typeof plain === 'function' ? plain : esc;
+        var scan = s.slice(0, LINK_SCAN);
+        var out = '', last = 0, links = 0, m;
+        LINK_RE.lastIndex = 0;
+        while (links < LINK_MAX && (m = LINK_RE.exec(scan)) !== null) {
+            var at = m.index, word = m[0];
+            var before = at > 0 ? scan.charAt(at - 1) : '';
+            /* trailing punctuation of the sentence is not part of the link */
+            while (word.length > 1 && /[.,;:!?)]$/.test(word))
+                word = word.slice(0, -1);
+            LINK_RE.lastIndex = at + Math.max(1, word.length);
+            /* a link cut by the scan limit, or one glued to the word before it, stays text */
+            if ((at + word.length >= LINK_SCAN && s.length > LINK_SCAN) || (before && /[\w.\/#@:-]/.test(before)))
+                continue;
+            var t = _lmChatLinkTarget(word);
+            if (!t)
+                continue;
+            out += (at > last ? text(s.slice(last, at)) : '') + (t.kind === 'url'
+                ? '<a class="lm-chat-link" href="' + esc(t.href) + '" target="_blank" rel="noopener noreferrer">' + esc(word) + '</a>'
+                : '<a class="lm-chat-link lm-chat-join" data-lm-join="1" role="button" title="' + _lmxE('lmx.ex.chatJoinTip') + '" style="cursor:pointer;text-decoration:underline;">' + esc(word) + '</a>');
+            last = at + word.length;
+            links++;
+        }
+        LINK_RE.lastIndex = 0;
+        return links ? out + (last < s.length ? text(s.slice(last)) : '') : text(s);
+    }
     /* Capture only at prompt creation/acceptance; never in a rendering or polling loop.
      * Socket identity and connection generation distinguish reconnects to the same URL.
      * Nick/tag/profile values guard changes that do not replace the connection. */
@@ -353,6 +439,44 @@
             }
         }, true);
     }
+    /** @type {LmToastEl | null} */
+    var joinAsk = null;
+    /* A join link of a chat line (linkify) was clicked: ask first in a toast, Accept joins through
+     * _lmAcceptServer (the [srv] invite's join: #party-token + Join party, #server-token + Join server).
+     * One question at a time; nothing while a replay plays. Returns whether it asked.
+     * @param {unknown} text the link's text */
+    function _lmJoinFromChat(text) {
+        var t = _lmChatLinkTarget(text);
+        if (!t || t.kind === 'url')
+            return false;
+        if (typeof window.lmReplayActive === 'function' && window.lmReplayActive())
+            return false;
+        if (joinAsk && window.toastr && typeof window.toastr.clear === 'function')
+            window.toastr.clear(joinAsk, { force: true });
+        var pass = t.kind === 'server' ? t.pass : '';
+        var toast = toastr.warning('<div>' + _lmxE(t.kind === 'party' ? 'lmx.ex.chatJoinParty' : 'lmx.ex.chatJoinServer') +
+            '<br><b style="word-break:break-all;">' + esc(t.token) + '</b>' +
+            (pass ? '<br>' + _lmxE('roomPass') + ': ' + esc(pass) : '') +
+            '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
+            '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '', { timeOut: 15000, extendedTimeOut: 15000 }).css('width', '300px');
+        joinAsk = toast;
+        _lmAcceptServer(toast, t.kind === 'party' ? t.token : null, t.kind === 'server' ? t.token : null, pass);
+        return true;
+    }
+    /* one delegated listener for the join links of the chat box and the chat popups (no inline handler) */
+    /** @param {MouseEvent} e */
+    function onChatJoinClick(e) {
+        var el = e.target;
+        if (!el || !el.closest)
+            return;
+        var link = el.closest('a[data-lm-join]');
+        if (!link || !link.closest('#chat-box, #toast-container'))
+            return;
+        e.preventDefault();
+        _lmJoinFromChat(link.textContent);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function')
+        document.addEventListener('click', onChatJoinClick);
     function MsgServCommandsreturner() {
         window.MSGCOMMANDS2 = String(window.MSGCOMMANDS || '');
         window.MSGCOMMANDS3 = window.MSGCOMMANDS2;
@@ -498,6 +622,9 @@
     LM.chat.youtubeId = _lmYoutubeId;
     LM.chat.hostIs = _lmHostIs;
     LM.chat.safeChatUrl = _lmSafeChatUrl;
+    LM.chat.linkify = _lmChatLinkify;
+    LM.chat.linkTarget = _lmChatLinkTarget;
+    LM.chat.joinFromChat = _lmJoinFromChat;
     LM.chat.handleCommand = MsgCommands1;
     LM.chat.isLegendExpress = isLegendExpress;
     LM.chat.parseServerCommand = MsgServCommandsreturner;
