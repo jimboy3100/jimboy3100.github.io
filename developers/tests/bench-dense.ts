@@ -721,6 +721,8 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     LM.clearLiquid(LM.cells);
     popChecks();
     LM.clearLiquid(LM.cells);
+    touchChecks();
+    LM.clearLiquid(LM.cells);
 
     /* #126 A26 §3 / A28 §2: the map wall. A proven border (the map owner applied this socket's
      * current server border) flattens the side of a cell facing it, steadily (no growth, no wake
@@ -946,6 +948,69 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         LM.liquidPiece(a, pl, -1, 0, 1, false);
         check('liquid pop: a split right after the pop surges (a popsplit) and its pieces follow; once, then splits and their pieces are ordinary; a queued piece never drawn expires',
             !!surge && surge.strength === K.popSplitAmp && surgeU > 0 && followed >= 1 && !!again && again.strength === K.splitAmp && rtv().pn === 0);
+    }
+
+    /* #126 A26 §6-§7: eats from many directions saturate the pressure (a union, not a sum; past four
+     * stronger directions an eat adds only pressure); two cells sliding past each other turn their
+     * material the same way, still ones not; a confirmed merge (own eats own, both holding slots)
+     * mixes the victim's phase by mass, an eat of a cell without a slot keeps the receiver's. */
+    function touchChecks(): void {
+        type TSlot = LiquidSlotView & { phase: number; csh: number };
+        type TCell = JellyCell & { isPlayerCell?: boolean };
+        setCamera(J);
+        let id = 9e6;
+        const mk = (x: number, y: number, size: number): TCell => {
+            const c = new J.Cell() as TCell;
+            c.id = id++; c.x = c.targetX = x; c.y = c.targetY = y; c.size = c.targetSize = size; c.isVirus = false; c.isFood = false;
+            c.removed = false; c.invisible = false; c.points = []; c.pointsVel = []; c.maxPointRad = 0; c.vx = 0; c.vy = 0;
+            return c;
+        };
+        const slot = (c: JellyCell): TSlot | null => (c._lmLq ? c._lmLq as TSlot : null);
+        const eater = mk(-1800, 0, 200), victimA = mk(-200, -800, 100), victimB = mk(1100, -800, 100), slide1 = mk(-200, 800, 100), slide2 = mk(-5, 800, 100);
+        const still1 = mk(1500, 800, 100), still2 = mk(1695, 800, 100);
+        victimA.isPlayerCell = victimB.isPlayerCell = true;
+        LM.cells = [eater, victimA, victimB, slide1, slide2, still1, still2];
+        t = 1000;
+        for (let f = 0; f < 60; f++) frame();
+        /* the pressure of five body eats from five directions */
+        const es = slot(eater), body = mk(0, 0, 200);
+        const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+        for (const [dx, dy] of dirs) LM.liquidEat(eater, body, eater.x + dx * 200, eater.y + dy * 200, 200, false);
+        const four = es ? es.pressure : -1;
+        LM.liquidEat(eater, body, eater.x + 140, eater.y + 140, 20, false);
+        const five = es ? es.pressure : -1;
+        const a = 0.45, union = 1 - Math.pow(1 - a, 4);
+        check('liquid touch: eats from many directions saturate the pressure (' + four.toFixed(4) + ', a sum would clamp at 1); one past four stronger directions adds only pressure',
+            !!es && Math.abs(four - union) < 1e-12 && es.impulseCount === 4 && five > four && five < 1);
+        /* sliding past each other: both turn the same way; still neighbours do not */
+        let spin1 = 0, spin2 = 0;
+        for (let f = 0; f < 30; f++) {
+            if (f % 3 === 0) { slide1._lmVX = 0; slide1._lmVY = 0.2; slide1._lmVelocityAt = t; slide2._lmVX = 0; slide2._lmVY = -0.2; slide2._lmVelocityAt = t; }
+            /* (the accepted velocities only: the two stay in touch for the check) */
+            frame();
+        }
+        const s1 = slot(slide1), s2 = slot(slide2), q1 = slot(still1), q2 = slot(still2);
+        if (s1) spin1 = s1.spin;
+        if (s2) spin2 = s2.spin;
+        check('liquid touch: two cells sliding past each other turn their material the same way (' + spin1.toFixed(3) + ', ' + spin2.toFixed(3) + '); still neighbours do not',
+            spin1 !== 0 && spin1 * spin2 > 0 && !!q1 && !!q2 && q1.cs > 0 && q1.spin === 0 && q2.spin === 0);
+        /* a confirmed merge: the receiver's phase becomes the mass-weighted circular mean */
+        for (let f = 0; f < 120; f++) frame();
+        const ms = slot(victimA), ns = slot(victimB), recv = slot(eater);
+        let mixed = false, kept = false;
+        if (ms && ns && recv) {
+            eater.isPlayerCell = true;
+            recv.phase = 0.2; ms.phase = 1.4;
+            LM.liquidEat(eater, victimA, victimA.x, victimA.y, 100, true);
+            const want = Math.atan2(4 * Math.sin(0.2) + Math.sin(1.4), 4 * Math.cos(0.2) + Math.cos(1.4));
+            mixed = Math.abs(recv.phase - want) < 1e-12;
+            const ph = recv.phase;
+            victimB._lmLq = null;
+            LM.liquidEat(eater, victimB, victimB.x, victimB.y, 100, true);
+            kept = recv.phase === ph;
+            eater.isPlayerCell = false;
+        }
+        check('liquid touch: a confirmed merge mixes the victim\'s phase into the receiver by mass; an eaten cell without a slot leaves it', mixed && kept);
     }
 
     /* #126 A24 slot rules: only a current observation of its source holds a slot (a source that

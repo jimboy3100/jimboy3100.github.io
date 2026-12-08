@@ -582,6 +582,9 @@
             membraneTau: 0.08,
             /* the time constant of the contact vector's blend (#126 A24) */
             contactTau: 0.08,
+            /* two cells sliding past each other (#126 A26 §7): their deepest contact's tangential
+             * relative speed (radii a second) turns each one's material, times this */
+            contactShear: 1,
             maxImpulses: 4,
             impulseKick: 1.4,
             maxContact: 0.1,
@@ -685,7 +688,7 @@
                 x: 0, y: 0, rad: 0, l: 0, r: 0, t: 0, b: 0, cx: 0, cy: 0, cs: 0, co: -1,
                 mx: 0, my: 0, mp: 0,
                 wall: new Float64Array(15), wnx: 0, wny: 0,
-                virAt: NaN, popAt: NaN, fed: 0
+                virAt: NaN, popAt: NaN, fed: 0, csh: 0
             };
             rt.slots.push(s);
             return s;
@@ -712,7 +715,7 @@
             /* no virus or pop evidence crosses a new life, source or clock */
             s.virAt = s.popAt = NaN;
             s.fed = 0;
-            s.cs = s.cx = s.cy = 0;
+            s.cs = s.cx = s.cy = s.csh = 0;
             s.vx = s.vy = 0;
             s.sampled = false;
         },
@@ -910,7 +913,7 @@
                     /* the merged bulge lives on for the newer impulse's life, at most 0.7 s */
                     var left = p.age + life;
                     p.life = left > p.life ? (left < 0.7 ? left : 0.7) : p.life;
-                    s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.25 * pk);
+                    this.liquidFill(s, Math.abs(amp) * 0.25 * pk);
                     s.awake = true;
                     return;
                 }
@@ -922,16 +925,31 @@
             }
             if (s.impulseCount < K.maxImpulses)
                 index = s.impulseCount++;
-            else if (Math.abs(amp) <= weakest)
+            else if (Math.abs(amp) <= weakest) {
+                /* four stronger directions are alive: this one adds only its share of pressure (#126
+                 * A26 §6 chain absorption: the strongest directions kept, the rest scalar) */
+                this.liquidFill(s, Math.abs(amp) * 0.25 * pk);
+                if (pk > 0)
+                    s.awake = true;
                 return;
+            }
             p = s.impulses[index];
             p.x = x;
             p.y = y;
             p.strength = amp;
             p.age = 0;
             p.life = life;
-            s.pressure = Math.min(K.maxPressure, s.pressure + Math.abs(amp) * 0.45 * pk);
+            this.liquidFill(s, Math.abs(amp) * 0.45 * pk);
             s.awake = true;
+        },
+        /* Pressure added as a saturating union (#126 A26 §6, A27 §5.2): p + (max - p) a, a within 0..1,
+         * so successive eats saturate toward maxPressure instead of stacking (one eat from rest: a). */
+        /** @param {LmLiquidSlot} s @param {number} a */
+        liquidFill: function (s, a) {
+            if (!(a > 0))
+                return;
+            var M = this._lmLqK.maxPressure;
+            s.pressure += (M - s.pressure) * (a < 1 ? a : 1);
         },
         /* One fixed step (dt at most 1/60 s) of a slot: the contact vector eased toward the
          * frame's deepest one (cx, cy times cs; #126 A24: a blend over contactTau, never a snap to
@@ -974,6 +992,9 @@
                 s.awake = true;
             if (!s.awake)
                 return;
+            /* a cell sliding past its deepest contact turns too (#126 A26 §7) */
+            if (s.cs > 0 && s.csh !== 0)
+                shear += (s.csh > K.maxSpin ? K.maxSpin : s.csh < -K.maxSpin ? -K.maxSpin : s.csh) * K.contactShear;
             if (shear !== 0) {
                 var sp = s.spin + shear * dt;
                 s.spin = sp > K.maxSpin ? K.maxSpin : sp < -K.maxSpin ? -K.maxSpin : sp;
@@ -1078,6 +1099,7 @@
                 s.cx = 0;
                 s.cy = 0;
                 s.co = -1;
+                s.csh = 0;
                 var c = s.cell;
                 if (!c || c.isEjected || !(c.size > 0) || !isFinite(c.x) || !isFinite(c.y))
                     continue;
@@ -1122,6 +1144,7 @@
                     s = ord[i];
                     s.cs = 0;
                     s.co = -1;
+                    s.csh = 0;
                 }
         },
         /** @param {LmLiquidSlot[]} ord @param {number} i @param {number} end */
@@ -1161,17 +1184,24 @@
             var env = edge * edge * (3 - 2 * edge);
             var nx = dx / d, ny = dy / d, max = this._lmLqK.maxContact;
             var sa = Math.min(max, 0.4 * pen / a.rad) * env, sb = Math.min(max, 0.4 * pen / b.rad) * env;
+            /* the slide: the other's accepted velocity relative to this one (world units a second)
+             * across the contact normal; the same turn for both (each surface dragged by the other) */
+            var wx = (b.sampled ? b.vx * b.rad : 0) - (a.sampled ? a.vx * a.rad : 0);
+            var wy = (b.sampled ? b.vy * b.rad : 0) - (a.sampled ? a.vy * a.rad : 0);
+            var cr = (nx * wy - ny * wx) * env;
             if (sa > a.cs || (sa === a.cs && b.stamp < a.co)) {
                 a.cx = nx;
                 a.cy = ny;
                 a.cs = sa;
                 a.co = b.stamp;
+                a.csh = cr / a.rad;
             }
             if (sb > b.cs || (sb === b.cs && a.stamp < b.co)) {
                 b.cx = -nx;
                 b.cy = -ny;
                 b.cs = sb;
                 b.co = a.stamp;
+                b.csh = cr / b.rad;
             }
         },
         /*
@@ -1404,6 +1434,23 @@
                     s.virAt = rt.clock;
                 if (eater.isVirus)
                     s.fed = rt.frame;
+            }
+            /* a confirmed merge (#126 A26 §7: an own cell ate an own cell of the same source and
+             * socket generation, both holding slots): the receiver's material mixes the victim's by
+             * accepted mass (R^2): phase as a circular mean (none when the two nearly cancel),
+             * internal motion and pressure; then the ordinary inflow below. Else ordinary absorption. */
+            var vsl = victim._lmLq;
+            if (wasPlayer && eater.isPlayerCell && !victim.isVirus && !victim.isEjected && !victim.isFood && vsl && vsl !== s &&
+                vsl.cell === victim && vsl.src === s.src && vsl.gen === s.gen) {
+                var wa = R * R, wv = vSize * vSize, ws = wa + wv;
+                var mxp = wa * Math.cos(s.phase) + wv * Math.cos(vsl.phase), myp = wa * Math.sin(s.phase) + wv * Math.sin(vsl.phase);
+                if (Math.sqrt(mxp * mxp + myp * myp) > 0.2 * ws) {
+                    var ang = Math.atan2(myp, mxp);
+                    s.phase = s.oldPhase = ang < 0 ? ang + 2 * Math.PI : ang;
+                }
+                s.ux = (wa * s.ux + wv * vsl.ux) / ws;
+                s.uy = (wa * s.uy + wv * vsl.uy) / ws;
+                s.pressure = (wa * s.pressure + wv * vsl.pressure) / ws;
             }
             this.liquidImpulse(s, x, y, amp, life);
             /* the arriving mass pushes the interior toward it: the material sloshes and settles */

@@ -405,7 +405,7 @@ interface LmLiquidConstants {
     velocityTau: number; accelerationTau: number; maxVelocity: number; maxAcceleration: number;
     omega: number; zeta: number; accelerationGain: number; maxOffset: number; maxInternalSpeed: number;
     maxSpin: number; spinResponse: number; spinDecay: number; pressureDecay: number; maxPressure: number;
-    membraneLimit: number; membraneTau: number; contactTau: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
+    membraneLimit: number; membraneTau: number; contactTau: number; contactShear: number; maxImpulses: number; impulseKick: number; maxContact: number; sleepEpsilon: number;
     maxSlots: number; pairCap: number; minDiameter: number; swapRatio: number; swapCap: number;
     splitAmp: number; splitLife: number; feedAmp: number; feedLife: number; reactMinDiameter: number; feedCap: number;
     /* the map wall (#126 A26 §3): band, range and maximum of the flattening, approach gain, ease in
@@ -448,6 +448,8 @@ interface LmLiquidSlot {
     /* the frame clock time this cell last ate a virus and of its last confirmed pop (NaN: none), the
      * frame of its last accepted eat as a virus (fed) */
     virAt: number; popAt: number; fed: number;
+    /* the deepest contact's slide this frame (radii a second; liquidPair) */
+    csh: number;
 }
 /* The Liquid runtime: every slot made (at most maxSlots), the free ones, this frame's live ones,
  * the admission and sweep scratch lists, the frame counter, the step clock (clock ms, acc s,
@@ -836,6 +838,7 @@ interface LmConnection {
     liquidTrack(s: LmLiquidSlot, cell: LmCell, at: number): void;
     liquidSample(s: LmLiquidSlot, cell: LmCell, at: number, wx: number, wy: number): void;
     liquidImpulse(s: LmLiquidSlot, x: number, y: number, strength: number, life: number, press?: number): void;
+    liquidFill(s: LmLiquidSlot, a: number): void;
     liquidStep(s: LmLiquidSlot, dt: number): void;
     liquidContacts(rt: LmLiquidRuntime): void;
     liquidSink(ord: LmLiquidSlot[], i: number, end: number): void;
