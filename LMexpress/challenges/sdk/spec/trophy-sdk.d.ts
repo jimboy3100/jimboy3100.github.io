@@ -1,4 +1,4 @@
-/* Daily Trophy SDK: public declarations, contract 1.2.2 (#143).
+/* Daily Trophy SDK: public declarations, contract 1.3.0 (#143).
  *
  * Normative together with the documents in this folder (spec/README.md is the index). Engine
  * neutral: nothing here names a mod, an engine object, a socket opcode, the DOM or a renderer. A
@@ -172,7 +172,56 @@ type TrophyObservation =
      * unexplained: an own cell left without an eat record */
     | Readonly<{ kind: 'cells'; packet: number; cells: readonly number[]; units: readonly string[]; remoteUnproven: boolean; unexplained: boolean }>
     /** detail: the earning life's split request went out at t (an intent, not a split) */
-    | Readonly<{ kind: 'split.sent'; t: number }>;
+    | Readonly<{ kind: 'split.sent'; t: number }>
+    /* ---- observation families (contract 1.3.0, spec/observations.md "Families"): each only while
+     * wants(family) is true; numbers unknown to the adapter are NaN (never 0) ---- */
+    /** family 'source': the game, protocol, mode and rule profile of the current source, whenever any
+     * of it may have changed (the builder keeps the last one). border: minX, minY, maxX, maxY in the
+     * coordinates of the cell observations, or null when not known; features: the mechanics the mode
+     * has (adapter-defined words such as 'split', 'eject', 'virus', 'merge', 'party', 'teams') */
+    | Readonly<{ kind: 'source'; game: string; protocol: string; mode: string; cellsMax: number; features: readonly string[]; border: readonly number[] | null }>
+    /** family 'units': every local life after the commit of update packet. keys: '' for the earning
+     * life, a unit key (as in cells.units) for each other one; data, 4 numbers per key: state (1 alive,
+     * 2 dead, 3 connecting, 4 reconnecting, 0 unknown), input (1: the player's input goes to it now),
+     * its own cells and their mass as its own connection committed them */
+    | Readonly<{ kind: 'units'; packet: number; keys: readonly string[]; data: readonly number[] }>
+    /** family 'own-cells': the earning life's cells after the commit, 5 numbers each: incarnation, x, y,
+     * radius, mass (committed server values, never an interpolated drawing) */
+    | Readonly<{ kind: 'own.cells'; packet: number; cells: readonly number[] }>
+    /** family 'cell-deltas': the cells of the update that changed, 8 numbers each: incarnation, change
+     * (1 add: a new incarnation, 2 update, 3 removed: the server removed it from this view without an
+     * eat, 4 eaten), type (1 player, 2 virus, 3 ejected, 4 food, 5 other), owner (1 the earning life,
+     * 0 unknown), x, y, radius, mass (removed and eaten: the last committed values; NaN: unknown).
+     * overflow: the adapter dropped some (the family is incomplete for the update) */
+    | Readonly<{ kind: 'cell.deltas'; packet: number; deltas: readonly number[]; overflow: boolean }>
+    /** family 'consumption': the eats of the update, before it changed anything, 12 numbers each:
+     * victim, eater (0: not in view), victim type, eater type (0: unknown; types as cell.deltas), victim
+     * owner, eater owner (1 the earning life, 0 unknown), mass, eater mass (-1: unknown), victim x, y,
+     * eater x, y (NaN: unknown). overflow as cell.deltas */
+    | Readonly<{ kind: 'eats'; packet: number; eats: readonly number[]; overflow: boolean }>
+    /** family 'input': a gameplay input of a local life went out at t (an intent, never proof that the
+     * server acted on it). unit: '' for the earning life, else its unit key; x, y: the aim target in
+     * the coordinates of the cell observations (NaN: none) */
+    | Readonly<{ kind: 'input'; t: number; action: 'split' | 'eject' | 'aim'; unit: string; x: number; y: number }>
+    /** family 'party': the local party state whenever it may have changed. token: a party token is set
+     * locally; relayClaims: other players a relay lists as party members (claims, never proof) */
+    | Readonly<{ kind: 'party'; mode: string; token: boolean; relayClaims: number }>
+    /** any family: what the adapter could not observe for update packet ('unavailable': the source
+     * has no such facts now; 'overflow': it dropped some) */
+    | Readonly<{ kind: 'incomplete'; packet: number; family: TrophyObservationFamily; reason: 'unavailable' | 'overflow' }>;
+
+/** The observation families of the demand plan, in bit order (DailyTrophies.families): records (the
+ * headed observations of a world update or board), detail (eat.detail, cells, split.sent), then the
+ * contract 1.3.0 families. */
+type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party';
+
+/** The builder's demand plan, made once per subscription (contract 1.3.0). generation: changes with
+ * every subscription (0: none); families: bit i set = DailyTrophies.families[i] is requested. An
+ * adapter reads it once per update and computes nothing for a family whose bit is clear. */
+interface TrophyObservationPlan {
+    readonly generation: number;
+    readonly families: number;
+}
 
 /** The SDK's evidence builder (DailyTrophies.evidenceBuilder): a complete TrophyGameEvidenceAdapter
  * built from raw observations. Every call is synchronous, bounded by the observations of one update,
@@ -180,8 +229,11 @@ type TrophyObservation =
 interface TrophyEvidenceBuilder {
     readonly adapter: TrophyGameEvidenceAdapter;
     observe(observation: TrophyObservation): void;
-    /** the current subscription needs the detail observations */
-    wants(): boolean;
+    /** without a family: the current subscription needs the detail observations; with one (contract
+     * 1.3.0): that family is requested */
+    wants(family?: TrophyObservationFamily): boolean;
+    /** contract 1.3.0: the current demand plan (the same frozen object until the next subscription) */
+    plan(): TrophyObservationPlan;
     /** the board observation of the update ended: a held board is published without an interval */
     flush(): void;
     /** the status may have changed: a changed status is published */
@@ -305,6 +357,8 @@ interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly cooperativeMotion?: TrophyCooperativeView;
     readonly consumption?: readonly TrophyConsumption[];
     readonly board?: TrophyBoardView;
+    /** contract 1.3.0: the observe.* capabilities' families */
+    readonly observed?: TrophyObservedView;
 }
 
 type TrophyEvidenceMessage = TrophyStatusMessage | TrophyLifecycleMessage | TrophyGapMessage | TrophyTransactionMessage;
@@ -411,6 +465,108 @@ interface TrophyBoardView {
     readonly worst: number;
 }
 
+/** The observe.* capabilities (contract 1.3.0, evidence.md "observed"): generic facts of the committed
+ * update, each family present only when required, for the shared recognition code and future days.
+ * Facts only: no family says that a maneuver happened. Coordinates are those of the source profile
+ * (Legend Mod: the server's raw coordinates); masses as everywhere; unknown is absent or null, never 0.
+ * incomplete: the required families this transaction does not hold completely; a day that depends on
+ * one of them must treat the transaction as a break of the attempts that need it (fail closed). */
+interface TrophyObservedView {
+    readonly incomplete: readonly TrophyFamilyGap[];
+    /** observe.source */
+    readonly source?: TrophySourceProfile;
+    /** observe.units: every local life, the earning one first */
+    readonly units?: readonly TrophyLocalUnit[];
+    /** observe.own-cells: the earning life's cells after the commit */
+    readonly ownCells?: readonly TrophyCellState[];
+    /** observe.cell-deltas: the cells of the update that changed, in update order */
+    readonly cells?: readonly TrophyCellDelta[];
+    /** observe.consumption: the eats of the update in update order (pellets excluded) */
+    readonly eats?: readonly TrophyObservedEat[];
+    /** observe.input: the inputs of local lives that went out since the previous transaction, in order */
+    readonly inputs?: readonly TrophyInputIntent[];
+    /** observe.party */
+    readonly party?: TrophyPartyView;
+}
+/** family: the observe.* capability id; missing: the adapter sent nothing for it this update */
+interface TrophyFamilyGap {
+    readonly family: string;
+    readonly reason: 'unavailable' | 'overflow' | 'missing';
+}
+/** revision: changes whenever any other field does (the transaction's server and connection say
+ * which socket); border: null when not known */
+interface TrophySourceProfile {
+    readonly revision: number;
+    readonly game: string;
+    readonly protocol: string;
+    readonly mode: string;
+    readonly cellsMax: number;
+    readonly features: readonly string[];
+    readonly border: Readonly<{ minX: number; minY: number; maxX: number; maxY: number }> | null;
+}
+/** life: the owners token of that local life (earning: owners.local); cells and mass as its own
+ * connection committed them (a unit's cells are never matched with the earning connection's view) */
+interface TrophyLocalUnit {
+    readonly life: TrophyToken;
+    readonly earning: boolean;
+    readonly state: 'alive' | 'dead' | 'connecting' | 'reconnecting' | 'unknown';
+    readonly input: boolean;
+    readonly cells: number;
+    readonly mass: number;
+}
+interface TrophyCellState {
+    readonly id: TrophyToken;
+    readonly x: number;
+    readonly y: number;
+    readonly r: number;
+    readonly mass: number;
+}
+/** id: the incarnation token (the same token as world.cells and combat); owner: the earning life's
+ * token or null (unknown: never proof of independence). removed: the server removed it from this view
+ * without an eat record (it left the view or ended; the protocol does not say which) */
+interface TrophyCellDelta {
+    readonly id: TrophyToken;
+    readonly change: 'add' | 'update' | 'removed' | 'eaten';
+    readonly type: 'player' | 'virus' | 'ejected' | 'food' | 'other';
+    readonly owner: TrophyToken | null;
+    readonly x?: number;
+    readonly y?: number;
+    readonly r?: number;
+    readonly mass?: number;
+}
+/** one eat with both sides as known before the update (eater null: not in view) */
+interface TrophyObservedEat {
+    readonly victim: TrophyToken;
+    readonly eater: TrophyToken | null;
+    readonly victimType: TrophyCellDelta['type'];
+    readonly eaterType: TrophyCellDelta['type'] | null;
+    readonly victimOwner: TrophyToken | null;
+    readonly eaterOwner: TrophyToken | null;
+    readonly mass: number;
+    readonly eaterMass: number | null;
+    readonly vx?: number;
+    readonly vy?: number;
+    readonly ex?: number;
+    readonly ey?: number;
+}
+/** an input that went out (an intent): t its send time on the monotonic clock, life the local life
+ * it was routed to; x, y the aim target when there is one */
+interface TrophyInputIntent {
+    readonly action: 'split' | 'eject' | 'aim';
+    readonly life: TrophyToken;
+    readonly t: number;
+    readonly x?: number;
+    readonly y?: number;
+}
+/** membership: 'claimed' when a relay lists party members (claims, never which cell is whose),
+ * 'unknown' otherwise. Remote identity is never inferred from names, skins or colours */
+interface TrophyPartyView {
+    readonly mode: string;
+    readonly token: boolean;
+    readonly relayClaims: number;
+    readonly membership: 'claimed' | 'unknown';
+}
+
 /* ---------------------------------------------------------------- day messages: SDK -> day machine */
 
 /** What a day machine receives (contract 1: day message version 1). seq: 1, 2, ... per machine,
@@ -435,6 +591,8 @@ interface TrophyDayFrame {
     readonly cooperativeMotion?: TrophyCooperativeView;
     readonly consumption?: readonly TrophyConsumption[];
     readonly board?: TrophyBoardView;
+    /** contract 1.3.0: only the observe.* families the day (or its unfinished slots) required */
+    readonly observed?: TrophyObservedView;
 }
 
 /** A continuity boundary of the current stream/life. complete is present only on combat-settled. */
@@ -507,6 +665,12 @@ interface TrophyGroupedDay {
     readonly checkpointSchema: number;
     /** sorted by id, unique */
     readonly requiredCapabilities: readonly TrophyCapabilityRequirement[];
+    /** contract 1.3.0, optional: five lists (slot 1..5) of the required capability ids each slot
+     * needs. The SDK then requests only what the unfinished slots need: a completed slot's families
+     * are released at the next continuity boundary (a view only completed slots needed may then be
+     * absent from frames). Without it the whole day's requirements stay requested until every slot
+     * is awarded; once all five are, nothing but status and lifecycle is requested. */
+    readonly slotCapabilities?: readonly (readonly string[])[];
     /** checkpoint: the stored one (any revision or schema this date ever wrote) or null. Throwing
      * here disables the day for the session and keeps the stored checkpoint untouched. */
     create(checkpoint: TrophyGroupCheckpoint | null): TrophyDayMachine;
@@ -526,6 +690,8 @@ interface TrophyGroupedDayHooks<P extends object, F> {
     /** the minimum revision of some of the capabilities above (an integer >= 1; an id not listed in
      * capabilities throws) */
     readonly revisions?: Readonly<Record<string, number>>;
+    /** contract 1.3.0, optional: TrophyGroupedDay.slotCapabilities (each id one of capabilities) */
+    readonly slotCapabilities?: readonly (readonly string[])[];
     create(initial?: P): TrophyGroupedLegacyMachine<P, F>;
     restore(raw: unknown): P;
     project(frame: TrophyDayFrame): F;
@@ -551,6 +717,57 @@ interface TrophyAuthoringApi {
     /** the standard grouped-day wrapper: header validation, ordering, gap and boundary handling,
      * checkpoint envelope (authoring.md "defineGroupedDay") */
     defineGroupedDay<P extends object, F>(hooks: TrophyGroupedDayHooks<P, F>): TrophyGroupedDay;
+    /** contract 1.3.0: a bounded, transient lineage and motion store for a day's recognition code
+     * (authoring.md "Recognition helpers"); throws for options above the SDK's ceilings */
+    watch(options: TrophyWatchOptions): TrophyWatch;
+}
+
+/** The bounds of one watch; each at most the SDK's ceiling (the default): nodesMax 64 lineage nodes
+ * per episode, episodesMax 4 concurrent episodes, idsMax 256 watched identities in all, samplesMax 8
+ * motion samples per identity. windowMs: an episode ends windowMs after it began (1..60000). */
+interface TrophyWatchOptions {
+    readonly windowMs: number;
+    readonly nodesMax?: number;
+    readonly episodesMax?: number;
+    readonly idsMax?: number;
+    readonly samplesMax?: number;
+}
+/** How an identity descends from its episode's root: every step a parent the source reported
+ * (known), at least one step the only compatible candidate (unique), a step with several candidates
+ * (multiple), or no relation at all (unknown). Inferred steps are never promoted to known. */
+type TrophyLineage = 'known' | 'unique' | 'multiple' | 'unknown';
+interface TrophyMotionSample {
+    readonly t: number;
+    readonly x: number;
+    readonly y: number;
+    readonly r: number;
+}
+/** Episodes are keyed by the day's own key. Every call is O(bounds); nothing outlives reset(). A
+ * bound reached invalidates the episode concerned (valid(key) false), never drops silently. */
+interface TrophyWatch {
+    /** starts episode key with root at t; false when the episode bound is reached or key runs */
+    begin(key: string, root: string, t: number): boolean;
+    /** child appeared in episode key; parents: its candidate parents among the episode's identities
+     * (known: the source reported the parent). false: no such episode, invalid, or a bound reached */
+    relate(key: string, child: string, parents: readonly string[], known: boolean, t: number): boolean;
+    /** a committed position of a watched identity (others are ignored); the newest samplesMax are kept */
+    sample(id: string, t: number, x: number, y: number, r: number): void;
+    /** the identity left the episode's live frontier (eaten, merged, removed) */
+    remove(key: string, id: string): void;
+    lineage(key: string, id: string): TrophyLineage;
+    /** steps from the root; -1 when unknown */
+    depth(key: string, id: string): number;
+    /** the episode's live identities (frontier), in the order they were added */
+    frontier(key: string): readonly string[];
+    motion(id: string): readonly TrophyMotionSample[];
+    valid(key: string): boolean;
+    invalidate(key: string): void;
+    end(key: string): void;
+    /** ends the episodes older than windowMs at t; returns how many ended */
+    expire(t: number): number;
+    /** a gap, reset, life end, subscription change or rollover: everything is dropped */
+    reset(): void;
+    size(): Readonly<{ episodes: number; ids: number; samples: number }>;
 }
 
 /** The reference in-memory dispatcher (no storage, no clock): negotiation once, then one machine. */
@@ -700,6 +917,10 @@ interface TrophyLimits {
     readonly cooperativeMax: number;
     readonly consumptionMax: number;
     readonly ownersMax: number;
+    /** contract 1.3.0, the observed view per transaction: cell deltas, eats, inputs */
+    readonly deltasMax: number;
+    readonly eatsMax: number;
+    readonly inputsMax: number;
     /** grouped checkpoint JSON characters; v2 slot checkpoints keep 4096 each */
     readonly groupCheckpointChars: number;
     readonly stagesPerSlot: number;
@@ -774,6 +995,8 @@ interface TrophyBrowserServices {
 interface TrophySdkGlobal {
     readonly contract: Readonly<{ major: 1; minor: number; version: string }>;
     readonly limits: TrophyLimits;
+    /** contract 1.3.0: the observation families in plan bit order */
+    readonly families: readonly TrophyObservationFamily[];
     readonly authoring: TrophyAuthoringApi;
     /** accepted only while loadDay loads that date and revision; any other call throws */
     registerDay(day: TrophyGroupedDay): void;

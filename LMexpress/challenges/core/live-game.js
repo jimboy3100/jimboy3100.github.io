@@ -28,7 +28,10 @@
  * modes other than FFA, autoplay and bots (assisted). See LMexpress/challenges/LIVE.md. For an API 3
  * day whose evidence needs it (ownership, cells, combat, splits, viruses, fresh rank) the same hooks
  * also stage the adapter's detail: incarnation numbers, eat roles and pre-eat masses, the own cells,
- * the multibox lives and the split requests (sdk/adapters/legend-mod/README.md "Detail"). */
+ * the multibox lives and the split requests (sdk/adapters/legend-mod/README.md "Detail"). The
+ * observation families of contract 1.3.0 (README.md "Families") are built from the same hooks, the
+ * world update's per-record and per-removal calls (rec, gone: only while deltas() is true) and the
+ * ejectSent hook, each only while the SDK's demand plan requests it. */
 (function () {
     'use strict';
     const W = window;
@@ -69,6 +72,20 @@
      * unit's cells can stay in the world, no longer anyone's life here) */
     const UNIT_LINGER = 60000;
     let unitSeen = -Infinity;
+    /* The observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md "Families"): the
+     * demand plan is read once per update of the main connection (txFam) and only the families it
+     * requests are computed, each into a bounded buffer reused for every update; nothing else is
+     * read, parsed or scanned for them. A plan that requests nothing (every slot of the day done)
+     * leaves the collector idle: the world update then pays the plan check only (idled: the next
+     * observed update starts from the own cells then, as a joined life does). The bits come from
+     * DailyTrophies.families once the SDK is loaded (familyBits). */
+    let F_SOURCE = 0, F_UNITS = 0, F_OWN = 0, F_DELTAS = 0, F_EATS = 0, F_INPUT = 0, F_PARTY = 0;
+    const DELTAS_MAX = 512, EATS_MAX = 256;
+    let txFam = 0, planGen = -1, idled = false, deltaOver = false, eatOver = false;
+    const deltaF = [], eatF = [], ownF = [], unitKeys = [], unitData = [];
+    /* the last source and party reported for this plan, and the last aim sent */
+    let srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
+    const FEATURES = Object.freeze(['split', 'eject', 'virus', 'merge']);
     let hud = null, hudDirty = false, hudTimer = 0;
     function ineligible(conn) {
         if (conn !== W.legendmod)
@@ -179,6 +196,123 @@
         }
         pushX({ kind: 'x.world', packet, cells: ownX, units: unitX, multibox: txT - unitSeen <= UNIT_LINGER, unexplained });
     }
+    /* ---- the observation families (contract 1.3.0) ---- */
+    function familyBits() {
+        const f = DailyTrophies.families, bit = (n) => { const i = f.indexOf(n); return i >= 0 ? 1 << i : 0; };
+        F_SOURCE = bit('source');
+        F_UNITS = bit('units');
+        F_OWN = bit('own-cells');
+        F_DELTAS = bit('cell-deltas');
+        F_EATS = bit('consumption');
+        F_INPUT = bit('input');
+        F_PARTY = bit('party');
+    }
+    /* the families the current plan requests (0: none, or an API 2 day) */
+    function planOf(a) {
+        return a && a.plan ? a.plan().families : 0;
+    }
+    /* the raw server position of a main-connection cell (never Rotate Map'd; NaN: unknown) */
+    function rawX(c) { const v = c._lmRawX; return typeof v === 'number' ? v : NaN; }
+    function rawY(c) { const v = c._lmRawY; return typeof v === 'number' ? v : NaN; }
+    /* 1 player, 2 virus, 3 ejected, 4 food */
+    function typeOf(c) { return c.isFood ? 4 : c.isVirus ? 2 : c.isEjected ? 3 : 1; }
+    /* one changed cell (cell-deltas): its committed values (removed or eaten: the last ones) */
+    function deltaPush(c, change, owner) {
+        if (deltaF.length >= 8 * DELTAS_MAX) {
+            deltaOver = true;
+            return;
+        }
+        const r = +c.targetSize;
+        deltaF.push(incarnation(c), change, typeOf(c), owner, rawX(c), rawY(c), isFinite(r) && r >= 0 ? r : NaN, massOf(c));
+    }
+    /* one eat of the update, before it changed anything (consumption: every victim but a pellet; an
+     * eaten cell is also a cell-deltas change 4) */
+    function famEat(set, eaterRaw, eater, victimRaw, victim) {
+        const vOwn = set && set.has(victimRaw) ? 1 : 0;
+        if (txFam & F_DELTAS)
+            deltaPush(victim, 4, vOwn);
+        if (!(txFam & F_EATS) || victim.isFood)
+            return;
+        if (eatF.length >= 12 * EATS_MAX) {
+            eatOver = true;
+            return;
+        }
+        const em = eater ? massOf(eater) : -1;
+        eatF.push(incarnation(victim), eater ? incarnation(eater) : 0, typeOf(victim), eater ? typeOf(eater) : 0, vOwn, eater && set && set.has(eaterRaw) ? 1 : 0, massOf(victim), em >= 0 ? em : -1, rawX(victim), rawY(victim), eater ? rawX(eater) : NaN, eater ? rawY(eater) : NaN);
+    }
+    /* a gameplay input of the earning life went out (split and eject: the engine's hooks; aim: the
+     * last target sent, at the commit) */
+    function inputX(action, t, conn) {
+        const x = conn._lmLastCursorX, y = conn._lmLastCursorY;
+        pushX({ kind: 'x.input', t, action, unit: '', x: typeof x === 'number' ? x : NaN, y: typeof y === 'number' ? y : NaN });
+    }
+    /* a multibox unit's lifecycle state: 1 alive, 2 dead, 3 connecting, 4 reconnecting, 0 unknown
+     * (mb-players.js stateNames) */
+    const UNIT_STATE = [0, 3, 3, 3, 3, 2, 1, 4, 2, 2, 4, 0, 0, 0, 4];
+    /* the families of the committed update (alive: its own cells and their mass after it; else the
+     * update ended the life) */
+    function famState(conn, fam, cells, mass, alive) {
+        if (fam & F_SOURCE && (conn.protocolVersion !== srcProto || conn.clientVersion !== srcClient || conn.gameMode !== srcMode)) {
+            srcProto = conn.protocolVersion;
+            srcClient = conn.clientVersion;
+            srcMode = conn.gameMode;
+            pushX({ kind: 'x.source', game: 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: null });
+        }
+        if (fam & F_PARTY) {
+            const app = W.application, token = !!(app && app.partyToken), claims = app && app.teamPlayers ? app.teamPlayers.length : 0;
+            if (token !== partyToken || claims !== partyClaims || conn.gameMode !== partyMode) {
+                partyToken = token;
+                partyClaims = claims;
+                partyMode = conn.gameMode;
+                pushX({ kind: 'x.party', mode: partyMode, token, relayClaims: claims });
+            }
+        }
+        const sps = (fam & (F_UNITS | F_INPUT)) ? W.spects || [] : null;
+        if (sps && (fam & F_UNITS)) {
+            const focus = +W.multiboxPlayerEnabled || 0;
+            unitKeys.length = 0;
+            unitData.length = 0;
+            unitKeys.push('');
+            unitData.push(alive ? 1 : 2, focus ? 0 : 1, cells, mass);
+            for (let i = 0; i < sps.length; i++) {
+                const s = sps[i];
+                if (!s || s.player !== true)
+                    continue;
+                /* its own ids and mass as its own connection committed them (spect.js) */
+                const ids = s._lmOwnIdList, m = +s.playerMass, st = s._lmUnitState;
+                unitKeys.push('u' + s.number + '.g' + s.connectionGeneration + '.l' + (s._lmLife || 0));
+                unitData.push(st === undefined ? (s.active === true ? 1 : 0) : UNIT_STATE[st] || 0, focus && s.number === focus ? 1 : 0, ids ? ids.length : 0, isFinite(m) && m >= 0 ? Math.floor(m) : 0);
+            }
+            pushX({ kind: 'x.units', packet, keys: unitKeys, data: unitData });
+        }
+        if (sps && (fam & F_INPUT)) {
+            const at = conn._lmLastCursorAt;
+            if (typeof at === 'number' && at > 0 && at !== aimAt) {
+                aimAt = at;
+                inputX('aim', txT - Math.max(0, Date.now() - at), conn);
+            }
+            /* a unit's inputs have no hook (its splits and ejects go out of its own connection) */
+            let units = false;
+            for (let i = 0; i < sps.length && !units; i++) {
+                const s = sps[i];
+                units = !!s && s.player === true;
+            }
+            if (units)
+                pushX({ kind: 'x.incomplete', packet, family: 'input', reason: 'unavailable' });
+        }
+        if (alive && (fam & F_OWN)) {
+            ownF.length = 0;
+            const list = conn.playerCells || [];
+            for (let i = 0; i < list.length; i++) {
+                const c = list[i];
+                if (!c || c.removed)
+                    continue;
+                const r = +c.targetSize;
+                ownF.push(incarnation(c), rawX(c), rawY(c), isFinite(r) && r >= 0 ? r : NaN, massOf(c));
+            }
+            pushX({ kind: 'x.own.cells', packet, cells: ownF });
+        }
+    }
     /* the API 3 status (sdk/spec/evidence.md "status"): the collector's own eligibility; between
      * lives 'idle' */
     function statusNow() {
@@ -235,14 +369,39 @@
         begin(conn) {
             if (conn !== W.legendmod)
                 return;
+            const a = act;
+            if (a && a.plan) {
+                const p = a.plan();
+                /* the subscription requests nothing: no transaction (the commit and the eats return at once) */
+                if (p.generation && !p.families) {
+                    txConn = null;
+                    idled = true;
+                    return;
+                }
+                if (p.generation !== planGen) {
+                    planGen = p.generation;
+                    srcProto = NaN;
+                    srcMode = '';
+                    partyClaims = -1;
+                }
+                txFam = p.families;
+            }
+            else
+                txFam = 0;
             staged.length = 0;
             stagedX.length = 0;
             explained.clear();
+            if (txFam) {
+                deltaF.length = 0;
+                eatF.length = 0;
+                deltaOver = false;
+                eatOver = false;
+            }
             txConn = conn;
             txPlay = !!conn.play;
             txBad = '';
             txT = performance.now();
-            txDetail = !!(act && act.wants && act.wants());
+            txDetail = !!(a && a.wants && a.wants());
         },
         eat(conn, eaterRaw, eater, victimRaw, victim) {
             if (txConn !== conn || !life || txBad)
@@ -256,6 +415,8 @@
             }
             if ((victim.spectator || 0) > 0)
                 return; /* a spectator source's copy, not this world */
+            if (txFam & (F_EATS | F_DELTAS))
+                famEat(set, eaterRaw, eater, victimRaw, victim);
             if (staged.length + stagedX.length >= STAGE_MAX) {
                 txBad = 'overflow';
                 return;
@@ -359,10 +520,27 @@
                 }
             staged.length = 0;
             stagedX.length = 0;
+            const fam = txFam;
+            txFam = 0;
+            if (fam && !txBad) {
+                if (fam & F_EATS)
+                    pushX({ kind: 'x.eats', packet, eats: eatF, overflow: eatOver });
+                if (fam & F_DELTAS)
+                    pushX({ kind: 'x.cell.deltas', packet, deltas: deltaF, overflow: deltaOver });
+            }
             /* the update ended the life: its eats and losses are in, then the end */
             if (txPlay && !conn.play) {
+                if (fam)
+                    famState(conn, fam, 0, 0, false);
                 endLife('death', 0);
                 return;
+            }
+            /* the first update observed after an idle plan: the own cells now are the start (no
+             * additions, removals or interval across the idle time) */
+            if (idled) {
+                idled = false;
+                own(conn, prevOwn);
+                l.lastT = 0;
             }
             const now = txT, snap = own(conn, nextOwn);
             if (!snap.ok) {
@@ -377,6 +555,8 @@
             });
             if (detail)
                 worldX(conn, unexplained);
+            if (fam)
+                famState(conn, fam, snap.cells, snap.mass, true);
             nextOwn.forEach(function (m, id) {
                 if (!prevOwn.has(id))
                     push(Object.assign(hdr(now, packet), { kind: 'own.added', id, mass: m }));
@@ -398,11 +578,33 @@
             l.mass = snap.mass;
             push(Object.assign(hdr(now, packet), { kind: 'world', mass: snap.mass, cells: snap.cells, dt, fed: l.fed }));
         },
+        /* cell-deltas: the world update reports its records and removals only while this is true
+         * (read once per loop) */
+        deltas() {
+            return txConn !== null && !!life && !txBad && (txFam & F_DELTAS) !== 0;
+        },
+        /* one cell record applied (isNew: a new cell object, a pellet from the pool included: a new incarnation) */
+        rec(conn, id, cell, isNew) {
+            if (txConn !== conn || !life || txBad || !(txFam & F_DELTAS))
+                return;
+            if (isNew)
+                incarnations.set(cell, ++incarnationNext);
+            const set = conn._playerCellIDSet;
+            deltaPush(cell, isNew ? 1 : 2, set && set.has(id) ? 1 : 0);
+        },
+        /* one cell the server removed from this view without an eat, before its removal */
+        gone(conn, id, cell) {
+            if (txConn !== conn || !life || txBad || !(txFam & F_DELTAS) || (cell.spectator || 0) > 0)
+                return;
+            const set = conn._playerCellIDSet;
+            deltaPush(cell, 3, set && set.has(id) ? 1 : 0);
+        },
         fault(conn) {
             if (conn !== W.legendmod)
                 return;
             staged.length = 0;
             stagedX.length = 0;
+            txFam = 0;
             txConn = null;
             gap('fault');
             if (life && !conn.play)
@@ -438,6 +640,7 @@
             catch (e) {
                 staged.length = 0;
                 stagedX.length = 0;
+                txFam = 0;
                 txBad = 'invalid';
                 try {
                     gap('invalid');
@@ -446,7 +649,15 @@
             }
         };
     }
-    const safeHooks = Object.freeze({ begin: guard(hooks.begin), eat: guard(hooks.eat), commit: guard(hooks.commit), fault: guard(hooks.fault), board: guard(hooks.board) });
+    const safeHooks = Object.freeze({
+        begin: guard(hooks.begin), eat: guard(hooks.eat), commit: guard(hooks.commit), fault: guard(hooks.fault), board: guard(hooks.board),
+        deltas() { try {
+            return hooks.deltas();
+        }
+        catch (e) {
+            return false;
+        } }, rec: guard(hooks.rec), gone: guard(hooks.gone)
+    });
     /* lifecycle hooks of the engine while a day is tracked */
     function onConnection(d) { if (d.conn === W.legendmod)
         endLife('disconnect'); }
@@ -473,9 +684,20 @@
      * new own cells of the next updates, split.confirmed); one bounded push, never on the input's way */
     function onSplit(d) {
         const a = act;
-        if (d.conn !== W.legendmod || !a || !life || !a.wants || !a.wants())
+        if (d.conn !== W.legendmod || !a || !life)
             return;
-        pushX({ kind: 'x.split', t: performance.now() });
+        const t = performance.now();
+        if (a.wants && a.wants())
+            pushX({ kind: 'x.split', t });
+        if (planOf(a) & F_INPUT)
+            inputX('split', t, d.conn);
+    }
+    /* an eject request of the main connection went out (the input family only) */
+    function onEject(d) {
+        const a = act;
+        if (d.conn !== W.legendmod || !a || !life || !(planOf(a) & F_INPUT))
+            return;
+        inputX('eject', performance.now(), d.conn);
     }
     function hook(h, on, name, fn) {
         if (on)
@@ -495,6 +717,7 @@
             hook(h, on, 'accountChanged', onAccount);
             hook(h, on, 'autoPlayChange', onAutoPlay);
             hook(h, on, 'splitSent', onSplit);
+            hook(h, on, 'ejectSent', onEject);
         }
         if (on)
             document.addEventListener('visibilitychange', onHide);
@@ -539,6 +762,7 @@
         await loadSdk(true);
         const B = DailyTrophiesBrowser, A = LMTrophyAdapter, today = DailyTrophies.utcDay(now);
         session = session || B.sessionId();
+        familyBits();
         if (!DailyTrophies.negotiate(meta.capabilities.map(id => ({ id, minimumRevision: 1 })), A.descriptor, A.mode).ok) {
             closedDay = today.date;
             reason = 'unsupported';
@@ -581,7 +805,7 @@
         }
         track({
             scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
-            detail: handle.detail, wants: handle.wants,
+            detail: handle.detail, wants: handle.wants, plan: handle.plan,
             view() {
                 const d = at.diagnostics(), v = d.view;
                 /* no day running (another tab's: the collector is uninstalled at once, idle) */
@@ -699,6 +923,9 @@
             W._lmLive = undefined;
         txConn = null;
         staged.length = 0;
+        txFam = 0;
+        idled = false;
+        planGen = -1;
         listen(false);
         if (hudTimer) {
             clearInterval(hudTimer);

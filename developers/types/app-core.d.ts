@@ -536,6 +536,12 @@ interface Window {
  * death check), fault discards it, board reads a committed leaderboard. */
 interface LmLiveHooks {
     begin(conn: LmConnection): void;
+    /* #143 (contract 1.3.0 cell deltas): read once per update after begin; only while it is true the
+     * world update calls rec for each applied cell record (isNew: the record made a new cell object)
+     * and gone for each cell of the remove list it is about to remove */
+    deltas(): boolean;
+    rec(conn: LmConnection, id: number, cell: LmCell, isNew: boolean): void;
+    gone(conn: LmConnection, id: number, cell: LmCell): void;
     /* victim undefined: the eat record's victim is not in view */
     eat(conn: LmConnection, eaterRaw: number, eater: LmCell | undefined, victimRaw: number, victim: LmCell | undefined): void;
     commit(conn: LmConnection): void;

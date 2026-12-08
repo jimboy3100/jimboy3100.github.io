@@ -203,7 +203,77 @@
           }
         },
         "consumption": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/consumption" } },
-        "board": { "$ref": "#/$defs/board" }
+        "board": { "$ref": "#/$defs/board" },
+        "observed": { "$ref": "#/$defs/observed" }
+      }
+    },
+    "coord": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+    "cellType": { "enum": ["player", "virus", "ejected", "food", "other"] },
+    "ownerOrNull": { "oneOf": [{ "$ref": "#/$defs/token" }, { "type": "null" }] },
+    "observed": {
+      "type": "object",
+      "description": "contract 1.3.0, the observe.* families (evidence.md \"observed\"): each family only when requested; a family the adapter could not send is absent (source, party) or empty only with its gap in incomplete",
+      "required": ["incomplete"],
+      "additionalProperties": false,
+      "properties": {
+        "incomplete": {
+          "type": "array", "maxItems": 16,
+          "items": { "type": "object", "required": ["family", "reason"], "additionalProperties": false,
+            "properties": {
+              "family": { "enum": ["observe.source", "observe.units", "observe.own-cells", "observe.cell-deltas", "observe.consumption", "observe.input", "observe.party"] },
+              "reason": { "enum": ["unavailable", "overflow", "missing"] } } }
+        },
+        "source": {
+          "type": "object", "required": ["revision", "game", "protocol", "mode", "cellsMax", "features", "border"], "additionalProperties": false,
+          "properties": {
+            "revision": { "type": "integer", "minimum": 1 },
+            "game": { "type": "string", "maxLength": 64 }, "protocol": { "type": "string", "maxLength": 64 }, "mode": { "type": "string", "maxLength": 64 },
+            "cellsMax": { "type": "integer", "minimum": 0 },
+            "features": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 64 } },
+            "border": { "oneOf": [{ "type": "null" }, { "type": "object", "required": ["minX", "minY", "maxX", "maxY"], "additionalProperties": false,
+              "properties": { "minX": { "$ref": "#/$defs/coord" }, "minY": { "$ref": "#/$defs/coord" }, "maxX": { "$ref": "#/$defs/coord" }, "maxY": { "$ref": "#/$defs/coord" } } }] }
+          }
+        },
+        "units": {
+          "type": "array", "maxItems": 64,
+          "items": { "type": "object", "required": ["life", "earning", "state", "input", "cells", "mass"], "additionalProperties": false,
+            "properties": {
+              "life": { "$ref": "#/$defs/token" }, "earning": { "type": "boolean" },
+              "state": { "enum": ["alive", "dead", "connecting", "reconnecting", "unknown"] },
+              "input": { "type": "boolean" }, "cells": { "type": "integer", "minimum": 0 }, "mass": { "$ref": "#/$defs/mass" } } }
+        },
+        "ownCells": {
+          "type": "array", "maxItems": 16,
+          "items": { "type": "object", "required": ["id", "x", "y", "r", "mass"], "additionalProperties": false,
+            "properties": { "id": { "$ref": "#/$defs/token" }, "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" }, "r": { "$ref": "#/$defs/mass" }, "mass": { "$ref": "#/$defs/mass" } } }
+        },
+        "cells": {
+          "type": "array", "maxItems": 512,
+          "items": { "type": "object", "required": ["id", "change", "type", "owner"], "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/token" }, "change": { "enum": ["add", "update", "removed", "eaten"] }, "type": { "$ref": "#/$defs/cellType" },
+              "owner": { "$ref": "#/$defs/ownerOrNull" },
+              "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" }, "r": { "$ref": "#/$defs/mass" }, "mass": { "$ref": "#/$defs/mass" } } }
+        },
+        "eats": {
+          "type": "array", "maxItems": 256,
+          "items": { "type": "object", "required": ["victim", "eater", "victimType", "eaterType", "victimOwner", "eaterOwner", "mass", "eaterMass"], "additionalProperties": false,
+            "properties": {
+              "victim": { "$ref": "#/$defs/token" }, "eater": { "$ref": "#/$defs/ownerOrNull" },
+              "victimType": { "$ref": "#/$defs/cellType" }, "eaterType": { "oneOf": [{ "$ref": "#/$defs/cellType" }, { "type": "null" }] },
+              "victimOwner": { "$ref": "#/$defs/ownerOrNull" }, "eaterOwner": { "$ref": "#/$defs/ownerOrNull" },
+              "mass": { "$ref": "#/$defs/mass" }, "eaterMass": { "oneOf": [{ "$ref": "#/$defs/mass" }, { "type": "null" }] },
+              "vx": { "$ref": "#/$defs/coord" }, "vy": { "$ref": "#/$defs/coord" }, "ex": { "$ref": "#/$defs/coord" }, "ey": { "$ref": "#/$defs/coord" } } }
+        },
+        "inputs": {
+          "type": "array", "maxItems": 32,
+          "items": { "type": "object", "required": ["action", "life", "t"], "additionalProperties": false,
+            "properties": { "action": { "enum": ["split", "eject", "aim"] }, "life": { "$ref": "#/$defs/token" }, "t": { "$ref": "#/$defs/time" }, "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" } } }
+        },
+        "party": {
+          "type": "object", "required": ["mode", "token", "relayClaims", "membership"], "additionalProperties": false,
+          "properties": { "mode": { "type": "string", "maxLength": 64 }, "token": { "type": "boolean" }, "relayClaims": { "type": "integer", "minimum": 0 }, "membership": { "enum": ["claimed", "unknown"] } }
+        }
       }
     }
   }

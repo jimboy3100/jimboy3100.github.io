@@ -22,7 +22,8 @@
         "splitInteractions": { "type": "array", "items": { "$ref": "evidence-message.schema.json#/$defs/splitInteraction" } },
         "cooperativeMotion": { "type": "object" },
         "consumption": { "type": "array", "items": { "$ref": "evidence-message.schema.json#/$defs/consumption" } },
-        "board": { "$ref": "evidence-message.schema.json#/$defs/board" }
+        "board": { "$ref": "evidence-message.schema.json#/$defs/board" },
+        "observed": { "$ref": "evidence-message.schema.json#/$defs/observed" }
       }
     },
     "boundary": {

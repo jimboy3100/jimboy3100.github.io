@@ -806,6 +806,9 @@
             var _lmLegacy = this._lmWuLegacy();
             /* Liquid physics: the open update's accepted motion (updateCells: liquidMotionOpen; 0 none) */
             var _lmLqMt = _lqTok !== undefined ? _lqTok : (this._lmLqRt ? this._lmLqRt.mtk : 0);
+            /* live daily trophies (#143): each applied record, only while a tracked day's unfinished
+             * objectives need cell deltas (one check per update otherwise) */
+            var _lmLvD = window._lmLive && this === window.legendmod && window._lmLive.deltas() ? window._lmLive : null;
             for (;;) {
                 //extendedFlags = false;
                 var id = /** @type {CellId} the main connection: the id as sent */ ((view.readUInt32LE(offset)) as CellId);
@@ -891,6 +894,7 @@
                 this._lmWuRecLook(rec, id);
                 var _lmRc = this._lmWuRecCell(rec, id);
                 this._lmWuRecApply(rec, id, _lmRc);
+                if (_lmLvD) _lmLvD.rec(this, id, _lmRc, rec.isNew);
                 /* Liquid physics: a new ejected cell or virus, for the feed and virus shot reactions at
                  * the commit (liquidFeeds) */
                 if (_lmLqMt && rec.isNew && (rec.isEjected || rec.isVirus) && this._lmLqRt) this.liquidFeedSeen(_lmRc);
@@ -1250,6 +1254,8 @@
             var eatEventsLength = view.readUInt16LE(offset);
 
             offset += 2;
+            /* live daily trophies (#143): each removed cell, only while cell deltas are needed */
+            var _lmLvD = window._lmLive && this === window.legendmod && window._lmLive.deltas() ? window._lmLive : null;
 
 
             for (
@@ -1274,6 +1280,7 @@
                     if (this._lmOwnForgetId) this._lmOwnForgetId(id);
                     continue;
                 }
+                if (_lmLvD) _lmLvD.gone(this, id, cell);
 
 
                 /*

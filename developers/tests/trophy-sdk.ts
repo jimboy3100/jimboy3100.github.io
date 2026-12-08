@@ -41,6 +41,8 @@ type LmDetail =
 interface LmHandle { readonly adapter: TrophyGameEvidenceAdapter; record(e: LmRecord): void; detail(x: LmDetail): void; wants(): boolean; flush(): void; statusChanged(): void }
 const LM_OFFERS: readonly string[] = ['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'rank.listed',
     'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'];
+/* the observation families Legend Mod offers too (contract 1.3.0) */
+const LM_OBSERVE: readonly string[] = ['observe.cell-deltas', 'observe.consumption', 'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units'];
 interface LmAdapterApi {
     readonly mode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
     createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus }): LmHandle;
@@ -305,7 +307,7 @@ function schemaTests(): void {
     const inJson = new Map<string, string>(registry.capabilities.map(c => [c.id, [c.view === null ? 'null' : c.view, ...c.requires].join(',')]));
     for (const id of registry.api2.ids) inJson.set(id, 'null');
     const diff = [...new Set([...inCore.keys(), ...inJson.keys()])].filter(id => inCore.get(id) !== inJson.get(id));
-    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 28,
+    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 35,
         [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
     const cases = json(SDK + 'conformance/cases.json');
     check('S3 conformance/cases.json is valid', !valid(cases, 'conformance-case.schema.json').length, valid(cases, 'conformance-case.schema.json'));
@@ -731,7 +733,7 @@ async function ledgerTests(): Promise<void> {
     check('L13 registerDay outside loadDay throws', /Unexpected day registration/.test(threw), threw);
     /* the queue and the record bounds: a full queue never grows */
     check('L14 the limits are the documented ones', JSON.stringify(r13.C.limits) === JSON.stringify({ budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256,
-        consumptionMax: 256, ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000 }), r13.C.limits);
+        consumptionMax: 256, ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000 }), r13.C.limits);
 }
 
 /* ---------------------------------------------------------------- R: ending a group never runs on the caller's stack (LM-R01) */
@@ -899,9 +901,9 @@ async function candidateTests(): Promise<void> {
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests(): Promise<void> {
     const A = lmAdapter();
-    check('A1 Legend Mod offers 15 capabilities (agario.ffa), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds',
-        A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === LM_OFFERS.map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1) + ':agario.ffa').join() &&
-        withImplied(LM_OFFERS).join() === LM_OFFERS.join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
+    check('A1 Legend Mod offers 22 capabilities (agario.ffa: 15 and the 7 observation families), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds',
+        A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === LM_OFFERS.concat(LM_OBSERVE).sort().map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1) + ':agario.ffa').join() &&
+        withImplied(LM_OFFERS).join() === LM_OFFERS.join() && withImplied(LM_OFFERS.concat(LM_OBSERVE)).join() === LM_OFFERS.concat(LM_OBSERVE).sort().join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
         A.mode === 'agario.ffa', A.descriptor);
     const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [], raw: TrophyEvidenceMessage[] = [];
     const day = probeDay(C, REQ(['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']), log, { messages });
@@ -1174,7 +1176,7 @@ async function climbTests(): Promise<void> {
     const old = { ...A.descriptor, capabilities: A.descriptor.capabilities.map(c => c.id === 'rank.fresh' ? { ...c, revision: 1 } : c) };
     const gap = C.negotiate(day.requiredCapabilities, old, A.mode).missing;
     check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker',
-        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 1 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
+        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 3 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
         gap.length === 1 && gap[0] !== undefined && gap[0].id === 'rank.fresh' && gap[0].reason === 'revision' && gap[0].offered === 1, [rf, offer, gap]);
     /* unlisted (alive, fresh, 10 rows) then rank 1 in the same life: the climb, slot 5 awarded */
     const ok = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['board', 1, 10], ['pk']]);

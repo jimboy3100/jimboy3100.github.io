@@ -218,6 +218,7 @@ interface LmConnection {
     /* a one-byte opcode (Sigmally: mapped, Garix 17 / 21: with the tab id); true when it went out */
     sendAction(action: number): boolean;
     _lmSplitSent(): void;
+    _lmEjectSent(): void;
     sendSpectate(): void;
     _lmSpawnEndsSpectate(): void;
     sendFreeSpectate(): boolean;

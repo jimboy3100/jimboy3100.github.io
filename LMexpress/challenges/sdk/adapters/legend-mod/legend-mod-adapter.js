@@ -15,9 +15,13 @@ const LMTrophyAdapter = (function () {
         ['event.time-bounds', 'the protocol carries no server time: only when an update arrived is known, never when inside or before its tick an event happened']
     ];
     /* merge.natural: in Agar.io an own cell eats another own cell only when they recombine */
+    /* the observe.* families (contract 1.3.0): what the collector reads of the main connection's
+     * committed world update, its own cells, the multibox units, the inputs it sent and the party state
+     * (README.md "Families": what each holds and cannot hold) */
     const descriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '3', contractMajor: 1, supportedMinor: 1,
-        capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'rank.listed',
+        adapterId: 'legend-mod', adapterVersion: '4', contractMajor: 1, supportedMinor: 3,
+        capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.consumption',
+            'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
             'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
@@ -82,9 +86,34 @@ const LMTrophyAdapter = (function () {
                 case 'x.split':
                     B.observe({ kind: 'split.sent', t: x.t });
                     return;
+                /* the families: the same fields as the observations */
+                case 'x.source':
+                    B.observe({ kind: 'source', game: x.game, protocol: x.protocol, mode: x.mode, cellsMax: x.cellsMax, features: x.features, border: x.border });
+                    return;
+                case 'x.units':
+                    B.observe({ kind: 'units', packet: x.packet, keys: x.keys, data: x.data });
+                    return;
+                case 'x.own.cells':
+                    B.observe({ kind: 'own.cells', packet: x.packet, cells: x.cells });
+                    return;
+                case 'x.cell.deltas':
+                    B.observe({ kind: 'cell.deltas', packet: x.packet, deltas: x.deltas, overflow: x.overflow });
+                    return;
+                case 'x.eats':
+                    B.observe({ kind: 'eats', packet: x.packet, eats: x.eats, overflow: x.overflow });
+                    return;
+                case 'x.input':
+                    B.observe({ kind: 'input', t: x.t, action: x.action, unit: x.unit, x: x.x, y: x.y });
+                    return;
+                case 'x.party':
+                    B.observe({ kind: 'party', mode: x.mode, token: x.token, relayClaims: x.relayClaims });
+                    return;
+                case 'x.incomplete':
+                    B.observe({ kind: 'incomplete', packet: x.packet, family: x.family, reason: x.reason });
+                    return;
             }
         }
-        return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, flush: B.flush, statusChanged: B.statusChanged });
+        return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged });
     }
     return Object.freeze({ mode: MODE, descriptor, v2Descriptor, createLegendModAdapter });
 })();

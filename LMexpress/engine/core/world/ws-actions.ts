@@ -82,12 +82,18 @@
                 else if (action === 21 && !(Date.now() - (this._lmRecFeedAt || 0) < 250)) { this._lmRecFeedAt = Date.now(); window._lmRecEv('f', 0); }
             }
             if (action === 17 || (action >= 26 && action <= 28)) this._lmSplitSent();
+            else if (action === 21) this._lmEjectSent();
             return true;
         },
         /* a split request went out (sendAction; Senpa's split opcode 22 in sendSplit and the macros): the
          * splitSent hook, which mergetimer.js follows (same position as its direct call before) */
         _lmSplitSent() {
             if (window._lmHooks) window._lmHooks.emit('splitSent', { conn: this });
+        },
+        /* an eject went out (sendAction 21): the ejectSent hook, only while someone listens (#143: the
+         * live trophy collector's input intents; nothing is made otherwise) */
+        _lmEjectSent() {
+            if (window._lmHooks && window._lmHooks.has('ejectSent')) window._lmHooks.emit('ejectSent', { conn: this });
         },
         sendSpectate() {
             this._lmSpecLb = null;
