@@ -69,6 +69,9 @@
                     }
                 }
             }
+            /* "Team relay: Delta v7" does not work (owner 2026-12-09: chat.delt.io refuses it): a saved on stays off,
+             * and Settings shows the switch disabled (app-menu-build.js) */
+            defaultmapsettings.relayDeltaV7 = false;
             /* the key of the removed stopwatch (the old Tools tab button "Show Timer Calc.") is not used any more */
             if (!this._lmSettingsReadBlocked) { try { window.localStorage.removeItem('TIMEcalBtn'); } catch (eTc) { } }
             /* the loaded values are the ones later changes are compared with (settingsChange) */

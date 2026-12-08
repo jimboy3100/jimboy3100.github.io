@@ -3862,7 +3862,7 @@
 "settings.audioTestBtn": "Test sound",
 "settings.audioResetBtn": "Reset Classic audio",
 "settings.playerSwapSound": "Active player swap sound (Multibox)",
-"settings.relayDeltaV7": "Team relay: Delta v7 (experimental)",
+"settings.relayDeltaV7": "Team relay: Delta v7 (not working)",
 "shop.close": "Close",
 "shop.help": "Help",
 "shop.title": "Shop",
