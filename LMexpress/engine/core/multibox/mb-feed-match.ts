@@ -26,12 +26,11 @@ var _lmMbUnplaced: boolean[] = [];
 function _lmMbFeeds(c: LmCell): boolean {
     var s = c.spectator;
     if (!(typeof s === 'number' && s > 0)) return true;
+    /* #134 LM-B25: reject known generation mismatches for all roles (units and passive tiles). */
+    if (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined && c._lmGen !== _lmMbSrcGen[s]) return false;
     if (_lmMbFeed[s] !== true) return false;
-    /* #116 A5: a passive Full Map tile feeds only with an observation of its current socket (the
-     * generation the hide step recorded, _lmMbSrcGen): a leaked cell of an earlier socket under a
-     * reused number is drawn, matched and handed over by nothing (its source's flush removes it;
-     * this is the frame's defence, not the cleanup). Units and the main connection as before. */
-    return _lmMbTile[s] !== true || (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined && c._lmGen === _lmMbSrcGen[s]);
+    /* Passive Full Map tiles also require an explicit known observation/source generation. */
+    return _lmMbTile[s] !== true || (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined);
 }
 /* #116 B1: the Full Map fault ring, a bounded developer diagnostic (lmFmFaultSnapshot() in the
  * console): the last LM_FM_FAULT_CAP faults of the world deltas, the eat hold and the camera, with
@@ -372,9 +371,9 @@ function _lmMbBuildGrid(): void {
     for (i = 0; cells && i < cells.length; i++) {
         var c = cells[i];
         if (!c || c.removed || c.isFood || !Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
-        /* an unverified connection's cells are matched with nothing, except a unit's own cells
-         * (always drawn: the main connection's copy of one still hides behind it) */
-        if (!_lmMbFeeds(c) && !c.isPlayerCellMulti) continue;
+        /* an unverified connection's cells are matched with nothing, except a current-generation
+         * unit's own cells (never stale-generation observations left behind after reconnect) */
+        if (!_lmMbFeeds(c) && (!c.isPlayerCellMulti || !_lmMbGenCurrent(c, LM))) continue;
         _lmMbPosAt(c, _lmMbBuildT, p);
         if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
         if (count >= _lmMbTmpPX.length) {

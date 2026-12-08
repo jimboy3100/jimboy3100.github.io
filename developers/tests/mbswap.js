@@ -1830,7 +1830,7 @@ const p1Lobby = (c) => {
  * a new press acts on P2. Away and back before the next feed or split ends it too. */
 {
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
-    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
+    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', '_lmStartMacroFeedLoop(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
         'split(', 'split16(', 'setPause(', 'dance('].map((m) => block(v4, '\n        ' + m));
     const au = block(v4, 'function lmActiveUnit(');
     /* (a file without _lmFocusInputEnd runs the same checks without it) */

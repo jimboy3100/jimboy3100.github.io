@@ -1000,22 +1000,12 @@ function lmMbFrameHide() {
             cell._lmOwnProxy = null;
         if (cell.removed || cell.isFood)
             continue;
-        /* a cell of a connection whose transform is not verified (not its own cell): not drawn
-         * this frame (shown again by the next frame's first step) */
-        if (!_lmMbFeeds(cell) && !cell.isPlayerCellMulti) {
-            /* held behind an eaten copy (lmMultiboxPositionTwin's eat hold): hidden, also as a
-             * draw-only cell, and kept linked to it, so the hold goes on once its connection feeds
-             * again (it was drawn for the rest of the hold before its own eat came) */
-            var eatHeld = _lmMbEatHeld(cell._lmMbTwin, LM, cell);
-            /* a unit's draw-only cell where no verified connection sees it: drawn, never
-             * searched, hides nothing (not in the search grid, _lmMbTwinDist2 rejects it).
-             * Inside the main server view (grown by its radius: the server sends a cell that
-             * touches the view) or a verified spectator's fresh view (shrunk a little: at the
-             * edge it is drawn twice rather than not at all) that connection draws it. */
-            if (typeof cell.spectator === 'number' && _lmMbDrawOnly[cell.spectator] === true && !eatHeld) {
-                /* where another connection could see it, it is left to that connection only
-                 * once the grid shows a copy there (below): could see is not did see (its
-                 * view may reach past the other's, or its unverified place is wrong) */
+        /* a cell of a stale generation or a connection whose transform is not verified (not a
+         * current-generation own cell): hidden this frame */
+        if (!_lmMbFeeds(cell) && (!cell.isPlayerCellMulti || !_lmMbGenCurrent(cell, LM))) {
+            var _staleGen = !_lmMbGenCurrent(cell, LM);
+            var eatHeld = !_staleGen && _lmMbEatHeld(cell._lmMbTwin, LM, cell);
+            if (!_staleGen && typeof cell.spectator === 'number' && _lmMbDrawOnly[cell.spectator] === true && !eatHeld) {
                 if (_lmMbSeenElsewhere(cell, mainView, vx0, vy0, vx1, vy1)) {
                     key[i] = -2;
                     late++;
@@ -1034,8 +1024,13 @@ function lmMbFrameHide() {
         held++;
         if (kept && !_lmMbGridKept(cell))
             kept = false;
-        /* own cells of the main player or a unit are always drawn: no search (an unverified
-         * unit's own cell is looked at below) */
+        /* own cells of the main player or a unit are always drawn (unless stale-generation): no search */
+        if (!_lmMbGenCurrent(cell, LM)) {
+            cell._lmMbPosDup = true;
+            cell.invisible = true;
+            cell._lmMbTwin = null;
+            continue;
+        }
         if (cell.invisible || (typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.isPlayerCellMulti : cell.isPlayerCell)) {
             if (typeof cell.spectator === 'number' && cell.spectator > 0 && !cell.invisible && !_lmMbFeeds(cell)) {
                 key[i] = -3;

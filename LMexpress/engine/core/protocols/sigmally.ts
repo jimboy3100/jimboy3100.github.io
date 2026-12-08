@@ -89,14 +89,22 @@
                     /** @type {WebSocket} */ ((conn.socket) as WebSocket).close(); /* the socket the message came from */
                     return;
                 }
-                conn.sigOpcodeMap = new Uint8Array(256); // qe: outgoing encode
-                conn.sigOpcodeMapInverse = new Uint8Array(256); // Re: incoming decode
+                var fwdMap = new Uint8Array(256); // outgoing encode
+                var invMap = new Uint8Array(256); // incoming decode
+                var seenMap = new Uint8Array(256);
                 for (var mi = 0; mi < 256; mi++) {
-                    conn.sigOpcodeMap[mi] = raw[mapStart + mi];
+                    var mapped = raw[mapStart + mi];
+                    if (seenMap[mapped]) {
+                        console.warn('%c[Sigmally]%c Non-bijective opcode map (duplicate ' + mapped + '), disconnecting', 'color:#3af', 'color:inherit');
+                        /** @type {WebSocket} */ ((conn.socket) as WebSocket).close();
+                        return;
+                    }
+                    seenMap[mapped] = 1;
+                    fwdMap[mi] = mapped;
+                    invMap[mapped] = mi;
                 }
-                for (var ri = 0; ri < 256; ri++) {
-                    conn.sigOpcodeMapInverse[conn.sigOpcodeMap[ri]] = ri;
-                }
+                conn.sigOpcodeMap = fwdMap;
+                conn.sigOpcodeMapInverse = invMap;
                 conn.sigHandshakeDone = true;
                 console.log('%c[Sigmally]%c Handshake complete — opcode map received', 'color:#3af', 'color:inherit');
                 if (window._lmHooks) window._lmHooks.emit('connectionKeyed', { conn: conn });
@@ -120,13 +128,13 @@
                     break;
                 case 17: {
                     // Viewport: same as agar.io — Float32 x, y, scale
-                    if (data.byteLength < 13) break;
+                    if (data.byteLength < 13) { if (conn._lmRejectPkt) conn._lmRejectPkt(); break; }
                     var vx = data.getFloat32(1, true);
                     var vy = data.getFloat32(5, true);
                     var vs = data.getFloat32(9, true);
                     /* #119: as agar.io's opcode 17, a camera that is not finite (or a scale not above 0) is
                      * refused here, before the camera, zoom and world view take it */
-                    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vs) || vs <= 0) break;
+                    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vs) || vs <= 0) { if (conn._lmRejectPkt) conn._lmRejectPkt(); break; }
                     /* as agar.io's opcode 17: only a multibox frame keeps the camera */
                     if (!conn._lmMbFramed) {
                         conn.viewX = window.legendmod.vector[window.legendmod.vnr][0] ? conn.translateX(vx) : vx;
@@ -139,10 +147,15 @@
                 }
                 case 32: {
                     // Own cell ID
-                    if (data.byteLength < 5) break;
-                    var cellId = data.getUint32(1, true);
-                    conn.playerCellIDs.push(cellId);
+                    if (data.byteLength < 5) { if (conn._lmRejectPkt) conn._lmRejectPkt(); break; }
+                    var cellId = /** @type {CellId} */ ((data.getUint32(1, true)) as CellId);
+                    if (conn.playerCellIDs.indexOf(cellId) === -1) conn.playerCellIDs.push(cellId);
                     if (conn._playerCellIDSet) conn._playerCellIDSet.add(cellId);
+                    if (!conn.play) conn.playerColor = null;
+                    var _sigOwnC = conn.indexedCells[cellId];
+                    if (_sigOwnC && !_sigOwnC.removed && !_sigOwnC.isPlayerCell && !_sigOwnC.isFood && !_sigOwnC.isVirus && !_sigOwnC.isEjected && !((_sigOwnC.spectator || 0) > 0)) {
+                        conn._lmOwnCellAdopt(_sigOwnC, _sigOwnC.color, _sigOwnC._lmRawColor || null);
+                    }
                     if (!conn.play) {
                         conn._lmSpawnRetrySeq = (conn._lmSpawnRetrySeq || 0) + 1;
                         conn._lmLife = (conn._lmLife || 0) + 1; /* a new life (lifeGeneration) */

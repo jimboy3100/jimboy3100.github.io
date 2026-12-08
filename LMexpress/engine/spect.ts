@@ -2054,6 +2054,11 @@ class Spect {
                 cell._lmRawId = rawId;
                 cell._lmRawColor = rawColor || null;
                 cell._lmServerColor = srvColor;
+                /* Assign final entity classification before _lmAdoptOwn runs so virus/ejected
+                 * records cannot be mis-adopted while flags are still default false (#134 LM-B26). */
+                cell.isFood = isFood;
+                cell.isVirus = isVirus;
+                cell.isEjected = isEjected;
                 /* made in its player's look, which it joins (a change of the look reaches it) */
                 if (look) lmMbApplyLook(cell, look);
                 const pubKey = idKey !== null ? idKey : '' + id;

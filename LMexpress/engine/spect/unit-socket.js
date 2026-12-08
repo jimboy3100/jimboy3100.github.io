@@ -198,7 +198,12 @@
                 this._armMultiPendingTimeout(true);
             /* cells of an earlier socket of this unit (a second connect() while connecting) are
              * not this socket's: its ids may name other cells */
-            this._lmDropOtherGenerations(generation);
+            try {
+                this._lmDropOtherGenerations(generation);
+            }
+            catch (dropErr) {
+                console.error('[SPECT] Unit ' + this.number + ': error dropping prior generation observations:', dropErr);
+            }
             const createSocket = window.createLegendWebSocket || /** @param {string | null} url */ function (url) { return new WebSocket(String(url)); };
             const socket = createSocket(legendmod.ws);
             this.socket = socket;
@@ -575,42 +580,78 @@
             if (err)
                 throw err;
         },
+        _lmClearSourceObservations(predicate) {
+            const ownedCells = typeof lmObsOfSource === 'function' ? lmObsOfSource(this.number) : null;
+            if (!ownedCells || !ownedCells.size)
+                return null;
+            let firstErr = null;
+            for (let cell of Array.from(ownedCells)) {
+                if (predicate && !predicate(cell))
+                    continue;
+                if (cell.spectator === this.number) {
+                    try {
+                        cell.removeCell();
+                    }
+                    catch (err) {
+                        if (!firstErr)
+                            firstErr = err;
+                        for (let k = 0; k <= 8; k++) {
+                            try {
+                                if (typeof cell._lmLeaveLists === 'function')
+                                    cell._lmLeaveLists(false, k, k);
+                            }
+                            catch (_e) { }
+                        }
+                        try {
+                            lmObsUntrack(cell);
+                        }
+                        catch (_e) { }
+                        if (legendmod.indexedCells && legendmod.indexedCells[cell.id] === cell)
+                            delete legendmod.indexedCells[cell.id];
+                    }
+                }
+                else {
+                    try {
+                        lmObsUntrack(cell);
+                    }
+                    catch (err) {
+                        if (!firstErr)
+                            firstErr = err;
+                    }
+                }
+            }
+            return firstErr;
+        },
         flushCellsData() {
+            const startGen = this.connectionGeneration;
+            let firstErr = null;
             this.isSpectateEnabled = false;
             lmSetFreeSpectate(this, false);
             this.ghostCells = /** @type {LmSpectGhost[]} */ ([]);
-            //this.indexedCells = {};
-            //this.deletefromObject("indexedCells")
-            //this.cells = [];
-            //this.deleteFromArray("cells")
-            /* only this unit's own cells leave playerCellsMulti, from its own index (no scan of
-             * all units' cells); also when the world dropped them without removeCell() (main
-             * connection flush) */
-            this._lmOwnClear();
-            //this.food = [];
-            //this.viruses = [];
-            //this.deleteFromArray("viruses")
-            /* only this connection's cells, from its own index (no scan of the world's cells) */
-            const ownedCells = typeof lmObsOfSource === 'function' ? lmObsOfSource(this.number) : null;
-            if (ownedCells) {
-                for (let cell of Array.from(ownedCells)) {
-                    if (cell.spectator === this.number)
-                        cell.removeCell();
-                    else
-                        lmObsUntrack(cell);
+            try {
+                this._lmOwnClear();
+            }
+            catch (err) {
+                if (!firstErr)
+                    firstErr = err;
+            }
+            try {
+                const obsErr = this._lmClearSourceObservations(function (cell) {
+                    return cell.spectator !== this.number || this.connectionGeneration === startGen || cell._lmGen !== this.connectionGeneration;
+                }.bind(this));
+                if (!firstErr && obsErr)
+                    firstErr = obsErr;
+            }
+            finally {
+                if (typeof _lmFood !== 'undefined' && _lmFood) {
+                    _lmFood.feed.delete(this.number);
+                    _lmFood.sig.delete(this.number);
+                    if (_lmFood.stale)
+                        _lmFood.stale.delete(this.number);
                 }
             }
-            /* its pellets are gone, so the food list forgets this connection too: the number is
-             * reused (Full Map off / on, reconnect) and an old "fed last frame" kept the next
-             * connection's pellets that came before its orientation was verified out of the list
-             * for good (no frame in between: hidden tab, food hidden), and an old transform placed
-             * all its pellets again on the first frame (ogario.v4.js lmFoodFrame) */
-            if (typeof _lmFood !== 'undefined' && _lmFood) {
-                _lmFood.feed.delete(this.number);
-                _lmFood.sig.delete(this.number);
-                if (_lmFood.stale)
-                    _lmFood.stale.delete(this.number);
-            }
+            if (firstErr)
+                throw firstErr;
         },
         /* The shared colours seen on this connection (ogario.v4.js _lmMbLooks, keyed by number and
          * socket generation) end with its socket: they were only dropped with the whole world or at
@@ -626,13 +667,11 @@
         /** @param {ConnectionGeneration} generation */
         /* Removes this connection's cells that came from another socket generation. */
         _lmDropOtherGenerations(generation) {
-            const ownedCells = typeof lmObsOfSource === 'function' ? lmObsOfSource(this.number) : null;
-            if (!ownedCells || !ownedCells.size)
-                return;
-            for (let cell of Array.from(ownedCells)) {
-                if (cell._lmGen !== generation)
-                    cell.removeCell();
-            }
+            const err = this._lmClearSourceObservations(function (cell) {
+                return cell._lmGen !== generation;
+            });
+            if (err)
+                throw err;
         },
         /** @param {number} value its length in bytes @returns {DataView} */
         createView(value) {

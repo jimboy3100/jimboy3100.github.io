@@ -82,6 +82,7 @@ interface LmSenpaAddRecord { id: number; x: number; y: number; size: number; typ
 /* the parts of a Senpa world update, in packet order */
 interface LmSenpaWorldHandlers {
     eat(eaterID: number, victimID: number): void;
+    eatsDone?: () => void;
     add(r: LmSenpaAddRecord): void;
     move(cellID: number, x: number, y: number, size: number): void;
     rem(cellID: number): void;

@@ -363,6 +363,12 @@
      * (modifier released first); release what was really pressed. */
     /** @type {Record<number, string>} */
     var _lmHeldByCode = {};
+    /* Monotonic press tokens prevent deferred keyup/mouseup fallbacks from releasing a newer press (#134 LM-B30). */
+    var _lmPressSeq = 0;
+    /** @type {Record<string, number>} */
+    var _lmKeyPressId = {};
+    /** @type {Record<number, number>} */
+    var _lmMousePressId = {};
     /* hotkey name -> command its keydown ran: the keyup releases that one, also when the key
      * was unbound or bound to another command while held (a hold such as Scan Trick or macro
      * feed stayed on until the window lost focus) */
@@ -384,6 +390,7 @@
                 continue;
             var heldCommand = _lmHeldCmdOf(heldKey);
             keyBlind[heldKey] = false;
+            delete _lmKeyPressId[heldKey];
             if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
                 try { /** @type {() => void} */
                     (hotkeysCommand[heldCommand].keyUp)();
@@ -442,6 +449,7 @@
             (pressedKey === hotkeys['spec-messageKey'] && !(event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey)));
         if ((!_isTypingTarget || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
             _lmHeldByCode[event.keyCode] = pressedKey;
+            _lmKeyPressId[pressedKey] = ++_lmPressSeq;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
                 /* the menu opened by hand is the player's: no unit's spawn hides it (the death
                  * menu's latch, Spect.beforecalculation) */
@@ -498,6 +506,7 @@
             var heldCommand = _lmHeldCmdOf(heldKey);
             /* released before keyUp runs: keyUp may check which keys are still held */
             keyBlind[heldKey] = false;
+            delete _lmKeyPressId[heldKey];
             if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
                 /** @type {() => void} */ (hotkeysCommand[heldCommand].keyUp)(); /* cast: checked above (keyUp casts below too) */
             }
@@ -507,6 +516,7 @@
              * must not run keyUp actions either */
             var _lmKeyWasTaken = keyBlind[pressedKey];
             keyBlind[pressedKey] = false;
+            delete _lmKeyPressId[pressedKey];
             var key = _lmKeyWasTaken ? _lmHeldCmdOf(pressedKey) : '';
             if (key) {
                 if ('' !== key && hotkeysCommand[key] && hotkeysCommand[key].keyUp) {
@@ -526,10 +536,12 @@
      * down for the hotkeys, and a hold command (macro feed) kept running until that key was
      * pressed and released again. Such a keyup is released here after the event is done. */
     window.addEventListener('keyup', function (event) {
-        if (!_lmHeldByCode[event.keyCode])
+        var heldKeyForCode = _lmHeldByCode[event.keyCode];
+        if (!heldKeyForCode)
             return;
+        var expectedKeyPress = _lmKeyPressId[heldKeyForCode] || 0;
         setTimeout(function () {
-            if (!event._lmKeyupDone && typeof document.onkeyup === 'function')
+            if (!event._lmKeyupDone && expectedKeyPress > 0 && _lmKeyPressId[heldKeyForCode] === expectedKeyPress && typeof document.onkeyup === 'function')
                 document.onkeyup(event);
         }, 0);
     }, true);
@@ -580,13 +592,22 @@
     }
     /* true while a key, mouse button or gamepad button holds this hotkey command: the input
      * that pressed a hold command owns its release (radial menu presses check it) */
+    /* Original press-time command identity for keyboard holds (#134 LM-B31), ignoring live rebinds/bind fields. */
+    function _lmHeldKeyboardCommand(command) {
+        for (var k in keyBlind) {
+            if (!keyBlind[k])
+                continue;
+            var cmd = Object.prototype.hasOwnProperty.call(_lmHeldCmd, k) ? _lmHeldCmd[k] : hotkeys[k];
+            if (cmd === command)
+                return true;
+        }
+        return false;
+    }
     window._lmHotkeyHeld = /** @param {string} command @returns {boolean} */ function (command) {
         if (!command)
             return false;
-        for (var k in keyBlind) {
-            if (keyBlind[k] && hotkeys[k] === command)
-                return true;
-        }
+        if (_lmHeldKeyboardCommand(command))
+            return true;
         for (var w in _lmMouseCmdHeld) {
             if (_lmMouseCmdHeld[w] === command)
                 return true;
@@ -602,10 +623,8 @@
      * still held (the gamepad and the phone button clear their own hold before they release: letting
      * E go stopped a feed the pad or the Feed button held) */
     window._lmMacroFeedHeld = function () {
-        for (var k in keyBlind) {
-            if (keyBlind[k] && hotkeys[k] === 'hk-macroFeed')
-                return true;
-        }
+        if (_lmHeldKeyboardCommand('hk-macroFeed'))
+            return true;
         for (var w in _lmMouseCmdHeld) {
             if (_lmMouseCmdHeld[w] === 'hk-macroFeed')
                 return true;
@@ -661,6 +680,7 @@
             }, true);
             window.onmousedown = function (event) {
                 _lmMouseHeld[event.which] = true;
+                _lmMousePressId[event.which] = ++_lmPressSeq;
                 /* clicking into the chat input or a HUD button/select must not split or feed */
                 var _lmMT = /** @type {HTMLElement} */ (event.target || {}); /* cast: an element's fields; undefined on {} (closest and focus are checked / caught) */
                 /* a mouse button on a hotkey field binds it (no key event produces it): right button,
@@ -743,6 +763,7 @@
                 }
                 catch (e) { }
                 delete _lmMouseHeld[event.which];
+                delete _lmMousePressId[event.which];
                 var _lmMouseCmdWas = _lmMouseCmdHeld[event.which];
                 delete _lmMouseCmdHeld[event.which];
                 /* Chromium navigates back/forward on the mouseup of buttons 4/5 */
@@ -765,10 +786,12 @@
              * released: the radial menu stayed open without running its command, macro feed kept going.
              * Like the keyup above, such a mouseup is released here after the event is done. */
             window.addEventListener('mouseup', function (event) {
-                if (!_lmMouseHeld[event.which])
+                var btnWhich = event.which;
+                if (!_lmMouseHeld[btnWhich])
                     return;
+                var expectedMousePress = _lmMousePressId[btnWhich] || 0;
                 setTimeout(function () {
-                    if (!event._lmMouseupDone && _lmMouseHeld[event.which] && typeof window.onmouseup === 'function')
+                    if (!event._lmMouseupDone && expectedMousePress > 0 && _lmMousePressId[btnWhich] === expectedMousePress && _lmMouseHeld[btnWhich] && typeof window.onmouseup === 'function')
                         window.onmouseup(event);
                 }, 0);
             }, true);

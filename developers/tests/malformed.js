@@ -1032,12 +1032,13 @@ function timeIt(LL) {
         const lost = ctx.lmFmInspectLiveIndexes().map((p) => p.kind).join();
         ctx.legendmod.indexedCells['' + z.id] = z;
         check('#116 B5: lmFmInspectLiveIndexes: no problem in the world of the renewed tile; a cell missing from LM.indexedCells is reported, not repaired', whole && lost === 'global-index' && ctx.legendmod.cells.includes(z));
-        /* A5: a leaked observation of an earlier socket under the same number draws nothing */
+        /* A5 / #134 LM-B25: a leaked observation of an earlier socket under the same number draws nothing,
+         * regardless of whether it came from a passive tile or a playing unit */
         ctx._lmMbFeed[t.number] = true;
         ctx._lmMbTile[t.number] = true;
         ctx._lmMbSrcGen[t.number] = t.connectionGeneration;
-        check('#116 A5: a passive tile feeds the frame only with its current generation\'s cells (units and the main connection as before)', ctx._lmMbFeeds(of(ctx, t, 300)) && !ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen }) && !ctx._lmMbFeeds({ spectator: t.number }) &&
-            ctx._lmMbFeeds({ spectator: 0 }) && (ctx._lmMbTile[t.number] = false, ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen })));
+        check('#116 A5 / #134 LM-B25: current-gen observation feeds for both tile and unit; stale-gen observation is rejected for both', ctx._lmMbFeeds(of(ctx, t, 300)) && !ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen }) && !ctx._lmMbFeeds({ spectator: t.number }) &&
+            ctx._lmMbFeeds({ spectator: 0 }) && (ctx._lmMbTile[t.number] = false, !ctx._lmMbFeeds({ spectator: t.number, _lmGen: gen }) && ctx._lmMbFeeds({ spectator: t.number, _lmGen: t.connectionGeneration })));
     }
     /* #126 (owner decision): an eat on a Full Map tile or a P2-P6 unit bulges the eater's drawn copy
      * through the main Liquid owner (LM.liquidEat), only while Liquid runs; a throwing look
@@ -2118,6 +2119,269 @@ function timeIt(LL) {
     L._lmOwnDeathCheck = origCheck;
     const agarAbsentOk = L.playerCellIDs.length === 0 && !L.play && ownDeathCalled === 1;
     check('#134 LM-B08/B09/B11/B16: Garix fault isolation, Sigmally/Garix fault-death carry & absent own ID cleanup (' + gxRes + '/' + sigRes + '/' + agarAbsentOk + ')', gxRes === '111' && sigRes === '11' && agarAbsentOk);
+}
+/* ---- 15. #134 Batches 5-6 regressions (LM-B18..B27) ---- */
+{
+    /* LM-B18, LM-B19, LM-B20, LM-B27 (Sigmally) */
+    const sigCtx = {
+        window: { _lmHooks: { emit() { } } },
+        application: { hideMenu() { }, onPlayerSpawn() { }, onPlayerDeath() { }, showMenu() { } },
+        userBots: { startedBots: false, isAlive: false },
+        lmT: (k) => k,
+        console: { log() { }, warn() { }, error() { } },
+        Uint8Array, DataView, ArrayBuffer, TextDecoder, Number, Math, Date, Map, Set, Object, Array, Promise,
+    };
+    sigCtx.window.legendmod = { vector: [[0, 0]], vnr: 0 };
+    sigCtx.window.application = sigCtx.application;
+    sigCtx.window.userBots = sigCtx.userBots;
+    vm.createContext(sigCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'sigmally.js'), 'utf8'), sigCtx);
+    const sigAd = sigCtx.window.lmProtocolAdapters.sigmally;
+    const helloHdr = Array.from(Buffer.from('SIG 0.0.1\0', 'utf8'));
+    const badPerm = new Uint8Array(helloHdr.concat(new Array(256).fill(0)));
+    const goodPerm = new Uint8Array(helloHdr.concat(Array.from({ length: 256 }, (_v, i) => i)));
+    let closedCnt = 0;
+    const sc = {
+        sigHandshakeDone: false, sigOpcodeMap: null, sigOpcodeMapInverse: null,
+        socket: { close() { closedCnt++; } },
+        playerCellIDs: [], _playerCellIDSet: new Set(),
+        indexedCells: {},
+        play: false, _lmSpawnEndsSpectate() { },
+        adopted: [], _lmOwnCellAdopt(c) { c.isPlayerCell = true; this.adopted.push(c); },
+        badN: 0, _lmRejectPkt() { this.badN++; },
+        _lmBadPacket() { }, _lmND: false
+    };
+    sigAd.onMessage(sc, { data: badPerm.buffer });
+    const b20Reject = !sc.sigHandshakeDone && closedCnt === 1 && !sc.sigOpcodeMap && !sc.sigOpcodeMapInverse;
+    sigAd.onMessage(sc, { data: goodPerm.buffer });
+    const b20Accept = !!sc.sigHandshakeDone && closedCnt === 1;
+    // Duplicate opcode 32 & existing cell adoption + invalid opcode 17 rejection
+    const liveCell = { id: 7, removed: false, isFood: false, isVirus: false, isEjected: false, spectator: false, color: '#112233' };
+    sc.indexedCells[7] = liveCell;
+    const op32 = new Uint8Array([32, 7, 0, 0, 0]).buffer;
+    sigAd.onMessage(sc, { data: op32 });
+    sigAd.onMessage(sc, { data: op32 });
+    sigAd.onMessage(sc, { data: new Uint8Array([17]).buffer });
+    check('#134 LM-B18/B19/B20/B27: Sigmally bijection check, deduped opcode 32, late adoption & reject count', b20Reject && b20Accept && sc.playerCellIDs.length === 1 && sc.adopted.length === 1 && sc.badN === 1);
+    /* LM-B21 & LM-B22 (Senpa) */
+    const spCtx = {
+        window: { legendmod: { vector: [[1, 0]], vnr: 0 } },
+        application: { hideMenu() { }, onPlayerSpawn() { }, onPlayerDeath() { }, showMenu() { } },
+        ogarbasicassembly: function (id, x, y, size, color) {
+            Object.assign(this, { id, x, y, size, color, targetX: x, targetY: y, targetSize: size, removed: false, isPlayerCell: false, removeCell() { this.removed = true; delete spConn.indexedCells[id]; } });
+        },
+        defaultmapsettings: {}, indexedPush: (a, c) => a.push(c), lmIdxOf: () => -1, lmTimeAlive() { }, lmFmFault() { },
+        userBots: { startedBots: false, isAlive: false }, lmT: (k) => k, console: { log() { }, warn() { }, error() { } },
+        Uint8Array, DataView, ArrayBuffer, TextDecoder, Number, Math, Date, Map, Set, Object, Array, RangeError, Error, Promise, String,
+    };
+    spCtx.window.application = spCtx.application;
+    spCtx.window.userBots = spCtx.userBots;
+    vm.createContext(spCtx);
+    const wsRxSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'ws-receive.js'), 'utf8');
+    const spWalkCode = wsRxSrc.slice(wsRxSrc.indexOf('_lmSenpaWorldWalk('), wsRxSrc.indexOf('},', wsRxSrc.indexOf('_lmSenpaWorldWalk(')) + 1).replace('_lmSenpaWorldWalk(', 'window.legendmod._lmSenpaWorldWalk = function (');
+    vm.runInContext(spWalkCode + ';', spCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'senpa.js'), 'utf8'), spCtx);
+    const spAd = spCtx.window.lmProtocolAdapters.senpa;
+    const vic = { id: 7, removed: false, removeCell() { this.removed = true; delete spConn.indexedCells[7]; } };
+    const spConn = {
+        _senpaClients: { 1: { name: 'old', color: 0, team: '', isBot: false } },
+        _senpaPlayers: { 1: { clientID: 1, color: 1, skin: '' } },
+        _lmSenpaWorldWalk: spCtx.window.legendmod._lmSenpaWorldWalk,
+        megaFFAscore() { }, translateX() { throw new Error('injected transform fault'); }, translateY: (v) => v,
+        indexedCells: { 7: vic }, cells: [], food: [], viruses: [], playerCells: [], playerCellIDs: [], _playerCellIDSet: new Set(),
+        removePlayerCell: false, countPps() { }, rgb2Hex: () => '#000',
+        _lmConsumeFaultDeath: () => false, _lmOwnForgetId(id) { this._playerCellIDSet.delete(id); },
+        badPkts: 0, _lmBadPacket(_t, _op, _b, e) { if (e instanceof RangeError)
+            this.badPkts++;
+        else
+            throw e; }
+    };
+    spAd.onMessage(spConn, { data: new Uint8Array([10, 0, 2, 1, 0, 1, 1, 65, 0, 2, 0]).buffer });
+    spAd.onMessage(spConn, { data: new Uint8Array([11, 0, 2, 1, 0, 1, 18, 52, 86, 2, 0]).buffer });
+    const b21Ok = spConn._senpaClients[1].name === 'old' &&
+        spConn._senpaPlayers[1].color === 1 && spConn.badPkts === 2;
+    // Senpa case 20 fault during add/transform still applies removal of ID 7
+    const w20 = writer().u8(20).u16(0).u16(1).u32(8).u32(100).u32(100).u16(50).u8(1).u16(0).u16(1).u32(7).b;
+    let b22Caught = '';
+    try {
+        spAd.onMessage(spConn, { data: new Uint8Array(w20).buffer });
+    }
+    catch (e) {
+        b22Caught = e.message;
+    }
+    check('#134 LM-B21/B22: Senpa metadata atomic rejection and world fault deletion recovery', b21Ok && b22Caught === 'injected transform fault' && !spConn.indexedCells[7] && !!vic.removed);
+    /* LM-B26: Spect._lmAdoptOwn rejects virus & ejected mass + LM-B23 flush fault isolation */
+    const uCtx = {
+        window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s), legendmod: { indexedCells: {}, viruses: [], playerCellsMulti: [] }, profiles: [{ nick: 'P', color: '#111' }] },
+        Spect: function () { },
+        lmSpectIdx: () => ({ push() { }, remove() { } }), lmUnitProfileIdx: () => 0, lmTimeAlive() { }, loadMultiCellSkin() { }, lmObsOfSource: () => obsSet,
+        lmObsUntrack(c) { obsSet.delete(c); }, _lmFood: { feed: new Map([[2, true]]), sig: new Map([[2, 1]]), stale: new Set([2]) },
+        lmSetFreeSpectate() { }, defaultmapsettings: {}, console: { log() { }, warn() { }, error() { } },
+        Date, Set, Map, Array, Object,
+    };
+    const obsSet = new Set();
+    Object.assign(uCtx.window, { lmSpectIdx: uCtx.lmSpectIdx, lmObsOfSource: uCtx.lmObsOfSource, lmObsUntrack: uCtx.lmObsUntrack, lmSetFreeSpectate: uCtx.lmSetFreeSpectate });
+    uCtx.legendmod = uCtx.window.legendmod;
+    uCtx.profiles = uCtx.window.profiles;
+    uCtx.defaultmapsettings = uCtx.window.defaultmapsettings;
+    vm.createContext(uCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'unit-own.js'), 'utf8'), uCtx);
+    const spProto = uCtx.Spect.prototype;
+    const spSockSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'unit-socket.js'), 'utf8');
+    // Test _lmAdoptOwn directly on virus, ejected, food vs normal
+    const unitMock = Object.assign(Object.create(spProto), {
+        number: 2, connectionGeneration: 3, active: true, _lmOwnIds: new Set([10, 11, 12]), _lmOwnIdList: [10, 11, 12], _lmOwn: [],
+        _lmUnitSync() { }, sendCursor() { }, _lmClearSourceObservations: undefined
+    });
+    const mkSc = (id, fl) => ({
+        id, removed: false, _lmOwner: null, isFood: !!fl.food, isVirus: !!fl.virus, isEjected: !!fl.ejected, spectator: 2, _lmGen: 3, _lmOwnIdx: -1, _playerMultiIdx: -1
+    });
+    const rejVir = !spProto._lmAdoptOwn.call(unitMock, mkSc(10, { virus: true }));
+    const rejEj = !spProto._lmAdoptOwn.call(unitMock, mkSc(11, { ejected: true }));
+    const accNorm = !!spProto._lmAdoptOwn.call(unitMock, mkSc(12, {}));
+    // Verify flushCellsData keeps cleaning after first removeCell throw via unit-socket methods
+    const clearFnBlock = spSockSrc.slice(spSockSrc.indexOf('_lmClearSourceObservations('), spSockSrc.indexOf('/** @param {number} value'));
+    const sockObj = vm.runInContext('({ ' + clearFnBlock + ' })', uCtx);
+    let c2Removed = false;
+    const oc1 = { id: 101, spectator: 2, _lmGen: 3, _lmLeaveLists() { obsSet.delete(this); }, removeCell() { obsSet.delete(this); throw new Error('obs1 fault'); } };
+    const oc2 = { id: 102, spectator: 2, _lmGen: 3, removeCell() { obsSet.delete(this); c2Removed = true; } };
+    obsSet.add(oc1);
+    obsSet.add(oc2);
+    Object.assign(unitMock, sockObj);
+    let flushErr = '';
+    try {
+        unitMock.flushCellsData.call(unitMock);
+    }
+    catch (e) {
+        flushErr = e.message;
+    }
+    check('#134 LM-B23/B26: _lmAdoptOwn rejects virus/ejected and flushCellsData removes remaining cells after fault', rejVir && rejEj && accNorm && flushErr === 'obs1 fault' && c2Removed && obsSet.size === 0 && uCtx._lmFood.feed.size === 0);
+    /* LM-B24 (frame-step) + LM-B27 (ws-packet-guard) + LM-B28/B29 (app-input-actions) */
+    const fsCtx = {
+        window: { legendmod: { _lmRenderAt: 1000, time: 0, viewX: 0, viewY: 0, getCursorPosition() { }, sortCells() { }, compareCells() { }, camMinX: 0, camMinY: 0, camMaxX: 0, camMaxY: 0 } },
+        lmMbFrameHide() { }, lmDlSync() { }, lmWorldChatLookup() { }, defaultmapsettings: {},
+        Number, Math, performance, Array, Object, Map,
+    };
+    vm.createContext(fsCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'frame-step.js'), 'utf8'), fsCtx);
+    const snapCell = {
+        x: 100, y: 100, size: 500, startX: 100, startY: 100, startSize: 500, targetX: 1000, targetY: 1000, targetSize: 50,
+        time: 1000, updateTime: 2990, removed: false,
+        moveCell() { const d = Math.max(0, Math.min(1, (fsCtx.window.legendmod.time - this.updateTime) / 120)); this.x = this.startX + (this.targetX - this.startX) * d; }
+    };
+    fsCtx.lmWorldFrameStep(3000, [snapCell], { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } }, 'Me');
+    const b24Ok = snapCell.x === 1000 && snapCell.startX === 1000 && snapCell.startSize === 50 && snapCell.updateTime === 2990;
+    const pgCtx = {
+        window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s), legendmod: {} },
+        Date, RangeError, console: { warn() { } },
+    };
+    vm.createContext(pgCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'ws-packet-guard.js'), 'utf8'), pgCtx);
+    const pgLm = pgCtx.window.legendmod;
+    pgLm._lmHandlePacket = function (d) { if (d.getUint8(0) === 17)
+        this._lmRejectPkt(); };
+    pgLm.lastValidPacket = 0;
+    pgLm.handleMessage(view([17]));
+    const b27Ok = pgLm.lastValidPacket === 0 && pgLm._lmBadPktN === 1;
+    check('#134 LM-B24/B27: stall snap syncs start coords cleanly and rejected packet does not advance lastValidPacket', b24Ok && b27Ok);
+    /* LM-B28/B29: app-input-actions throwing cleanup leaves lockPosition / macro state clean */
+    const appActCtx = {
+        window: {
+            _lmMergeDescriptors: (t, s) => Object.assign(t, s),
+            legendmod: { serverType: 'agar2', _lmSplitGen: 0, _lmMacroRuns: [] },
+            application: {},
+            core: { doubleSplit() { throw new Error('send boom'); }, eject() { throw new Error('eject boom'); } },
+            lockPosition: false,
+            _lmLockBy: null,
+            _lmSplitDelay: () => 50,
+            _lmPopSplitDelay: () => 50,
+            _lmMacroRuns: [],
+            requestAnimationFrame: () => 99,
+            cancelAnimationFrame() { },
+        },
+        lmActiveUnit: () => ({ target: {}, focus: 0 }),
+        defaultmapsettings: { macroFeeding: 10 },
+        performance: { now: () => 1000 },
+        setTimeout, clearTimeout,
+        Number, Math, Error,
+    };
+    Object.assign(appActCtx.window, { lmActiveUnit: appActCtx.lmActiveUnit, lmActiveSocket: () => ({}), lmActiveConnGen: () => 1, lmActiveLifeGen: () => 1 });
+    vm.createContext(appActCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-input-actions.js'), 'utf8'), appActCtx);
+    const appAct = appActCtx.window.application;
+    let b28Err = '';
+    try {
+        appAct.crazyDoubleSplit();
+    }
+    catch (e) {
+        b28Err = e.message;
+    }
+    const b28Ok = b28Err === 'send boom' && !appActCtx.window.lockPosition && !appActCtx.window._lmLockBy;
+    let b29Err = '';
+    try {
+        appAct.macroFeed(true);
+    }
+    catch (e) {
+        b29Err = e.message;
+    }
+    const b29Ok = b29Err === 'eject boom' && !appAct.macroFeedActive && appAct.macroFeedFrame == null;
+    check('#134 LM-B28/B29: throwing split/macro-feed clears lockPosition and active loop state', b28Ok && b29Ok);
+    /* LM-B30/B31: input-handlers press tokens & press-time held command identity */
+    const ihTimers = [];
+    const ihDocListeners = {};
+    const ihWinListeners = {};
+    let feedUpCalls = 0, otherUpCalls = 0;
+    const ihHotkeys = { E: 'hk-macroFeed' };
+    const ihKeyBlind = {};
+    const ihHotkeysCmd = {
+        'hk-macroFeed': { keyDown() { }, keyUp() { feedUpCalls++; } },
+        'hk-other': { keyDown() { }, keyUp() { otherUpCalls++; } },
+    };
+    const ihCtx = {
+        window: {
+            addEventListener: (t, f) => { (ihWinListeners[t] || (ihWinListeners[t] = [])).push(f); },
+            legendmod: { play: true }, application: {}, drawRender: { resizeCanvas() { } },
+            hotkeysSetup: {
+                inputClassName: 'hk-input', freeSpectateKey: () => 'Q', mouseKey: () => '',
+                getPressedKey: (e) => (e.keyCode === 69 ? 'E' : ''),
+            },
+            location: { pathname: '/' }, history: {}, document: { hidden: false, addEventListener: (t, f) => { (ihDocListeners[t] || (ihDocListeners[t] = [])).push(f); } },
+            requestAnimationFrame: () => 1, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+            _lmInitInputHandlers: undefined,
+        },
+        document: { hidden: false, addEventListener: (t, f) => { (ihDocListeners[t] || (ihDocListeners[t] = [])).push(f); }, onmousedown: null, onmouseup: null },
+        hotkeys: ihHotkeys,
+        keyBlind: ihKeyBlind,
+        hotkeysCommand: ihHotkeysCmd,
+        defaultmapsettings: {},
+        ogarhusettings() { }, ogarhusettingsImportExportMobile() { },
+        setTimeout: (f) => { ihTimers.push(f); return ihTimers.length; },
+        $: () => ({ is: () => true }),
+        isMobile: false,
+        Object, Array, Number, RegExp, Math,
+    };
+    Object.assign(ihCtx.window, { hotkeys: ihHotkeys, keyBlind: ihKeyBlind, hotkeysCommand: ihHotkeysCmd });
+    vm.createContext(ihCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8'), ihCtx);
+    ihCtx.window._lmInitInputHandlers();
+    const onkd = ihCtx.document.onkeydown;
+    const onku = ihCtx.document.onkeyup;
+    const kdEv1 = { keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } };
+    const kuEv1 = { keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } };
+    onkd(kdEv1);
+    /* Queue capture keyup fallback, simulate normal keyup + immediate re-press before timer fires */
+    for (const fn of ihWinListeners.keyup || [])
+        fn(kuEv1);
+    onku(kuEv1);
+    onkd(kdEv1);
+    /* Rebind live key while held: press-time identity must remain hk-macroFeed */
+    ihHotkeys.E = 'hk-other';
+    while (ihTimers.length)
+        ihTimers.shift()();
+    const b30Ok = ihKeyBlind.E === true && feedUpCalls === 1;
+    const b31Ok = ihCtx.window._lmMacroFeedHeld() === true && ihCtx.window._lmHotkeyHeld('hk-other') === false;
+    onku({ keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } });
+    check('#134 LM-B30/B31: stale keyup fallback does not release newer press and held check tracks press-time command', b30Ok && b31Ok && feedUpCalls === 2 && otherUpCalls === 0);
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

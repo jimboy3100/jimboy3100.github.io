@@ -196,6 +196,9 @@ interface LmApplication {
     macroFeedFrame?: number | null;
     macrobotFeedActive?: boolean;
     macrobotFeedFrame?: number | null;
+    _lmBotFeedTok?: number;
+    _lmHeldFeedTok?: number;
+    _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', frameKey: 'macrobotFeedFrame' | 'macroFeedFrame', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: () => void): void;
     feed(bound?: LmMacroId | null): boolean;
     _lmFeedTick(bind: LmFeedBind, mode: 'bot' | 'perm' | 'held'): boolean;
     macroFeedPerm(on?: boolean): void;

@@ -28,13 +28,13 @@ function _lmMbFeeds(c) {
     var s = c.spectator;
     if (!(typeof s === 'number' && s > 0))
         return true;
+    /* #134 LM-B25: reject known generation mismatches for all roles (units and passive tiles). */
+    if (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined && c._lmGen !== _lmMbSrcGen[s])
+        return false;
     if (_lmMbFeed[s] !== true)
         return false;
-    /* #116 A5: a passive Full Map tile feeds only with an observation of its current socket (the
-     * generation the hide step recorded, _lmMbSrcGen): a leaked cell of an earlier socket under a
-     * reused number is drawn, matched and handed over by nothing (its source's flush removes it;
-     * this is the frame's defence, not the cleanup). Units and the main connection as before. */
-    return _lmMbTile[s] !== true || (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined && c._lmGen === _lmMbSrcGen[s]);
+    /* Passive Full Map tiles also require an explicit known observation/source generation. */
+    return _lmMbTile[s] !== true || (c._lmGen !== undefined && _lmMbSrcGen[s] !== undefined);
 }
 var LM_FM_FAULT_CAP = 128;
 /** @type {(LmFmFault | undefined)[]} */
@@ -360,9 +360,9 @@ function _lmMbBuildGrid() {
         var c = cells[i];
         if (!c || c.removed || c.isFood || !Number.isFinite(c.x) || !Number.isFinite(c.y))
             continue;
-        /* an unverified connection's cells are matched with nothing, except a unit's own cells
-         * (always drawn: the main connection's copy of one still hides behind it) */
-        if (!_lmMbFeeds(c) && !c.isPlayerCellMulti)
+        /* an unverified connection's cells are matched with nothing, except a current-generation
+         * unit's own cells (never stale-generation observations left behind after reconnect) */
+        if (!_lmMbFeeds(c) && (!c.isPlayerCellMulti || !_lmMbGenCurrent(c, LM)))
             continue;
         _lmMbPosAt(c, _lmMbBuildT, p);
         if (!Number.isFinite(p.x) || !Number.isFinite(p.y))

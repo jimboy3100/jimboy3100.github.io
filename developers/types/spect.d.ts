@@ -366,6 +366,7 @@ interface Spect {
     _lmPassiveRetryAllowed(generation: number): boolean;
     _lmRetryPassiveConnect(label: string, scheduleSlowOnThrow?: boolean): boolean;
     closeConnection(): void;
+    _lmClearSourceObservations(predicate?: (cell: LmCell) => boolean): unknown;
     flushCellsData(): void;
     _lmDropLooks(): void;
     _lmDropOtherGenerations(generation: ConnectionGeneration): void;

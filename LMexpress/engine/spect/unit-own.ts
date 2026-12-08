@@ -82,8 +82,8 @@
          * an old socket's or a removed record is never taken, an adopted one is not taken twice.
          */
         _lmAdoptOwn(cell: LmCell | null | undefined): boolean {
-            if (!cell || cell.removed || cell._lmOwner || cell.isFood || cell.spectator !== this.number ||
-                cell._lmGen !== this.connectionGeneration || !this._lmOwnsId(cell.id)) return false;
+            if (!cell || cell.removed || cell._lmOwner || cell.isFood || cell.isVirus || cell.isEjected ||
+                cell.spectator !== this.number || cell._lmGen !== this.connectionGeneration || !this._lmOwnsId(cell.id)) return false;
             /* the lifecycle gate (lmMbPlayers.unitCan): a late own cell of a unit removed or failed, or no
              * longer in its slot, is not taken (no life, no ALIVE) */
             if (!this.active && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.unitCan === 'function' && !lmMbPlayers.unitCan(this, 'own cell', lmMbPlayers.ST.ALIVE)) return false;

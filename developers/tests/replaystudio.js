@@ -1048,6 +1048,34 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 const live = { ws: 'wss://x.example/replay', _lmConnState: 'open', playingReplayServer: k, playingReplayRecord: 5 };
                 check('P14: between reverse slices the clock is the packets handled, never the target (' + clockBad.slice(0, 3).join(' ') + '); the 242 anchor before a checkpoint comes back with it; a Spect unit reads the public count, a live "replay" address none', !clockBad.length && !!sc && sc.serverMs === 7000 && e.g.lmReplayClockMs(spect) === t[4] && e.g.lmReplayClockMs(live) === null && e.RS.committedPosition(spect) === null);
             }
+            /* 5. #134 LM-B32: forward tick yields on the 25 ms slice budget and stops on reentrant pause */
+            {
+                const e = driverEnv();
+                const many = Array.from({ length: 50 }, (_, i) => pk(20, i + 1));
+                const tFixed = new Float64Array(50); /* all due at t=0 inside one slice */
+                const k = e.add('wss://p14.example/fwd-budget', many);
+                e.g.RecordedProtocol[k]._lmSide.t = tFixed;
+                e.start(k, 0, false);
+                e.costMs = 10; /* > 25 ms after 3 packets */
+                e.RS.drive.play(1);
+                const firstSlicePos = e.st().pos;
+                e.costMs = 0;
+                e.advance(200);
+                const finishedPos = e.st().pos;
+                const e2 = driverEnv();
+                const k2 = e2.add('wss://p14.example/fwd-reenter', small);
+                e2.g.RecordedProtocol[k2]._lmSide.t = new Float64Array(small.length);
+                e2.start(k2, 0, false);
+                const h2 = e2.l.handleMessage;
+                e2.l.handleMessage = function (d) {
+                    h2.call(this, d);
+                    if (atOf(e2) === 2)
+                        e2.RS.drive.pause();
+                };
+                e2.RS.drive.play(1);
+                e2.advance(200);
+                check('P14 #134 LM-B32: forward tick honors 25ms slice budget (' + firstSlicePos + '->' + finishedPos + ') and stops on reentrant pause (' + e2.st().pos + ')', firstSlicePos > 0 && firstSlicePos < 10 && finishedPos === 50 && !e2.st().playing && e2.st().pos === 2);
+            }
             /* 5. checkpoints: all 16 orientation pairs mirror the camera and ghosts on copies; invalid ones are refused */
             {
                 const e = driverEnv();

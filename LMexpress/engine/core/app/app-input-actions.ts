@@ -42,78 +42,92 @@
                     return;
                 }
                 var app = this, bind = { to: lmActiveUnit(true) };
-                this.feed();
-                /* at most one feed per 10 ms: the 1 ms setting reached ~250 feeds/s,
-                 * about 500 packets/s with the cursor packet each feed sends.
-                 * The delay is read again for every feed, so a change of the
-                 * "Macro feed" slider applies while permanent feed runs (the
-                 * interval kept the delay it was started with). */
                 var permDelay = function () {
                     return Math.max(10, Number(defaultmapsettings.macroFeeding) || 10);
                 };
                 var permTick = function () {
                     if (!app.feedIntervalPerm) return;
-                    if (!app._lmFeedTick(bind, 'perm')) { app.feedIntervalPerm = null; return; }
-                    app.feedIntervalPerm = setTimeout(permTick, permDelay());
+                    try {
+                        if (!app._lmFeedTick(bind, 'perm')) { app.feedIntervalPerm = null; return; }
+                        app.feedIntervalPerm = setTimeout(permTick, permDelay());
+                    } catch (ePerm) {
+                        clearTimeout(/** @type {number} */ ((app.feedIntervalPerm) as number));
+                        app.feedIntervalPerm = null;
+                        throw ePerm;
+                    }
                 };
+                this.feed();
                 this.feedIntervalPerm = setTimeout(permTick, permDelay());
+            }
+        },
+        /* Shared RAF macro-feed loop for bot and player holds (#134 LM-B29): per-run token
+         * and try/catch cleanup ensure a throwing send leaves active=false and frame=null. */
+        _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', frameKey: 'macrobotFeedFrame' | 'macroFeedFrame', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: () => void) {
+            if (this[activeKey]) return;
+            var app = this, bind = { to: lmActiveUnit(true) };
+            var tok = ((this[tokKey] || 0) + 1);
+            this[tokKey] = tok;
+            this[activeKey] = true;
+            var lastFeedTime = performance.now();
+            var stopRun = function () {
+                if (app[tokKey] !== tok) return;
+                app[activeKey] = false;
+                if (app[frameKey] != null) {
+                    window.cancelAnimationFrame(/** @type {number} */ ((app[frameKey]) as number));
+                    app[frameKey] = null;
+                }
+            };
+            try {
+                initSend();
+            } catch (e) {
+                stopRun();
+                throw e;
+            }
+            if (app[tokKey] !== tok || !app[activeKey]) return;
+            /** @param {number} now */
+            function loop(now: number) {
+                if (app[tokKey] !== tok || !app[activeKey]) {
+                    if (app[tokKey] === tok) app[frameKey] = null;
+                    return;
+                }
+                var delay = Number(defaultmapsettings.macroFeeding) || 10;
+                if (delay < 1) delay = 1;
+                if (now - lastFeedTime >= delay) {
+                    lastFeedTime = (now - lastFeedTime > 4 * delay) ? now : lastFeedTime + delay;
+                    try {
+                        if (!app._lmFeedTick(bind, feedKind)) {
+                            stopRun();
+                            return;
+                        }
+                    } catch (e) {
+                        stopRun();
+                        throw e;
+                    }
+                }
+                if (app[tokKey] !== tok || !app[activeKey]) {
+                    if (app[tokKey] === tok) app[frameKey] = null;
+                    return;
+                }
+                app[frameKey] = window.requestAnimationFrame(loop);
+            }
+            try {
+                app[frameKey] = window.requestAnimationFrame(loop);
+            } catch (e) {
+                stopRun();
+                throw e;
             }
         },
         macrobotFeed(on) {
             if (on) {
-                if (this.macrobotFeedActive) {
-                    return;
-                }
-
-                this.macrobotFeedActive = true;
-
-                var app = this, bind = { to: lmActiveUnit(true) };
-                /* the first feed was just sent: time the next one from now */
-                var lastFeedTime = performance.now();
-
-                this.Botseject();
-
-                /** @param {number} now */
-                function loop(now: number) {
-                    if (!app.macrobotFeedActive) {
-                        app.macrobotFeedFrame = null;
-                        return;
-                    }
-
-                    var delay =
-                        Number(defaultmapsettings.macroFeeding) || 10;
-
-                    if (delay < 1) {
-                        delay = 1;
-                    }
-
-                    if (now - lastFeedTime >= delay) {
-                        /* advance by the delay (not to now): the slider rate is kept instead of
-                         * snapping to whole frames (20 ms at 60 fps fed 30/s); resync after a stall */
-                        lastFeedTime = (now - lastFeedTime > 4 * delay) ? now : lastFeedTime + delay;
-                        if (!app._lmFeedTick(bind, 'bot')) {
-                            app.macrobotFeedActive = false;
-                            app.macrobotFeedFrame = null;
-                            return;
-                        }
-                    }
-
-                    app.macrobotFeedFrame =
-                        window.requestAnimationFrame(loop);
-                }
-
-                this.macrobotFeedFrame =
-                    window.requestAnimationFrame(loop);
+                var app = this;
+                this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedFrame', '_lmBotFeedTok', 'bot', function () { app.Botseject(); });
             } else {
+                this._lmBotFeedTok = (this._lmBotFeedTok || 0) + 1;
                 this.macrobotFeedActive = false;
-
                 if (this.macrobotFeedFrame != null) {
-                    window.cancelAnimationFrame(
-                        this.macrobotFeedFrame
-                    );
+                    window.cancelAnimationFrame(this.macrobotFeedFrame);
                     this.macrobotFeedFrame = null;
                 }
-
                 if (this.feedInterval) {
                     clearInterval(this.feedInterval);
                     this.feedInterval = null;
@@ -122,64 +136,20 @@
         },
         macroFeed(on) {
             if (on) {
-                if (this.macroFeedActive) {
-                    return;
-                }
-
-                this.macroFeedActive = true;
-
-                var app = this, bind = { to: lmActiveUnit(true) };
-                /* the first feed was just sent: time the next one from now */
-                var lastFeedTime = performance.now();
-
-                this.feed();
-
-                /** @param {number} now */
-                function loop(now: number) {
-                    if (!app.macroFeedActive) {
-                        app.macroFeedFrame = null;
-                        return;
-                    }
-
-                    var delay =
-                        Number(defaultmapsettings.macroFeeding) || 10;
-
-                    if (delay < 1) {
-                        delay = 1;
-                    }
-
-                    if (now - lastFeedTime >= delay) {
-                        /* advance by the delay (not to now): the slider rate is kept instead of
-                         * snapping to whole frames (20 ms at 60 fps fed 30/s); resync after a stall */
-                        lastFeedTime = (now - lastFeedTime > 4 * delay) ? now : lastFeedTime + delay;
-                        if (!app._lmFeedTick(bind, 'held')) {
-                            app.macroFeedActive = false;
-                            app.macroFeedFrame = null;
-                            return;
-                        }
-                    }
-
-                    app.macroFeedFrame =
-                        window.requestAnimationFrame(loop);
-                }
-
-                this.macroFeedFrame =
-                    window.requestAnimationFrame(loop);
+                var app = this;
+                this._lmStartMacroFeedLoop('macroFeedActive', 'macroFeedFrame', '_lmHeldFeedTok', 'held', function () { app.feed(); });
             } else {
                 /* E and a mouse button bound to macro feed share this loop: releasing
                  * one stopped the feed while the other was still held */
                 if (typeof window._lmMacroFeedHeld === 'function' && window._lmMacroFeedHeld()) {
                     return;
                 }
+                this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
                 this.macroFeedActive = false;
-
                 if (this.macroFeedFrame != null) {
-                    window.cancelAnimationFrame(
-                        this.macroFeedFrame
-                    );
+                    window.cancelAnimationFrame(this.macroFeedFrame);
                     this.macroFeedFrame = null;
                 }
-
                 if (this.feedInterval) {
                     clearInterval(this.feedInterval);
                     this.feedInterval = null;
@@ -234,22 +204,35 @@
             var t0 = now(), last = t0, k = 1, ended = false;
             var busy = t0 + gaps[gaps.length - 1] + 150;
             if (!(busy <= (app._lmSplitBusyUntil || 0))) app._lmSplitBusyUntil = busy;
-            var end = function () { if (ended) return; ended = true; if (app._lmSplitBusyUntil === busy) app._lmSplitBusyUntil = 0; if (done) done(); };
+            var end = function () { if (ended) return; ended = true; if (app._lmSplitBusyUntil === busy) app._lmSplitBusyUntil = 0; if (done) { try { done(); } catch (eDone) { } } };
             /** @param {number} i */
             var dueOf = function (i: number) { return Math.max(t0 + gaps[i], last + (gaps[i] - gaps[i - 1]) / 2); };
             var step = function () {
                 if (id && !app._lmMacroSame(id, app._lmMacroId())) { end(); return; }
                 var tn = now(), due = dueOf(k);
-                if (tn < due) { setTimeout(step, Math.max(1, Math.ceil(due - tn))); return; }
+                if (tn < due) {
+                    try { setTimeout(step, Math.max(1, Math.ceil(due - tn))); } catch (eTm) { end(); throw eTm; }
+                    return;
+                }
                 if (tn - due > 150) { end(); return; }
-                send(id);
+                try {
+                    send(id);
+                } catch (eSend) {
+                    end();
+                    throw eSend;
+                }
                 last = tn;
                 if (++k >= gaps.length) { end(); return; }
-                setTimeout(step, Math.max(0, dueOf(k) - now()));
+                try { setTimeout(step, Math.max(0, dueOf(k) - now())); } catch (eTm2) { end(); throw eTm2; }
             };
-            send(id);
+            try {
+                send(id);
+            } catch (eFirst) {
+                end();
+                throw eFirst;
+            }
             if (gaps.length < 2) { end(); return; }
-            setTimeout(step, gaps[1]);
+            try { setTimeout(step, gaps[1]); } catch (eInitTm) { end(); throw eInitTm; }
         },
         doubleBotSplit() {
             var app = this;
@@ -289,8 +272,13 @@
             // Imsolo/Agar2: use dedicated server-side atomic double split opcode
             if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
                 window.lockPosition = true;
-                if (window.core && window.core.doubleSplit) window.core.doubleSplit();
-                setTimeout(unlock, window._lmSplitDelay(1));
+                try {
+                    if (window.core && window.core.doubleSplit) window.core.doubleSplit();
+                    setTimeout(unlock, window._lmSplitDelay(1));
+                } catch (eAtomic) {
+                    unlock();
+                    throw eAtomic;
+                }
                 return;
             }
             window.lockPosition = true

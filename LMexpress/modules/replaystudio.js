@@ -1435,15 +1435,24 @@
             P.baseWall = now;
         }
         var lim = P.stopAt ? Math.min(rsNeed(REC).n, P.stopAt) : rsNeed(REC).n;
+        var overBudget = false;
         while (P.pos < lim && rsNeed(REC).t[P.pos] <= vt && k < 300) {
             handle(P.pos);
+            /* If handle paused, sought, or closed the replay, stop advancing this tick (#134 LM-B32). */
+            if (!P.playing || P.ff || !active())
+                return;
             setPos(P.pos + 1);
             k++;
+            /* Share the 25 ms slice budget with seekTo so heavy backlog bursts yield cleanly. */
+            if (performance.now() - now > 25) {
+                overBudget = true;
+                break;
+            }
         }
-        if (k >= 300) {
+        if (k >= 300 || overBudget) {
             P.baseT = tAt(P.pos);
-            P.baseWall = now;
-        } /* the page cannot keep up: slow down instead of freezing */
+            P.baseWall = performance.now();
+        }
         dlSync(false);
         if (P.pos >= rsNeed(REC).n) {
             /* P1 fix #43: when playing a live recording, the playhead can reach the end
@@ -1462,7 +1471,7 @@
             pause();
             return;
         }
-        var d = (rsNeed(REC).t[P.pos] - vt) / P.speed;
+        var d = (overBudget || k >= 300) ? 0 : (rsNeed(REC).t[P.pos] - vt) / P.speed;
         P.timer = setTimeout(tick, Math.max(0, Math.min(250, d)));
     }
     /* dir: 1 forwards, -1 backwards, none: the direction it played last */

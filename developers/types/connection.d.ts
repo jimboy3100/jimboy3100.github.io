@@ -806,6 +806,8 @@ interface LmConnection {
     _handleSigmallyLeaderboard(data: DataView): void;
     _lmWuBadAt?: number | undefined;
     _lmWuIncomplete(server: string): void;
+    _lmBadPktN?: number | undefined;
+    _lmRejectPkt?(): void;
     _lmGarixOwnAdopt(cellObj: LmCell, color: string | null): void;
     _lmGarixApply(data: DataView, offset: number): boolean;
     garixUpdateCells(data: DataView, offset: number): boolean;

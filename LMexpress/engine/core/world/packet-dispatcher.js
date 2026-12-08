@@ -242,6 +242,8 @@
                 }
                 if (_fbBad || s !== data.byteLength) {
                     console.warn('[Protocol] Ignoring truncated opcode 5 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 var _fbPrev = Array.isArray(this.fbOnline) ? this.fbOnline : [];
@@ -298,11 +300,15 @@
             var _lmCam17 = lmOpcodeReaders.camera17(data, s);
             if (!_lmCam17) {
                 console.warn('[Protocol] Ignoring truncated opcode 17 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             var x = _lmCam17.x, y = _lmCam17.y, _camScale = _lmCam17.scale;
             if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(_camScale) || _camScale <= 0 || _camScale > 25) {
                 console.warn('[Protocol] Ignoring invalid opcode 17 camera values:', x, y, _camScale);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             window.testobjectsOpcode17 = data;
@@ -365,6 +371,8 @@
             var _lmOwn32 = lmOpcodeReaders.ownCell32(data, s);
             if (_lmOwn32 === null) {
                 console.warn('[Protocol] Ignoring truncated opcode 32 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             /* Grey-cell fix: when spawn confirmation arrives, flush
@@ -496,6 +504,8 @@
                 window.lmProtocolAudit.lb54(this, _lb54H);
             if (_lbRead.cut) {
                 console.warn('[Protocol] Ignoring truncated leaderboard packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 lmGhostRowsBoardCut(this);
                 return;
             }
@@ -723,11 +733,15 @@
             var _lmGh69 = lmOpcodeReaders.ghosts69(data, s);
             if (!_lmGh69) {
                 console.warn('[Protocol] Ignoring truncated opcode 69 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             var u = _lmGh69.count;
             if (!_lmGh69.ghosts) {
                 console.warn('[Protocol] Ignoring truncated opcode 69 packet:', data.byteLength, 'expected at least', 3 + u * 13, 'for', u, 'records');
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             window.testobjectsOpcode65 = data;
@@ -907,6 +921,8 @@
                  */
                 if (data.byteLength < 11) {
                     console.warn('[Protocol] Ignoring truncated Agar2 opcode 200 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 // Parse shop response but don't act on it (no shop UI yet)
@@ -935,6 +951,8 @@
                  */
                 if (data.byteLength < 43) {
                     console.warn('[Protocol] Ignoring truncated Expanding Land opcode 200 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 var meEventType = data.getUint8(s++);
@@ -956,6 +974,8 @@
                  * minimap zone ring's arc throw every frame, which skipped the rest of the minimap) */
                 if (!(Number.isFinite(meCurrentSize) && meCurrentSize > 0 && Number.isFinite(meTargetSize) && meTargetSize > 0)) {
                     console.warn('[Protocol] Ignoring an Expanding Land opcode 200 packet with an invalid map size:', meCurrentSize, meTargetSize);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 this.handleMapEvent(meEventType, meCurrentSize, meTargetSize, meCenterX, meCenterY, meTransDur, meWarnDur, meTier);
@@ -985,6 +1005,8 @@
             try {
                 if (data.byteLength < 5) {
                     console.warn('[Protocol] Ignoring truncated opcode 203 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 /* Section 1: Shared stats (old 0xCB + 0xC9) */
@@ -1030,6 +1052,8 @@
             if (this.serverType === 'garix') {
                 if (data.byteLength < 2) {
                     console.warn('[Protocol] Ignoring truncated Garix opcode 161 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 /* Delta GarixProtocol case 161: [count u8] then count x u32 tab id.
@@ -1037,6 +1061,8 @@
                 var gTabCount = data.getUint8(s++);
                 if (data.byteLength < 2 + gTabCount * 4) {
                     console.warn('[Protocol] Ignoring truncated Garix opcode 161 packet:', data.byteLength, 'tabs=' + gTabCount);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 this.garixTabID1 = gTabCount >= 1 ? data.getUint32(s, true) : 0;
@@ -1070,6 +1096,8 @@
             if (this.serverType === 'garix') {
                 if (data.byteLength < 5) {
                     console.warn('[Protocol] Ignoring truncated Garix opcode 172 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 var garixSeed = data.getUint32(s, true);
@@ -1111,6 +1139,8 @@
             if (this.serverType === 'garix') {
                 if (data.byteLength < 2) {
                     console.warn('[Protocol] Ignoring truncated Garix opcode 222 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 var authSuccess = data.getUint8(s++);
@@ -1144,6 +1174,8 @@
             if (isKnownLegacyMultiOgar || isPrivateLegacyPlayerID) {
                 if (data.byteLength !== 3) {
                     console.warn('[Protocol] Ignoring malformed LegacyMultiOgar opcode 250 packet length:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 this.protocolFamily = 'legacy-multiogar';
@@ -1278,6 +1310,8 @@
                 _lmStrCut = true; return t.str; };
             if (data.byteLength < 5) {
                 console.warn('[Protocol] Ignoring truncated opcode 99 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             var flag = data.getUint8(s++);
@@ -1290,6 +1324,8 @@
                 // Extra 3 bytes for nick color + 1 byte prefix length
                 if (s + 4 > data.byteLength) {
                     console.warn('[Protocol] Ignoring truncated Garix opcode 99 packet:', data.byteLength);
+                    if (this._lmRejectPkt)
+                        this._lmRejectPkt();
                     return;
                 }
                 /* the nick colour (r, g, b) and the prefix length (not used) */
@@ -1299,6 +1335,8 @@
             var message = _lmStrCut ? '' : encode();
             if (_lmStrCut) {
                 console.warn('[Protocol] Ignoring truncated opcode 99 chat packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             window.testobjectsOpcode99 = data;
@@ -2376,6 +2414,8 @@
         _lmOp226(data) {
             if (data.byteLength < 3) {
                 console.warn('[Protocol] Ignoring truncated opcode 226 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             //console.log("pong")
@@ -2396,6 +2436,8 @@
             var _lmCipher = lmOpcodeReaders.cipher241(data, s);
             if (!_lmCipher) {
                 console.warn('[Protocol] Ignoring truncated opcode 241 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             var _d241 = this._lmND;
@@ -2459,6 +2501,8 @@
             var _lmSrvMs = lmOpcodeReaders.clock242(data, s);
             if (_lmSrvMs === null) {
                 console.warn('[Protocol] Ignoring truncated opcode 242 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             window.testobjectsOpcode242 = data;
@@ -2524,6 +2568,8 @@
             var _lmB64 = lmOpcodeReaders.border64(data, s);
             if (!_lmB64) {
                 console.warn('[Protocol] Ignoring truncated opcode 64 packet:', data.byteLength);
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
                 return;
             }
             /* Expanding Land gameType (see _lmElTeamsActive); other servers are not affected */

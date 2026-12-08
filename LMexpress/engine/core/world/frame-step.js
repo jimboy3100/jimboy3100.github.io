@@ -39,16 +39,19 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt) {
     var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
     var t0 = prof ? performance.now() : 0, t = t0;
     /* Background-tab recovery: if >1s since last rendered frame (separate from packet arrival LM.time),
-     * snap all cells to their target positions instantly to avoid stale ghosts. */
+     * snap live cells cleanly to their finite targets (and sync start state so moveCell does not
+     * interpolate back from the pre-stall origin while preserving authoritative updateTime). */
     if (LM._lmRenderAt && (now - LM._lmRenderAt) > 1000) {
         for (i = 0; i < cells.length; i++) {
             cell = cells[i];
-            if (!cell)
-                continue; // a sparse list must not abort recovery after a stall
-            cell.x = cell.targetX;
-            cell.y = cell.targetY;
-            cell.size = cell.targetSize;
-            cell.time = now;
+            if (!cell || cell.removed)
+                continue;
+            if (Number.isFinite(cell.targetX) && Number.isFinite(cell.targetY) && Number.isFinite(cell.targetSize)) {
+                cell.startX = cell.x = cell.targetX;
+                cell.startY = cell.y = cell.targetY;
+                cell.startSize = cell.size = cell.targetSize;
+                cell.time = now;
+            }
         }
         /* Also snap camera to current view to avoid drifting from old position */
         if (Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {

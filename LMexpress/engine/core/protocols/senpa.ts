@@ -280,77 +280,93 @@
                     console.log('%c[Senpa]%c Handshake done, auth sent', 'color:#fa3', 'color:inherit');
                     break;
                 }
-                case 10: { // Clients update
-                    var added = rU8();
-                    while (added-- > 0) {
-                        var cid = rU16();
-                        var isBot = rU8();
-                        /** @type {string | null} */
-                        var nick: string | null = rUTF16Len();
-                        /** @type {string | null} */
-                        var team: string | null = rUTF16Len();
-                        var color = rU24();
-                        rU8(); /* the reserved-name byte */
-                        rUTF16Len(); /* senpa.io client 2026: clan tag after the reserved-name byte */
-                        self._senpaClients[cid] = { name: nick, color: color, team: team, isBot: !!isBot };
-                    }
-                    var updated = rU8();
-                    while (updated-- > 0) {
-                        var cid = rU16();
-                        var flags = rU8();
-                        var hasNick = !!(flags & 1);
-                        var hasTeam = !!(flags & 2);
-                        var hasColor = !!(flags & 4);
-                        var nick = hasNick ? rUTF16Len() : null;
-                        var team = hasTeam ? rUTF16Len() : null;
-                        var color = hasColor ? rU24() : 0;
-                        if (hasColor) rU8(); /* the reserved-name byte */
-                        if (flags & 8) rUTF16Len(); /* clan tag */
-                        var c = self._senpaClients[cid];
-                        if (c) {
-                            if (hasNick) c.name = nick;
-                            if (hasTeam) c.team = team;
-                            if (hasColor) c.color = color;
+                case 10: { // Clients update (two-pass validate-before-commit so truncated payloads mutate nothing)
+                    var parseCase10 = function (apply: boolean) {
+                        var added = rU8();
+                        while (added-- > 0) {
+                            var cid = rU16();
+                            var isBot = rU8();
+                            /** @type {string | null} */
+                            var nick: string | null = rUTF16Len();
+                            /** @type {string | null} */
+                            var team: string | null = rUTF16Len();
+                            var color = rU24();
+                            rU8(); /* the reserved-name byte */
+                            rUTF16Len(); /* senpa.io client 2026: clan tag after the reserved-name byte */
+                            if (apply) self._senpaClients[cid] = { name: nick, color: color, team: team, isBot: !!isBot };
                         }
-                    }
-                    var removed = rU8();
-                    while (removed-- > 0) {
-                        var cid = rU16();
-                        delete self._senpaClients[cid];
-                    }
+                        var updated = rU8();
+                        while (updated-- > 0) {
+                            var cid = rU16();
+                            var flags = rU8();
+                            var hasNick = !!(flags & 1);
+                            var hasTeam = !!(flags & 2);
+                            var hasColor = !!(flags & 4);
+                            var nick = hasNick ? rUTF16Len() : null;
+                            var team = hasTeam ? rUTF16Len() : null;
+                            var color = hasColor ? rU24() : 0;
+                            if (hasColor) rU8(); /* the reserved-name byte */
+                            if (flags & 8) rUTF16Len(); /* clan tag */
+                            if (apply) {
+                                var c = self._senpaClients[cid];
+                                if (c) {
+                                    if (hasNick) c.name = nick;
+                                    if (hasTeam) c.team = team;
+                                    if (hasColor) c.color = color;
+                                }
+                            }
+                        }
+                        var removed = rU8();
+                        while (removed-- > 0) {
+                            var cid = rU16();
+                            if (apply) delete self._senpaClients[cid];
+                        }
+                    };
+                    var start10 = _off.v;
+                    parseCase10(false);
+                    _off.v = start10;
+                    parseCase10(true);
                     break;
                 }
-                case 11: { // Players update
-                    var added = rU8();
-                    while (added-- > 0) {
-                        var pid = rU16();
-                        var cid = rU16();
-                        var color = rU24();
-                        /** @type {string | null} */
-                        var skin: string | null = rZTStringLen();
-                        rU32(); /* senpa.io client 2026: hat id after the skin */
-                        self._senpaPlayers[pid] = { clientID: cid, color: color, skin: skin };
-                    }
-                    var updated = rU8();
-                    while (updated-- > 0) {
-                        var pid = rU16();
-                        var flags = rU8();
-                        var hasColor = !!(flags & 1);
-                        var hasSkin = !!(flags & 2);
-                        var color = hasColor ? rU24() : 0;
-                        var skin = hasSkin ? rZTStringLen() : null;
-                        if (flags & 4) rU32(); /* hat id */
-                        var p = self._senpaPlayers[pid];
-                        if (p) {
-                            if (hasColor) p.color = color;
-                            if (hasSkin) p.skin = skin;
+                case 11: { // Players update (two-pass validate-before-commit so truncated payloads mutate nothing)
+                    var parseCase11 = function (apply: boolean) {
+                        var added = rU8();
+                        while (added-- > 0) {
+                            var pid = rU16();
+                            var cid = rU16();
+                            var color = rU24();
+                            /** @type {string | null} */
+                            var skin: string | null = rZTStringLen();
+                            rU32(); /* senpa.io client 2026: hat id after the skin */
+                            if (apply) self._senpaPlayers[pid] = { clientID: cid, color: color, skin: skin };
                         }
-                    }
-                    var removed = rU8();
-                    while (removed-- > 0) {
-                        var pid = rU16();
-                        delete self._senpaPlayers[pid];
-                    }
+                        var updated = rU8();
+                        while (updated-- > 0) {
+                            var pid = rU16();
+                            var flags = rU8();
+                            var hasColor = !!(flags & 1);
+                            var hasSkin = !!(flags & 2);
+                            var color = hasColor ? rU24() : 0;
+                            var skin = hasSkin ? rZTStringLen() : null;
+                            if (flags & 4) rU32(); /* hat id */
+                            if (apply) {
+                                var p = self._senpaPlayers[pid];
+                                if (p) {
+                                    if (hasColor) p.color = color;
+                                    if (hasSkin) p.skin = skin;
+                                }
+                            }
+                        }
+                        var removed = rU8();
+                        while (removed-- > 0) {
+                            var pid = rU16();
+                            if (apply) delete self._senpaPlayers[pid];
+                        }
+                    };
+                    var start11 = _off.v;
+                    parseCase11(false);
+                    _off.v = start11;
+                    parseCase11(true);
                     break;
                 }
                 case 20: { // World updates (cells)
@@ -367,12 +383,15 @@
                     if (self._lmSenpaWorldWalk(raw, null) < 0) throw new RangeError('world update cut short');
                     self.megaFFAscore();
                     self.time = Date.now();
-                    self.removePlayerCell = false;
+                    self.removePlayerCell = self._lmConsumeFaultDeath ? self._lmConsumeFaultDeath() : false;
                     var senpaFlipX = !!window.legendmod.vector[window.legendmod.vnr][0];
                     var senpaFlipY = !!window.legendmod.vector[window.legendmod.vnr][1];
                     var senpaHex = /** @param {number} c */ function (c: number) { return '#' + ('00000' + (c >>> 0).toString(16)).slice(-6); };
                     var senpaPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
+                    var senpaEatsDone = false;
+                    try {
                     self._lmSenpaWorldWalk(raw, {
+                        eatsDone: function () { senpaEatsDone = true; },
                         // Eat events
                         eat: function (eaterID, victimID) {
                             var eater = self.indexedCells[eaterID];
@@ -390,6 +409,8 @@
                                 victim.startSize = victim.size;
                                 victim.time = victim.updateTime = self.time;
                                 victim.removeCell(true);
+                            } else if (self._lmOwnForgetId) {
+                                self._lmOwnForgetId(/** @type {CellId} */ ((victimID) as CellId));
                             }
                         },
                         // Added cells
@@ -521,14 +542,48 @@
                         rem: function (cellID) {
                             var cell = self.indexedCells[cellID];
                             if (cell) cell.removeCell();
-                            // Remove from own cells
-                            var idx = self.playerCellIDs.indexOf(cellID);
-                            if (idx !== -1) {
-                                self.playerCellIDs.splice(idx, 1);
-                                if (self._playerCellIDSet) self._playerCellIDSet.delete(cellID);
+                            if (self._lmOwnForgetId) {
+                                self._lmOwnForgetId(/** @type {CellId} */ ((cellID) as CellId));
+                            } else {
+                                var idx = self.playerCellIDs.indexOf(cellID);
+                                if (idx !== -1) {
+                                    self.playerCellIDs.splice(idx, 1);
+                                    if (self._playerCellIDSet) self._playerCellIDSet.delete(cellID);
+                                }
                             }
                         }
                     });
+                    } catch (senpaApplyErr) {
+                        /* Phase-aware fault recovery (#134 LM-B22): drop remaining eat victims (only before adds ran)
+                         * and all removals independently so one throwing callback never leaves deletions stale. */
+                        var senpaLeft = 0;
+                        var _senpaDrop = function (did: number, eaten: boolean) {
+                            var dc = self.indexedCells[did];
+                            if (!dc) {
+                                if (self._lmOwnForgetId) self._lmOwnForgetId(/** @type {CellId} */ ((did) as CellId));
+                                return;
+                            }
+                            try {
+                                dc.removeCell(eaten);
+                                if (self._lmOwnForgetId) self._lmOwnForgetId(/** @type {CellId} */ ((did) as CellId));
+                            } catch (eDrop) {
+                                senpaLeft++;
+                            }
+                        };
+                        self._lmSenpaWorldWalk(raw, {
+                            eat: function (_eaterID, victimID) { if (!senpaEatsDone) _senpaDrop(victimID, true); },
+                            add: function () { },
+                            move: function () { },
+                            rem: function (cellID) { _senpaDrop(cellID, false); }
+                        });
+                        if (self.removePlayerCell && self.playerCells && !self.playerCells.length && self.play) {
+                            self._lmFaultDeathGen = self._connectSeq || 0;
+                            self._lmFaultDeathLife = +(self._lmLife || 0);
+                            self._lmPendingFaultDeath = true;
+                        }
+                        if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', 0, self._connectSeq || 0, 0, senpaLeft);
+                        throw senpaApplyErr;
+                    }
                     if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
                     /* the whole packet is applied, an accepted update: the merge timing follows it (mergetimer.js) */
                     if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: self, cells: self.playerCells, pop: senpaPop });

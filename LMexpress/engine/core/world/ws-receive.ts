@@ -65,6 +65,7 @@
             /* dv and r are made only with on */
             if (dv) for (; n--; o += 8) /** @type {LmSenpaWorldHandlers} */ ((on) as LmSenpaWorldHandlers).eat(dv.getUint32(o, true), dv.getUint32(o + 4, true));
             else o += 8 * n;
+            if (on && on.eatsDone) on.eatsDone();
             if (o + 2 > len) return -1;
             n = raw[o] | raw[o + 1] << 8;
             for (o += 2; n--; o = e) {
