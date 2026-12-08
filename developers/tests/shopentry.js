@@ -241,6 +241,7 @@ function envConfigParseChecks() {
     }
 }
 async function runRest() {
+    var _b;
     /* ═══ 2. app-skin-upload.js .quick-custom-skin click handler ═══ */
     {
         const uploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'); /* the old app-chat-upload.js (#80 E2) */
@@ -2353,6 +2354,88 @@ async function runRest() {
             const stillPending = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(drawn));
             const shown = cApp._lmTeamboardSkinSrc(drawn);
             check('tbskin: an official custom skin whose CORS fetch got no Access-Control-Allow-Origin makes no CORS Image (the "Access to image ... blocked" error), is remembered as CORS only with the longest cooldown, and the teamboard shows it by a plain <img>', fetched.filter((u) => u === drawn).length === 2 && corsImages.indexOf(drawn) === -1 && corsOnly && retries >= 5 && !stillPending && shown === drawn, { fetched, corsImages, corsOnly, retries, stillPending, shown });
+        }
+        /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails
+         * again; the real app-ppv7.js connect and closeConnection) changes no skin of the world: an agar.io
+         * drawing and a premium skin sent with a cell (the world update's skin id through the real
+         * world-cell-updates.js vanillaskins and skinresolver.js), a flag name skin and a Legend Mod skin set
+         * for a nick resolve through customSkinKey and are downloaded; nothing of it waits for the relay */
+        {
+            const socks = [];
+            sCtx.WebSocket = (_b = class {
+                    constructor() {
+                        this.readyState = 0;
+                        this.onopen = null;
+                        this.onerror = null;
+                        this.onclose = null;
+                        this.onmessage = null;
+                        this.binaryType = '';
+                        socks.push(this);
+                    }
+                    close() { this.readyState = 3; }
+                },
+                _b.CONNECTING = 0,
+                _b);
+            sCtx.consoleMsgLM = '[LM]';
+            const downloads = [];
+            sCtx.fetch = (u) => { downloads.push(u); return new Promise(() => { }); };
+            vm.runInContext(rd('LMexpress/engine/skinresolver.js'), sCtx, { filename: 'skinresolver.js' });
+            const resolver = sCtx.LMSkinResolver;
+            sCtx._lmSkinRes = () => sCtx.LMSkinResolver;
+            sCtx.VanillaSkinUrlMap = resolver.buildVanillaMap([{ productId: 'skin_doge', image: 'Doge.png' }], {});
+            sCtx.defaultmapsettings = { customSkins: true, vanillaSkins: true, ownVanillaSkin: true };
+            sCtx.LowerCase = (s) => s.toLowerCase();
+            sCtx.legendflags = ['greece'];
+            sCtx.FreeSkins = [];
+            const world = { gameMode: ':ffa' };
+            sCtx.legendmod = world;
+            vm.runInContext(rd('LMexpress/engine/core/world/world-cell-updates.js'), sCtx, { filename: 'world-cell-updates.js' });
+            const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');
+            const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
+                testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx);
+            const relay = Object.assign(Object.create(app), relayFns, {
+                socket: null, publicIP: 'wss://chat.delt.io/ws?040', setParty() { }, flushPartyData() { }, _lmRelayFlush() { }
+            });
+            const fail = () => {
+                const s = relay.socket;
+                if (!s)
+                    return;
+                s.readyState = 3;
+                if (s.onerror)
+                    s.onerror({});
+                if (s.onclose)
+                    s.onclose({});
+            };
+            relay.connect();
+            fail();
+            relay._lmRelayReconnecting = true;
+            relay.connect();
+            fail();
+            const relayDown = socks.length === 2 && sCtx.noOgarioSocket === true;
+            /* free download slots for the four skins and what still waits from the checks above (their
+             * downloads never answer) */
+            const slots = sCtx._skinLoadQueue;
+            if (slots)
+                slots.maxConcurrent = slots.activeCount + slots.queue.length + 4;
+            const wApp = app;
+            world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
+            world.vanillaskins('[TAG] 7.5 Queen', '%doge', '#00ff00');
+            world.vanillaskins('Greece', null, '#0000ff');
+            wApp.cacheCustomSkin('Me', '#123456', 'https://i.imgur.com/ownSkin.png');
+            const keys = [
+                wApp.customSkinKey('Davut', '#ff0000', '%custom_aaa_ccc', false, false),
+                wApp.customSkinKey('[TAG] 7.5 Queen', '#00ff00', '%doge', false, false),
+                wApp.customSkinKey('Greece', '#0000ff', null, false, false),
+                wApp.customSkinKey('Me', '#123456', null, false, true)
+            ];
+            const want = [
+                'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_aaa_ccc.png',
+                'https://jimboy3000.github.io/vanillaskins/Doge.png',
+                'https://www.legendmod.ml/agario/live/flags/greece.png',
+                'https://i.imgur.com/ownSkin.png'
+            ];
+            const pend = app._pendingSkinLoads || new Set();
+            check('skinoff: with the team relay down (socket error and close, a failed retry) the server skins of the world update (agar.io drawing, premium), a flag name skin and a Legend Mod skin set for a nick resolve and are downloaded (LM-R01)', relayDown && want.every((u, i) => keys[i] === u && pend.has(u) && downloads.indexOf(u) >= 0), { relayDown, socks: socks.length, keys, downloads });
         }
     }
     /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at
