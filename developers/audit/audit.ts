@@ -582,6 +582,8 @@ interface OwnershipEvidence {
     generatorInputs: ReadonlyMap<string, (p: string) => unknown>;
     vendor: ReadonlySet<string>;
     vendorNotices: ReadonlySet<string>;
+    /* the hash ledger path of developers/tools/build-typescript.js when that ledger parses, else null */
+    hashLedger: string | null;
     features: ReadonlyArray<(p: string) => unknown>;
     architecture: string;
     docText: (p: string) => string | null;
@@ -611,6 +613,7 @@ function ownershipEvidenceHolds(kind: string, p: string, exist: ReadonlySet<stri
     if (kind === 'ts-output') { const s = ev.tsOutputs.get(p); return s !== undefined && exist.has(s); }
     if (kind === 'vendor') return ev.vendor.has(p);
     if (kind === 'vendor-notice') return ev.vendorNotices.has(p);
+    if (kind === 'hash-ledger') return ev.hashLedger !== null && p === ev.hashLedger;
     if (kind === 'feature-tests') return ev.features.some((g) => !!g(p) || !!g(sibling));
     if (kind.startsWith('tsconfig:')) {
         const c = ev.tsconfigs.get(kind.slice(9));
@@ -731,6 +734,14 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
     const gen = readJson<{ generators: { id: string; outputs?: string[]; edits?: string[]; inputs?: string[] }[] }>(dev('tests/fixtures/generated.json')).generators;
     const feats = readJson<{ features: Record<string, { paths?: string[]; tests?: string[] }> }>(dev('tests/fixtures/features.json')).features;
     const vendor = readJson<{ files: { path: string; notice?: string }[] }>(dev('audit/vendor.json')).files;
+    /* the hash ledger: both TypeScript builders write it as a product (their --check compares it) and
+     * developers/tests/generated.js verifies every row on each run; an unreadable ledger is no evidence */
+    let hashLedger: string | null = null;
+    try {
+        const b = require(dev('tools/build-typescript.js')) as { LEDGER: string; readLedger(root?: string): unknown[] };
+        b.readLedger(repo);
+        hashLedger = b.LEDGER;
+    } catch (e) { hashLedger = null; }
     const ev: OwnershipEvidence = {
         tsSources: new Map(ts.map((s) => [s.source, s.output])),
         tsOutputs: new Map(ts.map((s) => [s.output, s.source])),
@@ -741,6 +752,7 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
         generatorInputs: new Map(gen.map((g) => [g.id, globMatcher(g.inputs || [])])),
         vendor: new Set(vendor.map((f) => f.path)),
         vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
+        hashLedger,
         features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
         architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n'),
         docText: (p: string) => { try { return fs.readFileSync(path.join(repo, p), 'utf8'); } catch (e) { return null; } }
