@@ -1117,20 +1117,7 @@
             }
         },
         sendServerGameMode() {
-            var gamemode = 'FFA';
-            switch (this.gameMode) {
-                case ':battleroyale':
-                    gamemode = 'BTR';
-                    break;
-                case ':teams':
-                    gamemode = 'TMS';
-                    break;
-                case ':experimental':
-                    gamemode = 'EXP';
-                    break;
-                case ':party':
-                    gamemode = 'PTY';
-            }
+            var gamemode = lmPpv7Codec.modeLabel(this.gameMode);
             if (this.isSocketOpen()) {
                 this.sendBuffer(this.strToBuff(18, gamemode));
             }

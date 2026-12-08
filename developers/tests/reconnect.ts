@@ -5919,6 +5919,210 @@ pending.push((async () => {
     check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again.isFake === true && again === win.ogarioWS);
 })();
 
+/* "Team relay: Delta v7 (experimental)" (relayDeltaV7): the real standby-server.js and protocols/ppv7.js on a fake
+ * window with recording sockets (no network). Off: the /ws trace is the one of the rollback tag
+ * before-chat-socket-update-2026-12-08b byte for byte. On: /delta7 in Delta's layouts (the expected bytes are Delta's
+ * Writer and delta_packet, DeltaClient/js/Communications/deltaProtocol.ts and RootSocket.obf.ts), the fallbacks to /ws,
+ * no server-sent code or freeze, never 133/134, and a replaced socket writes nothing. */
+(function relayDeltaV7(): void {
+    type Frame = ArrayBuffer | number;
+    interface FakeWs { url: string; protocols: unknown; readyState: number; sent: Frame[]; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null; onclose: (() => void) | null }
+    interface Relay { send(d: ArrayBuffer): void; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null }
+    interface Codec { write9(...a: string[]): DataView; write20(id: number, ...a: string[]): DataView; read16(v: DataView): { records: { playerID: number; nick?: string; clientID?: number; alive?: boolean }[] } | null }
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const standby = rd('LMexpress/standby-server.js'), ppv7 = rd('LMexpress/engine/core/protocols/ppv7.js');
+    const hex = (f: Frame): string => (typeof f === 'number' ? 'n:' + f : Buffer.from(new Uint8Array(f)).toString('hex'));
+    const bytes = (h: string): ArrayBuffer => { const u = Uint8Array.from(Buffer.from(h, 'hex')); return u.buffer; };
+    const str = (op: number, s: string): ArrayBuffer => { const v = new DataView(new ArrayBuffer(1 + 2 * s.length)); v.setUint8(0, op); for (let i = 0; i < s.length; i++) v.setUint16(1 + 2 * i, s.charCodeAt(i), true); return v.buffer; };
+    const u16 = (op: number, n: number): ArrayBuffer => { const v = new DataView(new ArrayBuffer(3)); v.setUint8(0, op); v.setUint16(1, n, true); return v.buffer; };
+    const lmChat = (type: number, target: number, line: string): ArrayBuffer => {
+        const v = new DataView(new ArrayBuffer(10 + 2 * line.length)); v.setUint8(0, 100); v.setUint8(1, type); v.setUint32(6, target, true);
+        for (let i = 0; i < line.length; i++) v.setUint16(10 + 2 * i, line.charCodeAt(i), true);
+        return v.buffer;
+    };
+    const lmWave = (): ArrayBuffer => { const v = new DataView(new ArrayBuffer(14)); v.setUint8(0, 45); v.setUint16(1, 777, true); v.setUint16(3, 777, true); v.setUint8(5, 4); v.setInt32(6, -3500, true); v.setInt32(10, 1200, true); return v.buffer; };
+    const lmPos = (): ArrayBuffer => { const v = new DataView(new ArrayBuffer(17)); v.setUint8(0, 30); v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1500, true); return v.buffer; };
+    function page(on: boolean) {
+        const made: FakeWs[] = [], timers: { fn: () => void; ms: number; done: boolean }[] = [], logs: string[] = [], toasts: string[] = [], got: string[] = [];
+        function NativeWs(this: FakeWs, url: string, protocols?: unknown): void {
+            this.url = String(url); this.protocols = protocols; this.readyState = 0; this.sent = [];
+            this.onopen = this.onmessage = this.onclose = null;
+            made.push(this);
+        }
+        NativeWs.prototype.send = function (this: FakeWs, d: Frame): void { this.sent.push(typeof d === 'number' ? d : d.slice(0)); };
+        NativeWs.prototype.close = function (this: FakeWs): void { this.readyState = 3; };
+        NativeWs.prototype.OPEN = 1;
+        Object.assign(NativeWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+        const win: Record<string, unknown> = {
+            WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, defaultmapsettings: { relayDeltaV7: on },
+            document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
+            console: { log: (s: unknown) => logs.push(String(s)), warn() { }, error() { } },
+            toastr: { warning: (s: string) => toasts.push(s) }, lmT: (k: string, p?: Record<string, string>) => k + (p ? ' ' + JSON.stringify(p) : ''),
+            setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms, done: false }); return timers.length; },
+            clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1]!.done = true; }, setInterval: () => 0, clearInterval() { }
+        };
+        win.window = win; win.self = win;
+        const ctx = vm.createContext(win);
+        vm.runInContext(ppv7, ctx);
+        vm.runInContext(standby, ctx);
+        const C = vm.runInContext('lmPpv7Codec', ctx) as Codec;
+        const relay = new (win.WebSocket as new (u: string) => Relay)('wss://wss.ogario.eu:3443');
+        relay.onmessage = (e) => { got.push(hex(e.data)); };
+        /* what application.connect's onopen sends (app-ppv7.ts): LM's handshake and party data, the spawn */
+        relay.onopen = () => {
+            relay.send(u16(0, 401)); relay.send(u16(5, 20));
+            relay.send(str(11, 'LM')); relay.send(str(12, 'https://i.imgur.com/abcde.png')); relay.send(str(13, '#ff0000'));
+            relay.send(str(15, '')); relay.send(str(16, '6aav8jr')); relay.send(str(10, 'Legend'));
+            relay.send(C.write9('6aav8jr', 'LM', 'EU-London', ':ffa', '').buffer as ArrayBuffer);
+            relay.send(new Uint8Array([1]).buffer);
+        };
+        const fire = (ms: number): void => { for (const t of timers.slice()) if (!t.done && t.ms === ms) { t.done = true; t.fn(); } };
+        const open = (s: FakeWs): void => { s.readyState = 1; s.onopen!(); };
+        const recv = (s: FakeWs, h: string): void => { if (s.onmessage) s.onmessage({ data: bytes(h) }); };
+        return { made, logs, toasts, got, relay, C, win, fire, open, recv };
+    }
+
+    /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte */
+    {
+        const p = page(false), s0 = p.made[0]!;
+        p.relay.send(u16(0, 401));
+        p.open(s0);
+        p.recv(s0, '004d000000');
+        p.relay.send(p.C.write20(0, 'Legend', 'https://i.imgur.com/abcde.png', '#ff0000', '#ff8800').buffer as ArrayBuffer);
+        p.relay.send(lmPos()); p.relay.send(lmChat(101, 0, 'Legend: hello team'));
+        const w = new DataView(lmWave()); w.setUint16(1, 77, true); w.setUint16(3, 77, true); p.relay.send(w.buffer);
+        p.recv(s0, '10780304010000'); p.recv(s0, '2d01000200040000000000000000');
+        p.fire(25000);
+        s0.readyState = 3; s0.onclose!();
+        p.fire(5000);
+        const s1 = p.made[1]!;
+        p.open(s1); p.recv(s1, '004e000000'); p.relay.send(lmPos());
+        const party = ['0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700',
+            '0d2300660066003000300030003000', '0f', '10360061006100760038006a007200', '0a4c006500670065006e006400',
+            '0907360061006100760038006a007200024c004d0009450055002d004c006f006e0064006f006e00043a0066006600610000', '01'];
+        const replay = ['0a4c006500670065006e006400', '0b4c004d00', '0c680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e006700', '0f', '10360061006100760038006a007200'];
+        const want0 = ['009101', '009101', '051400'].concat(party, replay, [
+            '144d0000004c006500670065006e0064000000680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e00670000002300660066003000300030003000000023006600660038003800300030000000',
+            '1e4d0000006400000038ffffffdc050000', '64654d000000000000004c006500670065006e0064003a002000680065006c006c006f0020007400650061006d00',
+            '2d4d004d000454f2ffffb0040000', 'n:1']);
+        const want1 = ['009101', '051400'].concat(party, replay, ['1e4e0000006400000038ffffffdc050000']);
+        const urls = p.made.map((m) => m.url + ' ' + String(m.protocols)).join();
+        const t0 = s0.sent.map(hex), t1 = s1.sent.map(hex);
+        check('relayDeltaV7 off: /ws only (URL, subprotocol), every frame byte-identical to the rollback tag\'s relay, received packets as before',
+            urls === 'wss://chat.delt.io/ws?020 fp-test,wss://chat.delt.io/ws?020 fp-test' && t0.join() === want0.join() && t1.join() === want1.join() &&
+            p.got.join() === '004d000000,10780304010000,2d01000200040000000000000000,004e000000' && p.logs.length === 0,
+            urls + ' | ' + t0.join() + ' | ' + t1.join() + ' | ' + p.got.join());
+    }
+
+    /* on: the whole /delta7 session */
+    {
+        const p = page(true), s0 = p.made[0]!;
+        const sentAfter = (n: number): string[] => s0.sent.slice(n).map(hex);
+        p.open(s0);
+        check('relayDeltaV7 on: /delta7?protocol=v1 with no subprotocol (Delta\'s fingerprint is not imitated); on open only Delta\'s handshake (two zero bytes), none of LM\'s /ws packets',
+            s0.url === 'wss://chat.delt.io/delta7?protocol=v1' && s0.protocols === undefined && sentAfter(0).join() === '0000', s0.url + ' ' + String(s0.protocols) + ' ' + sentAfter(0).join());
+        p.recv(s0, '003412');
+        const reg = sentAfter(1);
+        const tab = reg[0] && reg[0].length === 10 ? Buffer.from(reg[0], 'hex').readUInt32LE(1) : -1;
+        /* Delta's clientTokenTag ('6aav8jr', 'LM', 'EU-London' cut to 'EU', ':ffa' as 'FFA', ''): [9][flags 31] then UTF-16 texts ended by 0 */
+        const room = '091f360061006100760038006a00720000004c004d00000045005500000046004600410000000000';
+        check('relayDeltaV7 on: established (connection id 4660): the console line, one tab registration [1][u32 tab], then the room 9 in Delta\'s layout byte for byte',
+            p.logs.indexOf('[Relay] /delta7 connected id=4660') >= 0 && reg.length === 2 && reg[0]!.slice(0, 2) === '01' && tab > 0 && reg[1] === room, reg.join() + ' ' + p.logs.join('|'));
+        p.fire(0); /* the room queued by LM's party data: unchanged, not sent again */
+        const n1 = s0.sent.length;
+        const cb = Buffer.alloc(7); cb[0] = 1; cb.writeUInt32LE(tab, 1); cb.writeUInt16LE(777, 5);
+        p.recv(s0, cb.toString('hex'));
+        const full = s0.sent.slice(n1).map(hex);
+        const rec = full.length === 1 ? p.C.read16(new DataView(bytes(full[0]!))) : null;
+        const r0 = rec && rec.records.length === 1 ? rec.records[0]! : null;
+        check('relayDeltaV7 on: registered (player 777): the application gets LM\'s 0 with 777 and LM\'s 1, one full 16 record (nick, connection id, alive)',
+            p.got.join() === '0009030000,01' && !!r0 && r0.playerID === 777 && r0.nick === 'Legend' && r0.clientID === 4660 && r0.alive === true, p.got.join() + ' ' + full.join());
+        let n = s0.sent.length;
+        p.relay.send(lmChat(101, 0, 'Legend: hello team'));
+        const chat = sentAfter(n); n = s0.sent.length;
+        p.relay.send(lmWave());
+        const wave = sentAfter(n); n = s0.sent.length;
+        p.relay.send(lmPos());
+        const pos = sentAfter(n); n = s0.sent.length;
+        p.relay.send(new Uint8Array([2]).buffer);
+        const death = sentAfter(n); n = s0.sent.length;
+        check('relayDeltaV7 on: chat 25, wave 45, position and death 16 exactly as Delta\'s message(), commander() and ppv7.write() write them',
+            chat.join() === '1901341209030000064c006500670065006e0064000a680065006c006c006f0020007400650061006d00' && wave.join() === '2d341209030454f2ffffb0040000' &&
+            pos.join() === '10090302640038ffdc0500000000' && death.join() === '10090304000000', [chat, wave, pos, death].join(' | '));
+        p.got.length = 0;
+        p.relay.send(lmChat(102, 0, 'Legend: Need help'));
+        p.relay.send(lmChat(101, 5, 'Legend: just you'));
+        check('relayDeltaV7 on: LM\'s team command (102) and targeted chat are not sent; the command is shown here only',
+            s0.sent.length === n && p.got.length === 1 && p.got[0]!.slice(0, 4) === '6466' && Buffer.from(p.got[0]!, 'hex').readUInt32LE(2) === 777, p.got.join());
+        p.got.length = 0;
+        /* Friend (connection 5000, player 888): 'hi' */
+        const fr = Buffer.concat([Buffer.from([25, 1, 0x88, 0x13, 0x78, 0x03, 0, 0, 6]), Buffer.from('Friend', 'utf16le'), Buffer.from([2]), Buffer.from('hi', 'utf16le')]);
+        p.recv(s0, fr.toString('hex'));
+        const line = p.got.length === 1 ? Buffer.from(p.got[0]!, 'hex') : null;
+        check('relayDeltaV7 on: Delta\'s chat 25 reaches the application as LM\'s 100 (sender 888, "Friend: hi")',
+            !!line && line[0] === 100 && line[1] === 101 && line.readUInt32LE(2) === 888 && line.subarray(10).toString('utf16le') === 'Friend: hi', p.got.join());
+        p.got.length = 0;
+        /* a batch with our own record (777) and Friend's (888, connection 5000, nick, position, alive) */
+        const b16 = Buffer.concat([Buffer.from([16, 0x09, 0x03, 0x04, 1, 0x78, 0x03, 0x07, 0x03, 0x88, 0x13, 6]), Buffer.from('Friend', 'utf16le'),
+            Buffer.from([0x64, 0, 0x38, 0xff, 0xdc, 0x05, 0, 0, 1, 0, 0])]);
+        p.recv(s0, b16.toString('hex'));
+        const in16 = p.got.length === 1 ? p.C.read16(new DataView(bytes(p.got[0]!))) : null;
+        check('relayDeltaV7 on: players 16 reach the teammates (read16: Friend 888, connection 5000, alive) without our own record',
+            !!in16 && in16.records.length === 1 && in16.records[0]!.playerID === 888 && in16.records[0]!.nick === 'Friend' && in16.records[0]!.clientID === 5000 && in16.records[0]!.alive === true, p.got.join());
+        p.got.length = 0;
+        p.recv(s0, '2d341209030454f2ffffb0040000');
+        p.recv(s0, 'f6efbeadde');
+        p.recv(s0, '298813');
+        p.recv(s0, '2a8813341202');
+        check('relayDeltaV7 on: our own wave echo carries our player id twice (LM\'s own-echo check); ping 246 is answered by pong 247; a quadrant request 41 is not answered; Friend\'s quadrant 42 reaches its teammate entry as a 16 quadrant record',
+            p.got.join() === '2d090309030454f2ffffb0040000,10780308020000' && sentAfter(n).join() === 'f7efbeadde', p.got.join() + ' ' + sentAfter(n).join());
+        n = s0.sent.length;
+        p.relay.send(lmChat(101, 0, 'ABCDEFGHIJKLMNOPQ: x'));
+        const longNick = sentAfter(n).join();
+        check('relayDeltaV7 on: a nick over 15 characters is cut to 15 (Delta shows no line with a longer one)',
+            longNick === '19013412090300000f' + Buffer.from('ABCDEFGHIJKLMNO', 'utf16le').toString('hex') + '01' + Buffer.from('x', 'utf16le').toString('hex'), longNick);
+        n = s0.sent.length;
+        n = s0.sent.length; p.got.length = 0;
+        p.recv(s0, 'f8000000'); p.recv(s0, 'fc41006c0065007200740000'); p.recv(s0, 'fd'); p.recv(s0, 'f8000000');
+        check('relayDeltaV7 on: server code (248, 252) and the freeze (253) are ignored: nothing runs, nothing is sent or passed on, one console line each',
+            s0.sent.length === n && p.got.length === 0 && p.logs.filter((l) => /ignored server-sent code/.test(l)).length === 1 && p.logs.filter((l) => /ignored the freeze/.test(l)).length === 1 &&
+            p.win._lmRelayV7Off === undefined, p.logs.join('|'));
+        const ops = s0.sent.map((f) => (typeof f === 'number' ? -1 : new Uint8Array(f)[0]!));
+        check('relayDeltaV7 on: only /delta7 packets went out (handshake, 1, 9, 16, 25, 45, 247): never 133 or 134, no LM /ws packet, no text keepalive',
+            ops.every((o) => [0, 1, 9, 16, 25, 45, 247].indexOf(o) >= 0) && ops.indexOf(133) < 0 && ops.indexOf(134) < 0 && hex(s0.sent[0]!) === '0000', ops.join());
+        /* the socket drops after its registration: the usual reconnect, again to /delta7; the old one is stale */
+        s0.readyState = 3; s0.onclose!();
+        p.fire(5000);
+        const s1 = p.made[1]!;
+        p.got.length = 0;
+        const before = s0.sent.length;
+        p.recv(s0, fr.toString('hex'));
+        p.relay.send(lmChat(101, 0, 'Legend: late'));
+        check('relayDeltaV7 on: after a drop past the registration it reconnects to /delta7; the replaced socket passes nothing on and sends nothing',
+            s1.url === 'wss://chat.delt.io/delta7?protocol=v1' && p.got.length === 0 && s0.sent.length === before && !p.toasts.length, s1.url + ' ' + p.got.join());
+    }
+
+    /* the fallbacks: captcha 15, server disconnect 254, no handshake in 8 s, a close before the registration */
+    const fallback = (name: string, go: (p: ReturnType<typeof page>, s0: FakeWs) => void, reason: string, text: string): void => {
+        const p = page(true), s0 = p.made[0]!;
+        go(p, s0);
+        const s1 = p.made[1];
+        if (s1) p.open(s1);
+        /* a later relay connect of the page (application.connect reuses the wrapper's constructor) */
+        const again = new ((p.relay as unknown as { constructor: new (u: string) => Relay }).constructor)('wss://wss.ogario.eu:3443');
+        void again;
+        check('relayDeltaV7 fallback on ' + name + ': the /delta7 socket closes, /ws opens at once and gets LM\'s handshake; one console line and one toast; the session stays on /ws',
+            s0.readyState === 3 && !!s1 && s1.url + ' ' + String(s1.protocols) === 'wss://chat.delt.io/ws?020 fp-test' && hex(s1.sent[0]!) === '009101' && p.win._lmRelayV7Off === reason &&
+            p.logs.indexOf('[Relay] /delta7 fallback to /ws: ' + text) >= 0 && p.toasts.length === 1 && p.toasts[0]!.indexOf('game1.relay.v7Reason.' + reason) > 0 &&
+            p.made.slice(2).every((m) => m.url.indexOf('/ws?') > 0),
+            JSON.stringify({ url: s1 && s1.url, off: p.win._lmRelayV7Off, logs: p.logs, toasts: p.toasts, urls: p.made.map((m) => m.url) }));
+    };
+    fallback('captcha (15)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, '0f0100'); }, 'captcha', 'captcha requested (opcode 15)');
+    fallback('server disconnect (254)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, 'fe'); }, 'disconnect', 'server disconnect (opcode 254)');
+    fallback('no handshake in 8 s', (p, s0) => { p.open(s0); p.fire(8000); }, 'timeout', 'no handshake and registration within 8 s');
+    fallback('close before the registration', (p, s0) => { p.open(s0); p.recv(s0, '003412'); s0.readyState = 3; s0.onclose!(); }, 'closed', 'closed before registration');
+})();
+
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through
  * _lmFlushConnection, P1's lost life goes to _lmMbMainLost (no menu while a unit lives) and P1's own reconnect is

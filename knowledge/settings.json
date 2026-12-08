@@ -1443,6 +1443,11 @@
       "owner": "agartool (modules/agartool)",
       "default": false
     },
+    "relayDeltaV7": {
+      "label": "Team relay: Delta v7 (experimental)",
+      "owner": "team relay (standby-server)",
+      "default": false
+    },
     "volMaster": {
       "label": "Master volume",
       "owner": "sounds",

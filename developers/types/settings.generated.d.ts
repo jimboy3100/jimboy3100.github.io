@@ -217,6 +217,7 @@ interface LmSettingsValues {
     x16Sound: boolean; /* owner sounds */
     non16Sound: boolean; /* owner sounds */
     agarToolTeam: boolean; /* owner agartool (modules/agartool) */
+    relayDeltaV7: boolean; /* owner team relay (standby-server) */
     volMaster: number; /* owner sounds, range [0,1,0.01] */
     volChat: number; /* owner sounds, range [0,1,0.01] */
     volCommands: number; /* owner sounds, range [0,1,0.01] */

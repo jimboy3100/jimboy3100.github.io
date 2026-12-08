@@ -17,43 +17,15 @@
                 return;
             }
 
-            var offset = 1;
-            var typeNum = t.getUint8(offset++);
-            var msgType = typeNum === 1 ? 1 : typeNum === 2 ? 102 : typeNum;
-            offset += 2; /* the u16 user id (not used) */
-            var playerID = t.getUint16(offset, true);
-            offset += 2;
-            var targetID = t.getUint16(offset, true);
-            offset += 2;
-
-            function readUTF16StringLength() {
-                if (offset >= t.byteLength) {
-                    return null;
-                }
-
-                var len = t.getUint8(offset++);
-                var requiredBytes = len * 2;
-
-                if (offset + requiredBytes > t.byteLength) {
-                    return null;
-                }
-
-                var str = "";
-                for (var i = 0; i < len; i++) {
-                    str += String.fromCharCode(t.getUint16(offset, true));
-                    offset += 2;
-                }
-
-                return str;
-            }
-
-            var nick = readUTF16StringLength();
-            var text = readUTF16StringLength();
-
-            if (nick === null || text === null) {
+            /* the bytes: protocols/ppv7.js (v7ReadChat, also the /delta7 relay's reader) */
+            var dc = lmPpv7Codec.v7ReadChat(t);
+            if (!dc) {
                 console.warn("[Delta] Rejected malformed chat packet");
                 return;
             }
+            var typeNum = dc.type;
+            var msgType = typeNum === 1 ? 1 : typeNum === 2 ? 102 : typeNum;
+            var playerID = dc.playerID, targetID = dc.targetID, nick = dc.nick, text = dc.text;
 
             var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
 
