@@ -3019,6 +3019,12 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'http://jimboy3100.github.io/a.js', true), false, 'A7: https -> http refused');
     assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'https://jimboy3100.github.io/b.js', true), true, 'A7: same-host redirect kept');
     assert.equal(redirectOk('https://jimboy3100.github.io/a.js', '', false), true, 'A7: no redirect');
+    /* GitHub Pages sends the old official hosts on to the CNAME host: still official, kept */
+    assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'https://www.legendmod.ml/a.js', true), true, 'A7: github.io -> www.legendmod.ml (CNAME) kept');
+    assert.equal(redirectOk('https://legendmod.ml/a.js', 'https://www.legendmod.ml/a.js', true), true, 'A7: apex -> www kept');
+    assert.equal(redirectOk('https://www.legendmod.ml/a.js', 'https://evil.example/a.js', true), false, 'A7: official -> third party refused');
+    assert.equal(redirectOk('https://evil.example/a.js', 'https://www.legendmod.ml/a.js', true), false, 'A7: third party -> official refused');
+    assert.equal(redirectOk('https://jimboy3100.github.io/a.js', 'http://www.legendmod.ml/a.js', true), false, 'A7: official https -> http refused');
     void confirms; void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
 }

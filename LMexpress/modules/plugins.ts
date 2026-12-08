@@ -153,13 +153,16 @@ declare var module: { exports: unknown } | undefined;
 
     /* a fetch that was redirected is used only when it ended on the same host, not downgraded to
      * http: the confirmation and the official check name the address asked for, so an official
-     * address must not hand the code over to a third party (#133 A7) */
+     * address must not hand the code over to a third party (#133 A7). One official host to another
+     * is no third party: GitHub Pages sends jimboy3100.github.io and legendmod.ml on to
+     * www.legendmod.ml (CNAME), so the old official addresses saved in slots keep loading. */
     /** @param {string} requested @param {string | null | undefined} finalUrl @param {boolean | undefined} redirected */
     function redirectOk(requested: string, finalUrl: string | null | undefined, redirected: boolean | undefined) {
         if (!redirected || !finalUrl) return true;
         var to = safeUrl(finalUrl), from = safeUrl(requested);
         if (!to || !from) return false;
-        if (hostOf(to) !== hostOf(from)) return false;
+        var th = hostOf(to), fh = hostOf(from);
+        if (th !== fh && !(OFFICIAL_HOSTS.indexOf(fh) !== -1 && OFFICIAL_HOSTS.indexOf(th) !== -1)) return false;
         return !(from.indexOf('https:') === 0 && to.indexOf('https:') !== 0);
     }
 
