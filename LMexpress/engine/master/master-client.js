@@ -12,6 +12,12 @@
     /* the longest a forced login refresh (reason 11, 14, 15) is waited for, as One Tap's silent
      * refresh (master-oauth.js _lmGisRefresh) */
     var FORCED_REFRESH_MS = 15000;
+    /* the device is offline (navigator.onLine false: Wi-Fi lost, a phone between networks, a laptop
+     * asleep): a reconnect or findServer then fails at once and says nothing of the arena or the
+     * master server, so it is not counted toward the new arena, the give-up or findServer's 3; one
+     * quiet retry per NET_OFFLINE_RETRY_MS, and the network coming back ('online', profiler.js ->
+     * _lmNetworkBack) reconnects at once */
+    var NET_OFFLINE_RETRY_MS = 15000;
     self.master = {
         ws: null,
         serverIP: null,
@@ -537,6 +543,11 @@
                 if (requestGeneration !== options.connectionGeneration) {
                     return;
                 }
+                /* offline: the request failed on the device, not at the master server (NET_OFFLINE_RETRY_MS) */
+                if (self.navigator && self.navigator.onLine === false) {
+                    options._lmNetDown = true;
+                    options._lmFindAttempts = Math.max(0, Number(options._lmFindAttempts) - 1);
+                }
                 if (options._lmFindGiveUp(requestGeneration))
                     return;
                 options.backoffPeriod = Math.min(Math.max(options.backoffPeriod, 500) * 2, 30000);
@@ -966,6 +977,8 @@
             clearTimeout(this.findServerTimer);
             this.findServerTimer = null;
             this._lmResetRealmRecovery(true);
+            /* that connection is no reconnect of the outage ('online' leaves it alone: _lmNetworkBack) */
+            this._lmNetDown = false;
             if (!url)
                 return;
             this._lmDirectGen = this.connectionGeneration;
@@ -1093,6 +1106,7 @@
         onConnect() {
             /* a server is joined (also by token or a private server): Play no longer reconnects */
             this._lmFindGaveUp = false;
+            this._lmNetDown = false;
             this.connectionActive = true;
             this.intentionalDisconnect = false;
             this.pendingConnection = null;
@@ -1250,8 +1264,13 @@
              */
             if (Date.now() - (this._lastConnectAt || 0) > 60000)
                 this._unexpectedFails = 0;
-            this._unexpectedFails = (this._unexpectedFails || 0) + 1;
-            if (this._unexpectedFails > 8) {
+            /* offline (NET_OFFLINE_RETRY_MS): not counted, so the retry keeps the arena of the last
+             * counted step and never gives up; marked for 'online' (_lmNetworkBack) */
+            var offline = !!(self.navigator && self.navigator.onLine === false);
+            if (offline)
+                this._lmNetDown = true;
+            this._unexpectedFails = (this._unexpectedFails || 0) + (offline ? 0 : 1);
+            if (!offline && Number(this._unexpectedFails) > 8) {
                 this._unexpectedFails = 0;
                 window._lwReconnecting = false;
                 /* the same gave-up state as findServer's: Play stays enabled (lmPlayBlockReason)
@@ -1278,10 +1297,19 @@
                     (!!master.serverIP || master._lmDirectGen === master.connectionGeneration);
                 master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect");
             };
-            var reconnectDelay = this._unexpectedFails <= 1 ? 0 : Math.min(30000, 1000 * Math.pow(2, this._unexpectedFails - 2));
+            var fails = Number(this._unexpectedFails) || 0;
+            var reconnectDelay = offline ? NET_OFFLINE_RETRY_MS : fails <= 1 ? 0 : Math.min(30000, 1000 * Math.pow(2, fails - 2));
             if (reconnectDelay > 0) {
-                console.log("[Master] Reconnect attempt " + this._unexpectedFails + " in " + reconnectDelay + " ms");
-                setTimeout(doReconnect, reconnectDelay);
+                console.log("[Master] Reconnect attempt " + fails + (offline ? " (offline, not counted)" : "") + " in " + reconnectDelay + " ms");
+                /* the pending retry: 'online' (_lmNetworkBack) replaces it, onClose's state reads it
+                 * (LM._lmConnCloseEnd: reconnect-wait) */
+                if (this._lmDropTimer)
+                    clearTimeout(this._lmDropTimer);
+                var dropTimer = this._lmDropTimer = setTimeout(function () {
+                    if (master._lmDropTimer === dropTimer)
+                        master._lmDropTimer = null;
+                    doReconnect();
+                }, reconnectDelay);
             }
             else {
                 doReconnect();
@@ -1321,6 +1349,33 @@
             var lm = self.legendmod;
             if (lm && lm._lmConnState === "gave-up" && typeof lm._lmReopenLost === "function")
                 lm._lmReopenLost();
+        },
+        /* The network came back ('online', profiler.js) while P1 waits on an agar.io reconnect that failed
+         * offline, or gave up after such a failure (_lmNetDown: set by onDisconnect / findServer offline,
+         * cleared by a joined server and by a connection master did not start, _lmSupersede: a server
+         * picked, a private server, Practice): reconnect now with a new budget, to the same arena as
+         * onDisconnect's first steps (serverIP, or the arena joined by token or link). Only in LM state
+         * reconnect-wait or gave-up: never a socket connecting or open, a replay, Practice or a server
+         * the player left. Not while a realm (reason 11) recovery waits on its own answer. Once per
+         * outage: the mark is cleared and the pending retry replaced, so a second 'online' does nothing.
+         * Whether it reconnected. */
+        _lmNetworkBack() {
+            if (!this._lmNetDown)
+                return false;
+            var lm = self.legendmod;
+            var st = lm ? lm._lmConnState : undefined;
+            if (!lm || (st !== "reconnect-wait" && st !== "gave-up") || this._lmRealmTimer)
+                return false;
+            this._lmNetDown = false;
+            if (this._lmDropTimer) {
+                clearTimeout(this._lmDropTimer);
+                this._lmDropTimer = null;
+            }
+            this._unexpectedFails = 0;
+            this._lmFindGaveUp = false;
+            var onAgario = !lm.serverType || lm.serverType === "agario";
+            var sameServer = onAgario && (!!this.serverIP || this._lmDirectGen === this.connectionGeneration);
+            return this.reconnect(sameServer, sameServer ? "network-online-same-server" : "network-online");
         },
         setNick() {
             this._lmPlayReconnect("play-after-no-server");

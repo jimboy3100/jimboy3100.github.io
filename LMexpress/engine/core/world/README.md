@@ -147,6 +147,14 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (`lmCounters` `obsoleteSocketCallbacks`).
 - One reconnect path per disconnect (`onClose`): `master.onDisconnect` for official agar.io servers,
   the private-server auto reconnect otherwise. Do not restructure `onClose`; observe it.
+- Network away and back: a drop or findServer failure while `navigator.onLine` is false is not counted
+  toward master's new arena, give-up or findServer limit (one quiet retry per 15 s, `_lmDropTimer`,
+  state `reconnect-wait`; the same for a multibox unit or spectator in `Spect#onclose`). The one
+  `'online'` listener (`profiler.js`) asks each owner once: `_lmReopenLost` (private server),
+  `master._lmNetworkBack` (P1's agar.io arena, only from `reconnect-wait` / `gave-up` after such a
+  failure) and `Spect._lmNetworkBack` (units in 1 s, tiles one per `LM_TILE_RENEW_GAP_MS`); an open or
+  connecting socket and a source the player closed are untouched. Tests: `reconnect.js` "network",
+  `mbswap.js` "NET".
 - Every game packet (live and replay) enters `handleMessage`, except Sigmally's and Senpa's, which
   their adapters' `onMessage` (`../protocols/sigmally.js`, `senpa.js`) reads itself. `_lmHandlePacket` records the packets it gets for replays; Sigmally and
   Senpa games are therefore not recorded (`LM_REPLAY_PROTOCOLS` in `../replay/replay-runtime.js` leaves

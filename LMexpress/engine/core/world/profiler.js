@@ -8,10 +8,35 @@
     var application = window.application;
     /* Network back while an auto-reconnect is waiting: connect now instead of
      * sitting out the backoff; after the retries gave up, reopen that server
-     * (still the current one). The one reopen (ws-client.js _lmReopenLost), which
-     * Play after the give-up uses too. */
+     * (still the current one). Each source through its own owner, generation and
+     * budget; an open or connecting socket and a source the player closed are left
+     * alone, and a fault of one does not stop the others (LM-R01):
+     * - a private server: the one reopen (ws-client.js _lmReopenLost), which Play
+     *   after the give-up uses too;
+     * - P1 on agar.io: the same arena (master-client.js _lmNetworkBack);
+     * - the multibox units and the spectators (Full Map tiles): their own reconnect,
+     *   the tiles spaced (spect.js Spect._lmNetworkBack). */
     window.addEventListener('online', function () {
-        LM._lmReopenLost();
+        try {
+            LM._lmReopenLost();
+        }
+        catch (e) {
+            console.error('[LM] network back (main connection):', e);
+        }
+        try {
+            if (window.master && typeof window.master._lmNetworkBack === 'function')
+                window.master._lmNetworkBack();
+        }
+        catch (e) {
+            console.error('[LM] network back (agar.io reconnect):', e);
+        }
+        try {
+            if (typeof Spect === 'function' && typeof Spect._lmNetworkBack === 'function')
+                Spect._lmNetworkBack();
+        }
+        catch (e) {
+            console.error('[LM] network back (multibox units, spectators):', e);
+        }
     });
     /* Protocol inventory (developer tool, off unless window._lmProtocolAuditEnabled = true in the
      * console): which raw opcodes and protobuf (102) types an official agar.io server really

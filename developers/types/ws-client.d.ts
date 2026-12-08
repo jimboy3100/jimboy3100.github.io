@@ -43,8 +43,8 @@ type LmConnKind = 'live';
 /* a row of _lmConnTable: from ('*': any), event, to */
 type LmConnRow = [LmConnState | '*', LmConnWhy, LmConnState];
 /* _lmConnCloseStart: master's recovery counters when onClose began (master-client.js
- * connectionGeneration, _unexpectedFails, _lmRealmTimer, _lmFindGaveUp) */
-interface LmConnMasterSnap { g: number; f: number | undefined; rt: number | null | undefined; gu: boolean }
+ * connectionGeneration, _unexpectedFails, _lmRealmTimer, _lmFindGaveUp, _lmDropTimer) */
+interface LmConnMasterSnap { g: number; f: number | undefined; rt: number | null | undefined; gu: boolean; dt: number | null | undefined }
 
 /* _lmND, what the play gate (lmPlayBlockReason) knows of the main connection: a socket is open (live)
  * and since when (t0), when the page handled its last message (msgAt) and its last world update

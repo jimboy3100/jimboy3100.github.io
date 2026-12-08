@@ -939,6 +939,7 @@ pending.push((async () => {
         _lastConnectAt: number;
         _unexpectedFails: number;
         _lmFindGaveUp: boolean;
+        _lmNetDown?: boolean;
         _lmRealmTries: number;
         _lmRealmTimer: unknown;
         _lmDirectGen?: number;
@@ -1391,6 +1392,81 @@ pending.push((async () => {
         check('AUTH-REALM11: a reason 11 recorded for another socket (a unit\'s) does not refresh or log out P1',
             u.fbGetLoginCalls.length === 0 && u.m.accessToken === 'p1-fb' && u.m.context === 'facebook' && u.s.loggedIn === true &&
             !u.toasts.some((t) => t.msg.indexOf('joined as guest') >= 0), JSON.stringify({ refreshes: u.fbGetLoginCalls.length, tok: u.m.accessToken, toasts: u.toasts }));
+    }
+
+    /* 6n. The network away and back on agar.io (a Wi-Fi drop, a phone between networks). While the device is
+     * offline (navigator.onLine false) a reconnect fails at once: it counted toward the new arena (after 2) and
+     * the give-up (after 8), so after a short outage P1 was in a random arena of the region or on the
+     * "keeps dropping" toast, and 'online' reopened only private servers. Now: offline failures are not
+     * counted (one quiet retry per 15 s, the same arena), and the real 'online' listener (profiler.js)
+     * reconnects P1 to the same arena through master's reconnect (master._lmNetworkBack), once, only from
+     * reconnect-wait / gave-up; a connection the player started meanwhile is left alone. */
+    {
+        const ARENA = 'wss://arena-1.agar.io:443';
+        const errs: string[] = [];
+        const mk = () => {
+            const h = createMasterHarness();
+            h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m.serverIP = 'arena-1.agar.io:443'; h.m.ws = ARENA;
+            h.s.legendmod.ws = ARENA; h.s.legendmod._lmConnState = 'reconnect-wait'; h.s.legendmod._lmReopenLost = () => false;
+            h.m._lastConnectAt = h.now();
+            h.s.navigator = { onLine: true };
+            const online = (new Function('scope', 'with (scope) { return function () {' + onlineBody + '}; }') as (sc: unknown) => () => void)(
+                new Proxy({ LM: h.s.legendmod, window: h.s, console: { log() { }, warn() { }, error: (...a: unknown[]) => errs.push(a.join(' ')) } } as Record<string, unknown>,
+                    { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' ? t[k] : undefined) }));
+            return { h, online, offline: (v: boolean) => { (h.s.navigator as { onLine: boolean }).onLine = !v; } };
+        };
+        /* 12 drops while offline, 16 s apart */
+        const a = mk();
+        a.offline(true);
+        for (let i = 0; i < 12; i++) { a.h.m.onDisconnect(); a.h.advance(16000); }
+        const sameArena = a.h.coreConnects.length === 12 && a.h.coreConnects.every((u) => u === ARENA);
+        check('network: 12 drops while offline count no failure: no new arena (no findServer), no give-up or toast, one quiet retry of the same arena per drop',
+            sameArena && a.h.xhrs.length === 0 && !a.h.m._unexpectedFails && a.h.m._lmFindGaveUp !== true && a.h.toasts.length === 0 && a.h.timers.length <= 1,
+            JSON.stringify({ connects: a.h.coreConnects, xhrs: a.h.xhrs.map((x) => x.key), fails: a.h.m._unexpectedFails, gaveUp: a.h.m._lmFindGaveUp, toasts: a.h.toasts.length, timers: a.h.timers.length }));
+        /* the network back 3 s into the next quiet retry's wait: P1 reconnects to that arena at once, the quiet retry is cancelled */
+        a.h.m.onDisconnect(); a.h.advance(3000);
+        const c0 = a.h.coreConnects.length;
+        a.offline(false); a.online();
+        const atOnce = a.h.coreConnects.length === c0 + 1 && a.h.coreConnects[c0] === ARENA;
+        a.h.advance(60000);
+        const noLate = a.h.coreConnects.length === c0 + 1;
+        a.online();
+        check("network: 'online' reconnects P1 to the same arena at once, once (the pending retry cancelled; a second 'online' connects nothing)",
+            atOnce && noLate && a.h.coreConnects.length === c0 + 1 && !errs.length, JSON.stringify({ connects: a.h.coreConnects.slice(c0), errs }));
+        /* a healthy connection, a connect on its way, the player gone idle or into Practice: nothing */
+        const b = mk(); b.h.s.legendmod._lmConnState = 'open'; b.online();
+        const c = mk(); c.offline(true); c.h.m.onDisconnect(); c.offline(false);
+        const cBefore = c.h.coreConnects.length, states = ['connecting', 'handshaking', 'open', 'idle', 'practice', 'replay'];
+        states.forEach((st) => { c.h.s.legendmod._lmConnState = st; c.online(); });
+        check("network: 'online' leaves an open or connecting main socket, an idle connection, Practice and a replay alone",
+            b.h.coreConnects.length === 0 && c.h.coreConnects.length === cBefore && !c.h.xhrs.length, JSON.stringify({ b: b.h.coreConnects, c: c.h.coreConnects.slice(cBefore) }));
+        /* gave up during the outage (findServer's 3 or the realm watchdog): 'online' reconnects that arena with a new budget */
+        const d = mk(); d.offline(true); d.h.m.onDisconnect(); d.offline(false);
+        d.h.m._lmFindGaveUp = true; d.h.s.legendmod._lmConnState = 'gave-up';
+        const d0 = d.h.coreConnects.length; d.online();
+        check("network: given up after an offline failure: 'online' reconnects the same arena and clears the give-up",
+            d.h.coreConnects.length === d0 + 1 && d.h.coreConnects[d0] === ARENA && !(d.h.m as { _lmFindGaveUp?: boolean })._lmFindGaveUp, JSON.stringify(d.h.coreConnects.slice(d0)));
+        /* the player picked another server meanwhile (core.connect -> master._lmSupersede): 'online' leaves it to that connection */
+        const e = mk(); e.offline(true); e.h.m.onDisconnect(); e.offline(false);
+        e.h.s.core.connect(EL); const e0 = e.h.coreConnects.length; e.h.s.legendmod._lmConnState = 'reconnect-wait';
+        e.online(); e.h.advance(60000);
+        check("network: a server the player picked during the outage: 'online' does not take P1 back to the agar.io arena",
+            e.h.coreConnects.length === e0 && e.h.coreConnects[e0 - 1] === EL, JSON.stringify(e.h.coreConnects));
+        /* findServer failing offline: not counted toward its 3 (no "Could not find a server") */
+        const f = mk(); f.offline(true); f.h.m.serverIP = ''; f.h.m.reconnect(false, 'test');
+        for (let i = 0; i < 6; i++) { const x = f.h.xhrs[f.h.xhrs.length - 1]; x.errCb(); f.h.advance(31000); }
+        check('network: findServer failing while offline is not counted: retries on (bounded backoff), no give-up or toast',
+            f.h.xhrs.length === 7 && f.h.m._lmFindGaveUp !== true && f.h.toasts.length === 0 && f.h.m._lmNetDown === true,
+            JSON.stringify({ xhrs: f.h.xhrs.length, gaveUp: f.h.m._lmFindGaveUp, toasts: f.h.toasts.length }));
+    }
+    /* the same in LM's state: master's quiet offline retry (no failure counted, a new _lmDropTimer) is
+     * reconnect-wait at the end of onClose, so 'online' finds it (it was idle: nothing to reconnect) */
+    {
+        const w = world({ loggedIn: false });
+        const fake = { connectionGeneration: 1, _unexpectedFails: 0, _lmRealmTimer: null, _lmFindGaveUp: false, _lmDropTimer: null as number | null, onDisconnect(this: { _lmDropTimer: number | null }) { this._lmDropTimer = 99; } };
+        w.win.master = fake;
+        w.LM.connect(AG); w.LM.integrity = true; const s = w.LM.socket!; s.readyState = 1; s.readyState = 3; s.onclose!({ code: 1006 });
+        check('network: master\'s offline retry (no failure counted) leaves the main connection in reconnect-wait', w.LM._lmConnState === 'reconnect-wait', w.LM._lmConnState);
     }
 
     /* 6d. AUTH-REALM11 through the page's real logout: agar-auth.js wraps window.logout (account reset,

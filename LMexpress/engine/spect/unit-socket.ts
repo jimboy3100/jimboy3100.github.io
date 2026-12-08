@@ -378,8 +378,12 @@
                  */
                 if (this._openedAt && performance.now() - this._openedAt > 60000) this._reconnectAttempts = 0;
                 this._openedAt = 0;
-                this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;
-                if (this._reconnectAttempts > 8) {
+                /* the device is offline (Spect._lmOffline): a reconnect fails at once and says nothing of
+                 * the server, so it is not counted toward the give-up; one quiet retry per
+                 * Spect.LM_NET_OFFLINE_RETRY_MS, and 'online' (Spect._lmNetworkBack) reconnects at once */
+                const offline = Spect._lmOffline();
+                if (!offline) this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;
+                if (!offline && Number(this._reconnectAttempts) > 8) {
                     console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
                     /* lifecycle: closed, no retry (a spectator's slow retry below is no player's) */
                     this._lmUnitSync('socket close');
@@ -403,7 +407,7 @@
                     }
                     return;
                 }
-                var reconnectDelay = Math.min(30000, 1000 * Math.pow(2, this._reconnectAttempts - 1));
+                var reconnectDelay = offline ? Spect.LM_NET_OFFLINE_RETRY_MS : Math.min(30000, 1000 * Math.pow(2, Number(this._reconnectAttempts) - 1));
                 this.reconnectTimer = setTimeout(() => {
                     this.reconnectTimer = null;
                     if (this.player) {
@@ -453,15 +457,21 @@
             return true;
         },
 
-        /* a unit without a socket reconnects in 1 s (its earlier retry timer replaced): _lmServerMove,
-         * _lmReviveGaveUp */
-        _lmReconnectSoon() {
+        /* a unit without a socket reconnects in 1 s, or delayMs (its earlier retry timer replaced, so a
+         * second call arms no second connect): _lmServerMove, _lmReviveGaveUp, Spect._lmNetworkBack. A
+         * spectator (Full Map tile, in-game spectator, follow view) reconnects as its own retry does,
+         * only while its owner keeps it (_lmPassiveRetryAllowed) */
+        _lmReconnectSoon(delayMs?: number) {
             if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
             const generation = this.connectionGeneration;
             this.reconnectTimer = setTimeout(() => {
                 this.reconnectTimer = null;
+                if (!this.player) {
+                    if (this._lmPassiveRetryAllowed(generation)) this._lmRetryPassiveConnect('network back', true);
+                    return;
+                }
                 if (!this.closedByUser && this.connectionGeneration === generation) this.connect();
-            }, 1000);
+            }, delayMs === undefined ? 1000 : delayMs);
             /* lifecycle: its reconnect on the way (a unit that had given up: FAILED -> RECONNECTING) */
             this._lmUnitSync('socket close');
         },

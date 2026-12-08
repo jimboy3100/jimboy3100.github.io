@@ -397,7 +397,7 @@ interface Spect {
     /* #137 gap 1: P1 reconnected to the same server beside the kept units: a unit that had given up
      * reconnects (false: none to revive); its reconnect in 1 s, shared with _lmServerMove */
     _lmReviveGaveUp(): boolean;
-    _lmReconnectSoon(): void;
+    _lmReconnectSoon(delayMs?: number): void;
     _lmPassiveRetryAllowed(generation: number): boolean;
     _lmRetryPassiveConnect(label: string, scheduleSlowOnThrow?: boolean): boolean;
     closeConnection(): void;

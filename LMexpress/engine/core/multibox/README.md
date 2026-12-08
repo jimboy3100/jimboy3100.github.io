@@ -263,7 +263,12 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
   a private region master reconnects nothing and the units play on, as before); multibox off is `_lmMbStop`.
 
 Bounded: the decision reads the unit list; the re-anchoring walks each unit's cells once; nothing waits
-on P1 (a unit keeps its own reconnect backoff) and P1's reconnect waits on no unit. Tests: `mbswap.js`
+on P1 (a unit keeps its own reconnect backoff) and P1's reconnect waits on no unit.
+Network away and back: a unit's or spectator's close while the device is offline (`Spect._lmOffline`)
+is not counted toward its give-up (one quiet retry per `Spect.LM_NET_OFFLINE_RETRY_MS`); the `'online'`
+event (`profiler.js`) calls `Spect._lmNetworkBack`: each unit and spectator with no socket that the
+player or session did not close reconnects with a new budget through its own `_lmReconnectSoon` (units
+in 1 s, spectators one per `LM_TILE_RENEW_GAP_MS`), independent of P1's own reconnect (`mbswap.js` "NET"). Tests: `mbswap.js`
 "CARRY" (the decision with a version change, the re-anchoring and the revive, P1's lost life and its life
 input, `_lmServerMove` / `_lmReviveGaveUp`, `flushSpecsData('keep' / 'move')` in the multibox scene with the
 lifecycle checks) and `reconnect.js` "#137" (onClose, `_lmConnResetLink` with the carry and P1's life,

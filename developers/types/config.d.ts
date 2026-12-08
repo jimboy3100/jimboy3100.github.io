@@ -457,6 +457,11 @@ interface LmMaster {
     _lmPartyRejoinTries?: number;
     _lastConnectAt?: number;
     _unexpectedFails?: number;
+    /* a reconnect or findServer failed while the device was offline (not counted), since the last
+     * joined server or connection master did not start: 'online' reconnects (_lmNetworkBack) */
+    _lmNetDown?: boolean;
+    /* onDisconnect's pending delayed reconnect (doReconnect) */
+    _lmDropTimer?: number | null;
     _reason3Retried?: boolean;
     _lwReconnectingTimer?: number | null;
     reconnectReason?: string;
@@ -527,6 +532,7 @@ interface LmMaster {
     sendRecaptchaResponse(token: string): void;
     notifyToken(token: string): void;
     _lmPlayReconnect(reason: string): void;
+    _lmNetworkBack(): boolean;
     setNick(): boolean;
     spectate(): void;
     updatePartyToken(): void;

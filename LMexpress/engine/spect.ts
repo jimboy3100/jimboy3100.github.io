@@ -98,6 +98,7 @@ class Spect {
     declare static LM_TILE_GROUP_TICK_MS: number;
     declare static LM_TILE_GROUP_HOLD_MS: number;
     declare static LM_TILE_RENEW_GAP_MS: number;
+    declare static LM_NET_OFFLINE_RETRY_MS: number;
     declare static _lmCalibSlot: number;
     declare static _lmGridEpoch: number;
     declare static LM_TILE_Q_MS: number;
@@ -197,6 +198,35 @@ class Spect {
             obs = typeof lmObsOfSource === 'function' ? lmObsOfSource(/** @type {ConnectionId} a connection number */ ((n) as ConnectionId)) : null;
             if (!obs || !obs.size) return /** @type {ConnectionId} */ ((n) as ConnectionId);
         }
+    }
+    /* the device is offline (navigator.onLine false: Wi-Fi lost, a phone between networks): a
+     * reconnect then fails at once and is not counted toward the give-up (Spect#onclose) */
+    static _lmOffline(): boolean {
+        return typeof navigator !== 'undefined' && !!navigator && navigator.onLine === false;
+    }
+
+    /* The network came back ('online', profiler.js): every unit and spectator of ours with no socket
+     * (waiting on its retry, or given up) that the player or the session did not close (closedByUser:
+     * Remove Player, multibox off, Full Map off, a server change, a refused or captcha spectator;
+     * _lmRemoved) reconnects with a new budget, each through its own reconnect and generation
+     * (_lmReconnectSoon). The units first, in 1 s as _lmServerMove; then the spectators one per
+     * LM_TILE_RENEW_GAP_MS, the spacing of the grid's renewals (no burst of 15 sockets). An open or
+     * connecting socket is never touched; a second 'online' replaces the armed timers (one connect
+     * each). Bounded by spects (6 units, 15 tiles, the follow views). How many were armed. */
+    static _lmNetworkBack(): number {
+        var list = window.spects || [], n = 0, k = 0;
+        for (var pass = 0; pass < 2; pass++) {
+            for (var i = 0; i < list.length; i++) {
+                var s = list[i];
+                if (!s || s.socket || s.closedByUser || s._lmRemoved || !!s.player !== (pass === 0)) continue;
+                if (!s.player && !s._lmPassiveRetryAllowed(s.connectionGeneration)) continue;
+                s._reconnectAttempts = 0;
+                s._openedAt = 0;
+                s._lmReconnectSoon(s.player ? 1000 : 1000 + (++k) * Spect.LM_TILE_RENEW_GAP_MS);
+                n++;
+            }
+        }
+        return n;
     }
     /* socket (connect .. onmessage): spect/unit-socket.js (ARCH-A12) */
 
@@ -2543,6 +2573,9 @@ Spect.LM_TILE_RENEW_MS = 10000;
 Spect.LM_TILE_GROUP_TICK_MS = 100;
 Spect.LM_TILE_GROUP_HOLD_MS = 10000;
 Spect.LM_TILE_RENEW_GAP_MS = 1000;
+/* a unit's or spectator's quiet retry while the device is offline (Spect._lmOffline, onclose): not
+ * counted; 'online' reconnects at once (Spect._lmNetworkBack) */
+Spect.LM_NET_OFFLINE_RETRY_MS = 15000;
 /* a Full Map tile's 15 s calibration watch: the gap between two slots (_lmCalibrate) */
 Spect._lmCalibSlot = 60;
 /* the group health of the last round (Spect._lmTileGroupNow; lmFullMapHealth().group) and its

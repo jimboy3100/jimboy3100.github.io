@@ -380,7 +380,8 @@
          * open            open after 10 s, delt.io 8 s; no data 15 s)
          * closing         retry timer (onClose, private-server backoff)   reconnect-wait
          * closing         master recovery (end of onClose: onDisconnect   reconnect-wait
-         *                 bumped connectionGeneration / _unexpectedFails or armed _lmRealmTimer)
+         *                 bumped connectionGeneration / _unexpectedFails or armed _lmRealmTimer
+         *                 or a retry _lmDropTimer)
          * closing         retries over (onClose, 2-minute cap or          gave-up
          *                 attempts used up)
          * closing /       master gave up (master._lmFindGaveUp set:       gave-up
@@ -393,7 +394,8 @@
          * *               practice start (modules/practice.js)            practice
          * practice        practice end (practice teardown)                idle
          * Besides the * rows, gave-up, outdated, replay and idle have no way out (reconnect-wait:
-         * master gave up); the retry timer, 'online' and Play after a give-up (_lmReopenLost) reach connecting through connect.
+         * master gave up); the retry timer, 'online' and Play after a give-up (_lmReopenLost; on agar.io master's
+         * retries and _lmNetworkBack) reach connecting through connect.
          *
          * An illegal step is refused (the state stays where it was), counted (lmCounters
          * illegalConnTransitions) and warned once per pair. Escape: window._lmConnLenient = true
@@ -459,7 +461,7 @@
         /* onClose begins: master's recovery counters before master.onDisconnect runs */
         _lmConnCloseStart() {
             var m = window.master;
-            this._lmConnMs = m ? { g: m.connectionGeneration, f: m._unexpectedFails, rt: m._lmRealmTimer, gu: !!m._lmFindGaveUp } : null;
+            this._lmConnMs = m ? { g: m.connectionGeneration, f: m._unexpectedFails, rt: m._lmRealmTimer, gu: !!m._lmFindGaveUp, dt: m._lmDropTimer } : null;
             this._lmConnTo('closing', 'socket close');
         },
         /* onClose ends: still closing when no private retry, give-up or new connect() decided */
@@ -469,7 +471,9 @@
             var m = window.master, s = this._lmConnMs;
             if (m && s && m._lmFindGaveUp && !s.gu)
                 this._lmConnTo('gave-up', 'master gave up');
-            else if (m && s && (m.connectionGeneration !== s.g || m._unexpectedFails !== s.f || (m._lmRealmTimer && m._lmRealmTimer !== s.rt)))
+            /* a new delayed retry (_lmDropTimer): also the offline one, which counts no failure */
+            else if (m && s && (m.connectionGeneration !== s.g || m._unexpectedFails !== s.f || (m._lmRealmTimer && m._lmRealmTimer !== s.rt) ||
+                (m._lmDropTimer && m._lmDropTimer !== s.dt)))
                 this._lmConnTo('reconnect-wait', 'master recovery');
             else if (this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0))
                 this._lmConnTo('outdated', 'client outdated');
