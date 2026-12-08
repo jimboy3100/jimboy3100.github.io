@@ -91,6 +91,8 @@
                     /* the role timing of an accepted move (profiler-net.js: dispatch, handler, the
                      * committed aim; off: this one check) */
                     var _lmNi = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmTi = _lmNi ? performance.now() : 0;
+                    /* the pointer is on the page again (World Spectate pans from here on, render-frame) */
+                    app._lmPointerOut = false;
                     app.clientX =
                         e.clientX;
                     app.clientY =
@@ -112,9 +114,25 @@
                         app.setScanTrickLMB(false);
                     }
                 }, true);
-                window.addEventListener('blur', function () {
+                window.addEventListener('blur', function (e) {
                     app.releaseScanTrickInput();
                     app.stopLineSplit();
+                    /* the window's own blur (a field's blur reaches this capture listener too) */
+                    if (e.target === window)
+                        app._lmPointerOut = true;
+                }, true);
+                /* The pointer left the page (out of the window or its frame) or the window lost the
+                 * focus (Alt+Tab, another app): its last place is not a held direction. World Spectate
+                 * pans the camera from the cursor (render-frame), and the cursor parked at an edge on
+                 * the way out kept it panning to the map border while the player was away. The next
+                 * mousemove (the mouse back, a phone joystick or gamepad aim) pans again. The browser's
+                 * emulated mouse events after a tap are not the pointer (as mousemove above). */
+                window.addEventListener('mouseout', function (e) {
+                    if (e.relatedTarget)
+                        return;
+                    if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted))
+                        return;
+                    app._lmPointerOut = true;
                 }, true);
                 /* Ctrl+wheel and touchpad pinch (sent as Ctrl+wheel) over the game zoomed the whole
                  * page (HUD and menus) besides the game zoom */

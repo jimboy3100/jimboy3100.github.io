@@ -569,6 +569,8 @@ interface LmConnection {
     targetCanvasScale?: number | undefined;
     /* LMexpress/engine/core/app/app-minimap.ts */
     _lmMmHover?: boolean | undefined;
+    /* LMexpress/engine/core/world/world-init.ts: the pointer left the page or the window lost the focus (no World Spectate pan) */
+    _lmPointerOut?: boolean | undefined;
     /* LMexpress/engine/core/app/app-play-entry.ts */
     _lmFoodAutoHid?: boolean | undefined;
     _spawnGateTimer?: number | null | undefined;

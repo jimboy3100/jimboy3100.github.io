@@ -2543,6 +2543,46 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
     check('#120 held keys and mouse buttons (real input-handlers.js): ' + cases.length + ' release paths each end the held command once, nothing left held', bad.length === 0, bad.join('; '));
 
+    /* The World Spectate pan (render-frame.js, the real block) follows the cursor's offset from the
+     * centre; the cursor parked at an edge when the pointer left the window or the window lost the
+     * focus kept the camera panning to the map border while the player was away. The real LM.init
+     * listeners (world-init.js): the pointer off the page (mouseout to nothing) or the window's own
+     * blur stop the pan; another element's mouseout or a field's blur do not; the next mousemove
+     * pans again. */
+    {
+        const wiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'world-init.js'), 'utf8');
+        const rfSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8').replace(/\r\n/g, '\n');
+        const won: Record<string, Array<(e: unknown) => void>> = {};
+        const lm: Record<string, unknown> = { releaseScanTrickInput() { }, stopLineSplit() { }, getCursorPosition() { }, sendPosition() { } };
+        const wc: Record<string, unknown> = {
+            console, navigator: { userAgent: 'Chrome' }, document: { body: {}, addEventListener() { } }, legendmod: lm,
+            lmNetTick: { RANK_MAIN: 0, add: () => 1, remove() { } },
+            addEventListener: (t: string, f: (e: unknown) => void) => { (won[t] = won[t] || []).push(f); },
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+        };
+        wc.window = wc;
+        vm.createContext(wc);
+        vm.runInContext(wiSrc, wc);
+        (lm.init as () => void).call(lm);
+        const wfire = (t: string, e: object) => (won[t] || []).forEach((f) => f(e));
+        const move = { clientX: 1900, clientY: 540, isTrusted: true };
+        const seen: string[] = [];
+        const out = () => seen.push(lm._lmPointerOut ? 'out' : 'in');
+        wfire('mousemove', move); out();
+        wfire('mouseout', { relatedTarget: {}, isTrusted: true }); out();
+        wfire('mouseout', { relatedTarget: null, isTrusted: true }); out();
+        wfire('mousemove', move); out();
+        wfire('blur', { target: {} }); out();
+        wfire('blur', { target: vm.runInContext('window', wc) }); out();
+        wfire('mousemove', move); out();
+        const panSrc = block(rfSrc, 'if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play) {');
+        const pan = panSrc ? vm.runInNewContext('(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0; ' + panSrc + ' return LM._worldSpecPanX; })', {}) as (this: object, l: object, w: object, f: number) => number : null;
+        const panX = (pointerOut: boolean) => pan ? pan.call({ canvasWidth: 1920, canvasHeight: 1080 }, { _isWorldSpectating: true, isLegendWorld: true, play: false,
+            clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: pointerOut }, { innerWidth: 1920, innerHeight: 1080 }, 1) : NaN;
+        check('World Spectate: the pointer off the page or the window unfocused stops the cursor pan; another element\'s mouseout or a field\'s blur do not, the next mousemove pans again',
+            seen.join() === 'in,in,out,in,in,out,in' && panX(false) > 0 && panX(true) === 0, seen.join() + ' pan ' + panX(false) + '/' + panX(true));
+    }
+
     /* #137 gaps 6 and 7, with the real getPressedKey: Ctrl and Alt held with a key make CTRL+ALT+X (the
      * modifiers alone keep their names, CTRL+X stays CTRL+X); while playing the browser shortcuts (bare
      * Alt, F1/F3/F6/F7/F10, Ctrl+Z/D/F/G/H/S/B/L/./O/U/M/slash) are cancelled, bound or not, and a bound one

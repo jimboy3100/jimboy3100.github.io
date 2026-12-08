@@ -118,8 +118,9 @@
                 if (Math.abs(_wsNY) > _wsDZ) {
                     _wsPanDY = (_wsNY > 0 ? _wsNY - _wsDZ : _wsNY + _wsDZ) / (1 - _wsDZ);
                 }
-                /* minimap click: no mouse pan while the pointer is on the minimap */
-                if (LM._lmMmHover) { _wsPanDX = 0; _wsPanDY = 0; }
+                /* minimap click: no mouse pan while the pointer is on the minimap; none either while
+                 * it is off the page or the window has no focus (world-init: _lmPointerOut) */
+                if (LM._lmMmHover || LM._lmPointerOut) { _wsPanDX = 0; _wsPanDY = 0; }
                 // Pan speed: ~50 game units per 60 fps frame at full displacement (frame-rate independent)
                 var _wsPanSpeed = 50 * _lmF;
                 LM._worldSpecPanX += _wsPanDX * _wsPanSpeed;
