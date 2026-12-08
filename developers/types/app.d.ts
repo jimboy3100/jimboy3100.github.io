@@ -628,6 +628,8 @@ interface LmApplication {
     createServerToken(): void;
     updateServerInfo(): void;
     gameServerConnect(ws: string): void;
+    /* the WebSocket URL of a typed server address (ws:// for localhost and 127.0.0.1, else wss:// when it has no scheme) */
+    gameServerAddress(ws: string): string;
     gameServerReconnect(): void;
     gameServerJoin(token: string): void;
     /* its fields (made by its methods when first needed) */

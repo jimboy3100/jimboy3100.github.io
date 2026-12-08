@@ -32,7 +32,9 @@
                 /* A newer connect() ran during the await: do not open a second socket. */
                 if (conn._connectSeq !== seq || conn.serverType !== 'garix')
                     return;
-                conn._lmConnBind(url, seq, conn.garixFingerprint ? { protocols: [conn.garixFingerprint] } : undefined);
+                /* no socket (the constructor threw): onClose ran, no post-connect setup */
+                if (!conn._lmConnBind(url, seq, conn.garixFingerprint ? { protocols: [conn.garixFingerprint] } : undefined))
+                    return;
                 conn._lmConnAfterSocket(true);
             })();
         },

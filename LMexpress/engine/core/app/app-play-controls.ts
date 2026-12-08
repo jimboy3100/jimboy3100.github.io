@@ -102,6 +102,9 @@
                     gameUrl =
                         "wss://ffa.legendmod.ml:8080";
                 }
+                /* an address typed without its scheme (ffa.legendmod.ml:8080, accepted above) gets the
+                 * one Connect adds (gameServerConnect): new WebSocket() threw on the raw text */
+                gameUrl = app.gameServerAddress(gameUrl);
 
                 app.hideMenu();
 

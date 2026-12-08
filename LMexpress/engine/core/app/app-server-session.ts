@@ -174,15 +174,7 @@
                 window._lmRoomOpen('join', _lmRoomWs ? _lmRoomWs[1] : undefined);
                 return;
             }
-            if (ws.indexOf('ws://') !== 0 && ws.indexOf('wss://') !== 0) {
-                if (ws === 'localhost') {
-                    ws = 'ws://localhost:8080'; //localhost without port defaults to 8080
-                } else if (ws.indexOf('localhost') === 0 || ws.indexOf('127.0.0.1') === 0) {
-                    ws = 'ws://' + ws;
-                } else {
-                    ws = 'wss://' + ws;
-                }
-            }
+            ws = this.gameServerAddress(ws);
             this.skipServerData = true
             /* the typed address is joined: the box shows this server's token again */
             _lmTokenBoxDone('#server-ws, #server-token');
@@ -201,6 +193,21 @@
                 if (typeof _lmMaster._lmResetRealmRecovery === 'function') _lmMaster._lmResetRealmRecovery(true);
             }
             window.core && window.core.connect && window.core.connect(ws);
+        },
+        /* the WebSocket URL of a server address typed without its scheme (gameServerConnect, World
+         * Spectate): localhost and 127.0.0.1 get ws://, every other host wss://; a ws:// or wss:// URL
+         * stays as it is (new WebSocket('ffa.legendmod.ml:8080') throws: its scheme is the host name) */
+        gameServerAddress(ws) {
+            if (ws.indexOf('ws://') !== 0 && ws.indexOf('wss://') !== 0) {
+                if (ws === 'localhost') {
+                    ws = 'ws://localhost:8080'; //localhost without port defaults to 8080
+                } else if (ws.indexOf('localhost') === 0 || ws.indexOf('127.0.0.1') === 0) {
+                    ws = 'ws://' + ws;
+                } else {
+                    ws = 'wss://' + ws;
+                }
+            }
+            return ws;
         },
         gameServerReconnect() {
 

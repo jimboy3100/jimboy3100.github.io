@@ -141,9 +141,10 @@ interface LmConnection {
     _lmConnResetServer(t: string, r: LmConnTarget, keepWorldSpec: boolean): void;
     /* the one binding of a new game socket of connection seq: it becomes socket (_lmConnAdopt), and
      * _lmConnBind opens it from its URL and its handlers check it is still the socket of that connect(); then the one
-     * post-connect step (masterNow: master.onConnect now, not when the socket opens) */
+     * post-connect step (masterNow: master.onConnect now, not when the socket opens). _lmConnBind gives null when
+     * the WebSocket constructor threw: it ran onClose then, and the caller skips the post-connect step */
     _lmConnAdopt(sock: WebSocket, seq: ConnectionGeneration): void;
-    _lmConnBind(url: string, seq: ConnectionGeneration, opts?: LmConnBindOpts): WebSocket;
+    _lmConnBind(url: string, seq: ConnectionGeneration, opts?: LmConnBindOpts): WebSocket | null;
     _lmConnAfterSocket(masterNow: boolean): void;
     /* the WebSocket of connect(), now or after the old agar.io socket closed; app: the connection */
     _finishConnect(url: string, app: LmConnection): void;

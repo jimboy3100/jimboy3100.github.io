@@ -499,11 +499,22 @@
          * fingerprint), adopts it and binds the connection's handlers to it: events of a replaced socket
          * or of an older connect() do not reach the connection (socket and _connectSeq), and a socket
          * that never opens is closed after 10 s (_lmConnWatch). opts: _finishConnect's extras too (the
-         * replay URL: no watchdog, error or close; after onOpen; before onError / onClose). The socket. */
+         * replay URL: no watchdog, error or close; after onOpen; before onError / onClose). The socket;
+         * null when the constructor threw (an address with no ws:// or wss:// scheme, a bad port): the
+         * connect fails as a socket that never opened (connecting > closing > the usual retries, onClose,
+         * as Senpa's failed module load; it stayed connecting with no socket, watchdog or retry) */
         _lmConnBind(url, seq, opts) {
             var app = this, o = opts || {};
-            /* (no protocols: undefined, the same as none given) */
-            var sock = new WebSocket(url, o.protocols);
+            var sock: WebSocket;
+            try {
+                /* (no protocols: undefined, the same as none given) */
+                sock = new WebSocket(url, o.protocols);
+            } catch (e) {
+                var why = 'cannot open ' + url + ': ' + (e instanceof Error ? e.message : String(e));
+                console.error('[LM] ' + why);
+                if (!o.replay && this._connectSeq === seq && this._lmConnState === 'connecting') this.onClose({ code: 1006, reason: why });
+                return null;
+            }
             this._lmConnAdopt(sock, seq);
             sock.binaryType = 'arraybuffer';
             var live = function () { if (app.socket === sock && app._connectSeq === seq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
@@ -566,7 +577,8 @@
              * that is already playing (connection-level flush of border, own cells, cells);
              * a socket that never opens is closed after 10 s (delt.io 8 s), every other server type */
             var _lmReplaySock = _lmOpenHost === 'imsolo.pro.replay';
-            this._lmConnBind(url, /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) as ConnectionGeneration), {
+            /* no socket (the constructor threw): onClose ran, no post-connect setup for it */
+            if (!this._lmConnBind(url, /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) as ConnectionGeneration), {
                 replay: _lmReplaySock,
                 opened: function () {
                     if (window.master && window.master.onConnect) {
@@ -590,7 +602,7 @@
                     var _dtClean = _dtClose ? _dtClose.wasClean : false;
                     console.warn('%c[delt.io]%c Connection closed: code=' + _dtCode + ' reason="' + _dtReason + '" clean=' + _dtClean + ' url=' + (app.ws || url), 'color:#e44', 'color:inherit');
                 }
-            });
+            })) return;
             var _lmSock = /** @type {WebSocket} */ ((this.socket) as WebSocket);
             /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
             this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');

@@ -42,6 +42,8 @@
          * onOpen, not 254 / 255), the connection's one binding and post-connect step */
         connect(conn, url, seq) {
             var sock = conn._lmConnBind(url, seq);
+            /* no socket (the constructor threw): onClose ran, no post-connect setup */
+            if (!sock) return;
             conn._lmConnAfterSocket(true);
             /* Sigmally can require a captcha before play (Delta ProtocolSigmally.captchaFlow2:
              * GET https://<host>/server/recaptcha/v3 -> {version: none|turnstile|v2|v3}).
