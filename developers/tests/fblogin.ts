@@ -433,6 +433,15 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     call(f, 'logout');
     check('    ... a logout forgets the account\'s Facebook friends (the next account\'s opcode 103 sent them)',
         isRecord(mf) && Array.isArray(mf.fbUsers) && mf.fbUsers.length === 0, JSON.stringify(isRecord(mf) ? mf.fbUsers : null));
+    /* a full storage: saving the login threw inside the popup's answer, before the login itself ran */
+    const full = page({ fb: 'before' });
+    const ls = full.s.localStorage;
+    if (isRecord(ls)) ls.setItem = () => { throw new Error('QuotaExceededError'); };
+    call(full, 'facebookLogin');
+    let thrown = '';
+    try { nth(full.fb.logins, 0, 'FB.login').cb(ok('full-tok')); } catch (e) { thrown = String(e); }
+    check('    ... a full storage: the popup still logs in (only the saved login for the next visit is lost)',
+        !thrown && full.m().accessToken === 'full-tok' && full.m().context === 'facebook' && hello(full) === '1', JSON.stringify({ thrown, tok: full.m().accessToken, hello: hello(full) }));
 }
 
 /* 9. (AUTH-FB-2) The page's boot failed (a required script failed or threw, or the loader stalled) after

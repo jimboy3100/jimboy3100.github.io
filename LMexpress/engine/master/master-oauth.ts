@@ -735,7 +735,10 @@
         }
     };
     self.updateStorage = function() {
-        self.localStorage.setItem("storeObjectInfo", JSON.stringify(options));
+        /* a full (or blocked) storage threw here, inside the Facebook / Google answer, before the login itself
+         * ran: the popup succeeded and the player stayed a guest. Only the saved login is lost then. */
+        try { self.localStorage.setItem("storeObjectInfo", JSON.stringify(options)); }
+        catch (e) { console.warn("[Master] The login could not be saved for the next visit:", e); }
     };
     self.logout = function(logoutOpts?: LmLogoutOptions) {
         /* Don't nuke login state during game server reconnect —
