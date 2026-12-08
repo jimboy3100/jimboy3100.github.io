@@ -445,6 +445,13 @@ function perms<T>(a: T[]): T[][] {
     const out = new Set<string>();
     for (let i = 0; i <= 150; i++) { out.add(w.calc()); w.clock.t += 40; me.targetX += 30; me.x += 30; }
     check('#137 stuck: a cell that moves on toward its food is never stuck', out.size === 1 && out.has('aim 6000,0'), [...out].join(' | '));
+    /* a big cell (5000 mass) at its full speed (2.2 * radius^-0.44 units per ms): some 370 in 3 s,
+     * less than 3/4 of its radius (530); it was taken as stuck every 4.5 s */
+    const big = own(-3000, 0, 5000), bv = 2.2 * Math.pow(big.size, -0.44) * 40;
+    const bw = world([big], [], [cell(6000, 0, 1, '', { isFood: true })]);
+    const bout = new Set<string>();
+    for (let i = 0; i <= 250; i++) { bout.add(bw.calc()); bw.clock.t += 40; big.targetX += bv; big.x += bv; }
+    check('#137 stuck: a big cell going at its full speed for a far point is never stuck', bout.size === 1 && bout.has('aim 6000,0'), [...bout].join(' | '));
     /* a rest (no food, at the middle) is no stuck */
     const r = world([own(0, 0, 200)], []);
     const rest = new Set<string>();

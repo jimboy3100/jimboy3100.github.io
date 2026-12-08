@@ -512,8 +512,12 @@ function _apStuck(aim: LmApTarget, now: number, r: number, mass: number, may: bo
     aim.y = st.escY;
     return true;
 }
-/** @param {number} r @returns {number} how far the centre must get from the watch's start */
-function _apStuckStep(r: number): number { return Math.max(40, r * 0.75); }
+/* how far the centre must get from the watch's start: 3/4 of its radius, but at most a third of what
+ * it travels at full speed in _AP_STUCK_MS (2.2 * radius^-0.44 units per ms, the speed model of
+ * mb-motion-conf.js): a cell over about 3000 mass covers less than 3/4 of its radius in 3 s (a
+ * 5000 mass cell some 370 of 530), so one going straight for a far point was taken as stuck
+ * @param {number} r @returns {number} */
+function _apStuckStep(r: number): number { return Math.max(40, Math.min(r * 0.75, 2200 * Math.pow(Math.max(r, 1), -0.44))); }
 /* the watch starts again (a shot, a danger, a teammate fed) and a held heading ends */
 function _apStuckRest(): void { _apSt.stAt = 0; _apSt.escUntil = 0; }
 /* the new heading of a stuck player: of the _AP_DIRS headings around it, not within 45 degrees of
