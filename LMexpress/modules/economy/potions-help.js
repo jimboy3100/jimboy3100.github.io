@@ -48,7 +48,8 @@
                     '<div style="flex:1;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:var(--lm-radius,6px);padding:16px;">' +
                     '<div style="font-weight:800;font-size:14px;color:' + t.mc + ';margin-bottom:12px;">🏆 ' + _ue('lmx.ui.lbWinPotions') + '</div>' +
                     '<div style="font-size:12px;color:' + t.tc + ';line-height:1.8;">' +
-                    '<div>' + _ur('lmx.ui.ruleFfa', [minPosFFA, minTimeFFA]) + '</div>' +
+                    /* the text keeps its <b> markup; the two values are GameConfiguration (server) text */
+                    '<div>' + _ur('lmx.ui.ruleFfa', [_esc(minPosFFA), _esc(minTimeFFA)]) + '</div>' +
                     '<div>' + _ur('lmx.ui.ruleTeams') + '</div>' +
                     '<div>' + _ur('lmx.ui.ruleBrRush') + '</div>' +
                     '</div>' +

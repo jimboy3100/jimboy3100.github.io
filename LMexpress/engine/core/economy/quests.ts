@@ -361,6 +361,12 @@
              * (The previous ticker was stopped at the top.) */
             if (window._lmActiveQuests.length) {
                 var _lmQuestApp = this;
+                /* Repaint by the first expiry when it is sooner than 30 s (as the boosts): a quest
+                 * that ran out stayed listed for up to 30 s. Each repaint sets the next delay. */
+                var questNextExpiry = Infinity;
+                for (var nqi = 0; nqi < window._lmActiveQuests.length; nqi++) {
+                    questNextExpiry = Math.min(questNextExpiry, Number(window._lmActiveQuests[nqi].expiresAt) || 0);
+                }
                 window._lmQuestTicker = setInterval(function () {
                     if (document.hidden) return;
                     var list = window._lmActiveQuests || [];
@@ -374,7 +380,7 @@
                         raws.push(Object.assign({}, q.raw, { expiresInSeconds: left, _lmExpiresAt: qExpiresAt }));
                     }
                     _lmQuestApp.displayActiveQuests(raws);
-                }, 30000);
+                }, Math.min(30000, Math.max(1000, questNextExpiry - Date.now() + 250)));
             }
 
             try {

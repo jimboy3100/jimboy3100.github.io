@@ -1386,6 +1386,8 @@
             window._lmEconomyPanelRefreshTimer = 0;
         };
         startCountdown();
-        if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) startCountdown(); else stopCountdown(); });
+        /* on show, repaint at once: the timers drawn when the menu closed (hourly bonus, brews)
+         * stayed on screen for up to 5 s, e.g. an hourly bonus that is ready by now */
+        if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) { startCountdown(); countdownTick(); } else stopCountdown(); });
     }
 })();

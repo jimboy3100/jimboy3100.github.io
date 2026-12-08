@@ -145,6 +145,13 @@
             }
             if (Object.keys(window._lmActiveBoosts).length) {
                 var boostTickerApp = this;
+                /* Repaint by the first expiry when it is sooner than 30 s: a boost that ran out
+                 * between two repaints stayed listed as active for up to 30 s. Every repaint
+                 * comes back here and sets the next delay. */
+                var boostNextExpiry = Infinity;
+                for (var nextId in window._lmActiveBoosts) {
+                    boostNextExpiry = Math.min(boostNextExpiry, Number(window._lmActiveBoosts[nextId].expiresAt) || 0);
+                }
                 window._lmBoostTicker = setInterval(function () {
                     var tickList = [];
                     var tickNow = Date.now();
@@ -158,7 +165,7 @@
                             tickList.push({ productId: tickId, expiresInSeconds: tickLeft, _lmExpiresAt: tickExpiresAt });
                     }
                     boostTickerApp.displayActiveBoosts(tickList);
-                }, 30000);
+                }, Math.min(30000, Math.max(1000, boostNextExpiry - Date.now() + 250)));
             }
             /*
              * Wallet/active state may have changed.
