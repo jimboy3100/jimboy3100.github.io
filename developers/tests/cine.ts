@@ -658,8 +658,165 @@ function loadCineVm(withDom?: boolean) {
         warnedLowFps && liftedFpsLimitDuring60 && restoredFpsLimit && c23IdentitySafe && c26Guards);
 }
 
-if (failed > 0) {
-    console.log('\n' + failed + ' FAILED');
-    process.exit(1);
-}
-console.log('\nALL PASSED');
+/* 14. Audit C28-C32: compositor FPS label, timeout/incomplete non-success, manual Cam mode selector, JSON recId confirmation, missing music warning */
+void (async function () {
+    const stored: Record<string, unknown> = {
+        'wss://eu.arena:1:50': {
+            v: 1, recId: 'wss://eu.arena:1:50', recDurMs: 20000, inMs: 0, outMs: 1000,
+            cameraTrack: [], speedTrack: [], overlays: [],
+            output: { preset: '1080p', fps: 60, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+            audio: { enabled: true, fileName: 'saved-track.mp3', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+        }
+    };
+    const env = loadCineVm(true);
+    let nowMs = 1000;
+    (env.ctx.performance as { now: () => number }).now = () => nowMs;
+    (env.ctx.lmUtil as { lsGetJson: () => unknown; lsSetJson: (k: string, v: unknown) => void }).lsGetJson = () => stored;
+    (env.ctx.lmUtil as { lsSetJson: (k: string, v: unknown) => void }).lsSetJson = (_k: string, v: unknown) => {
+        Object.assign(stored, v as Record<string, unknown>);
+    };
+    let confirmAnswer = false;
+    const confirmPrompts: string[] = [];
+    (env.ctx as { confirm?: (m: string) => boolean }).confirm = (m: string) => {
+        confirmPrompts.push(m);
+        return confirmAnswer;
+    };
+    const scheduledTimeouts: Array<() => void> = [];
+    const origSetTimeout = env.ctx.setTimeout as (fn: () => void, ms: number) => number;
+    (env.ctx as { setTimeout: (fn: () => void, ms: number) => number }).setTimeout = (fn: () => void, _ms: number) => {
+        scheduledTimeouts.push(fn);
+        return origSetTimeout(() => { }, 0);
+    };
+    (env.ctx.legendmod as { playerCells?: unknown[]; indexedCells?: Record<number, unknown> }).playerCells = [{ id: 88, name: 'Alice', isPlayerCell: true, x: 500, y: 600 }];
+
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    const sels: Array<{ value: string; options: Array<{ value: string }>; _ch?: Array<() => void>; addEventListener(ev: string, fn: () => void): void }> = [];
+    const inputs: Array<{ type: string; accept?: string; files?: unknown[]; _ch?: Array<() => void>; addEventListener(ev: string, fn: () => void): void }> = [];
+    const spans: Array<{ textContent: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as {
+            textContent: string; value: string; type: string; accept?: string; options: Array<{ value: string }>; files?: unknown[];
+            appendChild(c: unknown): unknown; click(): void; _cbs?: Array<(ev: unknown) => void>; _ch?: Array<() => void>;
+            addEventListener(ev: string, fn: (ev?: unknown) => void): void;
+        };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev?: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        } else if (tag === 'select') {
+            node._ch = [];
+            node.options = [];
+            const baseApp = node.appendChild;
+            node.appendChild = function (c: unknown) { node.options.push(c as { value: string }); return baseApp.call(this, c); };
+            node.addEventListener = function (_ev: string, fn: () => void) { node._ch!.push(fn); };
+            sels.push(node);
+        } else if (tag === 'input') {
+            node._ch = [];
+            node.addEventListener = function (_ev: string, fn: () => void) { node._ch!.push(fn); };
+            inputs.push(node);
+        } else if (tag === 'span') {
+            spans.push(node);
+        }
+        return node;
+    };
+
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const infoSpan = spans[spans.length - 1];
+
+    /* C32: missing music clearly surfaced in info span and warned on export */
+    const c32InfoShown = String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required');
+    const warnsBeforeMusicExp = env.tracked.warnCalls;
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    if (expBtn) expBtn.click();
+    const c32WarnOnExport = env.tracked.warnCalls > warnsBeforeMusicExp;
+
+    /* C29: safety timeout firing before endpoint aborts cleanly without downloading */
+    const drainLastRaf = () => {
+        const ks = Array.from(env.rafQueue.keys());
+        const id = ks[ks.length - 1];
+        if (id !== undefined) {
+            const fn = env.rafQueue.get(id)!;
+            env.rafQueue.delete(id);
+            fn();
+        }
+    };
+    drainLastRaf(); /* beginCapture starts recorder and schedules safety timeout */
+    if (scheduledTimeouts.length) scheduledTimeouts[scheduledTimeouts.length - 1]();
+    const c29TimeoutAbortedCleanly = !env.cine.isBusy() && env.tracked.downloads === 0;
+
+    /* C28: completed 60fps export reports compositor FPS wording rather than encoded FPS */
+    const OrigMR = env.ctx.MediaRecorder as { new(s: unknown, o: unknown): { state: string; ondataavailable?: ((e: unknown) => void) | null; onstop?: (() => void) | null; start(): void; stop(): void } };
+    let lastRec: { ondataavailable?: ((e: unknown) => void) | null; onstop?: (() => void) | null; stop(): void } | null = null;
+    env.ctx.MediaRecorder = class extends OrigMR {
+        constructor(s: unknown, o: unknown) {
+            super(s, o);
+            lastRec = this;
+        }
+        override stop() {
+            if (this.ondataavailable) this.ondataavailable({ data: { size: 128 } });
+            super.stop();
+        }
+    };
+    nowMs = 2000;
+    if (expBtn) expBtn.click();
+    drainLastRaf(); /* beginCapture -> first tickFrame */
+    nowMs = 2400;
+    drainLastRaf(); /* draw frame 1 (<45 compositor fps on 1s clip) */
+    nowMs = 3100; /* >= outTotalMs (1000ms) -> clean completion */
+    drainLastRaf();
+    void lastRec;
+    const c28CompFpsLabel = !env.cine.isBusy() && env.tracked.downloads === 1 &&
+        String(infoSpan ? infoSpan.textContent : '').includes('compositor ~');
+
+    /* C30: manual + Cam Key defaults to Fixed, and supports Track Cell / Recorded explicitly */
+    const camModeSel = sels.find((s) => s.options.some((o) => o.value === 'track'))!;
+    const addCamBtn = btns.find((b) => String(b.textContent || '').includes('Cam Key'))!;
+    const key = 'wss://eu.arena:1:50';
+    (stored[key] as { cameraTrack: unknown[] }).cameraTrack = [];
+    camModeSel.value = 'fixed';
+    addCamBtn.click();
+    const fixedKey = (stored[key] as { cameraTrack: Array<{ followCam?: boolean; followCellId?: number }> }).cameraTrack[0];
+    camModeSel.value = 'track';
+    addCamBtn.click();
+    const trackKey = (stored[key] as { cameraTrack: Array<{ followCam?: boolean; followCellId?: number; followNick?: string }> }).cameraTrack[1];
+    camModeSel.value = 'recorded';
+    addCamBtn.click();
+    const recKey = (stored[key] as { cameraTrack: Array<{ followCam?: boolean; followCellId?: number }> }).cameraTrack[2];
+    const c30ModesExplicit = !fixedKey.followCam && !fixedKey.followCellId &&
+        trackKey.followCellId === 88 && trackKey.followNick === 'Alice' && !trackKey.followCam &&
+        recKey.followCam === true && !recKey.followCellId;
+
+    /* C31: JSON import with different recId rejects without confirmation and imports when confirmed */
+    const jsonInp = inputs.find((i) => String(i.accept || '').includes('.json'))!;
+    const foreignJson = JSON.stringify({
+        v: 1, recId: 'wss://other.arena:99', recDurMs: 20000, inMs: 100, outMs: 4200,
+        cameraTrack: [], speedTrack: [], overlays: [],
+        output: { preset: '720p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+        audio: { enabled: false, fileName: '', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+    });
+    confirmAnswer = false;
+    jsonInp.files = [{ size: foreignJson.length, text: () => Promise.resolve(foreignJson) }];
+    if (jsonInp._ch) jsonInp._ch.forEach((f) => f());
+    await new Promise((r) => origSetTimeout(() => r(undefined), 10));
+    const rejectedForeign = (stored[key] as { outMs: number }).outMs === 1000 && confirmPrompts.length === 1;
+    confirmAnswer = true;
+    jsonInp.files = [{ size: foreignJson.length, text: () => Promise.resolve(foreignJson) }];
+    if (jsonInp._ch) jsonInp._ch.forEach((f) => f());
+    await new Promise((r) => origSetTimeout(() => r(undefined), 10));
+    const acceptedForeignConfirmed = (stored[key] as { outMs: number; recId: string }).outMs === 4200 &&
+        (stored[key] as { recId: string }).recId === key && confirmPrompts.length === 2;
+
+    check('audit guards C28-C32: compositor FPS wording, timeout non-success, explicit Cam modes, confirmed recId import, missing music alert',
+        c32InfoShown && c32WarnOnExport && c29TimeoutAbortedCleanly && c28CompFpsLabel &&
+        c30ModesExplicit && rejectedForeign && acceptedForeignConfirmed);
+
+    if (failed > 0) {
+        console.log('\n' + failed + ' FAILED');
+        process.exit(1);
+    }
+    console.log('\nALL PASSED');
+})();

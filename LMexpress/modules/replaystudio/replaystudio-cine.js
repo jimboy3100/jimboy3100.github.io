@@ -882,12 +882,15 @@
             if (!cells)
                 return null;
             var c = cells[cellId];
-            if (!c || c.removed || c.isFood || c.isEjected)
+            if (!c || c.removed || c.isFood || c.isEjected || c.isVirus)
                 return null;
             if (followNick) {
                 var cNick = sanitizeText(c.targetNick || c.name, 40);
                 if (cNick !== followNick)
                     return null;
+            }
+            else if (!c.isPlayerCell && !c.isPlayerCellMulti) {
+                return null;
             }
             return Number.isFinite(c.x) && Number.isFinite(c.y) ? { x: c.x, y: c.y } : null;
         };
@@ -1079,6 +1082,9 @@
         var expAudioCtx = null;
         var expAudioSrc = null;
         var expGainNode = null;
+        if (proj.audio.enabled && !proj.audio.mute && proj.audio.fileName && !localAudioBuf) {
+            toast('warning', TC('cineMusicMissingInfo', 'Music file missing: reimport required'));
+        }
         if (proj.audio.enabled && !proj.audio.mute && localAudioBuf) {
             try {
                 var Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1156,7 +1162,7 @@
         window.addEventListener('pagehide', onPageHideAbort);
         var job = activeExport = {
             gen: myGen, rec: rec, stream: stream, canvas: expCv, raf: 0,
-            audioCtx: expAudioCtx, audioSrc: expAudioSrc, timeoutTimer: 0, hiddenSince: 0, cancelled: false, mime: mime,
+            audioCtx: expAudioCtx, audioSrc: expAudioSrc, timeoutTimer: 0, hiddenSince: 0, cancelled: false, completedCleanly: false, mime: mime,
             unwatchVis: function () {
                 document.removeEventListener('visibilitychange', onVisAbort);
                 window.removeEventListener('pagehide', onPageHideAbort);
@@ -1213,20 +1219,25 @@
                 catch (eAC) { }
             }
             activeExport = null;
-            if (document.hidden || !canEnterCinematic().ok) {
+            if (document.hidden || !canEnterCinematic().ok || !job.completedCleanly) {
+                var abortedEarly = !job.completedCleanly && !document.hidden && canEnterCinematic().ok;
                 restoreRuntimeState(true, !canEnterCinematic().ok);
                 stateMode = canEnterCinematic().ok ? 'editing' : 'inactive';
                 progressPct = 0;
-                statusText = TC('cineCancelled', 'Cancelled');
+                statusText = abortedEarly
+                    ? TC('cineTimeoutAbort', 'Export incomplete: timeline did not reach endpoint')
+                    : TC('cineCancelled', 'Cancelled');
+                if (abortedEarly)
+                    toast('warning', statusText);
                 paint();
                 return;
             }
             restoreRuntimeState(true, false);
             stateMode = 'editing';
             progressPct = 100;
-            var actualFps = outTotalMs >= 500 ? Math.round((drawnFrames * 1000) / outTotalMs) : proj.output.fps;
-            statusText = proj.output.fps === 60 && actualFps < 45
-                ? TC('cineDone', 'Export complete') + ' (' + actualFps + ' fps actual)'
+            var compFps = outTotalMs >= 500 ? Math.round((drawnFrames * 1000) / outTotalMs) : proj.output.fps;
+            statusText = proj.output.fps === 60 && compFps < 45
+                ? TC('cineDone', 'Export complete') + ' (compositor ~' + compFps + ' fps)'
                 : TC('cineDone', 'Export complete');
             paint();
             if (!chunks.length)
@@ -1304,6 +1315,12 @@
                         cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
                         return;
                     }
+                    if (!job.completedCleanly) {
+                        var msg = TC('cineTimeoutAbort', 'Export cancelled: timeline did not reach endpoint');
+                        toast('warning', msg);
+                        cancelExport(msg);
+                        return;
+                    }
                     try {
                         if (job.rec.state !== 'inactive')
                             job.rec.stop();
@@ -1312,7 +1329,7 @@
                         cancelExport();
                     }
                 }
-            }, outTotalMs + 400);
+            }, outTotalMs + 900);
             var tickFrame = function () {
                 if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok) {
                     cancelExport(undefined, !canEnterCinematic().ok);
@@ -1365,6 +1382,7 @@
                 }
                 progressPct = Math.min(99, Math.round((elapsedOut / outTotalMs) * 100));
                 if (elapsedOut >= outTotalMs) {
+                    job.completedCleanly = drawnFrames > 0;
                     stateMode = 'stopping';
                     try {
                         if (job.rec.state !== 'inactive')
@@ -1591,7 +1609,15 @@
         /* Timeline editing controls: Keyframes, Auto-cut, Auto-speed, Titles, Undo/Redo, JSON sidecar */
         var rowTrack = document.createElement('div');
         rowTrack.className = 'lm-rs-row lm-rs-scroll';
-        rowTrack.appendChild(mkBtn(TC('cineAddCam', '+ Cam Key'), 'Add camera key at current playhead', function () {
+        var selCamMode = document.createElement('select');
+        [['fixed', 'Cam: Fixed'], ['track', 'Cam: Track Cell'], ['recorded', 'Cam: Recorded']].forEach(function (pair) {
+            var o = document.createElement('option');
+            o.value = pair[0];
+            o.textContent = pair[1];
+            selCamMode.appendChild(o);
+        });
+        rowTrack.appendChild(selCamMode);
+        rowTrack.appendChild(mkBtn(TC('cineAddCam', '+ Cam Key'), 'Add camera key using selected mode at current playhead', function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1601,7 +1627,7 @@
                 toast('warning', 'Max camera keyframes reached');
                 return;
             }
-            pushUndo();
+            var camMode = selCamMode.value === 'track' || selCamMode.value === 'recorded' ? selCamMode.value : 'fixed';
             var cur = core.tAt(core.shownPos()), dr = window.drawRender, lgCam = window.legendmod;
             var camX = dr && Number.isFinite(dr._lmRecCamX) ? dr._lmRecCamX : (dr && Number.isFinite(dr.camX) ? dr.camX : 0);
             var camY = dr && Number.isFinite(dr._lmRecCamY) ? dr._lmRecCamY : (dr && Number.isFinite(dr.camY) ? dr.camY : 0);
@@ -1613,13 +1639,21 @@
                 zoom: +clamp(camZ, 0.2, 3).toFixed(2),
                 easing: 'smoothstep'
             };
-            var leadCell = lgCam && lgCam.playerCells && lgCam.playerCells.length ? lgCam.playerCells[0] : null;
-            if (leadCell && Number.isFinite(leadCell.id) && leadCell.id > 0) {
+            if (camMode === 'recorded') {
+                camEntry.followCam = true;
+            }
+            else if (camMode === 'track') {
+                var leadCell = lgCam && lgCam.playerCells && lgCam.playerCells.length ? lgCam.playerCells[0] : null;
+                if (!leadCell || !Number.isFinite(leadCell.id) || leadCell.id <= 0) {
+                    toast('warning', TC('cineNoTrackCell', 'No owned player cell at playhead to track'));
+                    return;
+                }
                 camEntry.followCellId = Math.round(leadCell.id);
                 var leadNick = sanitizeText(leadCell.targetNick || leadCell.name, 40);
                 if (leadNick)
                     camEntry.followNick = leadNick;
             }
+            pushUndo();
             p.cameraTrack.push(camEntry);
             p.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
             saveProject();
@@ -1748,6 +1782,17 @@
                 if (!parsed) {
                     toast('error', T('badFile'));
                     return;
+                }
+                var srcRecId = rawObj && typeof rawObj === 'object' && typeof rawObj.recId === 'string'
+                    ? sanitizeText(rawObj.recId, 120) : '';
+                if (srcRecId && srcRecId !== curProj.recId) {
+                    var okReassign = typeof window.confirm === 'function'
+                        ? window.confirm(TC('cineConfirmRecImport', 'Project belongs to recording "' + srcRecId + '". Reassign to current recording?'))
+                        : false;
+                    if (!okReassign) {
+                        toast('info', TC('cineCancelled', 'Cancelled'));
+                        return;
+                    }
                 }
                 pushUndo();
                 parsed.recId = curProj.recId;
@@ -1892,7 +1937,11 @@
         ui.cbHideChat.checked = proj.output.hideChat;
         ui.cbHideNames.checked = proj.output.hideNames;
         ui.cbSafeArea.checked = proj.output.safeArea;
-        ui.btnMusic.textContent = proj.audio.fileName ? '\u266b ' + proj.audio.fileName.slice(0, 16) : TC('cineAddMusic', '+ Music');
+        var missingMusic = !!(proj.audio.enabled && proj.audio.fileName && !localAudioBuf);
+        ui.btnMusic.textContent = missingMusic
+            ? '\u26a0 ' + proj.audio.fileName.slice(0, 12) + ' (?)'
+            : (proj.audio.fileName ? '\u266b ' + proj.audio.fileName.slice(0, 16) : TC('cineAddMusic', '+ Music'));
+        ui.btnMusic.title = missingMusic ? TC('cineMusicMissingInfo', 'Music file missing: reimport required') : 'Import local audio file';
         ui.btnMute.style.display = proj.audio.enabled ? '' : 'none';
         ui.btnMute.textContent = proj.audio.mute ? 'Muted' : 'Audio On';
         ui.pvBtn.textContent = stateMode === 'preview' ? TC('cineStopPreview', 'Stop Preview') : TC('cinePreview', 'Preview');
@@ -1901,8 +1950,9 @@
         ui.exBtn.disabled = !guard.ok && !activeExport;
         var outMs = computeOutputDurationMs(proj.speedTrack, proj.inMs, proj.outMs);
         var overNote = outMs > MAX_EXPORT_MS ? ' (>60s)' : '';
+        var noteText = statusText || (missingMusic ? TC('cineMusicMissingInfo', 'Music file missing: reimport required') : '');
         ui.infoEl.textContent = 'Cam ' + proj.cameraTrack.length + ' \u00b7 Speed ' + proj.speedTrack.length + ' \u00b7 Titles ' + proj.overlays.length +
-            ' \u00b7 Out ' + core.fmtTime(outMs) + overNote + (statusText ? ' \u00b7 ' + statusText : '');
+            ' \u00b7 Out ' + core.fmtTime(outMs) + overNote + (noteText ? ' \u00b7 ' + noteText : '');
         var pCv = ensurePreviewCanvas(ui.editArea);
         if (!activeExport && stateMode !== 'preview') {
             renderCompositeFrame(pCv, proj, core.tAt(core.shownPos()), true);
