@@ -2955,6 +2955,32 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     // Search still talks to lm-server unchanged: the SEARCH path sends { type: "search" } over LM_MASTER's socket.
     assert.match(js, /win\.LM_MASTER\.socket\.send\(JSON\.stringify\(\{ type: "search", data: "" \}\)\)/, 'the search request to lm-server is unchanged');
 });
+check('LMTiny\'s ad loader runs without googletag (an ad blocker) after its tries', () => {
+    // its ad loader and the counters it shares, run alone: no googletag ever appears on the page
+    const src = readRepo('LMexpress/addons/LMTiny.user.js');
+    const start = src.indexOf('var adData = '), end = src.indexOf('function checkSwift()');
+    assert(start > 0 && end > start, 'the ad loader is found');
+    const timers = [];
+    const el = () => ({ style: { display: '' }, innerHTML: '', appendChild() { } });
+    const nodes = { as0: el(), as1: el(), as2: el() };
+    const g = vm.createContext({
+        document: { getElementById: (id) => nodes[id] || null, querySelectorAll: () => [nodes['as0'], nodes['as1'], nodes['as2']], createElement: el },
+        setTimeout: (f) => timers.push(f), checkSwift() { }
+    });
+    g['window'] = g;
+    g['disableAutoSpawn'] = () => { g['adData'].adBlock = true; };
+    vm.runInContext(src.slice(start, end), g);
+    for (let i = 0; i < 200 && timers.length; i++)
+        timers.shift()();
+    const loadTrDiv = g['loadTrDiv'];
+    loadTrDiv();
+    loadTrDiv(); // the overlay observer and the AFK loop call it again: the adsense step and the later ones
+    for (let i = 0; i < 20 && timers.length; i++)
+        timers.shift()();
+    const adData = g['adData'];
+    assert.equal(adData.adBlock, true, 'auto respawn is turned off for an ad blocker');
+    assert(adData.count >= 3, 'each call after the tries went through');
+});
 check('LMtoAgartool shows AgarTool minimap chat escaped once and takes names that are not strings', () => {
     // Runs the published bridge on a stub page (jQuery calls chain, timers run in order) and feeds its
     // minimap_command what the AgarTool minimap server relays from other players.

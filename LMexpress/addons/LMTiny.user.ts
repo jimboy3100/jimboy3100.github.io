@@ -633,8 +633,12 @@
 	function loadTrDiv(): void {
 		if(typeof googletag == 'undefined' || googletag.cmd.length === 0 || !googletag.apiReady || !document.getElementById('as0')) { if(adData.check <= 55) { if(adData.check == 55) disableAutoSpawn(); setTimeout(loadTrDiv, 200); adData.check++; return; } }
 		adData.count++;
-		if(adData.count == 1 && googletag) {
-			var gt1 = googletag;
+		/* window.googletag: after the 56 tries above it can still be missing (an ad blocker), and a
+		 * bare googletag then threw a ReferenceError (in the overlay observer too, which then missed
+		 * the overlay's next change) */
+		var gt = window.googletag;
+		if(adData.count == 1 && gt) {
+			var gt1 = gt;
 			gt1.cmd.push(function() {
 				var asd0 = gt1.defineSlot('/55407423/any300x250', [300, 250], 'as0').addService(gt1.pubads());
 				var asd1 = gt1.defineSlot('/55407423/any336x280', [336, 280], 'as1').addService(gt1.pubads());
@@ -647,8 +651,8 @@
 				gt1.pubads().addEventListener('impressionViewable', function(ev) { if(adData.all.indexOf(ev.slot) == -1) return; window.holdOffSpawn = false; adData.done++; adData.time2 = Date.now(); if(window.iAgar && iAgar?.debug) console.log('DEBUG: ad done: ' + adData.done); });
 			});
 		}
-		if(adData.count == adData.adsense && googletag) {
-			googletag.cmd.push(function() { adData.main.splice(1, 0, adData.all[1]); });
+		if(adData.count == adData.adsense && gt) {
+			gt.cmd.push(function() { adData.main.splice(1, 0, adData.all[1]); });
 		}
 		else if(adData.count < adData.adsense && adData.count % 2) {
 			var ael = document.getElementById('as1')!;
@@ -663,7 +667,7 @@
 			asEl.style.display = asEl.style.display == 'none' ? 'block' : 'none';
 		}
 		adData.loaded = false; adData.fetched = 0; adData.done = 0; adData.time = Date.now();
-		setTimeout(function() { if (googletag) googletag.cmd.push(function() { googletag!.pubads().refresh(adData.count % 2 ? adData.main : adData.alt); }); }, 0);
+		setTimeout(function() { var gtNow = window.googletag; if (gtNow) gtNow.cmd.push(function() { gtNow!.pubads().refresh(adData.count % 2 ? adData.main : adData.alt); }); }, 0);
 		if(!adData.adBlock) checkSwift();
 	} loadTrDiv();
 
