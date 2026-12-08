@@ -13,14 +13,19 @@ function setGUIEvents() {
         localStorage.removeItem('localstoredBotsRemoteIP');
     }
     catch (e) { }
-    /* lmUtil.lsGet: null when the storage is blocked (a throw stopped this boot step) */
-    var storedbotsname = window.lmUtil.lsGet("localStoredBotsName");
+    /* a blocked storage throws: null, as nothing stored (a throw stopped this boot step). Inline:
+     * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
+    var storedbotsname = null, storedbotsamount = null;
+    try {
+        storedbotsname = localStorage.getItem("localStoredBotsName");
+        storedbotsamount = localStorage.getItem("localStoredBotsAmount");
+    }
+    catch (e) { }
     if (storedbotsname == null || storedbotsname === "") {
         storedbotsname = "Legendmod|ml";
     }
     window.bots.nameLM = storedbotsname;
     $('#botsNameLM').val(storedbotsname);
-    var storedbotsamount = window.lmUtil.lsGet("localStoredBotsAmount");
     if (storedbotsamount == null || storedbotsamount === "") {
         storedbotsamount = window._lmBotsMax;
     }

@@ -253,7 +253,12 @@ function repeatSendingSpecialSkins() {
     /* Skip entirely if tab is hidden — no one sees the skin anyway */
     if (document.hidden)
         return;
-    var temp = window.lmUtil.lsGet("isActualUsingSpecialEffectsSkin"); /* null when the storage is blocked (it threw every 10 s) */
+    var temp = null;
+    /* a blocked storage throws (it did every 10 s): as nothing stored (inline: ogario.v4.js can load this file before utils/_namespace.js) */
+    try {
+        temp = localStorage.getItem("isActualUsingSpecialEffectsSkin");
+    }
+    catch (e) { }
     //var temp= temp.split(';')
     /* the nick box is read once per tick (it was read three times). The stored effect stays read
      * here: the shop page (LMexpress/shop/shopscript.js) and other tabs write it, a cached copy
