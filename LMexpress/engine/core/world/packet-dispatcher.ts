@@ -1300,7 +1300,10 @@
                 if (!application.isChatUserMuted(_lmTeamChatId)) application.displayChatMessage(time, 101, _lmTeamChatId, _lmElChatRelabel(message, _lmUnnamedT), _lmUnnamedT, _lmTeamNick === name && !_lmUnnamedT ? name : null, true);
             }
             /* ── Auto-reconnect on server restart chat ── */
-            if (server && message.toLowerCase().includes('restarting') && !(window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) && !window._lmReplayQuiet) {
+            /* not for a line played back in a replay: the replay socket is never open, so the timer
+             * connected to the replay URL (a connection flush that stopped the replay) */
+            var _lmInReplay99 = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1;
+            if (server && message.toLowerCase().includes('restarting') && !(window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) && !window._lmReplayQuiet && !_lmInReplay99) {
                 var reconnWs = this.ws;
                 console.log(consoleMsgLM + ' Server restart detected, reconnecting in 5s to ' + reconnWs);
                 this._reconnAttempts = 0;

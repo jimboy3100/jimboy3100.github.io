@@ -271,6 +271,31 @@ check('the label is in the language packs (English and Greek differ)', label() &
         JSON.stringify({ noSideFx, emptyAccepted, hist: b.app.chatHistory.length, box: b.box.length, echo: b.app._lmElSentChat.length, timers: timers.length }));
 }
 {
+    /* a recorded "[SERVER] ... restarting" line played back in a replay reconnects nothing: the replay
+     * socket (imsolo.pro.replay) is never open, so the 5 s timer connected to the replay URL, which
+     * flushed the world and stopped the replay; a live server's line still arms the reconnect */
+    const b = boot();
+    const timers: Array<() => void> = [];
+    const connects: string[] = [];
+    b.ctx.setTimeout = (fn: () => void) => { timers.push(fn); return timers.length; };
+    b.ctx.clearTimeout = () => { };
+    b.ctx.window._lmIsRoomUrl = () => false;
+    b.ctx.window._lmReplayQuiet = false;
+    b.ctx.core = { connect: (u: string) => { connects.push(u); } };
+    b.ctx.lmIsReplayConn = (l: { _lmConnState?: string; ws?: string }) => !!l && (l._lmConnState === 'replay' || String(l.ws || '').indexOf('imsolo.pro.replay') !== -1);
+    const restart = [99, 128, 10, 200, 30].concat(Array.from(Buffer.from('SERVER\0Server restarting in 10s\0', 'utf8')));
+    const fn99 = (vm.runInContext('({' + op99 + '})', b.ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
+    const replayConn = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro.replay:2000', _lmConnState: 'replay', socket: { readyState: 3 } });
+    fn99.call(replayConn, new DataView(new Uint8Array(restart).buffer));
+    timers.splice(0).forEach((f) => f());
+    const replayConnects = connects.length;
+    const liveConn = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro:2102', _lmConnState: 'reconnect-wait', socket: { readyState: 3 } });
+    fn99.call(liveConn, new DataView(new Uint8Array(restart).buffer));
+    timers.splice(0).forEach((f) => f());
+    check('a server restart line played back in a replay arms no reconnect to the replay URL (a live server\'s still does)',
+        replayConnects === 0 && connects.join() === 'wss://imsolo.pro:2102', JSON.stringify({ replayConnects, connects }));
+}
+{
     const b = boot();
     b.send('An unnamed cell', 'restart soon', 128);
     const last = b.box[b.box.length - 1] || '';
