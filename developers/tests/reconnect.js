@@ -2480,6 +2480,31 @@ pending.push((async () => {
             return !(gm.clientVersion === n && gm.clientVersionString === s && g.storage.has('ogarioClientVersionString') === kept);
         }).map((x) => x[0]);
         check('    ... getClientVersion: a saved newer version is used, an older one ignored, an invalid one removed', !saved.length, saved.join(' '));
+        /* a full (QuotaExceededError) or blocked storage: the version setters and the region change keep the
+         * value for this page and still reconnect (the throwing save skipped the reconnect: the player
+         * stayed on the old server or version); checkRegion (master.init) goes on */
+        {
+            const q = createMasterHarness();
+            const qm = q.m;
+            Object.assign(q.s.core, { setClientVersion() { } });
+            q.s.localStorage.setItem = () => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
+            const calls = [];
+            qm._lmVersionReconnect = () => { calls.push('version'); };
+            qm.reconnect = () => { calls.push('region'); };
+            const thrown = [];
+            const run = (name, fn) => { try {
+                fn();
+            }
+            catch (e) {
+                thrown.push(name + ': ' + e.name);
+            } };
+            run('setProtocolVersion', () => qm.setProtocolVersion('24'));
+            run('setxsupportprotoversion', () => qm.setxsupportprotoversion('15.0.4'));
+            run('setClientVersion', () => qm.setClientVersion(31201, '3.12.1'));
+            run('setRegion', () => qm.setRegion('US-Atlanta', true));
+            run('checkRegion', () => qm.checkRegion());
+            check('    ... a full storage: the version setters and setRegion keep the value and still reconnect; checkRegion does not throw', !thrown.length && calls.join() === 'version,version,version,region' && qm.protocolVersion === 24 && qm.clientVersion === 31201 && qm.region === 'US-Atlanta', JSON.stringify({ thrown, calls, pv: qm.protocolVersion, cv: qm.clientVersion, region: qm.region }));
+        }
         /* findServer replies (server JSON) without a usable endpoint: no connect, retried, given up after 3 */
         const replies = [null, 0, 'x', {}, { endpoints: null }, { endpoints: {} }, { endpoints: { https: '' } }, { endpoints: { https: '0.0.0.0:0' } }, { status: 'invalid_client' }];
         const badReplies = replies.filter((reply) => {
@@ -3074,6 +3099,41 @@ pending.push((async () => {
     const same = await run(false), moved = await run(true);
     check('102 queue overflow: the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it', same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
 })());
+/* A full (QuotaExceededError) or blocked storage on agar.io's login (102 type 11) and Game Over (102 type 62):
+ * the saved config id and LegendModDeath's total mass threw out of the packet before the rest of the login
+ * (skin map, wallet, stats, user info) and before the death screen (application.onPlayerDeath). The real
+ * _lmProtoLogin (proto-account.js), _lmOp102GameOver (packet-dispatcher.js) and LegendModDeath (agar-actions.js). */
+(() => {
+    const quota = () => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
+    const storage = { getItem: () => null, setItem: quota, removeItem() { } };
+    const login = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/world/proto-account.js').replace(/\r\n/g, '\n'), 'proto-account.js').members('_lmProtoLogin');
+    const gameOver = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/world/packet-dispatcher.js').replace(/\r\n/g, '\n'), 'packet-dispatcher.js').members('_lmOp102GameOver');
+    const death = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/agar-config/agar-actions.js').replace(/\r\n/g, '\n'), 'agar-actions.js').symbol('LegendModDeath');
+    const calls = [];
+    const win = {
+        localStorage: storage, getLatestconfigVersion: '15',
+        lmIdentitySet() { }, _lmNoteLeaguesReset() { }, _lmNormalizeOfficialUID: () => '',
+        application: { onPlayerDeath() { calls.push('death screen'); } }
+    };
+    const noop = () => { };
+    const make = new Function('window', 'LM', 'legendmod', 'application', 'localStorage', '_lmBuildVanillaSkinUrlMap', '_isExpandingLandClient', 'lmT', 'console', 'setTimeout', 'clearTimeout', death + '\nreturn { serverType: \'agario\', user: null, updateWalletInfo() { this._wallet(); }, ' + login + ', ' + gameOver + ' };');
+    const pd = make(win, {}, { totalPlayerMass: 1234 }, win.application, storage, () => { calls.push('skin map'); }, () => false, (k) => k, { log: noop, warn: noop, error: noop }, () => 0, noop);
+    pd._wallet = () => { calls.push('wallet'); };
+    const thrown = [];
+    try {
+        pd._lmProtoLogin({ latestConfiguration: 12345, userInfo: { userId: 'facebook$1' } });
+    }
+    catch (e) {
+        thrown.push('login: ' + e.name);
+    }
+    try {
+        pd._lmOp102GameOver({});
+    }
+    catch (e) {
+        thrown.push('game over: ' + e.name);
+    }
+    check('a full storage on the agar.io login and Game Over: the login goes on (config id in effect, skin map, wallet) and the death screen shows', !thrown.length && calls.join() === 'skin map,wallet,death screen' && win.agarversion === 'v15/12345/', JSON.stringify({ thrown, calls, agarversion: win.agarversion }));
+})();
 /* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
  * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the
