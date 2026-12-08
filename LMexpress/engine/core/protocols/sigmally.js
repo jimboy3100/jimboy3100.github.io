@@ -203,8 +203,12 @@
                     }
                     case 64: {
                         // Map bounds: 4x Float64
-                        if (data.byteLength < 33)
+                        /* a cut border is a rejected packet, as agar.io's _lmOp64 (#134 LM-B27) */
+                        if (data.byteLength < 33) {
+                            if (conn._lmRejectPkt)
+                                conn._lmRejectPkt();
                             break;
+                        }
                         var minX = data.getFloat64(1, true);
                         var minY = data.getFloat64(9, true);
                         var maxX = data.getFloat64(17, true);

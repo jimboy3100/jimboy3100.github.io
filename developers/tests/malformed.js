@@ -2163,6 +2163,9 @@ function timeIt(LL) {
     sigAd.onMessage(sc, { data: op32 });
     sigAd.onMessage(sc, { data: new Uint8Array([17]).buffer });
     check('#134 LM-B18/B19/B20/B27: Sigmally bijection check, deduped opcode 32, late adoption & reject count', b20Reject && b20Accept && sc.playerCellIDs.length === 1 && sc.adopted.length === 1 && sc.badN === 1);
+    /* a cut Sigmally border (opcode 64 under 33 bytes) is a rejected packet too, as agar.io's _lmOp64 */
+    sigAd.onMessage(sc, { data: new Uint8Array([64, 0, 0, 0, 0]).buffer });
+    check('#134 LM-B27: Sigmally cut opcode 64 counts as rejected', sc.badN === 2);
     /* LM-B21 & LM-B22 (Senpa) */
     const spCtx = {
         window: { legendmod: { vector: [[1, 0]], vnr: 0 } },

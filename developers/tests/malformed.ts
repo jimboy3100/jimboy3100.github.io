@@ -2039,6 +2039,9 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     sigAd.onMessage(sc, { data: new Uint8Array([17]).buffer });
     check('#134 LM-B18/B19/B20/B27: Sigmally bijection check, deduped opcode 32, late adoption & reject count',
         b20Reject && b20Accept && (sc.playerCellIDs as number[]).length === 1 && (sc.adopted as unknown[]).length === 1 && sc.badN === 1);
+    /* a cut Sigmally border (opcode 64 under 33 bytes) is a rejected packet too, as agar.io's _lmOp64 */
+    sigAd.onMessage(sc, { data: new Uint8Array([64, 0, 0, 0, 0]).buffer });
+    check('#134 LM-B27: Sigmally cut opcode 64 counts as rejected', sc.badN === 2);
 
     /* LM-B21 & LM-B22 (Senpa) */
     const spCtx = {
