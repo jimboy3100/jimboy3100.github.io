@@ -997,7 +997,7 @@
                     m._lmRealmGuest();
             };
             var waitTimer = m._lmRealmTimer = setTimeout(function () { finish(false); }, 15000);
-            this.refreshSocialToken(true, finish);
+            this.refreshSocialToken(true, finish, refused);
         },
         /* The quiet logout after the server refused the login (reason 11 twice, reason 12): agar-auth's
          * account reset, master-oauth's, logout(), with no "Logged out!" (the caller shows its one toast).
@@ -1154,6 +1154,7 @@
             console.log("[Master] Unexpected disconnect; reconnecting");
             window._lwReconnecting = true;
             if (dropToken) {
+                var droppedToken = this.accessToken;
                 this.accessToken = null;
                 window.lmIdentitySet({ loggedIn: false }, 'token dropped');
                 /*
@@ -1185,7 +1186,7 @@
                             toastr.warning('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("loginExpired", "Your login expired. Please log in again.")));
                         }
                     }
-                });
+                }, droppedToken);
             }
             /*
              * Back off on repeated failures: a server that accepts and then closes
@@ -1429,8 +1430,10 @@
             }, 5 * 60 * 1000);
         },
         /* force: skip the token-age check (server said the token expired).
-         * onDone(ok), optional, is called once with the result. */
-        refreshSocialToken(force, onDone) {
+         * onDone(ok), optional, is called once with the result.
+         * dropped: the token this refresh replaces when the caller already took it away (reason 11, 14,
+         * 15): the Google account check below reads it, else a token of any account was taken */
+        refreshSocialToken(force, onDone, dropped) {
             var doneCalled = false;
             var done = function (ok) {
                 if (doneCalled)
@@ -1445,7 +1448,7 @@
             var refreshAuthGen = this.authGeneration || 0;
             /* the Google account logged in now (its ID token's sub and e-mail): One Tap is asked for that
              * account (login hint), and a token of another account (a multibox one) is not taken */
-            var gNow = this.context === "google" && typeof window._lmDecodeJwtPayload === "function" ? window._lmDecodeJwtPayload(this.accessToken) : null;
+            var gNow = this.context === "google" && typeof window._lmDecodeJwtPayload === "function" ? window._lmDecodeJwtPayload(this.accessToken || dropped) : null;
             var gSub = gNow && typeof gNow.sub === "string" ? gNow.sub : "", gHint = gNow && typeof gNow.email === "string" ? gNow.email : "";
             var sameGoogle = function (token) {
                 if (!gSub || typeof window._lmDecodeJwtPayload !== "function")

@@ -1818,6 +1818,37 @@ pending.push((async () => {
         check('GIS: the main player\'s own refresh timing out closes no One Tap (as before)', h.gisCancels.length === 2 && mainTok === null);
     }
 
+    /* 15c. The forced Google refresh after the server dropped the token (reason 14/15; realm 11 the same way)
+     * asks One Tap for the account that was logged in (login hint) and takes no token of another account (a
+     * saved multibox one): the token was taken away before the refresh, so the check read nothing and any
+     * account picked in One Tap became the main player's */
+    {
+        const h = createMasterHarness({ gisHost: 'www.legendmod.ml' });
+        h.s.gapiAsyncInit!();
+        h.s._lastScript!.onload!();
+        const jwt = (sub: string, email: string) => 'h.' + Buffer.from(JSON.stringify({ sub, email })).toString('base64').replace(/=+$/, '') + '.s';
+        const hintNow = () => (h.getGisCfg() as unknown as { login_hint?: string }).login_hint;
+        h.s.gapi = {};   /* our sites load no gapi.auth2 (google-sdk.ts): the refresh is One Tap's */
+        h.m.region = 'EU-London';
+        h.m.serverIP = 'arena-14.agar.io:443';
+        h.m.context = 'google';
+        h.m.accessToken = jwt('main-sub', 'main@example.com');
+        h.s._lmLastDisconnect = { reason: 14, time: h.now() };
+        h.m.onDisconnect();
+        const hint1 = hintNow();
+        h.getGisCfg()!.callback({ credential: jwt('unit-sub', 'unit@example.com') });
+        const refused = h.m.accessToken === null && h.m.context === '';
+        h.m.context = 'google';
+        h.m.accessToken = jwt('main-sub', 'main@example.com');
+        h.s._lmLastDisconnect = { reason: 15, time: h.now() };
+        h.m.onDisconnect();
+        const fresh = jwt('main-sub', 'main@example.com') + 'x';
+        h.getGisCfg()!.callback({ credential: fresh });
+        check('GIS: the forced refresh after reason 14/15 asks for the logged-in account and refuses a token of another account',
+            hint1 === 'main@example.com' && refused && h.m.accessToken === fresh && h.m.context === 'google',
+            JSON.stringify({ hint1, refused, tok: h.m.accessToken, ctx: h.m.context }));
+    }
+
     /* 16. GAPI late attachClickHandler error after logout is ignored cleanly */
     {
         const h = createMasterHarness({ gisHost: 'agar.io' });

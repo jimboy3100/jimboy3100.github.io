@@ -538,7 +538,7 @@ interface LmMaster {
     _lmEndDiscordLogin(prevContext: string | null): string | null;
     _reloginOnProviderSwitch(prevContext: string | null): void;
     _startTokenRefresh(): void;
-    refreshSocialToken(force?: boolean, onDone?: (ok: boolean) => void): void;
+    refreshSocialToken(force?: boolean, onDone?: (ok: boolean) => void, dropped?: string | null): void;
     login(): void;
     logout(): void;
     setUI(): void;
