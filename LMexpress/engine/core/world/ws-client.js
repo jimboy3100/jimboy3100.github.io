@@ -597,7 +597,13 @@
             if (masterNow && window.master && window.master.onConnect)
                 window.master.onConnect();
             this.play = false;
-            this.totalPlayerMass = parseInt(/** @type {string} */ (window.lmUtil.lsGet("totalPlayerMass")), 10) || 0; /* none stored or the storage blocked: parseInt(null) is NaN, so 0 */
+            /* a blocked storage throws: as none stored (inline: ogario.v4.js can load this file before utils/_namespace.js) */
+            var storedMass = null;
+            try {
+                storedMass = localStorage.getItem("totalPlayerMass");
+            }
+            catch (e) { }
+            this.totalPlayerMass = parseInt(/** @type {string} */ (storedMass), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
             this.replayfunctions();
         },
         /*

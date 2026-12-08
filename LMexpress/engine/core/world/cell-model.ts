@@ -2190,8 +2190,10 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
 
 
     /* an integer only (master.getClientVersion removes anything else): it goes into the handshake */
-    /* lmUtil.lsGet: null when the storage is blocked (a throw left _lmCore_cell_model unset) */
-    var _lmSavedProtocol = window.lmUtil.lsGet("ogarioProtocolVersion");
+    /* a blocked storage throws: null, as nothing stored (a throw left _lmCore_cell_model unset). Inline:
+     * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
+    var _lmSavedProtocol: string | null = null;
+    try { _lmSavedProtocol = localStorage.getItem("ogarioProtocolVersion"); } catch (e) { }
     if (/^\d{1,9}$/.test(_lmSavedProtocol || '')) {
         master.protocolVersion = Number(_lmSavedProtocol);
     }
