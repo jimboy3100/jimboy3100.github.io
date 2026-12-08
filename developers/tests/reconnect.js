@@ -4113,6 +4113,139 @@ pending.push((async () => {
     const fresh = rt(41, 101000, 70);
     check('125 NET-04 new connection: the old connection\'s pong is no sample; its history starts again (1 sample, no jitter)', stale === null && fresh === 70 && lm._lmPingSamples === 1 && lm._lmPingJitter === null, JSON.stringify([stale, fresh, lm._lmPingSamples, lm._lmPingJitter]));
 })();
+/* #137 gap 4: a free spectate follow passes to whoever eats the followed player (spectator/follow-target.js
+ * _lmSpecCellEaten / _lmSpecCellPos / _lmSpecCellOf, the real code with a stub connection): an eat of a cell
+ * while another of his is in view, a merge of his own cells, a Watch killer still waiting for its id and
+ * another connection keep the follow; the eat of his last cell in view moves the follow to the eater, which
+ * it then follows. The world update calls it for each eat (agar-world-updates.js _lmWuEatEvents). */
+(function followPassesToEater() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
+    const methods = ['_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellEaten'].map((n) => ft.symbol(n)).join(',\n');
+    const mk = () => {
+        const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', {});
+        const L = Object.assign(Object.create(proto), { play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null });
+        return L;
+    };
+    const put = (L, c) => { L.cells.push(c); L.indexedCells[c.id] = c; return c; };
+    const eat = (L, eater, victim) => { L._lmSpecCellEaten(eater.id, eater, victim); victim.removed = true; };
+    /* following A (two cells), B eats one of them: A is still followed; then B eats the other: B is */
+    {
+        const L = mk();
+        const a1 = put(L, { id: 1, nick: 'A', color: '#f00', x: 0, y: 0, size: 100 }), a2 = put(L, { id: 2, nick: 'A', color: '#f00', x: 300, y: 0, size: 100 });
+        const b = put(L, { id: 3, nick: 'B', color: '#00f', x: 1000, y: 500, size: 300 });
+        L._lmSpecCell = L._lmSpecCellOf(a1);
+        eat(L, b, a1);
+        const p1 = L._lmSpecCellPos();
+        const keptA = !!p1 && p1.nick === 'A' && p1.x === 300 && !p1.next;
+        eat(L, b, a2);
+        const p2 = L._lmSpecCellPos(), p2x = p2 ? p2.x : NaN;
+        b.x = 1200;
+        b.y = 600;
+        const p3 = L._lmSpecCellPos();
+        check('137 gap 4 following A: an eat of one of his cells keeps A; the eat of his last cell in view passes the follow to the eater B, which is then followed', keptA && !!p2 && p2.nick === 'B' && p2.color === '#00f' && p2x === 1000 && !!p3 && p3.nick === 'B' && p3.x === 1200 && p3.y === 600 && L._lmSpecCell === p3, JSON.stringify([p1, p2, p3]));
+    }
+    /* a merge of his own cells, a Watch killer still waiting for its id, another connection, and playing: no pass */
+    {
+        const L = mk();
+        const a1 = put(L, { id: 1, nick: 'A', color: '#f00', x: 0, y: 0, size: 100 }), a2 = put(L, { id: 2, nick: 'A', color: '#f00', x: 50, y: 0, size: 150 });
+        L._lmSpecCell = L._lmSpecCellOf(a1);
+        eat(L, a2, a1);
+        const merged = L._lmSpecCell.next == null && (L._lmSpecCellPos() || { nick: '' }).nick === 'A';
+        const L2 = mk();
+        const k1 = put(L2, { id: 5, nick: 'K', color: '#0f0', x: 0, y: 0, size: 100 }), e2 = put(L2, { id: 6, nick: 'E', color: '#00f', x: 0, y: 0, size: 200 });
+        L2._lmSpecCell = { id: 99, nick: 'K', x: 0, y: 0, mass: 0, at: Date.now(), seq: 1 };
+        L2._lmSpecCellEaten(e2.id, e2, k1);
+        const waiting = L2._lmSpecCell.next == null;
+        const L3 = mk();
+        const c1 = put(L3, { id: 7, nick: 'C', color: '#f00', x: 0, y: 0, size: 100 }), d1 = put(L3, { id: 8, nick: 'D', color: '#00f', x: 0, y: 0, size: 200 });
+        L3._lmSpecCell = L3._lmSpecCellOf(c1);
+        L3._connectSeq = 2;
+        L3._lmSpecCellEaten(d1.id, d1, c1);
+        const otherConn = L3._lmSpecCell.next == null;
+        L3._connectSeq = 1;
+        L3.play = true;
+        L3._lmSpecCellEaten(d1.id, d1, c1);
+        const playing = L3._lmSpecCell.next == null;
+        check('137 gap 4 no pass: a merge of his own cells, a Watch killer waiting for its id, another connection, playing', merged && waiting && otherConn && playing, JSON.stringify([merged, waiting, otherConn, playing]));
+    }
+    /* the eater left the view in the same update: followed by its nick and colour from where it ate */
+    {
+        const L = mk();
+        const a1 = put(L, { id: 1, nick: 'A', color: '#f00', x: 0, y: 0, size: 100 });
+        const b = put(L, { id: 3, nick: 'B', color: '#00f', x: 700, y: 100, size: 300 });
+        L._lmSpecCell = L._lmSpecCellOf(a1);
+        eat(L, b, a1);
+        b.removed = true;
+        delete L.indexedCells[3];
+        const p = L._lmSpecCellPos();
+        check('137 gap 4 the eater gone from view in the same update: followed by nick and colour from where it ate', !!p && p.nick === 'B' && p.color === '#00f' && p.x === 700 && p.y === 100, JSON.stringify(p));
+    }
+    const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
+    check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)', /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
+})();
+/* #137 gap 14: the minimap's "what each connection sees" (app/app-minimap.js _lmMmViews) and the shared view list
+ * of Show viewports (render/render-2d-map.js _lmEachView, the real code with stub connections): P1's food box,
+ * a unit's box, a settled spectator view and a stale one (left out of the minimap) are listed once each with
+ * their kind; the minimap fills the current ones faintly in one path, clamped to the map area, gathers them at
+ * most every 250 ms (and on a connection change), at most 32 of them. */
+(function miniMapConnectionViews() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const mapAst = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-map.js'), 'render-2d-map.js');
+    const LMs = { srvViewMinX: -100, srvViewMinY: -50, srvViewMaxX: 100, srvViewMaxY: 50, foodMulti: [], multiBoxPlayerExists: true, _lmBorderKX: 1, _lmBorderKY: 1 };
+    const spect = (number, stale, rect) => ({
+        number, staticX: 0, staticY: 0, _lmTileArrived: () => true, _lmFeedOk: () => true, _lmFresh: () => !stale, _lmCoverageOk: () => true,
+        _lmServerViewDisplay: (out) => { for (let q = 0; q < 4; q++)
+            out[q] = rect[q]; return out; }
+    });
+    const unit = { number: 2, player: true, playerCellIDs: [9], playerX: 500, playerY: 500, playerSize: 100 };
+    const win = { spects: [unit, spect(16, false, [1000, 1000, 3000, 2000]), spect(17, true, [-3000, -3000, -1000, -2000])], lmServerViewSize: () => [400, 200], lmPlayerViewScale: () => 1 };
+    const R = new Function('LM', 'legendmod', 'window', 'defaultSettings', 'lmMbMainHeld', 'lmMbSlotColor', 'lmMbSlotOf', 'lmSrcContributes', 'spects', 'return ({' + mapAst.symbol('_lmEachView') + ',\n' + mapAst.symbol('_lmConnFoodBoxes') + '});')(LMs, LMs, win, { bordersColor: '#fff' }, () => false, () => '#0f0', () => 2, () => true, undefined);
+    const calls = [];
+    R._lmEachView((name, x0, y0, x1, y1, _c, kind) => { calls.push({ name: String(name), b: [Number(x0), Number(y0), Number(x1), Number(y1)], kind: Number(kind) }); });
+    const names = calls.map((c) => c.name + ':' + c.kind).join(',');
+    check('137 gap 14 _lmEachView lists P1, a unit (estimated view), a settled spectator (kind 1) and a stale one (kind 2), once each', names === 'P1:0,P2 est.:0,Viewport# 16:1,Viewport# 17 stale:2' && calls[1].b.join() === '300,400,700,600', names + ' ' + JSON.stringify(calls[1]));
+    const appAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-minimap.js'), 'app-minimap.js');
+    let gathers = 0, boxes = calls;
+    const drawRender = { _lmEachView(emit) { gathers++; for (const c of boxes)
+            emit(c.name, c.b[0], c.b[1], c.b[2], c.b[3], '#fff', c.kind); } };
+    const LMa = { _connectSeq: 1 };
+    let clock = 10000;
+    const A = new Function('LM', 'drawRender', 'defaultSettings', 'Date', 'return ({' + appAst.symbol('_lmMmViews') + '});')(LMa, drawRender, { miniMapSectorsColor: '#abcdef' }, { now: () => clock });
+    const ops = [];
+    const ctx = {
+        fillStyle: '', globalAlpha: 1,
+        beginPath() { ops.push('begin'); }, rect(x, y, w, h) { ops.push('rect ' + [x, y, w, h].map((v) => Math.round(v)).join(' ')); },
+        fill() { ops.push('fill ' + this.fillStyle + ' ' + this.globalAlpha); }
+    };
+    /* the map 7000 x 7000 centred (offset 3500), 140 px: 0.02 px a unit */
+    const r = 3500, n = 0.02, o = 140;
+    A._lmMmViews(ctx, r, r, n, o);
+    const first = ops.join('|');
+    const want = 'begin|rect 68 69 4 2|rect 76 78 8 4|rect 90 90 40 20|fill #abcdef 0.12';
+    ops.length = 0;
+    clock += 100;
+    A._lmMmViews(ctx, r, r, n, o);
+    const cached = gathers === 1 && ops.join('|') === want;
+    clock += 200;
+    A._lmMmViews(ctx, r, r, n, o);
+    const again = gathers === 2;
+    LMa._connectSeq = 2;
+    clock += 1;
+    A._lmMmViews(ctx, r, r, n, o);
+    const onSeq = gathers === 3;
+    /* past the border: clamped to the map area; 40 boxes: 32 kept */
+    boxes = [{ name: 'P1', b: [-9000, -9000, 0, 0], kind: 0 }];
+    for (let i = 0; i < 39; i++)
+        boxes.push({ name: 'x', b: [i * 100, 0, i * 100 + 100, 100], kind: 0 });
+    LMa._connectSeq = 3;
+    ops.length = 0;
+    A._lmMmViews(ctx, r, r, n, o);
+    const clamp = ops[1] === 'rect 0 0 70 70', capped = ops.filter((s) => s.startsWith('rect')).length === 32;
+    check('137 gap 14 _lmMmViews: one faint fill of the current views (stale left out), clamped to the map area, at most 32, gathered at most every 250 ms and on a connection change', first === want && cached && again && onSeq && clamp && capped, JSON.stringify({ first, cached, again, onSeq, clamp, capped, gathers }));
+    const mm = rd('LMexpress/engine/core/app/app-minimap.js');
+    check('137 gap 14 drawMiniMap draws them only with Minimap > showMiniMapViews on', /if \(defaultmapsettings\.showMiniMapViews\)\s*this\._lmMmViews\(this\.miniMapCtx, r, l, n, o\)/.test(mm));
+})();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

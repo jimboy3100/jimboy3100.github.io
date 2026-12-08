@@ -340,24 +340,49 @@
                     this.ctx = k0;
                 }
             })) return;
-            var seenColor = defaultSettings.bordersColor || '#ffffff', estColor = '#ffb000';
             if (Number.isFinite(LM.mapMinX) && Number.isFinite(LM.mapMaxX) && Number.isFinite(LM.mapMinY) && Number.isFinite(LM.mapMaxY)) {
                 this.drawViewport(ctx, 'map', LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, '#808080', 15);
             }
+            /* settled, verified spectator views (kind 1): drawn after the others, trimmed where they
+             * overlap (_lmViewTrim; reused entries) */
+            var grid = this._lmViewGrid || (this._lmViewGrid = []), gn = 0, self = this;
+            this._lmEachView(function (name, minX, minY, maxX, maxY, color, kind) {
+                if (kind !== 1) { self.drawViewport(ctx, name, minX, minY, maxX, maxY, color, 15); return; }
+                var gb = grid[gn] || (grid[gn] = { name: '', r: [0, 0, 0, 0], d: [0, 0, 0, 0] });
+                gb.name = name;
+                gb.r[0] = gb.d[0] = minX; gb.r[1] = gb.d[1] = minY; gb.r[2] = gb.d[2] = maxX; gb.r[3] = gb.d[3] = maxY;
+                gn++;
+            });
+            var seenColor = defaultSettings.bordersColor || '#ffffff';
+            this._lmViewTrim(grid, gn);
+            for (var j = 0; j < gn; j++) {
+                var d = grid[j].d;
+                /* (never empty for real views; if it were, the whole view rather than nothing) */
+                if (!(d[2] > d[0] && d[3] > d[1])) d = grid[j].r;
+                this.drawViewport(ctx, grid[j].name, d[0], d[1], d[2], d[3], seenColor, 15);
+            }
+        },
+        /* The server view of each connection, the boxes of Show viewports (drawViewPorts) and of the
+         * minimap's "what each connection sees" (application._lmMmViews): emit(name, minX, minY, maxX,
+         * maxY, colour, kind) for P1 (its food box, calMinMax), each multibox unit (its food box, else
+         * its estimated view) and each spectator connection, in the main display frame. kind 0: a
+         * current view; 1: a settled, verified spectator view (Show viewports trims where they
+         * overlap); 2: not current or maybe mirrored (stale, unverified). It reads every pellet of the
+         * units and spectators (_lmConnFoodBoxes): the minimap gathers it at most every 250 ms. */
+        /** @this {DrawRender2D} @param {LmViewEmit} emit */
+        _lmEachView(this: DrawRender2D, emit: LmViewEmit) {
+            var seenColor = defaultSettings.bordersColor || '#ffffff', estColor = '#ffb000';
             var mbOn = !!legendmod.multiBoxPlayerExists;
             /* MB-R21: skip drawing the main viewport rectangle when the main player is dead
              * and multibox is active (its world updates are suppressed, so the rectangle
              * would show a stale position and clutter the viewport display) */
-            if (Number.isFinite(LM.srvViewMinX) && !(mbOn && window.mainPlayerDeadMbActive && lmMbMainHeld())) this.drawViewport(ctx, 'P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? lmMbSlotColor(1) : seenColor, 15);
+            if (Number.isFinite(LM.srvViewMinX) && !(mbOn && window.mainPlayerDeadMbActive && lmMbMainHeld())) emit('P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? lmMbSlotColor(1) : seenColor, 0);
             var list = window.spects || (typeof spects !== "undefined" ? spects : null);
             if (!list || !list.length) return;
             var sizeOf = typeof window.lmServerViewSize === 'function' ? window.lmServerViewSize : null;
             /* world units -> the main frame (its own scale k) */
             var mkx = LM._lmBorderKX != null && LM._lmBorderKX > 0 ? LM._lmBorderKX : 1, mky = LM._lmBorderKY != null && LM._lmBorderKY > 0 ? LM._lmBorderKY : 1;
             var boxes = this._lmConnFoodBoxes(list);
-            /* settled, verified spectator views: drawn after the loop, trimmed where they overlap
-             * (_lmViewTrim; reused entries, nothing allocated per frame) */
-            var grid = this._lmViewGrid || (this._lmViewGrid = []), gn = 0;
             var rs = this._lmViewRect || (this._lmViewRect = [0, 0, 0, 0]), now = Date.now();
             for (var i = 0; i < list.length; i++) {
                 var sp = list[i];
@@ -372,11 +397,11 @@
                         !Number.isFinite(sp.playerX) || !Number.isFinite(sp.playerY)) continue;
                     var slot = lmMbSlotOf(sp), label = 'P' + slot, slotColor = lmMbSlotColor(slot) || seenColor;
                     if (seen) {
-                        this.drawViewport(ctx, label, seen.minX, seen.minY, seen.maxX, seen.maxY, slotColor, 15);
+                        emit(label, seen.minX, seen.minY, seen.maxX, seen.maxY, slotColor, 0);
                     } else if (sizeOf) {
                         v = sizeOf(typeof window.lmPlayerViewScale === 'function' ? window.lmPlayerViewScale(sp.playerSize) : 1);
                         var hw = v[0] / mkx / 2, hh = v[1] / mky / 2;
-                        this.drawViewport(ctx, label + ' est.', sp.playerX - hw, sp.playerY - hh, sp.playerX + hw, sp.playerY + hh, slotColor, 15);
+                        emit(label + ' est.', sp.playerX - hw, sp.playerY - hh, sp.playerX + hw, sp.playerY + hh, slotColor, 0);
                     }
                     continue;
                 }
@@ -393,25 +418,15 @@
                 var covered = typeof sp._lmCoverageOk === 'function' ? sp._lmCoverageOk() : !unv;
                 var r = typeof sp._lmServerViewDisplay === 'function' ? sp._lmServerViewDisplay(rs, true) : null;
                 if (r && arrived && covered && !stale && !unv) {
-                    var gb = grid[gn] || (grid[gn] = { name: '', r: [0, 0, 0, 0], d: [0, 0, 0, 0] });
                     /* the settled view covers its place (_lmCoverageOk), but the frame may still
                      * leave its cells out (lmSrcContributes: world updates late against the main
                      * socket or older than 1 s): "not drawn", not the same as contributing */
-                    gb.name = typeof lmSrcContributes === 'function' && !lmSrcContributes(sp, now) ? name + ' not drawn' : name;
-                    for (var q = 0; q < 4; q++) gb.r[q] = gb.d[q] = r[q];
-                    gn++;
+                    emit(typeof lmSrcContributes === 'function' && !lmSrcContributes(sp, now) ? name + ' not drawn' : name, r[0], r[1], r[2], r[3], seenColor, 1);
                 } else if (r) {
-                    this.drawViewport(ctx, name + (stale ? ' stale' : arrived ? '' : ' moving') + unv, r[0], r[1], r[2], r[3], estColor, 15);
+                    emit(name + (stale ? ' stale' : arrived ? '' : ' moving') + unv, r[0], r[1], r[2], r[3], estColor, stale || unv ? 2 : 0);
                 } else if (seen) {
-                    this.drawViewport(ctx, name + ' food' + unv, seen.minX, seen.minY, seen.maxX, seen.maxY, estColor, 15);
+                    emit(name + ' food' + unv, seen.minX, seen.minY, seen.maxX, seen.maxY, estColor, unv ? 2 : 0);
                 }
-            }
-            this._lmViewTrim(grid, gn);
-            for (var j = 0; j < gn; j++) {
-                var d = grid[j].d;
-                /* (never empty for real views; if it were, the whole view rather than nothing) */
-                if (!(d[2] > d[0] && d[3] > d[1])) d = grid[j].r;
-                this.drawViewport(ctx, grid[j].name, d[0], d[1], d[2], d[3], seenColor, 15);
             }
         },
         /* Show viewports: settled views that overlap (the Full Map seams, 528 / 175 units, drawn

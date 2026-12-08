@@ -237,6 +237,9 @@
                         this.miniMapCtx.stroke();
                         this.miniMapCtx.restore();
                     }
+                    /* optional: what each connection sees, under the ghost cells and dots */
+                    if (defaultmapsettings.showMiniMapViews)
+                        this._lmMmViews(this.miniMapCtx, r, l, n, o);
                     /* the same list age as the game canvas: a list that stopped coming is not drawn
                      * here either (it was kept on the minimap for as long as the socket stayed open) */
                     if (defaultmapsettings.showMiniMapGhostCells && !lmGhostListExpired(ogario, Date.now())) {
@@ -429,6 +432,57 @@
                     this.miniMapCtx.restore();
                 }
             }
+        },
+        /* Minimap > "Show what each connection sees": the server view of each connection (P1, the
+         * multibox units, the spectators and Full Map tiles: the boxes of Show viewports,
+         * drawRender._lmEachView) filled faintly in one path, so overlaps are not darker. The boxes
+         * are gathered at most every 250 ms (that reads the pellets of every unit and
+         * spectator) and on a connection change, at most 32 of them, into a reused
+         * list in main frame coordinates; each draw only places and fills them. Stale and
+         * unverified (maybe mirrored) views are left out. Drawing only: nothing waits for it. */
+        _lmMmViews(ctx, r, l, n, o) {
+            var v = this._lmMmView || (this._lmMmView = { at: 0, seq: -1, n: 0, b: [], emit: null }), now = Date.now();
+            var seq = (LM && LM._connectSeq) || 0;
+            if (now - v.at >= 250 || now < v.at || v.seq !== seq) {
+                v.at = now;
+                v.seq = seq;
+                v.n = 0;
+                var emit = v.emit || (v.emit = function (_name, minX, minY, maxX, maxY, _color, kind) {
+                    /* (4 numbers a box: 32 boxes) */
+                    if (kind === 2 || v.n >= 128 || !(maxX > minX && maxY > minY))
+                        return;
+                    v.b[v.n++] = minX;
+                    v.b[v.n++] = minY;
+                    v.b[v.n++] = maxX;
+                    v.b[v.n++] = maxY;
+                });
+                try {
+                    if (drawRender && typeof drawRender._lmEachView === 'function')
+                        drawRender._lmEachView(emit);
+                }
+                catch (eViews) {
+                    v.n = 0;
+                }
+            }
+            if (!v.n || !(n > 0))
+                return;
+            var b = v.b, any = false;
+            ctx.beginPath();
+            for (var i = 0; i < v.n; i += 4) {
+                /* the map's area of the minimap only (0..o): a view past the border is cut there */
+                var x0 = Math.max(0, Math.min(o, (b[i] + r) * n)), y0 = Math.max(0, Math.min(o, (b[i + 1] + l) * n));
+                var x1 = Math.max(0, Math.min(o, (b[i + 2] + r) * n)), y1 = Math.max(0, Math.min(o, (b[i + 3] + l) * n));
+                if (x1 - x0 < 0.5 || y1 - y0 < 0.5)
+                    continue;
+                ctx.rect(x0, y0, x1 - x0, y1 - y0);
+                any = true;
+            }
+            if (!any)
+                return;
+            ctx.fillStyle = defaultSettings.miniMapSectorsColor || '#ffffff';
+            ctx.globalAlpha = 0.12;
+            ctx.fill();
+            ctx.globalAlpha = 1;
         },
         /* the sectors canvas is current: painted for these inputs (grid, map mode, colour and font
          * included), on this canvas, still in the page, its backing size untouched and no web font

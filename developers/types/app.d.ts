@@ -604,6 +604,10 @@ interface LmApplication {
     _lmMmSectorsCurrent(x: number, y: number, size: number, height: number, scale: number): boolean;
     drawMiniMapSectors(x: number, y: number, size: number, height: number, scale: number): void;
     resetMiniMapSectors(): void;
+    /* the connection views on the minimap (r, l: the map offsets, n: its scale, o: its map size in px) */
+    _lmMmViews(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, o: number): void;
+    /* their boxes (b: n numbers, [minX, minY, maxX, maxY] each), gathered at `at` for connection seq */
+    _lmMmView?: { at: number; seq: number; n: number; b: number[]; emit: LmViewEmit | null };
     drawSelectedCell(ctx: CanvasRenderingContext2D): void;
     dTok(ctx: CanvasRenderingContext2D, size: number): void;
     setVirusColor(size: number): string;

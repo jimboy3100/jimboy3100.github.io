@@ -143,6 +143,7 @@ var defaultmapsettings: LmSettingsValues = {
     showExtraMiniMapGuides: true,
     showMiniMapGhostCells: true,
     showMiniMapTrail: false,      /* last ~60 s of the own path on the minimap */
+    showMiniMapViews: false,      /* the server view of each connection on the minimap, faint */
     oneColoredTeammates: false,
     //optimizedFood: true,
     rainbowFood: true,
@@ -445,6 +446,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     showExtraMiniMapGuides: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap', 'auto-join'] },
     showMiniMapGhostCells: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap', 'auto-join'] },
     showMiniMapTrail: { owner: 'minimap', consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'app-skin-upload'] },
+    showMiniMapViews: { owner: 'minimap', consumers: ['app-menu-build', 'app-minimap'] },
     oneColoredTeammates: { owner: 'minimap', consumers: ['app-menu-build', 'gui-context-chat'] },
     rainbowFood: { owner: 'food', consumers: ['render-2d-borders-food', 'render-pixi-land-pack', 'spect', 'auto-join'] },
     oppColors: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'render-2d-pixi-removed', 'render-scene-gate', 'player-metrics', 'unit-own', 'auto-join'] },

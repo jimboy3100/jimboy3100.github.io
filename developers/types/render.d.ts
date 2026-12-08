@@ -2468,6 +2468,8 @@ interface DrawRender {
     /* per connection (number): the box of its food in LM.foodMulti; list: the spect.js connections */
     _lmConnFoodBoxes(list: ArrayLike<LmMbUnit | null | undefined>): Record<string, LmViewBox>;
     drawViewPorts(ctx: CanvasRenderingContext2D): void;
+    /* the server view of each connection (Show viewports, the minimap's connection views) */
+    _lmEachView(emit: LmViewEmit): void;
     _lmViewTrim(g: LmViewGridEntry[], n: number): void;
     drawWaves(): void;
     drawLmPings(fxCtx: CanvasRenderingContext2D): void;

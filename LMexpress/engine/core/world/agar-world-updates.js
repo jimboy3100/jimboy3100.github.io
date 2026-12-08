@@ -500,6 +500,10 @@
                 (window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }))) {
                 this._lmKillerMultiAt = Date.now();
             }
+            /* free spectate following the victim's player: when it was his last cell in view the
+             * follow passes to the eater (follow-target _lmSpecCellEaten; only while following) */
+            if (this._lmSpecCell && eaterID && !_victimWasPlayer && typeof this._lmSpecCellEaten === 'function')
+                this._lmSpecCellEaten(eaterRawID, eaterID, victimID);
             /* LMEvents 'kill': one of my cells ate a cell of another player (not food, ejected
              * mass, viruses or my multibox units' cells: on this connection the victim is the
              * main copy of a unit cell, lmMbOwnUnitCell); only built while someone listens */

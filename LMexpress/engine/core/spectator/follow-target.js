@@ -120,7 +120,7 @@
                 }
                 return null;
             }
-            var pick = { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now(), seq: this._connectSeq || 0 };
+            var pick = this._lmSpecCellOf(best);
             if (!this._lmSpecFree())
                 return null; /* (switching clears a previous follow) */
             this._lmSpecLb = null; /* one follow at a time */
@@ -196,6 +196,18 @@
                 t.mass = ~~(ws / 100);
                 t.at = now;
                 t.vd = null;
+                /* still in view: an eat before was not of his last cell */
+                t.next = null;
+            }
+            else if (t.next && now - (t.eatAt || 0) < 2000 && (t.next.seq || 0) === (this._connectSeq || 0)) {
+                /* his last cell in view was eaten (_lmSpecCellEaten): the eater is followed now, as
+                 * if clicked; by its cell when it is still here, else by its nick and colour */
+                var nt = t.next, ec = this.indexedCells && this.indexedCells[t.eater || 0];
+                if (ec && !ec.removed && !ec.isFood && !ec.isVirus && !ec.isEjected && ec.size > 0)
+                    nt = this._lmSpecCellOf(ec);
+                nt.at = now;
+                this._lmSpecCell = nt;
+                return nt;
             }
             else {
                 /* out of view: the one leaderboard ghost with the same nick (lmGhostOfName /
@@ -233,6 +245,49 @@
         _lmSpecCellStop() {
             this._lmSpecCell = null;
         },
+        /* The follow of a player by one of his cells (its nick and colour, its centre and mass now):
+         * a click on him, Watch killer's killer in view and the eater the follow passes to. */
+        /** @param {LmCell} c */
+        _lmSpecCellOf(c) {
+            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: ~~(c.size * c.size / 100), at: Date.now(), seq: this._connectSeq || 0 };
+        },
+        /* Following passes to whoever eats the followed player (#137 gap 4): an eat record of this
+         * connection (agar-world-updates _lmWuEatEvents, before the victim is removed) whose victim is
+         * the followed player's last cell in view (nick and colour, as _lmSpecCellPos counts them) and
+         * whose eater is another player's cell keeps that eater on the follow (next, the follow of
+         * it); _lmSpecCellPos then follows it when the player has no cell left in view. A merge of
+         * his own cells is no eat of him. Only while a clicked or Watch killer follow runs; one pass
+         * over the cells only when his cell was eaten. Never throws into the world update. */
+        /**
+         * @param {number} eaterRawID
+         * @param {LmCell} eaterID
+         * @param {LmCell} victimID
+         */
+        _lmSpecCellEaten(eaterRawID, eaterID, victimID) {
+            var t = this._lmSpecCell;
+            if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0))
+                return;
+            if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color)
+                return;
+            if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0))
+                return;
+            if ((eaterID.nick || '') === t.nick && eaterID.color === t.color)
+                return;
+            /* another cell of his still in view: he lives on (that eat was not of him) */
+            var cs = this.cells || [];
+            for (var i = 0; i < cs.length; i++) {
+                var c = cs[i];
+                if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
+                    continue;
+                if ((c.nick || '') === t.nick && c.color === t.color) {
+                    t.next = null;
+                    return;
+                }
+            }
+            t.eater = eaterRawID;
+            t.eatAt = Date.now();
+            t.next = this._lmSpecCellOf(eaterID);
+        },
         /* "Watch killer" (Game Over card, lmKiller.cellId): free spectate following the cell that ate
          * me; when it is gone, the killer's biggest visible cell (or leaderboard entry) by nick. */
         _lmWatchKiller() {
@@ -260,7 +315,7 @@
                 this.sendFreeSpectate();
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
-            this._lmSpecCell = best ? { nick: best.nick || '', color: best.color, x: best.x, y: best.y, mass: ~~(best.size * best.size / 100), at: Date.now(), seq: this._connectSeq || 0 } :
+            this._lmSpecCell = best ? this._lmSpecCellOf(best) :
                 /* not in view yet: wait up to 4 s for that id (or a cell / leaderboard entry with the nick) */
                 { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000, seq: this._connectSeq || 0 };
             return true;

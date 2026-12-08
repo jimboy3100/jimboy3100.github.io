@@ -826,6 +826,11 @@
       "owner": "minimap",
       "default": false
     },
+    "showMiniMapViews": {
+      "label": "Show what each connection sees",
+      "owner": "minimap",
+      "default": false
+    },
     "oneColoredTeammates": {
       "label": "One-colored teammates",
       "owner": "minimap",

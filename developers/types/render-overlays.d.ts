@@ -22,6 +22,10 @@ declare function ogarhusettings(): void;
  * (r its real box, d the box drawn after _lmViewTrim; [minX, minY, maxX, maxY]) */
 interface LmViewBox { minX: number; minY: number; maxX: number; maxY: number; n: number; }
 interface LmViewGridEntry { name: string; r: number[]; d: number[]; }
+/* drawRender._lmEachView: one connection's server view [minX, minY, maxX, maxY] in the main display
+ * frame; kind 0 current, 1 a settled verified spectator view (Show viewports trims it), 2 stale or
+ * unverified */
+type LmViewEmit = (name: string, minX: number, minY: number, maxX: number, maxY: number, color: string, kind: 0 | 1 | 2) => void;
 /* performance.memory (Chromium only): the JS heap, logged with a stall */
 interface Performance { readonly memory?: { usedJSHeapSize: number; totalJSHeapSize: number; jsHeapSizeLimit: number }; }
 /* the loaded flags of the render-2d-*.js files split out of render-2d-overlays.js (ARCH-OVERLAYS-SPLIT) */

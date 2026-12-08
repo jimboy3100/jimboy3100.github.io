@@ -390,6 +390,9 @@ interface LmSpecCellRecord {
     at: number; wait?: number; seq: number;
     /* its distance from the view when last seen (null: not known) */
     vd?: number | null;
+    /* his last cell in view was eaten (_lmSpecCellEaten): the eater's cell id, when, and the follow
+     * of the eater that _lmSpecCellPos passes to */
+    eater?: number; eatAt?: number; next?: LmSpecCellRecord | null;
 }
 /* Array.prototype.stDev (replay-runtime.js, not enumerable): the population standard deviation of
  * the numbers (ws-codec.js logs it for the ping samples) */
@@ -650,6 +653,8 @@ interface LmConnection {
     _lmSpecCellPick(x: number, y: number): LmSpecCellRecord | null | undefined;
     _lmSpecCellPos(): { x: number; y: number } | null;
     _lmSpecCellStop(): void;
+    _lmSpecCellOf(c: LmCell): LmSpecCellRecord;
+    _lmSpecCellEaten(eaterRawID: number, eaterID: LmCell, victimID: LmCell): void;
     _lmSpecClickAt(target: LmSpecClickTarget | null | undefined, clientX?: number | undefined, clientY?: number | undefined, onlyCheck?: boolean | undefined): boolean;
     _lmSpecFree(): boolean;
     _lmSpecLb?: number | null | undefined;

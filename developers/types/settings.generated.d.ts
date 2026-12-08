@@ -99,6 +99,7 @@ interface LmSettingsValues {
     showExtraMiniMapGuides: boolean; /* owner minimap */
     showMiniMapGhostCells: boolean; /* owner minimap */
     showMiniMapTrail: boolean; /* owner minimap */
+    showMiniMapViews: boolean; /* owner minimap */
     oneColoredTeammates: boolean; /* owner minimap */
     rainbowFood: boolean; /* owner food */
     oppColors: boolean; /* owner helpers */
