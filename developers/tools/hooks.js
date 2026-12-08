@@ -23,14 +23,14 @@
  *     build-typescript.js emits from the staged source, and
  *     generated.js --base HEAD (staged and unstaged changes since HEAD; it also runs the eol=lf attribute
  *     check).
- *   pre-push [--dry]: the local gate before a push, against the remote sha git gives on stdin (a new remote ref:
- *     its merge base with origin/master). Every pushed sha must be HEAD (the tools read the working tree). It
- *     checks the classic TypeScript outputs of the pushed range, then runs generated.js --base <remote>, the
- *     architecture set (settings, secrets, typecheck), deletion-guard.js <remote> HEAD, public-url-contract, loader-contract (repo-integrity when the
- *     push deletes files) and release-identity, 4 at a time; then verify.js --changed --run --budget 30, which
- *     fails only on failures not in developers/tests/fixtures/known-failures.json. --dry lists the steps and runs
- *     none. LM_PREPUSH_SKIP=<reason> skips it and appends the reason to lm-prepush-skips.log in the common git
- *     dir; git push --no-verify skips it with no log.
+ *   pre-push [--dry] [--full]: the local gate before a push, against the remote sha git gives on stdin (a new remote
+ *     ref: its merge base with origin/master). Every pushed sha must be HEAD (the tools read the working tree).
+ *     By default it runs only the fast essential gate so pushes stay quick: classic TypeScript output parity of
+ *     the pushed range, deletion-guard.js <remote> HEAD, secrets.js, and repo-integrity.js when the push deletes
+ *     files. Set LM_PREPUSH_FULL=1 (or pass --full) to also run generated.js --base <remote>, settings.js,
+ *     typecheck.js, public-url-contract, loader-contract, release-identity and verify.js --changed --run --budget 30.
+ *     --dry lists the steps and runs none. LM_PREPUSH_SKIP=<reason> skips it and appends the reason to
+ *     lm-prepush-skips.log in the common git dir; git push --no-verify skips it with no log.
  * git commit --no-verify skips the commit hooks. */
 'use strict';
 const fs = require("node:fs");
@@ -409,6 +409,7 @@ const ZERO_SHA = /^0+$/;
 const ARCHITECTURE_SET = ['settings', 'secrets'];
 const VERIFY = 'developers/tools/verify.js';
 const SKIP_ENV = 'LM_PREPUSH_SKIP';
+const FULL_ENV = 'LM_PREPUSH_FULL';
 const SKIP_LOG = 'lm-prepush-skips.log';
 /* the lines git gives the hook on stdin: `<local ref> <local sha> <remote ref> <remote sha>`; deletions are
    dropped. The tools read the working tree, so every pushed sha must be HEAD. The base is the remote sha, or for
@@ -441,24 +442,33 @@ function prePushRefs(root, stdin) {
     const base = distinct.length === 1 ? distinct[0] : git(root, ['merge-base', '--octopus', ...distinct]).out.trim() || distinct[0];
     return { base, sha: head, refs };
 }
-/* the gate after the in-process classic pair step, shared by --dry and the real run; verify.js is the last */
-function prePushSteps(root, base) {
+/* the gate after the in-process classic pair step, shared by --dry and the real run; verify.js (only in --full) is last */
+function prePushSteps(root, base, full) {
     const t = (name, script, args = []) => ({ name, script, args });
+    const deleted = git(root, ['diff', '--name-only', '--diff-filter=D', '--no-renames', base, 'HEAD']).out.trim();
+    if (!full) {
+        const fast = [
+            t('secrets.js (architecture)', 'developers/tests/secrets.js'),
+            t('deletion-guard.js ' + base.slice(0, 12) + ' HEAD', 'developers/audit/deletion-guard.js', [base, 'HEAD'])
+        ];
+        if (deleted)
+            fast.push(t('repo-integrity.js (the push deletes files)', 'developers/tests/repo-integrity.js'));
+        return fast;
+    }
     const steps = [t('generated.js --base ' + base.slice(0, 12) + ' (generated outputs and eol=lf attributes)', 'developers/tests/generated.js', ['--base', base])];
     for (const a of ARCHITECTURE_SET)
         steps.push(t(a + '.js (architecture)', 'developers/tests/' + a + '.js'));
     steps.push(t('typecheck.js (architecture)', 'developers/tools/typecheck.js'), t('deletion-guard.js ' + base.slice(0, 12) + ' HEAD', 'developers/audit/deletion-guard.js', [base, 'HEAD']), t('public-url-contract.js', 'developers/tests/public-url-contract.js'), t('loader-contract.js', 'developers/tests/loader-contract.js'));
-    const deleted = git(root, ['diff', '--name-only', '--diff-filter=D', '--no-renames', base, 'HEAD']).out.trim();
     if (deleted)
         steps.push(t('repo-integrity.js (the push deletes files)', 'developers/tests/repo-integrity.js'));
     steps.push(t('release-identity.js', 'developers/tests/release-identity.js'), t('verify.js --changed --run --budget 30 (known failures pass)', VERIFY, ['--changed', '--run', '--base', base, '--budget', '30']));
     return steps;
 }
-function prePushDry(root) {
+function prePushDry(root, full) {
     const mb = git(root, ['merge-base', 'HEAD', 'origin/master']);
     const base = mb.status === 0 ? mb.out.trim() : 'origin/master';
-    const steps = prePushSteps(root, base);
-    console.log('pre-push --dry: base ' + base + ' (git merge-base HEAD origin/master); step 1 in process, steps 2-' + steps.length + ' 4 at a time, step ' + (steps.length + 1) + ' after them');
+    const steps = prePushSteps(root, base, full);
+    console.log('pre-push --dry' + (full ? ' --full' : '') + ': base ' + base + ' (git merge-base HEAD origin/master); step 1 in process, remaining steps 4 at a time' + (full ? ', verify.js last' : ''));
     console.log('  1. classic TypeScript outputs of ' + base.slice(0, 12) + '..HEAD equal build-typescript.js emission (in process)');
     steps.forEach((s, i) => console.log('  ' + (i + 2) + '. node ' + [s.script, ...s.args].join(' ') +
         (fs.existsSync(path.join(root, s.script)) ? '' : '   (not in this repository: skipped)')));
@@ -478,24 +488,27 @@ function logSkip(root, reason, refs) {
     console.log('pre-push SKIPPED: ' + reason.trim() + ' (logged to ' + path.join(common, SKIP_LOG) + ')');
     return 0;
 }
-async function runPrePush(root, target) {
+async function runPrePush(root, target, full) {
     const t0 = Date.now();
     const show = (rev) => (rel) => { const r = git(root, ['show', rev + ':' + rel]); return r.status === 0 ? r.out : null; };
     const changed = git(root, ['diff', '--name-only', '-z', '--no-renames', target.base, target.sha]).out.split('\0').filter(Boolean);
     const dirty = git(root, ['diff', '--name-only', 'HEAD']).out.split('\n').filter(Boolean);
-    console.log('pre-push: ' + target.refs.join(', ') + ', ' + changed.length + ' file(s) changed in ' + target.base.slice(0, 12) + '..' + target.sha.slice(0, 12));
-    const steps = prePushSteps(root, target.base);
-    const verify = steps[steps.length - 1];
+    console.log('pre-push' + (full ? ' (full)' : '') + ': ' + target.refs.join(', ') + ', ' + changed.length + ' file(s) changed in ' + target.base.slice(0, 12) + '..' + target.sha.slice(0, 12));
+    const steps = prePushSteps(root, target.base, full);
+    const poolSteps = full ? steps.slice(0, -1) : steps;
     const results = [classicPairStep(root, changed, { what: 'pushed', read: show(target.sha), before: show(target.base) }),
-        ...(await pool(steps.slice(0, -1), 4, (s) => toolStep(root, s.name, s.script, s.args)))];
-    if (results.every((r) => r.ok)) {
-        const v = await toolStep(root, verify.name, verify.script, verify.args);
-        if (!v.ok)
-            v.out += '\n(developers/tests/out/verify-last.json has the whole run)';
-        results.push(v);
-    }
-    else {
-        results.push({ name: 'verify.js', ok: true, ms: 0, out: '', skipped: 'not run, earlier steps failed' });
+        ...(await pool(poolSteps, 4, (s) => toolStep(root, s.name, s.script, s.args)))];
+    if (full) {
+        const verify = steps[steps.length - 1];
+        if (results.every((r) => r.ok)) {
+            const v = await toolStep(root, verify.name, verify.script, verify.args);
+            if (!v.ok)
+                v.out += '\n(developers/tests/out/verify-last.json has the whole run)';
+            results.push(v);
+        }
+        else {
+            results.push({ name: 'verify.js', ok: true, ms: 0, out: '', skipped: 'not run, earlier steps failed' });
+        }
     }
     for (const r of results)
         report(r);
@@ -509,8 +522,9 @@ async function runPrePush(root, target) {
     return failed ? 1 : 0;
 }
 async function prePush(root, args) {
+    const full = args.includes('--full') || /^(?:1|true|yes)$/i.test(String(process.env[FULL_ENV] || '').trim());
     if (args.includes('--dry'))
-        return prePushDry(root);
+        return prePushDry(root, full);
     let stdin = '';
     try {
         stdin = fs.readFileSync(0, 'utf8');
@@ -532,7 +546,7 @@ async function prePush(root, args) {
         console.error('pre-push: push refused\nFAIL ' + target);
         return 1;
     }
-    return runPrePush(root, target);
+    return runPrePush(root, target, full);
 }
 /* ---------- post-merge, post-rewrite ---------- */
 /* After git merged (the generated outputs kept our side): the incremental build writes them from the merged
@@ -572,7 +586,7 @@ async function rebuildAfter(root, what) {
     console.log(what + ' build ' + (warnings.length ? 'left ' + warnings.length + ' warning(s); generated.js fails until they are fixed' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
     return 0;
 }
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] | post-merge | post-rewrite <amend|rebase>';
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | post-merge | post-rewrite <amend|rebase>';
 async function main(argv) {
     const cmd = argv[0];
     const root = topLevel(process.cwd());

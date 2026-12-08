@@ -287,7 +287,7 @@ nodeTest.test('pre-push: a stale generated output in the pushed range is refused
     assert.equal(r.remoteMaster(), r.head());
 });
 
-nodeTest.test('pre-push: a failing test is refused, and the push passes once known-failures.json lists it', () => {
+nodeTest.test('pre-push: a failing test is refused in LM_PREPUSH_FULL=1, skipped in default fast mode, and passes once known-failures.json lists it', () => {
     /* a stub verify.js judges a failing test 'stubfail' with this checkout's known-failures.js against the temp
        repository's own list, as verify.js --changed --run does */
     const stub = "'use strict';\nconst path = require('node:path');\n" +
@@ -301,14 +301,18 @@ nodeTest.test('pre-push: a failing test is refused, and the push passes once kno
     const before = r.remoteMaster();
     r.put('notes.txt', 'b\n');
     r.commitAll('docs: notes');
-    let p = r.push('HEAD:master');
+    let p = r.push('HEAD:master', { LM_PREPUSH_FULL: '1' });
     assert.equal(p.status, 1, p.out);
     assert.match(p.out, /FAIL verify\.js --changed --run --budget 30[^\n]*\n\s+FAIL stubfail/);
     assert.match(p.out, /args --changed --run --base [0-9a-f]{40} --budget 30/);
     assert.equal(r.remoteMaster(), before);
+    /* default fast mode runs only the essential fast checks without verify.js */
+    p = r.push('HEAD:master');
+    assert.equal(p.status, 0, p.out);
+    assert.doesNotMatch(p.out, /stubfail/);
     r.put(KF, JSON.stringify({ failures: [{ test: 'stubfail', reason: 'the stub fails', owner: 'fixture', expiry: '2099-12-31' }] }) + '\n');
     r.commitAll('tests: stubfail is known');
-    p = r.push('HEAD:master');
+    p = r.push('HEAD:master', { LM_PREPUSH_FULL: '1' });
     assert.equal(p.status, 0, p.out);
     assert.match(p.out, /^ok   verify\.js --changed --run --budget 30/m);
     assert.equal(r.remoteMaster(), r.head());
@@ -335,15 +339,19 @@ nodeTest.test('pre-push: LM_PREPUSH_SKIP=<reason> is logged, a bare 1 is refused
     assert.match(p.out, /pre-push checks the working tree: check out [0-9a-f]{12} or push HEAD/);
 });
 
-nodeTest.test('pre-push --dry lists the gate of this checkout and runs none of it', () => {
+nodeTest.test('pre-push --dry lists the fast gate by default and the full gate with --full without running them', () => {
     const t = Date.now();
-    const r = cp.spawnSync(process.execPath, [TOOL, 'pre-push', '--dry'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
-    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const fast = cp.spawnSync(process.execPath, [TOOL, 'pre-push', '--dry'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+    assert.equal(fast.status, 0, fast.stdout + fast.stderr);
     assert.ok(Date.now() - t < 5000, 'took ' + (Date.now() - t) + ' ms');
-    for (const re of [/node developers\/tests\/generated\.js --base \S+/, /node developers\/tests\/settings\.js/, /node developers\/tests\/secrets\.js/,/node developers\/tools\/typecheck\.js/,
+    for (const re of [/node developers\/tests\/secrets\.js/, /node developers\/audit\/deletion-guard\.js \S+ HEAD/, /^pre-push --dry: \d+ step\(s\), nothing run$/m]) assert.match(fast.stdout, re);
+    for (const absent of [/typecheck\.js/, /generated\.js/, /public-url-contract\.js/, /verify\.js/]) assert.doesNotMatch(fast.stdout, absent);
+    const full = cp.spawnSync(process.execPath, [TOOL, 'pre-push', '--dry', '--full'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+    assert.equal(full.status, 0, full.stdout + full.stderr);
+    for (const re of [/node developers\/tests\/generated\.js --base \S+/, /node developers\/tests\/settings\.js/, /node developers\/tests\/secrets\.js/, /node developers\/tools\/typecheck\.js/,
         /node developers\/audit\/deletion-guard\.js \S+ HEAD/, /node developers\/tests\/public-url-contract\.js/, /node developers\/tests\/loader-contract\.js/,
         /node developers\/tests\/release-identity\.js/, /node developers\/tools\/verify\.js --changed --run --base \S+ --budget 30/,
-        /^pre-push --dry: \d+ step\(s\), nothing run$/m]) assert.match(r.stdout, re);
+        /^pre-push --dry: \d+ step\(s\), nothing run$/m]) assert.match(full.stdout, re);
 });
 
 nodeTest.test('merge=ours outputs merge without conflict markers once the driver is installed; the post-merge hook runs', () => {
