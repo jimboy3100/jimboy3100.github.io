@@ -611,11 +611,14 @@ function changeregion() {
         /* true, true: build the list and return to the last private server the player used */
         deleteGamemode(true, true);
     } else {
+        /* Leaving Private: the private socket replaced agar.io without an onDisconnect,
+         * so master still thinks it is connected and setRegion/setGameMode with the
+         * same values would not reconnect. Also when no Private list was built: a server
+         * joined by the Join box, a link or the server search shows Private in #region
+         * (the connectTarget hook), and picking the region of the arena before did nothing. */
+        var _lmRgConn = window.legendmod;
+        if (window.master && (window.gamemodeBackup || (_lmRgConn && _lmRgConn.ws && _lmRgConn.serverType !== 'agario'))) window.master.connectionActive = false;
         if (window.gamemodeBackup) {
-            /* Leaving Private: the private socket replaced agar.io without an onDisconnect,
-             * so master still thinks it is connected and setRegion/setGameMode with the
-             * same values would not reconnect. */
-            if (window.master) window.master.connectionActive = false;
             $('#gamemode').empty();
             $("#gamemode").append(window.gamemodeBackup);
             window.gamemodeBackup = null;

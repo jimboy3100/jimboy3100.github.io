@@ -2754,6 +2754,21 @@ pending.push((async () => {
     handlers.forEach((fn) => fn.call(regionSel));
     check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html / LMexpress.html, one delegated handler)', inline.every((x) => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && copies.join('|') === 'app' && LM.isLegendWorld === false && ogario.isLegendWorld === false, JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region, copies }));
 })();
+/* AM-2b: a private server joined without the Private list (Join box, link, server search) shows
+ * Private in #region; picking the region of the arena before again reconnects (the real changeregion:
+ * master saw that region still connected and did nothing). On an agar.io arena it stays as it was. */
+(() => {
+    const run = (serverType) => {
+        const calls = [];
+        const master = { region: 'EU-London', connectionActive: true, setRegion(r) { calls.push(r + ':' + master.connectionActive); } };
+        const win = { legendmod: { ws: 'wss://x', serverType: serverType }, gamemodeBackup: null, master: master, _lmGamemodeSeq: 0 };
+        const $ = (sel) => ({ val: () => sel === '#region' ? 'EU-London' : '', empty() { }, append() { }, prop() { return { change() { } }; } });
+        new Function('window', '$', 'master', 'deleteGamemode', srcAst.symbol('changeregion') + '\nchangeregion();')(win, $, master, () => { });
+        return calls.join();
+    };
+    const el = run('expandingland'), arena = run('agario');
+    check('AM-2b: back to the same region from a private server joined without the list reconnects; on an agar.io arena it does not', el === 'EU-London:false' && arena === 'EU-London:true', JSON.stringify({ el, arena }));
+})();
 /* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
  * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the
