@@ -322,14 +322,15 @@ interface irenderfromagario {
                     var virusSoundNow = Date.now();
                     if (!this._virusSoundAt || virusSoundNow - this._virusSoundAt > 300) {
                         this._virusSoundAt = virusSoundNow;
-                        void application.playSound(application.virusSoundurl, this.x, this.y);
+                        var _vShotRid = typeof lmRawCellId === 'function' ? lmRawCellId(this.id) : (Number(this.id) % 4294967296);
+                        void application.playSound(application.virusSoundurl, this.x, this.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + _vShotRid });
                     }
                 }
                 if (defaultmapsettings.virusFeedSound && this._virusSoundMass && rawVirusMass > this._virusSoundMass) {
                     var _vfNow = Date.now();
                     if (!this._virusFeedSoundAt || _vfNow - this._virusFeedSoundAt > 300) {
                         this._virusFeedSoundAt = _vfNow;
-                        if (typeof application.playVirusFeedSound === 'function') void application.playVirusFeedSound(this.x, this.y);
+                        if (typeof application.playVirusFeedSound === 'function') void application.playVirusFeedSound(this.x, this.y, this.id);
                     }
                 }
                 this._virusSoundMass = rawVirusMass;

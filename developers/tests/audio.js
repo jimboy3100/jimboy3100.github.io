@@ -175,6 +175,7 @@ function createAudioEnv(opts) {
         console,
         Date,
         Math,
+        Map,
         WeakMap,
         Promise,
         Number,
@@ -428,7 +429,7 @@ function createAudioEnv(opts) {
     const mbJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8');
     check('producer integration: 2D coords passed (Canvas2D & Pixi), confirmed kill/split/merge/milestone/ping guards and session audio reset compiled', wuJs.includes('victimID.y') && wuJs.includes('eatKillSound') && !wuJs.includes('lmMbOwnUnitCell(victimID, victimRawID)) === false') &&
         pmJs.includes('splitMergeSound') && pmJs.includes('massMilestoneSound') && pmJs.includes('_lmSndSpawnAt') && pmJs.includes('_lmSndVirusPopAt') &&
-        pxJs.includes('application.playSound(application.virusSoundurl, cell.x, cell.y)') && pxJs.includes('playVirusFeedSound(cell.x, cell.y)') &&
+        pxJs.includes("dedupKey: 'vir:'") && pxJs.includes('playVirusFeedSound(cell.x, cell.y, cell.id)') &&
         chJs.includes('teammatePingSound') && chJs.includes('_lmTm.id == plId') &&
         wsJs.includes('_lmResetAudioSession') &&
         clJs.includes('this.x, this.y') &&
@@ -507,6 +508,47 @@ function createAudioEnv(opts) {
     check('audio audit A01-A14: non-classic pack dedup, stale promise no-op, transactional reuse pause, 10s duration, unit camera fallback, bounded cueAt, classic menu parity, signed HRTF', retroOscCount === 1 && htmlNotFallback && bStillActive && trackedLong && pausedAfterRejectedReuse &&
         secDeadFallback.mode === 'camera' && secDeadFallback.x === 0 &&
         boundedCue && classicMenuAll && hrtfSigned);
+}
+/* 11. Audit A15-A18: LRU Map cooldown eviction, Classic+Mono reset tracking, Classic->Spatial transition safety, identity-based Full Map dedup */
+{
+    /* A15: re-inserting previously evicted keys never leaves orphans outside the 128-entry Map */
+    const mEnv = createAudioEnv({ profile: 'spatial' });
+    for (let i = 0; i < 128; i++)
+        mEnv.app._lmCheckCueDedup('c-' + i, 5000);
+    mEnv.app._lmCheckCueDedup('c-0', 5000);
+    for (let j = 128; j < 260; j++)
+        mEnv.app._lmCheckCueDedup('c-' + j, 5000);
+    const stM = mEnv.app._lmAudioState();
+    const a15Bounded = stM.cueMap && stM.cueMap.size <= 128 && Object.keys(stM.cueAt).length === stM.cueMap.size;
+    /* A16: Classic + Mono playback is registered in classicMedia and stopped/cleared on _lmResetAudioSession */
+    const monoEnv = createAudioEnv({ profile: 'classic', mono: true });
+    const monoEl = new monoEnv.MockAudio();
+    monoEl.src = 'https://www.legendmod.ml/mono.mp3';
+    monoEnv.app.playSound(monoEl, 120, 40);
+    const monoPlayingAndTracked = !monoEl.paused && monoEnv.app._lmAudioState().classicMedia.length === 1;
+    monoEnv.app._lmResetAudioSession('left');
+    const monoResetClean = monoEl.paused && monoEl.currentTime === 0 && monoEnv.app._lmAudioState().classicMedia.length === 0;
+    /* A17: Switching Classic -> Spatial stops prior Classic playback when Spatial acquisition is rejected */
+    const trEnv = createAudioEnv({ profile: 'classic', mono: false });
+    const trEl = new trEnv.MockAudio();
+    trEl.src = 'https://www.legendmod.ml/trans.mp3';
+    trEnv.app.playSound(trEl, 0, 0);
+    const wasPlayingClassic = !trEl.paused && trEnv.app._lmAudioState().classicMedia.length === 1;
+    trEnv.defaults.audioProfile = 'spatial';
+    for (let b = 0; b < 7; b++)
+        trEnv.app._lmPlayAudioCue('split', b * 10, 0, { priority: 20, family: 'tr' + b });
+    trEnv.app.playSound(trEl, 0, 0, { priority: 10 });
+    const a17Clean = wasPlayingClassic && trEl.paused === true && trEnv.app._lmAudioState().classicMedia.length === 0;
+    /* A18: Full Map mirror sharing lmRawCellId dedups even when moved across 120u boundary, while distinct nearby virus ID stays audible */
+    const fmEnv = createAudioEnv({ profile: 'spatial' });
+    fmEnv.app.playVirusFeedSound(500, 500, 4242);
+    const osc1 = fmEnv.nodes.filter((n) => n.kind === 'osc').length;
+    fmEnv.app.playVirusFeedSound(590, 590, 4242 + 4294967296); /* same raw cell ID on Full Map unit */
+    const oscAfterMirror = fmEnv.nodes.filter((n) => n.kind === 'osc').length;
+    fmEnv.app.playVirusFeedSound(505, 505, 9999); /* different virus adjacent in same spatial region */
+    const oscAfterDistinct = fmEnv.nodes.filter((n) => n.kind === 'osc').length;
+    const a18Identity = osc1 === 1 && oscAfterMirror === 1 && oscAfterDistinct === 2;
+    check('audio audit A15-A18: bounded Map LRU dedup, Classic+Mono reset cleanup, Classic->Spatial rejection stops audio, cell-ID Full Map dedup', a15Bounded && monoPlayingAndTracked && monoResetClean && a17Clean && a18Identity);
 }
 void sourcePaths;
 if (failed > 0) {

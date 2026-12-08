@@ -69,6 +69,7 @@ interface LmAudioRtState {
     dropped: number;
     stolen: number;
     cueAt: Record<string, number>;
+    cueMap?: Map<string, { at: number; cd: number }> | null;
     cueOrder: string[];
     classicMedia: HTMLAudioElement[];
     pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
@@ -146,7 +147,7 @@ interface LmApplication {
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
     playSound(audio: HTMLAudioElement | null | undefined, worldX?: number, worldY?: number | LmAudioPlayOpts, opts?: LmAudioPlayOpts): void;
     playMenuSound?(): void;
-    playVirusFeedSound(worldX?: number, worldY?: number): void;
+    playVirusFeedSound(worldX?: number, worldY?: number, cellId?: number): void;
     _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
     _lmPreviewAudio?(cue?: string): boolean;
     _lmResetAudioSession?(reason?: string): void;

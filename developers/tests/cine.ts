@@ -19,7 +19,7 @@ interface CinePure {
     MAX_EXPORT_MS: number;
     sanitizeText(raw: unknown, maxLen: number): string;
     makeDefaultProject(recId: string, recDurMs: number): Record<string, unknown>;
-    evaluateCameraAt(keys: unknown[], ms: number, fb: { x: number; y: number; zoom: number }, b?: { minX: number; maxX: number; minY: number; maxY: number } | null): { x: number; y: number; zoom: number; active: boolean; cut: boolean; clamped: boolean };
+    evaluateCameraAt(keys: unknown[], ms: number, fb: { x: number; y: number; zoom: number }, b?: { minX: number; maxX: number; minY: number; maxY: number } | null, resolveCell?: ((id: number, nick?: string) => { x: number; y: number } | null) | null): { x: number; y: number; zoom: number; active: boolean; cut: boolean; clamped: boolean };
     evaluateSpeedAt(keys: unknown[], ms: number): number;
     sourceToOutputMs(keys: unknown[], inMs: number, outMs: number, sMs: number): number;
     outputToSourceMs(keys: unknown[], inMs: number, outMs: number, outTarget: number): number;
@@ -45,7 +45,7 @@ function loadCineVm(withDom?: boolean) {
         pause: () => { (coreObj.P as { playing: boolean }).playing = false; },
         fmtTime: (ms: number) => Math.round(ms) + 'ms'
     };
-    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, bgThrows: true, gameTainted: false, drawCalls: 0, canvasAlloc: 0, activeCanvasTag: 'none' };
+    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, bgThrows: true, gameTainted: false, recCtorThrows: false, drawCalls: 0, canvasAlloc: 0, activeCanvasTag: 'none' };
     coreObj.toast = (kind: string) => { if (kind === 'warning') tracked.warnCalls++; };
 
     let bgCv: Record<string, unknown> | null = null;
@@ -59,14 +59,18 @@ function loadCineVm(withDom?: boolean) {
         const fakeCtx = Object.assign(ctxOps, {
             save() { }, restore() { }, fillRect() { }, strokeRect() { }, setLineDash() { }, fillText() { },
             _lastImg: null as { _tag?: string } | null,
+            _tainted: false,
             drawImage(img: { _tag?: string }) {
                 tracked.drawCalls++;
                 this._lastImg = img || null;
-                if (img && img._tag === 'bg' && tracked.bgThrows) throw new Error('SecurityError: tainted');
-                if (img && (img._tag === 'pixi' || img._tag === 'canvas')) tracked.activeCanvasTag = String(img._tag);
+                if (img && img._tag === 'bg' && tracked.bgThrows) { this._tainted = true; throw new Error('SecurityError: tainted'); }
+                if (img && (img._tag === 'pixi' || img._tag === 'canvas')) {
+                    if (tracked.gameTainted) this._tainted = true;
+                    tracked.activeCanvasTag = String(img._tag);
+                }
             },
             getImageData() {
-                if (this._lastImg && (this._lastImg._tag === 'bg' && tracked.bgThrows)) throw new Error('SecurityError: tainted bg');
+                if (this._tainted || (this._lastImg && (this._lastImg._tag === 'bg' && tracked.bgThrows))) throw new Error('SecurityError: tainted bg');
                 if (tracked.gameTainted && this._lastImg && (this._lastImg._tag === 'pixi' || this._lastImg._tag === 'canvas')) throw new Error('SecurityError: tainted game');
                 return { data: new Uint8ClampedArray(4) };
             }
@@ -94,6 +98,7 @@ function loadCineVm(withDom?: boolean) {
         ondataavailable: ((e: unknown) => void) | null = null;
         onstop: (() => void) | null = null;
         onerror: (() => void) | null = null;
+        constructor() { if (tracked.recCtorThrows) throw new Error('recorder init blocked'); }
         static isTypeSupported(m: string) { return m.includes('webm'); }
         start() { this.state = 'recording'; }
         stop() { this.state = 'inactive'; tracked.recStopped++; if (this.onstop) this.onstop(); }
@@ -113,7 +118,7 @@ function loadCineVm(withDom?: boolean) {
         spects: [],
         multiboxPlayerEnabled: 0,
         LMPractice: { on: false },
-        defaultmapsettings: { noNames: false, hideChat: false },
+        defaultmapsettings: { noNames: false, hideChat: false, fpsLimit: 0 },
         LMReplayStudio: { core: coreObj },
         addEventListener(ev: string, fn: () => void) { (listeners[ev] = listeners[ev] || []).push(fn); }
     };
@@ -522,7 +527,7 @@ function loadCineVm(withDom?: boolean) {
         playingDuringPreview && restoredPausedAfterStop && restoredPrePreviewAfterExport);
 }
 
-/* 12. Mid-export P.ff pauses output clock without infinite re-seek loops */
+/* 12. Coordinated export clock policy (C24): smooth speed trim + fail-fast desync abort */
 {
     const env = loadCineVm(true);
     let nowMs = 1000;
@@ -531,9 +536,8 @@ function loadCineVm(withDom?: boolean) {
     env.coreObj.seekTime = (t: number) => {
         seekCount++;
         (env.coreObj.P as { _seekTarget: number })._seekTarget = t;
-        if (seekCount > 1) (env.coreObj.P as { ff: unknown }).ff = { pending: true };
     };
-    env.coreObj.tAt = () => 0; /* simulate drift > 450ms once elapsedOut advances */
+    env.coreObj.tAt = () => 0; /* simulate drift */
     const doc = env.ctx.document as { createElement: (t: string) => unknown };
     const origCreate = doc.createElement;
     const btns: Array<{ click(): void; textContent?: string }> = [];
@@ -563,24 +567,95 @@ function loadCineVm(withDom?: boolean) {
     /* beginCapture -> starts rec & schedules first tickFrame */
     drainNextRaf();
     const seeksAtCaptureStart = seekCount;
-    nowMs = 1700; /* +700ms drift > 450ms -> triggers 1 mid-export seek + sets P.ff */
-    const drawsBeforeSeek = env.tracked.drawCalls;
+    nowMs = 1500; /* +500ms moderate drift -> gently speeds up replay without seekTime() or clock split */
+    const drawsBeforeTrim = env.tracked.drawCalls;
     drainNextRaf();
-    const seeksAfterDrift = seekCount;
-    nowMs = 2500; /* 800ms spent in P.ff */
-    drainNextRaf();
-    const drawsDuringFf = env.tracked.drawCalls;
-    (env.coreObj.P as { ff: unknown }).ff = null;
-    nowMs = 2600; /* P.ff cleared within 1500ms seek cooldown -> draws frame instead of re-seeking immediately */
-    drainNextRaf();
-    const drawsAfterFf = env.tracked.drawCalls;
-    const seeksAfterResume = seekCount;
-    /* Clean up */
-    env.cine.cancel('done');
+    const speedAdjusted = (env.coreObj.P as { speed: number }).speed > 1.2 && env.tracked.drawCalls > drawsBeforeTrim && seekCount === 1;
 
-    check('mid-export seek recovery: freezes output during P.ff, respects seek cooldown on resume, avoids infinite re-seek loop',
-        seeksAtCaptureStart === 1 && seeksAfterDrift === 2 && drawsDuringFf === drawsBeforeSeek &&
-        drawsAfterFf > drawsDuringFf && seeksAfterResume === 2);
+    /* Mid-export P.ff blocking seek > 600ms aborts export cleanly with zero downloads */
+    (env.coreObj.P as { ff: unknown }).ff = { pending: true };
+    nowMs = 1600;
+    drainNextRaf();
+    nowMs = 2300; /* 700ms stuck in P.ff (> 600ms desync cap) */
+    drainNextRaf();
+    const abortedOnMidSeek = !env.cine.isBusy() && env.tracked.downloads === 0 && env.tracked.warnCalls >= 1;
+
+    check('coordinated export clock (C24): smooth speed trim avoids seekTime(), blocking mid-export seek > 600ms aborts cleanly',
+        seeksAtCaptureStart === 1 && speedAdjusted && abortedOnMidSeek);
+}
+
+/* 13. Audit C22/C23/C25/C26/C27: probe isolation, stale backup fix, identity tracking, 60fps capability, audio decoded limit */
+{
+    /* C25: sticky taint on failed probe does NOT poison subsequent valid export */
+    const env = loadCineVm(true);
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    const sels: Array<{ value: string; dispatch?(e: unknown): void; _ch?: Array<() => void>; addEventListener(ev: string, fn: () => void): void }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; value: string; click(): void; _cbs?: Array<(ev: unknown) => void>; _ch?: Array<() => void>; addEventListener(ev: string, fn: (ev?: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev?: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        } else if (tag === 'select') {
+            node._ch = [];
+            node.addEventListener = function (_ev: string, fn: () => void) { node._ch!.push(fn); };
+            sels.push(node as unknown as typeof sels[number]);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    env.tracked.gameTainted = true;
+    if (expBtn) expBtn.click();
+    const blocked1 = !env.cine.isBusy();
+    env.tracked.gameTainted = false;
+    if (expBtn) expBtn.click();
+    const recoveredAfterTaint = env.cine.isBusy();
+    env.cine.cancel('reset');
+
+    /* C27: failed MediaRecorder construction leaves NO stale backup from earlier attempt */
+    (env.coreObj.P as { speed: number }).speed = 2.5;
+    env.tracked.recCtorThrows = true;
+    if (expBtn) expBtn.click();
+    const failedCtorNotBusy = !env.cine.isBusy();
+    env.tracked.recCtorThrows = false;
+    (env.coreObj.P as { speed: number }).speed = 1.5;
+    if (expBtn) expBtn.click();
+    env.cine.cancel('done');
+    const c27CurrentSpeedRestored = (env.coreObj.P as { speed: number }).speed === 1.5;
+
+    /* C22: 60fps capability check warns on <48 fps & lifts/restores fpsLimit */
+    (env.ctx.drawRender as { fps?: number }).fps = 30;
+    (env.ctx.defaultmapsettings as { fpsLimit: number }).fpsLimit = 30;
+    const warnBeforeFps = env.tracked.warnCalls;
+    const fpsSel = sels[1];
+    if (fpsSel && fpsSel._ch) {
+        fpsSel.value = '60';
+        fpsSel._ch.forEach((fn) => fn());
+    }
+    const warnedLowFps = env.tracked.warnCalls > warnBeforeFps;
+    if (expBtn) expBtn.click();
+    const liftedFpsLimitDuring60 = (env.ctx.defaultmapsettings as { fpsLimit: number }).fpsLimit === 0;
+    env.cine.cancel('done');
+    const restoredFpsLimit = (env.ctx.defaultmapsettings as { fpsLimit: number }).fpsLimit === 30;
+
+    /* C23: identity-safe cell tracking rejects imposter / missing cell */
+    const keysC23 = [{ sourceMs: 0, x: 100, y: 100, zoom: 1, easing: 'linear', followCellId: 77, followNick: 'Hero' }];
+    const hitC23 = env.pure.evaluateCameraAt(keysC23, 0, { x: 0, y: 0, zoom: 1 }, null, (id, nk) => id === 77 && nk === 'Hero' ? { x: 320, y: 440 } : null);
+    const missC23 = env.pure.evaluateCameraAt(keysC23, 0, { x: 0, y: 0, zoom: 1 }, null, () => null);
+    const c23IdentitySafe = hitC23.x === 320 && hitC23.y === 440 && missC23.x === 100 && missC23.y === 100;
+
+    /* C26: decoded audio byte budget and stereo channel cap present in compiled bundle */
+    const cineJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
+    const c26Guards = cineJs.includes('MAX_AUDIO_DECODED_BYTES') && cineJs.includes('MAX_AUDIO_CHANNELS');
+
+    check('audit guards C22/C23/C25/C26/C27: isolated probe bitmap, clean early failure backup, 60fps capability & fpsLimit restore, identity-safe cell lock, decoded audio limits',
+        blocked1 && recoveredAfterTaint && failedCtorNotBusy && c27CurrentSpeedRestored &&
+        warnedLowFps && liftedFpsLimitDuring60 && restoredFpsLimit && c23IdentitySafe && c26Guards);
 }
 
 if (failed > 0) {

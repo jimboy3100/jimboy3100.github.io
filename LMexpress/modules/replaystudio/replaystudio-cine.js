@@ -16,6 +16,8 @@
     var MAX_TEXT_LEN = 120;
     var MAX_PROJECT_BYTES = 262144;
     var MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+    var MAX_AUDIO_DECODED_BYTES = 128 * 1024 * 1024;
+    var MAX_AUDIO_CHANNELS = 2;
     var MAX_AUDIO_SECS = 600;
     var MAX_EXPORT_BYTES = 128 * 1024 * 1024;
     var PREVIEW_THROTTLE_MS = 250;
@@ -64,23 +66,33 @@
         };
     }
     /* Pure deterministic camera evaluator at canonical source time. */
-    function evaluateCameraAt(keys, sourceMs, fallbackCam, bounds) {
+    function evaluateCameraAt(keys, sourceMs, fallbackCam, bounds, resolveCell) {
         if (!keys || !keys.length || !Number.isFinite(sourceMs)) {
             return { x: fallbackCam.x, y: fallbackCam.y, zoom: fallbackCam.zoom, active: false, cut: false, clamped: false };
         }
         var n = keys.length;
-        var kx = function (k) { return k.followCam ? fallbackCam.x : k.x; };
-        var ky = function (k) { return k.followCam ? fallbackCam.y : k.y; };
+        var keyPos = function (k) {
+            if (k.followCellId && resolveCell) {
+                var target = resolveCell(k.followCellId, k.followNick);
+                if (target && Number.isFinite(target.x) && Number.isFinite(target.y))
+                    return target;
+            }
+            if (k.followCam)
+                return fallbackCam;
+            return { x: k.x, y: k.y };
+        };
         var outX = fallbackCam.x, outY = fallbackCam.y, outZ = fallbackCam.zoom, isCut = false;
         if (sourceMs <= keys[0].sourceMs) {
-            outX = kx(keys[0]);
-            outY = ky(keys[0]);
+            var pFirst = keyPos(keys[0]);
+            outX = pFirst.x;
+            outY = pFirst.y;
             outZ = keys[0].zoom;
             isCut = !!keys[0].cut;
         }
         else if (sourceMs >= keys[n - 1].sourceMs) {
-            outX = kx(keys[n - 1]);
-            outY = ky(keys[n - 1]);
+            var pLast = keyPos(keys[n - 1]);
+            outX = pLast.x;
+            outY = pLast.y;
             outZ = keys[n - 1].zoom;
             isCut = !!keys[n - 1].cut;
         }
@@ -93,7 +105,8 @@
                 }
             }
             var a = keys[idx], b = keys[idx + 1];
-            var ax = kx(a), ay = ky(a), bx = kx(b), by = ky(b);
+            var pa = keyPos(a), pb = keyPos(b);
+            var ax = pa.x, ay = pa.y, bx = pb.x, by = pb.y;
             var span = b.sourceMs - a.sourceMs;
             if (span <= 0 || a.easing === 'hold' || b.cut) {
                 outX = ax;
@@ -105,10 +118,11 @@
                 var u = clamp((sourceMs - a.sourceMs) / span, 0, 1);
                 var w = a.easing === 'smoothstep' ? (u * u * (3 - 2 * u)) : u;
                 if (a.easing === 'cubic' && n >= 2) {
-                    var p0 = keys[Math.max(0, idx - 1)], p3 = keys[Math.min(n - 1, idx + 2)];
-                    outX = catmullRom(kx(p0), ax, bx, kx(p3), u);
-                    outY = catmullRom(ky(p0), ay, by, ky(p3), u);
-                    outZ = clamp(catmullRom(p0.zoom, a.zoom, b.zoom, p3.zoom, u), 0.08, 4);
+                    var p0 = keyPos(keys[Math.max(0, idx - 1)]), p3 = keyPos(keys[Math.min(n - 1, idx + 2)]);
+                    var p0k = keys[Math.max(0, idx - 1)], p3k = keys[Math.min(n - 1, idx + 2)];
+                    outX = catmullRom(p0.x, ax, bx, p3.x, u);
+                    outY = catmullRom(p0.y, ay, by, p3.y, u);
+                    outZ = clamp(catmullRom(p0k.zoom, a.zoom, b.zoom, p3k.zoom, u), 0.08, 4);
                 }
                 else {
                     outX = ax + (bx - ax) * w;
@@ -334,7 +348,15 @@
                 if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z))
                     continue;
                 var ez = EASINGS.indexOf(item.easing) !== -1 ? item.easing : 'smoothstep';
-                ck.push({ sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item.cut, followCam: !!item.followCam });
+                var camObj = { sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item.cut, followCam: !!item.followCam };
+                var fCid = Number(item.followCellId);
+                if (Number.isFinite(fCid) && fCid > 0) {
+                    camObj.followCellId = Math.round(fCid);
+                    var fNick = sanitizeText(item.followNick, 40);
+                    if (fNick)
+                        camObj.followNick = fNick;
+                }
+                ck.push(camObj);
             }
             ck.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
             proj.cameraTrack = ck;
@@ -469,7 +491,6 @@
     var redoStack = [];
     var hostEl = null;
     var previewCv = null;
-    var probeCv = null;
     var previewRaf = 0;
     var localAudioBuf = null;
     var privacyCssEl = null;
@@ -582,8 +603,19 @@
             inMs: core.P.inMs,
             outMs: core.P.outMs,
             noNames: ds ? ds.noNames : undefined,
-            hideChat: ds ? ds.hideChat : undefined
+            hideChat: ds ? ds.hideChat : undefined,
+            fpsLimit: ds ? ds.fpsLimit : undefined
         };
+    }
+    function check60FpsCapability(fps, announce) {
+        if (fps !== 60)
+            return true;
+        var dr = window.drawRender;
+        var lowRender = !!(dr && dr.fps > 0 && dr.fps < 48);
+        if (lowRender && announce) {
+            toast('warning', TC('cineLow60Fps', 'Current display FPS is below 60; 60 FPS export may drop frames'));
+        }
+        return !lowRender;
     }
     function applyPrivacyMasks(on, cfg) {
         var ds = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
@@ -617,6 +649,8 @@
                     ds.noNames = savedStateBackup.noNames;
                 if (savedStateBackup.hideChat !== undefined)
                     ds.hideChat = savedStateBackup.hideChat;
+                if (savedStateBackup.fpsLimit !== undefined)
+                    ds.fpsLimit = savedStateBackup.fpsLimit;
             }
             if (privacyCssEl) {
                 privacyCssEl.remove();
@@ -656,12 +690,11 @@
     }
     function probeCanvasClean(cv) {
         try {
-            if (!probeCv) {
-                probeCv = document.createElement('canvas');
-                probeCv.width = 1;
-                probeCv.height = 1;
-            }
-            var pCtx = probeCv.getContext('2d');
+            /* Use an isolated 1x1 probe bitmap per check so a tainted canvas never poisons later clean checks. */
+            var pCv = document.createElement('canvas');
+            pCv.width = 1;
+            pCv.height = 1;
+            var pCtx = pCv.getContext('2d');
             if (!pCtx)
                 return true;
             pCtx.drawImage(cv, 0, 0, 1, 1);
@@ -844,7 +877,21 @@
         var bnd = lg && Number.isFinite(lg.mapMinX) && Number.isFinite(lg.mapMaxX) && lg.mapMaxX > lg.mapMinX
             ? { minX: lg.mapMinX, maxX: lg.mapMaxX, minY: lg.mapMinY, maxY: lg.mapMaxY }
             : null;
-        var cam = evaluateCameraAt(proj.cameraTrack, srcMs, fb, bnd);
+        var resolveCell = function (cellId, followNick) {
+            var cells = lg && lg.indexedCells;
+            if (!cells)
+                return null;
+            var c = cells[cellId];
+            if (!c || c.removed || c.isFood || c.isEjected)
+                return null;
+            if (followNick) {
+                var cNick = sanitizeText(c.targetNick || c.name, 40);
+                if (cNick !== followNick)
+                    return null;
+            }
+            return Number.isFinite(c.x) && Number.isFinite(c.y) ? { x: c.x, y: c.y } : null;
+        };
+        var cam = evaluateCameraAt(proj.cameraTrack, srcMs, fb, bnd, resolveCell);
         window._lmReplayCineCam = cam.active ? { x: cam.x, y: cam.y, zoom: cam.zoom } : null;
     }
     function stopPreview(restoreTransport) {
@@ -1011,8 +1058,8 @@
         /* Snapshot immutable copy for duration of capture so edits cannot mutate job mid-flight. */
         var proj = JSON.parse(JSON.stringify(proj0));
         stopPreview(true);
-        captureRuntimeBackup();
         taintedWarned = false;
+        check60FpsCapability(proj.output.fps, true);
         var preset = PRESETS[proj.output.preset] || PRESETS['1080p'];
         var expCv = document.createElement('canvas');
         expCv.width = preset.w;
@@ -1078,11 +1125,18 @@
             toast('warning', T('recNoSup'));
             return;
         }
+        /* Capture runtime backup only after captureStream + MediaRecorder construction succeed (prevents stale backup on early failures). */
+        captureRuntimeBackup();
+        var dsExp = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+        if (proj.output.fps === 60 && dsExp && dsExp.fpsLimit > 0 && dsExp.fpsLimit < 60) {
+            dsExp.fpsLimit = 0;
+        }
         var myGen = ++exportGen;
         var mySess = sessionGen;
         var outTotalMs = Math.max(500, Math.round(rawOutMs));
         var chunks = [];
         var totalBytes = 0;
+        var drawnFrames = 0;
         var lastPv = 0;
         stateMode = 'exporting';
         progressPct = 0;
@@ -1170,7 +1224,10 @@
             restoreRuntimeState(true, false);
             stateMode = 'editing';
             progressPct = 100;
-            statusText = TC('cineDone', 'Export complete');
+            var actualFps = outTotalMs >= 500 ? Math.round((drawnFrames * 1000) / outTotalMs) : proj.output.fps;
+            statusText = proj.output.fps === 60 && actualFps < 45
+                ? TC('cineDone', 'Export complete') + ' (' + actualFps + ' fps actual)'
+                : TC('cineDone', 'Export complete');
             paint();
             if (!chunks.length)
                 return;
@@ -1237,24 +1294,14 @@
                 }
                 catch (ePlay) { }
             }
+            /* Coordinated wall clock across compositor, MediaRecorder stream, and AudioBufferSourceNode:
+             * never freeze tStart independently while MediaRecorder/audio keep running. */
             var tStart = performance.now();
-            var ffStartedAt = 0;
-            var ffLastTick = 0;
-            var seekPauseTotalMs = 0;
-            var lastSeekAt = -1e9;
-            var scheduleSafetyTimeout = function (delayMs) {
-                if (job.timeoutTimer)
-                    clearTimeout(job.timeoutTimer);
-                job.timeoutTimer = window.setTimeout(function () {
-                    if (activeExport !== job || job.cancelled)
-                        return;
+            var ffSince = 0;
+            job.timeoutTimer = window.setTimeout(function () {
+                if (activeExport === job && !job.cancelled) {
                     if (document.hidden) {
                         cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
-                        return;
-                    }
-                    var remain = Math.max(0, (tStart + outTotalMs + 400) - performance.now());
-                    if (remain > 50 && seekPauseTotalMs < 15000) {
-                        scheduleSafetyTimeout(remain);
                         return;
                     }
                     try {
@@ -1264,9 +1311,8 @@
                     catch (e) {
                         cancelExport();
                     }
-                }, Math.max(50, delayMs));
-            };
-            scheduleSafetyTimeout(outTotalMs + 400);
+                }
+            }, outTotalMs + 400);
             var tickFrame = function () {
                 if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok) {
                     cancelExport(undefined, !canEnterCinematic().ok);
@@ -1279,45 +1325,34 @@
                 }
                 var nowPerf = performance.now();
                 if (core.P.ff) {
-                    if (!ffStartedAt) {
-                        ffStartedAt = nowPerf;
-                        ffLastTick = nowPerf;
-                    }
-                    else {
-                        var ffDt = Math.max(0, nowPerf - ffLastTick);
-                        tStart += ffDt;
-                        seekPauseTotalMs += ffDt;
-                        ffLastTick = nowPerf;
-                    }
-                    if (nowPerf - ffStartedAt > 8000 || seekPauseTotalMs > 15000) {
-                        toast('error', TC('cineExportErr', 'Export failed: seek timed out'));
-                        cancelExport(TC('cineExportErr', 'Export failed: seek timed out'));
+                    if (!ffSince)
+                        ffSince = nowPerf;
+                    if (nowPerf - ffSince > 600) {
+                        toast('warning', TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
+                        cancelExport(TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
                         return;
                     }
                     job.raf = requestAnimationFrame(tickFrame);
                     return;
                 }
-                if (ffStartedAt) {
-                    var tailDt = Math.max(0, nowPerf - ffLastTick);
-                    tStart += tailDt;
-                    seekPauseTotalMs += tailDt;
-                    ffStartedAt = 0;
-                    ffLastTick = 0;
-                }
+                ffSince = 0;
                 var elapsedOut = nowPerf - tStart;
                 var srcMs = outputToSourceMs(proj.speedTrack, proj.inMs, proj.outMs, Math.min(elapsedOut, outTotalMs));
                 var actualCur = core.tAt(core.shownPos());
-                if (Math.abs(actualCur - srcMs) > 450 && elapsedOut < outTotalMs - 200 && nowPerf - lastSeekAt >= 1500) {
-                    lastSeekAt = nowPerf;
-                    core.seekTime(srcMs, true);
-                    job.raf = requestAnimationFrame(tickFrame);
+                var driftMs = srcMs - actualCur;
+                if (Math.abs(driftMs) > 1600 && elapsedOut < outTotalMs - 250) {
+                    toast('warning', TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
+                    cancelExport(TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
                     return;
                 }
-                var spd = evaluateSpeedAt(proj.speedTrack, srcMs);
+                var baseSpd = evaluateSpeedAt(proj.speedTrack, srcMs);
+                var trimFactor = Math.abs(driftMs) > 120 ? clamp(1 + driftMs / 600, 0.7, 1.45) : 1;
+                var spd = clamp(baseSpd * trimFactor, 0.25, 4);
                 if (Math.abs(core.P.speed - spd) > 0.02)
                     core.setSpeed(spd, true);
                 applyCameraOverrideForTime(proj, srcMs);
                 renderCompositeFrame(expCv, proj, srcMs, false);
+                drawnFrames++;
                 if (previewCv && nowPerf - lastPv >= PREVIEW_THROTTLE_MS) {
                     lastPv = nowPerf;
                     var pCtx = previewCv.getContext('2d');
@@ -1406,6 +1441,7 @@
                 return;
             pushUndo();
             p.output.fps = +selFps.value === 60 ? 60 : 30;
+            check60FpsCapability(p.output.fps, true);
             saveProject();
             paint();
         });
@@ -1506,8 +1542,14 @@
                 tmp.decodeAudioData(buf).then(function (decoded) {
                     if (!canEnterCinematic().ok || audioImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
                         return;
-                    if (decoded.duration > MAX_AUDIO_SECS) {
-                        toast('warning', 'Audio duration exceeds 10 min limit');
+                    var decodedCh = Math.max(1, decoded.numberOfChannels | 0);
+                    var decodedBytes = decoded.length * decodedCh * 4;
+                    if (decodedCh > MAX_AUDIO_CHANNELS) {
+                        toast('warning', 'Audio channels exceed stereo limit (max 2)');
+                        return;
+                    }
+                    if (decoded.duration > MAX_AUDIO_SECS || !Number.isFinite(decodedBytes) || decodedBytes > MAX_AUDIO_DECODED_BYTES) {
+                        toast('warning', 'Audio decoded memory or duration exceeds limit');
                         return;
                     }
                     localAudioBuf = decoded;
@@ -1560,17 +1602,25 @@
                 return;
             }
             pushUndo();
-            var cur = core.tAt(core.shownPos()), dr = window.drawRender;
+            var cur = core.tAt(core.shownPos()), dr = window.drawRender, lgCam = window.legendmod;
             var camX = dr && Number.isFinite(dr._lmRecCamX) ? dr._lmRecCamX : (dr && Number.isFinite(dr.camX) ? dr.camX : 0);
             var camY = dr && Number.isFinite(dr._lmRecCamY) ? dr._lmRecCamY : (dr && Number.isFinite(dr.camY) ? dr.camY : 0);
             var camZ = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && dr.scale > 0 ? dr.scale : 1);
-            p.cameraTrack.push({
+            var camEntry = {
                 sourceMs: Math.round(cur),
                 x: Math.round(camX),
                 y: Math.round(camY),
                 zoom: +clamp(camZ, 0.2, 3).toFixed(2),
                 easing: 'smoothstep'
-            });
+            };
+            var leadCell = lgCam && lgCam.playerCells && lgCam.playerCells.length ? lgCam.playerCells[0] : null;
+            if (leadCell && Number.isFinite(leadCell.id) && leadCell.id > 0) {
+                camEntry.followCellId = Math.round(leadCell.id);
+                var leadNick = sanitizeText(leadCell.targetNick || leadCell.name, 40);
+                if (leadNick)
+                    camEntry.followNick = leadNick;
+            }
+            p.cameraTrack.push(camEntry);
             p.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
             saveProject();
             paint();

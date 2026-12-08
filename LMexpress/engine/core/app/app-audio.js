@@ -279,13 +279,20 @@
                 playEl = (this._lmAcquirePooledAudio(audio) || audio);
             }
             /* Stop and detach any previous playback on this element BEFORE acquiring a voice slot so rejected acquisition never leaves old playback orphaned. */
-            if (playEl._lmClassicDone)
+            if (playEl._lmClassicDone) {
+                try {
+                    playEl.pause();
+                    playEl.currentTime = 0;
+                }
+                catch (eClStop) { }
                 playEl._lmClassicDone();
+            }
             if (playEl._lmActivePlay)
                 playEl._lmActivePlay.cleanup(true);
             var st = this._lmAudioState();
             var myTok = ++st.nextPlayTok;
             var releaseVoice = null;
+            var trackedClassic = false;
             var doneFired = false;
             var onDone = null;
             var myCleanup = function (stopMedia) {
@@ -310,6 +317,12 @@
                     releaseVoice = null;
                     rv();
                 }
+                if (trackedClassic && st.classicMedia) {
+                    trackedClassic = false;
+                    var cmIdx = st.classicMedia.indexOf(playEl);
+                    if (cmIdx !== -1)
+                        st.classicMedia.splice(cmIdx, 1);
+                }
             };
             onDone = function () { myCleanup(false); };
             if (profile !== 'classic' && this._lmVoiceAcquire) {
@@ -320,6 +333,11 @@
                 if (!acquired)
                     return;
                 releaseVoice = acquired.release;
+            }
+            else if (st.classicMedia) {
+                if (st.classicMedia.indexOf(playEl) === -1)
+                    st.classicMedia.push(playEl);
+                trackedClassic = true;
             }
             playEl._lmActivePlay = { tok: myTok, cleanup: myCleanup };
             try {
@@ -386,6 +404,7 @@
                     dropped: 0,
                     stolen: 0,
                     cueAt: Object.create(null),
+                    cueMap: typeof Map === 'function' ? new Map() : null,
                     cueOrder: [],
                     classicMedia: [],
                     pools: typeof WeakMap === 'function' ? new WeakMap() : null,
@@ -716,17 +735,48 @@
             var st = this._lmAudioState();
             var now = Date.now();
             var sKey = st.epoch + ':' + key;
-            var prev = st.cueAt[sKey];
-            if (prev !== undefined && now - prev < cooldownMs)
+            var map = st.cueMap || (st.cueMap = typeof Map === 'function' ? new Map() : null);
+            if (map) {
+                var prev = map.get(sKey);
+                if (prev !== undefined && now - prev.at < prev.cd)
+                    return false;
+                if (prev !== undefined) {
+                    map.delete(sKey);
+                    if (st.cueAt)
+                        delete st.cueAt[sKey];
+                }
+                var first = map.keys().next();
+                while (!first.done) {
+                    var fk = first.value;
+                    var fv = map.get(fk);
+                    var expired = !fv || now - fv.at > Math.max(5000, fv.cd);
+                    if (!expired && map.size < 128)
+                        break;
+                    map.delete(fk);
+                    if (st.cueAt)
+                        delete st.cueAt[fk];
+                    first = map.keys().next();
+                }
+                map.set(sKey, { at: now, cd: cooldownMs });
+                if (st.cueAt)
+                    st.cueAt[sKey] = now;
+                return true;
+            }
+            var prevObj = st.cueAt[sKey];
+            if (prevObj !== undefined && now - prevObj < cooldownMs)
                 return false;
             var order = st.cueOrder || (st.cueOrder = []);
-            while (order.length > 0 && (order.length >= 128 || now - (st.cueAt[order[0]] || 0) > 5000)) {
+            if (prevObj !== undefined) {
+                var oldIdx = order.indexOf(sKey);
+                if (oldIdx !== -1)
+                    order.splice(oldIdx, 1);
+            }
+            while (order.length > 0 && (order.length >= 128 || now - (st.cueAt[order[0]] || 0) > Math.max(5000, cooldownMs))) {
                 var oldest = order.shift();
                 if (oldest)
                     delete st.cueAt[oldest];
             }
-            if (prev === undefined)
-                order.push(sKey);
+            order.push(sKey);
             st.cueAt[sKey] = now;
             return true;
         },
@@ -1090,6 +1140,8 @@
             if (st.classicMedia) {
                 for (var cm = st.classicMedia.length - 1; cm >= 0; cm--) {
                     var mel = st.classicMedia[cm];
+                    if (mel._lmActivePlay)
+                        mel._lmActivePlay.cleanup(true);
                     try {
                         mel.pause();
                         mel.currentTime = 0;
@@ -1104,6 +1156,8 @@
                 st.classicMedia.length = 0;
             }
             st.cueAt = Object.create(null);
+            if (st.cueMap)
+                st.cueMap.clear();
             if (st.cueOrder)
                 st.cueOrder.length = 0;
             st.burstAt = 0;
@@ -1138,10 +1192,16 @@
             if (!defaultmapsettings.virusFeedSound || window._lmReplayQuiet || typeof window === 'undefined')
                 return;
             var worldY = arguments.length > 1 && typeof arguments[1] === 'number' ? arguments[1] : undefined;
+            var cellIdArg = arguments.length > 2 && typeof arguments[2] === 'number' && isFinite(arguments[2]) ? arguments[2] : undefined;
             var prof = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
             var isLegacy = prof === 'classic' && (this._lmAudioPack ? this._lmAudioPack() : 'classic') === 'classic' && !(this._lmAudioMono && this._lmAudioMono());
             var vfOpts = { channel: 'gameplay', family: 'virusFeed', priority: 45, bypassScheduler: isLegacy };
-            if (!isLegacy && typeof worldX === 'number' && isFinite(worldX)) {
+            if (cellIdArg !== undefined) {
+                var rawCid = typeof lmRawCellId === 'function' ? lmRawCellId(cellIdArg) : (cellIdArg % 4294967296);
+                vfOpts.dedupKey = 'vfeed:id:' + rawCid;
+                vfOpts.cooldownMs = 280;
+            }
+            else if (!isLegacy && typeof worldX === 'number' && isFinite(worldX)) {
                 vfOpts.dedupKey = 'vfeed:' + Math.round(worldX / 120) + ',' + Math.round((typeof worldY === 'number' && isFinite(worldY) ? worldY : 0) / 120);
                 vfOpts.cooldownMs = 280;
             }
