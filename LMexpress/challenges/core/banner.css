@@ -1,0 +1,18 @@
+/* Shared standalone banner layout; never included in the live game stylesheet. */
+:root{color-scheme:dark;--cb-bg:#151320;--cb-panel:#242033;--cb-text:#f2effa;--cb-muted:#c7c0d3;--cb-accent:#e4c078;--cb-border:#54465f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--cb-bg);color:var(--cb-text);font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.lm-cb-shell{max-width:980px;margin:auto;padding:clamp(12px,3vw,30px)}
+.lm-cb-header{border:1px solid var(--cb-border);border-radius:14px;background:var(--cb-panel);padding:clamp(16px,3vw,28px)}
+.lm-cb-kicker,.lm-cb-date{color:var(--cb-accent);font-size:.8rem;letter-spacing:.11em;font-weight:700;margin:0 0 .4rem}
+h1,h2{line-height:1.2;overflow-wrap:anywhere}h1{font-size:clamp(1.7rem,5vw,3rem);margin:.45rem 0 1rem}h2{font-size:1.15rem;margin:0 0 .5rem}
+#lm-cb-art{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;object-position:center;background:var(--cb-bg);border-radius:8px}
+.lm-cb-intro{margin:1rem 0 0;color:var(--cb-muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.lm-cb-trials{padding-inline-start:2rem;margin:1.2rem 0;display:grid;grid-template-columns:1fr;gap:.7rem}
+.lm-cb-trials li{border:1px solid var(--cb-border);border-radius:10px;padding:1rem;background:var(--cb-panel);min-width:0}
+.lm-cb-trials li::marker{font-weight:750;color:var(--cb-accent)}
+.lm-cb-trials p{margin:.5rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lm-cb-reward{color:var(--cb-accent);font-weight:700;font-size:.9rem}
+.lm-cb-footer,#lm-cb-status{font-size:.9rem;color:var(--cb-muted)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

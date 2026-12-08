@@ -455,6 +455,7 @@
     "tests/lib/bench-scene-types.d.ts",
     "tests/lib/bench-scene.ts",
     "../lib/lm-anniversary.ts",
-    "../LMexpress/challenges/core/sdk.ts"
+    "../LMexpress/challenges/core/sdk.ts",
+    "../LMexpress/challenges/core/banner.ts"
   ]
 }

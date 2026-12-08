@@ -1732,6 +1732,10 @@
     {
       "source": "LMexpress/challenges/core/sdk.ts",
       "output": "LMexpress/challenges/core/sdk.js"
+    },
+    {
+      "source": "LMexpress/challenges/core/banner.ts",
+      "output": "LMexpress/challenges/core/banner.js"
     }
   ]
 }

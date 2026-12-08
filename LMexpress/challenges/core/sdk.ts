@@ -130,5 +130,5 @@ const LMChallengeSDK = (function () {
             finally { active = false; }
         }
     }
-    return Object.freeze({ apiVersion: 1 as const, today, readCalendar, readDay, register, play, bannerPath: (date: string, rev: number) => directory(date, rev) + 'banner.webp' });
+    return Object.freeze({ apiVersion: 1 as const, today, readCalendar, readDay, register, play, bannerPath: (date: string, rev: number) => directory(date, rev) + 'banner/banner.webp', bannerPagePath: (date: string, rev: number) => directory(date, rev) + 'banner/index.html' });
 })();
