@@ -376,7 +376,6 @@ window.lmApplyLanguagePack = function () {
     $("#VoiceBtn").attr("data-original-title", Languageletter357);
     $("#donationbtn").attr("data-original-title", Languageletter358);
     $("#opennamechars").attr("data-original-title", Languageletter359);
-    $("#openskinchanger").attr("data-original-title", Languageletter360);
     $("#MorefpsText").text(Languageletter361);
     $("#TemplatesBtn").text(Externalletter2);
     setTimeout(function () {

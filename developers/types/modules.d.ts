@@ -374,6 +374,8 @@ interface LmUi {
         recordEntries: (entries: ArrayLike<{ nick?: unknown; id?: unknown; wireId?: unknown; hasWireId?: unknown }>, serverKey: string, now?: number) => LmUiFakeChange[];
         serverLabel: (serverKey: string) => string;
         switchCount: (n: number) => string;
+        report: (nick: unknown) => boolean;
+        boardNicks: () => string[];
     };
     /* ui/leaderboard-skins.js */
     SLOT_COUNT?: number;

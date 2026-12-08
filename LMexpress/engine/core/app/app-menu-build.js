@@ -32,11 +32,8 @@
                 title: function () { return lmT('game1.menu.nickFont'); },
                 placement: "bottom"
             });
-            $('#hide-url').before('<button id="openskinchanger" class="btn btn-info" style="background-color: transparent;" onclick="BeforeReportFakesSkin();return false;"><i class="fa fa-wpexplorer"></i></button>');
-            $('#openskinchanger').attr('placeholder', lmT('game1.menu.name')).tooltip({
-                title: function () { return lmT('game1.menu.flagFake'); },
-                placement: "bottom"
-            });
+            /* Report as fake (its button here and its own window): in the Fake / Nick-Switch Detector
+             * window (Settings, ui/hud-logs.js) */
             $("#locationKnown, #locationUnknown").insertAfter($(".skin"));
             $("#region").before('<button class="btn btn-warning btn-server-info ogicon-cogs" style="display: none;"></button>');
             $(".btn-spectate, .btn-logout").appendTo("#agario-main-buttons");

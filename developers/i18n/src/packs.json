@@ -7732,25 +7732,6 @@
     "ja": "ニックネームのフォントをデザイン",
     "it": "Font del nick personalizzato"
   },
-  "pack.flagTheFakeSkin": {
-    "global": "Languageletter360",
-    "en": "Flag the Fake Skin",
-    "el": "Σήμανση του ψεύτικου skin",
-    "es": "Marcar el skin falso",
-    "bg": "Отбележи фалшивия скин",
-    "fr": "Signaler le faux skin",
-    "ar": "الإبلاغ عن سكن مزيف",
-    "zh": "檢舉假造型",
-    "ru": "Пометить фейковый скин",
-    "de": "Fake-Skin markieren",
-    "tr": "Sahte skini işaretleyin",
-    "pl": "Oznacz fałszywy skin",
-    "nl": "Nepskin markeren",
-    "pt": "Denunciar skin falsa",
-    "id": "Tandai skin palsu",
-    "ja": "偽スキンを報告",
-    "it": "Segnala la skin falsa"
-  },
   "pack.moreFps": {
     "global": "Languageletter361",
     "en": "More FPS",

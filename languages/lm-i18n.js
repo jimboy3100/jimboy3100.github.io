@@ -339,7 +339,6 @@
         "Languageletter358":"pack.pleaseSupportTheDevelopment",
         "Languageletter359":"pack.designNicknameFont",
         "Languageletter36":"pack.animation",
-        "Languageletter360":"pack.flagTheFakeSkin",
         "Languageletter361":"pack.moreFps",
         "Languageletter362":"pack.name2",
         "Languageletter363":"pack.socialId",

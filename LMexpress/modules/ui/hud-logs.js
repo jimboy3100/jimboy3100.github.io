@@ -5,6 +5,8 @@
  * from LMexpress.js (L2505-2694, L2726-2730, L3659-3663).
  *
  * Depends on: utils/html-escape.js (_lmEscHtml), server/server-search.js (connectto*)
+ * The Fake / Nick-Switch Detector window (also Report as fake): theme/modal-chrome.js
+ * (createModalOverlay), ui/leaderboard-skins.js (fakeSkinReport), both looked up when used.
  */
 (function () {
     'use strict';
@@ -338,7 +340,11 @@
             return [];
         openFakeDb();
         var serverKey = normalizeServerKey(wsUrl || (window.legendmod && window.legendmod.ws));
-        return recordFakeEntries(entries, serverKey);
+        var changes = recordFakeEntries(entries, serverKey);
+        /* an open window shows a new switch (and the board's nicks then) at once; nothing else redraws it */
+        if (changes.length && typeof _fakeModalRefresh === 'function')
+            _fakeModalRefresh();
+        return changes;
     }
     function getFakeHistory(serverKey) {
         loadFakeLocal();
@@ -393,6 +399,46 @@
         }
         return serverKey;
     }
+    /** Report a nick as fake: the one report, LM.ui.fakeSkinReport (ui/leaderboard-skins.js), looked
+     * up when clicked. The window holds the former Report as Fake (change Skin) window's job.
+     * @param {unknown} nick @returns {boolean} whether a report was asked for */
+    function reportFakeNick(nick) {
+        var n = String(nick == null ? '' : nick).trim();
+        var rep = LM.ui && LM.ui.fakeSkinReport;
+        if (!n || typeof rep !== 'function')
+            return false;
+        rep(n);
+        return true;
+    }
+    /** The other players' nicks of the current leaderboard (not the player's own row), once each.
+     * @returns {string[]} */
+    function fakeBoardNicks() {
+        var lb = window.legendmod && window.legendmod.leaderboard;
+        var out = [];
+        if (!lb || !lb.length)
+            return out;
+        for (var i = 0; i < lb.length && i < 10; i++) {
+            var row = lb[i];
+            if (!row || row.id === 'isPlayer')
+                continue;
+            var nick = String(row.nick == null ? '' : row.nick).trim();
+            if (nick && out.indexOf(nick) < 0)
+                out.push(nick);
+        }
+        return out;
+    }
+    /** A window button with the report icon (fa-wpexplorer, as the former report buttons had).
+     * @param {string} label @param {string} cls @returns {HTMLButtonElement} */
+    function fakeReportBtn(label, cls) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = cls;
+        var ic = document.createElement('i');
+        ic.className = 'fa fa-wpexplorer';
+        b.appendChild(ic);
+        b.appendChild(document.createTextNode(label));
+        return b;
+    }
     /* the window's own parts on the theme's window variables (theme/ui-kit.js: --lm-w-*, set from the
      * theme's --lm-pc/--lm-pc2/--lm-tc/--lm-mc by app-theme-apply.js), as the Practice, Discovery and
      * Small Tools windows do; its frame, header, title, close button and footer are the shared modal
@@ -405,11 +451,19 @@
         st.textContent = // i18n-ok: stylesheet CSS only, no UI text
             '#lm-fake-modal .lm-modal-container{width:660px;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);font-size:var(--lm-w-fs,12px)}' +
                 '#lm-fake-controls{display:flex;gap:var(--lm-w-gap,6px);flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
-                '#lm-fake-filter{flex:1;min-width:160px;min-height:var(--lm-w-ctl,28px);box-sizing:border-box;background:var(--lm-w-field,var(--lm-pc2,#002f52));color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px);padding:2px 8px;font:inherit}' +
-                '#lm-fake-modal .lm-fake-btn{min-height:var(--lm-w-ctl,28px);padding:2px 12px;border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc,#fff);font:inherit;cursor:pointer}' +
+                '#lm-fake-modal .lm-fake-in{flex:1;min-width:160px;min-height:var(--lm-w-ctl,28px);box-sizing:border-box;background:var(--lm-w-field,var(--lm-pc2,#002f52));color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px);padding:2px 8px;font:inherit}' +
+                '#lm-fake-modal .lm-fake-btn{min-height:var(--lm-w-ctl,28px);padding:2px 12px;border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc,#fff);font:inherit;cursor:pointer;white-space:nowrap}' +
                 '#lm-fake-modal .lm-fake-btn:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.14))}' +
+                '#lm-fake-modal .lm-fake-btn .fa{margin-right:4px}' +
                 '#lm-fake-list{padding:10px 14px;display:flex;flex-direction:column;gap:8px}' +
-                '.lm-fake-row{padding:8px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.04));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
+                '.lm-fake-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.04));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
+                '.lm-fake-info{flex:1;min-width:0}' +
+                '#lm-fake-report{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 14px;border-top:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
+                '.lm-fake-rhead{font-weight:600;color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}' +
+                '#lm-fake-board{display:flex;flex-wrap:wrap;gap:4px;max-height:96px;overflow:auto}' +
+                '#lm-fake-modal .lm-fake-chip{padding:2px 8px;font-size:var(--lm-w-fs-s,11px);max-width:180px;overflow:hidden;text-overflow:ellipsis}' +
+                '.lm-fake-nickrow{display:flex;gap:var(--lm-w-gap,6px)}' +
+                '.lm-fake-warn{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7)}' +
                 '.lm-fake-meta{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7);display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}' +
                 '.lm-fake-badge{padding:0 6px;border-radius:var(--lm-radius-s,4px);border:1px solid var(--lm-w-acc,var(--lm-mc,#01d9cc));color:var(--lm-w-acc,var(--lm-mc,#01d9cc));font-weight:600}' +
                 '.lm-fake-chain{line-height:1.45;word-break:break-word}' +
@@ -449,6 +503,7 @@
         controls.id = 'lm-fake-controls';
         var searchIn = document.createElement('input');
         searchIn.id = 'lm-fake-filter';
+        searchIn.className = 'lm-fake-in';
         searchIn.type = 'text';
         searchIn.placeholder = fkT('lmx.fake.search');
         var scopeBtn = document.createElement('button');
@@ -459,6 +514,35 @@
         var listEl = document.createElement('div');
         listEl.id = 'lm-fake-list';
         listEl.className = 'lm-modal-body';
+        /* Report as fake: the current leaderboard's nicks and a nick typed in, for a player the
+         * detector has not seen switch (the former Report as Fake (change Skin) window) */
+        var reportEl = document.createElement('div');
+        reportEl.id = 'lm-fake-report';
+        var reportHead = document.createElement('div');
+        reportHead.className = 'lm-fake-rhead';
+        reportHead.textContent = fkT('pack.reportAsFakeChange');
+        var boardEl = document.createElement('div');
+        boardEl.id = 'lm-fake-board';
+        var nickRow = document.createElement('div');
+        nickRow.className = 'lm-fake-nickrow';
+        var nickIn = document.createElement('input');
+        nickIn.id = 'lm-fake-nick';
+        nickIn.className = 'lm-fake-in';
+        nickIn.type = 'text';
+        nickIn.placeholder = fkT('pack.enterYourExactName');
+        var nickBtn = fakeReportBtn(fkT('lmx.fake.report'), 'lm-fake-btn');
+        nickBtn.addEventListener('click', function () { reportFakeNick(nickIn.value); });
+        nickIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter')
+            reportFakeNick(nickIn.value); });
+        nickRow.appendChild(nickIn);
+        nickRow.appendChild(nickBtn);
+        var warnEl = document.createElement('div');
+        warnEl.className = 'lm-fake-warn';
+        warnEl.textContent = fkT('pack.abusingPlayersAndInappropriate') + ' ' + fkT('pack.toPermanentBanFrom');
+        reportEl.appendChild(reportHead);
+        reportEl.appendChild(boardEl);
+        reportEl.appendChild(nickRow);
+        reportEl.appendChild(warnEl);
         var foot = document.createElement('div');
         foot.className = 'lm-modal-footer';
         var clearBtn = document.createElement('button');
@@ -475,6 +559,7 @@
         box.appendChild(head);
         box.appendChild(controls);
         box.appendChild(listEl);
+        box.appendChild(reportEl);
         box.appendChild(foot);
         ov.appendChild(box);
         document.body.appendChild(ov);
@@ -516,8 +601,14 @@
                 var chainEl = document.createElement('div');
                 chainEl.className = 'lm-fake-chain';
                 chainEl.textContent = chainStr;
-                rowEl.appendChild(metaEl);
-                rowEl.appendChild(chainEl);
+                var infoEl = document.createElement('div');
+                infoEl.className = 'lm-fake-info';
+                infoEl.appendChild(metaEl);
+                infoEl.appendChild(chainEl);
+                rowEl.appendChild(infoEl);
+                /* the entry's current nick */
+                if (r.lastNick)
+                    rowEl.appendChild(reportBtnFor(r.lastNick, fkT('lmx.fake.report'), 'lm-fake-btn'));
                 listEl.appendChild(rowEl);
             }
             if (!shown) {
@@ -526,6 +617,17 @@
                 emp.textContent = fkT('lmx.fake.empty');
                 listEl.appendChild(emp);
             }
+            boardEl.textContent = '';
+            var board = fakeBoardNicks();
+            for (var b = 0; b < board.length; b++)
+                boardEl.appendChild(reportBtnFor(board[b], board[b], 'lm-fake-btn lm-fake-chip'));
+        }
+        /** @param {string} nick @param {string} label @param {string} cls @returns {HTMLButtonElement} */
+        function reportBtnFor(nick, label, cls) {
+            var btn = fakeReportBtn(label, cls);
+            btn.title = fkT('lmx.fake.reportNick', { nick: nick });
+            btn.addEventListener('click', function () { reportFakeNick(nick); });
+            return btn;
         }
         scopeBtn.addEventListener('click', function () { onlyCurrent = !onlyCurrent; render(); });
         searchIn.addEventListener('input', render);
@@ -543,7 +645,7 @@
     LM.ui.getFakeHistory = getFakeHistory;
     LM.ui.clearFakeHistory = clearFakeHistory;
     LM.ui.openFakeDetectorModal = openFakeDetectorModal;
-    LM.ui._fakeHelpers = { normalizeServerKey: normalizeServerKey, recordEntries: recordFakeEntries, serverLabel: fakeServerLabel, switchCount: fakeSwitchCount };
+    LM.ui._fakeHelpers = { normalizeServerKey: normalizeServerKey, recordEntries: recordFakeEntries, serverLabel: fakeServerLabel, switchCount: fakeSwitchCount, report: reportFakeNick, boardNicks: fakeBoardNicks };
     LM.ui.appendLog4 = appendLog4;
     LM.ui.bumpLog = bumpLog;
     LM.ui.newsubmit = newsubmit;

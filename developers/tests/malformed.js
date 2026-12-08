@@ -819,6 +819,24 @@ compressedLimits('');
         const counts = typeof fh.switchCount === 'function' ? [fh.switchCount(1), fh.switchCount(3)] : [];
         check('fakeui: a fake detector row names its server by the ?sip= token (' + arena + ', old live-arena: ' + oldArena + ', private: ' + priv +
             ') and counts "' + counts.join('", "') + '"', arenaOk && oldArena === '8pr1cbc' && priv === 'ffa.legendmod.ml:8080/el-teams' && counts[0] === '1 switch' && counts[1] === '3 switches');
+        /* Report as fake is in the detector window: a nick goes to the one report (LM.ui.fakeSkinReport), the
+         * board list leaves out the player's own row and repeats; the old window's public names open the detector */
+        const sent = [];
+        let opened = 0;
+        const rctx = fctx;
+        rctx.LM.ui.fakeSkinReport = (n) => { sent.push(n); };
+        rctx.LM.ui.openFakeDetectorModal = () => { opened++; };
+        rctx.legendmod = { leaderboard: [{ nick: 'Me', id: 'isPlayer' }, { nick: ' Fake ', id: 3 }, { nick: '', id: 4 }, { nick: 'Fake', id: 5 }, { nick: 'Other', id: 6 }] };
+        const rh = rctx.LM.ui._fakeHelpers;
+        const reported = typeof rh.report === 'function' ? [rh.report(' Bob '), rh.report('')] : [];
+        const board = typeof rh.boardNicks === 'function' ? rh.boardNicks() : [];
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/ui/skin-changer.js')), fctx);
+        if (rctx.ReportFakesSkin)
+            rctx.ReportFakesSkin();
+        if (rctx.BeforeReportFakesSkin)
+            rctx.BeforeReportFakesSkin();
+        check('fakeui: Report as fake in the detector window reports through LM.ui.fakeSkinReport (' + sent.join(',') + '), lists the board\'s other nicks (' +
+            board.join(',') + '); ReportFakesSkin / BeforeReportFakesSkin open the detector (' + opened + ')', reported[0] === true && reported[1] === false && sent.join(',') === 'Bob' && board.join(',') === 'Fake,Other' && opened === 2);
     }
     /* bh21: its IndexedDB store (lm_fake_detector/switches) kept every switched id of every session and was
      * read whole at the first board; over 600 rows the ones the prune drops are deleted from it (the oldest) */
