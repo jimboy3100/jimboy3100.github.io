@@ -865,6 +865,13 @@
                 var meWarnDur = data.getUint32(s, true);
                 s += 4;
                 var meTier = data.getUint8(s++);
+                /* both sizes are a map's (LegendWorld: 7071 and up): a NaN, infinite or not positive
+                 * one is a broken packet and changes nothing (a negative target size made the
+                 * minimap zone ring's arc throw every frame, which skipped the rest of the minimap) */
+                if (!(Number.isFinite(meCurrentSize) && meCurrentSize > 0 && Number.isFinite(meTargetSize) && meTargetSize > 0)) {
+                    console.warn('[Protocol] Ignoring an Expanding Land opcode 200 packet with an invalid map size:', meCurrentSize, meTargetSize);
+                    return;
+                }
 
                 this.handleMapEvent(
                     meEventType,

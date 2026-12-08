@@ -592,6 +592,23 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
     const sharedOnly = writer().u8(203).u16(9).u16(4).u8(30).u16(12).b;
     feed(sharedOnly);
     check('opcode 203 shared-only frame updates shared counts cleanly', L.elPlayerCount === 9 && L.elBotCount === 4 && L.serverHz === 30);
+    /* Expanding Land opcode 200 (map event, 43 bytes): a NaN or not positive map size changes nothing
+     * (a negative target size broke the minimap's zone ring every frame); a whole one is taken
+     * (handleMapEvent, map-event.js, is not in this harness: its calls are counted) */
+    const me200 = (cur: number, tgt: number): number[] => {
+        const b = Buffer.alloc(43);
+        b[0] = 200; b[1] = 4; b.writeDoubleLE(cur, 2); b.writeDoubleLE(tgt, 10); b.writeUInt32LE(150, 34); b[42] = 3;
+        return [...b];
+    };
+    const me200Calls: number[][] = [];
+    reset(L, 'expandingland');
+    L.handleMapEvent = (...a: number[]) => { me200Calls.push(a); };
+    feed(me200(20000, -14142)); feed(me200(NaN, 14142)); feed(me200(0, 14142)); feed(me200(20000, Infinity));
+    const me200Bad = me200Calls.length;
+    feed(me200(20000, 14142));
+    delete L.handleMapEvent;
+    check('opcode 200 with a NaN, infinite or not positive map size changes nothing; a valid one is taken',
+        me200Bad === 0 && L.g.errors.length === 0 && me200Calls.length === 1 && me200Calls[0][0] === 4 && me200Calls[0][2] === 14142 && me200Calls[0][7] === 3);
     /* protocol 6-10: owner id / party code cut short */
     const own = world([], [{ id: 41, x: 1, y: 1, size: 50, color: [1, 1, 1], name: '', owner: 5 }], [], true);
     reset(L, 'private'); feed(own.slice(0, own.length - 6 - 1));
