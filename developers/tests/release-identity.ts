@@ -7,7 +7,7 @@
  * - OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a shallow clone or without git);
  * - VERSION.txt equals pageVersion of developers/loader/userscript.ts and extension-content.ts;
  * - the version of LMexpress/extension/manifest.json equals knowledge/extension.json .version;
- * - every legendmod.ml script URL that LMexpress/**.ts loads through _lmLoader.load / .script (L.load, L.script) or assigns to
+ * - every legendmod.ml (or jimboy3100.github.io) script URL that LMexpress/**.ts loads through _lmLoader.load / .script (L.load, L.script) or assigns to
  *   a .src carries ?v=, unless it is a pinned vendor name (LMexpress/vendor/<name>-<version>...js) or
  *   fixtures/release-identity-allowlist.json lists its file and URL with a reason; a listed load that is
  *   gone (or now versioned) fails too, so the list only shrinks.
@@ -66,7 +66,8 @@ const SOURCE_DIR = 'LMexpress';
 const SITE_URL = /(?:https?:)?\/\/(?:www\.)?legendmod\.ml\/([^"'\s?#<>()]+)\?v=([^"'&#\s<>()]+)/gi;
 const HASH = /^[0-9a-f]{12}$/;
 const HASH_QUERY = /\?v=[0-9a-f]{12}(?![0-9a-z])/gi;
-const LEGEND_SCRIPT = /^(?:https?:)?\/\/(?:www\.)?legendmod\.ml\/[^?#]*\.js(?:[?#]|$)/i;
+/* the site under either of its names (jimboy3100.github.io serves the same files) */
+const LEGEND_SCRIPT = /^(?:https?:)?\/\/(?:(?:www\.)?legendmod\.ml|jimboy3100\.github\.io)\/[^?#]*\.js(?:[?#]|$)/i;
 /* a vendor file whose name carries its version (pixi-8.23.0.min.js): its URL changes with its version */
 const PINNED_VENDOR = /\/LMexpress\/vendor\/[^/?#]*\d+\.\d+[^/?#]*\.js(?:[?#]|$)/i;
 
@@ -298,6 +299,7 @@ function selfTest(ts: typeof tsApi): string[] {
         ['an extra unversioned load', i => { i.sources[0].text += "L.load('new', 'https://www.legendmod.ml/LMexpress/new.js');\n"; }, 'LMexpress/new.js is loaded without ?v='],
         ['an extra unversioned L.script', i => { i.sources[0].text += "L.script('https://www.legendmod.ml/LMexpress/z.js', false);\n"; }, 'LMexpress/z.js is loaded without ?v='],
         ['an extra unversioned script.src', i => { i.sources.push({ file: 'LMexpress/y.ts', text: "script.src = 'https://legendmod.ml/LMexpress/y.js';\n" }); }, 'LMexpress/y.js is loaded without ?v='],
+        ['an unversioned load from jimboy3100.github.io', i => { i.sources[0].text += "L.load('gh', 'https://jimboy3100.github.io/LMexpress/gh.js');\n"; }, 'LMexpress/gh.js is loaded without ?v='],
         ['an allowlist entry whose load is versioned now', i => { i.sources[0].text = i.sources[0].text.replace("old.js'", "old.js?v=' + v()"); }, 'remove the entry'],
         ['an allowlist entry without a reason', i => { i.allowlist = { entries: [{ file: 'LMexpress/x.ts', url: 'https://www.legendmod.ml/LMexpress/old.js' }] }; }, 'needs a file, a url and a reason'],
         ['VERSION.txt ahead of a loader pageVersion', i => { i.versionTxt = '3\n'; }, 'is not VERSION.txt (3)'],
@@ -325,7 +327,7 @@ function listSources(root: string, rel: string, out: SourceText[]): void {
             if (ent.name !== 'node_modules' && !ent.name.startsWith('.')) listSources(root, child, out);
         } else if (/\.ts$/.test(ent.name) && !/\.d\.ts$/.test(ent.name)) {
             const text = fs.readFileSync(path.join(root, child), 'utf8');
-            if (text.includes('legendmod.ml') && /\.load\s*\(|\.script\s*\(|\.src\s*=/.test(text)) out.push({ file: child, text: text.replace(/\r\n/g, '\n') });
+            if ((text.includes('legendmod.ml') || text.includes('jimboy3100.github.io')) && /\.load\s*\(|\.script\s*\(|\.src\s*=/.test(text)) out.push({ file: child, text: text.replace(/\r\n/g, '\n') });
         }
     }
 }

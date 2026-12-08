@@ -1,5 +1,15 @@
 {
-  "about": "Runtime script loads of LMexpress/**/*.ts (window._lmLoader.load / L.load, or a .src assignment) of a legendmod.ml script without ?v=. Checked by developers/tests/release-identity.js: a load not listed here fails, and an entry whose load is gone or versioned fails too, so the list only shrinks. Without ?v= a browser may keep an older cached copy of the file next to the files of a newer release; version a load with '?v=' + window.OgVer and remove its entry.",
+  "about": "Runtime script loads of LMexpress/**/*.ts (window._lmLoader.load / L.load, or a .src assignment) of a legendmod.ml (or jimboy3100.github.io) script without ?v=. Checked by developers/tests/release-identity.js: a load not listed here fails, and an entry whose load is gone or versioned fails too, so the list only shrinks. Without ?v= a browser may keep an older cached copy of the file next to the files of a newer release; version a load with '?v=' + window.OgVer and remove its entry.",
   "entries": [
+    {
+      "file": "LMexpress/addons/compatibility/LMAgartool.user.ts",
+      "url": "https://jimboy3100.github.io/LMexpress/addons/compatibility/LMAgartool.js",
+      "reason": "the AgarTool bridge userscript players install: it runs on agar.io without Legend Mod, so there is no window.OgVer to version the load with"
+    },
+    {
+      "file": "LMexpress/addons/compatibility/LMtoAgartool.user.ts",
+      "url": "https://jimboy3100.github.io/LMexpress/addons/compatibility/LMtoAgartool.js",
+      "reason": "the AgarTool bridge userscript players install: it runs on agar.io without Legend Mod, so there is no window.OgVer to version the load with"
+    }
   ]
 }
