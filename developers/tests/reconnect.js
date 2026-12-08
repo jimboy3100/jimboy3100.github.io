@@ -1609,6 +1609,35 @@ pending.push((async () => {
         h.fbGetLoginCalls[h.fbGetLoginCalls.length - 1].cb({ status: 'unknown' });
         check('Reason 14 refresh failed: the provider no longer counts as logged in (context cleared), one warning', h.m.accessToken === null && h.m.context === '' && h.toasts.some((t) => t.kind === 'warning'), JSON.stringify(h.toasts));
     }
+    /* 11a. Reason 14 refresh that never answers (FB.getLoginStatus never calls back): the dropped token stops
+     * counting as the main account after the forced-refresh bound (15 s), so spect/mb-login.js lmMbAccMainId
+     * (the real file) falls back to ''; it stayed until the logout */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.serverIP = 'arena-14.agar.io:443';
+        h.m.context = 'facebook';
+        h.m.accessToken = 'hung-tok';
+        h.m._lmFbUserId = '42';
+        const mbSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
+        const mbCtx = {
+            master: h.m, console, JSON, Date, Math, Array, Number, isFinite, setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
+            localStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+            document: { getElementById: () => null, addEventListener() { } }
+        };
+        mbCtx.window = mbCtx;
+        vm.createContext(mbCtx);
+        vm.runInContext(mbSrc, mbCtx);
+        const mainId = mbCtx.lmMbAccMainId;
+        h.s._lmLastDisconnect = { reason: 14, time: h.now() };
+        h.m.onDisconnect();
+        const asked = h.fbGetLoginCalls.length === 1;
+        h.advance(14000);
+        const before = { dropped: h.m._lmTokenDropped, id: mainId() };
+        h.advance(1500);
+        const after = { dropped: h.m._lmTokenDropped, id: mainId() };
+        check('Reason 14 refresh that never answers: the dropped token is the main account for 15 s at most, then lmMbAccMainId falls back to \'\'', asked && before.dropped === 'hung-tok' && before.id === 'f:42' && after.dropped === null && after.id === '', JSON.stringify({ asked, before, after }));
+    }
     /* 11b. Reason 12 (bad request; owner report 2026-12-07: the menu stayed logged in and the reconnect sent the
      * same login again): a logged-in player is logged out quietly with one toast and reconnects as a guest; a
      * guest keeps the plain reconnect, with no logout and no toast. */
