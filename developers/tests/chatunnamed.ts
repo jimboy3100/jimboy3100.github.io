@@ -719,6 +719,29 @@ const msgText = (html: string): string | null => {
             g1 === true && g2 === false && g3 === false && afterG1Len === 1 && noCooldownAfterFail &&
             dual1 === true && dualBlocked === false && relaySent.length === 2 && gameSent.length === 2 && tagged === true,
             JSON.stringify({ g1, g2, g3, afterG1Len, noCooldownAfterFail, dual1, dualBlocked, relay: relaySent.length, game: gameSent.length, tagged }));
+
+        /* bh17: a wall clock set back a minute after a line gave a negative time since it, which the 500 ms
+         * window and Expanding Land's 2 s window counted as too soon: chat and command hotkeys were refused
+         * until the clock caught up. Now a line goes out at once; the windows still hold after it. */
+        b.ctx._tag = '';
+        (b.ctx.LM as { isLegendWorld: boolean }).isLegendWorld = true;
+        relayOpen[0] = false;
+        fakeNow += 5000;
+        const back0 = b.app.sendCommand(1);
+        fakeNow -= 60000;
+        const backTooSoon = b.app.lmLegendChatTooSoon();
+        const back1 = b.app.sendCommand(1);
+        fakeNow += 200;
+        const backHeld = b.app.sendCommand(1);
+        (b.ctx.LM as { isLegendWorld: boolean }).isLegendWorld = false;
+        relayOpen[0] = true;
+        fakeNow += 1000;
+        const relay0 = b.app.sendChatMessage(101, 'hi');
+        fakeNow -= 60000;
+        const relay1 = b.app.sendChatMessage(101, 'hi again');
+        check('bh17: a wall clock set back after a line does not block the next one (sendCommand, sendChatMessage, Expanding Land 2 s window); the 500 ms window still holds after it',
+            back0 === true && backTooSoon === false && back1 === true && backHeld === false && relay0 === true && relay1 === true,
+            JSON.stringify({ back0, backTooSoon, back1, backHeld, relay0, relay1 }));
     }
 
     // #141 item 13: a received team command that is a default command text of any language is shown in

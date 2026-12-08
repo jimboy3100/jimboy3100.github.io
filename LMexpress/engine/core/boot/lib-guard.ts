@@ -284,7 +284,9 @@ interface LmGuardSwitchConstructor {
             var app = window.application, o = lm();
             text = String(text == null ? '' : text).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200);
             if (!text || !app || !o || typeof o.isSocketOpen !== 'function' || !o.isSocketOpen()) return false;
-            if (Date.now() - _lmEvChatAt < 1000 || Date.now() - app.lastMessageSentTime < 500) return false;
+            /* the windows; a wall clock set back since (a negative time) does not block until it caught up */
+            var evSince = Date.now() - _lmEvChatAt, sentSince = Date.now() - app.lastMessageSentTime;
+            if ((evSince >= 0 && evSince < 1000) || (sentSince >= 0 && sentSince < 500)) return false;
             if (typeof app.lmLegendChatTooSoon === 'function' && app.lmLegendChatTooSoon()) return false;
             _lmEvChatAt = Date.now();
             var sent99 = false;

@@ -133,7 +133,9 @@
                     return true;
                 }
             }
-            if (!(Date.now() - this.lastMessageSentTime < 500 || 0 === message.length)) {
+            /* the 500 ms window; a wall clock set back since the last line does not block chat until it caught up */
+            var _lmSince = Date.now() - this.lastMessageSentTime;
+            if (!((_lmSince >= 0 && _lmSince < 500) || 0 === message.length)) {
                 var activeNick = ogarcopythelb.nick || 'Unnamed';
                 if (window.multiboxPlayerEnabled && typeof profiles !== 'undefined' && profiles) {
                     /* the profile of the controlled unit's slot (lmMbProfileIdx, as spect.js); a unit
@@ -251,7 +253,8 @@
             if (typeof _lmCommandText !== 'string' || !_lmCommandText.length)
                 return false;
             var prepareCommand = this.prepareCommand(_lmCommandText);
-            if (!prepareCommand.length || Date.now() - this.lastMessageSentTime < 500)
+            var _lmSince = Date.now() - this.lastMessageSentTime; /* negative: a wall clock set back, not too soon */
+            if (!prepareCommand.length || (_lmSince >= 0 && _lmSince < 500))
                 return false;
             /* Expanding Land drops chat within 2 s and restarts its window even for dropped
              * messages: a command hotkey made the next typed message vanish silently */

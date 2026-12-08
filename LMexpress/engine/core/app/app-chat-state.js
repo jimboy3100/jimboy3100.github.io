@@ -130,7 +130,11 @@
             return false;
         },
         lmLegendChatTooSoon() {
-            return !!(LM.isLegendWorld && this._lmLegendChatLast && Date.now() - this._lmLegendChatLast < 2100);
+            if (!(LM.isLegendWorld && this._lmLegendChatLast))
+                return false;
+            /* a wall clock set back since the last line is not too soon: it blocked chat until the clock caught up */
+            var since = Date.now() - this._lmLegendChatLast;
+            return since >= 0 && since < 2100;
         },
         /* The chat lines you sent (oldest first, at most 100), for Up/Down in the chat box: read once from
          * localStorage lmChatSentHist (only strings, the newest 100 kept), then kept in _lmSentHist */
@@ -168,7 +172,8 @@
                     }
                     /* sendChatMessage drops messages within 500 ms of the previous one: keep
                      * the text instead of clearing it (and do not send the opcode 99 copy). */
-                    if (Date.now() - this.lastMessageSentTime < 500) {
+                    var _lmSince = Date.now() - this.lastMessageSentTime;
+                    if (_lmSince >= 0 && _lmSince < 500) {
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown'));
                         return;
                     }
@@ -241,7 +246,9 @@
                                     toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                             };
                             var now = Date.now();
-                            var wait = Math.max(500 - (now - (app.lastMessageSentTime || 0)), LM.isLegendWorld && app._lmLegendChatLast ? 2100 - (now - app._lmLegendChatLast) : 0);
+                            /* the rest of a window; none after a wall clock set back (it waited the whole jump) */
+                            var left = function (at, win) { var since = now - at; return since >= 0 && since < win ? win - since : 0; };
+                            var wait = Math.max(left(app.lastMessageSentTime || 0, 500), LM.isLegendWorld && app._lmLegendChatLast ? left(app._lmLegendChatLast, 2100) : 0);
                             if (wait > 0)
                                 setTimeout(go, wait + 1);
                             else
