@@ -71,10 +71,7 @@
         var $ = window.jQuery || window.$;
         var val = $ ? $('#pic' + n + 'data').val() : '';
         window.lmWinSet('pic' + n + 'dataimg', val);
-        try {
-            localStorage.setItem('pic' + n + 'dataimg', val);
-        }
-        catch (e) { }
+        window.lmUtil.lsSet('pic' + n + 'dataimg', val);
         if ($ && $('#sendicon' + n).length) {
             $('#sendicon' + n).attr('data-original-title', val);
         }
@@ -86,10 +83,7 @@
         var raw = $ ? String($('#pic' + n + 'url').val() || '').trim() : '';
         var val = raw || defaults['pic' + n + 'urlimg'] || '';
         window.lmWinSet('pic' + n + 'urlimg', val);
-        try {
-            localStorage.setItem('pic' + n + 'urlimg', val);
-        }
-        catch (e) { }
+        window.lmUtil.lsSet('pic' + n + 'urlimg', val);
         return val;
     }
     /** @param {number | string} n slot 1-6 */
@@ -114,10 +108,7 @@
         var $ = window.jQuery || window.$;
         var val = $ ? $('#yt' + n + 'data').val() : '';
         window.lmWinSet('yt' + n + 'data', val);
-        try {
-            localStorage.setItem('yt' + n + 'dataimg', val);
-        }
-        catch (e) { }
+        window.lmUtil.lsSet('yt' + n + 'dataimg', val);
         if ($ && $('#sendyt' + n).length) {
             $('#sendyt' + n).attr('data-original-title', val);
         }
@@ -130,10 +121,7 @@
         var parsed = (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
         var val = parsed || raw || defaults['yt' + n + 'url'] || '';
         window.lmWinSet('yt' + n + 'url', val);
-        try {
-            localStorage.setItem('yt' + n + 'urlimg', val);
-        }
-        catch (e) { }
+        window.lmUtil.lsSet('yt' + n + 'urlimg', val);
         return val;
     }
     for (var i = 1; i <= 6; i++) {

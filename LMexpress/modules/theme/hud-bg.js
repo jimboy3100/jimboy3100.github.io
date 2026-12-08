@@ -43,11 +43,7 @@
      * @returns {string}
      */
     function hudBgSaved(key) {
-        var v = null;
-        try {
-            v = localStorage.getItem(key);
-        }
-        catch (e) { }
+        var v = window.lmUtil.lsGet(key);
         return v && v !== 'null' ? v : '';
     }
     /* ---- parameterised setter ------------------------------------------ */
@@ -64,10 +60,7 @@
             var val = $(inputSel).val();
             window.lmWinSet(globalVar, val);
             /* a full or blocked storage throws: the value still applies for this session */
-            try {
-                localStorage.setItem(storageKey, val);
-            }
-            catch (e) { }
+            window.lmUtil.lsSet(storageKey, val);
             if (opts && opts.isCanvas) {
                 var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none';
                 $(targetSel).css({ 'background-image': css === 'none' ? '' : css, opacity: css === 'none' ? '' : 1,
@@ -90,10 +83,7 @@
             var val = $(inputSel).val();
             window.lmWinSet(globalVar, val);
             /* a full or blocked storage throws: the value still applies for this session */
-            try {
-                localStorage.setItem(storageKey, val);
-            }
-            catch (e) { }
+            window.lmUtil.lsSet(storageKey, val);
             $(targetSel).text(val);
         };
     }

@@ -24,12 +24,7 @@
         }
     }
     function _lmCloudCode() {
-        try {
-            return localStorage.getItem('lmCloudSyncCode') || '';
-        }
-        catch (e) {
-            return '';
-        }
+        return window.lmUtil.lsGet('lmCloudSyncCode') || '';
     }
     /** @param {string} code */
     function _lmCloudPass(code) {
