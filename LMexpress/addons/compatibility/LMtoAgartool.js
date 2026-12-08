@@ -476,10 +476,17 @@ if (Express != _0xbccd[0] && !window.__lm2atLoaded) {
                     }
                 };
                 _0x897ex7[_0xbccd[256]] = function (_0x897ex1d) {
-                    if (void (0) === _0x897ex1d[_0xbccd[19]]) {
+                    if (!_0x897ex1d || typeof _0x897ex1d !== 'object' || void (0) === _0x897ex1d[_0xbccd[19]]) {
                         return;
                     }
                     ;
+                    /* the minimap server relays what other clients sent: a name or message that is not a string
+                     * becomes one (a number threw in the chat toast, and as a minimap name in every update) */
+                    var _lmRaw = _0x897ex1d;
+                    if (_lmRaw.playerName != null && typeof _lmRaw.playerName !== 'string')
+                        _0x897ex1d[_0xbccd[259]] = String(_lmRaw.playerName);
+                    if (typeof _lmRaw.message !== 'string')
+                        _0x897ex1d[_0xbccd[2]] = _lmRaw.message == null ? '' : String(_lmRaw.message);
                     switch (_0x897ex1d[_0xbccd[19]]) {
                         case _0xbccd[266]:
                             if (!_0x897ex1d[_0xbccd[259]]) {

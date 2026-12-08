@@ -2955,7 +2955,7 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     // Search still talks to lm-server unchanged: the SEARCH path sends { type: "search" } over LM_MASTER's socket.
     assert.match(js, /win\.LM_MASTER\.socket\.send\(JSON\.stringify\(\{ type: "search", data: "" \}\)\)/, 'the search request to lm-server is unchanged');
 });
-check('LMtoAgartool shows AgarTool minimap chat escaped once', () => {
+check('LMtoAgartool shows AgarTool minimap chat escaped once and takes names that are not strings', () => {
     // Runs the published bridge on a stub page (jQuery calls chain, timers run in order) and feeds its
     // minimap_command what the AgarTool minimap server relays from other players.
     const src = readRepo('LMexpress/addons/compatibility/LMtoAgartool.js');
@@ -2987,6 +2987,12 @@ check('LMtoAgartool shows AgarTool minimap chat escaped once', () => {
     my.minimap_command({ name: 'chat', socketID: 's1', playerName: 'Tom & Jerry', message: 'a < b' });
     assert.equal(toasts.length, 1, 'a chat line is shown as a toast while the chat box is hidden');
     assert(toasts[0].includes('Tom &amp; Jerry: a &lt; b'), 'the nick and message are escaped once: ' + toasts[0]);
+    // what another client sent need not be a string: a number neither throws here nor in every minimap update
+    my.minimap_command({ name: 'chat', socketID: 's1', playerName: 7, message: 5 });
+    my.minimap_command({ name: 'command', socketID: 's1', playerName: 'x' });
+    my.minimap_command(null);
+    my.minimap_command({ name: 'add', socketID: 's2', playerName: 5, x: 0, y: 0 });
+    my.ogarMinimapUpdate();
 });
 check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity', () => {
     const changelogJs = readRepo('lib/lm-news-changelog.js');
