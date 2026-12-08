@@ -6822,7 +6822,10 @@ pending.push((async () => {
             vm.runInContext(rd(f + '.js'), ctx, { filename: f + '.js' });
         const ssAst = sourceAst.symbols(ss, 'app-server-session.js');
         const skAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-skin-lookup.js'), 'app-skin-lookup.js');
+        /* sendChatMessage hands a typed line to the real "/fr text" helper first (app-chat-state.js) */
+        const csAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-chat-state.js'), 'app-chat-state.js');
         vm.runInContext('application.createServerToken = ({' + ssAst.symbol('application/createServerToken') + '}).createServerToken;\n' +
+            'application._lmSendTranslated = ({' + csAst.symbol('application/_lmSendTranslated') + '})._lmSendTranslated;\n' +
             'application._lmTeamSkinUrl = ({' + skAst.symbol('application/_lmTeamSkinUrl') + '})._lmTeamSkinUrl;\n' +
             'application.checkSkinURL = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-menu-visibility.js'), 'checkSkinURL: function (url) {', 'app-menu-visibility.js') + '}).checkSkinURL;', ctx);
         const app = g.application;
