@@ -3085,7 +3085,9 @@ const p1Lobby = (c) => {
     check('CARRY P1 lost with the focus on it and no unit to take it, or on a dead unit: its life input ends (lost); moved or steering a living unit: not here', c4 === 'fallback:disconnect,lifeEnd:true' && c5 === 'lifeEnd:true' && c1.indexOf('lifeEnd') < 0 && c2 === '', c4 + ' | ' + c5);
     const mt = [];
     /* with the shared 1 s reconnect (_lmReconnectSoon) and the revive at P1's same-server reconnect (_lmReviveGaveUp) */
-    const moveSrc = ['        _lmServerMove() {', '        _lmReviveGaveUp() {', '        _lmReconnectSoon() {'].map((h) => need(h, sp)).join(',\n');
+    /* (an older build: without the delay, so the NET checks below report what is missing) */
+    const soonHead = cb(sp, '        _lmReconnectSoon(delayMs) {') ? '        _lmReconnectSoon(delayMs) {' : '        _lmReconnectSoon() {';
+    const moveSrc = ['        _lmServerMove() {', '        _lmReviveGaveUp() {', soonHead].map((h) => need(h, sp)).join(',\n');
     const mkMove = (o) => Object.assign(new Function('setTimeout', 'clearTimeout', 'return ({' + moveSrc + '});')((fn, ms) => { mt.push({ fn, ms }); return mt.length; }, () => { }), {
         player: true, closedByUser: false, _lmRemoved: false, socket: null, connectionGeneration: 4, _reconnectAttempts: 6, _openedAt: 9, reconnectTimer: null, log: [],
         onclose(so, g) { this.log.push('onclose:' + (so === this.socket) + ':' + g); this.socket = null; },
@@ -3113,6 +3115,84 @@ const p1Lobby = (c) => {
     const sock2 = { onopen: 1, onmessage: 1, onerror: 1, onclose: 1, closed: 0, close() { this.closed++; } };
     const noRevive = [mkMove({ socket: sock2 }), mkMove({ reconnectTimer: 7 }), mkMove({ player: false }), mkMove({ _lmRemoved: true }), mkMove({ closedByUser: true })].map((u) => u._lmReviveGaveUp());
     check('CARRY Spect#_lmReviveGaveUp: a unit that gave up reconnects in 1 s with a new budget, once; open, retrying, spectator, removed or closed: nothing (its socket untouched)', reviveOk && noRevive.every((x) => x === false) && sock2.closed === 0 && mt.length === 1, JSON.stringify({ reviveOk, noRevive, log: failedU.log, timers: mt.length }));
+    /* NET (network away and back, a Wi-Fi drop or a phone between networks): the real Spect#onclose,
+     * _lmReconnectSoon, _lmPassiveRetryAllowed, _lmRetryPassiveConnect and the statics Spect._lmOffline /
+     * _lmNetworkBack on stand-in units and Full Map tiles. While navigator.onLine is false a close is not
+     * counted (a unit gave up after 8, a tile went failed with a 3-minute retry): one quiet retry per
+     * LM_NET_OFFLINE_RETRY_MS. 'online' reconnects each waiting or given-up unit (1 s) and tile (spaced by
+     * LM_TILE_RENEW_GAP_MS) through its own reconnect and generation; an open socket, a unit removed and a
+     * tile closed (Full Map off) are left alone; a second 'online' connects nothing more. */
+    {
+        let now = 0, tid = 0;
+        const timers = [];
+        const st = (fn, ms) => { const id = ++tid; timers.push({ id, fn, at: now + ms, ms }); return id; };
+        const ct = (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
+            timers.splice(i, 1); };
+        const run = (to) => { for (;;) {
+            timers.sort((a, b) => a.at - b.at);
+            if (!timers.length || timers[0].at > to)
+                break;
+            const x = timers.shift();
+            now = x.at;
+            x.fn();
+        } now = to; };
+        const nav = { onLine: true };
+        const nwin = { spects: [], lmSpecMode: 'full', legendmod: {}, multiboxPlayerEnabled: 0, MultiPending: null };
+        const S = { LM_TILE_RENEW_GAP_MS: 1000, LM_NET_OFFLINE_RETRY_MS: 15000 };
+        const statics = ['    static _lmOffline() {', '    static _lmNetworkBack() {'].map((h) => cb(sp, h));
+        if (statics.every((b) => b))
+            Object.assign(S, new Function('navigator', 'window', 'Spect', 'return ({' + statics.map((b) => b.replace(/^\s*static /, '')).join(',\n') + '});')(nav, nwin, S));
+        const protoSrc = ['        onclose(socket, generation) {', soonHead, '        _lmPassiveRetryAllowed(generation) {', '        _lmRetryPassiveConnect(label, scheduleSlowOnThrow) {']
+            .map((h) => need(h, sp)).join(',\n');
+        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'console', 'return ({' + protoSrc + '});')(st, ct, { now: () => now }, nwin, nwin.legendmod, S, () => { }, () => 0, { log() { }, warn() { }, error() { } });
+        const mkSock = () => ({ closed: 0, close() { this.closed++; } });
+        const mkN = (o) => {
+            const u = Object.assign(Object.create(proto), {
+                number: 0, player: true, tile: null, closedByUser: false, _lmRemoved: false, socket: mkSock(), connectionGeneration: 1, _reconnectAttempts: 0, _openedAt: 0,
+                reconnectTimer: null, active: false, log: [], connects: 0,
+                connect() { this.connects++; this.connectionGeneration++; this.closedByUser = false; this.reconnectTimer = null; this.socket = mkSock(); },
+                _lmUnitSync() { }, _lmTileSync() { }, _lmTileTo(s) { this.log.push(s); }, flushCellsData() { }, _lmDropLooks() { }, resetConnectionState() { ct(this.reconnectTimer); this.reconnectTimer = null; },
+                _lmLoginEnd() { }, terminate() { }, _lmFocusTo() { }, closeConnection() { this.closedByUser = true; }
+            }, o);
+            nwin.spects.push(u);
+            return u;
+        };
+        const drop = (u) => { u.onclose(u.socket, u.connectionGeneration); };
+        const healthy = mkN({ number: 2 }), healthySock = healthy.socket;
+        const unit = mkN({ number: 3 }), removed = mkN({ number: 4, _lmRemoved: true, socket: null });
+        const tiles = [10, 11, 12, 13].map((n, i) => mkN({ number: n, player: false, tile: i }));
+        const offTile = mkN({ number: 14, player: false, tile: 4, closedByUser: true, socket: null });
+        const lost = [unit].concat(tiles);
+        /* 12 drops while offline: each retry is the quiet one, nothing counted, nothing gives up */
+        nav.onLine = false;
+        const delays = [];
+        for (let r = 0; r < 12; r++) {
+            lost.forEach((u) => { drop(u); const t = timers.find((x) => x.id === u.reconnectTimer); delays.push(t ? t.ms : -1); });
+            run(now + 15000);
+        }
+        const notCounted = lost.every((u) => u._reconnectAttempts === 0 && u.log.indexOf('failed') < 0 && u.connects === 12) && delays.every((d) => d === 15000);
+        check('NET: 12 drops of a unit and 4 Full Map tiles while offline count nothing: no give-up, no failed tile, one quiet retry each per 15 s', notCounted, JSON.stringify({ attempts: lost.map((u) => u._reconnectAttempts), connects: lost.map((u) => u.connects), failed: lost.map((u) => u.log.indexOf('failed') >= 0), delays: delays.slice(0, 10) }));
+        /* the last drop waits on its quiet retry; then a unit that had given up before the outage (no socket, no timer) */
+        lost.forEach((u) => drop(u));
+        const gaveUp = mkN({ number: 5, socket: null, _reconnectAttempts: 9 });
+        const c0 = nwin.spects.map((u) => u.connects);
+        nav.onLine = true;
+        const back = typeof S._lmNetworkBack === 'function' ? S._lmNetworkBack() : -1;
+        const again = typeof S._lmNetworkBack === 'function' ? S._lmNetworkBack() : -1;
+        const armed = nwin.spects.map((u) => { const t = timers.find((x) => x.id === u.reconnectTimer); return t ? t.at - now : -1; });
+        /* units in 1 s, tiles at 2, 3, 4, 5 s (one per LM_TILE_RENEW_GAP_MS); healthy, removed and closed: none */
+        const plan = [-1, 1000, -1, 2000, 3000, 4000, 5000, -1, 1000].join();
+        const perSecond = [];
+        for (let s = 1; s <= 6; s++) {
+            const before = nwin.spects.reduce((n, u) => n + u.connects, 0);
+            run(now + 1000);
+            perSecond.push(nwin.spects.reduce((n, u) => n + u.connects, 0) - before);
+        }
+        run(now + 60000);
+        const added = nwin.spects.map((u, i) => u.connects - c0[i]);
+        check("NET: 'online' reconnects the waiting unit, the one that gave up and each waiting tile once, with a new budget (units in 1 s, tiles 1 s apart); an open socket, a removed unit and a tile of Full Map off are untouched; a second 'online' connects nothing more", back === 6 && again === 6 && armed.join() === plan && perSecond.join() === '2,1,1,1,1,0' && added.join() === '0,1,0,1,1,1,1,0,1' &&
+            healthy.socket === healthySock && healthySock.closed === 0 && gaveUp._reconnectAttempts === 0 && offTile.closedByUser && removed.socket === null, JSON.stringify({ back, again, armed, perSecond, added }));
+    }
 }
 // #141 item 14: a unit's own account economy, read only from its socket's 102 answers (world/economy-handlers.js)
 {
