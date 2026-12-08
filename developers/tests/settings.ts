@@ -2359,6 +2359,34 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         bigW === 400 && saved1 === 222 && back === 222 && saved2 === 300 && !BT._lmMiniBigOrig, J([bigW, saved1, back, saved2]));
 }
 
+// ── Settings > Voice (modules/voice/voice-chat.js, run as built): the prefix is kept within the 32
+//    characters the settings export carries (LM_EXPORT_KEYS); a longer one made the export fail
+{
+    const vls = makeStorage();
+    vls.setItem('prefix', 'p'.repeat(40));
+    const vals: Record<string, unknown> = {}, on: Record<string, () => void> = {};
+    const jq = (sel: unknown): Record<string, unknown> => {
+        const o: Record<string, unknown> = { length: 1 };
+        for (const m of ['append', 'mousedown', 'click', 'css', 'is', 'change']) o[m] = () => o;
+        o.val = (v?: unknown) => { if (v === undefined) return vals[String(sel)]; vals[String(sel)] = v; return o; };
+        o.blur = (f: () => void) => { on[String(sel)] = f; return o; };
+        return o;
+    };
+    const vctx = vm.createContext({ localStorage: vls, $: jq, console, MutationObserver: class { observe() { } disconnect() { } }, setTimeout });
+    vctx.window = vctx;
+    vctx.document = { getElementById: (id: string) => (id === 'message-box' ? {} : null), body: null };
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/voice/voice-chat.js'), 'utf8'), vctx, { filename: 'voice-chat.js' });
+    const atLoad = vls.getItem('prefix');
+    vals['#voice-prefix'] = 'q'.repeat(50);
+    vals['#voice-lang'] = 'en-US';
+    if (on['#voice-prefix']) on['#voice-prefix']();
+    const typed = vls.getItem('prefix');
+    let exported = '';
+    try { exported = String((vm.runInContext('lmExportExtras', ctx) as (s: unknown, strict: boolean) => Record<string, unknown>)(vls, true).prefix); } catch (e) { exported = 'threw'; }
+    check('voice prefix: a stored or typed prefix over 32 characters is kept at 32, so the settings export carries it (it failed)',
+        atLoad === 'p'.repeat(32) && typed === 'q'.repeat(32) && exported === 'q'.repeat(32), J([atLoad && atLoad.length, typed && typed.length, exported]));
+}
+
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
 //    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
 {

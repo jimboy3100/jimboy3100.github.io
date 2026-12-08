@@ -46,6 +46,17 @@
             'es': 'Spanish'
         };
         var cfg = {};
+        /* the prefix is at most 32 characters (UTF-16 units, whole characters kept), the length the
+         * settings export carries and its import takes (LM_EXPORT_KEYS, map-settings.js): a longer
+         * stored one made every export with the gameplay settings fail */
+        var fitPrefix = function (s) {
+            if (s.length <= 32)
+                return s;
+            var cs = Array.from(s);
+            while (cs.join('').length > 32)
+                cs.pop();
+            return cs.join('');
+        };
         /* a blocked storage throws: as nothing stored. Inline: LMexpress.sniff3.js loads this file without
          * utils/_namespace.js (window.lmUtil) */
         try {
@@ -53,6 +64,13 @@
             cfg.lang = localStorage.getItem('lang');
         }
         catch (e) { }
+        if (cfg.prefix != null && cfg.prefix !== fitPrefix(cfg.prefix)) {
+            cfg.prefix = fitPrefix(cfg.prefix);
+            try {
+                localStorage.setItem('prefix', cfg.prefix);
+            }
+            catch (e) { }
+        }
         if (cfg.prefix == null)
             cfg.prefix = '🎤';
         if (cfg.lang == null)
@@ -153,7 +171,7 @@
         }
         $('#og-options').append('<div id="voice-config" class="options-box voiceGroup"></div>');
         $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + escHtml(_lmvoT('lmx.vo.title')) + '</h5>');
-        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + escHtml(_lmvoT('lmx.vo.prefix')) + '</span><input type="text" id="voice-prefix" style="width:4em; float:none;"/></label>');
+        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + escHtml(_lmvoT('lmx.vo.prefix')) + '</span><input type="text" id="voice-prefix" maxlength="32" style="width:4em; float:none;"/></label>');
         $('#voice-prefix').val(cfg.prefix);
         $('#voice-prefix').blur(function () { fnConfigSave(); });
         $('#voice-config').append('<label><span data-i18n="lmx.vo.lang">' + escHtml(_lmvoT('lmx.vo.lang')) + '</span><select id="voice-lang"/></select></label>');
@@ -167,7 +185,7 @@
         }
         $('#voice-lang').change(function () { fnConfigSave(); });
         function fnConfigSave() {
-            cfg.prefix = /** @type {string} */ ($('#voice-prefix').val());
+            cfg.prefix = fitPrefix(String($('#voice-prefix').val() || ''));
             try {
                 localStorage.setItem('prefix', cfg.prefix);
             }
