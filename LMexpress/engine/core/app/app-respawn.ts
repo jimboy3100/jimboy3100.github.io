@@ -111,8 +111,16 @@
             var lm = r.target;
             if (lm) lm._lmLastSpawnDispatch = null;
             /* the play gate holds Play while the server connects, is closed or stalls: wait for it,
-             * never press past it (master.setNick below would) */
-            if (typeof lmPlayGate === 'function' && lmPlayGate(false)) {
+             * never press past it (master.setNick below would). A world stall alone does not hold the
+             * dead player's one Play on a connection that still works, as it does not hold the menu's
+             * Play (lmMenuPlayReason: the current connection, open, a message within 3 s, ready to
+             * spawn): a server that streams the world again only after a spawn kept this request
+             * waiting on its own spawn until the deadline (#136 DEP-06, LM-R01). A silent, older,
+             * unready, closed or connecting connection still holds it; the gate's return stays the
+             * strict reason (its diagnostics). */
+            var gate = typeof lmPlayGate === 'function' ? lmPlayGate(false) : '';
+            if (gate === 'stalled' && lm && typeof lmMenuPlayReason === 'function' && lmMenuPlayReason(lm, performance.now(), gate) === '') gate = '';
+            if (gate) {
                 r.lastDispatch = { kind: 'waiting-ready' };
                 return 'waiting';
             }

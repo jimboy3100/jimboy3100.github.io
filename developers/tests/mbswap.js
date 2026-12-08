@@ -1516,6 +1516,80 @@ const p1Lobby = (c) => {
                 const masterOk = c3.clicks === 0 && nicks === 1 && plays === 1;
                 check('#106 QR-05. one real enabled Play button only: a disabled one is never pressed (failed, menu back), the play gate holds Play until it opens, no menu button: master.setNick and onPlay once each', disabledOk && gateOk && masterOk, JSON.stringify({ disabledOk, heldOk, gateOk, masterOk, nicks, plays, l1: s1.log }));
             }
+            /* #136 DEP-06 (LM-R01): the real play gate (lmPlayBlockReason, lmMenuPlayReason, lmPlayGate) with
+             * Quick Respawn. P1 dead on its current, open, spawn-ready agar.io socket whose world updates
+             * stopped (> 3 s) while its other traffic goes on: the menu's Play is enabled there, and Quick
+             * Respawn presses it once at once (it waited for a world update the server may send only after a
+             * spawn, until its 15 s deadline). A silent socket, an older connection's diagnostics or a socket
+             * not ready to spawn still hold it; the gate's return stays 'stalled' (its diagnostics); one
+             * Play per request, none again while its spawn is awaited */
+            {
+                const gateSrc = ['function lmPlayBlockReason(', 'function lmMenuPlayReason(', 'function lmPlayGate('].map((m) => block(v4, m));
+                if (gateSrc.some((f) => !f))
+                    check('#136 DEP-06 the play gate code found', false);
+                else {
+                    const mk = (o) => {
+                        const s = makeSched({ mainAlive: false, seq: 3, life: 1, integrity: !!o.integrity, connState: 'open' });
+                        const c = s.ctx, lm = c.legendmod;
+                        c.performance = { now: () => s.clockNow() };
+                        c.lmT = (k) => k;
+                        c.console = Object.assign(Object.create(console), { log() { } });
+                        lm.serverType = 'agario';
+                        lm.gameMode = ':ffa';
+                        const now = s.clockNow();
+                        lm._lmND = { live: true, t0: now - 20000, hidden: false, visAt: 0, msgAt: now - o.msgAge, wMsgAt: now - 4000, seq: o.seq || 3 };
+                        vm.runInContext(gateSrc.slice(0, 2).join('\n') + '\nvar _lmPlayOff = null;\n' + gateSrc[2] +
+                            '\n__playBtn.attrs = {}; __playBtn.setAttribute = function (k, v) { this.attrs[k] = v; }; __playBtn.removeAttribute = function (k) { delete this.attrs[k]; }; __playBtn.hasAttribute = function (k) { return k in this.attrs; };' +
+                            '\nvar __$ = $; $ = function (s) { var o = __$(s); o.each = function (f) { f.call(window.__playBtn); }; o.closest = function () { return { length: 0 }; }; return o; };', c);
+                        c.__onClick = () => { lm._lmLastSpawnDispatch = { kind: 'sent' }; };
+                        /* the server's control traffic (pings) every 150 ms: the last message stays fresh */
+                        const tick = (ms, traffic) => { for (let t = 0; t < ms; t += 150) {
+                            s.advance(150);
+                            if (traffic)
+                                lm._lmND.msgAt = s.clockNow() - 50;
+                        } };
+                        return { s, c, lm, tick };
+                    };
+                    /* the reproduction: world stalled, traffic current, dead, spawn-ready */
+                    const a = mk({ msgAge: 100 });
+                    const menuOn = a.c.lmPlayGate(true) === 'stalled' && a.c.__playBtn.disabled === false;
+                    a.c.application.quickResp();
+                    const pressedAtOnce = a.c.clicks === 1;
+                    a.tick(5000, true);
+                    const onePlay = a.c.clicks === 1 && !!a.c.application._lmQuickReq && !a.s.counters.quickRespFailed;
+                    a.lm.play = true;
+                    a.lm._lmLife = 2;
+                    a.c.application._lmQuickNotifySpawn(a.lm);
+                    const spawned = a.s.counters.quickRespSpawned === 1 && !a.c.application._lmQuickReq && a.c.clicks === 1;
+                    const strictKept = a.c.lmPlayGate(false) === 'stalled';
+                    /* a silent socket (no message for 3.5 s): held, the strict reason; its next message
+                     * lets the one Play go within one 150 ms step of the bounded wait */
+                    const b = mk({ msgAge: 3500 });
+                    b.c.application.quickResp();
+                    b.tick(1500, false);
+                    const silentHeld = b.c.clicks === 0 && !!b.c.application._lmQuickReq && b.c.__playBtn.disabled === true;
+                    b.lm._lmND.msgAt = b.s.clockNow();
+                    b.s.advance(150);
+                    const silentThenOnce = b.c.clicks === 1;
+                    b.tick(3000, true);
+                    const silentOne = b.c.clicks === 1;
+                    /* an older connection's diagnostics: held until the 15 s deadline, then the menu */
+                    const d = mk({ msgAge: 100, seq: 2 });
+                    d.c.application.quickResp();
+                    d.tick(16000, true);
+                    const staleHeld = d.c.clicks === 0 && d.s.counters.quickRespFailed === 1 && !d.c.application._lmQuickReq;
+                    /* not ready to spawn (no 241 key): held; the key and its connectionKeyed wake press once */
+                    const e = mk({ msgAge: 100, integrity: true });
+                    e.c.application.quickResp();
+                    e.tick(1500, true);
+                    const unreadyHeld = e.c.clicks === 0 && !!e.c.application._lmQuickReq;
+                    e.lm.clientKey = 99;
+                    e.c.application._lmQuickWake(e.lm);
+                    const keyedOnce = e.c.clicks === 1;
+                    check('#136 DEP-06 Quick Respawn, P1 dead on a working socket whose world updates stalled: one Play at once (as the menu allows), none again before the spawn, completed by the spawn; the gate stays strict (stalled)', menuOn && pressedAtOnce && onePlay && spawned && strictKept, JSON.stringify({ menuOn, pressedAtOnce, onePlay, spawned, strictKept, clicks: a.c.clicks, cnt: a.s.counters, log: a.s.log }));
+                    check('#136 DEP-06 ... a silent socket holds it until its next message (one Play then), an older connection\'s diagnostics hold it to the deadline, a socket without its key holds it until connectionKeyed', silentHeld && silentThenOnce && silentOne && staleHeld && unreadyHeld && keyedOnce, JSON.stringify({ silentHeld, silentThenOnce, silentOne, staleHeld, unreadyHeld, keyedOnce }));
+                }
+            }
             /* s5 test 7: the real Play handlers behind the one button press: master-client's direct
              * .btn-play / .btn-play-guest click handler (master.setNick: login, the nick cut to 15,
              * core.sendNick) and app-menu's delegated .btn-play-guest handler (application.onPlay) run

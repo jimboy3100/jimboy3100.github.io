@@ -281,8 +281,8 @@ function lmPlayBlockReason(LM: LmConnection | null | undefined, now: number, mas
  * at most 3 s old and ready to send a spawn (LM._lmSpawnReady: handshake, key, protocol). A dead
  * player is not kept from pressing Play or Spectate there; a server silent for 3 s, a closed or
  * connecting socket and a living player keep the reason. Never from the spectators (Full Map,
- * multibox units): only the main connection's own clock. The automatic respawn keeps the strict
- * reason (lmPlayGate returns it).
+ * multibox units): only the main connection's own clock. lmPlayGate returns the strict reason;
+ * Quick Respawn's one Play for the dead player applies this same exception to it (#136 DEP-06).
  * @param {LmConnection | null | undefined} LM
  * @param {number} now performance.now() (_lmND's clock)
  * @param {'' | 'connecting' | 'closed' | 'stalled'} reason lmPlayBlockReason(LM, now, ...)
@@ -300,8 +300,8 @@ function lmMenuPlayReason(LM: LmConnection | null | undefined, now: number, reas
  * nothing is done or allocated while it stays the same); force: apply again (buttons rebuilt or
  * unlocked: unlockButtons, the one writer of their disabled state). The buttons stay visible,
  * disabled with the reason as their title. Toast buttons that reuse these classes are left alone.
- * Returns the strict reason (lmPlayBlockReason): the automatic respawn waits on it
- * (_lmQuickDispatchPlayOnce), whatever the menu allows. A change of what the menu shows is logged
+ * Returns the strict reason (lmPlayBlockReason, the diagnostics); Quick Respawn
+ * (_lmQuickDispatchPlayOnce) waits on it except where lmMenuPlayReason lets the dead player play. A change of what the menu shows is logged
  * once with the main connection's timings (no address, token or account). */
 /** @type {string | null} the menu reason applied last (null: none yet) */
 var _lmPlayOff: string | null = null;
