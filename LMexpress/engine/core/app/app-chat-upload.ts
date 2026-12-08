@@ -129,14 +129,15 @@
         },
         sendChatMessage(type, message) {
             if (!this._lmSendingTranslated && type === 101 && typeof message === 'string') {
-                var _lmTrMatch = /^\/(ar|az|bg|cs|da|de|el|en|es|fa|fi|fr|he|hi|hr|hu|id|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sq|sr|sv|th|tr|uk|vi|zh(?:-[a-z]{2})?)\s+([\s\S]+)$/i.exec(message);
-                if (_lmTrMatch && window.LM && window.LM.i18n && typeof window.LM.i18n.translateOutgoing === 'function') {
-                    var _chatApp = this, _trLang = _lmTrMatch[1].toLowerCase(), _trBody = _lmTrMatch[2].trim();
+                var _lmI18n = window.LM && window.LM.i18n;
+                var _lmTrMatch = _lmI18n && typeof _lmI18n.parseOutgoing === 'function' ? _lmI18n.parseOutgoing(message) : null;
+                if (_lmTrMatch && _lmI18n && typeof _lmI18n.translateOutgoing === 'function') {
+                    var _chatApp = this, _trLang = _lmTrMatch.lang, _trBody = _lmTrMatch.body;
                     if (!_trBody) return false;
                     /* no chat path (the checks of the send below): not sent, so the caller keeps the
                      * text and warns instead of a line lost after the translation */
                     if (!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this.isSocketOpen())) return false;
-                    window.LM.i18n.translateOutgoing(_trLang, _trBody).then(function (translated) {
+                    _lmI18n.translateOutgoing(_trLang, _trBody).then(function (translated) {
                         _chatApp._lmSendingTranslated = true;
                         try { _chatApp.sendChatMessage(type, translated || _trBody); }
                         finally { _chatApp._lmSendingTranslated = false; }

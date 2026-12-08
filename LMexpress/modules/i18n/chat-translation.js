@@ -184,6 +184,13 @@
      * (app-chat-upload.js sendChatMessage), so a model download or a request that never answers
      * sends it untranslated instead of never */
     var OUT_WAIT_MS = 8000;
+    /* a typed "/fr text" line: the language and the text to translate into it, else null (the one
+     * reader of this syntax: the chat box's enterChatMessage and sendChatMessage use it) */
+    var OUT_CMD = /^\/(ar|az|bg|cs|da|de|el|en|es|fa|fi|fr|he|hi|hr|hu|id|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sq|sr|sv|th|tr|uk|vi|zh(?:-[a-z]{2})?)\s+([\s\S]+)$/i;
+    function parseOutgoing(text) {
+        var m = typeof text === 'string' ? OUT_CMD.exec(text) : null;
+        return m ? { lang: m[1].toLowerCase(), body: m[2].trim() } : null;
+    }
     function translateOutgoing(targetLang, text) {
         var dst = String(targetLang || '').trim().toLowerCase();
         var body = String(text || '');
@@ -249,6 +256,7 @@
     LM.i18n.startTranslating = startTranslating;
     LM.i18n.translateMessage = doMainTranslation;
     LM.i18n.translateOutgoing = translateOutgoing;
+    LM.i18n.parseOutgoing = parseOutgoing;
     if (typeof window.findUserLang !== 'function')
         window.findUserLang = findUserLang;
     if (typeof window.startTranslating !== 'function')

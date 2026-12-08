@@ -523,7 +523,10 @@ const msgText = (html) => {
         const relayOpen = [false];
         let translations = 0;
         Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => false });
-        b.ctx.LM.i18n = { translateOutgoing: (_l, t) => { translations++; return { then: () => t }; } };
+        b.ctx.LM.i18n = {
+            translateOutgoing: (_l, t) => { translations++; return { then: () => t }; },
+            parseOutgoing: (t) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; }
+        };
         b.app.isSocketOpen = () => relayOpen[0];
         vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
         const rClosed = b.app.sendChatMessage(101, '/de hi');
@@ -916,7 +919,86 @@ async function outgoingTranslation() {
     await advance(0);
     check('outgoing translation: an answer in time is sent translated', out2 === 'bien joué', String(out2));
 }
-outgoingTranslation().then(() => {
+/* enterChatMessage "/fr text": every copy of the line (chat 99 to the game server, the relay, AgarTool) is
+ * the translation once it settles, not the typed "/fr text"; a translation that settles inside the 500 ms
+ * window of a line sent meanwhile waits for that window instead of being dropped */
+async function translatedTypedLine() {
+    const ecm = mainAst.members('enterChatMessage');
+    const realB99 = fnFrom(src, '        buildChat99View(text) {').trim();
+    let fakeNow = 10000;
+    const realDate = Date;
+    const box = { value: '' };
+    const warned = [];
+    const timers = [];
+    const game99 = [], relay = [], agarTool = [];
+    let resolveTr = () => { };
+    const jq = (sel) => {
+        if (sel === '#message-box')
+            return { is: () => true, hide() { }, show() { } };
+        if (sel === '#message')
+            return { val: (v) => v === undefined ? box.value : (box.value = String(v)), blur() { }, focus() { } };
+        return { val: () => '' };
+    };
+    const decode99 = (v) => { let s = ''; for (let i = 2; i + 1 < v.byteLength; i += 2) {
+        const c = v.getUint16(i, true);
+        if (!c)
+            break;
+        s += String.fromCharCode(c);
+    } return s; };
+    const appObj = {
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, isSocketOpen: () => true,
+        /* the real one's 500 ms window */
+        sendChatMessage: (_t, text) => {
+            if (fakeNow - appObj.lastMessageSentTime < 500)
+                return false;
+            relay.push(text);
+            appObj.lastMessageSentTime = fakeNow;
+            return true;
+        },
+        createView: (n) => new DataView(new ArrayBuffer(n))
+    };
+    const lmConn = {
+        integrity: false, serverType: 'imsolo', isLegendWorld: false, socket: {}, isSocketOpen: () => true,
+        sendMessage: (v) => { game99.push(decode99(v)); return true; },
+        /* window.LM is this object in the extracted context (LM is the connection there) */
+        i18n: {
+            parseOutgoing: (t) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; },
+            translateOutgoing: () => new Promise((r) => { resolveTr = r; })
+        }
+    };
+    const eCtxObj = {
+        console, Math, JSON, String, Array, Object, TextEncoder, DataView, ArrayBuffer, $: jq,
+        Date: class extends realDate {
+            static now() { return fakeNow; }
+        },
+        setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+        toastr: { warning: (t) => { warned.push(t); } }, _lmG1tag: (_a, t) => t, _lmElTeamChat: () => false,
+        LMAgarTool: { sendChat: (t) => { agarTool.push(t); return true; }, status: () => ({ ready: true, room: 'tag @ arena' }) },
+        LM: lmConn, legendmod: lmConn, application: appObj
+    };
+    eCtxObj.window = eCtxObj;
+    const ctx = vm.createContext(eCtxObj);
+    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+        'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
+    box.value = '/fr hello';
+    appObj.enterChatMessage();
+    const nothingYet = game99.length === 0 && relay.length === 0 && agarTool.length === 0 && box.value === '';
+    fakeNow = 10600;
+    box.value = 'ok';
+    appObj.enterChatMessage();
+    fakeNow = 10700;
+    resolveTr('bonjour');
+    for (let i = 0; i < 5; i++)
+        await Promise.resolve();
+    const waited = relay.join() === 'ok' && timers.length === 1 && timers[0].ms > 0 && timers[0].ms <= 500;
+    fakeNow = 11200;
+    timers.forEach((t) => t.fn());
+    const all = JSON.stringify({ game99, relay, agarTool, warned, timers: timers.length });
+    check('"/fr text": nothing is sent before the translation, not the typed "/fr text" on any path', nothingYet, all);
+    check('"/fr text": a translation inside the 500 ms window of another line waits for it', waited, all);
+    check('"/fr text": chat 99, the relay and AgarTool all get the translation', game99.join() === 'ok,bonjour' && relay.join() === 'ok,bonjour' && agarTool.join() === 'ok,bonjour' && warned.length === 0, all);
+}
+outgoingTranslation().then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, (e) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });

@@ -626,6 +626,7 @@ interface LmI18nModule {
     startTranslating?: (_lmTry?: number) => void;
     translateMessage?: (targetNode: Element, bb: string, msgNode?: Element) => void;
     translateOutgoing?: (targetLang: string, text: string) => Promise<string>;
+    parseOutgoing?: (text: unknown) => { lang: string, body: string } | null; /* a typed "/fr text" line, else null */
 }
 /* LM.settings.importTx (settings/settings-io.js) takes the main import's transaction: the backup of
  * the part it wrote, the keys it touched, the language it switches to (null: unchanged) and the user

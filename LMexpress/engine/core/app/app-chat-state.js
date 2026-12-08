@@ -172,32 +172,74 @@
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown'));
                         return;
                     }
-                    var sent99 = false;
-                    //
-                    //if (LM.ws.includes("imsolo.pro") && $("#clantag").val() === ""){
-                    if (!LM.integrity && LM.serverType !== 'sigmally' && LM.serverType !== 'senpa' && $("#clantag").val() === "" && !_lmElTeamChat(LM)) { /* EL with a stored tag (or in Teams) goes through team chat 202 (sendChatMessage); Sigmally/Senpa have no chat 99 */
-                        var view = application.buildChat99View(value);
-                        /* only a line that went out counts (as sendCommand): a closed game socket (or
-                         * delt.io, which takes no chat 99) cleared the typed text with no warning and
-                         * started Expanding Land's 2 s window */
-                        sent99 = legendmod.sendMessage(view) !== false;
-                        if (sent99) {
-                            if (LM.isLegendWorld)
-                                this._lmLegendChatLast = Date.now();
+                    var app = this;
+                    /* EL with a stored tag (or in Teams) goes through team chat 202 (sendChatMessage); Sigmally/Senpa have no chat 99 */
+                    var use99 = function () { return !LM.integrity && LM.serverType !== 'sigmally' && LM.serverType !== 'senpa' && $("#clantag").val() === "" && !_lmElTeamChat(LM); };
+                    /* every copy of a line: chat 99 to the game server, the relay or team chat (sendChatMessage)
+                     * and AgarTool; true when one went out */
+                    var sendLine = function (text) {
+                        var sent99 = false;
+                        //if (LM.ws.includes("imsolo.pro") && $("#clantag").val() === ""){
+                        if (use99()) {
+                            var view = application.buildChat99View(text);
+                            /* only a line that went out counts (as sendCommand): a closed game socket (or
+                             * delt.io, which takes no chat 99) cleared the typed text with no warning and
+                             * started Expanding Land's 2 s window */
+                            sent99 = legendmod.sendMessage(view) !== false;
+                            if (sent99) {
+                                if (LM.isLegendWorld)
+                                    app._lmLegendChatLast = Date.now();
+                            }
+                            else if (LM.isLegendWorld && app._lmElSentChat && app._lmElSentChat.length) {
+                                /* no echo comes for a line that was not sent (buildChat99View remembered it) */
+                                var _lastEcho = app._lmElSentChat[app._lmElSentChat.length - 1];
+                                if (_lastEcho && _lastEcho.text === text && !_lastEcho.team)
+                                    app._lmElSentChat.pop();
+                            }
                         }
-                        else if (LM.isLegendWorld && this._lmElSentChat && this._lmElSentChat.length) {
-                            /* no echo comes for a line that was not sent (buildChat99View remembered it) */
-                            var _lastEcho = this._lmElSentChat[this._lmElSentChat.length - 1];
-                            if (_lastEcho && _lastEcho.text === value && !_lastEcho.team)
-                                this._lmElSentChat.pop();
+                        /* AgarTool team (LMexpress/modules/agartool.js): the line goes to AgarTool's server too.
+                         * Sent after the relay, which shows our own line; else AgarTool's echo shows it. */
+                        var sentRelay = app.sendChatMessage(101, text);
+                        var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(text, sentRelay || sent99));
+                        return !!(sentRelay || sent99 || sentAT);
+                    };
+                    /* "/fr text" (i18n/chat-translation.js): every copy is the translation, sent once it
+                     * settles (within 8 s); the game server's chat 99 and AgarTool got the typed "/fr text".
+                     * A line meanwhile started the 500 ms or Expanding Land's 2 s window, which dropped the
+                     * translation without a word: it waits for them (once, at most 2.1 s) */
+                    var _lmI18n = window.LM && window.LM.i18n;
+                    var _lmTr = _lmI18n && typeof _lmI18n.parseOutgoing === 'function' && typeof _lmI18n.translateOutgoing === 'function' ? _lmI18n.parseOutgoing(value) : null;
+                    if (_lmTr && _lmI18n && _lmI18n.translateOutgoing) {
+                        var _lmAt = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
+                        /* no chat path open: the text stays (as an untranslated line) */
+                        if (!_lmTr.body || !((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this.isSocketOpen() || (_lmAt && _lmAt.ready && _lmAt.room))) {
+                            toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                            return;
                         }
+                        var _lmTrBody = _lmTr.body;
+                        _lmI18n.translateOutgoing(_lmTr.lang, _lmTrBody).then(function (translated) {
+                            var line = translated || _lmTrBody;
+                            var go = function () {
+                                app._lmSendingTranslated = true;
+                                var ok = false;
+                                try {
+                                    ok = sendLine(line);
+                                }
+                                finally {
+                                    app._lmSendingTranslated = false;
+                                }
+                                if (!ok)
+                                    toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                            };
+                            var now = Date.now();
+                            var wait = Math.max(500 - (now - (app.lastMessageSentTime || 0)), LM.isLegendWorld && app._lmLegendChatLast ? 2100 - (now - app._lmLegendChatLast) : 0);
+                            if (wait > 0)
+                                setTimeout(go, wait + 1);
+                            else
+                                go();
+                        });
                     }
-                    //
-                    /* AgarTool team (LMexpress/modules/agartool.js): the line goes to AgarTool's server too.
-                     * Sent after the relay, which shows our own line; else AgarTool's echo shows it. */
-                    var sentRelay = this.sendChatMessage(101, value);
-                    var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(value, sentRelay || sent99));
-                    if (!sentRelay && !sent99 && !sentAT) {
+                    else if (!sendLine(value)) {
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                         return;
                     }
