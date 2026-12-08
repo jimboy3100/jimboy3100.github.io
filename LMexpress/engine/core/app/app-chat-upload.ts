@@ -589,14 +589,18 @@
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     } else if (102 === caseof) {
+                        var _lmCPlain = _lmNoLinks(n);
                         this.commandHistory.push({
                             'nick': rawNick,
                             /* a link only: the raw text (the command bubbles draw this text as it is, so
                              * the link markup was shown over the sender's cell) */
-                            'message': _lmNoLinks(n).indexOf('<') !== -1 ? n : rawText,
+                            'message': _lmCPlain.indexOf('<') !== -1 ? n : rawText,
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
+                            /* markup (an emoticon picture, a chat picture or video): no bubble, as a chat
+                             * line with one has none (the bubble drew the <img> markup as text) */
+                            'noBubble': _lmCPlain.indexOf('<') !== -1,
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });

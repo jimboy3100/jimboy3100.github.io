@@ -131,7 +131,8 @@ function lmWorldChatLookup(map: LmFrameView['_chatLookup'], now: number, myNick:
     for (i = cmd.length - 1; i >= 0; i--) {
         line = cmd[i];
         if (!(now - line.time < 15000)) break;
-        if (line.nick) {
+        /* noBubble: a command with markup (an emoticon picture; displayChatMessage) */
+        if (line.nick && !line.noBubble) {
             var isSelf2 = (line.nick === myNick || line.nick === lastSentNick);
             if (!isSelf2 || showOwn) {
                 var existing = map.get(line.nick);

@@ -1318,6 +1318,24 @@ const msgText = (html: string): string | null => {
         !!cmdLine && cmdLine.message === 'party at agar.io/#XYZ789 go' && (b.box[b.box.length - 1] || '').indexOf('data-lm-join="1"') > 0,
         JSON.stringify({ cmdLine, box: b.box[b.box.length - 1] }));
 }
+/* a team command (102) with an emoticon (chatEmoticons, on by default): the command history keeps its
+ * HTML (the emoticon <img>), and the command bubble lookup took it with no markup check, so the bubble
+ * over the sender's cell showed the <img ...> markup as text. A chat line with an emoticon has no bubble;
+ * a command with one has none either, a plain command keeps its bubble */
+{
+    const b = boot();
+    const ms = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
+    ms.showChatImages = false; ms.chatEmoticons = true;
+    const themeSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'settings', 'theme-presets.js'), 'utf8').replace(/\r\n/g, '\n');
+    vm.runInContext(fnFrom(themeSrc, 'var emoticonicons = {') + ';\n(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + ',\n' + mainAst.members('parseEmoticons') + '});\n' +
+        ' application.parseMessage = m.parseMessage; application._lmChatText = m._lmChatText; application.parseEmoticons = m.parseEmoticons; })();', b.ctx);
+    b.app.displayChatMessage('12:00', 102, 9, 'Cid: help me :)');
+    b.app.displayChatMessage('12:00', 102, 10, 'Dan: go left');
+    const map = b.bubbles();
+    check('emoticon command: no bubble with the <img> markup over the sender (a plain command keeps its bubble)',
+        (b.box[0] || '').indexOf('class="emoticon"') > 0 && !map.has('Cid') && !!map.get('Dan') && map.get('Dan')!.message === 'go left',
+        JSON.stringify({ cid: map.get('Cid'), dan: map.get('Dan'), box: b.box }));
+}
 
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
  * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after
