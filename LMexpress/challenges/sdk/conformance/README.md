@@ -49,6 +49,11 @@ days across hosts; it does not certify any real mod's evidence (`../spec/adapter
 Engine-neutral compilation of the core and the days (ES2022 library only, no DOM, no mod
 declarations), the schemas against `capabilities.json`, the fixtures and generated messages, the
 ledger (atomic award plus checkpoint, rollback and retry, conflict, duplicates, corrupt records,
-API 2 migration without duplicate awards), machine faults and restarts from the last checkpoint,
-midnight, scope changes, detach idempotence, the January 1-3 candidates (registration, negotiation,
-canonical scenarios) and the Legend Mod adapter's offers and translation.
+API 2 records and awards kept, API 2 migration without duplicate awards, a checkpoint the day cannot
+restore), machine faults and restarts from the last checkpoint, midnight, scope changes, the tab
+lease, detach idempotence, the January 1-3 candidates (registration, their gaps against the Legend
+Mod descriptor, a run through the SDK with complete synthetic evidence) and the Legend Mod adapter's
+offers and translation (every published message validated against the evidence schema).
+
+A case may also set `requires` (the probe day's requirements), `status` (the first status) and
+`unavailable` (the adapter's declared gaps).

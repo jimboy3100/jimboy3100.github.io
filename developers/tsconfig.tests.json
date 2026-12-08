@@ -41,6 +41,7 @@
     "tests/mbswap.ts",
     "tests/live-trophies.ts",
     "tests/fixtures/live-day-fixture.ts",
+    "tests/trophy-sdk.ts",
     "tests/fixtures/trophy-day-fixture.ts",
     "../LMexpress/challenges/core/live-api.d.ts",
     "../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts",

@@ -65,8 +65,8 @@
    "probes": ["zzz-practice"]
   },
   "live-trophies": {
-   "paths": ["LMexpress/challenges/**", "developers/tests/fixtures/live-day-fixture.ts", "developers/tests/fixtures/live-day-fixture.js"],
-   "tests": ["live-trophies"]
+   "paths": ["LMexpress/challenges/**", "developers/tests/fixtures/live-day-fixture.ts", "developers/tests/fixtures/live-day-fixture.js", "developers/tests/fixtures/trophy-day-fixture.ts", "developers/tests/fixtures/trophy-day-fixture.js"],
+   "tests": ["live-trophies", "trophy-sdk"]
   },
   "sourcepaths": {
    "paths": ["developers/tests/lib/source-paths.js"],

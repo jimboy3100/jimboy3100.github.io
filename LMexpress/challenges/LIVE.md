@@ -25,6 +25,7 @@ This supersedes the Practice-only assumption of [README.md](README.md) for live 
 | `days/MM-DD/rN/description.json` | each day | `apiVersion: 2`, the five trials (title, instructions, trophies = slot) |
 | `days/MM-DD/rN/banner/` | each day | unchanged banner contract ([days/README.md](days/README.md)) |
 | `developers/tests/live-trophies.ts` | tests | runtime, ledger and collector checks; the package harness |
+| `developers/tests/trophy-sdk.ts` | tests | SDK conformance (API 3): cases, two host models, ledger, candidates, adapter ([sdk/conformance](sdk/conformance/README.md)) |
 
 ## A day package
 

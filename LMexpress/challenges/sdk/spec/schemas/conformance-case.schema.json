@@ -28,7 +28,10 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
           "title": { "type": "string", "minLength": 1 },
-          "offers": { "type": "array" },
+          "offers": { "type": "array", "description": "replaces the default offers" },
+          "unavailable": { "type": "array", "description": "the adapter's declared unavailable capabilities" },
+          "requires": { "type": "array", "description": "replaces probeDay.requires" },
+          "status": { "type": "object", "description": "fields of the first status that differ from the default" },
           "messages": {
             "type": "array",
             "description": "Adapter messages without generation and seq unless the case sets them on purpose (stale generations, duplicates, skipped numbers): the reference fake adapter fills generation and seq in order.",

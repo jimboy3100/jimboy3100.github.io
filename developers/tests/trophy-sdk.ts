@@ -1,0 +1,847 @@
+/* Daily Trophy SDK conformance (#140): node developers/tests/trophy-sdk.js (seconds, no browser).
+ *
+ * Checks LMexpress/challenges/sdk/: the engine-neutral compilation of the core and the grouped days,
+ * the JSON schemas against the registry, the fixtures and generated messages, every case of
+ * conformance/cases.json through a reference fake adapter, the stories of conformance/stories.json
+ * through two intentionally different synthetic host models, the ledger (atomic award and
+ * checkpoint, API 2 records and awards, migration, corruption, retry, conflict, restore failure),
+ * machine faults and restarts, midnight, scope changes, detach, the January 1-3 candidates and the
+ * Legend Mod adapter's offers and translation. Synthetic evidence only: it proves the SDK and the
+ * days are portable, not that any mod's evidence is true (sdk/spec/adapter.md "Certification"). */
+'use strict';
+import fs = require('node:fs');
+import path = require('node:path');
+import type tsApi = require('typescript');
+
+const root = path.resolve(__dirname, '..', '..');
+const SDK = 'LMexpress/challenges/sdk/';
+const CORE = SDK + 'src/core/trophy-core', BROWSER = SDK + 'src/platform/browser/trophy-browser', ADAPTER = SDK + 'adapters/legend-mod/legend-mod-adapter';
+const CANDIDATES = ['01-01', '01-02', '01-03'].map(d => SDK + 'candidates/' + d + '-r1/day');
+const SPEC_DTS = SDK + 'spec/trophy-sdk.d.ts';
+let failures = 0;
+function check(name: string, ok: boolean, detail?: unknown): void {
+    if (ok) console.log('ok   ' + name);
+    else { failures++; console.log('FAIL ' + name + (detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 600))); }
+}
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
+const json = (rel: string): unknown => JSON.parse(read(rel));
+/* the classic scripts, each in this realm (deep equality sees one Object prototype) */
+function core(): TrophySdkGlobal { return (new Function(read(CORE + '.js') + '\nreturn DailyTrophies;') as () => unknown)() as TrophySdkGlobal; }
+interface LmStatus { scope: string; mode: string; eligible: boolean; reason: TrophyIneligibleReason | '' }
+type LmRecord = LmLiveEvidenceV2 extends infer E ? E extends LmLiveEvidenceV2 ? Omit<E, 'seq' | 'session'> : never : never;
+interface LmHandle { readonly adapter: TrophyGameEvidenceAdapter; record(e: LmRecord): void; flush(): void; statusChanged(): void }
+interface LmAdapterApi {
+    readonly mode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
+    createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus }): LmHandle;
+}
+function lmAdapter(): LmAdapterApi { return (new Function(read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;') as () => unknown)() as LmAdapterApi; }
+async function loadCandidate(C: TrophySdkGlobal, i: number): Promise<TrophyGroupedDay> {
+    const d = ['01-01', '01-02', '01-03'][i] as string, src = read((CANDIDATES[i] as string) + '.js');
+    return C.loadDay(d, 1, async () => { (new Function('DailyTrophies', src) as (c: TrophySdkGlobal) => void)(C); });
+}
+const settle = (): Promise<void> => new Promise(r => setImmediate(r));
+
+/* ---------------------------------------------------------------- test platform */
+interface Task { fn: () => void; ms: number; off: boolean }
+interface MemStore extends TrophyLedgerStore { mode: 'ok' | 'throw'; writes: number; readonly days: Map<string, TrophyDayRecord>; readonly awardMap: Map<string, TrophyAward> }
+function memStore(): MemStore {
+    const days = new Map<string, TrophyDayRecord>(), awardMap = new Map<string, TrophyAward>();
+    const s: MemStore = {
+        mode: 'ok', writes: 0, days, awardMap,
+        async read(k) { const r = days.get(k); return { record: r ? structuredClone(r) : null, awarded: [...awardMap.values()].filter(a => a.id.indexOf(k + '|') === 0).map(a => a.slot) }; },
+        async write(w) {
+            if (s.mode === 'throw') throw new Error('QuotaExceededError');
+            const cur = days.get(w.key);
+            if ((cur ? cur.seq : 0) !== w.expectSeq) return 'conflict';
+            days.set(w.key, structuredClone(w.record));
+            for (const a of w.awards) if (!awardMap.has(a.id)) awardMap.set(a.id, structuredClone(a));
+            s.writes++;
+            return 'ok';
+        },
+        async awards(scope) { return [...awardMap.values()].filter(a => a.scope === scope); }
+    };
+    return s;
+}
+interface Env {
+    readonly P: TrophyPlatform; readonly store: MemStore; readonly tasks: Task[]; readonly announced: TrophyAward[];
+    wall: number; mono: number; lease: 'free' | 'held'; storeFails: boolean;
+    /* runs the queued slices (ms 0) and settles promises; timers too when asked */
+    flush(timers?: boolean): Promise<void>;
+}
+function env(resolve: (date: string) => TrophyGroupedDay | null, store: MemStore = memStore()): Env {
+    const tasks: Task[] = [], announced: TrophyAward[] = [];
+    const e: Env = {
+        store, tasks, announced, wall: Date.UTC(2026, 5, 15, 12), mono: 0, lease: 'free', storeFails: false,
+        P: {
+            session: 'sess', mono: () => e.mono, wall: () => e.wall,
+            schedule(fn, ms) { const t = { fn, ms, off: false }; tasks.push(t); return () => { t.off = true; }; },
+            openStore: async () => { if (e.storeFails) throw new Error('blocked'); return store; },
+            lease: async () => e.lease === 'free' ? () => undefined : null,
+            resolveDay: async date => resolve(date),
+            onAward(a) { announced.push(a); }, onChange() { /* repaint */ }
+        },
+        async flush(timers) {
+            for (let i = 0; i < 4000; i++) {
+                await settle();
+                const live = tasks.filter(t => !t.off && (timers || t.ms === 0)).sort((a, b) => a.ms - b.ms);
+                const t = live[0];
+                if (!t) { await settle(); if (!tasks.some(x => !x.off && (timers || x.ms === 0))) return; continue; }
+                t.off = true;
+                t.fn();
+            }
+        }
+    };
+    return e;
+}
+
+/* ---------------------------------------------------------------- the probe day (test only, never published) */
+interface Probe { food: number; cells: number }
+function probeDay(C: TrophySdkGlobal, requires: readonly TrophyCapabilityRequirement[], log: string[], o?: { date?: string; schema?: number; bomb?: boolean; migrate?: boolean; messages?: TrophyDayMessage[] }): TrophyGroupedDay {
+    const opt = o || {};
+    const base = C.authoring.defineGroupedDay<Probe, TrophyDayFrame>({
+        date: opt.date || '06-15', revision: 1, schema: opt.schema || 1, capabilities: requires.map(r => r.id),
+        create(initial) {
+            const p: Probe = initial ? { food: initial.food, cells: initial.cells } : { food: 0, cells: 0 };
+            let streak = 0;
+            return {
+                acceptMask(f) {
+                    for (const c of f.consumption || []) {
+                        if (c.kind === 'eat' && c.target === 'virus' && opt.bomb) throw new Error('bomb');
+                        if (c.kind === 'eat' && c.target === 'food') { p.food++; streak++; } else if (c.kind === 'eat' && c.target === 'cell') p.cells++;
+                    }
+                    return (p.food >= 3 ? 1 : 0) | (p.food >= 5 ? 2 : 0) | (streak >= 4 ? 4 : 0) | (p.cells >= 1 ? 8 : 0);
+                },
+                snapshot: () => ({ food: p.food, cells: p.cells }),
+                resetContinuity() { streak = 0; }
+            };
+        },
+        restore(raw) {
+            const d = raw as Partial<Probe> | null;
+            if (!d || !Number.isSafeInteger(d.food) || !Number.isSafeInteger(d.cells)) throw new Error('Invalid probe checkpoint');
+            return { food: d.food as number, cells: d.cells as number };
+        },
+        project: f => f,
+        objectives: (p, s) => [{ id: 'food', label: 'Food', current: p.food, target: s, done: p.food >= s, unit: 'count' }]
+    });
+    const sorted = requires.slice().sort((a, b) => a.id < b.id ? -1 : 1);
+    return Object.freeze({
+        apiVersion: 3 as const, date: base.date, revision: base.revision, checkpointSchema: base.checkpointSchema, requiredCapabilities: Object.freeze(sorted),
+        create(cp: TrophyGroupCheckpoint | null): TrophyDayMachine {
+            const m = base.create(cp);
+            return {
+                acceptMask(msg) {
+                    const r = m.acceptMask(msg);
+                    if (opt.messages) opt.messages.push(msg);
+                    log.push(msg.kind === 'frame' ? 'frame:' + String((m.checkpoint().data as unknown as Probe).food) : 'boundary:' + msg.reason);
+                    return r;
+                },
+                checkpoint: () => m.checkpoint(), progress: s => m.progress(s), resetContinuity: () => m.resetContinuity()
+            };
+        },
+        ...(opt.migrate ? {
+            migrateV2(slots: readonly TrophyV2SlotCheckpoint[]): TrophyGroupCheckpoint | null {
+                const s1 = slots.find(s => s.slot === 1), d = s1 ? s1.data as { food?: unknown } | null : null;
+                return d && typeof d.food === 'number' ? { version: 1, date: base.date, revision: 1, schema: base.checkpointSchema, data: { food: d.food, cells: 0 } } : null;
+            }
+        } : {})
+    });
+}
+const REQ = (ids: readonly string[], min = 1): TrophyCapabilityRequirement[] => ids.map(id => ({ id, minimumRevision: min }));
+const offers = (ids: readonly string[], mode = 'm'): TrophyCapabilityOffer[] => ids.map(id => ({ id, revision: 1, modes: [mode] }));
+
+/* ---------------------------------------------------------------- a minimal JSON Schema (2020-12 subset) validator */
+const SUPPORTED = new Set(['$schema', '$id', 'title', 'description', 'type', 'required', 'additionalProperties', 'properties', 'minLength', 'maxLength', 'const', 'minimum',
+    'maximum', 'exclusiveMinimum', 'maxItems', 'minItems', 'items', 'pattern', 'enum', 'oneOf', '$ref', '$defs']);
+const SCHEMA_DIR = SDK + 'spec/schemas/';
+const schemas = new Map<string, Record<string, unknown>>();
+for (const f of fs.readdirSync(path.join(root, SCHEMA_DIR))) schemas.set(f, json(SCHEMA_DIR + f) as Record<string, unknown>);
+function refTarget(ref: string, base: string): [unknown, string] {
+    const [file, frag] = ref.split('#');
+    const f = file || base;
+    let node: unknown = schemas.get(f);
+    for (const part of (frag || '').split('/').filter(Boolean)) node = node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined;
+    if (node === undefined) throw new Error('unresolved $ref ' + ref + ' in ' + base);
+    return [node, f];
+}
+function typeOk(v: unknown, t: unknown): boolean {
+    switch (t) {
+        case 'integer': return typeof v === 'number' && Number.isInteger(v);
+        case 'number': return typeof v === 'number' && Number.isFinite(v);
+        case 'string': return typeof v === 'string';
+        case 'boolean': return typeof v === 'boolean';
+        case 'null': return v === null;
+        case 'array': return Array.isArray(v);
+        case 'object': return !!v && typeof v === 'object' && !Array.isArray(v);
+        default: return false;
+    }
+}
+function validate(v: unknown, s: unknown, base: string, at = '$', errs: string[] = []): string[] {
+    if (s === true || s === undefined) return errs;
+    if (s === false) { errs.push(at + ' forbidden'); return errs; }
+    const o = s as Record<string, unknown>;
+    if (typeof o['$ref'] === 'string') { const [t, f] = refTarget(o['$ref'], base); validate(v, t, f, at, errs); }
+    if ('const' in o && JSON.stringify(v) !== JSON.stringify(o['const'])) errs.push(at + ' const ' + JSON.stringify(o['const']));
+    if (Array.isArray(o['enum']) && !o['enum'].some((x: unknown) => JSON.stringify(x) === JSON.stringify(v))) errs.push(at + ' enum');
+    if (o['type'] !== undefined) {
+        const types: unknown[] = Array.isArray(o['type']) ? o['type'] : [o['type']];
+        if (!types.some(t => typeOk(v, t))) { errs.push(at + ' type ' + types.join('|')); return errs; }
+    }
+    const num = (k: string): number | undefined => typeof o[k] === 'number' ? o[k] as number : undefined;
+    if (typeof v === 'string') {
+        const min = num('minLength'), max = num('maxLength');
+        if (min !== undefined && v.length < min) errs.push(at + ' minLength');
+        if (max !== undefined && v.length > max) errs.push(at + ' maxLength');
+        if (typeof o['pattern'] === 'string' && !new RegExp(o['pattern'], 'u').test(v)) errs.push(at + ' pattern');
+    }
+    if (typeof v === 'number') {
+        const min = num('minimum'), max = num('maximum'), ex = num('exclusiveMinimum');
+        if (min !== undefined && v < min) errs.push(at + ' minimum');
+        if (max !== undefined && v > max) errs.push(at + ' maximum');
+        if (ex !== undefined && v <= ex) errs.push(at + ' exclusiveMinimum');
+    }
+    if (Array.isArray(v)) {
+        const min = num('minItems'), max = num('maxItems');
+        if (min !== undefined && v.length < min) errs.push(at + ' minItems');
+        if (max !== undefined && v.length > max) errs.push(at + ' maxItems');
+        if (o['items'] !== undefined) v.forEach((x: unknown, i: number) => validate(x, o['items'], base, at + '[' + i + ']', errs));
+    }
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const obj = v as Record<string, unknown>, props = (o['properties'] || {}) as Record<string, unknown>;
+        if (Array.isArray(o['required'])) for (const k of o['required'] as string[]) if (!(k in obj)) errs.push(at + ' required ' + k);
+        for (const [k, x] of Object.entries(obj)) {
+            if (k in props) validate(x, props[k], base, at + '.' + k, errs);
+            else if (o['additionalProperties'] === false) errs.push(at + ' additional ' + k);
+            else if (o['additionalProperties'] && typeof o['additionalProperties'] === 'object') validate(x, o['additionalProperties'], base, at + '.' + k, errs);
+        }
+    }
+    if (Array.isArray(o['oneOf'])) {
+        const n = (o['oneOf'] as unknown[]).filter(sub => !validate(v, sub, base, at).length).length;
+        if (n !== 1) errs.push(at + ' oneOf matched ' + n);
+    }
+    return errs;
+}
+const valid = (v: unknown, file: string): string[] => validate(v, schemas.get(file), file);
+
+/* ---------------------------------------------------------------- N: engine-neutral compilation and sources */
+interface BuildTsLoader { loadCompiler(): typeof tsApi }
+function neutralTests(): void {
+    const ts = (require(path.join(root, 'developers/tools/build-typescript.js')) as BuildTsLoader).loadCompiler();
+    const compile = (files: string[], lib: string[]): string[] => {
+        const program = ts.createProgram(files.map(f => path.join(root, f)), {
+            target: ts.ScriptTarget.ES2022, lib, types: [], strict: true, noEmit: true, noUnusedLocals: true, noUnusedParameters: true,
+            exactOptionalPropertyTypes: true, noImplicitReturns: true, skipDefaultLibCheck: true, allowJs: false
+        });
+        return ts.getPreEmitDiagnostics(program).map(d => (d.file ? path.relative(root, d.file.fileName) + ': ' : '') + ts.flattenDiagnosticMessageText(d.messageText, ' '));
+    };
+    const neutral = compile([SPEC_DTS, CORE + '.ts', ...CANDIDATES.map(c => c + '.ts')], ['lib.es2022.d.ts']);
+    check('N1 the core and the January 1-3 days compile with the ES2022 library and the public declarations only (no DOM, no Node, no mod types)', neutral.length === 0, neutral);
+    const browser = compile([SPEC_DTS, CORE + '.ts', BROWSER + '.ts'], ['lib.es2022.d.ts', 'lib.dom.d.ts']);
+    check('N2 the browser services compile with standard web APIs and the public declarations only', browser.length === 0, browser);
+    const printer = ts.createPrinter({ removeComments: true });
+    const code = (rel: string): string => printer.printFile(ts.createSourceFile(rel, read(rel), ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS));
+    const ENGINE = /\b(window|document|globalThis|self|navigator|indexedDB|localStorage|performance|setTimeout|setInterval|fetch|XMLHttpRequest|WebSocket|require|import|PIXI|legendmod|lmT|_lm\w*|LM[A-Z]\w*|Lm[A-Z]\w*)\b|Date\.now|Math\.random/;
+    const found = [CORE + '.ts', ...CANDIDATES.map(c => c + '.ts')].map(f => [f, (code(f).match(ENGINE) || [''])[0]]).filter(x => x[1]);
+    check('N3 no engine, mod, DOM, timer, storage, wall clock or randomness in the core and the days', found.length === 0, found);
+    const MOD = /\b(legendmod|lmT|_lm\w*|LM[A-Z]\w*|Lm[A-Z]\w*|PIXI)\b/;
+    const inBrowser = (code(BROWSER + '.ts').match(MOD) || [''])[0];
+    check('N4 no mod global or type in the browser services', !inBrowser, inBrowser);
+}
+
+/* ---------------------------------------------------------------- S: schemas, registry, fixtures */
+function schemaTests(): void {
+    const keys = new Set<string>();
+    const walk = (v: unknown, parent: string): void => {
+        if (Array.isArray(v)) { v.forEach(x => walk(x, '')); return; }
+        if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (parent !== 'properties' && parent !== '$defs') keys.add(k); walk(x, k); }
+    };
+    let refs = 0, broken = '';
+    for (const [f, s] of schemas) {
+        walk(s, '');
+        const text = JSON.stringify(s);
+        for (const m of text.match(/"\$ref":"[^"]+"/g) || []) { refs++; try { refTarget(m.slice(8, -1), f); } catch (e) { broken = String(e); } }
+    }
+    const unknown = [...keys].filter(k => !SUPPORTED.has(k));
+    check('S1 six schemas parse, use only validated keywords and every $ref resolves', schemas.size === 6 && !unknown.length && refs > 0 && !broken, [unknown, broken]);
+    const registry = json(SDK + 'spec/capabilities.json') as { capabilities: { id: string; view: string | null; requires: string[] }[]; api2: { ids: string[] } };
+    const src = read(CORE + '.ts'), inCore = new Map<string, string>();
+    for (const m of src.matchAll(/'([a-z][a-z0-9.-]*)': entry\(([^)]*)\)/g)) inCore.set(m[1] as string, (m[2] as string).replace(/'/g, '').replace(/\s/g, ''));
+    const inJson = new Map<string, string>(registry.capabilities.map(c => [c.id, [c.view === null ? 'null' : c.view, ...c.requires].join(',')]));
+    for (const id of registry.api2.ids) inJson.set(id, 'null');
+    const diff = [...new Set([...inCore.keys(), ...inJson.keys()])].filter(id => inCore.get(id) !== inJson.get(id));
+    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 28,
+        [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
+    const cases = json(SDK + 'conformance/cases.json');
+    check('S3 conformance/cases.json is valid', !valid(cases, 'conformance-case.schema.json').length, valid(cases, 'conformance-case.schema.json'));
+    const A = lmAdapter(), ids = new Set(inJson.keys());
+    const dErr = [...valid(A.descriptor, 'adapter-descriptor.schema.json'), ...valid(A.v2Descriptor, 'adapter-descriptor.schema.json')];
+    const strange = [...A.descriptor.capabilities, ...A.descriptor.unavailable, ...A.v2Descriptor.capabilities].map(c => c.id).filter(id => !ids.has(id));
+    check('S4 the Legend Mod descriptors are valid and name registry capabilities only', !dErr.length && !strange.length, [dErr, strange]);
+}
+
+/* ---------------------------------------------------------------- C: conformance/cases.json through the reference fake adapter */
+interface CaseMessage { [k: string]: unknown; kind: string }
+interface Case {
+    id: string; title: string; messages: CaseMessage[]; offers?: TrophyCapabilityOffer[]; unavailable?: TrophyUnavailableCapability[];
+    requires?: TrophyCapabilityRequirement[]; status?: Partial<LmStatus>;
+    expect: { state?: string; delivered?: string[]; counters?: Record<string, number>; awards?: number[]; missing?: string[] };
+}
+const DEFAULT_OFFERS = offers(['lifecycle', 'world.mass', 'consumption.own', 'rank.listed', 'source.agario.live']);
+/* The reference fake adapter: publishes what a case says through one sink, numbering per generation. */
+function fakeAdapter(descriptor: TrophyAdapterDescriptor, initial: LmStatus, clock: { at: number }) {
+    const gens: string[] = [], seqs = new Map<string, number>();
+    let sink: TrophyEvidenceSink | null = null, status = initial;
+    const header = (gen: string, at?: number) => { const s = (seqs.get(gen) || 0) + 1; seqs.set(gen, s); clock.at += 40; return { generation: gen, seq: s, at: at === undefined ? clock.at : at }; };
+    const adapter: TrophyGameEvidenceAdapter = {
+        descriptor,
+        subscribe(req, s) {
+            gens.push(req.generation); sink = s;
+            s.publish(Object.assign(header(req.generation), { kind: 'status' as const, session: 's' }, status));
+            return { close() { /* idempotent */ } };
+        }
+    };
+    return {
+        adapter, gens, seqs,
+        get status() { return status; }, set status(v: LmStatus) { status = v; },
+        publish(m: object) { if (sink) sink.publish(m as TrophyEvidenceMessage); },
+        header
+    };
+}
+async function caseTests(): Promise<void> {
+    const spec = json(SDK + 'conformance/cases.json') as { probeDay: { requires: TrophyCapabilityRequirement[] }; cases: Case[] };
+    for (const c of spec.cases) {
+        const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [];
+        const unpublished = c.messages.some(m => m.kind === '@unpublished');
+        const day = probeDay(C, c.requires || spec.probeDay.requires, log, { messages });
+        const e = env(date => unpublished || date !== day.date ? null : day);
+        const clock = { at: 1000 };
+        const f = fakeAdapter({ adapterId: 'reference-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: c.offers || DEFAULT_OFFERS, unavailable: c.unavailable || [] },
+            Object.assign({ scope: 'u', mode: 'm', eligible: true, reason: '' as const }, c.status || {}), clock);
+        const att = await C.create(e.P).attach(f.adapter);
+        await att.ready;
+        let packet = 0;
+        for (const m of c.messages) {
+            if (m.kind === '@unpublished') continue;
+            if (m.kind === '@detach') { await att.detach(); continue; }
+            const repeat = typeof m['repeat'] === 'number' ? m['repeat'] : 1;
+            for (let r = 0; r < repeat; r++) {
+                let gen = f.gens[f.gens.length - 1] as string;
+                if (m['@generation'] === 'previous') gen = f.gens[0] as string;
+                if (m['@generation'] === 'unknown') gen = 'never-issued';
+                const body: Record<string, unknown> = {};
+                for (const [k, v] of Object.entries(m)) if (k[0] !== '@' && k !== 'repeat' && k !== 'at') body[k] = v;
+                let msg: Record<string, unknown>;
+                if (m.kind === 'status') { f.status = Object.assign({}, f.status, body) as LmStatus; msg = Object.assign({ kind: 'status', session: 's' } as Record<string, unknown>, f.status); }
+                else if (m.kind === 'transaction') msg = Object.assign({ source: 'world', session: 's', scope: f.status.scope, server: 'srv', connection: 1, epoch: 1, packet: ++packet, stream: 'st1', life: 'l1',
+                    owners: { local: 'l1', units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, world: { mass: 100, count: 1 }, consumption: [] }, body);
+                else msg = body;
+                if (m['@seq'] === 'repeat') f.seqs.set(gen, (f.seqs.get(gen) || 1) - 1);
+                if (m['@seq'] === 'skip') f.seqs.set(gen, (f.seqs.get(gen) || 0) + 1);
+                msg = Object.assign(msg, f.header(gen, typeof m['at'] === 'number' ? m['at'] : undefined));
+                for (const k of (m['@omit'] || []) as string[]) delete msg[k];
+                f.publish(msg);
+            }
+        }
+        await e.flush();
+        const d = att.diagnostics(), x = c.expect, bad: string[] = [];
+        if (x.state && d.state !== x.state) bad.push('state ' + d.state + ' (' + d.reason + ')');
+        if (x.delivered && log.join() !== x.delivered.join()) bad.push('delivered ' + log.join());
+        for (const [k, v] of Object.entries(x.counters || {})) if ((d.counters as unknown as Record<string, number>)[k] !== v) bad.push(k + ' ' + (d.counters as unknown as Record<string, number>)[k]);
+        const got = [...e.store.awardMap.values()].map(a => a.slot).sort();
+        if (x.awards && got.join() !== x.awards.join()) bad.push('awards ' + got.join());
+        if (x.awards && e.announced.map(a => a.slot).sort().join() !== got.join()) bad.push('announced ' + e.announced.map(a => a.slot).join());
+        const miss = d.missing.map(g => g.id + ':' + g.reason);
+        if (x.missing && miss.join() !== x.missing.join()) bad.push('missing ' + miss.join());
+        const msgErr = messages.flatMap(m => valid(m, 'day-message.schema.json'));
+        if (msgErr.length) bad.push('day-message schema ' + msgErr.slice(0, 3).join(', '));
+        for (const r of e.store.days.values()) if (r.group && valid(r.group, 'group-checkpoint.schema.json').length) bad.push('group schema');
+        check('C ' + c.id + ': ' + c.title, !bad.length, bad);
+    }
+}
+
+/* ---------------------------------------------------------------- H: two synthetic host models, one story */
+interface Step { step: string; target?: string; mass?: number; by?: string; rank?: number; listed?: number; on?: boolean; sameNameAsPlayer?: boolean }
+interface Host { readonly adapter: TrophyGameEvidenceAdapter; run(step: Step): void }
+const STORY_OFFERS = offers(['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.mass'], 'story');
+const storyDescriptor = (id: string): TrophyAdapterDescriptor => ({ adapterId: id, adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: STORY_OFFERS, unavailable: [] });
+/* shared plumbing of a synthetic adapter: one subscription, generation and seq numbering */
+function channel(clock: { at: number }) {
+    let sub: { gen: string; sink: TrophyEvidenceSink; seq: number } | null = null;
+    return {
+        open(req: TrophyEvidenceRequest, sink: TrophyEvidenceSink, first: object): TrophySubscription {
+            const s = { gen: req.generation, sink, seq: 0 };
+            sub = s;
+            this.send(first);
+            return { close() { if (sub === s) sub = null; } };
+        },
+        send(body: object): void { const s = sub; if (s) s.sink.publish(Object.assign({}, body, { generation: s.gen, seq: ++s.seq, at: clock.at }) as TrophyEvidenceMessage); }
+    };
+}
+/* Model A: a callback engine. Numeric wire ids in a cell table; the engine calls eat(eater, victim)
+ * per record before it removes the victim, then commit() or fail(). */
+function hostA(clock: { at: number }): Host {
+    type Cell = { kind: 'own' | 'enemy' | 'food' | 'virus' | 'ejected' | 'unit'; mass: number; name: string };
+    const cells = new Map<number, Cell>(), ch = channel(clock);
+    let nextId = 1, lifeNo = 0, seg = 0, conn = 1, packetNo = 0, playing = false, eligible = false, reason: TrophyIneligibleReason | '' = 'idle', mass = 0, count = 0, born = false;
+    let staged: TrophyConsumption[] = [];
+    const life = () => 'A-life-' + lifeNo, stream = () => 'A-seg-' + seg;
+    const status = () => ({ kind: 'status', session: 'A', scope: 'acct', mode: 'story', eligible, reason });
+    const own = (): number => { for (const [id, c] of cells) if (c.kind === 'own') return id; return 0; };
+    const add = (c: Cell): number => { const id = nextId++; cells.set(id, c); return id; };
+    const begin = (): void => { staged = []; };
+    const eat = (eater: number, victim: number): void => {
+        const e = cells.get(eater), v = cells.get(victim);
+        if (!e || !v) return;
+        if (e.kind === 'own' && v.kind === 'own') staged.push({ kind: 'merge', mass: v.mass });
+        else if (e.kind === 'own') staged.push({ kind: 'eat', target: v.kind === 'unit' ? 'ownUnit' : v.kind === 'enemy' ? 'cell' : v.kind === 'own' ? 'cell' : v.kind, mass: v.mass });
+        else if (v.kind === 'own') staged.push({ kind: 'loss', by: e.kind === 'unit' ? 'ownUnit' : e.kind === 'virus' ? 'virus' : 'cell', mass: v.mass });
+        cells.delete(victim);
+    };
+    const commit = (): void => {
+        packetNo++;
+        if (playing) ch.send({ kind: 'transaction', source: 'world', session: 'A', scope: 'acct', server: 'A-srv', connection: conn, epoch: 1, packet: packetNo, stream: stream(), life: life(),
+            owners: { local: life(), units: [], complete: false }, complete: true, spawnConfirmed: born, time: null, world: { mass, count }, consumption: staged });
+        born = false; staged = [];
+    };
+    const setStatus = (el: boolean, why: TrophyIneligibleReason | ''): void => { eligible = el; reason = why; seg++; ch.send(status()); };
+    return {
+        adapter: { descriptor: storyDescriptor('host-a'), subscribe: (req, sink) => ch.open(req, sink, status()) },
+        run(s) {
+            clock.at += 40;
+            switch (s.step) {
+                case 'spawn': {
+                    lifeNo++; seg++; playing = true; born = true; mass = 100; count = 1;
+                    add({ kind: 'own', mass: 100, name: 'me' });
+                    setStatus(true, '');
+                    ch.send({ kind: 'lifecycle', transition: 'life.start', stream: stream(), life: life(), spawnConfirmed: true });
+                    return;
+                }
+                case 'eat': {
+                    const kind = s.target === 'cell' ? 'enemy' : s.target === 'ownUnit' ? 'unit' : s.target as Cell['kind'];
+                    const v = add({ kind, mass: s.mass || 0, name: s.sameNameAsPlayer ? 'me' : 'x' });
+                    begin();
+                    if (playing) { eat(own(), v); mass += s.mass || 0; } else cells.delete(v);
+                    commit();
+                    return;
+                }
+                case 'tick': begin(); commit(); return;
+                case 'board': if (playing) ch.send({ kind: 'transaction', source: 'board', session: 'A', scope: 'acct', server: 'A-srv', connection: conn, epoch: 1, packet: packetNo, stream: stream(), life: life(),
+                    owners: { local: life(), units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, board: { rank: s.rank, listed: s.listed, intervalMs: 0, worst: 0 } });
+                    return;
+                case 'fault': { begin(); const v = add({ kind: 'food', mass: 1, name: '' }); eat(own(), v); staged = []; seg++; ch.send({ kind: 'gap', reason: 'fault' }); return; }
+                case 'reuseId': {
+                    begin(); const piece = add({ kind: 'own', mass: 10, name: 'me' }); staged.push({ kind: 'own.added', mass: 10 }); count++; mass += 10; commit();
+                    begin(); cells.delete(piece); staged.push({ kind: 'own.removed', mass: 10 }); count--; mass -= 10; commit();
+                    begin(); cells.set(piece, { kind: 'enemy', mass: 50, name: 'x' }); eat(own(), piece); mass += 50; commit();
+                    return;
+                }
+                case 'lose': { begin(); staged.push({ kind: 'loss', by: (s.by || 'unknown') as 'unknown', mass: s.mass || 0 }); mass -= s.mass || 0; commit(); return; }
+                case 'merge': { begin(); const p = add({ kind: 'own', mass: s.mass || 0, name: 'me' }); eat(own(), p); mass += s.mass || 0; commit(); return; }
+                case 'spectate':
+                    if (s.on) { playing = false; ch.send({ kind: 'lifecycle', transition: 'life.end', stream: stream(), life: life(), cause: 'ineligible' }); setStatus(false, 'spectating'); cells.clear(); }
+                    else this.run({ step: 'spawn' });
+                    return;
+                case 'assist': setStatus(!s.on, s.on ? 'assisted' : ''); return;
+                case 'die': {
+                    begin(); const killer = add({ kind: 'enemy', mass: 1000, name: 'x' }); eat(killer, own()); staged[0] = { kind: 'loss', by: 'cell', mass: s.mass || 0 };
+                    mass = 0; count = 0; commit(); playing = false;
+                    ch.send({ kind: 'lifecycle', transition: 'life.end', stream: stream(), life: life(), cause: 'death' });
+                    setStatus(false, 'idle');
+                    return;
+                }
+                case 'disconnect': conn++; seg++; ch.send({ kind: 'lifecycle', transition: 'reset', reason: 'connection' }); return;
+                default: throw new Error('story step ' + s.step);
+            }
+        }
+    };
+}
+/* Model B: an event-sourced engine. String entity ids with an owner field; each tick produces an
+ * event log that its adapter translates after the tick (no per-eat callbacks). */
+function hostB(clock: { at: number }): Host {
+    interface Entity { type: 'player' | 'pellet' | 'virus' | 'ejecta'; owner: string | null; mass: number }
+    type Ev = { t: 'consume'; by: string; target: string; mass: number } | { t: 'lost'; to: 'unseen'; mass: number } | { t: 'grew'; id: string; mass: number } | { t: 'shrank'; id: string; mass: number };
+    const ents: Record<string, Entity> = {}, ch = channel(clock), me = 'account-7', unit = 'account-7/unit-2';
+    let serial = 0, lives = 0, segment = 0, socket = 1, tickNo = 0, alive = false, ok = false, why: TrophyIneligibleReason | '' = 'idle', newborn = false;
+    const lifeId = () => 'B:' + lives, streamId = () => 'B:stream:' + segment;
+    const entity = (e: Entity, reuse?: string): string => { const id = reuse || 'e' + (++serial); ents[id] = e; return id; };
+    const mine = (): string[] => Object.keys(ents).filter(k => (ents[k] as Entity).owner === me);
+    const status = () => ({ kind: 'status', session: 'B', scope: 'acct', mode: 'story', eligible: ok, reason: why });
+    const translate = (log: Ev[], failed: boolean): void => {
+        tickNo++;
+        if (failed) { segment++; ch.send({ kind: 'gap', reason: 'fault' }); return; }
+        if (!alive) return;
+        const consumption: TrophyConsumption[] = [];
+        for (const x of log) {
+            if (x.t === 'grew') consumption.push({ kind: 'own.added', mass: x.mass });
+            else if (x.t === 'shrank') consumption.push({ kind: 'own.removed', mass: x.mass });
+            else if (x.t === 'lost') consumption.push({ kind: 'loss', by: 'unknown', mass: x.mass });
+            else {
+                const eater = ents[x.by], victim = ents[x.target];
+                if (!eater || !victim) continue;
+                const eaterMine = eater.owner === me, victimMine = victim.owner === me;
+                if (eaterMine && victimMine) consumption.push({ kind: 'merge', mass: x.mass });
+                else if (eaterMine) consumption.push({ kind: 'eat', mass: x.mass, target: victim.type === 'pellet' ? 'food' : victim.type === 'virus' ? 'virus' : victim.type === 'ejecta' ? 'ejected' : victim.owner === unit ? 'ownUnit' : 'cell' });
+                else if (victimMine) consumption.push({ kind: 'loss', mass: x.mass, by: eater.owner === unit ? 'ownUnit' : eater.type === 'virus' ? 'virus' : 'cell' });
+                delete ents[x.target];
+            }
+        }
+        const owned = mine();
+        ch.send({ kind: 'transaction', source: 'world', session: 'B', scope: 'acct', server: 'B-srv', connection: socket, epoch: 1, packet: tickNo, stream: streamId(), life: lifeId(),
+            owners: { local: lifeId(), units: [], complete: false }, complete: true, spawnConfirmed: newborn, time: null,
+            world: { mass: owned.reduce((n, k) => n + (ents[k] as Entity).mass, 0), count: owned.length }, consumption });
+        newborn = false;
+    };
+    const flip = (eligible: boolean, r: TrophyIneligibleReason | ''): void => { ok = eligible; why = r; segment++; ch.send(status()); };
+    const tick = (log: Ev[], failed = false): void => translate(log, failed);
+    return {
+        adapter: { descriptor: storyDescriptor('host-b'), subscribe: (req, sink) => ch.open(req, sink, status()) },
+        run(s) {
+            clock.at += 40;
+            const body = (): string => mine()[0] as string;
+            switch (s.step) {
+                case 'spawn': lives++; segment++; alive = true; newborn = true; entity({ type: 'player', owner: me, mass: 100 }); flip(true, '');
+                    ch.send({ kind: 'lifecycle', transition: 'life.start', stream: streamId(), life: lifeId(), spawnConfirmed: true }); return;
+                case 'eat': {
+                    if (!alive) return;
+                    const type = s.target === 'food' ? 'pellet' : s.target === 'virus' ? 'virus' : s.target === 'ejected' ? 'ejecta' : 'player';
+                    const target = entity({ type, owner: s.target === 'ownUnit' ? unit : s.target === 'cell' ? 'account-' + (s.sameNameAsPlayer ? '7b' : '9') : null, mass: s.mass || 0 });
+                    const b = body();
+                    (ents[b] as Entity).mass += s.mass || 0;
+                    tick([{ t: 'consume', by: b, target, mass: s.mass || 0 }]);
+                    return;
+                }
+                case 'tick': tick([]); return;
+                case 'board': if (alive) ch.send({ kind: 'transaction', source: 'board', session: 'B', scope: 'acct', server: 'B-srv', connection: socket, epoch: 1, packet: tickNo, stream: streamId(), life: lifeId(),
+                    owners: { local: lifeId(), units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, board: { rank: s.rank, listed: s.listed, intervalMs: 0, worst: 0 } });
+                    return;
+                case 'fault': tick([{ t: 'consume', by: body(), target: entity({ type: 'pellet', owner: null, mass: 1 }), mass: 1 }], true); return;
+                case 'reuseId': {
+                    const piece = entity({ type: 'player', owner: me, mass: 10 });
+                    tick([{ t: 'grew', id: piece, mass: 10 }]);
+                    delete ents[piece];
+                    tick([{ t: 'shrank', id: piece, mass: 10 }]);
+                    entity({ type: 'player', owner: 'account-9', mass: 50 }, piece);
+                    const b = body();
+                    (ents[b] as Entity).mass += 50;
+                    tick([{ t: 'consume', by: b, target: piece, mass: 50 }]);
+                    return;
+                }
+                case 'lose': { const b = body(); (ents[b] as Entity).mass -= s.mass || 0; tick([{ t: 'lost', to: 'unseen', mass: s.mass || 0 }]); return; }
+                case 'merge': { const b = body(), p = entity({ type: 'player', owner: me, mass: s.mass || 0 }); (ents[b] as Entity).mass += s.mass || 0; tick([{ t: 'consume', by: b, target: p, mass: s.mass || 0 }]); return; }
+                case 'spectate':
+                    if (s.on) { alive = false; ch.send({ kind: 'lifecycle', transition: 'life.end', stream: streamId(), life: lifeId(), cause: 'ineligible' }); flip(false, 'spectating'); for (const k of mine()) delete ents[k]; }
+                    else this.run({ step: 'spawn' });
+                    return;
+                case 'assist': flip(!s.on, s.on ? 'assisted' : ''); return;
+                case 'die': {
+                    const b = body(), killer = entity({ type: 'player', owner: 'account-9', mass: 1000 });
+                    tick([{ t: 'consume', by: killer, target: b, mass: s.mass || 0 }]);
+                    alive = false;
+                    ch.send({ kind: 'lifecycle', transition: 'life.end', stream: streamId(), life: lifeId(), cause: 'death' });
+                    flip(false, 'idle');
+                    return;
+                }
+                case 'disconnect': socket++; segment++; ch.send({ kind: 'lifecycle', transition: 'reset', reason: 'connection' }); return;
+                default: throw new Error('story step ' + s.step);
+            }
+        }
+    };
+}
+/* tokens are opaque: compare by first appearance */
+function canonical(list: readonly TrophyDayMessage[]): string {
+    const names = new Map<string, string>(), n = (t: string): string => { if (!names.has(t)) names.set(t, 't' + names.size); return names.get(t) as string; };
+    return JSON.stringify(list.map(m => Object.assign({}, m, { stream: n(m.stream), life: n(m.life), localLife: n(m.localLife), ownedLives: m.ownedLives.map(n) })));
+}
+async function storyTests(): Promise<void> {
+    const stories = (json(SDK + 'conformance/stories.json') as { stories: { id: string; steps: Step[] }[] }).stories;
+    for (const story of stories) {
+        const results: { messages: string; checkpoint: string; awards: string; food: number; cells: number; errs: string[] }[] = [];
+        for (const make of [hostA, hostB]) {
+            const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [], clock = { at: 1000 };
+            const day = probeDay(C, REQ(['consumption.own', 'lifecycle', 'rank.listed', 'world.mass']), log, { messages });
+            const e = env(date => date === day.date ? day : null), host = make(clock);
+            const att = await C.create(e.P).attach(host.adapter);
+            await att.ready;
+            for (const s of story.steps) { host.run(s); await e.flush(); }
+            await att.detach();
+            const rec = [...e.store.days.values()][0];
+            const cp = rec && rec.group ? rec.group.checkpoint : null, data = (cp ? cp.data : {}) as unknown as Probe;
+            const counters = att.diagnostics().counters;
+            results.push({
+                messages: canonical(messages), checkpoint: JSON.stringify(cp), awards: [...e.store.awardMap.values()].map(a => a.slot).sort().join(), food: data.food, cells: data.cells,
+                errs: [...messages.flatMap(m => valid(m, 'day-message.schema.json')), ...(counters.malformed || counters.stale || counters.duplicate || counters.faults ? ['counters ' + JSON.stringify(counters)] : [])]
+            });
+        }
+        const [a, b] = results as [typeof results[0], typeof results[0]];
+        check('H ' + story.id + ': two host models give identical day messages, checkpoints and awards', a.messages === b.messages && a.checkpoint === b.checkpoint && a.awards === b.awards && !a.errs.length && !b.errs.length,
+            [a.errs, b.errs, a.messages === b.messages, a.checkpoint, b.checkpoint, a.awards, b.awards]);
+        check('H ' + story.id + ': food counts only own, eligible, committed eats (10); a same-name enemy and a reused id are cells (2); slots 1-4', a.food === 10 && a.cells === 2 && a.awards === '1,2,3,4', [a.food, a.cells, a.awards]);
+    }
+}
+
+/* ---------------------------------------------------------------- L: ledger, faults, clocks, scopes, detach */
+const PROBE_REQ = REQ(['consumption.own', 'lifecycle', 'world.mass']);
+interface Rig { C: TrophySdkGlobal; e: Env; f: ReturnType<typeof fakeAdapter>; att: TrophyAttachment; log: string[]; eat(target?: string, n?: number): Promise<void> }
+async function rig(o?: { store?: MemStore; day?: (C: TrophySdkGlobal, log: string[]) => TrophyGroupedDay; prepare?: (e: Env) => void; descriptor?: Partial<TrophyAdapterDescriptor> }): Promise<Rig> {
+    const C = core(), log: string[] = [], opt = o || {};
+    const day = opt.day ? opt.day(C, log) : probeDay(C, PROBE_REQ, log);
+    const e = env(date => date === day.date ? day : null, opt.store || memStore());
+    if (opt.prepare) opt.prepare(e);
+    const clock = { at: 1000 };
+    const f = fakeAdapter(Object.assign({ adapterId: 'reference-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: DEFAULT_OFFERS, unavailable: [] }, opt.descriptor || {}),
+        { scope: 'u', mode: 'm', eligible: true, reason: '' }, clock);
+    const att = await C.create(e.P).attach(f.adapter);
+    await att.ready;
+    let packet = 0;
+    return {
+        C, e, f, att, log,
+        async eat(target = 'food', n = 1) {
+            for (let i = 0; i < n; i++) {
+                const gen = f.gens[f.gens.length - 1] as string;
+                f.publish(Object.assign({ kind: 'transaction', source: 'world', session: 's', scope: f.status.scope, server: 'srv', connection: 1, epoch: 1, packet: ++packet, stream: 'st1', life: 'l1',
+                    owners: { local: 'l1', units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, world: { mass: 100, count: 1 }, consumption: [{ kind: 'eat', target, mass: 1 }] }, f.header(gen)));
+            }
+            await e.flush();
+        }
+    };
+}
+const KEY = 'u|2026|06-15';
+function v2Record(seq: number, slot1: TrophyJson, extra?: object): TrophyDayRecord {
+    return Object.assign({ id: KEY, scope: 'u', year: 2026, date: '06-15', seq, updatedAt: 0, slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: n === 1 ? slot1 : null, stages: n === 1 ? ['food'] : [] })) }, extra || {});
+}
+const award = (slot: number): TrophyAward => ({ id: KEY + '|' + slot, scope: 'u', year: 2026, date: '06-15', slot, trophies: slot, revision: 1, at: 0 });
+async function ledgerTests(): Promise<void> {
+    /* API 2 record and award of the same date */
+    const s1 = memStore();
+    s1.days.set(KEY, v2Record(3, { food: 6 }));
+    s1.awardMap.set(KEY + '|1', award(1));
+    const r1 = await rig({ store: s1 });
+    await r1.eat('food', 5);
+    const rec1 = s1.days.get(KEY);
+    check('L1 an API 2 award is never repeated; API 2 slot checkpoints are kept; the group is added', [...s1.awardMap.keys()].sort().join() === [1, 2, 3].map(n => KEY + '|' + n).join() &&
+        r1.e.announced.map(a => a.slot).sort().join() === '2,3' && !!rec1 && JSON.stringify(rec1.slots[0]) === JSON.stringify(v2Record(3, { food: 6 }).slots[0]) && !!rec1.group && rec1.seq > 3 &&
+        !valid(rec1.group, 'group-checkpoint.schema.json').length, [[...s1.awardMap.keys()], r1.e.announced, rec1]);
+    /* migration from API 2 slot checkpoints when there is no group */
+    const s2 = memStore();
+    s2.days.set(KEY, v2Record(1, { food: 4 }));
+    const r2 = await rig({ store: s2, day: (C, log) => probeDay(C, PROBE_REQ, log, { migrate: true }) });
+    await r2.eat('food', 1);
+    check('L2 migrateV2 starts from the API 2 checkpoint once (4 + 1 food: slots 1 and 2)', r2.log.join() === 'frame:5' && [...s2.awardMap.keys()].length === 2, [r2.log, [...s2.awardMap.keys()]]);
+    /* a corrupt record is never overwritten */
+    const s3 = memStore();
+    s3.days.set(KEY, Object.assign(v2Record(2, null), { slots: [] }));
+    const r3 = await rig({ store: s3 });
+    await r3.eat('food', 3);
+    check('L3 a corrupt record: state corrupt, nothing runs, nothing is written', r3.att.diagnostics().state === 'corrupt' && s3.writes === 0 && !r3.log.length, [r3.att.diagnostics().state, s3.writes]);
+    /* a failed write: saveFailed, no award shown; the retry commits it once */
+    const r4 = await rig();
+    r4.e.store.mode = 'throw';
+    await r4.eat('food', 3);
+    const failedState = r4.att.diagnostics().state, shownWhileFailing = r4.e.announced.length;
+    r4.e.store.mode = 'ok';
+    await r4.e.flush(true);
+    check('L4 a throwing write shows saveFailed and no award; the retry commits it once and tracking resumes', failedState === 'saveFailed' && shownWhileFailing === 0 &&
+        r4.e.announced.map(a => a.slot).join() === '1' && r4.e.store.awardMap.size === 1 && r4.att.diagnostics().state === 'tracking', [failedState, r4.e.announced, r4.att.diagnostics().state]);
+    /* another writer: conflict, nothing overwritten */
+    const r5 = await rig();
+    await r5.eat('food', 1);
+    await r5.att.detach().then(() => undefined);
+    const r5b = await rig({ store: r5.e.store });
+    const foreign = Object.assign(structuredClone(r5.e.store.days.get(KEY) as TrophyDayRecord), { seq: 99 });
+    r5.e.store.days.set(KEY, foreign);
+    await r5b.eat('food', 3);
+    check('L5 a record changed by another writer: conflict, the newer record is kept, no award', r5b.att.diagnostics().state === 'conflict' && (r5.e.store.days.get(KEY) as TrophyDayRecord).seq === 99 &&
+        r5.e.store.awardMap.size === 0, [r5b.att.diagnostics().state, r5.e.store.awardMap.size]);
+    /* machine faults: restart from the newest valid checkpoint, then faulted */
+    const r6 = await rig({ day: (C, log) => probeDay(C, PROBE_REQ, log, { bomb: true }) });
+    await r6.eat('food', 3);
+    await r6.eat('virus', 1);
+    await r6.eat('food', 1);
+    const afterOne = { faults: r6.att.diagnostics().counters.faults, state: r6.att.diagnostics().state, log: r6.log.slice(-1)[0] };
+    await r6.eat('virus', 3);
+    const s6 = r6.att.diagnostics();
+    check('L6 a throwing machine restarts from its last checkpoint (no partial state), and after restartsMax faults the day is faulted; the award stays once',
+        afterOne.faults === 1 && afterOne.state === 'tracking' && afterOne.log === 'frame:4' && s6.state === 'faulted' && s6.counters.faults === 4 && r6.e.store.awardMap.size === 1, [afterOne, s6.state, s6.counters]);
+    /* UTC midnight */
+    const r7 = await rig({ prepare: e => { e.wall = Date.UTC(2026, 5, 15, 23, 59, 59, 900); } });
+    await r7.eat('food', 3);
+    r7.e.wall = Date.UTC(2026, 5, 16, 0, 0, 0, 10);
+    await r7.eat('food', 2);
+    const rec7 = r7.e.store.days.get(KEY);
+    check('L7 midnight ends the day (saved), nothing after it counts, the next date activates (unpublished here)', r7.att.diagnostics().state === 'unpublished' && r7.att.diagnostics().date === '06-16' &&
+        !!rec7 && !!rec7.group && JSON.stringify(rec7.group.checkpoint.data) === '{"food":3,"cells":0}' && r7.e.store.awardMap.size === 1, [r7.att.diagnostics().state, rec7 && rec7.group]);
+    /* scope change */
+    const r8 = await rig();
+    await r8.eat('food', 2);
+    r8.f.status = Object.assign({}, r8.f.status, { scope: 'v' });
+    r8.f.publish(Object.assign({ kind: 'status', session: 's' }, r8.f.status, r8.f.header(r8.f.gens[r8.f.gens.length - 1] as string)));
+    await r8.e.flush();
+    await r8.eat('food', 1);
+    const stateV = r8.att.diagnostics().state;
+    await r8.att.detach();
+    const recU = r8.e.store.days.get(KEY), recV = r8.e.store.days.get('v|2026|06-15');
+    check('L8 a scope change saves the old scope and starts the new one from zero; scopes never merge', !!recU && !!recU.group && JSON.stringify(recU.group.checkpoint.data) === '{"food":2,"cells":0}' &&
+        !!recV && !!recV.group && JSON.stringify(recV.group.checkpoint.data) === '{"food":1,"cells":0}' && stateV === 'tracking' && r8.log.slice(-1)[0] === 'frame:1', [recU && recU.group, recV && recV.group, r8.log, stateV]);
+    /* detach */
+    const r9 = await rig();
+    await r9.eat('food', 1);
+    const d1 = r9.att.detach(), d2 = r9.att.detach();
+    await d1;
+    await r9.eat('food', 1);
+    check('L9 detach is idempotent (same promise), saves, and every later message is late', d1 === d2 && r9.att.diagnostics().state === 'detached' && r9.att.diagnostics().counters.late === 1 &&
+        !!(r9.e.store.days.get(KEY) || { group: null }).group, [r9.att.diagnostics().state, r9.att.diagnostics().counters]);
+    /* a stored checkpoint the day refuses: faulted, record untouched */
+    const s10 = memStore();
+    s10.days.set(KEY, v2Record(2, null, { group: { api: 3, revision: 1, schema: 2, checkpoint: { version: 1, date: '06-15', revision: 1, schema: 2, data: { food: 1, cells: 0 } } } }));
+    const r10 = await rig({ store: s10 });
+    await r10.eat('food', 3);
+    check('L10 a stored checkpoint the day cannot restore: faulted (restore), the record is kept', r10.att.diagnostics().state === 'faulted' && r10.att.diagnostics().reason === 'restore' && s10.writes === 0, r10.att.diagnostics());
+    const r11 = await rig({ prepare: e => { e.lease = 'held'; } }), r12 = await rig({ prepare: e => { e.storeFails = true; } });
+    check('L11 another tab holds the lease: otherTab; the ledger cannot open: storage (nothing runs)', r11.att.diagnostics().state === 'otherTab' && r12.att.diagnostics().state === 'storage', [r11.att.diagnostics().state, r12.att.diagnostics().state]);
+    const r13 = await rig({ descriptor: { contractMajor: 2 } });
+    check('L12 another contract major: incompatible; attach still resolves', r13.att.diagnostics().state === 'incompatible', r13.att.diagnostics().state);
+    let threw = '';
+    try { r13.C.registerDay(probeDay(r13.C, PROBE_REQ, [])); } catch (e) { threw = String(e); }
+    check('L13 registerDay outside loadDay throws', /Unexpected day registration/.test(threw), threw);
+    /* the queue and the record bounds: a full queue never grows */
+    check('L14 the limits are the documented ones', JSON.stringify(r13.C.limits) === JSON.stringify({ budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256,
+        consumptionMax: 256, ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000 }), r13.C.limits);
+}
+
+/* ---------------------------------------------------------------- K: the January 1-3 candidates */
+const JAN: readonly (readonly string[])[] = [
+    ['combat.accounting', 'combat.eats', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'source.agario.live', 'world.cells'],
+    ['combat.eats', 'interference', 'lifecycle', 'ownership', 'source.agario.live', 'split.confirmed', 'virus.remote', 'world.mass'],
+    ['combat.eats', 'event.time-bounds', 'interference', 'jump.motion', 'lifecycle', 'ownership', 'party.ownership', 'source.agario.live', 'source.agario.party', 'split.confirmed', 'split.lineage']
+];
+const JAN_MISSING_ON_LM: readonly string[] = [
+    'combat.accounting,combat.eats,merge.natural,ownership,rank.fresh,world.cells',
+    'combat.eats,interference,ownership,split.confirmed,virus.remote',
+    'combat.eats,event.time-bounds,interference,jump.motion,ownership,party.ownership,source.agario.party,split.confirmed,split.lineage'
+];
+/* the requirements plus every capability they imply (an offer counts only with its own requirements) */
+function withImplied(ids: readonly string[]): string[] {
+    const registry = (json(SDK + 'spec/capabilities.json') as { capabilities: { id: string; requires: string[] }[] }).capabilities;
+    const all = new Set(ids);
+    for (let grew = true; grew;) {
+        grew = false;
+        for (const c of registry) if (all.has(c.id)) for (const r of c.requires) if (!all.has(r)) { all.add(r); grew = true; }
+    }
+    return [...all].sort();
+}
+async function candidateTests(): Promise<void> {
+    const C = core(), A = lmAdapter(), days: TrophyGroupedDay[] = [];
+    for (let i = 0; i < 3; i++) days.push(await loadCandidate(C, i));
+    const again = await loadCandidate(C, 0);
+    check('K1 the January 1-3 candidates register as grouped days (API 3, revision 1) with their sorted requirements, once',
+        days.every((d, i) => d.apiVersion === 3 && d.date === '01-0' + (i + 1) && d.revision === 1 && d.requiredCapabilities.map(c => c.id + '@' + c.minimumRevision).join() === (JAN[i] as string[]).map(id => id + '@1').join()) && again === days[0],
+        days.map(d => d.requiredCapabilities.map(c => c.id)));
+    const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
+    check('K2 on Legend Mod every January 1-3 day is unavailable; the gaps are the adapter\'s declared capabilities (README.md)',
+        gaps.every((g, i) => !g.ok && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
+    /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
+    for (let i = 0; i < 3; i++) {
+        const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];
+        const e = env(date => date === day.date ? day : null);
+        e.wall = Date.UTC(2026, 0, i + 1, 12);
+        const clock = { at: 1000 };
+        const f = fakeAdapter({ adapterId: 'full-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: offers(withImplied(ids)), unavailable: [] }, { scope: 'u', mode: 'm', eligible: true, reason: '' }, clock);
+        const att = await C.create(e.P).attach(f.adapter);
+        await att.ready;
+        const gen = f.gens[f.gens.length - 1] as string;
+        f.publish(Object.assign({ kind: 'lifecycle', transition: 'life.start', stream: 'st', life: 'me', spawnConfirmed: true }, f.header(gen)));
+        for (let k = 1; k <= 5; k++) {
+            f.publish(Object.assign({
+                kind: 'transaction', source: 'world', session: 's', scope: 'u', server: 'srv', connection: 1, epoch: 1, packet: k, stream: 'st', life: 'me',
+                owners: { local: 'me', units: ['unit'], complete: true }, complete: true, spawnConfirmed: k === 1, time: { lo: clock.at, hi: clock.at },
+                world: { mass: 100, count: 1, births: k === 1 ? 1 : 0, cells: [{ id: 'c1', mass: 100, owner: 'me' }] },
+                rank: { owner: 'me', rank: null, fresh: false, population: 0, epoch: 0 }, combat: [], splitInteractions: [],
+                cooperativeMotion: { events: [], alive: ['me'], donorLeaves: [] }
+            }, f.header(gen)));
+        }
+        await e.flush();
+        await att.detach();
+        const d = att.diagnostics(), rec = [...e.store.days.values()][0];
+        check('K3 January ' + (i + 1) + ' runs in the SDK with complete synthetic evidence: 5 frames, no fault, its checkpoint saved', d.state === 'detached' && d.counters.delivered === 5 && d.counters.faults === 0 &&
+            d.counters.malformed === 0 && !!rec && !!rec.group && !valid(rec.group, 'group-checkpoint.schema.json').length, [d.counters, rec && rec.group]);
+    }
+}
+
+/* ---------------------------------------------------------------- A: the Legend Mod adapter */
+async function adapterTests(): Promise<void> {
+    const A = lmAdapter();
+    check('A1 Legend Mod offers only source.agario.live, lifecycle, world.mass, world.interval, consumption.own and rank.listed (agario.ffa); 14 declared gaps',
+        A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'].map(id => id + '@1:agario.ffa').join() &&
+        A.descriptor.unavailable.length === 14 && A.mode === 'agario.ffa', A.descriptor);
+    const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [], raw: TrophyEvidenceMessage[] = [];
+    const day = probeDay(C, REQ(['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']), log, { messages });
+    const e = env(date => date === day.date ? day : null);
+    let t = 1000;
+    const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'S', mono: () => t, status: () => st });
+    const before = raw.length;
+    h.record({ kind: 'world', t, conn: 1, life: 1, epoch: 1, packet: 1, mass: 1, cells: 1, dt: 0, fed: false });
+    const spy: TrophyGameEvidenceAdapter = {
+        descriptor: h.adapter.descriptor,
+        subscribe(req, sink) { return h.adapter.subscribe(req, { publish(m) { raw.push(m); sink.publish(m); } }); }
+    };
+    const att = await C.create(e.P).attach(spy);
+    await att.ready;
+    await e.flush();
+    const rec = (o: object): void => { t += 40; h.record(Object.assign({ t, conn: 1, life: 1, epoch: 1, packet: 0 }, o) as LmRecord); };
+    rec({ kind: 'life.start', joined: false });
+    rec({ kind: 'eat', target: 'food', id: 9, mass: 1, eater: 3, packet: 1 });
+    rec({ kind: 'eat', target: 'ownUnit', id: 10, mass: 30, eater: 3, packet: 1 });
+    rec({ kind: 'own.added', id: 11, mass: 12, packet: 1 });
+    rec({ kind: 'world', mass: 140, cells: 2, dt: 0, fed: true, packet: 1 });
+    rec({ kind: 'rank', rank: 2, listed: 10 });
+    rec({ kind: 'rank.time', ms: 500, worst: 3 });
+    rec({ kind: 'rank', rank: 0, listed: 10 });
+    h.flush();
+    rec({ kind: 'gap', reason: 'stall' });
+    rec({ kind: 'world', mass: 140, cells: 2, dt: 0, fed: true, packet: 2 });
+    for (let i = 0; i < 300; i++) rec({ kind: 'eat', target: 'food', id: 100 + i, mass: 1, eater: 3, packet: 3 });
+    rec({ kind: 'world', mass: 440, cells: 2, dt: 40, fed: true, packet: 3 });
+    rec({ kind: 'eat', target: 'food', id: 500, mass: 1, eater: 3, packet: 4 });
+    rec({ kind: 'world', mass: 441, cells: 2, dt: 40, fed: true, packet: 4 });
+    rec({ kind: 'loss', by: 'cell', id: 3, mass: 441, packet: 5 });
+    rec({ kind: 'life.end', cause: 'death', mass: 0 });
+    rec({ kind: 'life.start', joined: false, conn: 2, life: 2 });
+    await e.flush();
+    await att.detach();
+    const errs = raw.flatMap(m => valid(m, 'evidence-message.schema.json'));
+    const d = att.diagnostics();
+    check('A2 without a subscription the adapter publishes nothing; every message it publishes is a valid canonical message, none rejected by the SDK',
+        before === 0 && !errs.length && raw[0] !== undefined && raw[0].kind === 'status' && d.counters.malformed === 0 && d.counters.stale === 0 && d.counters.duplicate === 0 && d.counters.faults === 0, [errs.slice(0, 5), d.counters]);
+    const tx = raw.filter((m): m is TrophyTransactionMessage => m.kind === 'transaction');
+    const first = tx.find(m => m.source === 'world'), boards = tx.filter(m => m.source === 'board');
+    check('A3 a world record becomes one transaction with its packet\'s consumption (own unit feeding stays ownUnit, own.added unexplained), interval and mass',
+        !!first && JSON.stringify(first.consumption) === JSON.stringify([{ kind: 'eat', target: 'food', mass: 1 }, { kind: 'eat', target: 'ownUnit', mass: 30 }, { kind: 'own.added', mass: 12 }]) &&
+        !!first.world && first.world.mass === 140 && first.world.count === 2 && first.world.intervalMs === 0 && first.owners.complete === false && first.time === null, first);
+    check('A4 rank and rank.time become one board transaction; a rank without a credited interval is flushed alone (0 = outside the listed rows)',
+        boards.length === 2 && JSON.stringify(boards.map(b => b.board)) === JSON.stringify([{ rank: 2, listed: 10, intervalMs: 500, worst: 3 }, { rank: 0, listed: 10, intervalMs: 0, worst: 0 }]), boards.map(b => b.board));
+    const last = raw.length ? (raw[raw.length - 1] as TrophyEvidenceMessage).generation : '';
+    const kinds = raw.filter(m => m.generation === last).map(m => m.kind === 'lifecycle' ? m.transition : m.kind === 'gap' ? 'gap:' + m.reason : m.kind === 'transaction' ? m.source + ':' + m.packet : m.kind);
+    check('A5 an overflowing packet publishes a gap instead of a partial transaction; a death publishes its losses, then life.end; a new connection is a reset',
+        kinds.join() === 'status,life.start,world:1,board:1,board:1,gap:stall,world:2,gap:overflow,world:4,world:5,life.end,reset,life.start' &&
+        JSON.stringify((tx.find(m => m.packet === 5) || { consumption: null }).consumption) === JSON.stringify([{ kind: 'loss', by: 'cell', mass: 441 }]), kinds);
+    const streams = new Set(tx.filter(m => m.source === 'world').map(m => m.stream));
+    check('A6 the SDK delivers the translated evidence: frames with the required families only, boundaries at the gaps and the death',
+        log.filter(x => x.startsWith('frame')).length === 6 && log.indexOf('boundary:gap') >= 0 && log.indexOf('boundary:life-end') >= 0 && streams.size >= 3 &&
+        messages.every(m => m.kind !== 'frame' || (m.board ? !m.world && !m.consumption : !!m.world && !!m.consumption && m.world.intervalMs !== undefined)), [log, streams.size]);
+    const V2 = A.v2Descriptor.capabilities.map(c => c.id);
+    check('A7 the API 2 offers live in the adapter too (one place for Legend Mod\'s offers)', V2.join() === 'evidence.cells,evidence.eat,evidence.life,evidence.loss,evidence.merge,evidence.rank,evidence.world,source.agario.ffa', V2);
+}
+
+async function main(): Promise<void> {
+    const started = Date.now();
+    neutralTests();
+    schemaTests();
+    await caseTests();
+    await storyTests();
+    await ledgerTests();
+    await candidateTests();
+    await adapterTests();
+    console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
+    process.exitCode = failures ? 1 : 0;
+}
+void main().catch(e => { console.log('FAIL ' + String(e && (e as Error).stack || e)); process.exitCode = 1; });

@@ -287,6 +287,19 @@ async function runtimeTests(): Promise<void> {
     }
     const year = L.totals(await ledger.awards('x'));
     check('T20 a whole year: 1825 slots, 5475 trophies, retries never add', year.trophies === 5475 && year.slots === 1825 && year.days === 365, year);
+    /* the grouped (API 3) checkpoint of the same record survives every API 2 write (sdk/spec/persistence.md) */
+    const shared = memoryStore(), gk = L.key('agario:test', 2027, '06-15');
+    const group = { api: 3, revision: 1, schema: 1, checkpoint: { version: 1, date: '06-15', revision: 1, schema: 1, data: { food: 7 } } };
+    shared.days.set(gk, Object.assign({ id: gk, scope: 'agario:test', year: 2027, date: '06-15', seq: 4, updatedAt: 0, group },
+        { slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: null, stages: [] })) }));
+    const gt = trackerFor(L, day, shared, scheduler(), []);
+    await gt.ready;
+    gt.push(ev({ kind: 'life.start', joined: false }));
+    gt.push(ev({ kind: 'eat', target: 'food', id: 900, mass: 1, eater: 1 }));
+    await gt.stop();
+    const after = shared.days.get(gk) as (DayRecord & { group?: unknown }) | undefined;
+    check('T21 an API 2 write keeps the API 3 group of the record', !!after && after.seq === 5 && JSON.stringify(after.group) === JSON.stringify(group) &&
+        JSON.stringify(after.slots[0] && after.slots[0].checkpoint) === '{"food":1}', after);
 }
 
 /* ---- the game collector in a fake page ---- */
