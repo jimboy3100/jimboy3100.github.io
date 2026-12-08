@@ -2660,7 +2660,7 @@
             <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : '<span style="color:#00b894;font-weight:600">' + esc(_lmMonT('site.monitor.history.playingNow', 'Playing now')) + '</span>'}</td>
             <td>${durText}</td>
             <td class="nick">${esc(s.nickname || '—')}</td>
-            <td>${srv.id ? '<a href="https://agar.io/?ip=' + encodeURI(s.server) + '" target="_blank" class="server-link" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>
+            <td>${srv.id ? '<a href="https://agar.io/?sip=' + encodeURI(s.server) + '" target="_blank" class="server-link" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>
             <td class="name-text">${esc(region)}</td>
             <td>${mode ? '<span class="mode-badge" style="background:' + mc + '15;color:' + mc + '">' + esc(mode.toUpperCase()) + '</span>' : ''}</td>
             <td>${s.agario_level ? '<span class="level-badge">⭐ ' + esc(s.agario_level) + '</span>' : ''}</td>
