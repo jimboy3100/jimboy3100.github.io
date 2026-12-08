@@ -45,7 +45,8 @@ function fnFrom(text: string, header: string): string {
 
 const helpers = (() => {
     const i = src.indexOf('var LM_EL_UNNAMED_SENDER');
-    return i < 0 ? '' : mainAst.members('LM_EL_UNNAMED_SENDER', '_lmElTeamChat');
+    /* (the range ends before _lmElTeamChat: the team chat choice _lmOp99 asks too) */
+    return i < 0 ? '' : mainAst.members('LM_EL_UNNAMED_SENDER', '_lmElTeamChat') + '\n' + mainAst.symbol('_lmElTeamChat');
 })();
 /* the opcode 99 method of the packet handler (packet-dispatcher.js _lmOp99) */
 const op99 = mainAst.members('_lmOp99');
@@ -178,7 +179,7 @@ function boot(lang?: string) {
     } as unknown as ChatApp;
     const ctxObj = {
         console, Date, Math, JSON, String, Array, Object, Map, Uint8Array, DataView, TextDecoder,
-        $: jq, _tag: '', _nick: 'Me',
+        $: jq, _tag: '', _nick: 'Me', ogarcopythelb: { nick: 'Me', clanTag: '' },
         toastr: { success: (h: string) => { toasts.push(h); }, warning: (h: string) => { toasts.push(h); } },
         document: { getElementById: () => null, hidden: false, createElement: () => ({}), head: { appendChild() { } } },
         defaultmapsettings: { showChat: true, showChatBox: true, hideChat: true, chatSounds: false, coloredNicks: false, chatShowId: false, showChatMyOwn: false },
@@ -329,6 +330,20 @@ check('the label is in the language packs (English and Greek differ)', label() &
     check('team line of a guest: labelled, no bubble', last.indexOf(label() + ': </span>') !== -1 && last.indexOf('go left') !== -1 && b.bubbles().size === 0, last);
 }
 
+/* Expanding Land with a stored clan tag (ogarcopythelb.clanTag: team chat 202 goes out, _lmElTeamChat) and an
+ * empty clan-tag box (edited, or only spaces): a team mate's team line comes back as 99 "Bob: text" under his
+ * name, and was shown as "Bob: Bob: text" (a nickless one as "An unnamed cell: Unnamed: text") */
+{
+    const b = boot();
+    (b.ctx.ogarcopythelb as { clanTag: string }).clanTag = 'LM';
+    b.send('Bob', 'Bob: go left');
+    b.send('An unnamed cell', 'Unnamed: help');
+    const all = JSON.stringify(b.box);
+    check('EL stored tag, empty tag box: a team mate\'s team line is "Bob: go left", not "Bob: Bob: go left"',
+        (b.box[0] || '').indexOf('Bob: </span>') !== -1 && (b.box[0] || '').indexOf('Bob: go left') === -1 && (b.box[0] || '').indexOf('go left') !== -1, all);
+    check('EL stored tag, empty tag box: a nickless team mate\'s line is labelled once, without "Unnamed: "',
+        (b.box[1] || '').indexOf(label() + ': </span>') !== -1 && (b.box[1] || '').indexOf('Unnamed: ') === -1 && (b.box[1] || '').indexOf('help') !== -1, all);
+}
 /* Expanding Land names longer than the 15-character nick limit: a logged-in player without a nick
  * is sent under the account name (LegendWorld server_send_chat: nick, else display_name), which
  * the server does not cut to 15 characters (player_set_identity only cuts nicks). */

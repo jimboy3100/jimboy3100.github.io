@@ -1303,8 +1303,11 @@
              * the guest placeholder): the line goes under the server's name. Only that literal
              * prefix is replaced, so no text can pass for another sender. */
             var _lmTagBox = $("#clantag").val(); /* the clan-tag box, read once for this line */
+            /* our team chat goes out as 202 (_lmElTeamChat: the stored tag, or Teams): the clan-tag box can
+             * disagree with the stored tag (edited since, only spaces) */
+            var _lmElTeamOut = _lmElTeamChat(this);
             if (this.isLegendWorld && !(flag & 0xE0) && name !== 'Unnamed' && message.indexOf('Unnamed: ') === 0 &&
-                (_lmElTeamsActive(this) || _lmTagBox !== "")) message = name + ': ' + message.slice(9);
+                (_lmElTeamOut || _lmTagBox !== "")) message = name + ': ' + message.slice(9);
             /* Settings > Disable chat: no line in the chat, on the cells or in a notification, as for
              * the relay and Delta chat (readChatMessage); the restart check below still runs */
             var _lmChatOn = !defaultmapsettings.disableChat;
@@ -1312,9 +1315,10 @@
                 /* playerID is null until the relay gives us an id: displayChatMessage then takes the line as
                  * our own (null == playerID), isChatUserMuted finds no null in the list */
                 var _lmSrvChatId = _lmOwnEcho ? application.playerID : application.serverChatUserId(name);
-                /* Expanding Land Teams without a tag: a team mate's team chat (202) comes back as plain
-                 * 99 whose text already starts with "nick: " (shown like tagged team chat) */
-                var _lmTeamNoTag = this.isLegendWorld && !(flag & 0xE0) && _lmElTeamsActive(this) && message.indexOf(name + ': ') === 0;
+                /* Expanding Land Teams without a tag, or a stored tag with an empty tag box: a team mate's team
+                 * chat (202) comes back as plain 99 whose text already starts with "nick: " (shown like tagged
+                 * team chat; it showed "Bob: Bob: text") */
+                var _lmTeamNoTag = this.isLegendWorld && !(flag & 0xE0) && _lmElTeamOut && message.indexOf(name + ': ') === 0;
                 /* a guest with no nick: labelled, never over a cell (_lmElChatSender) */
                 var _lmUnnamed = _lmElChatSender(name, server || admin || mod, this.isLegendWorld);
                 /* Expanding Land: the name comes from the packet (an account name can be over 15 characters) */
