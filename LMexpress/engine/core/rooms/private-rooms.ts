@@ -983,24 +983,29 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         setBusy(true);
         paint(_lmMhT('roomClosing', 'Closing the room…'), false);
         _lmRoomFetch('close', { code: c, ownerKey: k }).then(function (res) {
-            if (!ownsModal()) {
-                if (isCur) { s.closing = false; s.closeLost = ''; }
-                return;
-            }
-            setBusy(false);
+            /* the broker's answer holds also when this window was closed meanwhile: a closed room is
+             * left and its key dropped (it kept the room's code, link and key, and the end of its
+             * connection then offered Rejoin to a room that no longer exists); only the window's own
+             * text and buttons need it open */
+            var owned = ownsModal();
+            if (owned) setBusy(false);
             var lostWs = isCur && s.closing ? s.closeLost : '';
             if (isCur) { s.closing = false; s.closeLost = ''; }
             if (res.status === 204 || res.status === 404) {
                 _lmRoomDropKey(c);
                 after = '';
                 _lmRoomLeave(c);
-                paint(res.status === 204 ? _lmMhT('roomClosed', 'Room closed.') : _lmMhT('roomCloseGone', 'The room is already closed.'), res.status !== 204);
+                if (owned) paint(res.status === 204 ? _lmMhT('roomClosed', 'Room closed.') : _lmMhT('roomCloseGone', 'The room is already closed.'), res.status !== 204);
+                else {
+                    var cm =  ((document.getElementById('lm-room-modal')) as LmRoomModal | null);
+                    if (cm && cm._lmPaint) cm._lmPaint();
+                }
                 return;
             }
             if (res.status === 403) _lmRoomDropKey(c);
             /* the room connection ended meanwhile: the usual Rejoin */
             if (lostWs && typeof window._lmRoomOnClose === 'function') window._lmRoomOnClose(lostWs);
-            paint(res.status === 403 ? _lmMhT('roomCloseDenied', 'This room cannot be closed from this device.') : _lmRoomErr(res.status, false), true);
+            if (owned) paint(res.status === 403 ? _lmMhT('roomCloseDenied', 'This room cannot be closed from this device.') : _lmRoomErr(res.status, false), true);
         });
     });
     bCopy.addEventListener('click', function (e) { e.stopPropagation(); _lmRoomCopy(_lmRoomState.code, bCopy, _lmMhT('roomCopy', 'Copy code')); });

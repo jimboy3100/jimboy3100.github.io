@@ -2757,6 +2757,73 @@ pending.push((async () => {
     check('the server box shows a private room without its ticket', boxes['#server-ws'] === 'wss://api.legendmod.ml/el-room/ABCDEF', boxes['#server-ws']);
 })();
 
+/* private rooms (rooms/private-rooms.js, the real file in a small fake page): the room window and its broker requests */
+interface RoomPage {
+    env: ReturnType<typeof fakedom.makeEnv>;
+    ctx: Record<string, unknown>;
+    /* the broker requests made so far: their path and the function that answers them */
+    asks: { path: string; answer(status: number, data?: unknown): void }[];
+    click(id: string): void;
+    state(): { code: string; url: string; lost: boolean };
+}
+const roomPage = (): RoomPage => {
+    const asks: RoomPage['asks'] = [];
+    const env = fakedom.makeEnv({}, {
+        navigator: {},
+        _lmMhT: (_k: string, en: string) => en, _lmTH: (_k: string, en: string) => en, lmT: (k: string) => k,
+        fetch: (url: string) => new Promise((resolve) => {
+            asks.push({ path: String(url).replace(/^.*\/el-rooms\//, ''), answer: (status: number, data?: unknown) => resolve({ status, text: () => Promise.resolve(data === undefined ? '' : JSON.stringify(data)) }) });
+        })
+    });
+    env.doc.createElementNS = (_ns: string, t: string) => fakedom.makeEl(env.doc, t);
+    env.run(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'rooms', 'private-rooms.js'), 'utf8'));
+    const ev = { stopPropagation() { }, preventDefault() { } };
+    return {
+        env, ctx: env.ctx, asks,
+        click(id: string) {
+            const el = env.doc.getElementById(id);
+            if (!el) throw new Error('no #' + id);
+            (el._ls.click || []).slice().forEach((f) => f(ev));
+        },
+        state() { const s = env.ctx._lmRoomState as { code: string; url: string; lost: boolean }; return { code: s.code, url: s.url, lost: s.lost }; }
+    };
+};
+
+/* Close room answered after its window was closed: the 204 (room closed) or 404 (already gone) still
+ * leaves the room and drops its owner key; the end of the room connection then offers no Rejoin
+ * (it kept the closed room as current and popped the room window up with Rejoin) */
+pending.push((async () => {
+    const URL1 = 'wss://api.legendmod.ml/el-room/ABCDEF?t=tk';
+    const run = async (status: number, socketEnd: 'during' | 'after'): Promise<string> => {
+        const p = roomPage(), s = p.ctx._lmRoomState as Record<string, unknown>, store = p.ctx.localStorage as Storage;
+        Object.assign(s, { code: 'ABCDEF', url: URL1, mode: 'ffa', name: '' });
+        store.setItem('lmLastRoom', 'ABCDEF');
+        store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABCDEF: { k: 'abcdefghijklmnop1234', t: Date.now() } }));
+        (p.ctx._lmRoomOpen as () => unknown)();
+        p.click('lm-room-closeroom');
+        p.click('lm-room-closeyes');
+        p.click('lm-room-close');
+        const closeOnClose = p.ctx._lmRoomOnClose as (ws: string) => void;
+        if (socketEnd === 'during') closeOnClose(URL1);
+        const ask = p.asks.find((a) => a.path === 'close');
+        if (!ask) return 'no close request';
+        ask.answer(status);
+        for (let i = 0; i < 5; i++) await tick();
+        if (socketEnd === 'after') closeOnClose(URL1);
+        const st = p.state();
+        return [st.code || '-', st.lost, store.getItem('lmRoomOwnerKeys') || 'nokey', store.getItem('lmLastRoom') || 'nolast',
+            p.env.doc.getElementById('lm-room-modal') ? 'window' : 'nowindow'].join(' ');
+    };
+    const c204a = await run(204, 'after'), c204d = await run(204, 'during'), c404 = await run(404, 'after');
+    check('private room: Close room answered 204/404 after its window was closed: the room is left, its owner key and last code dropped, and its connection end opens no Rejoin window',
+        c204a === '- false nokey nolast nowindow' && c204d === '- false nokey nolast nowindow' && c404 === '- false nokey nolast nowindow',
+        [c204a, c204d, c404].join(' | '));
+    /* a refused or failed close with the connection lost meanwhile: the usual Rejoin, also with the window closed */
+    const c500 = await run(500, 'during');
+    check('private room: a failed Close room after its window was closed keeps the room; its connection that ended meanwhile is reported (lost, Rejoin window)',
+        /^ABCDEF true \{"ABCDEF".* ABCDEF window$/.test(c500), c500);
+})());
+
 /* BOT-09: one protocol version. master.setProtocolVersion (the version read from agario.core.js)
  * changes master's only; the real onOpen sends master's in the 254 handshake, the player's copy
  * follows it and the in-page bots (window.gameBots) get the same version, with no reload */
