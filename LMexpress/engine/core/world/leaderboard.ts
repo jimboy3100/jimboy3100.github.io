@@ -29,7 +29,9 @@
             window.teammatelegendmodnicks = [];
             if (application.top5) {
                 for (var i = 0; i < application.top5.length; i++) {
-                    window.teammatelegendmodnicks.push(application.top5[i].nick);
+                    /* a teammate without a nick names no one: with one, every unnamed row of the board
+                     * was shown (and kept from the bot count) as a teammate's */
+                    if (application.top5[i].nick) window.teammatelegendmodnicks.push(application.top5[i].nick);
                 }
             }
             window.teammatenicks = window.teammatelegendmodnicks;

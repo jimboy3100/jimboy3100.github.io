@@ -461,8 +461,9 @@
                             //
                             var flag = false;
                             for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
-                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
-                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank;
+                                 * a teammate without a nick has no ghost of its own (it took the first unnamed player's) */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick && this.top5[o].nick === window.predictedGhostCells[et].nick) {
                                     if (flag === false && window.predictedGhostCells[et]) {
                                         //
                                         var w = window.predictedGhostCells[et].x;
@@ -547,8 +548,9 @@
                             } */
                             var flag = false;
                             for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
-                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
-                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank;
+                                 * a teammate without a nick has no ghost of its own (it took the first unnamed player's) */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick && this.top5[o].nick === window.predictedGhostCells[et].nick) {
                                     if (flag === false && window.predictedGhostCells[et]) {
                                         //
                                         var w = window.predictedGhostCells[et].x;
