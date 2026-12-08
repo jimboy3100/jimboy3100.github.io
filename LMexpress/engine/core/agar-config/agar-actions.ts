@@ -222,13 +222,13 @@ window._lmApplyDailyChallenges = function (msg: { challenges?: Array<Record<stri
             var claimSlot = Number(msg.claimSlot) || 0;
             if (claimSlot > 0) {
                 var res = Number(msg.claimResult) || 0, cc = findSlot(list, claimSlot);
-                if (res === 0 && cc) toastr.success('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmG1e(_lmTH('chClaimedToast', 'Challenge reward claimed: {0}').replace('{0}', _lmTH('chReward', '+{0} coins, +{1} DNA').replace('{0}', String(cc.rewardCoins)).replace('{1}', String(cc.rewardDna)))));
+                if (res === 0 && cc) toastr.success('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmG1e(_lmMhT('chClaimedToast', 'Challenge reward claimed: {0}').replace('{0}', _lmMhT('chReward', '+{0} coins, +{1} DNA').replace('{0}', String(cc.rewardCoins)).replace('{1}', String(cc.rewardDna)))));
                 else toastr.warning('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmTH('chClaimFailed', 'The challenge could not be claimed.'));
             } else if (prev && prev.day === state.day) {
                 list.forEach(function (c) {
                     var was = findSlot(prev!.challenges, c.slot);
                     if (c.completed && !c.claimed && was && !was.completed) {
-                        toastr.success(/* i18n-ok: a medal emoji */ '<b>\uD83C\uDFC5</b> ' + _lmG1e(_lmTH('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', String(window._lmDailyChallengeText(c)))), '', {
+                        toastr.success(/* i18n-ok: a medal emoji */ '<b>\uD83C\uDFC5</b> ' + _lmG1e(_lmMhT('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', String(window._lmDailyChallengeText(c)))), '', {
                             onclick: function () { if (typeof window.showChallengesModal === 'function') window.showChallengesModal(); }
                         });
                     }
@@ -1718,14 +1718,14 @@ window._lmBotsAiShow = function () {
     var el = document.getElementById('botsAI'), line = document.getElementById('aiTextBots')
     if (el) {
         el.style.color = on ? '#00C02E' : '#DA0A00'
-        el.innerText = on ? _lmTH('pkg.bots.aiOn', 'Enabled') : lmT('game1.bots.disabled')
+        el.innerText = on ? _lmMhT('pkg.bots.aiOn', 'Enabled') : lmT('game1.bots.disabled')
     }
     if (line) {
         line.style.opacity = running ? '' : '0.6'
         line.setAttribute('aria-pressed', on ? 'true' : 'false')
         line.setAttribute('aria-disabled', running ? 'false' : 'true')
-        line.title = running ? _lmTH('pkg.bots.aiTip', 'Click to switch: on, the bots play by themselves; off, they follow your mouse')
-            : _lmTH('pkg.bots.aiStartFirst', 'Start the bots to switch their AI')
+        line.title = running ? _lmMhT('pkg.bots.aiTip', 'Click to switch: on, the bots play by themselves; off, they follow your mouse')
+            : _lmMhT('pkg.bots.aiStartFirst', 'Start the bots to switch their AI')
     }
 }
 window._lmBotsAiToggle = function () {

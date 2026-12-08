@@ -44,7 +44,7 @@ function _lmG1tag(tagKey: string, key: string, vars?: unknown) { return '<b>[' +
 function _lmG1h(key: string) { return '<span data-i18n-html="' + key + '">' + lmT(key) + '</span>'; }
 /* * */
 function _lmG1set(el: HTMLElement | null, key: string) { if (el) { el.setAttribute('data-i18n', key); el.textContent = lmT(key); } return el; }
-/* * */
+/* a translated text escaped for HTML (markup, attributes); as plain text (textContent, innerText, title, or escaped again by _lmG1e): _lmMhT */
 function _lmTH(key: string, en: string) { return String(_lmMhT(key, en)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 /* Theme > HUD / Minimap image of the leaderboard, team list and minimap boxes (saved as leadbimg,
  * teambimg and minimapbckimg). restore() runs as soon as the HUD is built: the images came only from

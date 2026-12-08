@@ -174,14 +174,14 @@ function setGUIEvents() {
         /* 178 sends the players of the lobby before the battle too; 176 = countdown, 177 = battle begun. */
         var text
         if (br.players || br.started || br.countdown) {
-            var stateStr = br.started ? _lmTH('game2.brStateInGame', 'In game') : br.countdown ? _lmTH('game2.brStateStarting', 'Starting') : _lmTH('game2.brStateWaiting', 'Waiting')
+            var stateStr = br.started ? _lmMhT('game2.brStateInGame', 'In game') : br.countdown ? _lmMhT('game2.brStateStarting', 'Starting') : _lmMhT('game2.brStateWaiting', 'Waiting')
             /* our bots in the lobby: the spawned bots of this session (message 4), never more than the lobby */
             var ours = window.userBots.startedBots || window.userBots.startSent ? Math.min(window.userBots.spawned || 0, br.players || 0) : 0
             text = ours > 0
-                ? _lmTH('game2.brPlayersBots', 'Players: {0} ({1} real + {2} bots) | State: {3}').replace('{0}', br.players).replace('{1}', /** @type {unknown} replace() makes the count a string */ ((br.players - ours) as unknown as string)).replace('{2}', /** @type {unknown} replace() makes the count a string */ ((ours) as unknown as string)).replace('{3}', stateStr)
-                : _lmTH('game2.brPlayers', 'Players: {0} | State: {1}').replace('{0}', br.players).replace('{1}', stateStr)
+                ? _lmMhT('game2.brPlayersBots', 'Players: {0} ({1} real + {2} bots) | State: {3}').replace('{0}', br.players).replace('{1}', /** @type {unknown} replace() makes the count a string */ ((br.players - ours) as unknown as string)).replace('{2}', /** @type {unknown} replace() makes the count a string */ ((ours) as unknown as string)).replace('{3}', stateStr)
+                : _lmMhT('game2.brPlayers', 'Players: {0} | State: {1}').replace('{0}', br.players).replace('{1}', stateStr)
         } else {
-            text = _lmTH('game2.brNotInLobby', 'Not in lobby yet')
+            text = _lmMhT('game2.brNotInLobby', 'Not in lobby yet')
         }
         /* a live line: a language change must not put the first "Waiting for lobby data" back
            over it (data-i18n); the language change rewrites it here instead (LMi18n.onChange) */
@@ -246,13 +246,13 @@ function setGUIEvents() {
         try { var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ ((localStorage.getItem('lmBrStartPlayers')) as string), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
         var needed = brRequired - currentPlayers
         if (needed <= 0) {
-            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmTH('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmMhT('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))
             return
         }
         /* players + bots + 1 (the player) stay at most 180 */
         needed = Math.min(needed, window._lmBotsServerMax - currentPlayers - 1)
         if (needed < 1) {
-            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmTH('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))
+            toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmMhT('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))
             return
         }
         /* the previous bots are still stopping (Stop fill, the battle began, a server switch):
@@ -285,7 +285,7 @@ function setGUIEvents() {
         _lmPublishBotsPresence()
         document.getElementById('brFillLobby').style.display = 'none'
         document.getElementById('brStopFill').style.display = ''
-        toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…')).replace('{0}', _lmG1e(String(needed))))
+        toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmMhT('game2.brFilling', 'Filling BR lobby with {0} bots…')).replace('{0}', _lmG1e(String(needed))))
 
         /* No watcher timer: the fill stops when the battle begins or the mode changes (brUpdateSection,
            run by the lobby packets and the server switch) and when the bot connection closes (onclose). */
