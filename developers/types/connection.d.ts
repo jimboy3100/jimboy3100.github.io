@@ -673,6 +673,7 @@ interface LmConnection {
     _lmSpecCellPos(): { x: number; y: number } | null;
     _lmSpecCellStop(): void;
     _lmSpecCellOf(c: LmCell): LmSpecCellRecord;
+    _lmSpecCellNear(t: LmSpecCellRecord, c: LmCell): boolean;
     _lmSpecCellEaten(eaterRawID: number, eaterID: LmCell, victimID: LmCell): void;
     _lmSpecClickAt(target: LmSpecClickTarget | null | undefined, clientX?: number | undefined, clientY?: number | undefined, onlyCheck?: boolean | undefined): boolean;
     _lmSpecFree(): boolean;

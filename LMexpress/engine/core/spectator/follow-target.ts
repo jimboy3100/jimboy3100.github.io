@@ -141,17 +141,20 @@
             /* a follow is of its connection (_connectSeq): on the next server its nick is someone else's */
             if (this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) { this._lmSpecCellStop(); return null; }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
-            /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click */
+            /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click,
+             * from where that cell is */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
                 if (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0) {
                     t.nick = ic.nick || ''; t.color = ic.color; t.id = 0; t.anyColor = false; t.wait = 0;
+                    t.x = ic.x; t.y = ic.y; t.mass = ~~(ic.size * ic.size / 100);
                 }
             }
+            /* his cells: his nick and colour near where he was (_lmSpecCellNear, #134 LM-B01) */
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
-                if ((c.nick || '') !== t.nick || (t.anyColor ? !t.nick : c.color !== t.color)) continue;
+                if ((c.nick || '') !== t.nick || (t.anyColor ? !t.nick : c.color !== t.color) || !this._lmSpecCellNear(t, c)) continue;
                 var w = c.size * c.size;
                 ws += w; wx += c.x * w; wy += c.y * w;
             }
@@ -199,6 +202,16 @@
         _lmSpecCellOf(c: LmCell): LmSpecCellRecord {
             return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: ~~(c.size * c.size / 100), at: Date.now(), seq: this._connectSeq || 0 };
         },
+        /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
+         * follow's last centre, within three radii of his whole mass and at least 1000): his split
+         * cells stay together, while another player of the same nick and colour elsewhere is not
+         * him (his cells were summed with that player's and the camera sat between them). None
+         * near: _lmSpecCellPos holds the last spot as for a player out of view. */
+        /** @param {LmSpecCellRecord} t @param {LmCell} c */
+        _lmSpecCellNear(t: LmSpecCellRecord, c: LmCell): boolean {
+            var r = Math.max(1000, 3 * Math.sqrt(Math.max(0, t.mass || 0) * 100)), dx = c.x - t.x, dy = c.y - t.y;
+            return dx * dx + dy * dy <= r * r;
+        },
         /* Following passes to whoever eats the followed player (#137 gap 4): an eat record of this
          * connection (agar-world-updates _lmWuEatEvents, before the victim is removed) whose victim is
          * the followed player's last cell in view (nick and colour, as _lmSpecCellPos counts them) and
@@ -214,7 +227,7 @@
         _lmSpecCellEaten(eaterRawID: number, eaterID: LmCell, victimID: LmCell) {
             var t = this._lmSpecCell;
             if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) return;
-            if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color) return;
+            if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color || !this._lmSpecCellNear(t, victimID)) return;
             if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0)) return;
             if ((eaterID.nick || '') === t.nick && eaterID.color === t.color) return;
             /* another cell of his still in view: he lives on (that eat was not of him) */
@@ -222,7 +235,7 @@
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
-                if ((c.nick || '') === t.nick && c.color === t.color) { t.next = null; return; }
+                if ((c.nick || '') === t.nick && c.color === t.color && this._lmSpecCellNear(t, c)) { t.next = null; return; }
             }
             t.eater = eaterRawID;
             t.eatAt = Date.now();
