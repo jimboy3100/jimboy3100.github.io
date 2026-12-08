@@ -34,6 +34,48 @@ interface LmElSentLine { text: string; at: number; socket: WebSocket | null; tea
 interface LmSkinMeta { name?: string; color?: number; colorHex?: string; creationDate?: string }
 /* a mixer channel of the mod's sounds (LMNotifications.soundVolume) */
 type LmSoundChannel = 'chat' | 'commands' | 'gameplay' | 'notifications';
+interface LmAudioPlayOpts {
+    cue?: string;
+    family?: string;
+    priority?: number;
+    channel?: LmSoundChannel;
+    worldY?: number;
+    gain?: number;
+    bypassClassicRestart?: boolean;
+    cooldownMs?: number;
+    dedupKey?: string;
+}
+interface LmAudioRtVoice {
+    id: number;
+    family: string;
+    prio: number;
+    startedAt: number;
+    endAt: number;
+    stop: () => void;
+}
+interface LmAudioRtState {
+    ctx: AudioContext | null;
+    gestured: boolean;
+    gestureBound: boolean;
+    voices: LmAudioRtVoice[];
+    nextId: number;
+    epoch: number;
+    burstAt: number;
+    burstCount: number;
+    dropped: number;
+    stolen: number;
+    cueAt: Record<string, number>;
+    pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
+    hrtfWarned: boolean;
+}
+interface LmAudioPackSpec {
+    wave: string;
+    f0: number;
+    f1: number;
+    dur: number;
+    gain: number;
+    filterHz?: number;
+}
 /* defaultmapsettings.debug: the top bar debug switch (setDebug; render-frame.js and spect.js read it),
  * a runtime flag that is no setting of the schema, so not in LmSettingsValues */
 type LmDebugSettings = LmSettingsValues & { debug?: boolean };
@@ -96,15 +138,32 @@ interface LmApplication {
     toggleCustomMapBg(): void;
     /* null: no URL */
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
-    playSound(audio: HTMLAudioElement | null | undefined, worldX?: number): void;
+    playSound(audio: HTMLAudioElement | null | undefined, worldX?: number, worldY?: number | LmAudioPlayOpts, opts?: LmAudioPlayOpts): void;
     playMenuSound?(): void;
-    playVirusFeedSound(worldX?: number): void;
-    _lmAudioGraphMap?: WeakMap<HTMLAudioElement, { panner: StereoPannerNode }> | null;
-    _lmEnsureAudioCtx?(): AudioContext | null;
+    playVirusFeedSound(worldX?: number, worldY?: number): void;
+    _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
+    _lmPreviewAudio?(cue?: string): boolean;
+    _lmResetAudioSession?(reason?: string): void;
+    _lmGetAudioListener?(profile?: string): { x: number; y: number; mode: 'camera' | 'unit' | 'none' };
+    _lmAudioStats?(): { active: number; epoch: number; maxVoices: number; dropped: number; stolen: number; profile: string; pack: string; hrtf: boolean };
+    _lmAudioState(): LmAudioRtState;
+    _lmAudioProfile(): 'classic' | 'spatial' | 'immersive';
+    _lmAudioPack(): 'classic' | 'competitive' | 'minimal' | 'retro' | 'dyinglight';
+    _lmAudioListenerMode(): 'camera' | 'unit';
+    _lmAudioMono(): boolean;
+    _lmApplyPannerCoords(panner: PannerNode, spatial: { dx: number; dy: number; refRange: number }): void;
+    _lmAcquirePooledAudio(baseAudio: HTMLAudioElement): HTMLAudioElement | null;
+    _lmVoiceAcquire(st: LmAudioRtState, family: string, priority: number, durationMs: number, stopFn: () => void): { id: number; release: () => void } | null;
+    _lmPackSpecs: Record<string, Record<string, LmAudioPackSpec>>;
+    _lmPlayPackOverrideForElement(audio: HTMLAudioElement, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
+    _lmAudioGraphMap?: WeakMap<HTMLAudioElement, { ctx: AudioContext; src: MediaElementAudioSourceNode; gain: GainNode; stereo: StereoPannerNode | null; hrtf: PannerNode | null; mode: string }> | null;
+    _lmAudioSrcTokens?: WeakMap<HTMLAudioElement, number> | null;
+    _lmEnsureAudioCtx?(allowCreate?: boolean): AudioContext | null;
     _lmComputeStereoPan?(worldX?: number): number;
+    _lmComputeSpatial?(worldX?: number, worldY?: number, profileOverride?: string): { pan: number; dx: number; dy: number; distGain: number; positional: boolean; refRange: number };
     _lmCanPanSrc?(src: string): boolean;
     _lmCanPanElement?(audio: HTMLAudioElement): boolean;
-    _lmApplyElementPan?(audio: HTMLAudioElement, pan: number, wantPan: boolean): void;
+    _lmApplyElementPan?(audio: HTMLAudioElement, pan: number, wantPan: boolean, distGain?: number, spatial?: { pan: number; dx: number; dy: number; distGain: number; positional: boolean; refRange: number } | null): void;
     setHideUserForms(): void;
     /* mixer channel -> its volume setting */
     _lmSoundVolKeys: Record<LmSoundChannel, string>;

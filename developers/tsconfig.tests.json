@@ -93,6 +93,7 @@
     "tests/lib/bench-gc.ts",
     "tests/lib/test-budgets.ts",
     "tests/incremental-build.ts",
-    "tests/lib/run-report.ts"
+    "tests/lib/run-report.ts",
+    "tests/audio.ts"
   ]
 }

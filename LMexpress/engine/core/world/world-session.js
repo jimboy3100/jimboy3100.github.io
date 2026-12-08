@@ -60,8 +60,14 @@
             if (_connectionLevelFlush && this === window.legendmod) {
                 this.playerScore = 0;
                 this.playerMass = 0;
-                if (window.application)
+                this._lmSndPrevCount = 0;
+                this._lmSndSpawnAt = 0;
+                this._lmMassMilestoneTop = 0;
+                if (window.application) {
                     window.application._lmLifeStartAt = 0;
+                    if (!keep && typeof application._lmResetAudioSession === 'function')
+                        application._lmResetAudioSession('flush');
+                }
                 lmTimeAlive(this, -1);
             }
             /* Reset camera so the render view doesn't stay at the old server's position.

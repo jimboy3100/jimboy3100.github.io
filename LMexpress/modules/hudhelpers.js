@@ -347,7 +347,7 @@
             _lastBeep = now;
             var app = window.application;
             if (app && app._lmOptSound && app.playSound)
-                app.playSound(app._lmOptSound('mergeReady'));
+                app.playSound(app._lmOptSound('mergeReady'), LM.viewX, LM.viewY);
         }
     }
     /* ───────────────────────── 3. mass text (called by both renderers) ───────────────────────── */

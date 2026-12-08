@@ -255,7 +255,7 @@ function irenderfromagario() {
                     var virusSoundNow = Date.now();
                     if (!this._virusSoundAt || virusSoundNow - this._virusSoundAt > 300) {
                         this._virusSoundAt = virusSoundNow;
-                        void application.playSound(application.virusSoundurl, this.x);
+                        void application.playSound(application.virusSoundurl, this.x, this.y);
                     }
                 }
                 if (defaultmapsettings.virusFeedSound && this._virusSoundMass && rawVirusMass > this._virusSoundMass) {
@@ -263,7 +263,7 @@ function irenderfromagario() {
                     if (!this._virusFeedSoundAt || _vfNow - this._virusFeedSoundAt > 300) {
                         this._virusFeedSoundAt = _vfNow;
                         if (typeof application.playVirusFeedSound === 'function')
-                            void application.playVirusFeedSound(this.x);
+                            void application.playVirusFeedSound(this.x, this.y);
                     }
                 }
                 this._virusSoundMass = rawVirusMass;

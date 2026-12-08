@@ -646,6 +646,26 @@
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
+                        if (defaultmapsettings.teammatePingSound && !defaultmapsettings.hideChat && plId != null && plId != this.playerID &&
+                            !window._lmReplayQuiet && _lmChatSource !== 'replay' && typeof this._lmPlayAudioCue === 'function') {
+                            var _lmPingX = undefined, _lmPingY = undefined;
+                            var _lmTpList = this.teamPlayers;
+                            if (_lmTpList && _lmTpList.length) {
+                                for (var _lmPi = 0; _lmPi < _lmTpList.length; _lmPi++) {
+                                    var _lmTm = _lmTpList[_lmPi];
+                                    if (_lmTm && _lmTm.id == plId && _lmTm.alive && Number.isFinite(_lmTm.x) && Number.isFinite(_lmTm.y)) {
+                                        var _lmLg = window.legendmod;
+                                        var _lmRawP = !!(_lmLg && _lmLg.isLegendWorld && (_lmTm._elRawCoords || _lmTm.x < 0 || _lmTm.y < 0));
+                                        var _lmOffX = _lmLg && !_lmRawP ? (+_lmLg.mapOffsetX || 0) : 0;
+                                        var _lmOffY = _lmLg && !_lmRawP ? (+_lmLg.mapOffsetY || 0) : 0;
+                                        _lmPingX = _lmTm.x - _lmOffX;
+                                        _lmPingY = _lmTm.y - _lmOffY;
+                                        break;
+                                    }
+                                }
+                            }
+                            this._lmPlayAudioCue('ping', _lmPingX, _lmPingY, { channel: 'commands', family: 'ping', priority: 65, cooldownMs: 400, dedupKey: 'ping:' + String(plId) });
+                        }
                         if (defaultmapsettings.showChatBox)
                             return $('#chat-box').append(_lmCmdRowHtml),
                                 /* the row a repeat of this command counts on */

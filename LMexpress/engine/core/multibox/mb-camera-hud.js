@@ -936,10 +936,11 @@ function lmPieceSound(p, n, alive) {
         var cap = typeof app.lmMaxPlayerCells === 'function' ? app.lmMaxPlayerCells(p) : 16;
         var pos = p;
         var wx = typeof pos.playerX === 'number' && isFinite(pos.playerX) ? pos.playerX : pos.viewX;
+        var wy = typeof pos.playerY === 'number' && isFinite(pos.playerY) ? pos.playerY : pos.viewY;
         if (d.x16Sound && prev < cap && n >= cap)
-            app.playSound(app._lmOptSound('x16'), wx);
+            app.playSound(app._lmOptSound('x16'), wx, wy);
         else if (d.non16Sound && prev >= cap && n < cap)
-            app.playSound(app._lmOptSound('non16'), wx);
+            app.playSound(app._lmOptSound('non16'), wx, wy);
     }
     if (app && typeof app.lmPieceCount === 'function')
         app.lmPieceCount(p, n);

@@ -541,8 +541,8 @@
                 this._lmQuestHudEat(victimID.isFood ? 'f' : victimID.isVirus ? 'v' : 'c');
             }
             /* LMEvents 'merge': one of my cells ate another of mine (counted only while a script
-             * listens; reported by calculatePlayerMassAndPosition) */
-            if (_victimWasPlayer && eaterID && window.LMEvents._has('merge') && (eaterID.isPlayerCell ||
+             * listens or splitMergeSound is enabled; reported by calculatePlayerMassAndPosition) */
+            if (_victimWasPlayer && eaterID && (window.LMEvents._has('merge') || defaultmapsettings.splitMergeSound) && (eaterID.isPlayerCell ||
                 this.playerCells.indexOf(eaterID) !== -1 || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
                 this._lmEvMergeN = (this._lmEvMergeN || 0) + 1;
             }
@@ -551,7 +551,14 @@
             if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti) && window.application &&
                 defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
                 this._lmVirSndAt = Date.now();
-                application.playSound(application.virusSoundurl, victimID.x);
+                application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, dedupKey: 'vir:' + victimRawID });
+            }
+            /* Confirmed eat / elimination audio feedback (strictly off confirmed eat observations). */
+            if (defaultmapsettings.eatKillSound && eaterID && !_victimWasPlayer &&
+                (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))) &&
+                !victimID.isFood && !victimID.isEjected && !victimID.isVirus && !lmMbOwnUnitCell(victimID, victimRawID) &&
+                window.application && typeof application._lmPlayAudioCue === 'function') {
+                application._lmPlayAudioCue('kill', victimID.x, victimID.y, { channel: 'gameplay', family: 'eat', priority: 80, cooldownMs: 120, dedupKey: 'kill:' + victimRawID });
             }
             /* Death recap (LMexpress/modules/deathrecap.js): exact eats by and of my cells
              * (merges, viruses, kills, who ate my pieces); one flag check while its options are off */

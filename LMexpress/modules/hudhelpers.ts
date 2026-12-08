@@ -307,7 +307,7 @@
         if (beepNow && now - _lastBeep > 1500) {
             _lastBeep = now;
             var app = window.application;
-            if (app && app._lmOptSound && app.playSound) app.playSound(app._lmOptSound('mergeReady'));
+            if (app && app._lmOptSound && app.playSound) app.playSound(app._lmOptSound('mergeReady'), LM.viewX, LM.viewY);
         }
     }
 

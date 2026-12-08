@@ -122,8 +122,9 @@
             /* optional 16-pieces sounds of the main player (its own cells; the units: spect.js) */
             lmPieceSound(this, playersLength, this.play);
             /* LMEvents 'merge': own merges counted in updateCells(), reported here once per frame */
+            var _lmMergedN = 0;
             if (this._lmEvMergeN) {
-                var _lmEvMn = this._lmEvMergeN;
+                var _lmEvMn = _lmMergedN = this._lmEvMergeN;
                 this._lmEvMergeN = 0;
                 if (window.LMEvents._has('merge'))
                     window.LMEvents.emit('merge', { merged: _lmEvMn, cells: playersLength });
@@ -166,6 +167,45 @@
             this._playerMinSize = validCount > 0 ? minSize : 0;
             this._playerMaxSize = maxSize;
             this.recalculatePlayerMass();
+            if ((defaultmapsettings.splitMergeSound || defaultmapsettings.massMilestoneSound) && window.application && typeof application._lmPlayAudioCue === 'function' && !window._lmReplayQuiet) {
+                var _lmSndCtrlMb = window.multiboxPlayerEnabled ? +window.multiboxPlayerEnabled : 0;
+                var _lmSndCtrl = _lmSndCtrlMb > 0 ? this.number === _lmSndCtrlMb : this === window.legendmod;
+                if (_lmSndCtrl) {
+                    var _lmAliveNow = !!(this.play && playersLength > 0);
+                    if (!_lmAliveNow) {
+                        this._lmSndPrevCount = 0;
+                        this._lmSndSpawnAt = 0;
+                        this._lmMassMilestoneTop = 0;
+                    }
+                    else {
+                        var _lmNowSnd = Date.now();
+                        if (!this._lmSndSpawnAt)
+                            this._lmSndSpawnAt = _lmNowSnd;
+                        var _lmPrevC = this._lmSndPrevCount || 0;
+                        if (defaultmapsettings.splitMergeSound) {
+                            if (_lmMergedN > 0) {
+                                application._lmPlayAudioCue('merge', validCount > 0 ? x : undefined, validCount > 0 ? y : undefined, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: 'merge' });
+                            }
+                            else if (_lmPrevC > 0 && playersLength > _lmPrevC && _lmNowSnd - this._lmSndSpawnAt > 250) {
+                                application._lmPlayAudioCue('split', validCount > 0 ? x : undefined, validCount > 0 ? y : undefined, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: 'split' });
+                            }
+                        }
+                        this._lmSndPrevCount = playersLength;
+                        if (defaultmapsettings.massMilestoneSound && validCount > 0) {
+                            var _lmTopM = this._lmMassMilestoneTop || 0;
+                            var _lmNextM = _lmTopM < 1000 ? 1000 : _lmTopM < 2500 ? 2500 : _lmTopM < 5000 ? 5000 : _lmTopM < 10000 ? 10000 : _lmTopM < 20000 ? 20000 : _lmTopM < 50000 ? 50000 : _lmTopM + 50000;
+                            if (this.playerMass >= _lmNextM) {
+                                while (this.playerMass >= _lmNextM) {
+                                    _lmTopM = _lmNextM;
+                                    _lmNextM = _lmTopM < 1000 ? 1000 : _lmTopM < 2500 ? 2500 : _lmTopM < 5000 ? 5000 : _lmTopM < 10000 ? 10000 : _lmTopM < 20000 ? 20000 : _lmTopM < 50000 ? 50000 : _lmTopM + 50000;
+                                }
+                                this._lmMassMilestoneTop = _lmTopM;
+                                application._lmPlayAudioCue('milestone', x, y, { channel: 'gameplay', family: 'milestone', priority: 70, cooldownMs: 1200, dedupKey: 'milestone' });
+                            }
+                        }
+                    }
+                }
+            }
             if (this.play && window.LMEvents._has('massUpdate')) {
                 var _lmEvNow = Date.now();
                 if (_lmEvNow - (this._lmEvMassAt || 0) >= 250) {

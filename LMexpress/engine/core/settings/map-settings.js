@@ -296,6 +296,14 @@ var defaultmapsettings = {
     volGameplay: 1, /* virus shot, 16 pieces, virus pop / eat, merge ready */
     volNotifications: 1, /* any other sound (scripts: application.playSound, LMNotifications.play) */
     audioDucking: false, /* chat / alert sound lowers the video skins for a moment */
+    audioProfile: 'classic', /* classic: legacy stereo X pan; spatial: 2D distance + bounded polyphony; immersive: HRTF 3D pan */
+    audioPack: 'classic', /* synthesized cue styling: classic, competitive, minimal, retro, dyinglight (keeps custom URLs) */
+    audioListener: 'camera', /* listener origin in spatial/immersive modes: displayed camera vs active multibox unit */
+    audioMono: false, /* accessibility: center spatial audio and avoid HRTF widening */
+    splitMergeSound: false, /* confirmed own cell split and merge cues */
+    eatKillSound: false, /* confirmed eat/kill and visible virus cues */
+    massMilestoneSound: false, /* chimes when crossing major mass milestones */
+    teammatePingSound: false, /* directional cue for incoming teammate tactical commands */
     //
     leftClick: 'hk-macroFeed',
     rightClick: 'hk-split',
@@ -579,6 +587,14 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     volGameplay: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-audio', 'notifications', 'utils/dyinglight'] },
     volNotifications: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-audio', 'notifications'] },
     audioDucking: { owner: 'sounds', consumers: ['notifications'] },
+    audioProfile: { owner: 'sounds', choices: ['classic', 'spatial', 'immersive'], consumers: ['app-audio'] },
+    audioPack: { owner: 'sounds', choices: ['classic', 'competitive', 'minimal', 'retro', 'dyinglight'], consumers: ['app-audio'] },
+    audioListener: { owner: 'sounds', choices: ['camera', 'unit'], consumers: ['app-audio'] },
+    audioMono: { owner: 'sounds', consumers: ['app-audio'] },
+    splitMergeSound: { owner: 'sounds', consumers: ['agar-world-updates', 'player-metrics'] },
+    eatKillSound: { owner: 'sounds', consumers: ['agar-world-updates'] },
+    massMilestoneSound: { owner: 'sounds', consumers: ['player-metrics'] },
+    teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload'] },
     leftClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseSplit'], consumers: ['hotkeys-setup'] },
     rightClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseFeed'], consumers: ['hotkeys-setup'] },
     middleClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseWheelClick'], consumers: ['hotkeys-setup'] },

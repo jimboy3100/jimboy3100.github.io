@@ -223,6 +223,14 @@ interface LmSettingsValues {
     volGameplay: number; /* owner sounds, range [0,1,0.01] */
     volNotifications: number; /* owner sounds, range [0,1,0.01] */
     audioDucking: boolean; /* owner sounds */
+    audioProfile: 'classic' | 'spatial' | 'immersive'; /* owner sounds */
+    audioPack: 'classic' | 'competitive' | 'minimal' | 'retro' | 'dyinglight'; /* owner sounds */
+    audioListener: 'camera' | 'unit'; /* owner sounds */
+    audioMono: boolean; /* owner sounds */
+    splitMergeSound: boolean; /* owner sounds */
+    eatKillSound: boolean; /* owner sounds */
+    massMilestoneSound: boolean; /* owner sounds */
+    teammatePingSound: boolean; /* owner sounds */
     leftClick: string; /* owner hotkeys (mouse buttons) */
     rightClick: string; /* owner hotkeys (mouse buttons) */
     middleClick: string; /* owner hotkeys (mouse buttons) */

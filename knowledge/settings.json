@@ -1498,6 +1498,62 @@
       "owner": "sounds",
       "default": false
     },
+    "audioProfile": {
+      "label": "Audio mode",
+      "owner": "sounds",
+      "default": "classic",
+      "choices": [
+        "classic",
+        "spatial",
+        "immersive"
+      ]
+    },
+    "audioPack": {
+      "label": "Sound pack",
+      "owner": "sounds",
+      "default": "classic",
+      "choices": [
+        "classic",
+        "competitive",
+        "minimal",
+        "retro",
+        "dyinglight"
+      ]
+    },
+    "audioListener": {
+      "label": "Spatial listener perspective",
+      "owner": "sounds",
+      "default": "camera",
+      "choices": [
+        "camera",
+        "unit"
+      ]
+    },
+    "audioMono": {
+      "label": "Mono / centered spatial audio",
+      "owner": "sounds",
+      "default": false
+    },
+    "splitMergeSound": {
+      "label": "Split & merge sounds",
+      "owner": "sounds",
+      "default": false
+    },
+    "eatKillSound": {
+      "label": "Eat / elimination sound",
+      "owner": "sounds",
+      "default": false
+    },
+    "massMilestoneSound": {
+      "label": "Mass milestone chimes (1k, 5k, 10k...)",
+      "owner": "sounds",
+      "default": false
+    },
+    "teammatePingSound": {
+      "label": "Teammate command pings (directional)",
+      "owner": "sounds",
+      "default": false
+    },
     "a11yTextScale": {
       "label": "Menu text size (1 = normal)",
       "owner": "accessibility (modules/accessibility)",

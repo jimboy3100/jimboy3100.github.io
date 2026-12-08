@@ -7,7 +7,6 @@
  */
 (function () {
     var application = /** @type {LmApplication} */ (window.application);
-    var _lmMenuAudioCtx = null;
     window._lmMergeDescriptors(application, {
         /* ─── §4.19 Sound System ─── */
         preloadChatSounds() {
@@ -65,12 +64,21 @@
             }
         },
         setMessageSound() {
+            var prev = this.messageSound;
+            if (prev)
+                prev._lmStale = true;
             this.messageSound = this.setSound(defaultmapsettings.messageSound);
         },
         setCommandSound() {
+            var prev = this.commandSound;
+            if (prev)
+                prev._lmStale = true;
             this.commandSound = this.setSound(defaultmapsettings.commandSound);
         },
         setvirusSound() {
+            var prev = this.virusSoundurl;
+            if (prev)
+                prev._lmStale = true;
             this.virusSoundurl = this.setSound(defaultmapsettings.virusSoundurl);
         },
         setSound(audioUrl) {
@@ -78,15 +86,25 @@
                 return null;
             }
             var audioObj = new Audio();
+            if (!this._lmAudioSrcTokens && typeof WeakMap === 'function')
+                this._lmAudioSrcTokens = new WeakMap();
+            var tok = (audioObj._lmSrcTok = 1);
+            if (this._lmAudioSrcTokens)
+                this._lmAudioSrcTokens.set(audioObj, tok);
             var canCors = this._lmCanPanSrc ? this._lmCanPanSrc(audioUrl) : false;
             if (canCors)
                 audioObj.crossOrigin = 'anonymous';
+            var isLiveObj = function () {
+                return !audioObj._lmStale && audioObj._lmSrcTok === tok;
+            };
             if (audioUrl.startsWith('data:') || audioUrl.startsWith('blob:')) {
                 audioObj.src = audioUrl;
                 return audioObj;
             }
             if (window.LMSkinStorage) {
                 window.LMSkinStorage.getAudio(audioUrl, /** @param {string | null | undefined} cachedData the stored data: URL (none: not stored) */ function (cachedData) {
+                    if (!isLiveObj())
+                        return;
                     /* an error page cached by an earlier version (data:text/html) is not a sound */
                     if (cachedData && !/^data:text\//i.test(String(cachedData))) {
                         audioObj.src = cachedData;
@@ -103,6 +121,8 @@
                                 return res.blob();
                             })
                                 .then(function (blob) {
+                                if (!isLiveObj())
+                                    return;
                                 if (blob.type && /^text\//i.test(blob.type)) {
                                     if (!canCors)
                                         audioObj.removeAttribute('crossorigin');
@@ -111,6 +131,8 @@
                                 }
                                 var reader = new FileReader();
                                 reader.onloadend = function () {
+                                    if (!isLiveObj())
+                                        return;
                                     if (reader.result) {
                                         audioObj.src = /** @type {string} */ (reader.result); /* readAsDataURL: a data: URL */
                                         if (window.LMSkinStorage) {
@@ -121,12 +143,16 @@
                                 reader.readAsDataURL(blob);
                             })
                                 .catch(function () {
+                                if (!isLiveObj())
+                                    return;
                                 if (!canCors)
                                     audioObj.removeAttribute('crossorigin');
                                 audioObj.src = audioUrl;
                             });
                         }
                         catch (e) {
+                            if (!isLiveObj())
+                                return;
                             if (!canCors)
                                 audioObj.removeAttribute('crossorigin');
                             audioObj.src = audioUrl;
@@ -152,36 +178,107 @@
         */
         playSound(audio) {
             var worldX = arguments.length > 1 && typeof arguments[1] === 'number' ? arguments[1] : undefined;
+            var arg2 = arguments.length > 2 ? arguments[2] : undefined;
+            var arg3 = arguments.length > 3 ? arguments[3] : undefined;
+            var opts = typeof arg2 === 'object' && arg2 !== null ? arg2 : (typeof arg3 === 'object' && arg3 !== null ? arg3 : undefined);
+            var worldY = typeof arg2 === 'number' ? arg2 : (opts && typeof opts.worldY === 'number' ? opts.worldY : undefined);
             /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
-            if (audio && audio.play && !window._lmReplayQuiet) {
+            if (!audio || typeof audio.play !== 'function' || window._lmReplayQuiet)
+                return;
+            var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
+            var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
+            var mono = this._lmAudioMono ? this._lmAudioMono() : false;
+            var _lmMix = window.LMNotifications;
+            var _lmCh = (opts && opts.channel) || this._lmSoundChannel(audio);
+            var _lmVol = 1;
+            try {
+                _lmVol = _lmMix && _lmMix.soundVolume ? _lmMix.soundVolume(_lmCh) : lmSoundVolume(this._lmSoundVolKeys[_lmCh] || '');
+            }
+            catch (eVol) { }
+            /* Optional sound packs synthesize default built-in gameplay SFX while preserving user custom URLs. */
+            if (pack !== 'classic' && this._lmPlayPackOverrideForElement && this._lmPlayPackOverrideForElement(audio, worldX, worldY, opts)) {
+                return;
+            }
+            var spatial = this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0, dx: 0, dy: 0, distGain: 1, positional: typeof worldX === 'number' && isFinite(worldX), refRange: 1200 };
+            /* Legacy Classic: preserve exact pause/reset/play/volume/pan semantics for compatibility and tests. */
+            if (profile === 'classic' && !mono && !(opts && opts.bypassClassicRestart)) {
                 audio.pause();
                 audio.currentTime = 0;
-                /* sound mixer (ogario/modules/notifications.js): channel x master volume, all 1 by
-                 * default; a chat sound that plays may also lower the video skins (option audioDucking,
-                 * off by default). Without the module: the channel's volume x master (lmSoundVolume). */
-                var _lmMix = window.LMNotifications, _lmCh = this._lmSoundChannel(audio);
                 try {
-                    var _lmVol = _lmMix && _lmMix.soundVolume ? _lmMix.soundVolume(_lmCh) : lmSoundVolume(this._lmSoundVolKeys[_lmCh] || '');
                     if (audio.volume !== _lmVol)
                         audio.volume = _lmVol;
                 }
-                catch (eVol) { }
-                var _lmPan = this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0;
+                catch (eVol2) { }
+                var _lmPan = spatial.pan;
                 if (this._lmApplyElementPan)
-                    this._lmApplyElementPan(audio, _lmPan, typeof worldX === 'number' && isFinite(worldX));
-                //audio.play();
-                var nopromise = {
-                    catch: new Function()
-                };
+                    this._lmApplyElementPan(audio, _lmPan, spatial.positional, 1, spatial);
+                var nopromise = { catch: new Function() };
                 var _lmPr = audio.play();
                 (_lmPr || nopromise).catch(function () { });
-                /* ducking of the video skins: only once the sound really plays and can be heard */
                 if (_lmMix && _lmMix.duckPlayback) {
                     try {
                         _lmMix.duckPlayback(audio, _lmCh, _lmPr);
                     }
                     catch (eDk) { }
                 }
+                return;
+            }
+            var playEl = audio;
+            var family = (opts && opts.family) || (_lmCh === 'gameplay' ? 'gameplay' : _lmCh);
+            var prio = opts && typeof opts.priority === 'number' ? opts.priority : (_lmCh === 'chat' || _lmCh === 'commands' ? 70 : _lmCh === 'notifications' ? 60 : 80);
+            var distGain = spatial.positional && !mono ? spatial.distGain : (spatial.positional && mono ? Math.min(1, 0.25 + 0.75 * spatial.distGain) : 1);
+            if (_lmCh === 'gameplay' && distGain <= 0.005)
+                return;
+            /* Pooled playback for overlapping gameplay SFX in spatial/immersive modes without leaking Audio elements. */
+            if (profile !== 'classic' && _lmCh === 'gameplay' && this._lmAcquirePooledAudio) {
+                playEl = this._lmAcquirePooledAudio(audio) || audio;
+            }
+            var releaseVoice = null;
+            if (profile !== 'classic' && this._lmVoiceAcquire) {
+                var st = this._lmAudioState();
+                var dur = isFinite(+playEl.duration) && +playEl.duration > 0 ? Math.min(2500, +playEl.duration * 1000 + 60) : 700;
+                var acquired = this._lmVoiceAcquire(st, family, prio, dur, function () {
+                    try {
+                        playEl.pause();
+                    }
+                    catch (e) { }
+                });
+                if (!acquired)
+                    return;
+                releaseVoice = acquired.release;
+            }
+            try {
+                playEl.pause();
+                playEl.currentTime = 0;
+            }
+            catch (eR) { }
+            var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
+            var routeHandled = false;
+            if (ctx && ctx.state === 'running' && this._lmCanPanElement && this._lmCanPanElement(playEl) && this._lmApplyElementPan) {
+                this._lmApplyElementPan(playEl, spatial.pan, spatial.positional, distGain, spatial);
+                routeHandled = !!(this._lmAudioGraphMap && this._lmAudioGraphMap.get(playEl));
+            }
+            try {
+                var elVol = routeHandled ? _lmVol : Math.max(0, Math.min(1, _lmVol * distGain));
+                if (playEl.volume !== elVol)
+                    playEl.volume = elVol;
+            }
+            catch (eVol3) { }
+            var nopromise2 = { catch: new Function() };
+            var _lmPr2 = playEl.play();
+            (_lmPr2 || nopromise2).catch(function () { if (releaseVoice)
+                releaseVoice(); });
+            if (releaseVoice && typeof playEl.addEventListener === 'function') {
+                var rel = releaseVoice;
+                var onDone = function () { rel(); };
+                playEl.addEventListener('ended', onDone, { once: true });
+                playEl.addEventListener('error', onDone, { once: true });
+            }
+            if (_lmMix && _lmMix.duckPlayback) {
+                try {
+                    _lmMix.duckPlayback(playEl, _lmCh, _lmPr2);
+                }
+                catch (eDk2) { }
             }
         },
         /* the volume setting of each mixer channel (Settings > Sounds) */
@@ -201,30 +298,149 @@
                         return 'gameplay';
             return 'notifications';
         },
-        _lmEnsureAudioCtx() {
+        _lmAudioState() {
+            var host = (typeof window !== 'undefined' ? window : this);
+            if (!host._lmAudioRt) {
+                host._lmAudioRt = {
+                    ctx: null,
+                    gestured: false,
+                    gestureBound: false,
+                    voices: [],
+                    nextId: 1,
+                    epoch: 1,
+                    burstAt: 0,
+                    burstCount: 0,
+                    dropped: 0,
+                    stolen: 0,
+                    cueAt: {},
+                    pools: typeof WeakMap === 'function' ? new WeakMap() : null,
+                    hrtfWarned: false
+                };
+            }
+            var st = host._lmAudioRt;
+            if (!st.gestureBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                st.gestureBound = true;
+                var markGesture = function () {
+                    st.gestured = true;
+                    if (st.ctx && st.ctx.state === 'suspended' && typeof st.ctx.resume === 'function') {
+                        try {
+                            var pr = st.ctx.resume();
+                            if (pr && typeof pr.catch === 'function')
+                                pr.catch(function () { });
+                        }
+                        catch (e) { }
+                    }
+                };
+                try {
+                    window.addEventListener('pointerdown', markGesture, { passive: true, capture: true });
+                    window.addEventListener('keydown', markGesture, { passive: true, capture: true });
+                    window.addEventListener('touchstart', markGesture, { passive: true, capture: true });
+                }
+                catch (e) { }
+            }
+            return st;
+        },
+        _lmAudioProfile() {
+            var p = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings.audioProfile : undefined;
+            return p === 'spatial' || p === 'immersive' ? p : 'classic';
+        },
+        _lmAudioPack() {
+            var p = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings.audioPack : undefined;
+            return p === 'competitive' || p === 'minimal' || p === 'retro' || p === 'dyinglight' ? p : 'classic';
+        },
+        _lmAudioListenerMode() {
+            var l = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings.audioListener : undefined;
+            return l === 'unit' ? 'unit' : 'camera';
+        },
+        _lmAudioMono() {
+            return !!(typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.audioMono);
+        },
+        _lmEnsureAudioCtx(allowCreate) {
             if (typeof window === 'undefined')
                 return null;
             var Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx)
                 return null;
-            if (!_lmMenuAudioCtx)
-                _lmMenuAudioCtx = new Ctx();
-            if (_lmMenuAudioCtx.state === 'suspended' && typeof _lmMenuAudioCtx.resume === 'function') {
-                void _lmMenuAudioCtx.resume();
+            var st = this._lmAudioState();
+            if (!st.ctx) {
+                var nav = typeof navigator !== 'undefined' ? navigator : null;
+                var active = st.gestured || allowCreate !== false || !!(nav && nav.userActivation && (nav.userActivation.hasBeenActive || nav.userActivation.isActive));
+                if (!active)
+                    return null;
+                try {
+                    st.ctx = new Ctx();
+                }
+                catch (e) {
+                    return null;
+                }
             }
-            return _lmMenuAudioCtx;
+            if (st.ctx && st.ctx.state === 'suspended' && typeof st.ctx.resume === 'function') {
+                try {
+                    var pr = st.ctx.resume();
+                    if (pr && typeof pr.catch === 'function')
+                        pr.catch(function () { });
+                }
+                catch (e) { }
+            }
+            return st.ctx;
         },
-        _lmComputeStereoPan(worldX) {
-            if (typeof worldX !== 'number' || !isFinite(worldX))
-                return 0;
+        _lmGetAudioListener(profileOverride) {
             try {
-                var lg = window.legendmod;
-                var dr = window.drawRender;
+                var profile = profileOverride || (this._lmAudioProfile ? this._lmAudioProfile() : 'classic');
+                var mode = this._lmAudioListenerMode ? this._lmAudioListenerMode() : 'camera';
+                var lg = typeof window !== 'undefined' ? window.legendmod : null;
+                var dr = typeof window !== 'undefined' ? window.drawRender : null;
+                if (profile !== 'classic' && mode === 'unit') {
+                    var mb = typeof window !== 'undefined' ? Number(window.multiboxPlayerEnabled) | 0 : 0;
+                    var spList = typeof window !== 'undefined' ? window.spects : null;
+                    if (mb > 0 && spList && spList.length) {
+                        for (var si = 0; si < spList.length; si++) {
+                            var sp = spList[si];
+                            if (sp && sp.number === mb && sp.player && sp.playerCellIDs && sp.playerCellIDs.length &&
+                                typeof sp.playerX === 'number' && isFinite(sp.playerX) &&
+                                typeof sp.playerY === 'number' && isFinite(sp.playerY)) {
+                                return { x: sp.playerX, y: sp.playerY, mode: 'unit' };
+                            }
+                        }
+                    }
+                    if (lg && lg.play && lg.playerCells && lg.playerCells.length &&
+                        typeof lg.viewXTrue === 'number' && isFinite(lg.viewXTrue) &&
+                        typeof lg.viewYTrue === 'number' && isFinite(lg.viewYTrue)) {
+                        return { x: lg.viewXTrue, y: lg.viewYTrue, mode: 'unit' };
+                    }
+                }
                 var camX = dr && typeof dr.camX === 'number' && isFinite(dr.camX)
                     ? dr.camX
-                    : (lg && typeof lg.viewX === 'number' && isFinite(lg.viewX) ? lg.viewX : NaN);
-                if (!isFinite(camX))
-                    return 0;
+                    : (lg && typeof lg.viewX === 'number' && isFinite(lg.viewX)
+                        ? lg.viewX
+                        : (lg && typeof lg.playerX === 'number' && isFinite(lg.playerX) ? lg.playerX : NaN));
+                var camY = dr && typeof dr.camY === 'number' && isFinite(dr.camY)
+                    ? dr.camY
+                    : (lg && typeof lg.viewY === 'number' && isFinite(lg.viewY)
+                        ? lg.viewY
+                        : (lg && typeof lg.playerY === 'number' && isFinite(lg.playerY) ? lg.playerY : NaN));
+                if (isFinite(camX))
+                    return { x: camX, y: isFinite(camY) ? camY : 0, mode: 'camera' };
+            }
+            catch (e) { }
+            return { x: NaN, y: NaN, mode: 'none' };
+        },
+        _lmComputeSpatial(worldX, worldY, profileOverride) {
+            var refRange = 1200;
+            if (typeof worldX !== 'number' || !isFinite(worldX)) {
+                return { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: refRange };
+            }
+            var profile = profileOverride || (this._lmAudioProfile ? this._lmAudioProfile() : 'classic');
+            var mono = this._lmAudioMono ? this._lmAudioMono() : false;
+            var listener = this._lmGetAudioListener ? this._lmGetAudioListener(profile) : { x: NaN, y: NaN, mode: 'none' };
+            if (!isFinite(listener.x)) {
+                return { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: refRange };
+            }
+            var dx = worldX - listener.x;
+            var dy = typeof worldY === 'number' && isFinite(worldY) && isFinite(listener.y) ? worldY - listener.y : 0;
+            if (profile === 'classic') {
+                var lg = typeof window !== 'undefined' ? window.legendmod : null;
+                var dr = typeof window !== 'undefined' ? window.drawRender : null;
                 var halfW = 0;
                 if (lg && typeof lg.camMaxX === 'number' && typeof lg.camMinX === 'number') {
                     halfW = (lg.camMaxX - lg.camMinX) * 0.5;
@@ -234,14 +450,18 @@
                 }
                 if (!(halfW > 0))
                     halfW = 960;
-                var pan = (worldX - camX) / halfW;
-                if (!isFinite(pan))
-                    return 0;
-                return Math.max(-0.85, Math.min(0.85, pan));
+                var classicPan = mono ? 0 : Math.max(-0.85, Math.min(0.85, dx / halfW));
+                return { pan: isFinite(classicPan) ? classicPan : 0, dx: dx, dy: dy, distGain: 1, positional: true, refRange: refRange };
             }
-            catch (e) {
-                return 0;
-            }
+            /* Zoom-independent spatial radius so zooming in/out keeps panning and distance balanced. */
+            var panSpan = 1100;
+            var pan = mono ? 0 : Math.max(-0.88, Math.min(0.88, dx / panSpan));
+            var d = Math.hypot(dx, dy) / refRange;
+            var distGain = d > 6 ? 0 : Math.max(0, Math.min(1, 1 / (1 + d * d)));
+            return { pan: isFinite(pan) ? pan : 0, dx: dx, dy: dy, distGain: distGain, positional: true, refRange: refRange };
+        },
+        _lmComputeStereoPan(worldX) {
+            return this._lmComputeSpatial ? this._lmComputeSpatial(worldX).pan : 0;
         },
         _lmCanPanSrc(src) {
             try {
@@ -260,89 +480,505 @@
         _lmCanPanElement(audio) {
             return this._lmCanPanSrc ? this._lmCanPanSrc(audio.currentSrc || audio.src || '') : false;
         },
-        _lmApplyElementPan(audio, pan, wantPan) {
+        _lmApplyPannerCoords(panner, spatial) {
+            var dx = spatial ? spatial.dx : 0;
+            var dy = spatial ? spatial.dy : 0;
+            var span = spatial && spatial.refRange ? spatial.refRange : 1200;
+            var dist = Math.hypot(dx, dy) || 0;
+            var az = Math.max(-1, Math.min(1, dx / Math.max(450, span * 0.75)));
+            var elev = Math.max(-0.5, Math.min(0.5, -dy / Math.max(900, span * 1.4)));
+            var z = -Math.max(0.25, Math.sqrt(Math.max(0.05, 1 - Math.min(0.9, az * az * 0.65)))) * (dist > span * 1.5 && dy > span * 0.8 ? 0.6 : 1);
+            var ctx = this._lmAudioState().ctx;
+            var now = ctx ? ctx.currentTime : 0;
+            if (panner.positionX && typeof panner.positionX.setValueAtTime === 'function') {
+                panner.positionX.setValueAtTime(az, now);
+                panner.positionY.setValueAtTime(elev, now);
+                panner.positionZ.setValueAtTime(z, now);
+            }
+            else if (typeof panner.setPosition === 'function') {
+                panner.setPosition(az, elev, z);
+            }
+        },
+        _lmApplyElementPan(audio, pan, wantPan, distGain, spatial) {
             if (!this._lmAudioGraphMap && typeof WeakMap === 'function')
                 this._lmAudioGraphMap = new WeakMap();
             if (!this._lmAudioGraphMap)
                 return;
             try {
+                var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
+                var mono = this._lmAudioMono ? this._lmAudioMono() : false;
                 var existing = this._lmAudioGraphMap.get(audio);
-                if (existing) {
-                    var ctx0 = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                    if (ctx0 && ctx0.state === 'running')
-                        existing.panner.pan.setValueAtTime(pan, ctx0.currentTime);
-                    return;
+                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
+                if (!existing) {
+                    if ((!wantPan && !mono && profile === 'classic') || !(this._lmCanPanElement && this._lmCanPanElement(audio)))
+                        return;
+                    if (!ctx || ctx.state !== 'running' || typeof ctx.createMediaElementSource !== 'function')
+                        return;
+                    if (!audio.crossOrigin)
+                        audio.crossOrigin = 'anonymous';
+                    var srcNode = ctx.createMediaElementSource(audio);
+                    var gainNode = ctx.createGain();
+                    srcNode.connect(gainNode);
+                    existing = { ctx: ctx, src: srcNode, gain: gainNode, stereo: null, hrtf: null, mode: '' };
+                    this._lmAudioGraphMap.set(audio, existing);
                 }
-                if (!wantPan || !(this._lmCanPanElement && this._lmCanPanElement(audio)))
+                if (!ctx || ctx.state !== 'running')
                     return;
-                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                if (!ctx || ctx.state !== 'running' || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createStereoPanner !== 'function')
-                    return;
-                if (!audio.crossOrigin)
-                    audio.crossOrigin = 'anonymous';
-                var srcNode = ctx.createMediaElementSource(audio);
-                var panner = ctx.createStereoPanner();
-                panner.pan.setValueAtTime(pan, ctx.currentTime);
-                srcNode.connect(panner);
-                panner.connect(ctx.destination);
-                this._lmAudioGraphMap.set(audio, { panner: panner });
+                var wantsHrtf = !mono && wantPan && profile === 'immersive';
+                if (wantsHrtf && !existing.hrtf && typeof ctx.createPanner === 'function') {
+                    try {
+                        var hn = ctx.createPanner();
+                        hn.panningModel = 'HRTF';
+                        hn.distanceModel = 'inverse';
+                        hn.refDistance = 1;
+                        hn.rolloffFactor = 0;
+                        existing.hrtf = hn;
+                    }
+                    catch (eH) {
+                        existing.hrtf = null;
+                    }
+                }
+                var targetMode = mono ? 'mono' : (!wantPan ? 'bypass' : (wantsHrtf && existing.hrtf ? 'hrtf' : (typeof ctx.createStereoPanner === 'function' ? 'stereo' : 'bypass')));
+                if (targetMode === 'stereo' && !existing.stereo && typeof ctx.createStereoPanner === 'function') {
+                    try {
+                        existing.stereo = ctx.createStereoPanner();
+                    }
+                    catch (eSp) {
+                        existing.stereo = null;
+                        targetMode = 'bypass';
+                    }
+                }
+                if (existing.mode !== targetMode) {
+                    try {
+                        existing.gain.disconnect();
+                    }
+                    catch (eD1) { }
+                    if (existing.stereo)
+                        try {
+                            existing.stereo.disconnect();
+                        }
+                        catch (eD2) { }
+                    if (existing.hrtf)
+                        try {
+                            existing.hrtf.disconnect();
+                        }
+                        catch (eD3) { }
+                    if (targetMode === 'mono') {
+                        try {
+                            existing.gain.channelCount = 1;
+                            existing.gain.channelCountMode = 'explicit';
+                        }
+                        catch (eCh1) { }
+                        existing.gain.connect(existing.ctx.destination);
+                    }
+                    else {
+                        try {
+                            existing.gain.channelCountMode = 'max';
+                        }
+                        catch (eCh2) { }
+                        if (targetMode === 'hrtf' && existing.hrtf) {
+                            existing.gain.connect(existing.hrtf);
+                            existing.hrtf.connect(existing.ctx.destination);
+                        }
+                        else if (targetMode === 'stereo' && existing.stereo) {
+                            existing.gain.connect(existing.stereo);
+                            existing.stereo.connect(existing.ctx.destination);
+                        }
+                        else {
+                            existing.gain.connect(existing.ctx.destination);
+                        }
+                    }
+                    existing.mode = targetMode;
+                }
+                var g = typeof distGain === 'number' && isFinite(distGain) ? Math.max(0, Math.min(1, distGain)) : 1;
+                existing.gain.gain.setValueAtTime(g, ctx.currentTime);
+                if (targetMode === 'stereo' && existing.stereo) {
+                    existing.stereo.pan.setValueAtTime(pan, ctx.currentTime);
+                }
+                else if (targetMode === 'hrtf' && existing.hrtf) {
+                    this._lmApplyPannerCoords(existing.hrtf, spatial || { dx: pan * 960, dy: 0, refRange: 1200 });
+                }
             }
             catch (e) { }
+        },
+        _lmAcquirePooledAudio(baseAudio) {
+            if (!baseAudio)
+                return null;
+            var src = baseAudio.currentSrc || baseAudio.src;
+            if (!src || (!src.startsWith('data:') && !src.startsWith('blob:')))
+                return baseAudio;
+            var st = this._lmAudioState();
+            if (!st.pools)
+                return baseAudio;
+            var pool = st.pools.get(baseAudio);
+            if (!pool) {
+                pool = [baseAudio];
+                st.pools.set(baseAudio, pool);
+            }
+            for (var i = 0; i < pool.length; i++) {
+                var item = pool[i];
+                if (item.paused || item.ended)
+                    return item;
+            }
+            if (pool.length < 3 && typeof Audio === 'function') {
+                var clone = new Audio();
+                if (baseAudio.crossOrigin)
+                    clone.crossOrigin = baseAudio.crossOrigin;
+                clone.src = src;
+                pool.push(clone);
+                return clone;
+            }
+            return pool[0];
+        },
+        _lmVoiceAcquire(st, family, priority, durationMs, stopFn) {
+            var now = Date.now();
+            for (var i = st.voices.length - 1; i >= 0; i--) {
+                if (now >= st.voices[i].endAt)
+                    st.voices.splice(i, 1);
+            }
+            if (now - st.burstAt <= 50) {
+                st.burstCount++;
+                if (st.burstCount > 5 && priority < 90) {
+                    st.dropped++;
+                    return null;
+                }
+            }
+            else {
+                st.burstAt = now;
+                st.burstCount = 1;
+            }
+            var maxTotal = 8, maxFam = 3;
+            var famList = [];
+            for (var j = 0; j < st.voices.length; j++) {
+                if (st.voices[j].family === family)
+                    famList.push({ idx: j, v: st.voices[j] });
+            }
+            if (famList.length >= maxFam || st.voices.length >= maxTotal) {
+                var candidates = famList.length >= maxFam ? famList : st.voices.map(function (v, idx) { return { idx: idx, v: v }; });
+                var victim = candidates[0];
+                for (var c = 1; c < candidates.length; c++) {
+                    if (candidates[c].v.prio < victim.v.prio || (candidates[c].v.prio === victim.v.prio && candidates[c].v.startedAt < victim.v.startedAt)) {
+                        victim = candidates[c];
+                    }
+                }
+                if (victim.v.prio > priority) {
+                    st.dropped++;
+                    return null;
+                }
+                st.voices.splice(victim.idx, 1);
+                st.stolen++;
+                try {
+                    victim.v.stop();
+                }
+                catch (eStop) { }
+            }
+            var id = st.nextId++;
+            var voice = { id: id, family: family, prio: priority, startedAt: now, endAt: now + Math.max(40, durationMs), stop: stopFn };
+            st.voices.push(voice);
+            return {
+                id: id,
+                release: function () {
+                    for (var k = st.voices.length - 1; k >= 0; k--) {
+                        if (st.voices[k].id === id) {
+                            st.voices.splice(k, 1);
+                            break;
+                        }
+                    }
+                }
+            };
+        },
+        _lmPackSpecs: {
+            classic: {
+                menu: { wave: 'sine', f0: 640, f1: 420, dur: 0.03, gain: 0.05 },
+                virusFeed: { wave: 'triangle', f0: 520, f1: 860, dur: 0.055, gain: 0.09 },
+                virusPop: { wave: 'sawtooth', f0: 210, f1: 75, dur: 0.14, gain: 0.11 },
+                split: { wave: 'triangle', f0: 320, f1: 580, dur: 0.065, gain: 0.08 },
+                merge: { wave: 'sine', f0: 360, f1: 540, dur: 0.09, gain: 0.08 },
+                kill: { wave: 'triangle', f0: 440, f1: 880, dur: 0.12, gain: 0.1 },
+                milestone: { wave: 'sine', f0: 523, f1: 784, dur: 0.18, gain: 0.1 },
+                ping: { wave: 'sine', f0: 760, f1: 620, dur: 0.09, gain: 0.08 },
+                x16: { wave: 'triangle', f0: 440, f1: 660, dur: 0.16, gain: 0.11 },
+                non16: { wave: 'sine', f0: 560, f1: 370, dur: 0.12, gain: 0.09 },
+                mergeReady: { wave: 'sine', f0: 587, f1: 880, dur: 0.15, gain: 0.1 },
+                test: { wave: 'triangle', f0: 440, f1: 660, dur: 0.14, gain: 0.11 }
+            },
+            competitive: {
+                menu: { wave: 'sine', f0: 880, f1: 660, dur: 0.022, gain: 0.045 },
+                virusFeed: { wave: 'sine', f0: 720, f1: 1080, dur: 0.036, gain: 0.075 },
+                virusPop: { wave: 'triangle', f0: 320, f1: 140, dur: 0.07, gain: 0.09 },
+                split: { wave: 'sine', f0: 480, f1: 760, dur: 0.04, gain: 0.07 },
+                merge: { wave: 'sine', f0: 520, f1: 780, dur: 0.055, gain: 0.07 },
+                kill: { wave: 'triangle', f0: 660, f1: 1120, dur: 0.075, gain: 0.09 },
+                milestone: { wave: 'sine', f0: 784, f1: 1175, dur: 0.11, gain: 0.085 },
+                ping: { wave: 'sine', f0: 980, f1: 820, dur: 0.055, gain: 0.075 },
+                x16: { wave: 'triangle', f0: 700, f1: 1050, dur: 0.1, gain: 0.095 },
+                non16: { wave: 'sine', f0: 680, f1: 450, dur: 0.08, gain: 0.08 },
+                mergeReady: { wave: 'sine', f0: 880, f1: 1320, dur: 0.09, gain: 0.09 },
+                test: { wave: 'triangle', f0: 660, f1: 990, dur: 0.09, gain: 0.09 }
+            },
+            minimal: {
+                menu: { wave: 'sine', f0: 500, f1: 400, dur: 0.02, gain: 0.03 },
+                virusFeed: { wave: 'sine', f0: 460, f1: 620, dur: 0.04, gain: 0.05 },
+                virusPop: { wave: 'sine', f0: 260, f1: 150, dur: 0.08, gain: 0.06 },
+                split: { wave: 'sine', f0: 340, f1: 460, dur: 0.045, gain: 0.05 },
+                merge: { wave: 'sine', f0: 380, f1: 490, dur: 0.06, gain: 0.05 },
+                kill: { wave: 'sine', f0: 520, f1: 740, dur: 0.09, gain: 0.06 },
+                milestone: { wave: 'sine', f0: 440, f1: 660, dur: 0.14, gain: 0.06 },
+                ping: { wave: 'sine', f0: 620, f1: 540, dur: 0.07, gain: 0.055 },
+                x16: { wave: 'sine', f0: 480, f1: 680, dur: 0.12, gain: 0.065 },
+                non16: { wave: 'sine', f0: 500, f1: 350, dur: 0.1, gain: 0.055 },
+                mergeReady: { wave: 'sine', f0: 540, f1: 760, dur: 0.11, gain: 0.06 },
+                test: { wave: 'sine', f0: 440, f1: 587, dur: 0.11, gain: 0.065 }
+            },
+            retro: {
+                menu: { wave: 'square', f0: 780, f1: 520, dur: 0.025, gain: 0.04 },
+                virusFeed: { wave: 'square', f0: 440, f1: 880, dur: 0.05, gain: 0.06 },
+                virusPop: { wave: 'sawtooth', f0: 340, f1: 95, dur: 0.12, gain: 0.07 },
+                split: { wave: 'square', f0: 300, f1: 600, dur: 0.06, gain: 0.055 },
+                merge: { wave: 'square', f0: 420, f1: 630, dur: 0.075, gain: 0.055 },
+                kill: { wave: 'square', f0: 523, f1: 1046, dur: 0.11, gain: 0.07 },
+                milestone: { wave: 'square', f0: 440, f1: 880, dur: 0.16, gain: 0.07 },
+                ping: { wave: 'square', f0: 880, f1: 660, dur: 0.08, gain: 0.06 },
+                x16: { wave: 'square', f0: 587, f1: 880, dur: 0.14, gain: 0.07 },
+                non16: { wave: 'square', f0: 587, f1: 330, dur: 0.11, gain: 0.065 },
+                mergeReady: { wave: 'square', f0: 660, f1: 990, dur: 0.13, gain: 0.07 },
+                test: { wave: 'square', f0: 523, f1: 784, dur: 0.13, gain: 0.07 }
+            },
+            dyinglight: {
+                menu: { wave: 'triangle', f0: 320, f1: 210, dur: 0.04, gain: 0.05, filterHz: 900 },
+                virusFeed: { wave: 'triangle', f0: 290, f1: 420, dur: 0.065, gain: 0.08, filterHz: 1100 },
+                virusPop: { wave: 'sawtooth', f0: 145, f1: 52, dur: 0.18, gain: 0.11, filterHz: 650 },
+                split: { wave: 'triangle', f0: 210, f1: 315, dur: 0.075, gain: 0.08, filterHz: 950 },
+                merge: { wave: 'sine', f0: 220, f1: 293, dur: 0.11, gain: 0.08 },
+                kill: { wave: 'sawtooth', f0: 246, f1: 369, dur: 0.14, gain: 0.09, filterHz: 1050 },
+                milestone: { wave: 'triangle', f0: 293, f1: 440, dur: 0.2, gain: 0.095, filterHz: 1200 },
+                ping: { wave: 'triangle', f0: 523, f1: 392, dur: 0.1, gain: 0.08, filterHz: 1300 },
+                x16: { wave: 'sawtooth', f0: 196, f1: 293, dur: 0.18, gain: 0.1, filterHz: 900 },
+                non16: { wave: 'sine', f0: 330, f1: 220, dur: 0.14, gain: 0.085 },
+                mergeReady: { wave: 'triangle', f0: 392, f1: 523, dur: 0.15, gain: 0.095, filterHz: 1200 },
+                test: { wave: 'triangle', f0: 261, f1: 392, dur: 0.16, gain: 0.1, filterHz: 1100 }
+            }
+        },
+        _lmPlayPackOverrideForElement(audio, worldX, worldY, opts) {
+            var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
+            if (pack === 'classic')
+                return false;
+            var cue = '';
+            var defVirUrl = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS.virusSoundurl : '';
+            var curVirUrl = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings.virusSoundurl : '';
+            if (audio === this.virusSoundurl && (!defVirUrl || curVirUrl === defVirUrl)) {
+                cue = 'virusPop';
+            }
+            else if (this._lmOptSoundCache) {
+                if (audio === this._lmOptSoundCache.x16)
+                    cue = 'x16';
+                else if (audio === this._lmOptSoundCache.non16)
+                    cue = 'non16';
+                else if (audio === this._lmOptSoundCache.mergeReady)
+                    cue = 'mergeReady';
+            }
+            if (!cue)
+                return false;
+            return this._lmPlayAudioCue ? this._lmPlayAudioCue(cue, worldX, worldY, opts) : false;
+        },
+        _lmPlayAudioCue(cue, worldX, worldY, opts) {
+            if (typeof window === 'undefined' || window._lmReplayQuiet)
+                return false;
+            var st = this._lmAudioState();
+            var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
+            var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
+            var mono = this._lmAudioMono ? this._lmAudioMono() : false;
+            var ch = (opts && opts.channel) || (cue === 'menu' ? 'notifications' : cue === 'ping' ? 'commands' : 'gameplay');
+            var _lmMix = window.LMNotifications;
+            var vol = 1;
+            try {
+                vol = _lmMix && _lmMix.soundVolume ? _lmMix.soundVolume(ch) : (typeof lmSoundVolume === 'function' ? lmSoundVolume(this._lmSoundVolKeys[ch] || 'volGameplay') : 1);
+            }
+            catch (eV) { }
+            if (!(vol > 0))
+                return false;
+            var cd = opts && typeof opts.cooldownMs === 'number' ? opts.cooldownMs : 0;
+            if (cd > 0) {
+                var cdKey = (opts && opts.dedupKey) || cue;
+                var nowMs = Date.now();
+                if (nowMs - (st.cueAt[cdKey] || 0) < cd)
+                    return false;
+                st.cueAt[cdKey] = nowMs;
+            }
+            var spatial = this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: 1200 };
+            var distGain = spatial.positional ? (mono ? Math.min(1, 0.25 + 0.75 * spatial.distGain) : spatial.distGain) : 1;
+            if (spatial.positional && distGain <= 0.005)
+                return false;
+            var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
+            if (!ctx || ctx.state !== 'running')
+                return false;
+            var packMap = this._lmPackSpecs[pack] || this._lmPackSpecs.classic;
+            var spec = packMap[cue] || this._lmPackSpecs.classic[cue] || this._lmPackSpecs.classic.test;
+            var fam = (opts && opts.family) || cue;
+            var prio = opts && typeof opts.priority === 'number' ? opts.priority : (cue === 'x16' || cue === 'non16' || cue === 'mergeReady' ? 95 : cue === 'kill' || cue === 'virusPop' ? 80 : 50);
+            var acq = this._lmVoiceAcquire(st, fam, prio, Math.ceil(spec.dur * 1000) + 40, function () { });
+            if (!acq)
+                return false;
+            var rel = acq ? acq.release : null;
+            var epochAt = st.epoch;
+            try {
+                var now = ctx.currentTime;
+                var osc = ctx.createOscillator();
+                var gainNode = ctx.createGain();
+                var filter = null;
+                var panner = null;
+                osc.type = spec.wave;
+                osc.frequency.setValueAtTime(spec.f0, now);
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, spec.f1), now + Math.max(0.015, spec.dur * 0.85));
+                var amp = Math.min(0.24, spec.gain * vol * distGain * (opts && typeof opts.gain === 'number' ? opts.gain : 1));
+                gainNode.gain.setValueAtTime(Math.max(0.0001, amp), now);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, now + spec.dur);
+                var tail = osc;
+                if (spec.filterHz && typeof ctx.createBiquadFilter === 'function') {
+                    filter = ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(spec.filterHz, now);
+                    tail.connect(filter);
+                    tail = filter;
+                }
+                tail.connect(gainNode);
+                if (!mono && spatial.positional && profile === 'immersive' && typeof ctx.createPanner === 'function') {
+                    try {
+                        var hrtf = ctx.createPanner();
+                        hrtf.panningModel = 'HRTF';
+                        hrtf.distanceModel = 'inverse';
+                        hrtf.refDistance = 1;
+                        hrtf.rolloffFactor = 0;
+                        this._lmApplyPannerCoords(hrtf, spatial);
+                        panner = hrtf;
+                    }
+                    catch (eHp) {
+                        panner = null;
+                    }
+                }
+                if (!panner && !mono && spatial.positional && typeof ctx.createStereoPanner === 'function' && (profile !== 'classic' || Math.abs(spatial.pan) > 0.01)) {
+                    var sp = ctx.createStereoPanner();
+                    sp.pan.setValueAtTime(spatial.pan, now);
+                    panner = sp;
+                }
+                if (panner) {
+                    gainNode.connect(panner);
+                    panner.connect(ctx.destination);
+                }
+                else {
+                    if (mono) {
+                        try {
+                            gainNode.channelCount = 1;
+                            gainNode.channelCountMode = 'explicit';
+                        }
+                        catch (eMn) { }
+                    }
+                    gainNode.connect(ctx.destination);
+                }
+                var cleaned = false;
+                var cleanup = function () {
+                    if (cleaned)
+                        return;
+                    cleaned = true;
+                    if (rel)
+                        rel();
+                    try {
+                        osc.disconnect();
+                    }
+                    catch (e1) { }
+                    if (filter)
+                        try {
+                            filter.disconnect();
+                        }
+                        catch (e2) { }
+                    try {
+                        gainNode.disconnect();
+                    }
+                    catch (e3) { }
+                    if (panner)
+                        try {
+                            panner.disconnect();
+                        }
+                        catch (e4) { }
+                };
+                if (acq) {
+                    for (var vi = 0; vi < st.voices.length; vi++) {
+                        if (st.voices[vi].id === acq.id) {
+                            st.voices[vi].stop = function () {
+                                try {
+                                    osc.stop();
+                                }
+                                catch (eS) { }
+                                cleanup();
+                            };
+                            break;
+                        }
+                    }
+                }
+                osc.onended = cleanup;
+                osc.start(now);
+                osc.stop(now + spec.dur + 0.005);
+                if (epochAt !== st.epoch)
+                    cleanup();
+                return true;
+            }
+            catch (e) {
+                if (rel)
+                    rel();
+                return false;
+            }
+        },
+        _lmPreviewAudio(cue) {
+            if (this._lmEnsureAudioCtx)
+                this._lmEnsureAudioCtx(true);
+            return this._lmPlayAudioCue ? this._lmPlayAudioCue(cue || 'test', undefined, undefined, { channel: 'notifications', priority: 95 }) : false;
+        },
+        _lmResetAudioSession() {
+            var st = this._lmAudioState();
+            st.epoch++;
+            for (var i = st.voices.length - 1; i >= 0; i--) {
+                try {
+                    st.voices[i].stop();
+                }
+                catch (e) { }
+            }
+            st.voices.length = 0;
+            st.cueAt = {};
+            st.burstAt = 0;
+            st.burstCount = 0;
+        },
+        _lmAudioStats() {
+            var st = this._lmAudioState();
+            var now = Date.now();
+            for (var i = st.voices.length - 1; i >= 0; i--) {
+                if (now >= st.voices[i].endAt)
+                    st.voices.splice(i, 1);
+            }
+            return {
+                active: st.voices.length,
+                epoch: st.epoch,
+                maxVoices: 8,
+                dropped: st.dropped,
+                stolen: st.stolen,
+                profile: this._lmAudioProfile ? this._lmAudioProfile() : 'classic',
+                pack: this._lmAudioPack ? this._lmAudioPack() : 'classic',
+                hrtf: !!(st.ctx && typeof st.ctx.createPanner === 'function')
+            };
         },
         playMenuSound() {
             if (!defaultmapsettings.menuSounds || window._lmReplayQuiet || typeof window === 'undefined')
                 return;
-            var vol = typeof lmSoundVolume === 'function' ? lmSoundVolume('volNotifications') : 1;
-            if (!(vol > 0))
-                return;
-            try {
-                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                if (!ctx || ctx.state !== 'running')
-                    return;
-                var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(640, now);
-                osc.frequency.exponentialRampToValueAtTime(420, now + 0.025);
-                gain.gain.setValueAtTime(Math.min(0.12, 0.05 * vol), now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start(now);
-                osc.stop(now + 0.032);
-            }
-            catch (e) { }
+            if (this._lmEnsureAudioCtx)
+                this._lmEnsureAudioCtx(true);
+            if (this._lmPlayAudioCue)
+                void this._lmPlayAudioCue('menu', undefined, undefined, { channel: 'notifications', family: 'menu', priority: 20 });
         },
         playVirusFeedSound(worldX) {
             if (!defaultmapsettings.virusFeedSound || window._lmReplayQuiet || typeof window === 'undefined')
                 return;
-            var vol = typeof lmSoundVolume === 'function' ? lmSoundVolume('volGameplay') : 1;
-            if (!(vol > 0))
-                return;
-            try {
-                var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx() : null;
-                if (!ctx || ctx.state !== 'running')
-                    return;
-                var now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(520, now);
-                osc.frequency.exponentialRampToValueAtTime(860, now + 0.045);
-                gain.gain.setValueAtTime(Math.min(0.18, 0.09 * vol), now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-                osc.connect(gain);
-                var pan = this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0;
-                if (typeof ctx.createStereoPanner === 'function' && Math.abs(pan) > 0.01) {
-                    var panner = ctx.createStereoPanner();
-                    panner.pan.setValueAtTime(pan, now);
-                    gain.connect(panner);
-                    panner.connect(ctx.destination);
-                }
-                else {
-                    gain.connect(ctx.destination);
-                }
-                osc.start(now);
-                osc.stop(now + 0.06);
-            }
-            catch (e) { }
+            var worldY = arguments.length > 1 && typeof arguments[1] === 'number' ? arguments[1] : undefined;
+            if (this._lmPlayAudioCue)
+                void this._lmPlayAudioCue('virusFeed', worldX, worldY, { channel: 'gameplay', family: 'virusFeed', priority: 45 });
         },
     });
     window._lmCore_app_audio = true;

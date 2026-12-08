@@ -849,6 +849,9 @@ interface LmConnection {
     _lmCellOrder(p: LmCell, q: LmCell): number;
     _lmEvMassAt?: number | undefined;
     _lmEvMergeN?: number | undefined;
+    _lmSndPrevCount?: number | undefined;
+    _lmSndSpawnAt?: number | undefined;
+    _lmMassMilestoneTop?: number | undefined;
     _lmRebuildCellsIdx(a: LmCell[]): void;
     _playerMaxSize?: number | undefined;
     _playerMinSize?: number | undefined;
