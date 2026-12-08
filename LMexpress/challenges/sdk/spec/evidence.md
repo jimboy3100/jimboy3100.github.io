@@ -157,6 +157,31 @@ fragments). `begin` selects a correlated candidate (attacker, donor, target), no
 day decides. A bound qualifies a timing condition only when `latest.hi - earliest.lo` is within the
 limit and the order is proven; equal packet timestamps never prove chronology.
 
+### observed (`observe.*`, contract 1.3.0)
+
+World transactions only, when the day requires at least one observation family (observations.md
+"Families"). `incomplete`: `{family, reason}` for every requested family the packet lacks (`missing`:
+not observed for this packet, or a malformed entry was dropped; `overflow`: some were dropped;
+`unavailable`: the source has no such facts now); an empty array means every requested family is
+whole. Then, per requested family:
+
+| Field (capability) | Content |
+| --- | --- |
+| `source` (`observe.source`) | `revision`, `game`, `protocol`, `mode`, `cellsMax`, `features`, `border` (`{minX, minY, maxX, maxY}` or `null`): the last profile the source reported; `revision` changes when any of it changes |
+| `units` (`observe.units`) | per local life after the commit: `life` token, `earning`, `state` (`alive`, `dead`, `connecting`, `reconnecting`, `unknown`), `input` (the player's input goes to it now), `cells`, `mass` |
+| `ownCells` (`observe.own-cells`) | the earning life's cells after the commit: `id` incarnation token, `x`, `y`, `r`, `mass`; empty after a death |
+| `cells` (`observe.cell-deltas`) | the cells the packet changed: `id`, `change` (`add`, `update`, `removed`, `eaten`), `type` (`player`, `virus`, `ejected`, `food`, `other`), `owner` (the earning life or `null`), and `x`, `y`, `r`, `mass` when known (removed and eaten: the last committed values) |
+| `eats` (`observe.consumption`) | the packet's eats before it changed anything: `victim`, `eater` (`null`: not in view), `victimType`, `eaterType`, `victimOwner`, `eaterOwner`, `mass`, `eaterMass` (`null`: unknown), and `vx`, `vy`, `ex`, `ey` when known |
+| `inputs` (`observe.input`) | the inputs sent since the previous world transaction: `action` (`split`, `eject`, `aim`), `life`, `t`, and the target `x`, `y` when known |
+| `party` (`observe.party`) | `mode`, `token`, `relayClaims`, `membership` (`claimed` when a relay lists members, else `unknown`) |
+
+Owners are the earning life's token or `null`: `null` is unknown, never "independent" (a day proves
+independence with `ownership` and `combat`). An input is an intent: nothing proves that the server
+acted on it. A family is never derived from another, and a position is never a drawing.
+Counterexamples: a `removed` cell was not eaten (it left the view); `relayClaims` never proves a party
+member; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
+cell when the frame's `ownedLives` lists units.
+
 ## Day messages (SDK to day)
 
 `frame`: `kind`, `version: 1`, `stream`, `life`, `seq` (1, 2, ... per machine, consecutive),

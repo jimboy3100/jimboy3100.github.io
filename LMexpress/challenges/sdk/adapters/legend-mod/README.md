@@ -2,24 +2,26 @@
 
 `legend-mod-adapter.ts` (generated `legend-mod-adapter.js`, global `LMTrophyAdapter`) is the only
 Legend Mod part of the Daily Trophy SDK. `createLegendModAdapter(observation)` returns a
-`TrophyGameEvidenceAdapter` (`.adapter`) plus five calls for the collector of `../../../core/live-game.ts`:
-`record(evidence)` (each API 2 collector record, in order), `detail(x)` (the detail records below),
-`wants()` (whether the subscription needs them), `flush()` (end of the leaderboard hook) and
-`statusChanged()`. It reads nothing of the engine itself; the collector's hooks (world update,
-leaderboard, lifecycle, the split send) stay where they are and work exactly as for API 2.
+`TrophyGameEvidenceAdapter` (`.adapter`) plus six calls for the collector of `../../../core/live-game.ts`:
+`record(evidence)` (each API 2 collector record, in order), `detail(x)` (the detail and family records
+below), `wants()` (whether the subscription needs the detail), `plan()` (the demand plan, contract
+1.3.0), `flush()` (end of the leaderboard hook) and `statusChanged()`. It reads nothing of the engine
+itself; the collector's hooks (world update, leaderboard, lifecycle, the split and eject sends) stay
+where they are and work exactly as for API 2.
 
 It reports raw observations (`../../spec/observations.md`) to the core's evidence builder
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa`, adapter version 3, `supportedMinor` 1) and the reasons
+- the descriptor (offers, mode `agario.ffa`, adapter version 4, `supportedMinor` 3) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
 - the translation of the collector's records: API 2 records are observations once `conn` is named
   `connection` (`world`: `cells` is `count`, `dt` is `intervalMs`; `rank` is `board`; `rank.time` is
   `board.interval` with `ms` as `intervalMs`); `x.eat` is `eat.detail`, `x.world` is `cells`
-  (`multibox` is `remoteUnproven`), `x.split` is `split.sent`.
+  (`multibox` is `remoteUnproven`), `x.split` is `split.sent`; each family record `x.<kind>` is the
+  observation `<kind>` with the same fields (`x.source` is `source`, `x.own.cells` is `own.cells`, ...).
 
 Everything that identifies own cells, lives and units, classifies the roles of an eat, decides
 eligibility and detects uncertainty (an unexplained own cell, an eater no kind describes, a multibox
@@ -32,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 3, `supportedMinor` 1)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 4, `supportedMinor` 3)
 
 | Capability | From the collector |
 | --- | --- |
@@ -51,6 +53,7 @@ negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one pla
 | `interference` | losses and unknown losses are always reported; nothing is filtered |
 | `split.confirmed` | a `split` record when the new own cells are exactly one split step of the split requests (the `splitSent` hook of P1) pending within 1 s and no own virus eat happened within 500 ms: one request pending and no more new cells than cells before, or several pending, one own cell before and one new cell (the oldest request's; the later ones stay pending) |
 | `virus.remote` | a player cell eating a virus that was in view: a `virus` record with the eater's mass; `ordinaryNearby` when the virus did not move in its last update |
+| `observe.*` | the seven observation families of contract 1.3.0, below ("Families") |
 
 **Certification is pending**: real protocol captures and browser measurements
 (`../../spec/adapter.md` "Certification", `../../spec/performance.md` "Measuring") must confirm each
@@ -83,6 +86,33 @@ cell went unexplained while combat or splits are requested, when new own cells a
 (a pending request that is ambiguous, or no request and no pop), and, while Multibox is in use, when
 a record involves another player's cell (a unit's cell can reach the main socket first, and a closed
 unit's cells stay in the world). Missing detail while it is needed is a `gap` (reason `capability`).
+
+## Families (contract 1.3.0, `observe.*`)
+
+The collector reads the SDK's demand plan once per world update of P1 (`begin`) and builds only the
+families it requests, each into a buffer reused for every update; a plan that requests nothing (every
+slot of the day awarded) leaves the world update with that one check (no transaction, no read of the
+connection). No family adds a timer, a parse, a world scan or a second packet path: the eats come
+from the existing `eat` hook, the changed cells from two calls the world update makes per applied
+record and per removal only while `deltas()` is true (read once per loop), the inputs from the
+`splitSent` hook and a new `ejectSent` hook of `ws-actions.ts` (P1's eject request went out), and
+the rest is read at the commit. Positions are the main connection's raw server coordinates
+(`cell._lmRawX` / `_lmRawY`: never Rotate Map'd, never interpolated); masses as `world.mass`.
+
+| Family | FFA (P1) | Multibox | Party | Expanding Land |
+| --- | --- | --- | --- | --- |
+| `observe.source` | available: game `agario`, protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border `null` (uncertain: the engine's border is centred and may be a Rotate Map'd frame, so it is not reported) | same (P1's) | not offered (mode) | not offered (never eligible) |
+| `observe.units` | available: P1 (alive, input focus, own cells and mass of the commit) | derivable: each unit's state (`_lmUnitState`), input focus (`multiboxPlayerEnabled`), own ids and mass as its own connection committed them | not offered | not offered |
+| `observe.own-cells` | available: incarnation, raw position, radius, mass after the commit | P1's only (a unit's cells are its own connection's) | not offered | not offered |
+| `observe.cell-deltas` | available: every record (add: a new cell object, a pellet from the pool included; update) and removal (without an eat) of the update, and each eaten cell; owner P1 or unknown | a unit's cells are unknown owners here (P1's view) | not offered | not offered |
+| `observe.consumption` | available: every eat whose victim is not a pellet (pellets: `consumption.own` counts P1's), local and remote, with types, owners (P1 or unknown), pre-eat masses and positions; an eater out of view is 0 | a unit's cell is an unknown owner | not offered | not offered |
+| `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time) | unsupported: a unit's splits and ejects go out of its own connection with no hook; while a unit plays every update says `observe.input` `unavailable` | not offered | not offered |
+| `observe.party` | available: whether a party token is set (`application.partyToken`) and the relay's teammate count as claims | same | not offered | not offered |
+
+Privacy: no name, skin, account id, chat, party token value or server address is reported; the
+party family carries only "a token is set" and a count of relay claims. Uncertain or unsupported
+facts are reported as such (`incomplete`, `null`), never guessed. The families are offered for the
+FFA mode only: lives and eligibility stay FFA's (no other earning mode without the owner's approval).
 
 ## Declared unavailable
 
@@ -164,4 +194,5 @@ adapter's certification pending; January 3 is not published.
 Tests: `node developers/tests/trophy-sdk.js` (offers, unavailable reasons, January 1-3 negotiation,
 translation of collector and detail records into canonical messages accepted by the SDK, January 1
 and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
-(G5-G8: the real collector's detail records; W1-W6: the real recording above; G13: no adapter).
+(G5-G8: the real collector's detail records; W1-W6: the real recording above; G13: no adapter;
+F1-F7: the families, none read while none is requested, idle once every slot is awarded).

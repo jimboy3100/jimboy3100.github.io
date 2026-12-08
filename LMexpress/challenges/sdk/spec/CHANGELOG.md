@@ -1,5 +1,29 @@
 # Daily Trophy SDK changelog
 
+## 1.3.0 (2026-12-09, #143)
+
+Additions only; every 1.0.0-1.2.2 adapter and day keeps working unchanged. No existing message,
+field, capability, capability revision or checkpoint changed; days of contract 1.2 receive exactly
+what they received before (`trophy-sdk.js` E1 unchanged, January 1 and 2 byte-identical).
+
+- Seven observation families, each a new capability of view `observed` (capabilities.md):
+  `observe.source`, `observe.units`, `observe.own-cells`, `observe.cell-deltas`,
+  `observe.consumption`, `observe.input`, `observe.party`. A world transaction of a day requiring one
+  carries `observed` (evidence.md "observed"): the requested families' committed facts with
+  incarnation and life tokens, and `incomplete` for what the packet lacks. Raw observations:
+  observations.md "Families"; schemas and conformance cases (`families-*`) extended.
+- Demand-driven subscriptions: the builder's `plan()` (`{ generation, families }`, bit order
+  `DailyTrophies.families`) and `wants(family)` let an adapter compute only the requested families.
+  A day may give `slotCapabilities` (one list per slot): an awarded slot's own capabilities are no
+  longer requested from the next continuity boundary; a day with every slot awarded requests nothing.
+- `DailyTrophies.authoring.watch(options)`: a bounded, transient lineage and motion store for a
+  day's recognition code (authoring.md "Recognition helpers").
+- `limits` adds `deltasMax` (512), `eatsMax` (256) and `inputsMax` (32).
+- The Legend Mod adapter (version 4, `supportedMinor` 3) offers the seven families on `agario.ffa`
+  (`../adapters/legend-mod/README.md` "Families"); the engine's world update reports each applied
+  record and removal to the collector only while cell deltas are requested, and a new `ejectSent`
+  hook reports the eject requests of the main connection.
+
 ## 1.2.2 (2026-12-08, #143)
 
 A fix that changes no guarantee: a `split` is still reported only for new own cells that exactly

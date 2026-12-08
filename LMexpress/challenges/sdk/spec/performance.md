@@ -21,6 +21,9 @@ operation waits for the SDK, and every queue and every piece of work is bounded.
 | `costMs` | 250 ms per 1000 calls | the machine faults (`slow`) |
 | `restartsMax` | 3 restarts from checkpoint per session | then `faulted` for the session |
 | `saveEveryMs` | 5000 ms | the periodic save while progress changed |
+| `deltasMax` | 512 changed cells per update (`observe.cell-deltas`) | the family is `overflow` for the update, its view empty |
+| `eatsMax` | 256 eats per update (`observe.consumption`) | the family is `overflow` for the update, its view empty |
+| `inputsMax` | 32 inputs between two world transactions (`observe.input`) | further inputs are dropped, the family is `overflow` |
 
 API 2 keeps its own identical bounds (4 ms slices, 1024 records, 256 staged records per update,
 4096 characters per slot checkpoint).
@@ -32,6 +35,14 @@ API 2 keeps its own identical bounds (4 ms slices, 1024 records, 256 staged reco
 - Day active: one shared validation pass per transaction, proportional to its records; one frozen
   copy; one queue; one machine. No per-frame scan of the world, no timers per objective, no polling,
   no new sockets, no rendering dependence, no game writes. Storage is asynchronous and batched.
+- Observation families (contract 1.3.0): the adapter reads the demand plan once per update and
+  builds only the requested families, into buffers it reuses; a family not requested costs nothing
+  (no read of its inputs, no engine callback, no allocation). Slot demand narrows the plan as slots
+  are awarded; with every slot awarded nothing is requested and the adapter's per-update work stops
+  at the plan check. Target for an active family set: at most 0.1 ms at p95 and 0.5 ms at p99 of
+  extra cost per committed update, to be measured in browsers before a day relying on families is
+  published (the node checks of `trophy-sdk.js` F6 and `live-trophies.js` F6 report counts and
+  indicative times only).
 - Progress views are computed on demand; the host repaints at most every 500 ms and only when
   something changed.
 

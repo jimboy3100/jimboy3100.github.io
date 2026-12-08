@@ -1282,6 +1282,30 @@ async function familyTests(): Promise<void> {
         JSON.stringify((o4.units || []).map(u => u.state + ':' + u.cells)) === '["dead:0"]', o4);
     await f.game().stop();
 
+    /* every slot of the day already awarded: the plan requests nothing, so the collector stays idle:
+     * a world update reads nothing of the connection and nothing reaches the day */
+    const done = page([{ date: '06-15', revision: 1 }], 'none', OBSERVE_ALL);
+    done.idb.data.set('days', new Map());
+    done.idb.data.set('awards', new Map([1, 2, 3, 4, 5].map(s => ['local|2027|06-15|' + s, { id: 'local|2027|06-15|' + s, scope: 'local', year: 2027, date: '06-15', slot: s, trophies: s, revision: 1, at: 0 }])));
+    const da = own(done, 51, 50);
+    done.conn.play = true; done.conn._lmLife = 1;
+    done.game().spawn(done.conn);
+    await until(() => !!done.hooks() && done.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    let touched = 0;
+    for (const k of ['playerCells', '_playerCellIDSet', 'play']) {
+        const o = done.conn as unknown as Record<string, unknown>;
+        let v = o[k];
+        Object.defineProperty(o, k, { get() { touched++; return v; }, set(x: unknown) { v = x; }, configurable: true, enumerable: true });
+    }
+    const d0 = done.sink.length;
+    let dd = 0;
+    for (let i = 0; i < 5; i++) done.packet(h => { if (h.deltas()) dd++; h.eat(done.conn, 51, da, 970 + i, { id: 970 + i, targetSize: 10, size: 10, isFood: true }); });
+    await settle();
+    check('F7 every slot of the day already awarded: the plan requests nothing and the collector is idle (a world update reads no own cell, play state or id, no per-record call, nothing reaches the day)',
+        touched === 0 && dd === 0 && done.sink.length === d0 && !!done.hooks(), [touched, dd, done.sink.length - d0]);
+    await done.game().stop();
+
     /* the cost of an update (collector, adapter, builder; the day evaluates later): families off as for
      * January 1 and 2, then all seven; counts exact, times reported only */
     const onKinds: Record<string, number> = {};

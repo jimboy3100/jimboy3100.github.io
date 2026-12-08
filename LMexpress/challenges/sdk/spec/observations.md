@@ -1,4 +1,4 @@
-# Raw observation contract (version 1, contract 1.2.0)
+# Raw observation contract (version 1, contract 1.3.0)
 
 An adapter has two ways to give the SDK its evidence (adapter.md):
 
@@ -47,7 +47,9 @@ more; its `close()` is idempotent). A sink that throws is ignored.
 | Call | When |
 | --- | --- |
 | `observe(o)` | each observation, in the order the game committed it |
-| `wants()` | true while the subscription needs the detail observations (`eat.detail`, `cells`, `split.sent`): `ownership`, `world.cells`, `combat.eats`, `combat.accounting`, `merge.natural`, `rank.fresh`, `split.confirmed`, `virus.remote` or `interference`. An adapter may build them only then |
+| `wants()` | true while the subscription needs the detail observations (`eat.detail`, `cells`, `split.sent`): `ownership`, `world.cells`, `combat.eats`, `combat.accounting`, `merge.natural`, `rank.fresh`, `split.confirmed`, `virus.remote`, `interference` or an observation family naming local lives (`observe.units`, `own-cells`, `cell-deltas`, `consumption`, `input`). An adapter may build them only then |
+| `wants(family)` | contract 1.3.0: true while the subscription requests that family of `DailyTrophies.families` (Families below) |
+| `plan()` | contract 1.3.0: the demand plan `{ generation, families }` of the current subscription (`{ 0, 0 }` without one): read it once per update and compute only the families whose bit is set |
 | `flush()` | the board observation of an update ended without a `board.interval`: the held board is published (interval 0) |
 | `statusChanged()` | eligibility, scope or mode may have changed |
 
@@ -123,6 +125,86 @@ Tokens: life `<session>.l<life>`; stream `<session>.c<connection>.e<epoch>.s<seg
 `<session>.c<connection>`; own or remote cell `<session>.i<n>`; remote owner `<session>.p<n>`;
 unknown eater `<session>.x<k>`; split action `<session>.a<k>`; unit `<session>.<key>`. `at` is the
 observation's `t` (status: `mono()`), never smaller than the previous message's.
+
+## Families (contract 1.3.0)
+
+The observation families give a day the committed facts of an update in a game-neutral form, beyond
+the derived views above: what the adapter saw, never what it inferred. Each family is one capability
+(`observe.*`, capabilities.md, view `observed`) and one bit of the demand plan, in the order of
+`DailyTrophies.families`: `records` (bit 0: the headed observations), `detail` (bit 1: `eat.detail`,
+`cells`, `split.sent`), then `source`, `units`, `own-cells`, `cell-deltas`, `consumption`, `input`,
+`party` (bits 2-8).
+
+**Demand.** The SDK subscribes with what the day still needs. A day may list per slot the capabilities
+only that slot needs (`slotCapabilities`, authoring.md); once a slot is awarded its own families are
+no longer requested from the next continuity boundary (a gap, a life end, a reset: no running attempt
+is cut), and once every slot is awarded the subscription requests nothing (released at once). The
+builder makes the plan once per subscription (`plan()`, a new `generation` each time). An adapter
+reads it once per committed update and computes, reads and allocates nothing for a family whose bit
+is clear; a plan with a generation and no families means "nothing": the adapter's per-update work
+may stop there (status and lifecycle observations continue). The families naming local lives
+(`units`, `own-cells`, `cell-deltas`, `consumption`, `input`) also turn on the detail: their tokens
+need the earning life and its incarnations.
+
+**Provenance.** Every value is the game's committed state of the update (server values after the
+update, never an interpolated drawing, a prediction or a rotated view), an input the client sent (an
+intent, never proof that the server acted on it), or a local setting. Positions are in one coordinate
+frame per source (the adapter's choice, stated in its README). Units: masses as `world.mass`
+(floor(r² / 100) for Agar.io-like games), radii and positions in the game's own units, times on
+`mono()`'s clock. A number the adapter does not know is `NaN` in the observation and absent in the
+view; never 0.
+
+| Kind (family) | Fields | Means |
+| --- | --- | --- |
+| `source` (source) | `game`, `protocol`, `mode`, `cellsMax`, `features`, `border` | the source's profile whenever any of it may have changed; the builder keeps the last one (its `revision` rises at each change). `border` `[minX, minY, maxX, maxY]` or `null`; `features`: the mode's mechanics in adapter words (`split`, `eject`, `virus`, `merge`, `teams`, ...) |
+| `units` (units) | `packet`, `keys`, `data` | after the commit: every local life, `''` the earning one, a unit key for each other; 4 numbers each: state (1 alive, 2 dead, 3 connecting, 4 reconnecting, 0 unknown), input (1: the player's input goes to it now), cells, mass (as its own connection committed them) |
+| `own.cells` (own-cells) | `packet`, `cells` | after the commit: the earning life's cells, 5 numbers each: incarnation, x, y, radius, mass |
+| `cell.deltas` (cell-deltas) | `packet`, `deltas`, `overflow` | the cells the update changed, 8 numbers each: incarnation, change (1 add: a new incarnation, 2 update, 3 removed without an eat, 4 eaten), type (1 player, 2 virus, 3 ejected, 4 food, 5 other), owner (1 the earning life, 0 unknown), x, y, radius, mass (removed and eaten: the last committed values). `overflow`: the adapter dropped some |
+| `eats` (consumption) | `packet`, `eats`, `overflow` | the eats of the update before it changed anything, 12 numbers each: victim, eater (0: not in view), victim type, eater type (0: unknown), victim owner, eater owner, mass, eater mass (-1: unknown), victim x, y, eater x, y. An adapter may leave out eats it names in its README (Legend Mod: pellets, which `consumption.own` counts for the player) |
+| `input` (input) | `t`, `action`, `unit`, `x`, `y` | a split, eject or aim of a local life went out at `t` (`unit` `''`: the earning life); `x`, `y` its target (NaN: none). Collected until the next world transaction |
+| `party` (party) | `mode`, `token`, `relayClaims` | the local party state whenever it may have changed: a party token is set locally; `relayClaims`: players a relay lists as party members (claims, never proof) |
+| `incomplete` (any) | `packet`, `family`, `reason` | the source has no such facts for this update (`unavailable`) or dropped some (`overflow`) |
+
+The update's `world` transaction then carries `observed`: `incomplete` (every requested family the
+update lacks: `missing` when no observation came, `overflow`, `unavailable`), and for each requested
+family its view (evidence.md "observed"): `source` and `party` (the last known), `units`, `ownCells`
+(none after a death, and not missing then), `cells`, `eats` and `inputs` (since the previous
+transaction). Codes become tokens: owner 1 the life token, 0 `null`; incarnation `n` `<session>.i<n>`
+(the token `cells` and `eat.detail` give it too); unit key `k` `<session>.<k>`. A malformed entry is
+dropped and its family is `missing` for the update; nothing is repaired or guessed. Observations of
+a family not requested are ignored.
+
+**Family bounds.** Per update: `limits.deltasMax` (512) changed cells, `limits.eatsMax` (256) eats,
+`limits.ownersMax` local lives, `cellsMax` own cells; `limits.inputsMax` (32) inputs between two
+transactions (more: `overflow`). A longer list is `overflow` with an empty view; the update is still
+published (a family never voids the derived views).
+
+**Recognition helpers.** Lineage across splits and motion over a few updates are left to the day, on
+demand, with `DailyTrophies.authoring.watch` (authoring.md): bounded episodes (64 nodes, 4 at once,
+256 identities, 8 samples each) that a day resets at every boundary. No adapter computes ancestry or
+motion for a trophy.
+
+### Example: families in an adapter
+
+```ts
+// once per committed update n, after its records
+const plan = builder.plan(), bit = (name) => 1 << DailyTrophies.families.indexOf(name);
+if (plan.generation && !plan.families) return;               // nothing requested: no work at all
+if (plan.families & bit('own-cells')) builder.observe({ kind: 'own.cells', packet: n, cells: ownCellsFlat() });   // [inc, x, y, r, mass, ...]
+if (plan.families & bit('units')) builder.observe({ kind: 'units', packet: n, keys: [''], data: [alive ? 1 : 2, 1, ownCount, ownMass] });
+if ((plan.families & bit('input')) && aimChanged) builder.observe({ kind: 'input', t: aimSentAt, action: 'aim', unit: '', x: aimX, y: aimY });
+builder.observe({ ...h(now(), n), kind: 'world', mass, count, intervalMs });
+```
+
+A game without some facts says so instead of inventing them: a game with no parties never reports
+`party` (the view lists `observe.party` as `missing`, so a day needing it gets no complete view), and
+a source whose local units' inputs are not observable reports
+`{ kind: 'incomplete', packet: n, family: 'input', reason: 'unavailable' }` while such a unit plays.
+
+**Migration.** Nothing changes for an adapter or a day of contract 1.2: the families are new optional
+capabilities, and a subscription without them publishes exactly what it published before (no
+`observed`). An adapter offers a family only when it observes it for the modes it lists, and raises
+its `supportedMinor` to 3.
 
 ## Bounds
 

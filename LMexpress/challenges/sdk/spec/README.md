@@ -1,6 +1,6 @@
-# Daily Trophy SDK specification, contract 1.2.2
+# Daily Trophy SDK specification, contract 1.3.0
 
-Status: normative for contract 1.2.2 (#143). The publication manifest (`../../manifest.json`)
+Status: normative for contract 1.3.0 (#143). The publication manifest (`../../manifest.json`)
 lists January 1 and 2 (`../../days/01-01/r1/`, `../../days/01-02/r1/`), published with the owner's
 approval of 2026-12-08 (January 3 is a candidate only, `../candidates/01-03-r1/`); the certification of the Legend Mod adapter's offers on official captures
 (`adapter.md` "Certification") is pending.

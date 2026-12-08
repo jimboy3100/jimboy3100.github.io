@@ -5,7 +5,7 @@ slot n = n trophies, 15 a day). It is engine neutral: a mod plugs in through one
 same SDK build and the same daily packages run on every mod that implements that adapter. This
 file is the tour; the normative specification is [spec/](spec/README.md).
 
-Status: contract 1.2.2 (#143). The publication manifest (`../manifest.json`) lists January 1 and 2
+Status: contract 1.3.0 (#143). The publication manifest (`../manifest.json`) lists January 1 and 2
 (`../days/01-01/r1/`, `../days/01-02/r1/`, published with the owner's approval of 2026-12-08, before
 the Legend Mod adapter's certification on official captures); January 3 is a candidate only
 (`candidates/01-03-r1/`, not published).

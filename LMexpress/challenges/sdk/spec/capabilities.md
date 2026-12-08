@@ -52,6 +52,25 @@ it waits, `unavailable`, until the offers are met again.
 An offer of a capability implies its `requires` (an adapter offering `world.cells` without
 `ownership` is invalid and the requirement is treated as missing).
 
+## Observation families of contract 1.3.0 (revision 1)
+
+Each is one family of the demand plan (observations.md "Families") and one field of the `observed`
+view (evidence.md "observed"). They report committed facts only; none proves a rule a day needs
+(independence, membership, a split): a day combines them with the capabilities above.
+
+| id | View | Requires | Guarantee |
+| --- | --- | --- | --- |
+| `observe.source` | observed | lifecycle | the source's game, protocol, mode, own-cell bound, mechanics and border (or `null`), with a revision that changes when any of it changes |
+| `observe.units` | observed | ownership | every local life after each committed update: state, input focus, own cells and mass |
+| `observe.own-cells` | observed | world.cells | the earning life's cells after each committed update: incarnation, position, radius, mass |
+| `observe.cell-deltas` | observed | ownership, observe.source | the cells each committed update added, updated, removed or had eaten, with type, owner (the earning life or unknown) and last committed values |
+| `observe.consumption` | observed | ownership, observe.source | the update's eats before it changed anything, local and remote: incarnations, types, owners, masses and positions |
+| `observe.input` | observed | ownership | split, eject and aim requests of local lives as sent (intents), with their targets; `incomplete` when a local life's inputs are not observable |
+| `observe.party` | observed | observe.source | the local party state: a token is set, relay membership claims (never proof) |
+
+A day requiring a family gets `observed` on every world frame, with `incomplete` listing what a packet
+lacks; a day that needs a family whole treats such a frame as it treats `continuity: false`.
+
 ## API 2 ids
 
 The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,

@@ -84,10 +84,43 @@ Register it exactly once while the SDK loads that date and revision:
 The January 1 and 2 days (`days/01-01/r1/`, `days/01-02/r1/`) and the January 3 candidate
 (`sdk/candidates/`) use it unchanged in behaviour.
 
+### Slot demand (contract 1.3.0)
+
+`hooks.slotCapabilities` (optional): five lists, one per slot, of the day's own requirements that
+only that slot needs (an id the day does not require, or not five lists, throws). The SDK then
+requests only what the unfinished slots need, plus every requirement no slot lists: an awarded
+slot's own capabilities stop being computed from the next continuity boundary (gap, life end,
+reset), never in the middle of a running attempt. Once every slot is awarded nothing is requested at
+all. A machine that reads a family must have it listed for every slot whose objectives use it; the
+frames of a narrower subscription lack the views no unfinished slot needs.
+
 ## Authoring helpers
 
 `DailyTrophies.authoring` also gives `slotsFromMask`, `identity`, `validOwnership` and
 `independent` (trophy-sdk.d.ts). Use them instead of copies.
+
+### Recognition helpers (contract 1.3.0)
+
+`DailyTrophies.authoring.watch({ windowMs, nodesMax?, episodesMax?, idsMax?, samplesMax? })` gives a
+day's own recognition code a small store for split ancestry and motion, created when the day needs
+it and fed from its frames (`observed.cells`, `observed.ownCells`, `world.cells`, `combat`). The
+bounds default to and may not exceed the SDK's ceilings: 64 lineage nodes per episode, 4 episodes at
+once, 256 identities, 8 motion samples per identity; `windowMs` 1..60000.
+
+- `begin(key, root, t)` starts an episode; `relate(key, child, parents, known, t)` adds a child with
+  its candidate parents: one parent the source reported is `known`, one compatible candidate the day
+  inferred is `unique`, several are `multiple` (no depth), none `unknown`. An inferred step is never
+  promoted to `known`.
+- `sample(id, t, x, y, r)` keeps the newest samples of a watched identity (committed positions only);
+  `motion(id)` returns them.
+- `lineage`, `depth`, `frontier` (the live identities; `remove` takes one out) and `valid` answer per
+  episode. A bound reached invalidates the episode concerned (`valid` false, every answer `unknown`):
+  facts are never dropped silently.
+- `expire(t)` ends the episodes older than `windowMs`; `reset()` drops everything. Call `reset` in
+  `resetContinuity` and on a subscription change: nothing outlives an attempt.
+
+The helper holds no rule: what starts an episode, which candidates a child has and what a lineage
+proves are the day's. Every call is bounded by the options.
 
 ## Testing a package
 
