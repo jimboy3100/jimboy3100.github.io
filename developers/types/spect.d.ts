@@ -21,6 +21,11 @@ interface LmSpectOptions {
     staticY?: number;
     tile?: number;
 }
+/* a follow view (addFollowSpectator, #137 gap 2): the player it follows (LM._lmFollowSync key: 'p1'
+ * or a unit's slot:epoch) and its place in that player's group (0..3) */
+interface LmFollowView { key: string; idx: number; }
+/* LM._lmFollowSync: per followed player, its last centre (world) and when it was last seen alive */
+interface LmFollowSeen { x: number; y: number; at: number; }
 /* lmFullMapPlan: one view of the grid (its centre in canonical world coordinates) and the plan */
 interface LmFullMapTile { index: number; col: number; row: number; x: number; y: number; }
 interface LmFullMapPlan {

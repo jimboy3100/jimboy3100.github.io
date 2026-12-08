@@ -49,6 +49,45 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - The selected player and the routing of input to it.
 - One profile (skin, nickname) per player.
 - Full Map / in-game spectators (`Spect` with `player` false) as world sources, never as players.
+- Follow views (#137 gap 2): spectators centred on each own player where Full Map is refused
+  (below).
+
+### Follow views (#137 gap 2)
+
+Where the Full Map grid cannot run on this connection (Teams / Battle Royale, `_lmFullMapModeOff`;
+more than `LM_FULLMAP_MAX_PLAYERS` players by this connection's own leaderboard, `_lmFullMapCrowd`),
+on agar.io only, Settings > MultiBox "Follow views" (`spectFollowViews`: 0 off, the default; 1 or 4
+per player) gives each own living player (P1, then P2-P6 in slot order) that many free spectators
+centred on it. Design:
+
+- One owner, `LM._lmFollowSync` (`spectator/spect-controller.js`), a round every 250 ms on the shared
+  net tick (`lmNetTick`, rank of the tiles: after the players' sends), started by `_lmFollowKick`
+  (`addSpect`, every leaderboard, the setting's `settingApplied`) and stopping itself once the option
+  is off and no view is left. Nothing waits on it (LM-R01): input, spawn, world and render never call it.
+- A view is a `Spect` made by `addFollowSpectator` (`spect/factories.js`): `staticX` / `staticY` (its
+  place, canonical world) and `_lmFollow` (`{ key, idx }`: `p1` or a unit's `u<slot>:<slotEpoch>`, its
+  place in the group), no `tile`. It is held on its place by the tile sender (`_lmTileTick`) and is a
+  passive view as a tile is (`Spect#_lmPassiveView`: the tile queue, the lost-delta renewal, a settled
+  camera stays fresh, `moving` until it arrives, food coverage only once arrived). It is not a Full Map
+  tile (no slot, grid, group health, `lmFullMapHealth` or `lmFullMapRetry`), not the in-game spectator
+  (`_lmSpecReconcile` neither counts nor closes it) and never a player.
+- Places: `lmFollowPlan` (`spect/viewport-plan.js`): 1 view, or a 2 x 2 group of free-spectator views
+  overlapping by `LM_FULLMAP_MIN_SEAM`, centred on the player's centre and moved inside the map. A
+  living player's views move once their place is `LM_FOLLOW_STEP` (48) off; the tile sender sends a
+  changed place at once.
+- Budget: `LM_FOLLOW_MAX` (8) views together, given in slot order (a player whose 4 do not fit gets 1,
+  then none); slot order, not the player in control, so a Tab never moves sockets between players.
+- Life: opened at a player's spawn (the first round that sees it alive with a centre); a dead player's
+  views stay where it died for 5 s, then close; a unit whose socket is not open (lost, reconnecting,
+  removed) closes its views at once; the server change / lost connection flush (`flushSpecsData`) closes
+  them all, and the state of the last connection (`_lmFollowSeen`) is not reused on the next one.
+- Independence: no spectator mode closes a follow view (`_lmSpecSetMode`; `_lmMbStart` turning the
+  in-game spectator off, a Full Map try that is refused), nor `_lmMbStop`. Where Full Map does run
+  (FFA, few players) or with the option off, every follow view closes. A view that failed, was refused
+  (114) or asked for a captcha keeps its place until its player's views close (as a tile keeps its
+  slot); its own reconnects run as a tile's (`_lmPassiveRetryAllowed`: while it is in `spects`). A view
+  that cannot be made holds the opening for 3 s, doubled up to 3 min.
+- Test: `mbswap.js` "#137 gap 2 follow views".
 
 ## Invariants
 
@@ -124,8 +163,8 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   the same URL too) or a new grid (`Spect._lmGridEpoch`, raised by `addFullSpectator` when no tile is
   open: Full Map off and on, a grid closed and opened again) resets it before a cached round is returned;
   a tile's own reconnect or a tile reopened beside open ones does not.
-- The socket messages of the Full Map tiles (not the players, the main connection or the in-game
-  spectator) wait in one queue in arrival order (`Spect#_lmTQPut`, from the socket's onmessage of
+- The socket messages of the Full Map tiles and the follow views (`Spect#_lmPassiveView`; not the
+  players, the main connection or the in-game spectator) wait in one queue in arrival order (`Spect#_lmTQPut`, from the socket's onmessage of
   `connect()`) and are handled in MessageChannel slices of `Spect.LM_TILE_Q_MS` (2 ms; 0: off, each
   handled in its own socket event), so the input, the cursor timers, the frame and the players' packets
   run between two slices. Every message is handled in order (world updates are deltas: nothing is

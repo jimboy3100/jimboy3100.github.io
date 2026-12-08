@@ -668,6 +668,19 @@ interface LmConnection {
     viewYTrue: number;
     /* LMexpress/engine/core/spectator/spect-controller.ts */
     _lmFullMapModeOff(): boolean;
+    /* the follow views (#137 gap 2): their net tick entry (0: none), the last centre and life of each
+     * followed player, the connection that state is of, the views placed in this round, the view
+     * centres buffer and the open cooldown */
+    _lmFollowTick?: number | undefined;
+    _lmFollowSeen?: Map<string, LmFollowSeen> | undefined;
+    _lmFollowConn?: number | undefined;
+    _lmFollowHave?: Set<string> | undefined;
+    _lmFollowBuf?: number[] | undefined;
+    _lmFollowRetryAt?: number | undefined;
+    _lmFollowFailures?: number | undefined;
+    _lmFollowWhere(): boolean;
+    _lmFollowSync(now?: number): number;
+    _lmFollowKick(): void;
     _lmSpecHave?: boolean[] | undefined;
     _lmSpecLocal(): boolean;
     addSpect(): void;

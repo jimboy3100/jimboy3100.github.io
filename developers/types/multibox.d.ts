@@ -53,6 +53,8 @@ interface Spect {
     /* Full Map: the tile centre in canonical world coordinates (null: no tile) */
     staticX: number | null;
     staticY: number | null;
+    /* a follow view (addFollowSpectator, #137 gap 2): the player it follows; undefined otherwise */
+    _lmFollow?: LmFollowView;
     /* its own cells' centre (updatePlayerPosition): undefined until its first own cell */
     playerX: number;
     playerY: number;

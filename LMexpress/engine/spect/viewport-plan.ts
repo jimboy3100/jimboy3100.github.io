@@ -82,3 +82,34 @@ function lmFullMapPlan(mapW: number, mapH: number, viewW: number, viewH: number,
         tiles: tiles };
 }
 window.lmFullMapPlan = lmFullMapPlan;
+
+/*
+ * Follow views (#137 gap 2; their owner is LM._lmFollowSync, spectator/spect-controller.js): where
+ * Full Map is refused (Teams / Battle Royale, a crowded server) each own living player may have 1 or
+ * a 2 x 2 group of free spectators centred on it. The group is cols x rows free-spectator views
+ * (viewW x viewH, lmServerViewSize) overlapping their neighbours by LM_FULLMAP_MIN_SEAM, centred on
+ * the player and moved inside the map (map wide and high, + LM_FULLMAP_EDGE past each edge, as the
+ * Full Map plan) so no view is spent outside it; a group wider than the map is centred on it.
+ * LM_FOLLOW_MAX: the connection budget of all follow views together (the crowd check exists so a
+ * crowded server gets no 15 extra connections: about half of that). The views' centres go into out
+ * as x0, y0, x1, y1, ... (canonical world coordinates, map centre 0); per: 1 or 4 views.
+ */
+var LM_FOLLOW_MAX = 8;
+/** @param {number} cx @param {number} cy @param {number} per @param {number} viewW @param {number} viewH
+ * @param {number} map @param {number[]} out @returns {number[]} */
+function lmFollowPlan(cx: number, cy: number, per: number, viewW: number, viewH: number, map: number, out: number[]): number[] {
+    var side = per >= 4 ? 2 : 1, seam = LM_FULLMAP_MIN_SEAM;
+    var stepX = viewW - seam, stepY = viewH - seam, half = map / 2 + LM_FULLMAP_EDGE;
+    var hw = (viewW + (side - 1) * stepX) / 2, hh = (viewH + (side - 1) * stepY) / 2;
+    cx = hw >= half ? 0 : Math.max(hw - half, Math.min(half - hw, cx));
+    cy = hh >= half ? 0 : Math.max(hh - half, Math.min(half - hh, cy));
+    var n = 0;
+    for (var r = 0; r < side; r++) {
+        for (var c = 0; c < side; c++) {
+            out[n++] = cx + (c - (side - 1) / 2) * stepX;
+            out[n++] = cy + (r - (side - 1) / 2) * stepY;
+        }
+    }
+    out.length = n;
+    return out;
+}

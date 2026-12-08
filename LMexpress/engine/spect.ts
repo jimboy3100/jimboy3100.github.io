@@ -597,7 +597,7 @@ class Spect {
         if (!(this._lmCamAt > 0)) return false;
         now = now || performance.now();
         if (now - this._lmCamAt <= LM_CAM_FRESH_MS) return true;
-        if (this.tile == null || !(this._lmCamAt > (this._lmTileChangedAt || 0) || this._lmTileSentOn === true) || !this.isSocketOpen()) return false;
+        if (!this._lmPassiveView() || !(this._lmCamAt > (this._lmTileChangedAt || 0) || this._lmTileSentOn === true) || !this.isSocketOpen()) return false;
         var w = this._lmWorldAt || 0;
         return w > 0 && now - w <= LM_TILE_STALE_MS &&
             Math.abs(this.viewX - this._lmTileSentX) <= LM_TILE_SETTLED && Math.abs(this.viewY - this._lmTileSentY) <= LM_TILE_SETTLED;
@@ -651,7 +651,7 @@ class Spect {
         if (!this.isSocketOpen()) st = 'connecting';
         else if (!this._lmFresh(now)) st = this._openedAt && now - this._openedAt > LM_TILE_STALE_MS ? 'stalled' : 'connecting';
         else if (!this._lmFeedOk()) st = 'calibrating';
-        else if (this.tile != null && !this._lmTileArrived(null, now)) st = 'moving';
+        else if (this._lmPassiveView() && !this._lmTileArrived(null, now)) st = 'moving';
         else st = 'live';
         this._lmTileTo(st, 'view');
         return st;
@@ -2293,7 +2293,7 @@ class Spect {
      * Expanding Land layout (the one this parser reads), not to a playing unit, an in-game
      * spectator or another layout */
     _lmTileDeltaRecoveryEnabled(): boolean {
-        return this.player !== true && this.tile != null && this._lmWuLayout() === 'agar' &&
+        return this._lmPassiveView() && this._lmWuLayout() === 'agar' &&
             !!(this.integrity || (this._lmServerType || window.legendmod.serverType) === 'expandingland');
     }
 
@@ -2303,7 +2303,15 @@ class Spect {
      * still delivers follows a delta that was not applied, so nothing of it is applied and its
      * world is no evidence (_lmFresh, _lmFeedOk) until its close event flushes it */
     _lmTileQuarantined(): boolean {
-        return this.player !== true && this.tile != null && !!this.socket && this._lmTQShut === this.socket;
+        return this._lmPassiveView() && !!this.socket && this._lmTQShut === this.socket;
+    }
+
+    /** @returns {boolean} */
+    /* a passive view held on a place (staticX / staticY): a Full Map tile or a follow view (#137 gap 2,
+     * addFollowSpectator); never a player or the in-game spectator. Its messages wait in the tile
+     * queue, a lost delta renews it, a settled camera stays fresh and it is 'moving' until it arrives */
+    _lmPassiveView(): boolean {
+        return this.player !== true && (this.tile != null || this._lmFollow !== undefined);
     }
 
     /** @param {string} reason @returns {boolean} quarantined (now or before) */

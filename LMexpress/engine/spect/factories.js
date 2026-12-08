@@ -151,3 +151,14 @@ function addFullSpectator(index) {
     lmSpects.add(spect);
     return spect;
 }
+/** @param {string} key @param {number} idx @param {number} x @param {number} y @returns {Spect} */
+/* Opens follow view idx of the player key (#137 gap 2): a free spectator held on x, y (canonical
+ * world coordinates) as a Full Map tile is held on its tile (staticX / staticY, _lmTileTick), with no
+ * tile index: no Full Map slot, grid or health counts it. Its owner, LM._lmFollowSync
+ * (spectator/spect-controller.js), decides when it opens, where it goes and when it closes. */
+function addFollowSpectator(key, idx, x, y) {
+    var spect = new Spect({ staticX: x, staticY: y });
+    spect._lmFollow = { key: key, idx: idx };
+    lmSpects.add(spect);
+    return spect;
+}

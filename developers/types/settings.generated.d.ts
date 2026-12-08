@@ -38,6 +38,7 @@ interface LmSettingsValues {
     oneColoredSpectator: boolean; /* owner multibox */
     multiBoxShadow: boolean; /* owner multibox */
     mbInactive: 'target' | 'move' | 'stay'; /* owner multibox */
+    spectFollowViews: 0 | 1 | 4; /* owner multibox */
     middleMultiView: boolean; /* owner multibox */
     middleMultiViewWhenClose: boolean; /* owner multibox */
     multiboxAmount: number; /* owner multibox, range [2,6,1] */

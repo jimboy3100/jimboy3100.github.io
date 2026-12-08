@@ -180,7 +180,7 @@ function _lmFoodStaleSweep(spects, now) {
         /* the tile's tests on their own clock (performance.now(), #125 NET-10; now is Date.now()) */
         if (sp.player === true || typeof sp._lmCoverageOk !== 'function' || !sp._lmCoverageOk() || typeof sp._lmServerViewDisplay !== 'function')
             continue;
-        if (sp.tile != null && !(typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null)))
+        if ((sp.tile != null || sp._lmFollow !== undefined) && !(typeof sp._lmTileArrived === 'function' && sp._lmTileArrived(null)))
             continue;
         var r = sp._lmServerViewDisplay(_lmFoodCovR);
         if (!r || !(r[2] - r[0] > 2 * e) || !(r[3] - r[1] > 2 * e))

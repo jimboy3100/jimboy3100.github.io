@@ -105,7 +105,7 @@ window.lmFullMapRetry = function (): number {
     var list = window.spects || [], n = 0;
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
-        if (!s || s.player || s._lmTileState !== 'failed' || s.socket ||
+        if (!s || s.player || s._lmFollow !== undefined || s._lmTileState !== 'failed' || s.socket ||
             (mode === 'full' ? s.tile == null : s.tile != null)) continue;
         s._reconnectAttempts = 0;
         if (s._lmRetryPassiveConnect('retry', false)) n++;

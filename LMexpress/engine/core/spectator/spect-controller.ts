@@ -68,6 +68,9 @@
             var units = 0;
             lmSpects.retain((s) => {
                 if (s.player) { units++; return true; }
+                /* a follow view has its own owner (_lmFollowSync): no mode closes it (a multibox
+                 * start turns the in-game spectator off, _lmMbStart) */
+                if (s._lmFollow !== undefined) return true;
                 if ((s.tile != null ? 'full' : 'ingame') === mode) return true;
                 _lmSpecClose(s);
                 return false;
@@ -98,6 +101,8 @@
             var crowd = this._lmFullMapCrowd === true ? n > reopen : n > max;
             var changed = crowd !== this._lmFullMapCrowd;
             this._lmFullMapCrowd = crowd;
+            /* the follow views run where Full Map is refused, also with Full Map off */
+            this._lmFollowKick();
             if (window.lmSpecMode !== 'full') return;
             if (changed || (!crowd &&
                 !((this._lmSpecRetryAt || 0) > Date.now()) && this._lmFullMapMissing())) {
@@ -142,7 +147,7 @@
              * somehow survived. A mode switch to 'off' (_lmSpecSetMode) already closes them,
              * but a reconciliation call in mode 'off' should clean up any leak. */
             if (mode !== 'ingame' && mode !== 'full') {
-                if (mode === 'off' || !mode) lmSpects.retain(_lmSpecKeepUnits, 'reconcile off');
+                if (mode === 'off' || !mode) lmSpects.retain(_lmSpecKeepOwn, 'reconcile off');
                 return 0;
             }
             /* a replay or Practice is no game server: open nothing and keep the mode quietly (the
@@ -165,6 +170,7 @@
                  * throws still compacts the list (lmSpects.retain) */
                 var _igOrd: Spect | null = null;
                 lmSpects.retain((s) => {
+                    if (s._lmFollow !== undefined) return true;
                     if (!s.player && s.tile != null) { _lmSpecClose(s); return false; }
                     if (!s.player) {
                         /* second ordinary spectator: close it */
@@ -182,7 +188,7 @@
              * Party; few enough players). MB-R27: an ordinary spectator closes too. */
             if (this._lmFullMapModeOff() || !this.integrity ||
                 this._lmLbSeq !== (this._connectSeq || 0) || this._lmFullMapCrowd !== false) {
-                lmSpects.retain(_lmSpecKeepUnits, 'reconcile crowd');
+                lmSpects.retain(_lmSpecKeepOwn, 'reconcile crowd');
                 return 0;
             }
             if (!this.mapOffsetFixed || !this.isSocketOpen() || !this._lmConnIs('live')) return 0;
@@ -195,6 +201,7 @@
             var n = plan.tiles.length, have = this._lmSpecHave || (this._lmSpecHave = []), open = 0;
             for (i = 0; i < n; i++) have[i] = false;
             lmSpects.retain((s) => {
+                if (s._lmFollow !== undefined) return true;
                 if (!s.player && s.tile != null) {
                     if (!(s.tile >= 0 && s.tile < n) || have[s.tile]) {
                         _lmSpecClose(s);
@@ -250,8 +257,142 @@
             var noSp = this.serverType === 'sigmally' || this.serverType === 'senpa';
             if (typeof lmWorldDom === 'function') lmWorldDom('specShow', noSp);
             this._lmSpecReconcile();
+            this._lmFollowKick();
+        },
+        /* Follow views (#137 gap 2; design: multibox README "Follow views"): where Full Map is refused
+         * on this connection (Teams / Battle Royale, _lmFullMapModeOff; more than
+         * LM_FULLMAP_MAX_PLAYERS players by this connection's own leaderboard, _lmFullMapCrowd) and
+         * only on agar.io (integrity: the free spectator and its transform are Full Map's), with the
+         * main socket live and its border known. Not where no spectator runs (_lmSpecReconcile: a
+         * replay, Practice, Sigmally / Senpa, a private room). Full Map on or off does not matter: the
+         * grid does not open here. */
+        _lmFollowWhere() {
+            if (!this.integrity || !this.mapOffsetFixed || !this.isSocketOpen() || !this._lmConnIs('live')) return false;
+            if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa' ||
+                (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws))) return false;
+            return this._lmFullMapModeOff() || (this._lmLbSeq === (this._connectSeq || 0) && this._lmFullMapCrowd === true);
+        },
+        /* The one owner of the follow views (one round every LM_FOLLOW_TICK_MS on the shared net tick,
+         * after the players' sends: _lmFollowKick). Settings "Follow views" (spectFollowViews 1 or 4)
+         * gives each own player that many free spectators centred on it (lmFollowPlan), P1 (this
+         * connection) then P2-P6 in slot order, at most LM_FOLLOW_MAX together: a player whose 4 do
+         * not fit any more gets 1, then none (slot order, not the player in control: a Tab never moves
+         * views between players). A living player's views follow its centre: a view is moved once its
+         * place is LM_FOLLOW_STEP off (its tile tick sends the new target at once, _lmTileTick); a dead
+         * player's stay where it died for LM_FOLLOW_LINGER_MS (5 s) and close then; a unit whose
+         * socket is not open (lost, reconnecting, removed) or a player gone closes its views at once.
+         * Off, or Full Map not refused here (_lmFollowWhere): every follow view closes. Its state is
+         * its own (the views' _lmFollow, _lmFollowSeen of this connection, _lmFollowRetryAt): no Full
+         * Map tile, slot, grid, retry or health counts a follow view, and no spectator mode, multibox
+         * start or stop closes one (the server change / lost connection flush closes all). A view that
+         * failed, was refused (114) or asked for a captcha keeps its place until its player's views
+         * close; a view that cannot be made holds the opening for 3 s, doubled up to 3 min. Bounded:
+         * one pass over spects and at most LM_FOLLOW_MAX views a round; nothing waits on it. Returns
+         * how many views it opened. */
+        _lmFollowSync(now?: number) {
+            now = now || performance.now();
+            var per = _lmFollowPer(), list = window.spects || [], i;
+            var seen = this._lmFollowSeen || (this._lmFollowSeen = new Map<string, LmFollowSeen>());
+            var conn = +(this._connectSeq || 0);
+            if (this._lmFollowConn !== conn) { seen.clear(); this._lmFollowConn = conn; }
+            /* per player key, the views it gets this round (0: its views close) */
+            var want = new Map<string, number>();
+            if (per > 0 && this._lmFollowWhere()) {
+                var left = typeof LM_FOLLOW_MAX === 'number' ? LM_FOLLOW_MAX : 8;
+                left -= _lmFollowNote(want, seen, 'p1', this.play && this.playerCells && this.playerCells.length > 0, this.playerX, this.playerY, per, left, now);
+                for (var slot = 2; slot <= 6; slot++) {
+                    for (i = 0; i < list.length; i++) {
+                        var u = list[i];
+                        if (!u || u.player !== true || u.slotId !== slot || u._lmRemoved || !u.isSocketOpen()) continue;
+                        left -= _lmFollowNote(want, seen, 'u' + slot + ':' + u.slotEpoch, u.active === true && u._lmCentreOk(), u.playerX, u.playerY, per, left, now);
+                        break;
+                    }
+                }
+            }
+            seen.forEach(function (_e, k) { if (!want.has(k)) seen.delete(k); });
+            var view = lmServerViewSize(LM_SPECT_FREE_SCALE), buf = this._lmFollowBuf || (this._lmFollowBuf = [] as number[]);
+            var have = this._lmFollowHave || (this._lmFollowHave = new Set<string>()), step = LM_FOLLOW_STEP;
+            have.clear();
+            /* the views kept move to their place; the others close and leave spects */
+            lmSpects.retain(function (s) {
+                var f = s._lmFollow;
+                if (f === undefined) return true;
+                var n = want.get(f.key) || 0, e = seen.get(f.key), id = f.key + '#' + f.idx;
+                if (!(f.idx < n) || !e || have.has(id)) { _lmSpecClose(s); return false; }
+                have.add(id);
+                lmFollowPlan(e.x, e.y, n, view[0], view[1], LM_WORLD_SIZE, buf);
+                var x = buf[2 * f.idx], y = buf[2 * f.idx + 1];
+                if (s.staticX == null || s.staticY == null || Math.abs(x - s.staticX) > step || Math.abs(y - s.staticY) > step) {
+                    s.staticX = x;
+                    s.staticY = y;
+                }
+                return true;
+            }, 'follow');
+            var made = 0;
+            if (want.size && !((this._lmFollowRetryAt || 0) > now)) {
+                var failed = false;
+                want.forEach((n, key) => {
+                    var e = seen.get(key);
+                    if (failed || !e) return;
+                    lmFollowPlan(e.x, e.y, n, view[0], view[1], LM_WORLD_SIZE, buf);
+                    for (var k = 0; k < n && !failed; k++) {
+                        if (have.has(key + '#' + k)) continue;
+                        try {
+                            addFollowSpectator(key, k, buf[2 * k], buf[2 * k + 1]);
+                            have.add(key + '#' + k);
+                            made++;
+                        } catch (err) {
+                            /* one socket failure is not repeated for every view this round */
+                            failed = true;
+                            this._lmFollowFailures = Math.min(7, (this._lmFollowFailures || 0) + 1);
+                            this._lmFollowRetryAt = now + Math.min(180000, 3000 * Math.pow(2, this._lmFollowFailures - 1));
+                            console.error('[SPECT] follow view ' + key + '#' + k + ' could not be opened:', err);
+                        }
+                    }
+                });
+                if (!failed) this._lmFollowFailures = 0;
+            }
+            /* off and nothing left: the net tick entry goes (Settings or a leaderboard starts it again) */
+            if (!per && !have.size && this._lmFollowTick) {
+                lmNetTick.remove(this._lmFollowTick);
+                this._lmFollowTick = 0;
+            }
+            return made;
+        },
+        /* starts the follow views' round (_lmFollowSync) on the shared net tick when the setting is on
+         * and it is not running (addSpect, every leaderboard, the setting's change); it stops itself */
+        _lmFollowKick() {
+            if (this._lmFollowTick || !_lmFollowPer() || typeof lmNetTick === 'undefined' || typeof addFollowSpectator !== 'function') return;
+            this._lmFollowTick = lmNetTick.add(() => { this._lmFollowSync(); }, LM_FOLLOW_TICK_MS, lmNetTick.RANK_TILE);
         }
     });
+    /* the follow views' round (ms), how far a view's place moves before it is sent again (world
+     * units; the tile tick sends a changed target at once) and how long a dead player's views stay */
+    var LM_FOLLOW_TICK_MS = 250, LM_FOLLOW_STEP = 48, LM_FOLLOW_LINGER_MS = 5000;
+    /* Settings "Follow views" (spectFollowViews): 0 off, 1 or 4 per player */
+    function _lmFollowPer(): number {
+        var v = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? +defaultmapsettings.spectFollowViews : 0;
+        return v === 4 ? 4 : v === 1 ? 1 : 0;
+    }
+    /* One player's round: alive with a centre, its views follow it (seen: its world centre, now);
+     * not alive, they stay where it was for LM_FOLLOW_LINGER_MS; then, or never seen alive on this
+     * connection, it has none. Its count: per while left allows, else 1, else 0. Returns it. */
+    function _lmFollowNote(want: Map<string, number>, seen: Map<string, LmFollowSeen>, key: string, alive: boolean,
+        px: number, py: number, per: number, left: number, now: number): number {
+        var e = seen.get(key);
+        if (alive && Number.isFinite(px) && Number.isFinite(py)) {
+            /* the drawn centre (Rotate Map undone) -> canonical world, as a tile's place */
+            var x = (lmDisplayFlip(px, 0) - lmMainCentre(0)) * lmMainScale(0), y = (lmDisplayFlip(py, 1) - lmMainCentre(1)) * lmMainScale(1);
+            if (Number.isFinite(x) && Number.isFinite(y)) {
+                if (!e) seen.set(key, e = { x: x, y: y, at: now });
+                else { e.x = x; e.y = y; e.at = now; }
+            }
+        }
+        if (!e || now - e.at > LM_FOLLOW_LINGER_MS) return 0;
+        var n = left >= per ? per : left >= 1 ? 1 : 0;
+        if (n) want.set(key, n);
+        return n;
+    }
     /* MB-R40: a close that throws (its socket is closed anyway, Spect.closeConnection) is reported
      * and stops no loop */
     function _lmSpecClose(s: Spect): void {
@@ -263,5 +404,14 @@
         _lmSpecClose(s);
         return false;
     }
+    /* the same, the follow views kept too (their owner, _lmFollowSync, closes them): spectator mode
+     * off and the Full Map grid held closed (where the follow views run) */
+    function _lmSpecKeepOwn(s: Spect): boolean {
+        return s._lmFollow !== undefined || _lmSpecKeepUnits(s);
+    }
+    /* the follow views' setting changed: start their round at once (it closes them when off) */
+    if (window._lmHooks) window._lmHooks.on('settingApplied', function lmFollowApplied(d) {
+        if (d && d.key === 'spectFollowViews' && window.legendmod && typeof window.legendmod._lmFollowKick === 'function') window.legendmod._lmFollowKick();
+    });
     window._lmCore_spect_controller = true;
 })();

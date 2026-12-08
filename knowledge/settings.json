@@ -546,6 +546,16 @@
         "stay"
       ]
     },
+    "spectFollowViews": {
+      "label": "Follow views where Full Map cannot run (Teams, Battle Royale, crowded servers)",
+      "owner": "multibox",
+      "default": 0,
+      "choices": [
+        0,
+        1,
+        4
+      ]
+    },
     "middleMultiView": {
       "label": "View on middle of all players (always, also when far apart)",
       "owner": "multibox",

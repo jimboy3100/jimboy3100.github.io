@@ -226,7 +226,7 @@
                     return;
                 if (window.clientProfiler && window.clientProfiler.netOn)
                     window.clientProfiler.net.receive(this, this._lmTileQuarantined());
-                if (!(this.tile != null && this.player !== true && this._lmTQPut(message)))
+                if (!(this._lmPassiveView() && this._lmTQPut(message)))
                     this.onmessage(message);
             };
             socket.onerror = () => {
@@ -486,7 +486,9 @@
                 return false;
             if (!Array.isArray(window.spects) || window.spects.indexOf(this) < 0)
                 return false;
-            if (this.tile != null ? window.lmSpecMode !== 'full' : window.lmSpecMode !== 'ingame')
+            /* a follow view retries while its owner keeps it in spects (LM._lmFollowSync closes and
+             * removes the ones it no longer wants), whatever the spectator mode */
+            if (this._lmFollow === undefined && (this.tile != null ? window.lmSpecMode !== 'full' : window.lmSpecMode !== 'ingame'))
                 return false;
             var lm = window.legendmod;
             return !!lm;

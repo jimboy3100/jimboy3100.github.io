@@ -635,6 +635,8 @@
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
              * and "Freeze inactive multibox unit", lmFoldMbInactive) */
             this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [['target', 'settings.mbInactiveTarget'], ['move', 'settings.mbInactiveMove'], ['stay', 'settings.mbInactiveStay']]);
+            /* spectators centred on each of your players where Full Map is refused (#137 gap 2) */
+            this.addChoiceBox(".multiBox", "spectFollowViews", "settings.spectFollowViews", [[0, 'settings.spectFollowOff'], [1, 'settings.spectFollow1'], [4, 'settings.spectFollow4']]);
             /* Line split section; its key is set in Hotkeys ("Line split"). */
             this.addOptions([], "lineSplitGroup");
             this.addSliderBox(".lineSplitGroup", "lineSplitCount", 2, 4, 1);

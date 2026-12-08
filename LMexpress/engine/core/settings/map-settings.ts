@@ -59,6 +59,9 @@ var defaultmapsettings: LmSettingsValues = {
      * and stays there, 'stay' holds where it is. It replaces the switches multiKeepMoving and
      * mbFreeze (lmFoldMbInactive). */
     mbInactive: 'move',
+    /* "Follow views" (#137 gap 2): where Full Map is refused (Teams, Battle Royale, a crowded server)
+     * each own living player gets 0 (off), 1 or 4 free spectators centred on it (LM._lmFollowSync) */
+    spectFollowViews: 0,
     middleMultiView: false,
     middleMultiViewWhenClose: true,
     /* the most Multibox players (P1 included) Add Player may open: 2, P1 + P2, as shipped; a
@@ -382,6 +385,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     oneColoredSpectator: { owner: 'multibox', consumers: ['runtime-globals'] },
     multiBoxShadow: { owner: 'multibox', consumers: ['app-menu', 'app-ui-bindings', 'app-profiles', 'app-skin-upload', 'runtime-globals', 'render-2d-pixi-removed', 'cell-model'] },
     mbInactive: { owner: 'multibox', choices: ['target', 'move', 'stay'], from: ['multiKeepMoving', 'mbFreeze'], consumers: ['app-menu-build', 'map-settings'] },
+    spectFollowViews: { owner: 'multibox', choices: [0, 1, 4], consumers: ['app-menu-build', 'spect-controller'] },
     middleMultiView: { owner: 'multibox', consumers: ['render-frame', 'hotkeysCommand'] },
     middleMultiViewWhenClose: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
     /* how many players Add Player may open, the main one included (lmMbCapacity); it opens no

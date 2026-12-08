@@ -2461,6 +2461,142 @@ const p1Lobby = (c) => {
     check('spectators for everyone: no licence, no clan tag: the in-game spectator and Full Map turn on (real _lmSpecSetMode), addSpect shows the buttons and opens them, no toast, no gate left', ingame && full && sc.lmSpecMode === 'full' && reconciles === 3 && dom.join() === 'specShow,specShow,specShow' &&
         !toasts.length && !('_lmSpecEligible' in lmo), JSON.stringify({ ingame, full, mode: sc.lmSpecMode, reconciles, dom, toasts }));
 }
+/* #137 gap 2, follow views: the real LM._lmFollowSync / _lmFollowWhere of spectator/spect-controller.js
+ * with the real lmFollowPlan of spect/viewport-plan.js. Where Full Map is refused (Teams; a crowded
+ * FFA by this connection's leaderboard) each own living player gets 1 or 4 free spectators centred on
+ * it, at most LM_FOLLOW_MAX together in slot order; they follow it, stay 5 s after its death, close at
+ * once when its socket goes, and close all where Full Map runs (FFA, few players) or with the option
+ * off. Spectator mode changes (a multibox start turns the in-game spectator off) never close them,
+ * and they are no in-game spectator or Full Map tile. */
+{
+    const root = path.join(__dirname, '..', '..', 'LMexpress', 'engine');
+    const scSrc = fs.readFileSync(path.join(root, 'core', 'spectator', 'spect-controller.js'), 'utf8');
+    const vpSrc = fs.readFileSync(path.join(root, 'spect', 'viewport-plan.js'), 'utf8');
+    const spects = [];
+    const ticks = [];
+    const lmo = {
+        serverType: 'agario', integrity: true, gameMode: ':teams', mapOffsetFixed: true, ws: 'wss://live.example',
+        play: true, playerCells: [{}], playerX: 0, playerY: 0, _connectSeq: 1, _lmLbSeq: 1, _lmFollowTick: 7,
+        isSocketOpen: () => true, _lmConnIs: () => true, _lmSpecLocal: () => false
+    };
+    const settings = { spectFollowViews: 4 };
+    const sc = {
+        console, Date, Math, Map, Set, performance, lmSpecMode: 'off', spects, legendmod: lmo, defaultmapsettings: settings,
+        LM_WORLD_SIZE: 14142.135623730952, lmDisplayFlip: (v) => v, lmMainCentre: () => 0, lmMainScale: () => 1,
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        lmSpects: {
+            add: (s) => { spects.push(s); return true; },
+            retain: (pred) => {
+                const keep = spects.filter((s) => pred(s));
+                const n = spects.length - keep.length;
+                spects.length = 0;
+                spects.push(...keep);
+                return n;
+            }
+        },
+        lmNetTick: { RANK_TILE: 200, add: () => { ticks.push('add'); return 9; }, remove: () => { ticks.push('remove'); } },
+        addFollowSpectator: (key, idx, x, y) => {
+            const v = { staticX: x, staticY: y, player: false, tile: null, _lmFollow: { key, idx }, closed: false, closeConnection() { this.closed = true; } };
+            spects.push(v);
+            return v;
+        },
+        addSpectator: () => { spects.push({ staticX: null, staticY: null, player: false, tile: null, closed: false, ingame: true, closeConnection() { this.closed = true; } }); },
+        lmT: (k) => k, toastr: { warning() { }, error() { } }
+    };
+    sc.window = sc;
+    vm.createContext(sc);
+    vm.runInContext(vpSrc, sc, { filename: 'viewport-plan.js' });
+    vm.runInContext(scSrc, sc, { filename: 'spect-controller.js' });
+    const unit = (slot, epoch, x, y) => ({
+        player: true, slotId: slot, slotEpoch: epoch, open: true, active: true, playerX: x, playerY: y,
+        isSocketOpen() { return this.open; }, _lmCentreOk() { return this.active; }, closeConnection() { this.open = false; }
+    });
+    const views = (key) => spects.filter((s) => !s.player && !!s._lmFollow && (!key || s._lmFollow.key === key));
+    const half = 14142.135623730952 / 2 + 8;
+    const viewW = 2028.7 / 0.4, viewH = 1188.8 / 0.4;
+    const bad = [];
+    const want = (name, ok, info) => { if (!ok)
+        bad.push(name + (info !== undefined ? ' ' + JSON.stringify(info) : '')); };
+    let t = 1000;
+    const p2 = unit(2, 5, 1500, -1000), p3 = unit(3, 1, -3000, 2000);
+    spects.push(p2);
+    /* Teams, 4 per player: P1 and P2 get 4 each, centred on them, inside the map */
+    let made = lmo._lmFollowSync(t);
+    const v1 = views('p1'), v2 = views('u2:5');
+    const cx = (vs) => vs.reduce((a, v) => a + v.staticX, 0) / vs.length;
+    const cy = (vs) => vs.reduce((a, v) => a + v.staticY, 0) / vs.length;
+    want('teams: 4 + 4 views opened', made === 8 && v1.length === 4 && v2.length === 4, { made, p1: v1.length, p2: v2.length });
+    want('teams: each group centred on its player', Math.abs(cx(v1)) < 1e-6 && Math.abs(cy(v1)) < 1e-6 && Math.abs(cx(v2) - 1500) < 1e-6 && Math.abs(cy(v2) + 1000) < 1e-6, [cx(v1), cy(v1), cx(v2), cy(v2)]);
+    want('teams: a 2 x 2 group overlaps by the Full Map seam', Math.abs(Math.abs(v1[1].staticX - v1[0].staticX) - (viewW - 64)) < 1e-6 &&
+        Math.abs(Math.abs(v1[2].staticY - v1[0].staticY) - (viewH - 64)) < 1e-6, v1.map((v) => [v.staticX, v.staticY]));
+    /* no in-game spectator or Full Map tile among them */
+    want('follow views are no tile and no player', views().every((v) => v.tile == null && v.player === false));
+    /* budget: a third player alive gets none (LM_FOLLOW_MAX 8, slot order); 1 per player: 3 views */
+    spects.push(p3);
+    made = lmo._lmFollowSync(t += 250);
+    want('budget: P3 gets no view over LM_FOLLOW_MAX', made === 0 && views().length === 8 && views('u3:1').length === 0, { made, n: views().length });
+    settings.spectFollowViews = 1;
+    lmo._lmFollowSync(t += 250);
+    want('1 per player: one view each, centred on the player', views().length === 3 && views('p1').length === 1 && views('u3:1').length === 1 &&
+        views('u3:1')[0].staticX === -3000 && views('u3:1')[0].staticY === 2000, views().map((v) => [v._lmFollow.key, v.staticX, v.staticY]));
+    /* follows its player past LM_FOLLOW_STEP only; clamped inside the map at its edge */
+    const one = views('p1')[0];
+    lmo.playerX = 20;
+    lmo._lmFollowSync(t += 250);
+    const still = one.staticX === 0;
+    lmo.playerX = 1500;
+    lmo._lmFollowSync(t += 250);
+    want('re-targeted: a small move keeps the place, a larger one moves the view', still && one.staticX === 1500 && !one.closed, one.staticX);
+    lmo.playerX = 7000;
+    lmo.playerY = -7000;
+    lmo._lmFollowSync(t += 250);
+    want('clamped: the view stays inside the map at its corner', Math.abs(one.staticX - (half - viewW / 2)) < 1e-6 && Math.abs(one.staticY + (half - viewH / 2)) < 1e-6, [one.staticX, one.staticY]);
+    lmo.playerX = 0;
+    lmo.playerY = 0;
+    /* death: the views stay 5 s where the player was, then close; a lost socket closes them at once */
+    p2.active = false;
+    const p2v = views('u2:5')[0];
+    lmo._lmFollowSync(t += 4000);
+    const kept = views('u2:5').length === 1 && !p2v.closed;
+    lmo._lmFollowSync(t += 1100);
+    want('death: views kept 5 s, then closed', kept && views('u2:5').length === 0 && p2v.closed, { kept });
+    p2.active = true;
+    lmo._lmFollowSync(t += 250);
+    const reopened = views('u2:5').length === 1;
+    const p3v = views('u3:1')[0];
+    p3.open = false;
+    lmo._lmFollowSync(t += 250);
+    want('respawn reopens; a disconnect closes at once', reopened && p3v.closed && views('u3:1').length === 0, { reopened });
+    p3.open = true;
+    lmo._lmFollowSync(t += 250);
+    /* spectator modes keep them (the in-game spectator off at a multibox start, Full Map tries) */
+    lmo._lmSpecSetMode('ingame');
+    lmo._lmSpecReconcile();
+    const ig = spects.filter((s) => s.ingame).length;
+    lmo._lmSpecSetMode('off');
+    lmo._lmSpecReconcile();
+    want('spectator modes never close a follow view; the in-game spectator is still exactly one', ig === 1 && views().length === 3 && views().every((v) => !v.closed) &&
+        !spects.some((s) => s.ingame), { ig, n: views().length });
+    /* where Full Map runs: FFA with few players closes them (the grid's place); a crowded FFA opens them */
+    lmo.gameMode = ':ffa';
+    lmo._lmFullMapCrowd = false;
+    lmo._lmFollowSync(t += 250);
+    const ffa = views().length;
+    lmo._lmFullMapCrowd = true;
+    lmo._lmFollowSync(t += 250);
+    const crowd = views().length;
+    lmo._lmLbSeq = 0;
+    lmo._lmFollowSync(t += 250);
+    want('FFA: none where Full Map runs; a crowded server (this connection\'s count) has them; an old count does not', ffa === 0 && crowd === 3 && views().length === 0, { ffa, crowd, old: views().length });
+    lmo._lmLbSeq = 1;
+    lmo._lmFollowSync(t += 250);
+    /* off: every view closes and the round leaves the net tick */
+    settings.spectFollowViews = 0;
+    const before = views();
+    lmo._lmFollowSync(t += 250);
+    want('off: all closed, the round stopped', before.length === 3 && before.every((v) => v.closed) && views().length === 0 && ticks.join() === 'remove' && !lmo._lmFollowTick, { n: before.length, ticks });
+    check('#137 gap 2 follow views (real _lmFollowSync, lmFollowPlan): 1 or 4 per own player where Full Map is refused, budget, re-target, death linger, disconnect, modes, FFA, off', bad.length === 0, bad.join('; '));
+}
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
