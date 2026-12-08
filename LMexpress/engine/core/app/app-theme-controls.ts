@@ -138,6 +138,10 @@
                 ds[name] = this.value;
                 app[callback]();
             });
+            /* the reset button to the theme default (the Settings tab's helper; its input event runs the
+             * setter above and the Theme tab's save) */
+            var menuApp = window.application;
+            if (menuApp && typeof menuApp._lmAddInputReset === 'function') menuApp._lmAddInputReset(document.getElementById(name), (LM_THEME_DEFAULTS as LmThemeByName)[name], 'input');
         },
         addCursorBox(id: string, url: string) {
             if (url === defaultSettings.customCursor) {

@@ -112,8 +112,14 @@
             else {
                 /* imgur page link (imgur.com/<id>) is an HTML page, not the image */
                 var imgurPage = /^(?:https?:\/\/)?(?:www\.|m\.)?imgur\.com\/([a-zA-Z0-9]{5,8})\/?(?:[?#].*)?$/i.exec(url);
+                /* giphy page or embed link (giphy.com/gifs/<slug>-<id>, giphy.com/gifs/<id>, giphy.com/embed/<id>)
+                 * is an HTML page too: its mp4 (a video skin, lighter than the gif). Direct media links
+                 * (media.giphy.com, i.giphy.com) are files already and stay as they are. */
+                var giphyPage = imgurPage ? null : /^(?:https?:\/\/)?(?:www\.)?giphy\.com\/(?:gifs\/(?:[\w-]*-)?|embed\/)([a-zA-Z0-9]{6,40})\/?(?:[?#].*)?$/i.exec(url);
                 if (imgurPage)
                     out = 'https://i.imgur.com/' + imgurPage[1] + '.png';
+                else if (giphyPage)
+                    out = 'https://media.giphy.com/media/' + giphyPage[1] + '/giphy.mp4';
                 else if (url.startsWith('http://'))
                     out = url.replace('http://', 'https://');
                 else if (url.startsWith('https://') || url.startsWith('data:'))

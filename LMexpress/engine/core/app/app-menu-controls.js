@@ -114,6 +114,45 @@
             }).on('change', /** @this {HTMLInputElement} */ function () {
                 apply(this);
             });
+            this._lmAddInputReset(document.getElementById(name), LM_SETTINGS_DEFAULTS[name], 'change');
+        },
+        /* The small reset button inside a text box (this addInputBox and the Theme tab's): it puts the
+         * default value back into the box and fires the box's own event (change: Settings, input: Theme), so
+         * the existing setter and save run as for typed text; a broken sound or image URL needs no paste.
+         * The button sits in a wrapper around the input, so the box keeps its title and input order. */
+        _lmAddInputReset(input, value, eventName) {
+            if (!input || !(input instanceof HTMLInputElement) || !input.parentNode)
+                return;
+            if (!document.getElementById('lm-input-reset-style')) {
+                var st = document.createElement('style');
+                st.id = 'lm-input-reset-style';
+                st.textContent = '.lm-input-reset-wrap{position:relative;display:block}' +
+                    '.lm-input-reset-wrap>input.form-control{padding-right:24px}' +
+                    '.lm-input-reset{position:absolute;right:3px;top:50%;transform:translateY(-50%);padding:1px 5px;margin:0;border:0;background:none;color:inherit;opacity:.5;font-size:13px;line-height:1;cursor:pointer}' +
+                    '.lm-input-reset:hover,.lm-input-reset:focus{opacity:1}';
+                document.head.appendChild(st);
+            }
+            var def = value == null ? '' : String(value);
+            var wrap = document.createElement('span');
+            wrap.className = 'lm-input-reset-wrap';
+            input.parentNode.insertBefore(wrap, input);
+            wrap.appendChild(input);
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lm-input-reset';
+            btn.textContent = '↺';
+            btn.title = lmT('settings.resetSett');
+            btn.setAttribute('aria-label', btn.title);
+            btn.setAttribute('data-i18n-title', 'settings.resetSett');
+            btn.setAttribute('data-i18n-aria-label', 'settings.resetSett');
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (input.value === def)
+                    return;
+                input.value = def;
+                input.dispatchEvent(new Event(eventName, { bubbles: true }));
+            });
+            wrap.appendChild(btn);
         },
         /* A setting with a few named values as one dropdown (Mass format, Game stats position, Cell
          * physics). The select has the setting's id, so the Settings search, the presets and the profiles

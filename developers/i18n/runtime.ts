@@ -66,13 +66,21 @@
     function save(code: string): void {
         try { W.localStorage.setItem('languagemod', String(CODES.indexOf(code) + 1)); } catch (e) { }
     }
-    /* the browser's language when it is one of the supported languages ("el-GR" -> el), else null (the same rule
-     * as play.html's loading screen) */
+    /* the first supported language of the browser's list (navigator.languages in order, then navigator.language:
+     * "uk, ru" -> ru, "el-GR" -> el), else null (the same rule as play.html's loading screen) */
     function browserLang(): string | null {
-        var nav = (W.navigator || {}) as { language?: string; userLanguage?: string };
-        var two = String(nav.language || nav.userLanguage || '').slice(0, 2).toLowerCase();
-        /* older Android WebViews report Indonesian with the old code "in" */
-        return toCode(two === 'in' ? 'id' : two);
+        var nav = (W.navigator || {}) as { languages?: readonly string[]; language?: string; userLanguage?: string };
+        var list: unknown[] = [];
+        try { if (nav.languages && nav.languages.length) list = Array.prototype.slice.call(nav.languages); } catch (e) { }
+        list.push(nav.language, nav.userLanguage);
+        for (var i = 0; i < list.length; i++) {
+            var two = String(list[i] || '').slice(0, 2).toLowerCase();
+            if (!/^[a-z]{2}$/.test(two)) continue;
+            /* older Android WebViews report Indonesian with the old code "in" */
+            var code = toCode(two === 'in' ? 'id' : two);
+            if (code) return code;
+        }
+        return null;
     }
     function own(o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); }
 

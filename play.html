@@ -110,7 +110,22 @@ var _lmBootLoadingTexts = ["Loading... please wait", "\u03a6\u03cc\u03c1\u03c4\u
     catch (e) { }
     if (!(langN >= 1 && langN <= LANG_TEXT.length)) {
         const numbers = { en: 1, el: 2, es: 3, bg: 4, fr: 5, ar: 6, zh: 7, ru: 8, de: 9, tr: 10, pl: 11, nl: 12, pt: 13, id: 14, 'in': 14, ja: 15, it: 16 };
-        langN = numbers[(navigator.language || '').slice(0, 2).toLowerCase()] || 1;
+        /* the first supported entry of the browser's list (navigator.languages in order, then
+         * navigator.language), as LMi18n's browserLang in developers/i18n/runtime.ts */
+        var navLangs = [];
+        try {
+            if (navigator.languages && navigator.languages.length)
+                navLangs = Array.prototype.slice.call(navigator.languages);
+        }
+        catch (e) { }
+        navLangs.push(navigator.language);
+        langN = 0;
+        for (var li = 0; li < navLangs.length && !langN; li++) {
+            var two = String(navLangs[li] || '').slice(0, 2).toLowerCase();
+            langN = Object.prototype.hasOwnProperty.call(numbers, two) ? numbers[two] || 0 : 0;
+        }
+        if (!langN)
+            langN = 1;
     }
     text.textContent = LANG_TEXT[langN - 1];
     if (langN === 6)

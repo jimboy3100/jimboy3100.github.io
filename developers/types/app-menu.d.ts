@@ -145,6 +145,8 @@ interface LmApplication {
     addOptionTo(section: string, option: string): void;
     /* name: a text setting; holder: the placeholder's text key; callback: run after a change */
     addInputBox(id: string, name: LmSettingKey, holder: string, callback: LmAppCallback): void;
+    /* the reset button of a text box: value is its default, eventName the box's event that applies it */
+    _lmAddInputReset(input: HTMLElement | null, value: unknown, eventName: 'change' | 'input'): void;
     /* choices: [value, text key] pairs; label: the title's text key */
     addChoiceBox(id: string, name: LmSettingKey, label: string, choices: [string | number, string][]): void;
     _lmChoiceSync(name: LmSettingKey): void;
