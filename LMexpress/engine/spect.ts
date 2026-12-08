@@ -487,6 +487,14 @@ class Spect {
                     this._lmSpawn('hello')
                     return
                 }
+                /* a click that starts no sign-in (Google's library still loading, blocked or failed:
+                 * master-oauth.js _lmGoogleLoginReady) set no login wait either: guest now, as without
+                 * the Facebook SDK below, not after the 60 s timer (#136 DEP-05) */
+                if (typeof window._lmGoogleLoginReady !== 'function' || !window._lmGoogleLoginReady()) {
+                    console.warn('[SPECT] Google sign-in is not ready (loading or blocked); the multibox unit plays as guest')
+                    this._lmSpawn('hello')
+                    return
+                }
                 this._lmPendLogin("google")
                 gBtn.click()
                 //this.handleSendNick()

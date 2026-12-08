@@ -266,6 +266,15 @@
      * own script on agar.io): a click said nothing, and nothing at all when that script stalled or failed.
      * Until setup attaches the real handler (_lmGoogleBound) it says Google is still loading, or blocked. */
     var _lmGoogleBound = false, _lmGoogleFailed = false;
+    /* GIS (our sites): its library loaded and initialised (_lmSetupGis's gisReady); null with gapi.auth2 */
+    var _lmGisUp = null;
+    /* A click on the Google button starts a sign-in now: its handler is set up, its library did not fail
+     * and, with GIS, it is loaded (the handler returns with a "still loading" notice before that). A
+     * multibox unit asks before it waits for that popup (spect.js getTheOppositeSocialToken), so a click
+     * that starts nothing no longer holds it 60 s (#136 DEP-05, LM-R01). */
+    window._lmGoogleLoginReady = function () {
+        return _lmGoogleBound && !_lmGoogleFailed && (!_lmGisUp || _lmGisUp());
+    };
     function _lmGoogleSdkFailed() {
         _lmGoogleFailed = true;
         _lmLoginSdkMissing("google");
@@ -345,6 +354,7 @@
             return;
         }
         var gisReady = false;
+        _lmGisUp = function () { return gisReady; };
         /** @type {((token: string | null) => void) | null} */
         var pendingRefresh = null;
         /** @type {number | null} */

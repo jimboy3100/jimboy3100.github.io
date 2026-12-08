@@ -2453,6 +2453,18 @@ pending.push((async () => {
         (g2.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel: string) => (sel === '#gplusLogin' ? {} : null) } }));
         check('    ... the Google button before its setup says "still loading", "blocked" once gapi\'s script failed, nothing more once set up',
             loading === 1 && blockedClick === 1 && !g2.toasts.length, [loading, blockedClick, JSON.stringify(g2.toasts)].join(' / '));
+        /* #136 DEP-05: _lmGoogleLoginReady (a multibox unit asks it before it waits for a Google popup) is
+         * true only when a click starts a sign-in: gapi set up, not failed; GIS set up and its library loaded */
+        const ready = (h: ReturnType<typeof createMasterHarness>): boolean => typeof h.s._lmGoogleLoginReady === 'function' && (h.s._lmGoogleLoginReady as () => boolean)();
+        const g0 = createMasterHarness({ gisHost: 'agar.io' });
+        const gapiBefore = ready(g0);
+        const gl = createMasterHarness({});
+        gl.s.gapiAsyncInit!();
+        const gisLoading = ready(gl);
+        gl.s._lastScript!.onload!();
+        check('    #136 DEP-05 _lmGoogleLoginReady: false before gapi\'s setup, after its script failed, while GIS loads and after GIS failed; true once gapi is set up or GIS loaded',
+            !gapiBefore && !ready(g) && ready(g2) && !gisLoading && ready(gl) && !ready(gis),
+            JSON.stringify({ gapiBefore, failed: ready(g), set: ready(g2), gisLoading, gisLoaded: ready(gl), gisFailed: ready(gis) }));
     }
 
     /* 21. #114 AE master client contract (developers/types/config.d.ts LmMaster, no index signature):
@@ -3745,6 +3757,32 @@ pending.push((async () => {
     const gameReset = ogario.play === false && ogario.playerColor === null && !app.customSkinsMap.Nick;
     check('#136 DEP-03 relay connect: Play/Spectate with the relay down or still connecting keeps P1\'s life, colour and skins (relay roster, chat users and target reset); its onopen sends the spawn once; flushData still ends play',
         lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
+})();
+
+/* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
+ * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):
+ * guest at once, no login wait, no click; ready: the wait (_lmPendLogin) and one click, as before */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const sp = sourceAst.symbols(rd('LMexpress/engine/spect.js'), 'spect.js');
+    const run = (ready: boolean | null): string => {
+        const log: string[] = [];
+        const win: Record<string, unknown> = { MultiPending: null };
+        if (ready !== null) win._lmGoogleLoginReady = () => ready;
+        const doc = { getElementById: (id: string) => (id === 'gplusLogin' ? { click() { log.push('click'); } } : null) };
+        const master = { context: 'facebook', accessTokenGPlus: null, accessTokenFB: null };
+        const unit = Object.assign((new Function('window', 'document', 'master', 'lmMbAccLogin', 'lmMbTokenUsable', 'MultiTokenReady', 'console',
+            'return ({' + sp.symbol('Spect/getTheOppositeSocialToken') + '});') as (...a: unknown[]) => object)(
+            win, doc, master, () => false, () => true, () => { log.push('token'); }, { log() { }, warn() { } }), {
+            _lmServerType: 'official', integrity: true, accessTokenSent: false, _lmSpawnGen: 0, connectionGeneration: 3,
+            _lmSpawn(why: string) { log.push('spawn:' + why); }, _lmPendLogin(p: string) { log.push('pend:' + p); win.MultiPending = this; }
+        }) as unknown as { getTheOppositeSocialToken(): void };
+        unit.getTheOppositeSocialToken();
+        return log.join() + (win.MultiPending ? ' pending' : '');
+    };
+    const loading = run(false), absent = run(null), ok = run(true);
+    check('#136 DEP-05 a unit\'s Google login: not ready or no ready check: guest at once with no login wait or click; ready: the login wait and one click',
+        loading === 'spawn:hello' && absent === 'spawn:hello' && ok === 'pend:google,click pending', [loading, absent, ok].join(' | '));
 })();
 
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
