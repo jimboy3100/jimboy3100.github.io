@@ -33,7 +33,13 @@ negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one pla
 
 **Certification is outstanding**: real protocol captures and browser measurements
 (`../../spec/adapter.md` "Certification", `../../spec/performance.md` "Measuring") must confirm each
-offer before a day relying on it is published.
+offer before a day relying on it is published. The one real recording in the repository,
+`developers/tests/fixtures/jim.lm`, is from a private MultiOgar server (protocol 6 records), not the
+offered mode: `live-trophies.js` W1-W6 replay it through the game's own world update, the collector,
+this adapter and the SDK and hold for it (own cells claimed exactly, one token per own cell, food
+eats and death losses once, a split credited only with its one request and incomplete without it,
+accounting settled at the deaths only). It holds no merge, virus, enemy eat, Multibox unit or
+leaderboard own row; official Agar.io FFA captures with them are still needed.
 
 ## Detail records (`detail(x)`)
 
@@ -112,4 +118,4 @@ and the owner approves.
 Tests: `node developers/tests/trophy-sdk.js` (offers, unavailable reasons, January 1-3 negotiation,
 translation of collector and detail records into canonical messages accepted by the SDK, January 1
 and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
-(G5-G8: the real collector's detail records).
+(G5-G8: the real collector's detail records; W1-W6: the real recording above).

@@ -1,6 +1,8 @@
 /* Live daily trophies (#140): the runtime (LMexpress/challenges/core/live.js), its ledger and the game
  * collector (live-game.js), run in vm contexts with a FAKE test-only day package
  * (fixtures/live-day-fixture.js, never published) and synthetic evidence. Seconds, no browser.
+ * W1-W6 certify the collector, adapter and SDK on a real recording (fixtures/jim.lm) through the
+ * game's own world update.
  *   node developers/tests/live-trophies.js
  * External package harness (LMexpress/challenges/LIVE.md): runs a compiled day package against a
  * JSON array of synthetic evidence (each without seq and session) and prints the five slots:
@@ -9,6 +11,9 @@
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 const root = path.join(__dirname, '..', '..');
 const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
@@ -696,6 +701,200 @@ async function collectorTests(): Promise<void> {
     await d.game().stop();
 }
 
+/* ---- certification on a real recording (#140, sdk/spec/adapter.md "Certification") ----
+ * fixtures/jim.lm is a real Legend Mod recording (a private MultiOgar server, protocol 6 records;
+ * malformed.js reads it too): two lives of the main player in 979 world updates, own food eats, one
+ * split (radius 154 into two of 109 at one place) and two deaths (one cell eaten, then both). Its
+ * packets go through the game's own world update (handleMessage, updateCells, the own-cell opcodes
+ * and the death check, cut out of the rebuilt engine by symbol as malformed.js does) and then the
+ * real collector (live-game.js), adapter and SDK to the fake day. The connection is named an Agar.io
+ * FFA one without connection integrity: the engine then reads protocol 6 records exactly as for the
+ * private server (W1 checks the same world after every packet) and the collector observes it. Not an
+ * official Agar.io capture: certifying the official server needs one. A recording holds no outgoing
+ * input, so a second run adds the one split request the recorded split implies. */
+interface WireCell extends FakeCell { targetX: number; targetY: number; removeCell(): void }
+interface WireConn extends FakeConn {
+    playerCells: WireCell[]; indexedCells: Record<number, WireCell>; playerCellIDs: number[];
+    connectionIntegrity: boolean; integrity: boolean; handleMessage(d: DataView): void;
+}
+const JIM_SRC = (): string => sourcePaths.readSource(sourcePaths.resolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
+function jimPackets(): number[][] {
+    const quiet = (): undefined => undefined;
+    const ctx = newContext({ console: { log: quiet, info: quiet, warn: quiet }, URL, Uint8Array, Uint32Array, DataView, ArrayBuffer });
+    for (const f of ['ogario/modules/utils/_namespace.js', 'ogario/modules/replaystudio.js']) vm.runInContext(sourcePaths.readSource(sourcePaths.resolvePath(f)), ctx);
+    const lib = (ctx['LMReplayStudio'] as { lib: { parseLmText(s: string): { packets: DataView[] } } }).lib;
+    return lib.parseLmText(sourcePaths.readSource(sourcePaths.resolvePath('extras/jim.lm'))).packets.map(d => Array.from(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)));
+}
+/* the world update of the game with no-op stand-ins around it (malformed.js "client") */
+function wireClient(src: string, serverType: string, integrity: boolean): { conn: WireConn; g: Ctx; errors: string[] } {
+    const code = sourceAst.symbols(src, 'ogario.v4.js');
+    const block = (head: string): string => { const b = testHelpers.codeBlock(src, head); if (!b) throw new Error('not in the engine: ' + head); return b; };
+    const noop = (): undefined => undefined, errors: string[] = [];
+    const env: Record<string, unknown> = {
+        console: { log: noop, info: noop, warn: noop, error: (...a: unknown[]) => { errors.push(a.join(' ')); } },
+        Math, Date, JSON, Object, Array, Map, Set, Number, String, Boolean, Uint8Array, Uint16Array, Uint32Array, Int32Array, Float32Array, Float64Array,
+        DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, performance, setTimeout: () => 0, clearTimeout: noop,
+        atob: (s: string) => Buffer.from(s, 'base64').toString('latin1'),
+        LMEvents: { _has: () => false, emit: noop, on: noop, off: noop }, defaultmapsettings: {}, userBots: { startedBots: false }, profiles: [], spects: [],
+        $: (): unknown => new Proxy({}, { get: (_t, k) => k === 'val' ? () => '' : () => (env['$'] as () => unknown)() }),
+        application: new Proxy({ teamPlayers: [], customSkinsMap: {}, deaths: 0 }, { get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop }),
+        drawRender: new Proxy({}, { get: () => noop }), core: new Proxy({}, { get: () => noop }), __h: null,
+        ogarbasicassembly: function (this: WireCell, id: number, x: number, y: number, size: number, color: unknown, isFood: boolean, isVirus: boolean) {
+            Object.assign(this, { id, x, y, size, color, isFood, isVirus, targetX: x, targetY: y, targetSize: size, isPlayerCell: false, targetNick: '', skin: null });
+            this.removeCell = function (this: WireCell) {
+                this.removed = true;
+                const c = env['LM'] as WireConn & Record<'cells' | 'food' | 'viruses', WireCell[]>;
+                for (const k of ['cells', 'food', 'viruses', 'playerCells'] as const) { const i = c[k].indexOf(this); if (i !== -1) c[k].splice(i, 1); }
+                delete c.indexedCells[this.id];
+            };
+        }
+    };
+    env['window'] = env; env['self'] = env; env['global'] = env;
+    const g = vm.createContext(env) as Ctx;
+    vm.runInContext(sourcePaths.readByteReader(), g);
+    vm.runInContext(code.members('quickSwapDelete', 'ogarbasicassembly') + '\n' + code.functions('quickSwapDelete', 'ogarbasicassembly').map(f => 'this.' + f + ' = ' + f + ';').join(' ') +
+        '\n' + block('function _isExpandingLandClient(') + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
+    g['__env'] = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g), get: () => noop });
+    vm.runInContext(block('function lmWalkWorldLayout(view, offset, onRec, lay) {'), g);
+    vm.runInContext(block('var lmOpcodeReaders = {') + ';', g);
+    const methods = [code.members('decompressMessage', 'handleMapEvent'), code.members('LM/handleMessage', 'countPps'), code.members('handleSubmessage', 'handleLeaderboard'),
+        code.members('_lmCellIdentityScan', 'sortCells'), code.members('flushCellsData', '_lmSpecSetMode'), block('        _lmSpawnEndsSpectate() {'), block('        _lmWuIncomplete(server) {'),
+        code.members('_lmGarixOwnAdopt', '_lmWuIncomplete'), block('        _handleSigmallyLeaderboard(data) {'), code.members('_handleSigmallyCellUpdate', '_handleSigmallyLeaderboard'),
+        block('        _lmReadElDecay(data, s, di) {')];
+    vm.runInContext('with (__env) { __h = ({' + methods.join(',\n') + '}); }', g);
+    const conn = g['__h'] as WireConn;
+    Object.assign(conn, {
+        countPps: noop, megaFFAscore: noop, vanillaskins: noop, setMapOffset: noop, flushSpecsData: noop, _lmOnServerBorder: noop, handleLeaderboard: noop,
+        translateX: (v: number) => v, translateY: (v: number) => v, rgb2Hex: (r: number, gg: number, b: number) => '#' + [r, gg, b].map(v => (v | 0).toString(16).padStart(2, '0')).join(''),
+        _lmKeepMainSuppressed: () => true, isInView: () => true, calculatebgpi: () => 4,
+        serverType, isLegendWorld: false, connectionIntegrity: integrity, integrity, gameMode: ':ffa', playerNick: 'Me', leaderboard: [], fbOnline: [], friends: 0, playerPosition: 0,
+        cells: [], food: [], viruses: [], removedCells: [], playerCells: [], playerCellIDs: [], indexedCells: {}, cellcolors: {}, playerCellsMulti: [],
+        vector: [[0, 0]], vnr: 0, play: false, time: 0, mapEvent: {}, decayInfo: {}, ghostCells: [], pps: 0, _spawnTransitGate: false, _connectSeq: 1, _lmLife: 0
+    });
+    g['legendmod'] = g['LM'] = conn;
+    g['mainPlayerDeadMbActive'] = false;
+    return { conn, g, errors };
+}
+const wireView = (bytes: number[]): DataView => new DataView(new Uint8Array(bytes).buffer);
+/* the world after a packet: every cell, the own ids, play */
+function wireState(c: WireConn): string {
+    return JSON.stringify([Object.keys(c.indexedCells).map(Number).sort((a, b) => a - b).map(id => {
+        const x = c.indexedCells[id] as WireCell;
+        return [id, x.targetX, x.targetY, x.targetSize, !!x.isFood, !!x.isVirus, !!x.isEjected, !!x.isPlayerCell, !!x.removed];
+    }), c.playerCellIDs, c.play]);
+}
+interface Snap { readonly ids: readonly number[]; readonly masses: readonly number[] }
+/* one replay of the recording through the engine, collector, adapter and SDK; splitAt: the packet
+ * before which the one split request is sent (-1: none, as recorded) */
+async function replayJim(src: string, packets: readonly number[][], splitAt: number): Promise<{ msgs: TrophyDayMessage[]; snaps: Map<number, Snap>; errors: string[] }> {
+    const d = page([{ date: '06-15', revision: 1 }], 'none', ['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh',
+        'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.mass']);
+    const w = wireClient(src, 'agario', false), conn = w.conn;
+    const hooks = d.ctx['_lmHooks'] as { on(n: string, f: (x: { conn: FakeConn }) => void): void };
+    d.ctx['legendmod'] = conn;
+    Object.defineProperty(w.g, '_lmLive', { get: () => d.ctx['_lmLive'], configurable: true });
+    w.g['_lmHooks'] = hooks;
+    /* feature-loaders.js: every spawn of the main connection is told to live-game.js */
+    hooks.on('spawnAcked', x => { d.game().spawn(x.conn); });
+    const now = (): number => (d.ctx['performance'] as { now(): number }).now();
+    const snaps = new Map<number, Snap>();
+    let activated = false;
+    for (let i = 0; i < packets.length; i++) {
+        const p = packets[i] as number[];
+        if (p[0] === 16) d.tick(40);
+        if (i === splitAt) d.emit('splitSent', { conn });
+        conn.handleMessage(wireView(p));
+        if (p[0] === 16) snaps.set(now(), { ids: conn.playerCells.map(c => c.id), masses: conn.playerCells.map(c => Math.floor(c.targetSize * c.targetSize / 100)).sort((a, b) => a - b) });
+        if (!activated && conn.play) {
+            activated = true;
+            /* the collector, the day and the ledger open (the SDK subscribes right after its read) */
+            await until(() => !!d.hooks() && d.loads.indexOf('trophyDay:06-15/r1') >= 0 && d.idb.data.size > 0);
+            await new Promise(r => setTimeout(r, 30));
+        }
+        await settle();
+    }
+    /* both deaths delivered (the day sees one boundary for the settled accounting and the life end) */
+    await until(() => d.sink.filter(m => m['kind'] === 'boundary' && m['reason'] === 'combat-settled').length >= 2, 5000);
+    await new Promise(r => setTimeout(r, 20));
+    await d.game().stop();
+    return { msgs: d.sink as unknown as TrophyDayMessage[], snaps, errors: w.errors };
+}
+async function certificationTests(): Promise<void> {
+    const src = JIM_SRC(), packets = jimPackets();
+    const worlds = packets.filter(p => p[0] === 16).length;
+    const own32 = new Set(packets.filter(p => p[0] === 32).map(p => ((p[1] as number) | (p[2] as number) << 8 | (p[3] as number) << 16 | (p[4] as number) << 24) >>> 0));
+    /* W1 the world the certification observes is the private server's own parse */
+    const a = wireClient(src, 'agario', false), b = wireClient(src, 'private', false);
+    let same = 0, ownOk = true;
+    for (const p of packets) {
+        a.conn.handleMessage(wireView(p)); b.conn.handleMessage(wireView(p));
+        if (wireState(a.conn) === wireState(b.conn)) same++;
+        if (a.conn.playerCellIDs.some(id => !own32.has(id))) ownOk = false;
+    }
+    check('W1 jim.lm (' + packets.length + ' real packets, ' + worlds + ' world updates): an Agar.io connection without integrity builds the private server\'s world after every packet; own ids only from opcode 32',
+        worlds === 979 && same === packets.length && ownOk && own32.size === 3 && !a.errors.length && !b.errors.length, [same, [...own32], a.errors, b.errors]);
+    /* the recorded lives: the world updates from the first one with the own cell to the death, inclusive */
+    const at32 = packets.map((p, i) => p[0] === 32 ? i : -1).filter(i => i >= 0);
+    const r = await replayJim(src, packets, -1);
+    const fr = r.msgs.filter((m): m is TrophyDayFrame => m.kind === 'frame'), bd = r.msgs.filter((m): m is TrophyDayBoundary => m.kind === 'boundary');
+    const lives = [...new Set(fr.map(f => f.life))];
+    const ofLife = (l: string | undefined): TrophyDayFrame[] => fr.filter(f => f.life === l);
+    const tokens = (f: TrophyDayFrame): string[] => ((f.world && f.world.cells) || []).map(c => c.id);
+    const expected = [packets.slice(at32[0]! + 1, 525).filter(p => p[0] === 16).length, packets.slice(at32[1]! + 1, 831).filter(p => p[0] === 16).length];
+    /* W2 ownership: every frame claims exactly the engine's own cells of its packet (count and
+     * masses), owned by the life alone; one own token per own wire id of the life */
+    let claims = 0;
+    for (const f of fr) {
+        const s = r.snaps.get(f.at), cells = (f.world && f.world.cells) || [];
+        if (s && f.world && f.world.count === s.masses.length && JSON.stringify(cells.map(c => c.mass).sort((x, y) => x - y)) === JSON.stringify(s.masses) &&
+            cells.every(c => c.owner === f.life) && f.ownedLives.length === 1 && f.ownedLives[0] === f.life && f.eligible) claims++;
+    }
+    const distinct = lives.map(l => new Set(ofLife(l).flatMap(tokens)).size);
+    check('W2 ownership: ' + fr.length + ' frames in two lives, one per recorded world update; each claims exactly the engine\'s own cells (count and masses) for its life alone; one token per own cell',
+        lives.length === 2 && ofLife(lives[0]).length === expected[0] && ofLife(lives[1]).length === expected[1] && claims === fr.length && distinct.join() === '1,2' && !r.errors.length,
+        [lives.length, lives.map(l => ofLife(l).length), expected, claims, fr.length, distinct, r.errors]);
+    /* W3 combat: the only combat records are the deaths' losses, each of a cell the life owned in
+     * the frame before, to a remote owner whose cell was never claimed; no cell lost twice or merged */
+    const allOwn = new Set(fr.flatMap(tokens));
+    const combat = fr.flatMap(f => (f.combat || []).map(e => ({ f, e })));
+    const lost = combat.filter(x => x.e.kind === 'loss' || x.e.kind === 'unknown-loss').map(x => x.e.victim), merged = combat.filter(x => x.e.kind === 'merge').map(x => x.e.victim);
+    const deathOk = lives.map(l => {
+        const fs2 = ofLife(l), last = fs2[fs2.length - 1], before = fs2[fs2.length - 2];
+        const c = (last && last.combat) || [];
+        return !!last && !!before && !!last.world && last.world.count === 0 && c.length === tokens(before).length && c.every(e => e.kind === 'loss' && tokens(before).indexOf(e.victim) >= 0 &&
+            e.victimOwner === l && e.eaterOwner !== l && !!e.eaterOwner && !allOwn.has(e.eater) && e.eaterOwner === e.eater.replace('.i', '.p'));
+    });
+    check('W3 combat: the deaths only (1 then 2 losses of the cells owned the frame before, to remote owners never claimed); no own cell lost twice, none both lost and merged',
+        combat.length === 3 && deathOk.join() === 'true,true' && new Set(lost).size === lost.length && !merged.some(v => lost.indexOf(v) >= 0) &&
+        combat.every(x => x.f === ofLife(x.f.life)[ofLife(x.f.life).length - 1]), [combat.map(x => x.e), deathOk]);
+    const food = lives.map(l => ofLife(l).flatMap(f => f.consumption || []).filter(c => c.kind === 'eat' && c.target === 'food').length);
+    const losses = lives.map(l => ofLife(l).flatMap(f => f.consumption || []).filter(c => c.kind === 'loss').length);
+    check('W4 consumption: the recorded own food eats (5, then 7) and the deaths\' losses (1, then 2), each once', food.join() === '5,7' && losses.join() === '1,2', [food, losses]);
+    /* W5 the split without its request (as recorded): never credited, its packet incomplete; the
+     * life's accounting settles incomplete; settled only right before a death's life end */
+    const l2 = ofLife(lives[1]), splitF = l2.find(f => tokens(f).length === 2);
+    /* each settled accounting: complete, and whether it directly follows its life's death frame (no own cell, its last) */
+    const settledOf = (msgs: readonly TrophyDayMessage[]): string[] => msgs.map((m, i) => {
+        if (m.kind !== 'boundary' || m.reason !== 'combat-settled') return '';
+        const p = msgs[i - 1];
+        const death = !!p && p.kind === 'frame' && !!p.world && p.world.count === 0 && p.life === m.life && !msgs.slice(i + 1).some(n => n.kind === 'frame' && n.life === m.life);
+        return String(m.complete) + '@' + (death ? 'death' : 'other');
+    }).filter(Boolean);
+    const settled = settledOf(r.msgs);
+    check('W5 the recorded split without a request: no split credited (the split interactions are the deaths\' 3 losses), its packet (one birth) incomplete, every other frame complete; accounting settles at the deaths only (complete, then incomplete); no gap',
+        fr.flatMap(f => f.splitInteractions || []).map(s => s.kind).join() === 'loss,loss,loss' && !!splitF && !!splitF.world && splitF.world.births === 1 && !splitF.continuity &&
+        fr.filter(f => !f.continuity).length === 1 && settled.join() === 'true@death,false@death' &&!bd.some(m => m.reason === 'gap'), [settled, bd.map(m => m.reason), fr.filter(f => !f.continuity || (f.splitInteractions || []).length)]);
+    /* W6 the same recording with the split's request sent before its own-cell opcode */
+    const r2 = await replayJim(src, packets, at32[2]!);
+    const fr2 = r2.msgs.filter((m): m is TrophyDayFrame => m.kind === 'frame'), bd2 = r2.msgs.filter((m): m is TrophyDayBoundary => m.kind === 'boundary');
+    const credits = fr2.flatMap(f => (f.splitInteractions || []).filter(s => s.kind === 'split').map(s => ({ f, s })));
+    const c0 = credits[0], settled2 = settledOf(r2.msgs);
+    const born = c0 ? tokens(c0.f).filter(t => fr2.filter(f => f.life === c0.f.life && f.at < c0.f.at).every(f => tokens(f).indexOf(t) < 0)) : [];
+    check('W6 with its one request the recorded split is credited once: the new cell is its child, one cell of 237 before; every frame complete, both deaths settle complete',
+        credits.length === 1 && !!c0 && c0.s.kind === 'split' && JSON.stringify(c0.s.children) === JSON.stringify(born) && born.length === 1 && c0.s.beforeCount === 1 && c0.s.beforeMass === 237 &&
+        c0.f.continuity && fr2.every(f => f.continuity) && settled2.join() === 'true@death,true@death' && !bd2.some(m => m.reason === 'gap') &&fr2.length === fr.length, [credits.map(x => x.s), settled2, born]);
+}
+
 /* ---- the Profile's trophy line: LMLiveGame.profile and its owner in the profile stats (history-badges.js) ---- */
 interface Line { id: string; textContent: string; style: Record<string, string>; setAttribute(): void; appendChild(c: Line): void; kids: Line[] }
 function line(): Line { const l: Line = { id: '', textContent: '', style: {}, kids: [], setAttribute() { return undefined; }, appendChild(c) { l.kids.push(c); } }; return l; }
@@ -820,6 +1019,7 @@ async function harness(args: string[]): Promise<void> {
     if (args.indexOf('--package') >= 0) { await harness(args); return; }
     await runtimeTests();
     await collectorTests();
+    await certificationTests();
     await profileTests();
     sourceTests();
     console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
