@@ -337,23 +337,39 @@
             return id !== this.playerID && !!nick && !!(this._lmMutedNicks && this._lmMutedNicks.has(nick));
         },
         parseMessage(string) {
-            var isImage = /\[img\](https?:\/\/i\.(?:imgur|hizliresim)\.com\/\w{6,8}\.(?:jpg|jpeg|png|gif)\??\d*)\[\/img\]/i;
-            if (isImage.test(string)) {
-                if (!defaultmapsettings.showChatImages)
-                    return '';
-                var imgSrc = /** @type {RegExpMatchArray} */ (string.match(isImage))[1].replace('http:', 'https:');
+            /* a picture of the image hosts players share skins from: Imgur and Hizliresim
+             * (i.<host>.com/<id>.<ext>), ImgBB (i.ibb.co/<id>/<name>.<ext>) and Postimages
+             * (i.postimg.cc/<id>/<name>.<ext>), also webp; the text around it stays */
+            var isImage = /\[img\](https?:\/\/(?:i\.(?:imgur|hizliresim)\.com\/\w{5,12}|i\.(?:ibb\.co|postimg\.cc)\/\w{5,12}\/[\w.-]{1,120})\.(?:jpg|jpeg|png|gif|webp)\??\d*)\[\/img\]/i;
+            var imgM = string.match(isImage);
+            if (imgM && imgM.index !== undefined) {
+                var imgBefore = string.slice(0, imgM.index), imgAfter = string.slice(imgM.index + imgM[0].length);
+                var imgText = (imgBefore ? this._lmChatText(imgBefore) : '');
+                if (!defaultmapsettings.showChatImages) {
+                    /* pictures off: only the text around it (nothing when there is none) */
+                    return imgText + (imgBefore && imgAfter ? ' ' : '') + (imgAfter ? this._lmChatText(imgAfter) : '');
+                }
+                var imgSrc = /** @type {string} */ (imgM[1]).replace('http:', 'https:');
+                var imgTag;
                 /* imgurProxy: an Imgur picture through the skin resolver's proxy (kind 'proxy'), Imgur
                  * itself when the proxy fails (_lmChatImgFallback); off: the picture's own URL as before */
                 var imgPv = defaultmapsettings.imgurProxy ? _lmSkinRes().resolve(imgSrc) : null;
                 if (imgPv && imgPv.kind === 'proxy' && imgPv.cands[0]) {
                     this._lmChatImgFallback();
-                    return '<img src=\"' + this.escapeHTML(imgPv.cands[0]) + '\" data-lm-fallback-src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\">';
+                    imgTag = '<img src=\"' + this.escapeHTML(imgPv.cands[0]) + '\" data-lm-fallback-src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\">';
                 }
-                return '<img src=\"' + imgSrc + '\" style=\"width:100%;border:none;\">';
+                else {
+                    imgTag = '<img src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\">';
+                }
+                return imgText + imgTag + (imgAfter ? this._lmChatText(imgAfter) : '');
             }
             var url = /\[yt\]([\w-]{11})\[\/yt\]/i;
             if (url.test(string))
                 return defaultmapsettings.showChatVideos ? '<iframe type=\"text/html\" width=\"100%\" height=\"auto\" src=\"https://www.youtube.com/embed/' + /** @type {RegExpMatchArray} */ (string.match(url))[1] + '?vq=tiny\" loading=\"lazy\" frameborder=\"0\"></iframe>' : '';
+            return this._lmChatText(string);
+        },
+        /* chat text as HTML: escaped (escapeHTML), with emoticons when they are on */
+        _lmChatText(string) {
             let escapedHtml = this.escapeHTML(string);
             if (defaultmapsettings.chatEmoticons) {
                 escapedHtml = this.parseEmoticons(escapedHtml);

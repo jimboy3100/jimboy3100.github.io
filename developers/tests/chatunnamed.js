@@ -782,5 +782,31 @@ const msgText = (html) => {
     appObj.enterChatMessage();
     check('chat 99 sent: text cleared, 2 s window started, echo kept', box.value === '' && !!appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 1, JSON.stringify({ box: box.value, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
 }
+/* chat pictures (parseMessage of app-chat-upload.js): the skin hosts (Imgur, Hizliresim, ImgBB,
+ * Postimages) also as webp, the text around the picture kept and escaped; pictures off keeps only
+ * the text; another host stays escaped text; imgurProxy sends an Imgur picture through the proxy */
+{
+    const pmSrc = mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText');
+    const ms = { showChatImages: true, chatEmoticons: false, imgurProxy: false };
+    const pmCtx = vm.createContext({
+        defaultmapsettings: ms, String,
+        _lmSkinRes: () => ({ resolve: (u) => ({ kind: 'proxy', cands: ['https://wsrv.nl/?url=' + u] }) })
+    });
+    const pm = vm.runInContext('({' + pmSrc + ',\n escapeHTML: function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); },\n' +
+        ' parseEmoticons: function (t) { return t; }, _lmChatImgFallback: function () { } })', pmCtx);
+    const out1 = pm.parseMessage('look <b> [img]https://i.ibb.co/AbC12xy/my-skin.webp[/img] nice & big');
+    check('chat picture: ImgBB webp shown, the text before and after kept and escaped', out1.indexOf('look &lt;b&gt; <img src="https://i.ibb.co/AbC12xy/my-skin.webp"') === 0 && / nice &amp; big$/.test(out1), out1);
+    const out2 = pm.parseMessage('[img]https://i.postimg.cc/Xy12AbCd/skin.png[/img]');
+    check('chat picture: a Postimages picture alone gives only the picture', /^<img src="https:\/\/i\.postimg\.cc\/Xy12AbCd\/skin\.png"[^>]*>$/.test(out2), out2);
+    const out3 = pm.parseMessage('x [img]https://evil.example/a.png[/img]');
+    check('chat picture: another host stays text', out3.indexOf('<img') < 0 && out3.indexOf('[img]') > 0, out3);
+    ms.imgurProxy = true;
+    const out4 = pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]');
+    check('chat picture: imgurProxy keeps the proxy with the own URL as fallback', out4.indexOf('src="https://wsrv.nl/') > 0 && out4.indexOf('data-lm-fallback-src="https://i.imgur.com/abcdefg.png"') > 0, out4);
+    ms.showChatImages = false;
+    const out5 = pm.parseMessage('hi [img]https://i.imgur.com/abcdefg.png[/img] there');
+    check('chat picture: pictures off keeps only the text around it', out5.indexOf('<img') < 0 && out5.indexOf('hi') === 0 && /there$/.test(out5), out5);
+    check('chat picture: pictures off and no text gives nothing', pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]') === '');
+}
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);
