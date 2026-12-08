@@ -2486,6 +2486,8 @@ interface DrawRender {
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
     calMinMax(): void;
+    /* Auto hide food by the mass of the player you control (both ways, 950..1000 gap) */
+    _lmAutoHideFood(): void;
     drawFood(): void;
     /* reset: empties food after drawing it */
     drawCachedFood(ctx: CanvasRenderingContext2D, food: (LmCell | null | undefined)[] | null, scale: number, reset?: boolean): void;

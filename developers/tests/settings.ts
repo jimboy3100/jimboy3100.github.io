@@ -195,6 +195,7 @@ interface SettingsCtx extends vm.Context {
     hotkeysSetup?: { inputClassName: string; getPressedKey(e: { k: string }): string };
     addEventListener?: ((type: string, fn: () => void) => void) | undefined;
     ogarcopythelb?: Record<string, unknown>;
+    lmActiveUnit?: (() => { playing: boolean; mass: number } | null) | undefined;
     setTimeout: (f: () => void, ms?: number) => number;
     clearTimeout: (id: number) => void;
 }
@@ -1495,6 +1496,21 @@ F.onSpectate(); app2.setSettings('autoHideFood', false);
 check('then spectating and auto hide food off: still hidden', ctx.ogario.showFood === false);
 S.autoHideFood = true; F.setShowFood(); F.onSpectate();
 check('shown by the player, spectating hides it, Play shows it again', ctx.ogario.showFood === false && (F.onPlay(), rd(ctx.ogario, 'showFood') === true));
+{
+    /* #141 item 1: the mass of the player you control (lmActiveUnit), both ways, 950..1000 gap */
+    const unit = { playing: true, mass: 500 };
+    ctx.lmActiveUnit = () => unit;
+    const AH = (vm.runInContext('(function (LM) { return {\n' + mainAst.span('_lmAutoHideFood', 'drawFood') + '\n}; })', ctx) as (lm: Record<string, unknown>) => { _lmAutoHideFood(): void })(ctx.ogario);
+    const at = (m: number) => { unit.mass = m; AH._lmAutoHideFood(); return rd(ctx.ogario, 'showFood'); };
+    ctx.ogario.foodIsHidden = false;
+    const seq = [at(500), at(1200), at(980), at(940), at(1100)];
+    check('auto hide food: hidden over 1000, still hidden at 980, shown again below 950, hidden again', J(seq) === J([true, false, false, true, false]));
+    F.setShowFood(); at(940); const manualOn = rd(ctx.ogario, 'showFood') === true && at(1300) === true;
+    F.setShowFood(); const manualOff = at(500) === false;
+    unit.playing = false; F.setShowFood(); F.onSpectate(); const spect = at(100) === false;
+    check('auto hide food: the player\'s own toggle is never undone, and no player alive (spectating) changes nothing', manualOn && manualOff && spect);
+    ctx.lmActiveUnit = undefined; ctx.ogario.foodIsHidden = false; ctx.ogario.showFood = true; ctx.ogario._lmFoodAutoHid = false;
+}
 S.autoHideFood = false;
 ctx.keyBlind = {}; ctx.hotkeys = { Q: 'hk-scanTrick' };
 const holds: string[] = [];
