@@ -1147,6 +1147,12 @@ const msgText = (html) => {
     b.send('Ann', 'hi [img]https://i.imgur.com/abcdefg.png[/img] see https://example.com');
     const map = b.bubbles();
     check('chat link line: a join link in the chat box, the bubble keeps the raw text; pictures off still has no bubble', (b.box[0] || '').indexOf('data-lm-join="1"') > 0 && map.has('Bob') && map.get('Bob').message === 'join https://agar.io/#ABC123 now' && !map.has('Ann'), JSON.stringify({ box: b.box, hist: b.app.chatHistory }));
+    /* a team command (102) with a link: its bubble is the raw text too. The command history kept the
+     * line's HTML whenever it held a "<", so the bubble over the sender's cell showed the link markup
+     * (<a class="lm-chat-link ...">) as text */
+    b.app.displayChatMessage('12:00', 102, 9, 'Cid: party at agar.io/#XYZ789 go');
+    const cmdLine = b.bubbles().get('Cid');
+    check('chat link command: the bubble of a command with a link is its raw text, not the link markup', !!cmdLine && cmdLine.message === 'party at agar.io/#XYZ789 go' && (b.box[b.box.length - 1] || '').indexOf('data-lm-join="1"') > 0, JSON.stringify({ cmdLine, box: b.box[b.box.length - 1] }));
 }
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
  * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after
@@ -1203,6 +1209,57 @@ async function outgoingTranslation() {
         x.onload();
     await advance(0);
     check('outgoing translation: an answer in time is sent translated', out2 === 'bien joué', String(out2));
+}
+/* incoming chat translation (chat-translation.js startTranslating): a chat box line is translated whole.
+ * It read only the first node of the line's text, so a line with a chat link (chat-embeds.js linkify) or
+ * an emoticon picture in it was translated up to there ("mira " of "mira https://x.io es genial"), and a
+ * line starting with one was not translated */
+async function incomingTranslation() {
+    const code = fs.readFileSync(path.join(_root, 'LMexpress/modules/i18n/chat-translation.js'), 'utf8');
+    const node = (cls, kids, text) => {
+        const n = {
+            nodeType: text === undefined ? 1 : 3, className: cls, kids,
+            get textContent() { return text !== undefined ? text : this.kids.map((k) => k.textContent).join(''); },
+            get firstChild() { return this.kids[0] || null; }, get lastChild() { return this.kids[this.kids.length - 1] || null; },
+            appendChild(c) { this.kids.push(c); }
+        };
+        return n;
+    };
+    const row = (body) => {
+        const textEl = node('message-text', body);
+        const attrs = {};
+        const el = Object.assign(node('message', [node('message-time', [], '[12:00] '), node('message-nick', [], 'Bob: '), textEl]), {
+            classList: { contains: (c) => c === 'message' },
+            getAttribute: (k) => attrs[k] || null, setAttribute: (k, v) => { attrs[k] = v; },
+            querySelector: (s) => (s === '.message-text' ? textEl : null)
+        });
+        return { el, textEl };
+    };
+    const detected = [];
+    let observe = null;
+    const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
+    const ctx = {
+        console, setTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
+        MutationObserver: function (fn) { observe = fn; return { observe() { } }; },
+        Translator: { create: () => Promise.resolve({ translate: (t) => Promise.resolve('EN(' + t + ')') }) },
+        LanguageDetector: { create: () => Promise.resolve({ detect: (t) => { detected.push(t); return Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]); } }) },
+        document: {
+            querySelector: (s) => (s === '#chat-box' ? box : null),
+            createElement: () => ({ nodeType: 1, style: {}, textContent: '', kids: [] })
+        }
+    };
+    ctx.window = ctx;
+    ctx.self = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    (ctx.LM.i18n).startTranslating();
+    const link = node('lm-chat-link', [node('', [], 'https://x.io')]);
+    const a = row([node('', [], 'mira '), link, node('', [], ' es genial')]);
+    const emo = row([node('emoticon', [], ''), node('', [], ' hola amigo')]);
+    observe([{ addedNodes: [a.el, emo.el] }]);
+    for (let i = 0; i < 50; i++)
+        await Promise.resolve();
+    check('incoming translation: a line with a link or an emoticon is translated whole', detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent), JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
 }
 /* enterChatMessage "/fr text": every copy of the line (chat 99 to the game server, the relay, AgarTool) is
  * the translation once it settles, not the typed "/fr text"; a translation that settles inside the 500 ms
@@ -1363,7 +1420,7 @@ unnamedLeaderboard();
     ext.displayChatMessage('12:02', 102, b.app.playerID, 'Me: hidden cmd silent');
     check('own chat messages & warnings play messageSound/commandSound in box and toast modes (and mute when hideChat is on)', played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
 }
-outgoingTranslation().then(translatedTypedLine).then(() => {
+outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, (e) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });

@@ -1330,6 +1330,59 @@ async function outgoingTranslation(): Promise<void> {
     check('outgoing translation: an answer in time is sent translated', out2 === 'bien joué', String(out2));
 }
 
+/* incoming chat translation (chat-translation.js startTranslating): a chat box line is translated whole.
+ * It read only the first node of the line's text, so a line with a chat link (chat-embeds.js linkify) or
+ * an emoticon picture in it was translated up to there ("mira " of "mira https://x.io es genial"), and a
+ * line starting with one was not translated */
+async function incomingTranslation(): Promise<void> {
+    const code = fs.readFileSync(path.join(_root, 'LMexpress/modules/i18n/chat-translation.js'), 'utf8');
+    type FakeNode = { nodeType: number, textContent: string, firstChild: FakeNode | null, lastChild: FakeNode | null, className?: string, kids: FakeNode[], appendChild(n: FakeNode): void };
+    const node = (cls: string, kids: FakeNode[], text?: string): FakeNode => {
+        const n: FakeNode = {
+            nodeType: text === undefined ? 1 : 3, className: cls, kids,
+            get textContent() { return text !== undefined ? text : this.kids.map((k) => k.textContent).join(''); },
+            get firstChild() { return this.kids[0] || null; }, get lastChild() { return this.kids[this.kids.length - 1] || null; },
+            appendChild(c: FakeNode) { this.kids.push(c); }
+        } as FakeNode;
+        return n;
+    };
+    const row = (body: FakeNode[]) => {
+        const textEl = node('message-text', body);
+        const attrs: Record<string, string> = {};
+        const el = Object.assign(node('message', [node('message-time', [], '[12:00] '), node('message-nick', [], 'Bob: '), textEl]), {
+            classList: { contains: (c: string) => c === 'message' },
+            getAttribute: (k: string) => attrs[k] || null, setAttribute: (k: string, v: string) => { attrs[k] = v; },
+            querySelector: (s: string) => (s === '.message-text' ? textEl : null)
+        });
+        return { el, textEl };
+    };
+    const detected: string[] = [];
+    let observe: ((list: Array<{ addedNodes: unknown[] }>) => void) | null = null;
+    const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
+    const ctx: Record<string, unknown> = {
+        console, setTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
+        MutationObserver: function (fn: (list: Array<{ addedNodes: unknown[] }>) => void) { observe = fn; return { observe() { } }; },
+        Translator: { create: () => Promise.resolve({ translate: (t: string) => Promise.resolve('EN(' + t + ')') }) },
+        LanguageDetector: { create: () => Promise.resolve({ detect: (t: string) => { detected.push(t); return Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]); } }) },
+        document: {
+            querySelector: (s: string) => (s === '#chat-box' ? box : null),
+            createElement: () => ({ nodeType: 1, style: {}, textContent: '', kids: [] })
+        }
+    };
+    ctx.window = ctx; ctx.self = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    ((ctx.LM as { i18n: { startTranslating: () => void } }).i18n).startTranslating();
+    const link = node('lm-chat-link', [node('', [], 'https://x.io')]);
+    const a = row([node('', [], 'mira '), link, node('', [], ' es genial')]);
+    const emo = row([node('emoticon', [], ''), node('', [], ' hola amigo')]);
+    observe!([{ addedNodes: [a.el, emo.el] }]);
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    check('incoming translation: a line with a link or an emoticon is translated whole',
+        detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent),
+        JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
+}
+
 /* enterChatMessage "/fr text": every copy of the line (chat 99 to the game server, the relay, AgarTool) is
  * the translation once it settles, not the typed "/fr text"; a translation that settles inside the 500 ms
  * window of a line sent meanwhile waits for that window instead of being dropped */
@@ -1493,7 +1546,7 @@ unnamedLeaderboard();
         played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
 }
 
-outgoingTranslation().then(translatedTypedLine).then(() => {
+outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, (e: unknown) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });

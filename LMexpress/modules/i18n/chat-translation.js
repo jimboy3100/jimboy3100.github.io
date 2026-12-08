@@ -43,6 +43,11 @@
         }
         return _lmTrCache[k];
     }
+    /* the text span of a chat box line (.message-text, else its last child as before): a repeat mark
+     * (×N, app-chat-upload.js _lmChatRepeat) is added after it */
+    function msgTextOf(msgNode) {
+        return (typeof msgNode.querySelector === 'function' && msgNode.querySelector('.message-text')) || msgNode.lastChild;
+    }
     /* Translate one incoming chat text node and append it inline.
  * * * */
     function doMainTranslation(targetNode, bb, msgNode) {
@@ -70,7 +75,7 @@
         }).then(function (text) {
             if (!text || text === bb)
                 return;
-            var trHost = msgNode ? msgNode.lastChild : (targetNode.lastChild && targetNode.lastChild.lastChild);
+            var trHost = msgNode ? msgTextOf(msgNode) : (targetNode.lastChild && targetNode.lastChild.lastChild);
             if (!trHost)
                 return;
             var box = targetNode && targetNode.nodeType === 1 ? targetNode : null;
@@ -123,12 +128,15 @@
                         continue;
                     if (msgNode.getAttribute('data-lm-translated'))
                         continue;
-                    var textHost = msgNode.lastChild;
-                    var textNode = textHost && textHost.firstChild;
-                    if (!textNode || !textNode.textContent)
+                    /* the whole text of the line: its first node only was translated, so a line with a
+                     * chat link or an emoticon picture was translated up to there, and one starting
+                     * with one not at all */
+                    var textHost = msgTextOf(msgNode);
+                    var lineText = textHost ? textHost.textContent : '';
+                    if (!lineText || !lineText.trim())
                         continue;
                     msgNode.setAttribute('data-lm-translated', '1');
-                    doMainTranslation((targetNode), textNode.textContent, msgNode); /* found at the top */
+                    doMainTranslation((targetNode), lineText, msgNode); /* found at the top */
                 }
             });
         });
