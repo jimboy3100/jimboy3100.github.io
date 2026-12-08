@@ -2228,7 +2228,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         performance: { now: () => L.clock },
                         requestAnimationFrame: (cb) => { L.q.push(cb); L.rafs++; return 0; },
                         defaultmapsettings: dms, application: {},
-                        document: { getElementById: () => null, hidden: false }
+                        document: { getElementById: () => null, hidden: false },
+                        /* the shared net tick (spect/net-tick.js), which render() asks at each frame start
+                         * (#136 LAT-01): no slot is due here */
+                        lmNetTick: { due: () => false }
                     };
                     g2.window = g2;
                     g2.__env = new Proxy({}, { has: (_t, k2) => typeof k2 === 'string' && !(k2 in g2) && !(k2 in globalThis), get: (tgt, k2) => (typeof k2 === 'string' && k2 in tgt ? Reflect.get(tgt, k2) : () => { }) });
