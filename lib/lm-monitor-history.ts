@@ -130,23 +130,30 @@
     let sessionEpoch=0,viewEpoch=0,statsEpoch=0;
     let viewController: AbortController | null = null;
     let populationController: AbortController | null = null;
+    let statsController: AbortController | null = null;
     function invalidateView():void {
         ++viewEpoch;
         viewController?.abort();
         viewController = null;
         closeIpPop();
     }
+    function clearPlayerDetail(): void {
+        lastPlayerSessions = null;
+        detailPage = 0;
+        for (const id of ['detail-header', 'events-body', 'detail-pagination']) {
+            required(id).textContent = '';
+        }
+    }
     function clearAuthorizedView():void {
         ++sessionEpoch;
         ++statsEpoch;
+        statsController?.abort();
+        statsController = null;
         clearPopulation();
         invalidateView();
-        lastPlayerSessions=null;
-        detailPage=0;
+        clearPlayerDetail();
         // Back to the page's idle search view: no rendered result stays after authorization changes.
         resetResults();
-        for(const id of ['detail-header','events-body','detail-pagination'])
-            required(id).textContent='';
         for(const id of ['stat-players','stat-sessions','stat-events','stat-avgsession','stat-playtime'])
             required(id).textContent='—';
         LMMonitorView.durations(null);
@@ -1154,9 +1161,13 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
 async function loadStats():Promise<void> {
     const session=sessionEpoch,request=++statsEpoch;
     const current=()=>session===sessionEpoch&&request===statsEpoch;
+    statsController?.abort();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    statsController = controller;
+    const options = controller ? { signal: controller.signal } : undefined;
     try {
-        const resp = await apiFetch(API + '/history/stats');
-        const data=requireRecord(await readJson(resp));
+        const resp = await apiFetch(API + '/history/stats', options);
+        const data=requireRecord(await readJson(resp, options));
         if(!current())return;
         const sessions=num(data.total_sessions)||0;
         const total=num(data.total_play_secs)||0;
@@ -1168,6 +1179,12 @@ async function loadStats():Promise<void> {
         required('stat-playtime').textContent = formatDuration(total);
     } catch (e) {
         if(current())console.error('Stats load failed:',e);
+    }
+    finally {
+        controller?.abort();
+        if (statsController === controller) {
+            statsController = null;
+        }
     }
 }
 
@@ -1204,8 +1221,7 @@ for (const id of ['search-from', 'search-to', 'search-region']) {
 }
 required('btn-clear').addEventListener('click', () => {
     invalidateView();
-    lastPlayerSessions=null;
-    detailPage=0;
+    clearPlayerDetail();
     control('search-q').value = '';
     control('search-from').value = '';
     control('search-to').value = '';
@@ -1227,7 +1243,7 @@ function resetResults():void {
     showSection('results');
 }
 
-required('btn-back').addEventListener('click',()=>{invalidateView();showSection('results');});
+required('btn-back').addEventListener('click', () => { invalidateView(); clearPlayerDetail(); showSection('results'); });
 
 function showSection(section:'results'|'detail'):void {
     required('results-section').style.display = section === 'results' ? '' : 'none';
@@ -1271,6 +1287,7 @@ async function doSearch():Promise<void> {
     viewController = controller;
     const options = controller ? { signal: controller.signal } : undefined;
     lastSearchResults = null;
+    clearPlayerDetail();
     const session=sessionEpoch,request=viewEpoch;
     const current=()=>session===sessionEpoch&&request===viewEpoch;
     LMMonitorView.durations(null);
@@ -1286,9 +1303,10 @@ async function doSearch():Promise<void> {
                 apiFetch(API + '/history/search?q=' + encodeURIComponent(q), options),
                 apiFetch(API + '/history/profiles?q=' + encodeURIComponent(q), options)
             ]);
-            const nickResults=decodeRows(await readJson(nickResp, options),decodePlayer);
-            const profResults=decodeRows(await readJson(profResp, options),decodePlayer);
-            if(!current())return;
+            const [nickRaw, profRaw] = await Promise.all([readJson(nickResp, options), readJson(profResp, options)]);
+            if (!current()) return;
+            const nickResults = decodeRows(nickRaw, decodePlayer);
+            const profResults = decodeRows(profRaw, decodePlayer);
 
             const seen=new Set<Scalar>();
             const merged:HistoryPlayer[]=[];
@@ -1299,9 +1317,7 @@ async function doSearch():Promise<void> {
                 }
             }
 
-            lastSearchResults = { type: 'players', data: merged };
-            resultsPage = 0;
-            renderResultsPage();
+            publishSearchResults({ type: 'players', data: merged });
 
         } else {
             const params = new URLSearchParams({from:String(fromTs),to:String(toTs)});
@@ -1329,9 +1345,7 @@ async function doSearch():Promise<void> {
             }
             const results=decodeRows(raw,decodeSession);
 
-            lastSearchResults = { type: 'sessions', data: results };
-            resultsPage = 0;
-            renderResultsPage();
+            publishSearchResults({ type: 'sessions', data: results });
         }
     } catch (e) {
         if(!current())return;
@@ -1346,11 +1360,17 @@ async function doSearch():Promise<void> {
     }
 }
 
+function publishSearchResults(result: SearchResults): void {
+    lastSearchResults = result;
+    resultsPage = 0;
+    LMMonitorView.durations(result.type === 'sessions' ? result.data : null);
+    lmMonLearnTags(result.data);
+    renderResultsPage();
+}
+
 function renderResultsPage() {
     if (!lastSearchResults) return;
     const { type, data } = lastSearchResults;
-    LMMonitorView.durations(type === 'sessions' ? data : null);
-    lmMonLearnTags(data);
     const tbody = required('results-body');
     const start = resultsPage * PAGE_SIZE;
     if (type === 'players') {
@@ -1422,9 +1442,15 @@ function renderResultsPage() {
         }).join('');
     }
 
-    // Add click handlers
+    // Bind only the currently rendered result snapshot and page.
+    const renderedResults = lastSearchResults, renderedPage = resultsPage;
     document.querySelectorAll<HTMLElement>('tr.clickable').forEach(tr => {
-        tr.addEventListener('click',()=>{const id=tr.dataset.pid;if(id)void loadPlayer(id);});
+        tr.addEventListener('click', () => {
+            const id = tr.dataset.pid;
+            if (id && renderedResults === lastSearchResults && renderedPage === resultsPage) {
+                void loadPlayer(id);
+            }
+        });
     });
 
     // Render pagination
@@ -1455,9 +1481,9 @@ async function loadPlayer(playerId:string):Promise<void> {
             apiFetch(API + '/history/player?id=' + encodeURIComponent(playerId), options),
             apiFetch(API + '/history/play-sessions?player=' + encodeURIComponent(playerId), options)
         ]);
-        const data=requireRecord(await readJson(profResp, options));
-        const rawSessions=await readJson(sessResp, options);
-        if(!current())return;
+        const [rawProfile, rawSessions] = await Promise.all([readJson(profResp, options), readJson(sessResp, options)]);
+        if (!current()) return;
+        const data = requireRecord(rawProfile);
 
         if (!data.profile) {
             detailHeader.innerHTML = '<p>' + _lmMonT('site.monitor.history.playerNotFound', 'Player not found') + '</p>';
