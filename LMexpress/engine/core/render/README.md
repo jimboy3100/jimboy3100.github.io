@@ -230,13 +230,15 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`). The first array is sized for the device
   (`_lmSkinArrayPlan`, `lmSkinArrayBudget` in app-helpers.js: `navigator.deviceMemory`, a phone,
   the Graphics quality's skin canvas size and the GPU's limits): 512 px x 128 layers (~171 MB) from
-  8 GB and on a desktop that does not tell its memory, 512 x 64 (~85 MB) at 4 GB and on a phone that
-  does not tell, 256 x 128 (~43 MB) at 2 GB, 256 x 64 (~21 MB) below; Graphics medium 256 px,
-  low 128 px (more layers for the same bytes, at most 128). The second array is made only after a
-  first one of 128 layers; with fewer the layers are reused least recently drawn first, never one
-  drawn in this or the previous frame. A context restore makes the array at the same size; a changed
-  Graphics quality lets it go at the next frame start (`_lmSkinPlanStale`) and makes it again at its
-  new size, the skins uploaded again. Checked in Node by `glbatch.js --self-test`.
+  8 GB and on a desktop that does not tell its memory, at every Graphics quality (as before: no
+  change of skins, video cells or speed there), 512 x 64 (~85 MB) at 4 GB and on a phone that
+  does not tell, 256 x 128 (~43 MB) at 2 GB, 256 x 64 (~21 MB) below; below 8 GB Graphics medium
+  256 px, low 128 px (more layers for the same bytes, at most 128). The second array is made only
+  after a first one of 128 layers; with fewer the layers are reused least recently drawn first, never
+  one drawn in this or the previous frame. A context restore makes the array at the same size; below
+  8 GB a changed Graphics quality lets it go at the next frame start (`_lmSkinPlanStale`) and makes
+  it again at its new size, the skins uploaded again (from 8 GB the size does not change, nothing is
+  let go). Checked in Node by `glbatch.js --self-test`.
   Each layer has its mip levels (layer size down to 1, #141
   item 5; 4/3 of the base level), made again on the GPU after every write of the
   layer (`_lmSkinMips`, `_lmRawGlLayerMips`: a skin, a GIF frame's layer, a video frame) and

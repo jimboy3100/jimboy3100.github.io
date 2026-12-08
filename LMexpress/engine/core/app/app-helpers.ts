@@ -105,7 +105,9 @@
      * it: a desktop counts as 8, a phone as 4). Each class has a number of base-level texels: 512 x
      * 512 x 128 from 8 GB, x 64 from 4 GB, x 32 from 2 GB, x 16 below. The layer is the skin canvas
      * of the Graphics quality (depth, _lmSkinDepth: 512 / graphics; a larger layer only holds the
-     * same pixels scaled up), at least 128 px; a class that gives fewer than 64 layers at that size
+     * same pixels scaled up), at least 128 px, below 8 GB only (from 8 GB, and on a desktop that
+     * does not tell, the layer stays 512 px at every quality, as before, so the desktop's skins and
+     * video cells behave as before); a class that gives fewer than 64 layers at that size
      * takes half the size instead (more skins at once rather than sharper ones). A smaller layer
      * takes more layers for the same bytes, at most 128: the second array (_lmSkinBankAdd) exists
      * only after a first one of 128 layers, and the shaders take layer 128 on from it. The GPU's
@@ -115,7 +117,8 @@
      *   4 GB, a phone that does not tell              512 px x  64 layers   ~85 MB
      *   2 GB                                          256 px x 128 layers   ~43 MB
      *   below 2 GB                                    256 px x  64 layers   ~21 MB
-     * Graphics medium: 256 px x 128 layers (below 2 GB x 64), low and very low: 128 px x 128.
+     * Below 8 GB, Graphics medium: 256 px x 128 layers (below 2 GB x 64), low and very low: 128 px
+     * x 128. From 8 GB: 512 px x 128 at every quality.
      */
     /**
      * @param {number} deviceMemory navigator.deviceMemory (NaN or undefined when the browser does not tell)
@@ -128,8 +131,10 @@
         var gb = deviceMemory > 0 && Number.isFinite(deviceMemory) ? deviceMemory : (mobile ? 4 : 8);
         var texels = 512 * 512 * (gb >= 8 ? 128 : gb >= 4 ? 64 : gb >= 2 ? 32 : 16);
         var size = 512;
-        /* (a depth that cannot be read: 512, as the skin canvases) */
-        while (size > 128 && depth > 0 && size > depth) size >>= 1;
+        /* (a depth that cannot be read: 512, as the skin canvases). The 8 GB class keeps 512 px at
+         * every Graphics quality: a smaller layer sends more video cells to the slower Canvas2D
+         * video slot (_lmPixiVideoLayer) */
+        while (gb < 8 && size > 128 && depth > 0 && size > depth) size >>= 1;
         while (maxTexture > 0 && size > maxTexture && size > 1) size >>= 1;
         var fit = function (s: number) { return Math.min(128, Math.floor(texels / (s * s))); };
         while (size > 128 && fit(size) < 64) size >>= 1;

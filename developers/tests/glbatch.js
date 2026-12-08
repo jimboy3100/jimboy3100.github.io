@@ -5994,10 +5994,13 @@ function skinBudgetChecks(check) {
         ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 9, 44739072],
         ['1 GB', { gb: 1 }, 256, 64, 9, 22369536],
         ['0.5 GB', { gb: 0.5 }, 256, 64, 9, 22369536],
-        ['8 GB desktop, Graphics medium', { gb: 8, depth: 256 }, 256, 128, 9, 44739072],
+        ['8 GB desktop, Graphics medium (as before)', { gb: 8, depth: 256 }, 512, 128, 10, 178956800],
+        ['desktop that does not tell its memory, Graphics low (as before)', { depth: 128 }, 512, 128, 10, 178956800],
+        ['8 GB desktop, Graphics very low (as before)', { gb: 8, depth: 64 }, 512, 128, 10, 178956800],
+        ['4 GB, Graphics medium', { gb: 4, depth: 256 }, 256, 128, 9, 44739072],
         ['1 GB, Graphics medium', { gb: 1, depth: 256 }, 256, 64, 9, 22369536],
         ['4 GB, Graphics low', { gb: 4, depth: 128 }, 128, 128, 8, 11184640],
-        ['8 GB desktop, Graphics very low', { gb: 8, depth: 64 }, 128, 128, 8, 11184640],
+        ['2 GB, Graphics very low', { gb: 2, depth: 64 }, 128, 128, 8, 11184640],
         ['8 GB, a GPU of MAX_TEXTURE_SIZE 256', { gb: 8, tex: 256 }, 256, 128, 9, 44739072],
         ['8 GB, a GPU of 100 array layers', { gb: 8, layers: 100 }, 512, 100, 10, 139810000]
     ];
@@ -6062,8 +6065,24 @@ function skinBudgetChecks(check) {
     const again = allocs.length === n0 + 1 ? allocs[n0] : undefined;
     const up = R.uploadSkinTexture('s0', nodes[0]);
     check('skin array budget, context restore: the array made again with the same budget (256 px x 64 layers), the old one destroyed, skins uploaded again from layer 0', !!before && before.destroyed && !!again && again.w === 256 && again.n === 64 && again.mips === 9 && R.glSkinMaxLayers === 64 && up === 0 && R.glSkinMap['s1'] === undefined, again ? again.w + ' px x ' + again.n : 'no array');
-    /* the Graphics quality changed: the frame start lets the array go and makes it at the new size */
-    build({ gb: 8 });
+    /* the Graphics quality changed on the desktop class: never stale, the array kept (no release,
+     * no upload again), as before */
+    const desk = build({ gb: 8 });
+    const deskStale = [];
+    for (const d of [256, 128, 64, 512]) {
+        app.depth = d;
+        deskStale.push(R._lmSkinPlanStale());
+    }
+    const deskKept = !!desk && R._lmSkinSrc !== null && R._lmSkinSrc[0] === desk && !desk.destroyed;
+    const deskUnknown = build({});
+    for (const d of [256, 128]) {
+        app.depth = d;
+        deskStale.push(R._lmSkinPlanStale());
+    }
+    check('skin array budget, desktop class (8 GB, a desktop that does not tell), Graphics high -> medium -> low -> very low -> high: never stale, the array kept at 512 px x 128', deskStale.every((s) => !s) && deskKept && !!deskUnknown && !deskUnknown.destroyed && R._lmSkinSrc !== null && R._lmSkinSrc[0] === deskUnknown &&
+        R.glSkinTexSize === 512 && R.glSkinMaxLayers === 128, deskStale.join());
+    /* below 8 GB the Graphics quality changed: the frame start lets the array go and makes it at the new size */
+    build({ gb: 4 });
     const stale0 = R._lmSkinPlanStale();
     app.depth = 256;
     const stale1 = R._lmSkinPlanStale();
@@ -6075,7 +6094,7 @@ function skinBudgetChecks(check) {
     const stale2 = R._lmSkinPlanStale();
     app.depth = 128;
     const stale3 = R._lmSkinPlanStale();
-    check('skin array budget, Graphics high -> medium: the array is stale once, made again at 256 px x 128 layers (the old one destroyed); medium -> low stale again', !stale0 && stale1 && !!old && old.destroyed && !!med && med.w === 256 && med.n === 128 && !stale2 && stale3, [stale0, stale1, stale2, stale3].join() + (med ? ' ' + med.w + ' px x ' + med.n : ' no array'));
+    check('skin array budget, 4 GB, Graphics high -> medium: the array is stale once, made again at 256 px x 128 layers (the old 512 x 64 destroyed); medium -> low stale again', !stale0 && stale1 && !!old && old.destroyed && old.w === 512 && old.n === 64 && !!med && med.w === 256 && med.n === 128 && !stale2 && stale3, [stale0, stale1, stale2, stale3].join() + (med ? ' ' + med.w + ' px x ' + med.n : ' no array'));
 }
 async function selfTest() {
     let failed = 0;

@@ -386,8 +386,8 @@
         },
         /* the first skin texture array, sized for the device (_lmSkinArrayPlan: 512 x 512 x 128
          * layers on a desktop, with the mip levels of each layer down to 1 x 1: ~171 MB, 4/3 of the
-         * base level's 128 MB, #141 item 5; less on a device with less memory or at a lower
-         * Graphics quality), and its empty layer bookkeeping: made for the PixiJS renderer
+         * base level's 128 MB, #141 item 5, at every Graphics quality; less on a device with less
+         * memory, there also at a lower Graphics quality), and its empty layer bookkeeping: made for the PixiJS renderer
          * (_lmPixiSkinsMake), also after _lmGlSkinRelease and a context restore (the same size) */
         _lmGlSkinArrayMake(gl) {
             var depth = this._lmSkinPlanDepth(), plan = this._lmSkinArrayPlan(gl, depth), size = plan.size;
