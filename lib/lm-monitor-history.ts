@@ -102,7 +102,7 @@
     }
     async function readJson(response:Response):Promise<unknown> {
         if(!response.ok)throw Error('History request failed ('+response.status+')');
-        const result:unknown=await response.json();
+        const result:unknown=await gate.readJson(response);
         return result;
     }
     function required(id:string):HTMLElement {
@@ -318,7 +318,7 @@ function openIpPop(btn:HTMLElement):void {
     if (d.pid) q.set('player', d.pid);
     if (d.sid) q.set('session', d.sid);
     /* an older server answers this path with its endpoint list: then only the row's data is shown */
-    apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? res.json() : null)
+    apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? gate.readJson(res) : null)
         .then((j:unknown)=>{
             // Existing endpoint shape; assertion is not schema verification.
             const data=record(j);
@@ -1139,8 +1139,36 @@ async function loadStats():Promise<void> {
 }
 
 // --- Search ---
+function parseSessionDateInput(raw:string):{valid:boolean;ts:number|null} {
+    const trimmed = raw.trim();
+    if (!trimmed) return { valid: true, ts: null };
+    const ms = new Date(trimmed).getTime();
+    if (!Number.isFinite(ms)) return { valid: false, ts: null };
+    return { valid: true, ts: Math.floor(ms / 1000) };
+}
+function setSearchModeNote(text:string, isError = false):void {
+    const note = document.getElementById('search-mode-note');
+    if (!note) return;
+    note.className = 'search-mode-note' + (isError ? ' error' : '');
+    note.textContent = text;
+}
+function syncSearchMode():void {
+    const hasQuery = control('search-q').value.trim().length > 0;
+    for (const id of ['search-from', 'search-to', 'search-region']) {
+        const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+        if (el) el.disabled = hasQuery;
+    }
+    setSearchModeNote(hasQuery
+        ? _lmMonT('site.monitor.history.playerSearchFiltersNote', 'Searching players by text. Date range and region filters apply only when the search box is empty (recent play sessions).')
+        : '');
+}
 required('btn-search').addEventListener('click', doSearch);
 searchInput().addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+searchInput().addEventListener('input', syncSearchMode);
+for (const id of ['search-from', 'search-to', 'search-region']) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', syncSearchMode);
+}
 required('btn-clear').addEventListener('click', () => {
     invalidateView();
     lastPlayerSessions=null;
@@ -1149,6 +1177,7 @@ required('btn-clear').addEventListener('click', () => {
     control('search-from').value = '';
     control('search-to').value = '';
     control('search-region').value = '';
+    syncSearchMode();
     resetResults();
 });
 
@@ -1177,14 +1206,37 @@ function showSection(section:'results'|'detail'):void {
 }
 
 async function doSearch():Promise<void> {
+    const q = control('search-q').value.trim();
+    const fromRaw = control('search-from').value;
+    const toRaw = control('search-to').value;
+    const region = control('search-region').value;
+    let fromTs = 0, toTs = 0;
+    if (!q) {
+        const fromParsed = parseSessionDateInput(fromRaw);
+        const toParsed = parseSessionDateInput(toRaw);
+        if (!fromParsed.valid || !toParsed.valid) {
+            const msg = _lmMonT('site.monitor.history.invalidDateInput', 'Enter valid start and end dates before searching play sessions.');
+            setSearchModeNote(msg, true);
+            const focusEl = !fromParsed.valid ? document.getElementById('search-from') : document.getElementById('search-to');
+            if (focusEl && typeof (focusEl as HTMLElement).focus === 'function') (focusEl as HTMLElement).focus();
+            return;
+        }
+        const nowSec = Math.floor(Date.now() / 1000);
+        fromTs = fromParsed.ts !== null ? fromParsed.ts : nowSec - 86400;
+        toTs = toParsed.ts !== null ? toParsed.ts : nowSec + 3600;
+        if (fromTs > toTs) {
+            const msg = _lmMonT('site.monitor.history.invertedDateRange', 'Start time must be before or equal to end time.');
+            setSearchModeNote(msg, true);
+            const toInput = document.getElementById('search-to');
+            if (toInput && typeof toInput.focus === 'function') toInput.focus();
+            return;
+        }
+    }
+    syncSearchMode();
     invalidateView();
     const session=sessionEpoch,request=viewEpoch;
     const current=()=>session===sessionEpoch&&request===viewEpoch;
     LMMonitorView.durations(null);
-    const q = control('search-q').value.trim();
-    const fromEl = control('search-from').value;
-    const toEl = control('search-to').value;
-    const region = control('search-region').value;
 
     const tbody = required('results-body');
     tbody.innerHTML = '<tr><td colspan="20" class="no-results">' + _lmMonT('site.monitor.history.searching', 'Searching...') + '</td></tr>';
@@ -1215,13 +1267,30 @@ async function doSearch():Promise<void> {
             renderResultsPage();
 
         } else {
-            const fromTs = fromEl ? Math.floor(new Date(fromEl).getTime() / 1000) : Math.floor(Date.now() / 1000) - 86400;
-            const toTs = toEl ? Math.floor(new Date(toEl).getTime() / 1000) : Math.floor(Date.now() / 1000) + 3600;
             const params = new URLSearchParams({from:String(fromTs),to:String(toTs)});
             if (region) params.set('region', region);
             const resp = await apiFetch(API + '/history/play-sessions?' + params);
-            const results=decodeRows(await readJson(resp),decodeSession);
+            if(!resp.ok) {
+                let errCode = '';
+                try { const errBody = record(await gate.readJson(resp)); errCode = typeof errBody?.error === 'string' ? errBody.error : ''; } catch (_) {}
+                if (errCode === 'range_too_large') {
+                    if(!current())return;
+                    const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
+                    setSearchModeNote(msg, true);
+                    tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+                    return;
+                }
+                throw Error('History request failed (' + resp.status + ')');
+            }
+            const raw = await gate.readJson(resp);
             if(!current())return;
+            if(record(raw)?.error==='range_too_large') {
+                const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
+                setSearchModeNote(msg, true);
+                tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+                return;
+            }
+            const results=decodeRows(raw,decodeSession);
 
             lastSearchResults = { type: 'sessions', data: results };
             resultsPage = 0;
@@ -1440,7 +1509,10 @@ function init():void {
         : '';
     if (initialPlayer) {
         control('search-q').value = initialPlayer;
+        syncSearchMode();
         void loadPlayer(initialPlayer);
+    } else {
+        syncSearchMode();
     }
 }
 

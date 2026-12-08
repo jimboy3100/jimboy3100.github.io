@@ -901,18 +901,61 @@ function verifyBootBarrier(): void {
     assert.equal(queued.pctx._lmBootStatus!.stage, 'loading', 'discovery not reported complete while a batch is queued');
     assert.equal(queued.pctx._lmBootStatus!.reason, 'required-resources-pending');
     assert.equal(queued.barEl.style.width, '25%', 'no percentage while a batch is queued');
-    queued.pctx.document.scripts.splice(queued.pctx.document.scripts.indexOf(placeholder), 1);
-    const secondBatch = queued.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
-    queued.tickInterval();
-    assert.equal(queued.pctx._lmBootStatus!.queued, 0);
-    assert.equal(queued.pctx._lmBootStatus!.pending, 1, 'the inserted batch is discovered');
-    queued.fire('load', secondBatch);
-    queued.tickInterval();
-    assert.equal(queued.pctx._lmBootStatus!.stage, 'initializing', 'all batches inserted and loaded');
-    assert.notEqual(queued.bootEl.style.opacity, '0', 'not ready before init');
+    // WEB-030: required queued placeholder blocks ready() even if initState === ready
     queued.pctx.LM.boot.initState = 'ready';
     queued.tickInterval();
-    assert.equal(queued.pctx._lmBootStatus!.stage, 'ready');
+    assert.notEqual(queued.bootEl.style.opacity, '0', 'WEB-030: queued required placeholder blocks ready()');
+    queued.pctx.LM.boot.initState = 'running';
+    // WEB-030: optional queued placeholder does not count as required queued work
+    const optPlaceholder: PlayBootScriptTag = { tagName: 'SCRIPT', src: '', async: false, type: 'application/x-lmx-pending', hasAttribute: (k: string) => k === 'data-lmx-script' || k === 'data-optional' };
+    queued.pctx.document.scripts.splice(queued.pctx.document.scripts.indexOf(placeholder), 1, optPlaceholder);
+    queued.pctx.LM.boot.initState = 'ready';
+    queued.tickInterval();
+    assert.equal(queued.pctx._lmBootStatus!.stage, 'ready', 'WEB-030: queued optional placeholder does not stall boot');
+    assert.equal(queued.bootEl.style.opacity, '0', 'WEB-030: ready ignores optional queued placeholders');
+    // Required later batch transition: initializing after all required batches load, then ready
+    const queuedBatch = runPlayBoot({ mainMenu: true });
+    queuedBatch.pctx.LM.boot.initState = 'running';
+    const firstB = queuedBatch.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    const reqPlaceholder: PlayBootScriptTag = { tagName: 'SCRIPT', src: '', async: false, type: 'application/x-lmx-pending', hasAttribute: (k: string) => k === 'data-lmx-script' };
+    queuedBatch.pctx.document.scripts.push(reqPlaceholder);
+    queuedBatch.fire('load', firstB);
+    queuedBatch.dcl();
+    queuedBatch.pctx.document.scripts.splice(queuedBatch.pctx.document.scripts.indexOf(reqPlaceholder), 1);
+    const secondBatch = queuedBatch.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
+    queuedBatch.tickInterval();
+    assert.equal(queuedBatch.pctx._lmBootStatus!.queued, 0);
+    assert.equal(queuedBatch.pctx._lmBootStatus!.pending, 1, 'the inserted batch is discovered');
+    queuedBatch.fire('load', secondBatch);
+    queuedBatch.tickInterval();
+    assert.equal(queuedBatch.pctx._lmBootStatus!.stage, 'initializing', 'all batches inserted and loaded');
+    assert.notEqual(queuedBatch.bootEl.style.opacity, '0', 'not ready before init');
+    queuedBatch.pctx.LM.boot.initState = 'ready';
+    queuedBatch.tickInterval();
+    assert.equal(queuedBatch.pctx._lmBootStatus!.stage, 'ready');
+
+    // WEB-031: late safe terminal readiness recovers from non-fatal stall, whereas fatal failure stays latched
+    const lateRecover = runPlayBoot({ mainMenu: false });
+    const slowMod = lateRecover.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    lateRecover.dcl();
+    lateRecover.tickTimeout();
+    assert.equal(lateRecover.pctx._lmBootStatus!.stage, 'stalled', 'WEB-031: initially stalled without menu/loaded module');
+    lateRecover.pctx.document.getElementById = (id: string) => (id === 'main-menu' ? {} : null);
+    lateRecover.pctx.LM.boot.initState = 'ready';
+    lateRecover.fire('load', slowMod);
+    lateRecover.tickInterval();
+    assert.equal(lateRecover.pctx._lmBootStatus!.stage, 'ready', 'WEB-031: late terminal readiness clears stalled overlay');
+    assert.equal(lateRecover.bootEl.style.opacity, '0');
+
+    const fatalStuck = runPlayBoot({ mainMenu: false });
+    fatalStuck.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fail.js?v=1', false);
+    fatalStuck.dcl();
+    fatalStuck.tickTimeout();
+    assert.equal(fatalStuck.pctx._lmBootStatus!.stage, 'failed');
+    fatalStuck.pctx.document.getElementById = (id: string) => (id === 'main-menu' ? {} : null);
+    fatalStuck.pctx.LM.boot.initState = 'ready';
+    fatalStuck.tickInterval();
+    assert.notEqual(fatalStuck.bootEl.style.opacity, '0', 'WEB-031: fatal failure never auto-hides on partial readiness');
     /* the loading text in the saved language (1-16, the Choose Language list), else the browser's, else English;
      * the texts are the generated table the page serves */
     const textCtx = vm.createContext({});
@@ -2619,7 +2662,7 @@ function runOrderedRunner(html: string, preload: boolean): { log: RunnerTag[]; d
     assert.ok(runner, 'ordered runner written');
     const log: RunnerTag[] = [];
     const parent = { replaceChild(n: RunnerTag) { log.push(n); } };
-    const markers = [...out.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)">([\s\S]*?)<\/script>/g)].map((m) => ({
+    const markers = [...out.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
         tagName: 'SCRIPT', parentNode: parent, isConnected: true, textContent: m[2], getAttribute: (k: string) => (k === 'data-lmx-script' ? m[1] : null)
     }));
     const make = (tag: string): RunnerTag => {
@@ -3964,6 +4007,51 @@ function verifyModAnniversary(): void {
     console.log('ok #138 anniversary banner: 19 February 2027 Greek time only (UTC interval, injected clocks), one L.load, one banner in a safe menu, cleaned up on Close/Escape/game/expiry; LC 12 November unchanged');
 }
 
+async function verifyServiceWorkerRetirement(): Promise<void> {
+    // WEB-032: retire-old-service-worker recovers at most once when actively controlled by legacy SW and unhealthy
+    const retireCode = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', fs.readFileSync(path.join(root, 'play.html'), 'utf8')), 'lm-startup-retire-old-service-worker').code;
+    const runRetire = async (opts: { ctrlUrl?: string; regs: string[]; ready?: boolean; priorReload?: boolean }) => {
+        const unreg: string[] = [];
+        const deleted: string[] = [];
+        let reloads = 0;
+        const ss: Record<string, string> = opts.priorReload ? { 'lmx-legacy-sw-reloaded': '1' } : {};
+        const loadListeners: Array<() => void> = [];
+        const ctx = {
+            setTimeout: (fn: () => void) => { fn(); return 1; },
+            addEventListener: (t: string, fn: () => void) => { if (t === 'load') loadListeners.push(fn); },
+            location: { origin: 'https://www.legendmod.ml', reload: () => { reloads++; } },
+            sessionStorage: { getItem: (k: string) => ss[k] ?? null, setItem: (k: string, v: string) => { ss[k] = v; } },
+            _lmBootStatus: opts.ready ? { stage: 'ready', menuPresent: true } : { stage: 'loading', menuPresent: false },
+            navigator: {
+                serviceWorker: {
+                    controller: opts.ctrlUrl ? { scriptURL: opts.ctrlUrl } : null,
+                    getRegistrations: () => Promise.resolve(opts.regs.map(u => ({
+                        active: { scriptURL: u },
+                        unregister: () => { unreg.push(u); return Promise.resolve(true); }
+                    })))
+                }
+            },
+            caches: { delete: (name: string) => { deleted.push(name); return Promise.resolve(true); } }
+        } as Record<string, unknown>;
+        ctx.window = ctx;
+        vm.runInNewContext(retireCode, ctx);
+        for (const fn of loadListeners) fn();
+        await new Promise(r => setImmediate(r));
+        await new Promise(r => setImmediate(r));
+        return { unreg, deleted, reloads, ss };
+    };
+    const r1 = await runRetire({ ctrlUrl: 'https://www.legendmod.ml/sw.js', regs: ['https://www.legendmod.ml/sw.js', 'https://www.legendmod.ml/other-sw.js'] });
+    assert.deepEqual(r1.unreg, ['https://www.legendmod.ml/sw.js']);
+    assert.deepEqual(r1.deleted, ['legendmod-v1', 'lm-static-v1']);
+    assert.equal(r1.reloads, 1, 'WEB-032: single recovery reload when legacy SW controls broken boot');
+    assert.equal(r1.ss['lmx-legacy-sw-reloaded'], '1');
+    const r2 = await runRetire({ ctrlUrl: 'https://www.legendmod.ml/sw.js', regs: ['https://www.legendmod.ml/sw.js'], priorReload: true });
+    assert.equal(r2.reloads, 0, 'WEB-032: never reloads twice (no loop)');
+    const r3 = await runRetire({ ctrlUrl: 'https://www.legendmod.ml/sw.js', regs: ['https://www.legendmod.ml/sw.js'], ready: true });
+    assert.equal(r3.reloads, 0, 'WEB-032: healthy ready session is not disrupted by reload');
+    console.log('ok WEB-032: legacy SW retirement scoped unregister and bounded single reload');
+}
+
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
@@ -3984,7 +4072,7 @@ if (require.main === module) {
     process.on('exit', () => {
         if (!asyncChecksSettled) { console.error('FAIL loader-contract: the async checks never settled'); process.exitCode = 1; }
     });
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).then(() => vanillaCoreRecovery).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).then(() => vanillaCoreRecovery).then(verifyServiceWorkerRetirement).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }
 export = verify;

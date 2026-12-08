@@ -125,5 +125,32 @@
     "id": "Kode otorisasi tidak diterima.",
     "ja": "認証コードを受け取れませんでした。",
     "it": "Nessun codice di autorizzazione ricevuto."
+  },
+  "site.lc.auth.completingLogin": {
+    "en": "Completing login..."
+  },
+  "site.lc.auth.returningToGame": {
+    "en": "Returning authorization to the game..."
+  },
+  "site.lc.auth.handoffSent": {
+    "en": "Authorization sent to the game window. Return to the game tab to finish signing in."
+  },
+  "site.lc.auth.handoffUnconfirmed": {
+    "en": "Authorization was sent, but the game window did not confirm receipt yet. Return to the game tab, or close this window and try again."
+  },
+  "site.lc.auth.deliveryFailed": {
+    "en": "Could not reach the game window. Return to Legend Mod and try signing in again."
+  },
+  "site.lc.auth.missingState": {
+    "en": "Missing login state parameter. Start Discord sign-in from the game again."
+  },
+  "site.lc.auth.malformedState": {
+    "en": "Invalid login state parameter. Start Discord sign-in from the game again."
+  },
+  "site.lc.auth.untrustedOrigin": {
+    "en": "Unsupported login return origin. Start Discord sign-in from the game again."
+  },
+  "site.lc.auth.oauthDenied": {
+    "en": "Discord authorization was cancelled or denied. Return to the game and try again."
   }
 }

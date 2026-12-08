@@ -415,9 +415,9 @@ function lmxPrepareOrderedWrite(html) {
         }
         var scriptType = /^module$/i.test(String(t.attrs.type || '').trim()) ? 'module' : '';
         if (t.hasSrc) {
-            out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '"></script>';
-            var kind = t.nonBlock ? 2 : 0;
             var opt = lmxIsOptionalScriptUrl(t.attrs.src, 'data-optional' in t.attrs) ? 1 : 0;
+            out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '"' + (opt ? ' data-optional' : '') + '></script>';
+            var kind = t.nonBlock ? 2 : 0;
             steps.push({ i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
         }
         else {

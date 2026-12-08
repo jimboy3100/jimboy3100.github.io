@@ -1780,5 +1780,17 @@
   },
   "site.monitor.history.oh.noSnapshots": {
     "en": "No operational snapshots recorded in this period."
+  },
+  "site.monitor.history.playerSearchFiltersNote": {
+    "en": "Searching players by text. Date range and region filters apply only when the search box is empty (recent play sessions)."
+  },
+  "site.monitor.history.invalidDateInput": {
+    "en": "Enter valid start and end dates before searching play sessions."
+  },
+  "site.monitor.history.invertedDateRange": {
+    "en": "Start time must be before or equal to end time."
+  },
+  "site.monitor.history.rangeTooLarge": {
+    "en": "Time range is too large for play-session search. Narrow From and To dates and try again."
   }
 }

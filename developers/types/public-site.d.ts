@@ -189,12 +189,19 @@ interface LmMonitorGateOptions {
     onAuthorized(): void;
     onUnauthorized?(): void;
     fetcher?: typeof fetch;
+    requestTimeoutMs?: number;
+}
+interface LmMonitorRequestOptions {
+    signal?: AbortSignal;
+    timeoutMs?: number;
 }
 interface LmMonitorGate {
     monitorKey(): string;
     checkAuth(): boolean;
     showLogin(): void;
-    apiFetch(url: string): Promise<Response>;
+    apiFetch(url: string, options?: LmMonitorRequestOptions): Promise<Response>;
+    readJson(response: Response, options?: LmMonitorRequestOptions): Promise<unknown>;
+    apiJson(url: string, options?: LmMonitorRequestOptions): Promise<unknown>;
     doLogin(): void;
     bind(): void;
 }

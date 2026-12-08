@@ -149,14 +149,7 @@
         kind:'live', validationUrl:API_URL, expectedUsername:'Jan',
         onAuthorized:startApp,
         onUnauthorized: () => {
-            ++worldMapSession;
-            worldMapReady = false;
-            worldMapCities = null;
-            worldMapResetNames();
-            worldMapCityKey = '';
-            worldMapCountryKey = '';
-            closeWorldMap(false);
-            resetLiveDashboard();
+            stopLiveSession(true);
         }
     });
     const monitorKey = monitorGate.monitorKey;
@@ -204,12 +197,26 @@
     interface WorldMapNameCacheEntry { geo: WorldMapGeoName | null; expires: number; }
     type WorldMapPlaceIndex = Map<string, WorldMapPlace[]>;
     let worldMapPlaces: WorldMapPlaceIndex | null = null;
-    let worldMapPlacesLoading: Promise<WorldMapPlaceIndex> | null = null;
+    interface WorldMapPlacesLoadJob {
+        promise: Promise<WorldMapPlaceIndex>;
+        controller: AbortController | null;
+        timer: ReturnType<typeof setTimeout> | null;
+    }
+    let worldMapPlacesJob: WorldMapPlacesLoadJob | null = null;
     const worldMapNameCache = new Map<string, WorldMapNameCacheEntry>();
     let worldMapNameEpoch = 0;
+    let worldMapNameJobEpoch = 0;
     let worldMapNameBusy = false;
     let worldMapNameNext = 0;
     let worldMapNameIssue = '';
+    const GEO_CITIES_TIMEOUT_MS = 10000;
+    function clearWorldMapPlacesJob(): void {
+        const job = worldMapPlacesJob;
+        if (!job) return;
+        worldMapPlacesJob = null;
+        if (job.timer !== null) try { clearTimeout(job.timer); } catch (_) {}
+        if (job.controller) try { job.controller.abort(); } catch (_) {}
+    }
     function worldMapNormalizeName(value: string): string {
         return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     }
@@ -244,20 +251,41 @@
     async function worldMapLoadPlaces(): Promise<WorldMapPlaceIndex> {
         if (worldMapPlaces)
             return worldMapPlaces;
-        if (!worldMapPlacesLoading) {
-            worldMapPlacesLoading = fetch('/monitor/geo-cities.json?v=1', { credentials: 'same-origin', cache: 'force-cache' })
-                .then(response => {
-                    if (!response.ok)
-                        throw Error('Public city reference data unavailable');
-                    return response.json();
-                })
-                .then((value: unknown) => {
-                    worldMapPlaces = worldMapPlaceIndex(value);
-                    return worldMapPlaces;
-                })
-                .finally(() => { worldMapPlacesLoading = null; });
+        if (!worldMapPlacesJob) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            let timer: ReturnType<typeof setTimeout> | null = null;
+            const job: WorldMapPlacesLoadJob = {
+                promise: null as unknown as Promise<WorldMapPlaceIndex>,
+                controller,
+                timer: null
+            };
+            const deadline = new Promise<never>((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    if (controller) try { controller.abort(); } catch (_) {}
+                    reject(Error('City reference request timed out'));
+                }, GEO_CITIES_TIMEOUT_MS);
+            });
+            job.timer = timer;
+            const work = (async () => {
+                const init: RequestInit = { credentials: 'same-origin', cache: 'force-cache' };
+                if (controller) init.signal = controller.signal;
+                const response = await fetch('/monitor/geo-cities.json?v=1', init);
+                if (!response.ok)
+                    throw Error('Public city reference data unavailable');
+                const value: unknown = await response.json();
+                const index = worldMapPlaceIndex(value);
+                if (worldMapPlacesJob === job)
+                    worldMapPlaces = index;
+                return index;
+            })();
+            job.promise = Promise.race([work, deadline]).finally(() => {
+                if (job.timer !== null) try { clearTimeout(job.timer); } catch (_) {}
+                if (worldMapPlacesJob === job)
+                    worldMapPlacesJob = null;
+            });
+            worldMapPlacesJob = job;
         }
-        return worldMapPlacesLoading;
+        return worldMapPlacesJob.promise;
     }
     function worldMapFindPlace(geo: WorldMapGeoName, index: WorldMapPlaceIndex): WorldMapPlace | null {
         const matches = index.get(geo.country + ':' + worldMapNormalizeName(geo.city)) || [];
@@ -289,10 +317,12 @@
     }
     function worldMapResetNames(): void {
         ++worldMapNameEpoch;
+        worldMapNameJobEpoch = worldMapNameEpoch;
         worldMapNameBusy = false;
         worldMapNameNext = 0;
         worldMapNameIssue = '';
         worldMapNameCache.clear();
+        clearWorldMapPlacesJob();
     }
     async function worldMapRefreshNames(): Promise<void> {
         if (!worldMapOpen || !worldMapReady || !monitorKey() || worldMapNameBusy || Date.now() < worldMapNameNext)
@@ -313,6 +343,7 @@
         if (!pending.length && worldMapPlaces)
             return;
         const epoch = worldMapNameEpoch, session = worldMapSession;
+        worldMapNameJobEpoch = epoch;
         worldMapNameBusy = true;
         worldMapNameNext = now + 2500;
         const valid = (): boolean => worldMapOpen && epoch === worldMapNameEpoch && session === worldMapSession && !!monitorKey();
@@ -342,7 +373,7 @@
                         ttl = 60000;
                     }
                     else {
-                        geo = worldMapDecodeName(await response.json(), ccOf(row.country || row.extra?.ip_info?.country));
+                        geo = worldMapDecodeName(await monitorGate.readJson(response), ccOf(row.country || row.extra?.ip_info?.country));
                     }
                 }
                 catch (_) {
@@ -361,10 +392,11 @@
             }
         }
         finally {
-            if (valid()) {
+            // Always release busy flag for the owning job even if map closed or session changed mid-flight.
+            if (worldMapNameJobEpoch === epoch)
                 worldMapNameBusy = false;
+            if (valid())
                 renderWorldMap();
-            }
         }
     }
     function worldMapCityView(): { cities: GeoIpCity[]; unmatched: Array<WorldMapGeoName & { count: number }>; pending: number; known: number } {
@@ -749,16 +781,99 @@
         }, true);
     }
 
-// --- Auto-refresh via HTTP ---
+// --- Auto-refresh via HTTP (single-flight + coalesced pending trigger) ---
+interface StatsRefreshJob {
+    session: number;
+    liveEpoch: number;
+    controller: AbortController | null;
+}
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let liveSessionEpoch = 0;
+let statsJob: StatsRefreshJob | null = null;
+let statsPending = false;
+let pageSuspended = false;
+
+function isLiveEligible(): boolean {
+    if (!monitorKey() || pageSuspended) return false;
+    return !(typeof document === 'object' && document && (document as { hidden?: boolean }).hidden);
+}
+
+function clearReconnectTimer(): void {
+    if (reconnectTimer !== null) {
+        try { clearTimeout(reconnectTimer); } catch (_) {}
+        reconnectTimer = null;
+    }
+}
+
+function clearPollTimer(): void {
+    if (pollTimer !== null) {
+        if (typeof clearInterval === 'function') try { clearInterval(pollTimer); } catch (_) {}
+        pollTimer = null;
+    }
+}
+
+function detachAndCloseSocket(): void {
+    const old = ws;
+    ws = null;
+    if (!old) return;
+    old.onopen = null;
+    old.onmessage = null;
+    old.onclose = null;
+    old.onerror = null;
+    try { old.close(); } catch (_) {}
+}
+
+function stopLiveSession(resetView: boolean): void {
+    ++liveSessionEpoch;
+    clearPollTimer();
+    clearReconnectTimer();
+    if (statsJob) {
+        if (statsJob.controller) try { statsJob.controller.abort(); } catch (_) {}
+        statsJob = null;
+    }
+    statsPending = false;
+    detachAndCloseSocket();
+    const dot = document.getElementById('ws-dot');
+    const status = document.getElementById('ws-status');
+    if (dot) dot.className = 'live-dot off';
+    if (status) status.textContent = _lmMonT('site.monitor.offline', 'Offline');
+    if (resetView) {
+        ++worldMapSession;
+        worldMapReady = false;
+        worldMapCities = null;
+        worldMapResetNames();
+        worldMapCityKey = '';
+        worldMapCountryKey = '';
+        closeWorldMap(false);
+        resetLiveDashboard();
+    }
+}
+
+function requestStatsRefresh(): void {
+    if (!isLiveEligible()) return;
+    if (statsJob) {
+        statsPending = true;
+        return;
+    }
+    void fetchStats();
+}
+
 async function fetchStats() {
+    if (!isLiveEligible()) return;
+    if (statsJob) {
+        statsPending = true;
+        return;
+    }
     const key = monitorKey();
     if (!key) return;
-    const session = worldMapSession, request = ++worldMapRequest;
+    const session = worldMapSession, liveEpoch = liveSessionEpoch, request = ++worldMapRequest;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const job: StatsRefreshJob = { session, liveEpoch, controller };
+    statsJob = job;
     try {
-        const resp = await apiFetch(API_URL);
-        if (!resp.ok) throw new Error("Stats response failed");
-        const data: unknown = await resp.json();
-        if (session !== worldMapSession || key !== monitorKey() || request < worldMapApplied) return;
+        const data: unknown = await monitorGate.apiJson(API_URL, controller ? { signal: controller.signal } : undefined);
+        if (statsJob !== job || session !== worldMapSession || liveEpoch !== liveSessionEpoch || key !== monitorKey() || request < worldMapApplied) return;
         const nextPlayers = decodeLiveRows(data);
         worldMapApplied = request;
         players = nextPlayers;
@@ -773,41 +888,64 @@ async function fetchStats() {
         renderWorldMap();
         void worldMapRefreshNames();
     } catch (e) {
-        if (session !== worldMapSession || key !== monitorKey() || request < worldMapApplied) return;
+        if (statsJob !== job || session !== worldMapSession || liveEpoch !== liveSessionEpoch || key !== monitorKey() || request < worldMapApplied) return;
         worldMapApplied = request;
         LMMonitorView.refreshError(true);
         console.error('Stats fetch failed:', e);
         worldMapStale = true;
         renderWorldMap();
+    } finally {
+        if (statsJob === job) {
+            statsJob = null;
+            const more = statsPending;
+            statsPending = false;
+            if (more && liveEpoch === liveSessionEpoch && isLiveEligible()) {
+                requestStatsRefresh();
+            }
+        }
     }
 }
 
 // --- WebSocket live connection ---
+function scheduleReconnect(epoch: number): void {
+    if (epoch !== liveSessionEpoch || !isLiveEligible() || reconnectTimer !== null) return;
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (epoch !== liveSessionEpoch || !isLiveEligible() || ws) return;
+        connectWS();
+    }, 5000);
+}
+
 function connectWS() {
+    if (!isLiveEligible() || ws) return;
+    clearReconnectTimer();
+    const epoch = liveSessionEpoch;
     const dot = required('ws-dot');
     const status = required('ws-status');
 
     try { ws = new WebSocket(WS_URL); } catch (e) {
+        ws = null;
         dot.className = 'live-dot off';
         status.textContent = _lmMonT('site.monitor.error', 'Error');
+        scheduleReconnect(epoch);
         return;
     }
 
     const socket = ws;
     socket.onopen = function() {
-        if (ws !== socket) return;
+        if (ws !== socket || epoch !== liveSessionEpoch) return;
         dot.className = 'live-dot on';
         status.textContent = _lmMonT('site.monitor.live', 'Live');
         socket.send(JSON.stringify({ type: 'search', data: '' }));
     };
 
     socket.onmessage = function(evt: MessageEvent) {
-        if (ws !== socket) return;
+        if (ws !== socket || epoch !== liveSessionEpoch) return;
         try {
             const msg = record(JSON.parse(String(evt.data)) as unknown);
             if (!msg) return;
             if (msg.type === 'players_list') {
-                fetchStats();
+                requestStatsRefresh();
             } else if (msg.type === 'ping') {
                 socket.send(JSON.stringify({ type: 'pong' }));
                 socket.send(JSON.stringify({ type: 'search', data: '' }));
@@ -819,12 +957,16 @@ function connectWS() {
         if (ws !== socket) return;
         ws = null;
         dot.className = 'live-dot off';
+        if (epoch !== liveSessionEpoch || !isLiveEligible()) {
+            status.textContent = _lmMonT('site.monitor.offline', 'Offline');
+            return;
+        }
         status.textContent = _lmMonT('site.monitor.reconnecting', 'Reconnecting...');
-        setTimeout(connectWS, 5000);
+        scheduleReconnect(epoch);
     };
 
     socket.onerror = function() {
-        if (ws !== socket) return;
+        if (ws !== socket || epoch !== liveSessionEpoch) return;
         dot.className = 'live-dot off';
         status.textContent = _lmMonT('site.monitor.error', 'Error');
     };
@@ -1327,7 +1469,7 @@ function openIpPop(btn: HTMLElement): void {
     if (d.pid) q.set('player', d.pid);
     if (d.sid) q.set('session', d.sid);
     /* an older server answers this path with its endpoint list: then only the row's data is shown */
-    apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? res.json() : null)
+    apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? monitorGate.readJson(res) : null)
         .then((j: unknown) => {
             // Preserve the existing authorized endpoint response contract.
             // This narrow assertion is NOT a complete server schema validation.
@@ -1382,16 +1524,39 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSkinLightbox(); closeIpPop(); } });
 
-// --- Init ---
-/* Logging in again after a 401 must not start a second timer and WebSocket. */
-let appStarted = false;
+// --- Init & Lifecycle ---
+let lifecycleBound = false;
+function bindLiveLifecycle(): void {
+    if (lifecycleBound) return;
+    lifecycleBound = true;
+    document.addEventListener('visibilitychange', () => {
+        if (!isLiveEligible()) {
+            stopLiveSession(false);
+        } else {
+            startApp();
+        }
+    });
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('pagehide', () => {
+            pageSuspended = true;
+            stopLiveSession(false);
+        });
+        window.addEventListener('pageshow', () => {
+            pageSuspended = false;
+            if (monitorKey()) startApp();
+        });
+    }
+}
+
 function startApp() {
     worldMapStale = false;
-    fetchStats();
-    if (appStarted) return;
-    appStarted = true;
+    bindLiveLifecycle();
+    if (!isLiveEligible()) return;
+    requestStatsRefresh();
     connectWS();
-    setInterval(fetchStats, 5000);
+    if (pollTimer === null) {
+        pollTimer = setInterval(requestStatsRefresh, 5000);
+    }
 }
 
 bindWorldMap();

@@ -472,6 +472,7 @@ class MonitorFakeEl {
     setAttribute(k: string, v: string): void { this.dataset['attr:' + k] = v; }
     closest(sel: string): MonitorFakeEl | null { return sel.startsWith('.') && this.className.split(' ').includes(sel.slice(1)) ? this : null; }
     contains(node: unknown): boolean { return node === this || this.children.includes(node as MonitorFakeEl); }
+    querySelectorAll(): MonitorFakeEl[] { return []; }
     getBoundingClientRect(): { left: number; top: number; bottom: number } { return { left: 10, top: 20, bottom: 30 }; }
     offsetWidth = 100; offsetHeight = 50;
 }
@@ -494,7 +495,10 @@ function monitorStorage(denied = false): MonitorStorage {
 }
 interface MonitorGateApi {
     monitorKey(): string; checkAuth(): boolean; showLogin(): void;
-    apiFetch(url: string): Promise<FakeResponse>; doLogin(): void; bind(): void;
+    apiFetch(url: string): Promise<FakeResponse>;
+    readJson(response: FakeResponse): Promise<unknown>;
+    apiJson(url: string): Promise<unknown>;
+    doLogin(): void; bind(): void;
 }
 interface MonitorCommonApi {
     createGate(o: Record<string, unknown>): MonitorGateApi;
@@ -506,13 +510,14 @@ interface MonitorCommonApi {
 interface MonitorSandbox {
     els: Map<string, MonitorFakeEl>; storage: MonitorStorage; context: Record<string, unknown>;
     body: MonitorFakeEl; clickable: MonitorFakeEl[]; headers: MonitorFakeEl[]; appended: MonitorFakeEl[];
-    timers: Array<{ kind: 'timeout' | 'interval'; fn: () => void; ms: number }>;
-    sockets: Array<{ url: string; sent: string[]; onopen: (() => void) | null; onmessage: ((ev: { data: string }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null }>;
+    timers: Array<{ id: number; kind: 'timeout' | 'interval'; fn: () => void; ms: number; cancelled?: boolean }>;
+    sockets: Array<{ url: string; sent: string[]; closed?: boolean; onopen: (() => void) | null; onmessage: ((ev: { data: string }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null }>;
     fireDocument(type: string, ev: unknown): void;
+    fireWindow(type: string, ev: unknown): void;
     el(id: string): MonitorFakeEl; run(file: string): void;
 }
 /* One fake page for the monitor scripts: elements are created on first lookup (inputs and selects by id) */
-function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[]; selects?: readonly string[]; now?: number; headers?: readonly string[] } = {}): MonitorSandbox {
+function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[]; selects?: readonly string[]; now?: number; headers?: readonly string[]; sharedStorage?: MonitorStorage; hidden?: boolean } = {}): MonitorSandbox {
     const els = new Map<string, MonitorFakeEl>();
     const inputs = new Set(['login-user', 'login-pass', ...(options.inputs || [])]);
     const selects = new Set(options.selects || []);
@@ -524,8 +529,9 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
         }
         return node;
     };
-    const storage = monitorStorage(options.denied);
+    const storage = options.sharedStorage || monitorStorage(options.denied);
     const docListeners: Record<string, Array<(ev: unknown) => void>> = {};
+    const winListeners: Record<string, Array<(ev: unknown) => void>> = {};
     const body = new MonitorFakeEl('body');
     /* rows rendered as markup: the clickable result rows a page binds after rendering */
     const clickable: MonitorFakeEl[] = [];
@@ -538,15 +544,25 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
     const appended: MonitorFakeEl[] = [];
     const bodyAppend = body.appendChild.bind(body);
     body.appendChild = <T>(node: T): T => { if (node instanceof MonitorFakeEl) appended.push(node); return bodyAppend(node); };
-    const timers: Array<{ kind: 'timeout' | 'interval'; fn: () => void; ms: number }> = [];
+    const timers: Array<{ id: number; kind: 'timeout' | 'interval'; fn: () => void; ms: number; cancelled?: boolean }> = [];
+    let nextTimerId = 1;
+    const addTimer = (kind: 'timeout' | 'interval', fn: () => void, ms: number): number => {
+        const id = nextTimerId++;
+        timers.push({ id, kind, fn, ms });
+        return id;
+    };
+    const cancelTimer = (id: number): void => {
+        const hit = timers.find(t => t.id === id);
+        if (hit) hit.cancelled = true;
+    };
     const sockets: MonitorFakeSocket[] = [];
     class MonitorFakeSocket {
-        url: string; sent: string[] = [];
+        url: string; sent: string[] = []; closed = false;
         onopen: (() => void) | null = null; onmessage: ((ev: { data: string }) => void) | null = null;
         onclose: (() => void) | null = null; onerror: (() => void) | null = null;
         constructor(url: string) { this.url = url; sockets.push(this); }
         send(text: string): void { this.sent.push(text); }
-        close(): void { /* closed by the test through onclose */ }
+        close(): void { this.closed = true; }
     }
     const queryAll = (sel: string): MonitorFakeEl[] => {
         if (sel === 'th[data-col]') return [...headers];
@@ -564,24 +580,44 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
         constructor(value?: number) { super(value === undefined ? fixedNow : value); }
         static override now(): number { return fixedNow; }
     };
+    class FakeAbortController {
+        signal: { aborted: boolean; listeners: Array<() => void>; addEventListener(t: string, fn: () => void): void; removeEventListener(t: string, fn: () => void): void };
+        constructor() {
+            const listeners: Array<() => void> = [];
+            this.signal = {
+                aborted: false, listeners,
+                addEventListener: (_t: string, fn: () => void) => { listeners.push(fn); },
+                removeEventListener: (_t: string, fn: () => void) => { const idx = listeners.indexOf(fn); if (idx >= 0) listeners.splice(idx, 1); }
+            };
+        }
+        abort(): void {
+            if (this.signal.aborted) return;
+            this.signal.aborted = true;
+            for (const fn of [...this.signal.listeners]) fn();
+        }
+    }
+    const docObj: Record<string, unknown> = {
+        hidden: !!options.hidden,
+        querySelector: (sel: string): MonitorFakeEl | null => body.children.find(c => sel.startsWith('.') && c.classList.contains(sel.slice(1))) || null,
+        getElementById: (id: string): MonitorFakeEl => el(id),
+        createElement: (tag: string): MonitorFakeEl => new MonitorFakeEl('', tag),
+        createDocumentFragment: (): MonitorFakeEl => new MonitorFakeEl('', '#fragment'),
+        querySelectorAll: queryAll,
+        addEventListener: (type: string, fn: (ev: unknown) => void): void => { (docListeners[type] ||= []).push(fn); },
+        documentElement: { lang: 'en', clientWidth: 1000 }, body
+    };
     const context: Record<string, unknown> = {
-        URL, URLSearchParams, Promise, Set, Map, JSON, Math, Number, String, Object, Array, Error, Intl,
+        URL, URLSearchParams, Promise, Set, Map, JSON, Math, Number, String, Object, Array, Error, Intl, WeakMap,
+        AbortController: FakeAbortController,
         Date: FakeDate, console: { error: (): void => undefined, log: (): void => undefined },
         localStorage: storage, HTMLElement: MonitorFakeEl, HTMLInputElement: MonitorFakeInput,
         HTMLSelectElement: MonitorFakeSelect, HTMLDivElement: MonitorFakeEl, Element: MonitorFakeEl,
-        setTimeout: (fn: () => void, ms: number): number => timers.push({ kind: 'timeout', fn, ms }),
-        setInterval: (fn: () => void, ms: number): number => timers.push({ kind: 'interval', fn, ms }),
-        clearTimeout: (): void => undefined, WebSocket: MonitorFakeSocket, Node: MonitorFakeEl,
+        setTimeout: (fn: () => void, ms: number): number => addTimer('timeout', fn, ms),
+        setInterval: (fn: () => void, ms: number): number => addTimer('interval', fn, ms),
+        clearTimeout: cancelTimer, clearInterval: cancelTimer, WebSocket: MonitorFakeSocket, Node: MonitorFakeEl,
         HTMLImageElement: MonitorFakeEl,
-        document: {
-            querySelector: (sel: string): MonitorFakeEl | null => body.children.find(c => sel.startsWith('.') && c.classList.contains(sel.slice(1))) || null,
-            getElementById: (id: string): MonitorFakeEl => el(id),
-            createElement: (tag: string): MonitorFakeEl => new MonitorFakeEl('', tag),
-            createDocumentFragment: (): MonitorFakeEl => new MonitorFakeEl('', '#fragment'),
-            querySelectorAll: queryAll,
-            addEventListener: (type: string, fn: (ev: unknown) => void): void => { (docListeners[type] ||= []).push(fn); },
-            documentElement: { lang: 'en', clientWidth: 1000 }, body
-        },
+        addEventListener: (type: string, fn: (ev: unknown) => void): void => { (winListeners[type] ||= []).push(fn); },
+        document: docObj,
         scrollX: 0, scrollY: 0, innerHeight: 800
     };
     context.window = context;
@@ -589,6 +625,7 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
     return {
         els, storage, context, el, body, clickable, headers, appended, timers, sockets,
         fireDocument(type: string, ev: unknown): void { for (const fn of docListeners[type] || []) fn(ev); },
+        fireWindow(type: string, ev: unknown): void { for (const fn of winListeners[type] || []) fn(ev); },
         run(file: string): void { vm.runInContext(fs.readFileSync(path.join(redirectRoot, file), 'utf8'), context, { filename: file, timeout: 2000 }); }
     };
 }
@@ -767,7 +804,7 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
         await assert.rejects(t.gate.apiFetch(bad), /refused credential destination/, bad);
     assert.equal(t.calls.length, count);
 
-    // Denied storage: no stored session, login still validates without persisting
+    // Denied storage: in-memory session key enables authenticated page use without persisting
     t = setup('live', true);
     assert.equal(t.gate.monitorKey(), '');
     assert.equal(t.gate.checkAuth(), false);
@@ -776,7 +813,9 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     t.calls[0].d.resolve(fakeResponse(200));
     await flush();
     assert.deepEqual(t.events, ['authorized']);
-    assert.equal(t.gate.monitorKey(), '');
+    assert.equal(t.gate.monitorKey(), 'k');
+    assert.equal(t.gate.checkAuth(), true);
+    assert.equal(t.box.storage.items.size, 0);
 });
 
 check('live monitor source belongs to one generated region', () => {
@@ -863,11 +902,12 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
 
     let t = start(true);
     assert.equal(t.box.sockets.length, 1);
-    assert.deepEqual(t.box.timers.map(x => x.kind + x.ms), ['interval5000']);
+    assert.deepEqual(t.box.timers.filter(x => !x.cancelled && x.kind === 'interval').map(x => x.kind + x.ms), ['interval5000']);
+    const intervalTimer = (): { fn: () => void } => t.box.timers.find(x => !x.cancelled && x.kind === 'interval')!;
     const parse = (t.box.context.LMMonitorCommon as { parseServer(v: string): { id: string; region: string; mode: string } }).parseServer;
     for (const count of [0, 1, 50, 51, 100]) {
         const rows = Array.from({ length: count }, (_, i) => row(i));
-        if (!t.calls.length) t.box.timers[0].fn(); // the start request answers first
+        if (!t.calls.length) intervalTimer().fn(); // the start request answers first
         await t.answer(rows);
         const shown = t.nicks();
         assert.equal(shown.length, Math.min(count, 50), 'rows ' + count);
@@ -920,21 +960,21 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert(next);
     next.fire('click');
     assert.deepEqual(t.nicks(), oracle(rows, 'nickname', true, parse).slice(50, 100));
-    t.box.timers[0].fn();
+    intervalTimer().fn();
     await t.answer(rows.slice(0, 51));
     assert.equal(t.nicks().length, 1, 'still on page two');
-    t.box.timers[0].fn();
+    intervalTimer().fn();
     await t.answer(rows.slice(0, 50));
     assert.equal(t.nicks().length, 50, 'clamped to the last page');
     assert(t.box.el('pagination').innerHTML === '' && t.box.el('pagination').children.length === 0);
     // Malformed answers keep the last rows and flag the refresh error
-    t.box.timers[0].fn();
+    intervalTimer().fn();
     await t.answer({ players: 'no' });
     assert.equal(t.view[t.view.length - 1], 'error true');
     assert.equal(t.nicks().length, 50);
 
     // Removed panels must not be required, even when the API supplies legacy metadata.
-    t.box.timers[0].fn();
+    intervalTimer().fn();
     await t.answer({ players: rows.slice(0, 50), health: { schema: 1 }, versionAnalytics: { schema: 1 } });
     assert.equal(t.nicks().length, 50);
     assert.equal(t.view[t.view.length - 1], 'error false');
@@ -955,8 +995,9 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     socket.onclose?.();
     assert.equal(t.box.el('ws-status').textContent, 'Reconnecting...');
     socket.onclose?.(); // obsolete close must not schedule another retry
-    assert.deepEqual(t.box.timers.slice(1).map(x => x.kind + x.ms), ['timeout5000']);
-    t.box.timers[1].fn();
+    const reconnects = t.box.timers.filter(x => !x.cancelled && x.kind === 'timeout' && x.ms === 5000);
+    assert.equal(reconnects.length, 1);
+    reconnects[0].fn();
     assert.equal(t.box.sockets.length, 2);
 
     // IP popover: Escape closes it and drops its pending answer; skin lightbox opens and closes
@@ -985,18 +1026,20 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     t.box.fireDocument('keydown', { key: 'Escape' });
     assert(!t.box.body.children.some(c => c.className === 'skin-lightbox'), 'Escape closes the lightbox');
 
-    // 401 shows the login; logging in again neither adds a timer nor a second socket
-    t.box.timers[0].fn();
+    // 401 stops interval & socket cleanly; logging in again runs exactly one active interval and one socket
+    intervalTimer().fn();
     await t.answer({}, 401);
     assert.equal(t.box.el('login-overlay').style.display, 'flex');
     assert.equal(t.box.storage.items.has('lm_monitor_key'), false);
+    assert.equal(t.box.timers.filter(x => !x.cancelled && x.kind === 'interval').length, 0);
+    assert.equal(t.box.sockets[1].closed, true);
     t.box.el('login-user').value = 'Jan'; t.box.el('login-pass').value = 'k2';
     t.box.el('login-btn').fire('click');
     await t.answer([]);
     await t.answer([row(1)]);
     assert.deepEqual(t.nicks(), ['Nick37']);
-    assert.equal(t.box.timers.filter(x => x.kind === 'interval').length, 1);
-    assert.equal(t.box.sockets.length, 2);
+    assert.equal(t.box.timers.filter(x => !x.cancelled && x.kind === 'interval').length, 1);
+    assert.equal(t.box.sockets.length, 3);
 
     // Denied storage: no request, no socket, the login stays; translation fallback for the empty list
     t = start(true, { denied: true });
@@ -3386,6 +3429,248 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     legRace.type('MyCustom');
     await legRace.answer(() => legRace.word('Cat'));
     assert.equal(legRace.input.value, 'MyCustom', 'WEB-048: manual typing during legacy async request is never overwritten');
+});
+
+checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) & Discord relay (WEB-073..074)', async () => {
+    const readRepo = (rel: string): string => fs.readFileSync(path.join(redirectRoot, rel), 'utf8');
+
+    // WEB-065: Monitor request + body timeout, AbortController signal cancellation
+    {
+        const box = monitorSandbox();
+        const api = monitorCommon(box);
+        const fetcher = (_url: string, init: RequestInit): Promise<FakeResponse> => new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(Error('aborted')), { once: true });
+        });
+        const gate = api.createGate({ kind: 'history', validationUrl: 'https://api.legendmod.ml/history/stats', expectedUsername: 'Jan', fetcher, onAuthorized: () => undefined, requestTimeoutMs: 500 });
+        const pending = gate.apiJson('https://api.legendmod.ml/history/stats');
+        const deadline = box.timers.find(t => !t.cancelled && t.ms === 500);
+        assert(deadline, 'WEB-065: deadline timer armed');
+        deadline.fn();
+        await assert.rejects(pending, /timed out/i, 'WEB-065: stalled headers fail at deadline');
+
+        // Stalled JSON body also times out under overall deadline
+        const fetcherStalledBody = (): Promise<FakeResponse> => Promise.resolve({
+            ok: true, status: 200,
+            json: () => new Promise(() => undefined)
+        });
+        const gateBody = api.createGate({ kind: 'history', validationUrl: 'https://api.legendmod.ml/history/stats', expectedUsername: 'Jan', fetcher: fetcherStalledBody, onAuthorized: () => undefined, requestTimeoutMs: 400 });
+        const bodyReq = gateBody.apiJson('https://api.legendmod.ml/history/stats');
+        await flush();
+        const bodyDeadline = box.timers.find(t => !t.cancelled && t.ms === 400);
+        assert(bodyDeadline, 'WEB-065: single deadline guards JSON body too');
+        bodyDeadline.fn();
+        await assert.rejects(bodyReq, /timed out/i, 'WEB-065: stalled body fails at deadline');
+    }
+
+    // WEB-069: Stale 401 from Tab A with old key must not remove Tab B's replacement key in shared storage
+    {
+        const shared = monitorStorage(false);
+        shared.items.set('lm_monitor_key', 'k1');
+        const boxA = monitorSandbox({ sharedStorage: shared });
+        const boxB = monitorSandbox({ sharedStorage: shared });
+        const callsA: Array<{ d: Deferred<FakeResponse> }> = [];
+        const callsB: Array<{ d: Deferred<FakeResponse> }> = [];
+        const gateA = monitorCommon(boxA).createGate({
+            kind: 'history', validationUrl: 'https://api.legendmod.ml/history/stats', expectedUsername: 'Jan',
+            fetcher: () => { const d = deferred<FakeResponse>(); callsA.push({ d }); return d.promise; },
+            onAuthorized: () => undefined
+        });
+        const gateB = monitorCommon(boxB).createGate({
+            kind: 'history', validationUrl: 'https://api.legendmod.ml/history/stats', expectedUsername: 'Jan',
+            fetcher: () => { const d = deferred<FakeResponse>(); callsB.push({ d }); return d.promise; },
+            onAuthorized: () => undefined
+        });
+        const reqA = gateA.apiFetch('https://api.legendmod.ml/history/stats');
+        boxB.el('login-user').value = 'Jan'; boxB.el('login-pass').value = 'k2';
+        gateB.doLogin();
+        callsB[0].d.resolve(fakeResponse(200));
+        await flush();
+        assert.equal(shared.items.get('lm_monitor_key'), 'k2');
+        callsA[0].d.resolve(fakeResponse(401));
+        await assert.rejects(reqA, /unauthorized/);
+        assert.equal(shared.items.get('lm_monitor_key'), 'k2', 'WEB-069: stale Tab A 401 preserves Tab B replacement key');
+        assert.equal(boxA.el('login-overlay').style.display, 'flex', 'WEB-069: stale Tab A requires revalidation');
+    }
+
+    // WEB-066 & WEB-067 & WEB-070: Coalesced live refresh, visibility suspend/resume, map reference failure never wedges busy
+    {
+        const cols = ['nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode', 'agario_level', 'country', 'build', 'updated'] as const;
+        const box = monitorSandbox({ headers: cols, now: Date.UTC(2026, 5, 1, 12, 0, 0) });
+        box.storage.items.set('lm_monitor_key', 'k1');
+        const statsCalls: Array<Deferred<FakeResponse>> = [];
+        const geoCalls: Array<Deferred<FakeResponse>> = [];
+        box.context.fetch = (url: string): Promise<FakeResponse> => {
+            const d = deferred<FakeResponse>();
+            if (url.includes('geo-cities.json')) geoCalls.push(d);
+            else statsCalls.push(d);
+            return d.promise;
+        };
+        box.context.LMMonitorView = { durations: () => undefined, activity: () => undefined, refreshError: () => undefined };
+        box.run('lib/lm-monitor-common.js');
+        box.run('lib/lm-monitor-live.js');
+        assert.equal(statsCalls.length, 1);
+        for (let i = 0; i < 10; i++) box.sockets[0].onmessage?.({ data: '{"type":"players_list"}' });
+        assert.equal(statsCalls.length, 1, 'WEB-066: concurrent stats triggers coalesced to 1 in-flight');
+        statsCalls[0].resolve(fakeResponse(200, { players: [{ nickname: 'A', ip: '192.0.2.5', country: 'GR' }] }));
+        await flush();
+        assert.equal(statsCalls.length, 2, 'WEB-066: coalesced pending refresh runs once after active settles');
+        statsCalls[1].resolve(fakeResponse(200, { players: [{ nickname: 'A', ip: '192.0.2.5', country: 'GR' }] }));
+        await flush();
+
+        // WEB-070: Open map while geo-cities fails, close mid-flight and reopen cleanly
+        box.el('lm-world-map-toggle').fire('click');
+        assert.equal(geoCalls.length, 1);
+        box.el('lm-world-map-toggle').fire('click'); // close mid-flight
+        geoCalls[0].reject(Error('404'));
+        await flush();
+        box.el('lm-world-map-toggle').fire('click'); // reopen must not stay wedged busy
+        assert.equal(geoCalls.length, 2, 'WEB-070: worldMapRefreshNames retries cleanly after error/close');
+
+        // WEB-067: hidden stops socket/poll; visible restores once
+        (box.context.document as { hidden: boolean }).hidden = true;
+        box.fireDocument('visibilitychange', {});
+        assert.equal(box.timers.filter(t => !t.cancelled && t.kind === 'interval').length, 0);
+        assert.equal(box.sockets[0].closed, true);
+        (box.context.document as { hidden: boolean }).hidden = false;
+        box.fireDocument('visibilitychange', {});
+        assert.equal(box.timers.filter(t => !t.cancelled && t.kind === 'interval').length, 1);
+        assert.equal(box.sockets.length, 2);
+    }
+
+    // WEB-071 & WEB-072: History search disables date/region in player search mode & rejects inverted/invalid dates before fetch
+    {
+        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to', 'lm-vh-cut'], selects: ['search-region', 'lm-pop-window'], now: Date.UTC(2026, 5, 1, 12, 0, 0) });
+        box.storage.items.set('lm_monitor_key', 'k1');
+        const urls: string[] = [];
+        box.context.fetch = (url: string): Promise<FakeResponse> => {
+            urls.push(url);
+            return Promise.resolve(fakeResponse(200, url.includes('stats') ? { total_players: 0, total_sessions: 0, total_events: 0, total_play_secs: 0 } : []));
+        };
+        box.context.LMMonitorView = { durations: () => undefined, activity: () => undefined, refreshError: () => undefined };
+        box.run('lib/lm-monitor-common.js');
+        box.run('lib/lm-monitor-history.js');
+        await flush();
+        const before = urls.length;
+        box.el('search-q').value = 'PlayerOne';
+        box.el('search-q').fire('input');
+        assert.equal((box.el('search-from') as MonitorFakeEl & { disabled?: boolean }).disabled, true, 'WEB-071: text search disables From filter');
+        assert.equal((box.el('search-to') as MonitorFakeEl & { disabled?: boolean }).disabled, true, 'WEB-071: text search disables To filter');
+        assert.equal((box.el('search-region') as MonitorFakeEl & { disabled?: boolean }).disabled, true, 'WEB-071: text search disables Region filter');
+        assert(box.el('search-mode-note').textContent.includes('empty'), 'WEB-071: explains date/region apply to session mode');
+
+        box.el('btn-clear').fire('click');
+        assert.equal((box.el('search-from') as MonitorFakeEl & { disabled?: boolean }).disabled, false, 'WEB-071: clear re-enables session filters');
+        box.el('search-from').value = '2026-06-05T12:00';
+        box.el('search-to').value = '2026-06-01T12:00';
+        box.el('btn-search').fire('click');
+        assert.equal(urls.length, before, 'WEB-072: inverted date range sends no request');
+        assert(box.el('search-mode-note').className.includes('error'), 'WEB-072: displays inline range validation error');
+        box.el('search-from').value = 'not-a-date';
+        box.el('btn-search').fire('click');
+        assert.equal(urls.length, before, 'WEB-072: invalid date sends no request');
+    }
+
+    // WEB-073 & WEB-074: Discord relay markup & strict state/ack contract
+    {
+        const relayHtml = readRepo('Lc/auth/discord/relay.html');
+        assert(!relayHtml.includes('Discord Linked!'), 'WEB-073: relay default HTML does not claim Discord Linked before handoff/auth');
+        assert(relayHtml.includes('Completing login...'), 'WEB-073: relay uses neutral initial status');
+        const relayJs = readRepo('lib/lm-discord-relay.js');
+
+        const runRelay = (search: string, opts: { throwBc?: boolean; throwStorage?: boolean; hasOpener?: boolean } = {}) => {
+            const byId: Record<string, { style: Record<string, string>; textContent: string }> = {
+                success: { style: {}, textContent: '' },
+                'error-msg': { style: { display: 'none' }, textContent: '' },
+                'error-text': { style: {}, textContent: '' },
+                'relay-title': { style: {}, textContent: '' },
+                'relay-status': { style: {}, textContent: '' },
+                debug: { style: {}, textContent: '' }
+            };
+            const posted: Array<{ msg: unknown; origin: string }> = [];
+            const bcPosted: unknown[] = [];
+            let closed = false;
+            const winListeners: Record<string, Array<(ev: unknown) => void>> = {};
+            const timeouts: Array<{ id: number; fn: () => void; ms: number; cleared?: boolean }> = [];
+            let nextTid = 1;
+            let activeBc: { onmessage: ((ev: unknown) => void) | null } | null = null;
+            class FakeBc {
+                onmessage: ((ev: unknown) => void) | null = null;
+                constructor() {
+                    if (opts.throwBc) throw Error('bc blocked');
+                    activeBc = this;
+                }
+                postMessage(m: unknown): void { bcPosted.push(m); }
+                close(): void { /* ok */ }
+            }
+            const openerObj = opts.hasOpener ? {
+                frames: [] as unknown[],
+                postMessage(m: unknown, origin: string): void { posted.push({ msg: m, origin }); }
+            } : null;
+            const ctx: Record<string, unknown> = {
+                URL, URLSearchParams, Element: class {},
+                BroadcastChannel: FakeBc,
+                console: { log: (): void => undefined },
+                setTimeout: (fn: () => void, ms: number): number => { const id = nextTid++; timeouts.push({ id, fn, ms }); return id; },
+                clearTimeout: (id: number): void => { const h = timeouts.find(t => t.id === id); if (h) h.cleared = true; },
+                localStorage: opts.throwStorage ? { setItem: () => { throw Error('denied'); } } : { setItem: (): void => undefined },
+                document: {
+                    addEventListener: (): void => undefined,
+                    getElementById: (id: string) => byId[id] || null
+                },
+                opener: openerObj,
+                location: { origin: 'https://www.legendmod.ml', search },
+                close: (): void => { closed = true; },
+                addEventListener: (t: string, fn: (ev: unknown) => void): void => { (winListeners[t] ||= []).push(fn); },
+                removeEventListener: (t: string, fn: (ev: unknown) => void): void => { if (winListeners[t]) winListeners[t] = winListeners[t].filter(f => f !== fn); }
+            };
+            ctx.window = ctx;
+            vm.runInNewContext(relayJs, ctx, { filename: 'lib/lm-discord-relay.js' });
+            return {
+                byId, posted, bcPosted, timeouts,
+                isClosed: () => closed,
+                fireAckBc(data: unknown): void { activeBc?.onmessage?.({ data }); },
+                fireAckMsg(ev: unknown): void { for (const fn of winListeners.message || []) fn(ev); }
+            };
+        };
+
+        // WEB-074: OAuth error handled without echoing params; malformed/untrusted states show non-empty error-text & send nothing
+        const errCase = runRelay('?error=access_denied&error_description=User+denied+secret_param');
+        assert.equal(errCase.byId['error-msg'].style.display, 'block');
+        assert(!errCase.byId['error-text'].textContent.includes('secret_param'), 'WEB-074: OAuth error never echoes raw params');
+        assert.equal(errCase.bcPosted.length + errCase.posted.length, 0);
+
+        for (const badState of ['', 'notsplitnonce', 'https://evil.example|abc12345', 'https://www.legendmod.ml|']) {
+            const bad = runRelay('?code=secretcode999&state=' + encodeURIComponent(badState));
+            assert.equal(bad.byId['error-msg'].style.display, 'block', 'WEB-074: error panel for state ' + badState);
+            assert(bad.byId['error-text'].textContent.trim().length > 0, 'WEB-074: error-text non-empty for state ' + badState);
+            assert(!bad.byId['error-text'].textContent.includes('secretcode999'), 'WEB-074: error text does not leak code');
+            assert.equal(bad.bcPosted.length + bad.posted.length, 0, 'WEB-074: no delivery attempted on bad state');
+        }
+
+        // WEB-073: blocked channels -> shows deliveryFailed, does not auto-close
+        const failed = runRelay('?code=mycode123&state=' + encodeURIComponent('https://www.legendmod.ml|nonce12345'), { throwBc: true, throwStorage: true });
+        assert.equal(failed.byId['error-msg'].style.display, 'block');
+        assert(failed.byId['error-text'].textContent.includes('Could not reach'));
+        assert.equal(failed.timeouts.length, 0);
+
+        // WEB-073: unacknowledged send stays open with unconfirmed guidance; matching ack closes
+        const sentOnly = runRelay('?code=mycode123&state=' + encodeURIComponent('https://www.legendmod.ml|nonce12345'), { hasOpener: true });
+        assert.equal(sentOnly.posted.length > 0, true);
+        const ackWait = sentOnly.timeouts.find(t => !t.cleared && t.ms === 4000);
+        assert(ackWait);
+        ackWait.fn();
+        assert.equal(sentOnly.isClosed(), false, 'WEB-073: no blind auto-close when unacknowledged');
+        assert(sentOnly.byId['relay-status'].textContent.includes('not confirm'), 'WEB-073: updates guidance on unconfirmed ack');
+
+        const acked = runRelay('?code=mycode123&state=' + encodeURIComponent('https://www.legendmod.ml|nonce12345'), { hasOpener: true });
+        acked.fireAckBc({ type: 'legendmod_discord_ack', nonce: 'wrong', accepted: true });
+        assert.equal(acked.timeouts.some(t => t.ms === 800), false, 'WEB-073: wrong nonce ignored');
+        acked.fireAckBc({ type: 'legendmod_discord_ack', nonce: 'nonce12345', accepted: true });
+        const closer = acked.timeouts.find(t => t.ms === 800);
+        assert(closer, 'WEB-073: matching nonce triggers auto-close timer');
+        closer.fn();
+        assert.equal(acked.isClosed(), true);
+    }
 });
 
 check('conservative HTML execution source inventory', () => {

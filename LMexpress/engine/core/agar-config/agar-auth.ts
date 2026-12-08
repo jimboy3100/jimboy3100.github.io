@@ -1432,7 +1432,10 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                     bc.onmessage = function (event: MessageEvent<LmDiscordLoginMessage | null | undefined>) {
                         if (!event.data || event.data.type !== 'legendmod_discord_login') return;
                         var discordUser = event.data.data;
-                        acceptDiscordUser(discordUser, 'BroadcastChannel');
+                        var nonce = discordUser && typeof discordUser.nonce === 'string' ? discordUser.nonce : '';
+                        if (acceptDiscordUser(discordUser, 'BroadcastChannel') && nonce) {
+                            try { bc.postMessage({ type: 'legendmod_discord_ack', nonce: nonce, accepted: true }); } catch (_) { }
+                        }
                     };
                     window._lwDiscordBroadcastChannel = bc;
                     console.log('[LW Discord] BroadcastChannel listener registered');
@@ -1478,7 +1481,10 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 var discordUser = event.data.data;
                 if (!discordUser) return;
                 console.log('[LW Discord DBG] Received postMessage from popup!', JSON.stringify({ id: discordUser.id, hasToken: !!discordUser.token }));
-                acceptDiscordUser(discordUser, 'postMessage');
+                var ackNonce = typeof discordUser.nonce === 'string' ? discordUser.nonce : '';
+                if (acceptDiscordUser(discordUser, 'postMessage') && ackNonce && event.source && typeof (event.source as Window).postMessage === 'function') {
+                    try { (event.source as Window).postMessage({ type: 'legendmod_discord_ack', nonce: ackNonce, accepted: true }, event.origin); } catch (_) { }
+                }
             });
             window._lwDiscordMessageListenerInstalled = true;
 

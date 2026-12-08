@@ -147,6 +147,9 @@
             validation.search||validation.hash||validation.username||validation.password)
             throw Error('Monitor: unexpected validation destination');
         const fetcher=options.fetcher||window.fetch.bind(window);
+        const defaultTimeoutMs=typeof options.requestTimeoutMs==='number'&&
+            Number.isFinite(options.requestTimeoutMs)&&options.requestTimeoutMs>0
+            ?options.requestTimeoutMs:12000;
         const overlay=required('login-overlay');
         const content=required('main-content');
         const error=required('login-error');
@@ -155,13 +158,46 @@
         const submit=required('login-btn');
         let bound=false;
         // Local generation counters (never a key or token): loginAttempt drops the answer
-        // of a superseded login; sessionEpoch lets only a 401 for the current session
-        // invalidate it, so a stale rejection cannot log out a newer validated login.
+        // of a superseded login; sessionEpoch lets only a rejection for the current session
+        // invalidate it, so a stale 401 cannot log out a newer validated login.
+        // Note: localStorage lacks cross-process compare-and-swap, so we also verify in-memory
+        // that shared storage was not already replaced before removing it, and reconcile via
+        // window storage events.
         let loginAttempt=0;
         let sessionEpoch=0;
+        // In-memory session fallback used only for the lifetime of this document when storage
+        // access is denied or over quota; never logged or persisted in URLs/globals.
+        let memoryKey='';
+        let memoryOnly=false;
+        interface BudgetState {
+            controller: AbortController | null;
+            deadlineAt: number;
+            timedOut: boolean;
+            cancelled: boolean;
+        }
+        const responseBudgets=new WeakMap<Response,BudgetState>();
         try {localStorage.removeItem('lm_monitor_auth');}catch(_){}
+        function tryReadStorage(): { ok: boolean; value: string } {
+            try{return {ok:true,value:localStorage.getItem(AUTH_KEY)||''};}
+            catch(_){return {ok:false,value:''};}
+        }
+        function tryWriteStorage(value: string): boolean {
+            try{
+                localStorage.setItem(AUTH_KEY,value);
+                return tryReadStorage().value===value;
+            }catch(_){return false;}
+        }
+        function tryRemoveStorage(): void {
+            try{localStorage.removeItem(AUTH_KEY);}catch(_){}
+        }
         function monitorKey(): string {
-            try{return localStorage.getItem(AUTH_KEY)||'';}catch(_){return '';}
+            if(memoryOnly) return memoryKey;
+            const stored=tryReadStorage();
+            if(stored.ok){
+                if(!stored.value) memoryKey='';
+                return stored.value;
+            }
+            return memoryKey;
         }
         function showLogin(): void {
             if(options.kind==='live') {
@@ -183,63 +219,209 @@
             }
             return false;
         }
-        function request(url: string,key: string): Promise<Response> {
+        function timeoutError(): Error {
+            const err=Error('Request timed out');
+            err.name='TimeoutError';
+            return err;
+        }
+        function cancelError(): Error {
+            const err=Error('Request cancelled');
+            err.name='AbortError';
+            return err;
+        }
+        function resolveTimeoutMs(reqOptions?: LmMonitorRequestOptions): number {
+            const custom=reqOptions?.timeoutMs;
+            return typeof custom==='number'&&Number.isFinite(custom)&&custom>0?custom:defaultTimeoutMs;
+        }
+        function withDeadline<T>(
+            work: (budget: BudgetState) => Promise<T>,
+            budget: BudgetState,
+            externalSignal?: AbortSignal
+        ): Promise<T> {
+            if(externalSignal?.aborted||budget.cancelled) {
+                budget.cancelled=true;
+                return Promise.reject(cancelError());
+            }
+            const remaining=budget.deadlineAt-Date.now();
+            if(remaining<=0) {
+                budget.timedOut=true;
+                if(budget.controller) try{budget.controller.abort();}catch(_){}
+                return Promise.reject(timeoutError());
+            }
+            let timer: ReturnType<typeof setTimeout> | null=null;
+            let onAbort: (() => void) | null=null;
+            const deadlinePromise=new Promise<never>((_resolve,reject) => {
+                timer=setTimeout(() => {
+                    budget.timedOut=true;
+                    if(budget.controller) try{budget.controller.abort();}catch(_){}
+                    reject(timeoutError());
+                },remaining);
+                if(externalSignal&&typeof externalSignal.addEventListener==='function') {
+                    onAbort=() => {
+                        budget.cancelled=true;
+                        if(budget.controller) try{budget.controller.abort();}catch(_){}
+                        reject(cancelError());
+                    };
+                    externalSignal.addEventListener('abort',onAbort,{once:true});
+                }
+            });
+            return Promise.race([work(budget),deadlinePromise]).finally(() => {
+                if(timer!==null) try{clearTimeout(timer);}catch(_){}
+                if(externalSignal&&onAbort&&typeof externalSignal.removeEventListener==='function') {
+                    try{externalSignal.removeEventListener('abort',onAbort);}catch(_){}
+                }
+            });
+        }
+        function createBudget(reqOptions?: LmMonitorRequestOptions): BudgetState {
+            const controller=typeof AbortController==='function'?new AbortController():null;
+            return {
+                controller,
+                deadlineAt:Date.now()+resolveTimeoutMs(reqOptions),
+                timedOut:false,
+                cancelled:false
+            };
+        }
+        function requestWithBudget(url: string,key: string,budget: BudgetState,reqOptions?: LmMonitorRequestOptions): Promise<Response> {
             const destination=new URL(url,origin);
             if(destination.origin!==origin||destination.username||destination.password)
                 return Promise.reject(Error('Monitor: refused credential destination'));
-            return fetcher(destination.href,{
-                headers:{'x-monitor-key':key},
-                redirect:'error'
-            });
+            return withDeadline(() => {
+                const init: RequestInit={
+                    headers:{'x-monitor-key':key},
+                    redirect:'error'
+                };
+                if(budget.controller) init.signal=budget.controller.signal;
+                return fetcher(destination.href,init).catch(err => {
+                    if(budget.timedOut) throw timeoutError();
+                    if(budget.cancelled) throw cancelError();
+                    throw err;
+                });
+            },budget,reqOptions?.signal);
         }
-        function apiFetch(url: string): Promise<Response> {
+        function request(url: string,key: string,reqOptions?: LmMonitorRequestOptions): Promise<Response> {
+            return requestWithBudget(url,key,createBudget(reqOptions),reqOptions);
+        }
+        function apiFetch(url: string,reqOptions?: LmMonitorRequestOptions): Promise<Response> {
             const key=monitorKey();
             const epoch=sessionEpoch;
-            return request(url,key).then(r=>{
-                if(r.status===401){
-                    // Ignore a stale rejection from a superseded session.
-                    if(epoch===sessionEpoch){
+            const wasMemoryOnly=memoryOnly;
+            const budget=createBudget(reqOptions);
+            return requestWithBudget(url,key,budget,reqOptions).then(r => {
+                if(r.status===401) {
+                    // Ignore a stale rejection from a superseded local session.
+                    if(epoch===sessionEpoch) {
+                        const cur=wasMemoryOnly?{ok:false,value:''}:tryReadStorage();
+                        const replacedElsewhere=cur.ok&&cur.value!==''&&key!==''&&cur.value!==key;
                         ++sessionEpoch;
                         ++loginAttempt;
-                        try{localStorage.removeItem(AUTH_KEY);}catch(_){}
+                        memoryKey='';
+                        memoryOnly=false;
+                        if(!replacedElsewhere) tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
                     }
                     throw Error('unauthorized');
                 }
+                responseBudgets.set(r,budget);
                 return r;
             });
+        }
+        function readJson(response: Response,reqOptions?: LmMonitorRequestOptions): Promise<unknown> {
+            const attached=responseBudgets.get(response);
+            const budget=attached&&typeof reqOptions?.timeoutMs!=='number'
+                ?attached:createBudget(reqOptions);
+            return withDeadline(() => response.json(),budget,reqOptions?.signal).catch(err => {
+                if(budget.timedOut) throw timeoutError();
+                if(budget.cancelled) throw cancelError();
+                throw err;
+            });
+        }
+        function apiJson(url: string,reqOptions?: LmMonitorRequestOptions): Promise<unknown> {
+            let destination: URL;
+            try {
+                destination=new URL(url,origin);
+                if(destination.origin!==origin||destination.username||destination.password)
+                    return Promise.reject(Error('Monitor: refused credential destination'));
+            }catch(err){
+                return Promise.reject(err);
+            }
+            const budget=createBudget(reqOptions);
+            const key=monitorKey();
+            const epoch=sessionEpoch;
+            const wasMemoryOnly=memoryOnly;
+            return withDeadline(async b => {
+                const init: RequestInit={
+                    headers:{'x-monitor-key':key},
+                    redirect:'error'
+                };
+                if(b.controller) init.signal=b.controller.signal;
+                const r=await fetcher(destination.href,init).catch(err => {
+                    if(b.timedOut) throw timeoutError();
+                    if(b.cancelled) throw cancelError();
+                    throw err;
+                });
+                if(r.status===401) {
+                    if(epoch===sessionEpoch) {
+                        const cur=wasMemoryOnly?{ok:false,value:''}:tryReadStorage();
+                        const replacedElsewhere=cur.ok&&cur.value!==''&&key!==''&&cur.value!==key;
+                        ++sessionEpoch;
+                        ++loginAttempt;
+                        memoryKey='';
+                        memoryOnly=false;
+                        if(!replacedElsewhere) tryRemoveStorage();
+                        showLogin();
+                        options.onUnauthorized?.();
+                    }
+                    throw Error('unauthorized');
+                }
+                if(!r.ok) throw Error('Monitor request failed ('+r.status+')');
+                return r.json();
+            },budget,reqOptions?.signal);
         }
         function doLogin(): void {
             const attempt=++loginAttempt;
             const p=pass.value.trim();
-            if(user.value.trim()!==options.expectedUsername){
+            if(user.value.trim()!==options.expectedUsername) {
                 error.style.display='block';
                 pass.value='';
                 return;
             }
-            request(validation.href,p).then(r=>{
+            request(validation.href,p).then(r => {
                 if(!r.ok) throw Error('bad key');
                 if(attempt!==loginAttempt) return;
                 ++sessionEpoch;
-                try{localStorage.setItem(AUTH_KEY,p);}catch(_){}
+                memoryKey=p;
+                memoryOnly=!tryWriteStorage(p);
                 error.style.display='none';
                 showContent();
                 options.onAuthorized();
-            }).catch(()=>{
+            }).catch(() => {
                 if(attempt!==loginAttempt) return;
                 error.style.display='block';
                 if(options.kind==='live') pass.value='';
             });
         }
+        function onStorageEvent(ev: StorageEvent): void {
+            if(!ev||(ev.key!==null&&ev.key!==AUTH_KEY)) return;
+            ++sessionEpoch;
+            ++loginAttempt;
+            memoryKey='';
+            memoryOnly=false;
+            // Require current-session validation before rendering new protected data.
+            showLogin();
+            options.onUnauthorized?.();
+        }
         function bind(): void {
-            if(bound)return;
+            if(bound) return;
             bound=true;
             submit.addEventListener('click',doLogin);
-            pass.addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
-            user.addEventListener('keydown',e=>{if(e.key==='Enter')pass.focus();});
+            pass.addEventListener('keydown',e => {if(e.key==='Enter') doLogin();});
+            user.addEventListener('keydown',e => {if(e.key==='Enter') pass.focus();});
+            if(typeof window.addEventListener==='function') {
+                window.addEventListener('storage',onStorageEvent);
+            }
         }
-        return Object.freeze({monitorKey,checkAuth,showLogin,apiFetch,doLogin,bind});
+        return Object.freeze({monitorKey,checkAuth,showLogin,apiFetch,readJson,apiJson,doLogin,bind});
     }
     window.LMMonitorCommon=Object.freeze({
         createGate,translate,escape,countryCode,parseServer,timeAgo,formatTime,

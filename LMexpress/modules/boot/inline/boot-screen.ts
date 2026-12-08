@@ -73,12 +73,12 @@
         if (typeof main === 'string' && /^#[0-9a-f]{3,8}$/i.test(main)) bar.style.background = main;
     } catch (e) { }
     /* Actual discovered required scripts, not a previous visit's guessed total. */
-    var scripts = new Map<HTMLScriptElement, ScriptObservation>(), gone = false, stuck = false, parsed = false;
+    var scripts = new Map<HTMLScriptElement, ScriptObservation>(), gone = false, stuck = false, fatalStuck = false, parsed = false;
     var launchHref = location.href, retrying = false;
     var inertBody: HTMLElement | null = null;
     var now = function () { return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now(); };
     var startedAt = now(), lastProgress = startedAt;
-    var wait: number | null = null, maxTimer: number | null = null;
+    var wait: number | null = null, maxTimer: number | null = null, recoveryWait: number | null = null;
     var activity: Animation | null = null;
     try { sessionStorage.removeItem('lmx-boot-resources'); } catch (e) { }
     var stopActivity = function () { if (activity) { activity.cancel(); activity = null; } };
@@ -119,8 +119,8 @@
         var all = document.scripts || [], queued = 0;
         for (var i = 0; i < all.length; i++) {
             observe(all[i]);
-            /* a placeholder the ordered runner still has to replace: later batches are not discovered yet */
-            if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script')) queued++;
+            /* Only required ordered-runner placeholders hold back discovery; optional placeholders can defer cleanly. */
+            if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script') && !all[i].hasAttribute('data-optional')) queued++;
         }
         var counts: LmBootStatus = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
         scripts.forEach(function (r) {
@@ -145,7 +145,7 @@
     };
     var ready = function (counts: LmBootStatus): boolean {
         var state = bootState();
-        return !counts.failed && !counts.executionFailed && !counts.pending && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
+        return !counts.failed && !counts.executionFailed && !counts.pending && !counts.queued && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
     };
     var showProgress = function (counts: LmBootStatus): void {
         /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
@@ -206,16 +206,16 @@
         stopActivity();
         if (wait !== null) clearInterval(wait); wait = null;
         if (maxTimer !== null) clearTimeout(maxTimer); maxTimer = null;
+        if (recoveryWait !== null) clearInterval(recoveryWait); recoveryWait = null;
         window.removeEventListener('error', onExecutionError);
         document.removeEventListener('load', onLoad, true);
         document.removeEventListener('error', onLoad, true);
         document.removeEventListener('DOMContentLoaded', onDcl);
     };
-    var hide = function () {
-        if (gone || stuck) return;
-        var counts = snapshot();
-        if (!ready(counts)) return;
+    var completeReady = function () {
+        if (gone) return;
         gone = true;
+        stuck = false;
         /* #121: the menu takes taps from here (user timing mark, once: gone) */
         try { performance.mark('lm:boot-screen-hidden'); } catch (eMark) { }
         var finalStatus = snapshot('ready');
@@ -228,9 +228,15 @@
         if (inertBody) inertBody.inert = false;
         setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
     };
+    var hide = function () {
+        if (gone || fatalStuck) return;
+        var counts = snapshot();
+        if (!ready(counts)) return;
+        completeReady();
+    };
     w._lmBootHide = hide;
     w._lmBootRecover = function (srcPath: string): boolean {
-        if (gone || stuck || !srcPath) return false;
+        if (gone || fatalStuck || !srcPath) return false;
         snapshot();
         var changed = false;
         scripts.forEach(function (r, t) {
@@ -243,7 +249,9 @@
         });
         if (changed) {
             lastProgress = now();
-            showProgress(snapshot());
+            var next = snapshot();
+            if (stuck && ready(next)) { completeReady(); return true; }
+            showProgress(next);
         }
         return changed;
     };
@@ -261,9 +269,29 @@
         var counts = snapshot();
         if (ready(counts)) { hide(); return; }
         stuck = true;
-        counts = snapshot(counts.failed || counts.executionFailed || bootInitFailed() ? 'failed' : 'stalled');
-        clearTimersAndListeners();
-        scripts.clear();
+        fatalStuck = !!(counts.failed || counts.executionFailed || bootInitFailed());
+        counts = snapshot(fatalStuck ? 'failed' : 'stalled');
+        if (wait !== null) clearInterval(wait); wait = null;
+        if (maxTimer !== null) clearTimeout(maxTimer); maxTimer = null;
+        if (fatalStuck) {
+            clearTimersAndListeners();
+            scripts.clear();
+        } else {
+            stopActivity();
+            recoveryWait = setInterval(function () {
+                if (gone || fatalStuck) return;
+                var cur = snapshot('stalled');
+                if (cur.failed || cur.executionFailed || bootInitFailed()) {
+                    fatalStuck = true;
+                    cur = snapshot('failed');
+                    try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(cur)); } catch (e) { }
+                    clearTimersAndListeners();
+                    scripts.clear();
+                    return;
+                }
+                if (ready(cur)) completeReady();
+            }, 500);
+        }
         try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(counts)); } catch (e) { }
         var tr = typeof w.lmT === 'function' ? w.lmT : null;
         if (counts.failed > 0) {

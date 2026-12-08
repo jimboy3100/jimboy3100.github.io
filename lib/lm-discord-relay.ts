@@ -29,19 +29,63 @@
       debugEl.textContent += msg + '\n';
     }
 
+    function tMsg(key: string, english: string): string {
+      return window.lmT ? window.lmT(key) : english;
+    }
+    function showRelayError(key: string, english: string): void {
+      byId('success').style.display = 'none';
+      byId('error-msg').style.display = 'block';
+      byId('error-text').textContent = tMsg(key, english);
+    }
+    function setRelayStatus(key: string, english: string): void {
+      var statusEl = document.getElementById('relay-status');
+      if (statusEl) statusEl.textContent = tMsg(key, english);
+    }
+
     (function() {
       var urlParams = new URLSearchParams(window.location.search);
-      var code = urlParams.get('code');
-      /* The game sends state = "<page origin>|<nonce>" (agar-auth.js) and accepts the result only
-       * with that nonce: the nonce goes with the code as data.nonce. */
-      var state = urlParams.get('state') || '';
-      var nonce = state.slice(state.lastIndexOf('|') + 1);
+      var oauthError = urlParams.get('error');
+      if (oauthError) {
+        showRelayError('site.lc.auth.oauthDenied', 'Discord authorization was cancelled or denied. Return to the game and try again.'); // i18n-ok: English fallback
+        return;
+      }
 
-      if (!code || !nonce) {
-        byId('success').style.display = 'none';
-        byId('error-msg').style.display = 'block';
-        /* without a state the login was not started by the game: the code is not sent anywhere */
-        if (!code) byId('error-text').textContent = window.lmT ? window.lmT('site.lc.auth.noCode') : 'No authorization code received.'; // i18n-ok: English when the language file could not load
+      var code = urlParams.get('code');
+      if (!code || !code.trim()) {
+        /* without an authorization code, nothing can be forwarded */
+        showRelayError('site.lc.auth.noCode', 'No authorization code received.'); // i18n-ok: English when the language file could not load
+        return;
+      }
+
+      /* The game sends state = "<page origin>|<nonce>" (agar-auth.js) and accepts the result only
+       * with that nonce: validate exact structure and trusted origin before delivery. */
+      var trustedOrigins = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'https://www.legendmod.ml'];
+      var rawState = urlParams.get('state') || '';
+      if (!rawState) {
+        showRelayError('site.lc.auth.missingState', 'Missing login state parameter. Start Discord sign-in from the game again.'); // i18n-ok: English fallback
+        return;
+      }
+      var firstSep = rawState.indexOf('|');
+      var lastSep = rawState.lastIndexOf('|');
+      if (firstSep <= 0 || firstSep !== lastSep || firstSep === rawState.length - 1) {
+        showRelayError('site.lc.auth.malformedState', 'Invalid login state parameter. Start Discord sign-in from the game again.'); // i18n-ok: English fallback
+        return;
+      }
+      var returnOriginPart = rawState.slice(0, firstSep);
+      var nonce = rawState.slice(firstSep + 1);
+      if (!nonce || /\s/.test(nonce)) {
+        showRelayError('site.lc.auth.malformedState', 'Invalid login state parameter. Start Discord sign-in from the game again.'); // i18n-ok: English fallback
+        return;
+      }
+      var parsedOrigin = '';
+      try {
+        var u = new URL(returnOriginPart);
+        if (u.origin === returnOriginPart && trustedOrigins.indexOf(u.origin) !== -1) {
+          parsedOrigin = u.origin;
+        }
+      } catch (_) {}
+      if (!parsedOrigin) {
+        showRelayError('site.lc.auth.untrustedOrigin', 'Unsupported login return origin. Start Discord sign-in from the game again.'); // i18n-ok: English fallback
         return;
       }
 
@@ -59,14 +103,65 @@
         nonce: nonce
       };
       var msg = { type: 'legendmod_discord_login', data: discordData };
+      var sentBc = false;
+      var sentStorage = false;
+      var sentPost = false;
+      var acked = false;
+      var ackTimer: ReturnType<typeof setTimeout> | null = null;
+      var bc: BroadcastChannel | null = null;
+
+      function isAckMessage(data: unknown): boolean {
+        if (!data || typeof data !== 'object') return false;
+        var rec = data as { type?: unknown; nonce?: unknown; accepted?: unknown };
+        return rec.type === 'legendmod_discord_ack' && rec.accepted === true && rec.nonce === nonce;
+      }
+
+      function cleanupAckListeners(): void {
+        if (ackTimer !== null) { try { clearTimeout(ackTimer); } catch (_) {} ackTimer = null; }
+        window.removeEventListener('message', onWindowAck);
+        if (bc) { try { bc.onmessage = null; bc.close(); } catch (_) {} bc = null; }
+      }
+
+      function markAcknowledged(via: string): void {
+        if (acked) return;
+        acked = true;
+        cleanupAckListeners();
+        dbg('Delivery acknowledged via ' + via);
+        setRelayStatus('site.lc.auth.handoffSent', 'Authorization sent to the game window. Return to the game tab to finish signing in.'); // i18n-ok: English fallback
+        setTimeout(function() {
+          dbg('Closing popup...');
+          window.close();
+        }, 800);
+      }
+
+      function onWindowAck(ev: MessageEvent): void {
+        if (trustedOrigins.indexOf(ev.origin) === -1) return;
+        if (!isAckMessage(ev.data)) return;
+        if (opener && ev.source !== opener) {
+          var fromChildFrame = false;
+          try {
+            var opFrames = opener.frames;
+            for (var fi = 0; fi < opFrames.length; fi++) {
+              if (ev.source === opFrames[fi]) { fromChildFrame = true; break; }
+            }
+          } catch (_) {}
+          if (!fromChildFrame) return;
+        }
+        markAcknowledged('postMessage');
+      }
+      window.addEventListener('message', onWindowAck);
 
       /* Method 1: BroadcastChannel — works if play.html is accessed directly (same origin, same partition) */
       try {
-        var bc = new BroadcastChannel('legendmod_discord');
+        bc = new BroadcastChannel('legendmod_discord');
+        bc.onmessage = function (ev: MessageEvent): void {
+          if (isAckMessage(ev.data)) markAcknowledged('BroadcastChannel');
+        };
         bc.postMessage(msg);
+        sentBc = true;
         dbg('BroadcastChannel sent!');
-        bc.close();
       } catch(e) {
+        bc = null;
         dbg('BroadcastChannel failed: ' + messageOf(e));
       }
 
@@ -75,6 +170,7 @@
       if (!window.opener) {
         try {
           localStorage.setItem('legendmod_discord', JSON.stringify(discordData));
+          sentStorage = true;
           dbg('localStorage SET OK');
         } catch(e) {
           dbg('localStorage failed: ' + messageOf(e));
@@ -82,28 +178,29 @@
       }
 
       /* Method 3: postMessage to opener — the popup was opened from play.html.
-       * If the opener reference survived the cross-origin redirect chain
-       * (discord.com → expanding.land → jimboy3100.github.io), this works.
-       * The message carries the one-time OAuth code, so it is posted only to our
-       * own origins (never '*'): a window or iframe of any other origin gets nothing. */
-      var trustedOrigins = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'https://www.legendmod.ml'];
-      function postToTrusted(target: Window): void {
+       * Only send to the validated origin (and nested frames targeting trusted origins). */
+      function postToTrusted(target: Window): boolean {
+        var dispatched = false;
+        try { target.postMessage(msg, parsedOrigin); dispatched = true; } catch (_) {}
         for (var t = 0; t < trustedOrigins.length; t++) {
-          try { target.postMessage(msg, trustedOrigins[t]); } catch (e3) { }
+          if (trustedOrigins[t] === parsedOrigin) continue;
+          try { target.postMessage(msg, trustedOrigins[t]); dispatched = true; } catch (_) {}
         }
+        return dispatched;
       }
       var opener: Window | null = window.opener;
       if (opener) {
         try {
-          postToTrusted(opener);
-          dbg('postMessage sent to opener!');
+          if (postToTrusted(opener)) {
+            sentPost = true;
+            dbg('postMessage sent to opener!');
+          }
 
-          /* Method 4: The opener might be expanding.land which embeds play.html in an iframe.
-           * Try to postMessage into each iframe inside the opener (trusted origins only). */
+          /* Method 4: The opener might be expanding.land which embeds play.html in an iframe. */
           try {
             var frames = opener.frames;
             for (var i = 0; i < frames.length; i++) {
-              postToTrusted(frames[i]);
+              if (postToTrusted(frames[i])) sentPost = true;
             }
             dbg('postMessage sent to ' + frames.length + ' iframe(s) in opener');
           } catch(e2) {
@@ -116,10 +213,19 @@
         dbg('window.opener is null — using localStorage/BroadcastChannel fallback only');
       }
 
-      /* Auto-close after 1.5 seconds */
-      setTimeout(function() {
-        dbg('Closing popup...');
-        window.close();
-      }, 1500);
+      if (!sentBc && !sentStorage && !sentPost) {
+        cleanupAckListeners();
+        showRelayError('site.lc.auth.deliveryFailed', 'Could not reach the game window. Return to Legend Mod and try signing in again.'); // i18n-ok: English fallback
+        return;
+      }
+
+      setRelayStatus('site.lc.auth.handoffSent', 'Authorization sent to the game window. Return to the game tab to finish signing in.'); // i18n-ok: English fallback
+      /* Do not auto-close unless receiver acknowledges; otherwise offer bounded guidance and manual close. */
+      ackTimer = setTimeout(function() {
+        ackTimer = null;
+        if (acked) return;
+        cleanupAckListeners();
+        setRelayStatus('site.lc.auth.handoffUnconfirmed', 'Authorization was sent, but the game window did not confirm receipt yet. Return to the game tab, or close this window and try again.'); // i18n-ok: English fallback
+      }, 4000);
     })();
 })();

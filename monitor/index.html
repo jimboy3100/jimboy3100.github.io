@@ -749,6 +749,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             validation.search || validation.hash || validation.username || validation.password)
             throw Error('Monitor: unexpected validation destination');
         const fetcher = options.fetcher || window.fetch.bind(window);
+        const defaultTimeoutMs = typeof options.requestTimeoutMs === 'number' &&
+            Number.isFinite(options.requestTimeoutMs) && options.requestTimeoutMs > 0
+            ? options.requestTimeoutMs : 12000;
         const overlay = required('login-overlay');
         const content = required('main-content');
         const error = required('login-error');
@@ -757,21 +760,55 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const submit = required('login-btn');
         let bound = false;
         // Local generation counters (never a key or token): loginAttempt drops the answer
-        // of a superseded login; sessionEpoch lets only a 401 for the current session
-        // invalidate it, so a stale rejection cannot log out a newer validated login.
+        // of a superseded login; sessionEpoch lets only a rejection for the current session
+        // invalidate it, so a stale 401 cannot log out a newer validated login.
+        // Note: localStorage lacks cross-process compare-and-swap, so we also verify in-memory
+        // that shared storage was not already replaced before removing it, and reconcile via
+        // window storage events.
         let loginAttempt = 0;
         let sessionEpoch = 0;
+        // In-memory session fallback used only for the lifetime of this document when storage
+        // access is denied or over quota; never logged or persisted in URLs/globals.
+        let memoryKey = '';
+        let memoryOnly = false;
+        const responseBudgets = new WeakMap();
         try {
             localStorage.removeItem('lm_monitor_auth');
         }
         catch (_) { }
-        function monitorKey() {
+        function tryReadStorage() {
             try {
-                return localStorage.getItem(AUTH_KEY) || '';
+                return { ok: true, value: localStorage.getItem(AUTH_KEY) || '' };
             }
             catch (_) {
-                return '';
+                return { ok: false, value: '' };
             }
+        }
+        function tryWriteStorage(value) {
+            try {
+                localStorage.setItem(AUTH_KEY, value);
+                return tryReadStorage().value === value;
+            }
+            catch (_) {
+                return false;
+            }
+        }
+        function tryRemoveStorage() {
+            try {
+                localStorage.removeItem(AUTH_KEY);
+            }
+            catch (_) { }
+        }
+        function monitorKey() {
+            if (memoryOnly)
+                return memoryKey;
+            const stored = tryReadStorage();
+            if (stored.ok) {
+                if (!stored.value)
+                    memoryKey = '';
+                return stored.value;
+            }
+            return memoryKey;
         }
         function showLogin() {
             if (options.kind === 'live') {
@@ -798,35 +835,191 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             }
             return false;
         }
-        function request(url, key) {
+        function timeoutError() {
+            const err = Error('Request timed out');
+            err.name = 'TimeoutError';
+            return err;
+        }
+        function cancelError() {
+            const err = Error('Request cancelled');
+            err.name = 'AbortError';
+            return err;
+        }
+        function resolveTimeoutMs(reqOptions) {
+            const custom = reqOptions?.timeoutMs;
+            return typeof custom === 'number' && Number.isFinite(custom) && custom > 0 ? custom : defaultTimeoutMs;
+        }
+        function withDeadline(work, budget, externalSignal) {
+            if (externalSignal?.aborted || budget.cancelled) {
+                budget.cancelled = true;
+                return Promise.reject(cancelError());
+            }
+            const remaining = budget.deadlineAt - Date.now();
+            if (remaining <= 0) {
+                budget.timedOut = true;
+                if (budget.controller)
+                    try {
+                        budget.controller.abort();
+                    }
+                    catch (_) { }
+                return Promise.reject(timeoutError());
+            }
+            let timer = null;
+            let onAbort = null;
+            const deadlinePromise = new Promise((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    budget.timedOut = true;
+                    if (budget.controller)
+                        try {
+                            budget.controller.abort();
+                        }
+                        catch (_) { }
+                    reject(timeoutError());
+                }, remaining);
+                if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+                    onAbort = () => {
+                        budget.cancelled = true;
+                        if (budget.controller)
+                            try {
+                                budget.controller.abort();
+                            }
+                            catch (_) { }
+                        reject(cancelError());
+                    };
+                    externalSignal.addEventListener('abort', onAbort, { once: true });
+                }
+            });
+            return Promise.race([work(budget), deadlinePromise]).finally(() => {
+                if (timer !== null)
+                    try {
+                        clearTimeout(timer);
+                    }
+                    catch (_) { }
+                if (externalSignal && onAbort && typeof externalSignal.removeEventListener === 'function') {
+                    try {
+                        externalSignal.removeEventListener('abort', onAbort);
+                    }
+                    catch (_) { }
+                }
+            });
+        }
+        function createBudget(reqOptions) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            return {
+                controller,
+                deadlineAt: Date.now() + resolveTimeoutMs(reqOptions),
+                timedOut: false,
+                cancelled: false
+            };
+        }
+        function requestWithBudget(url, key, budget, reqOptions) {
             const destination = new URL(url, origin);
             if (destination.origin !== origin || destination.username || destination.password)
                 return Promise.reject(Error('Monitor: refused credential destination'));
-            return fetcher(destination.href, {
-                headers: { 'x-monitor-key': key },
-                redirect: 'error'
-            });
+            return withDeadline(() => {
+                const init = {
+                    headers: { 'x-monitor-key': key },
+                    redirect: 'error'
+                };
+                if (budget.controller)
+                    init.signal = budget.controller.signal;
+                return fetcher(destination.href, init).catch(err => {
+                    if (budget.timedOut)
+                        throw timeoutError();
+                    if (budget.cancelled)
+                        throw cancelError();
+                    throw err;
+                });
+            }, budget, reqOptions?.signal);
         }
-        function apiFetch(url) {
+        function request(url, key, reqOptions) {
+            return requestWithBudget(url, key, createBudget(reqOptions), reqOptions);
+        }
+        function apiFetch(url, reqOptions) {
             const key = monitorKey();
             const epoch = sessionEpoch;
-            return request(url, key).then(r => {
+            const wasMemoryOnly = memoryOnly;
+            const budget = createBudget(reqOptions);
+            return requestWithBudget(url, key, budget, reqOptions).then(r => {
                 if (r.status === 401) {
-                    // Ignore a stale rejection from a superseded session.
+                    // Ignore a stale rejection from a superseded local session.
                     if (epoch === sessionEpoch) {
+                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
                         ++sessionEpoch;
                         ++loginAttempt;
-                        try {
-                            localStorage.removeItem(AUTH_KEY);
-                        }
-                        catch (_) { }
+                        memoryKey = '';
+                        memoryOnly = false;
+                        if (!replacedElsewhere)
+                            tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
                     }
                     throw Error('unauthorized');
                 }
+                responseBudgets.set(r, budget);
                 return r;
             });
+        }
+        function readJson(response, reqOptions) {
+            const attached = responseBudgets.get(response);
+            const budget = attached && typeof reqOptions?.timeoutMs !== 'number'
+                ? attached : createBudget(reqOptions);
+            return withDeadline(() => response.json(), budget, reqOptions?.signal).catch(err => {
+                if (budget.timedOut)
+                    throw timeoutError();
+                if (budget.cancelled)
+                    throw cancelError();
+                throw err;
+            });
+        }
+        function apiJson(url, reqOptions) {
+            let destination;
+            try {
+                destination = new URL(url, origin);
+                if (destination.origin !== origin || destination.username || destination.password)
+                    return Promise.reject(Error('Monitor: refused credential destination'));
+            }
+            catch (err) {
+                return Promise.reject(err);
+            }
+            const budget = createBudget(reqOptions);
+            const key = monitorKey();
+            const epoch = sessionEpoch;
+            const wasMemoryOnly = memoryOnly;
+            return withDeadline(async (b) => {
+                const init = {
+                    headers: { 'x-monitor-key': key },
+                    redirect: 'error'
+                };
+                if (b.controller)
+                    init.signal = b.controller.signal;
+                const r = await fetcher(destination.href, init).catch(err => {
+                    if (b.timedOut)
+                        throw timeoutError();
+                    if (b.cancelled)
+                        throw cancelError();
+                    throw err;
+                });
+                if (r.status === 401) {
+                    if (epoch === sessionEpoch) {
+                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
+                        ++sessionEpoch;
+                        ++loginAttempt;
+                        memoryKey = '';
+                        memoryOnly = false;
+                        if (!replacedElsewhere)
+                            tryRemoveStorage();
+                        showLogin();
+                        options.onUnauthorized?.();
+                    }
+                    throw Error('unauthorized');
+                }
+                if (!r.ok)
+                    throw Error('Monitor request failed (' + r.status + ')');
+                return r.json();
+            }, budget, reqOptions?.signal);
         }
         function doLogin() {
             const attempt = ++loginAttempt;
@@ -842,10 +1035,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 if (attempt !== loginAttempt)
                     return;
                 ++sessionEpoch;
-                try {
-                    localStorage.setItem(AUTH_KEY, p);
-                }
-                catch (_) { }
+                memoryKey = p;
+                memoryOnly = !tryWriteStorage(p);
                 error.style.display = 'none';
                 showContent();
                 options.onAuthorized();
@@ -857,6 +1048,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                     pass.value = '';
             });
         }
+        function onStorageEvent(ev) {
+            if (!ev || (ev.key !== null && ev.key !== AUTH_KEY))
+                return;
+            ++sessionEpoch;
+            ++loginAttempt;
+            memoryKey = '';
+            memoryOnly = false;
+            // Require current-session validation before rendering new protected data.
+            showLogin();
+            options.onUnauthorized?.();
+        }
         function bind() {
             if (bound)
                 return;
@@ -866,8 +1068,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 doLogin(); });
             user.addEventListener('keydown', e => { if (e.key === 'Enter')
                 pass.focus(); });
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('storage', onStorageEvent);
+            }
         }
-        return Object.freeze({ monitorKey, checkAuth, showLogin, apiFetch, doLogin, bind });
+        return Object.freeze({ monitorKey, checkAuth, showLogin, apiFetch, readJson, apiJson, doLogin, bind });
     }
     window.LMMonitorCommon = Object.freeze({
         createGate, translate, escape, countryCode, parseServer, timeAgo, formatTime,
@@ -992,14 +1197,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         kind: 'live', validationUrl: API_URL, expectedUsername: 'Jan',
         onAuthorized: startApp,
         onUnauthorized: () => {
-            ++worldMapSession;
-            worldMapReady = false;
-            worldMapCities = null;
-            worldMapResetNames();
-            worldMapCityKey = '';
-            worldMapCountryKey = '';
-            closeWorldMap(false);
-            resetLiveDashboard();
+            stopLiveSession(true);
         }
     });
     const monitorKey = monitorGate.monitorKey;
@@ -1032,12 +1230,30 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     let worldMapApplied = 0;
     let worldMapDrag = null;
     let worldMapPlaces = null;
-    let worldMapPlacesLoading = null;
+    let worldMapPlacesJob = null;
     const worldMapNameCache = new Map();
     let worldMapNameEpoch = 0;
+    let worldMapNameJobEpoch = 0;
     let worldMapNameBusy = false;
     let worldMapNameNext = 0;
     let worldMapNameIssue = '';
+    const GEO_CITIES_TIMEOUT_MS = 10000;
+    function clearWorldMapPlacesJob() {
+        const job = worldMapPlacesJob;
+        if (!job)
+            return;
+        worldMapPlacesJob = null;
+        if (job.timer !== null)
+            try {
+                clearTimeout(job.timer);
+            }
+            catch (_) { }
+        if (job.controller)
+            try {
+                job.controller.abort();
+            }
+            catch (_) { }
+    }
     function worldMapNormalizeName(value) {
         return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     }
@@ -1072,20 +1288,50 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     async function worldMapLoadPlaces() {
         if (worldMapPlaces)
             return worldMapPlaces;
-        if (!worldMapPlacesLoading) {
-            worldMapPlacesLoading = fetch('/monitor/geo-cities.json?v=1', { credentials: 'same-origin', cache: 'force-cache' })
-                .then(response => {
+        if (!worldMapPlacesJob) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            let timer = null;
+            const job = {
+                promise: null,
+                controller,
+                timer: null
+            };
+            const deadline = new Promise((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    if (controller)
+                        try {
+                            controller.abort();
+                        }
+                        catch (_) { }
+                    reject(Error('City reference request timed out'));
+                }, GEO_CITIES_TIMEOUT_MS);
+            });
+            job.timer = timer;
+            const work = (async () => {
+                const init = { credentials: 'same-origin', cache: 'force-cache' };
+                if (controller)
+                    init.signal = controller.signal;
+                const response = await fetch('/monitor/geo-cities.json?v=1', init);
                 if (!response.ok)
                     throw Error('Public city reference data unavailable');
-                return response.json();
-            })
-                .then((value) => {
-                worldMapPlaces = worldMapPlaceIndex(value);
-                return worldMapPlaces;
-            })
-                .finally(() => { worldMapPlacesLoading = null; });
+                const value = await response.json();
+                const index = worldMapPlaceIndex(value);
+                if (worldMapPlacesJob === job)
+                    worldMapPlaces = index;
+                return index;
+            })();
+            job.promise = Promise.race([work, deadline]).finally(() => {
+                if (job.timer !== null)
+                    try {
+                        clearTimeout(job.timer);
+                    }
+                    catch (_) { }
+                if (worldMapPlacesJob === job)
+                    worldMapPlacesJob = null;
+            });
+            worldMapPlacesJob = job;
         }
-        return worldMapPlacesLoading;
+        return worldMapPlacesJob.promise;
     }
     function worldMapFindPlace(geo, index) {
         const matches = index.get(geo.country + ':' + worldMapNormalizeName(geo.city)) || [];
@@ -1117,10 +1363,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     }
     function worldMapResetNames() {
         ++worldMapNameEpoch;
+        worldMapNameJobEpoch = worldMapNameEpoch;
         worldMapNameBusy = false;
         worldMapNameNext = 0;
         worldMapNameIssue = '';
         worldMapNameCache.clear();
+        clearWorldMapPlacesJob();
     }
     async function worldMapRefreshNames() {
         if (!worldMapOpen || !worldMapReady || !monitorKey() || worldMapNameBusy || Date.now() < worldMapNameNext)
@@ -1141,6 +1389,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (!pending.length && worldMapPlaces)
             return;
         const epoch = worldMapNameEpoch, session = worldMapSession;
+        worldMapNameJobEpoch = epoch;
         worldMapNameBusy = true;
         worldMapNameNext = now + 2500;
         const valid = () => worldMapOpen && epoch === worldMapNameEpoch && session === worldMapSession && !!monitorKey();
@@ -1170,7 +1419,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                         ttl = 60000;
                     }
                     else {
-                        geo = worldMapDecodeName(await response.json(), ccOf(row.country || row.extra?.ip_info?.country));
+                        geo = worldMapDecodeName(await monitorGate.readJson(response), ccOf(row.country || row.extra?.ip_info?.country));
                     }
                 }
                 catch (_) {
@@ -1189,10 +1438,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             }
         }
         finally {
-            if (valid()) {
+            // Always release busy flag for the owning job even if map closed or session changed mid-flight.
+            if (worldMapNameJobEpoch === epoch)
                 worldMapNameBusy = false;
+            if (valid())
                 renderWorldMap();
-            }
         }
     }
     function worldMapCityView() {
@@ -1571,18 +1821,107 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 closeWorldMap();
         }, true);
     }
-    // --- Auto-refresh via HTTP ---
+    let pollTimer = null;
+    let reconnectTimer = null;
+    let liveSessionEpoch = 0;
+    let statsJob = null;
+    let statsPending = false;
+    let pageSuspended = false;
+    function isLiveEligible() {
+        if (!monitorKey() || pageSuspended)
+            return false;
+        return !(typeof document === 'object' && document && document.hidden);
+    }
+    function clearReconnectTimer() {
+        if (reconnectTimer !== null) {
+            try {
+                clearTimeout(reconnectTimer);
+            }
+            catch (_) { }
+            reconnectTimer = null;
+        }
+    }
+    function clearPollTimer() {
+        if (pollTimer !== null) {
+            if (typeof clearInterval === 'function')
+                try {
+                    clearInterval(pollTimer);
+                }
+                catch (_) { }
+            pollTimer = null;
+        }
+    }
+    function detachAndCloseSocket() {
+        const old = ws;
+        ws = null;
+        if (!old)
+            return;
+        old.onopen = null;
+        old.onmessage = null;
+        old.onclose = null;
+        old.onerror = null;
+        try {
+            old.close();
+        }
+        catch (_) { }
+    }
+    function stopLiveSession(resetView) {
+        ++liveSessionEpoch;
+        clearPollTimer();
+        clearReconnectTimer();
+        if (statsJob) {
+            if (statsJob.controller)
+                try {
+                    statsJob.controller.abort();
+                }
+                catch (_) { }
+            statsJob = null;
+        }
+        statsPending = false;
+        detachAndCloseSocket();
+        const dot = document.getElementById('ws-dot');
+        const status = document.getElementById('ws-status');
+        if (dot)
+            dot.className = 'live-dot off';
+        if (status)
+            status.textContent = _lmMonT('site.monitor.offline', 'Offline');
+        if (resetView) {
+            ++worldMapSession;
+            worldMapReady = false;
+            worldMapCities = null;
+            worldMapResetNames();
+            worldMapCityKey = '';
+            worldMapCountryKey = '';
+            closeWorldMap(false);
+            resetLiveDashboard();
+        }
+    }
+    function requestStatsRefresh() {
+        if (!isLiveEligible())
+            return;
+        if (statsJob) {
+            statsPending = true;
+            return;
+        }
+        void fetchStats();
+    }
     async function fetchStats() {
+        if (!isLiveEligible())
+            return;
+        if (statsJob) {
+            statsPending = true;
+            return;
+        }
         const key = monitorKey();
         if (!key)
             return;
-        const session = worldMapSession, request = ++worldMapRequest;
+        const session = worldMapSession, liveEpoch = liveSessionEpoch, request = ++worldMapRequest;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const job = { session, liveEpoch, controller };
+        statsJob = job;
         try {
-            const resp = await apiFetch(API_URL);
-            if (!resp.ok)
-                throw new Error("Stats response failed");
-            const data = await resp.json();
-            if (session !== worldMapSession || key !== monitorKey() || request < worldMapApplied)
+            const data = await monitorGate.apiJson(API_URL, controller ? { signal: controller.signal } : undefined);
+            if (statsJob !== job || session !== worldMapSession || liveEpoch !== liveSessionEpoch || key !== monitorKey() || request < worldMapApplied)
                 return;
             const nextPlayers = decodeLiveRows(data);
             worldMapApplied = request;
@@ -1599,7 +1938,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             void worldMapRefreshNames();
         }
         catch (e) {
-            if (session !== worldMapSession || key !== monitorKey() || request < worldMapApplied)
+            if (statsJob !== job || session !== worldMapSession || liveEpoch !== liveSessionEpoch || key !== monitorKey() || request < worldMapApplied)
                 return;
             worldMapApplied = request;
             LMMonitorView.refreshError(true);
@@ -1607,36 +1946,62 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             worldMapStale = true;
             renderWorldMap();
         }
+        finally {
+            if (statsJob === job) {
+                statsJob = null;
+                const more = statsPending;
+                statsPending = false;
+                if (more && liveEpoch === liveSessionEpoch && isLiveEligible()) {
+                    requestStatsRefresh();
+                }
+            }
+        }
     }
     // --- WebSocket live connection ---
+    function scheduleReconnect(epoch) {
+        if (epoch !== liveSessionEpoch || !isLiveEligible() || reconnectTimer !== null)
+            return;
+        reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (epoch !== liveSessionEpoch || !isLiveEligible() || ws)
+                return;
+            connectWS();
+        }, 5000);
+    }
     function connectWS() {
+        if (!isLiveEligible() || ws)
+            return;
+        clearReconnectTimer();
+        const epoch = liveSessionEpoch;
         const dot = required('ws-dot');
         const status = required('ws-status');
         try {
             ws = new WebSocket(WS_URL);
         }
         catch (e) {
+            ws = null;
             dot.className = 'live-dot off';
             status.textContent = _lmMonT('site.monitor.error', 'Error');
+            scheduleReconnect(epoch);
             return;
         }
         const socket = ws;
         socket.onopen = function () {
-            if (ws !== socket)
+            if (ws !== socket || epoch !== liveSessionEpoch)
                 return;
             dot.className = 'live-dot on';
             status.textContent = _lmMonT('site.monitor.live', 'Live');
             socket.send(JSON.stringify({ type: 'search', data: '' }));
         };
         socket.onmessage = function (evt) {
-            if (ws !== socket)
+            if (ws !== socket || epoch !== liveSessionEpoch)
                 return;
             try {
                 const msg = record(JSON.parse(String(evt.data)));
                 if (!msg)
                     return;
                 if (msg.type === 'players_list') {
-                    fetchStats();
+                    requestStatsRefresh();
                 }
                 else if (msg.type === 'ping') {
                     socket.send(JSON.stringify({ type: 'pong' }));
@@ -1650,11 +2015,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 return;
             ws = null;
             dot.className = 'live-dot off';
+            if (epoch !== liveSessionEpoch || !isLiveEligible()) {
+                status.textContent = _lmMonT('site.monitor.offline', 'Offline');
+                return;
+            }
             status.textContent = _lmMonT('site.monitor.reconnecting', 'Reconnecting...');
-            setTimeout(connectWS, 5000);
+            scheduleReconnect(epoch);
         };
         socket.onerror = function () {
-            if (ws !== socket)
+            if (ws !== socket || epoch !== liveSessionEpoch)
                 return;
             dot.className = 'live-dot off';
             status.textContent = _lmMonT('site.monitor.error', 'Error');
@@ -2185,7 +2554,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (d.sid)
             q.set('session', d.sid);
         /* an older server answers this path with its endpoint list: then only the row's data is shown */
-        apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? res.json() : null)
+        apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? monitorGate.readJson(res) : null)
             .then((j) => {
             // Preserve the existing authorized endpoint response contract.
             // This narrow assertion is NOT a complete server schema validation.
@@ -2255,17 +2624,42 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         closeSkinLightbox();
         closeIpPop();
     } });
-    // --- Init ---
-    /* Logging in again after a 401 must not start a second timer and WebSocket. */
-    let appStarted = false;
+    // --- Init & Lifecycle ---
+    let lifecycleBound = false;
+    function bindLiveLifecycle() {
+        if (lifecycleBound)
+            return;
+        lifecycleBound = true;
+        document.addEventListener('visibilitychange', () => {
+            if (!isLiveEligible()) {
+                stopLiveSession(false);
+            }
+            else {
+                startApp();
+            }
+        });
+        if (typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', () => {
+                pageSuspended = true;
+                stopLiveSession(false);
+            });
+            window.addEventListener('pageshow', () => {
+                pageSuspended = false;
+                if (monitorKey())
+                    startApp();
+            });
+        }
+    }
     function startApp() {
         worldMapStale = false;
-        fetchStats();
-        if (appStarted)
+        bindLiveLifecycle();
+        if (!isLiveEligible())
             return;
-        appStarted = true;
+        requestStatsRefresh();
         connectWS();
-        setInterval(fetchStats, 5000);
+        if (pollTimer === null) {
+            pollTimer = setInterval(requestStatsRefresh, 5000);
+        }
     }
     bindWorldMap();
     bindLiveDashboard();

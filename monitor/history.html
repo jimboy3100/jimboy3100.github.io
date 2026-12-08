@@ -90,6 +90,9 @@
         }
         .search-group input[type="text"] { width: 220px; }
         .search-group input[type="datetime-local"] { width: 190px; }
+        .search-group input:disabled, .search-group select:disabled { opacity: 0.55; cursor: not-allowed; background: #f5f6fa; }
+        .search-mode-note { flex-basis: 100%; font-size: 12px; color: #636e72; margin-top: 2px; min-height: 16px; }
+        .search-mode-note.error { color: #d63031; font-weight: 600; }
         .btn {
             padding: 8px 18px;
             border: none;
@@ -405,7 +408,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=ce49545261a2" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0c93be081ba6" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:12b3b34c567f"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0c93be081ba6" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:5bd6573f350b"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=c187dfd87661">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -483,6 +486,7 @@
         </div>
         <button data-i18n="site.monitor.history.search" class="btn btn-primary" id="btn-search">Search</button>
         <button data-i18n="site.monitor.history.clear" class="btn btn-secondary" id="btn-clear">Clear</button>
+        <p class="search-mode-note" id="search-mode-note" role="status" aria-live="polite"></p>
     </div>
 
     <!-- Results: Player List (shown on text search) -->
@@ -833,6 +837,9 @@
             validation.search || validation.hash || validation.username || validation.password)
             throw Error('Monitor: unexpected validation destination');
         const fetcher = options.fetcher || window.fetch.bind(window);
+        const defaultTimeoutMs = typeof options.requestTimeoutMs === 'number' &&
+            Number.isFinite(options.requestTimeoutMs) && options.requestTimeoutMs > 0
+            ? options.requestTimeoutMs : 12000;
         const overlay = required('login-overlay');
         const content = required('main-content');
         const error = required('login-error');
@@ -841,21 +848,55 @@
         const submit = required('login-btn');
         let bound = false;
         // Local generation counters (never a key or token): loginAttempt drops the answer
-        // of a superseded login; sessionEpoch lets only a 401 for the current session
-        // invalidate it, so a stale rejection cannot log out a newer validated login.
+        // of a superseded login; sessionEpoch lets only a rejection for the current session
+        // invalidate it, so a stale 401 cannot log out a newer validated login.
+        // Note: localStorage lacks cross-process compare-and-swap, so we also verify in-memory
+        // that shared storage was not already replaced before removing it, and reconcile via
+        // window storage events.
         let loginAttempt = 0;
         let sessionEpoch = 0;
+        // In-memory session fallback used only for the lifetime of this document when storage
+        // access is denied or over quota; never logged or persisted in URLs/globals.
+        let memoryKey = '';
+        let memoryOnly = false;
+        const responseBudgets = new WeakMap();
         try {
             localStorage.removeItem('lm_monitor_auth');
         }
         catch (_) { }
-        function monitorKey() {
+        function tryReadStorage() {
             try {
-                return localStorage.getItem(AUTH_KEY) || '';
+                return { ok: true, value: localStorage.getItem(AUTH_KEY) || '' };
             }
             catch (_) {
-                return '';
+                return { ok: false, value: '' };
             }
+        }
+        function tryWriteStorage(value) {
+            try {
+                localStorage.setItem(AUTH_KEY, value);
+                return tryReadStorage().value === value;
+            }
+            catch (_) {
+                return false;
+            }
+        }
+        function tryRemoveStorage() {
+            try {
+                localStorage.removeItem(AUTH_KEY);
+            }
+            catch (_) { }
+        }
+        function monitorKey() {
+            if (memoryOnly)
+                return memoryKey;
+            const stored = tryReadStorage();
+            if (stored.ok) {
+                if (!stored.value)
+                    memoryKey = '';
+                return stored.value;
+            }
+            return memoryKey;
         }
         function showLogin() {
             if (options.kind === 'live') {
@@ -882,35 +923,191 @@
             }
             return false;
         }
-        function request(url, key) {
+        function timeoutError() {
+            const err = Error('Request timed out');
+            err.name = 'TimeoutError';
+            return err;
+        }
+        function cancelError() {
+            const err = Error('Request cancelled');
+            err.name = 'AbortError';
+            return err;
+        }
+        function resolveTimeoutMs(reqOptions) {
+            const custom = reqOptions?.timeoutMs;
+            return typeof custom === 'number' && Number.isFinite(custom) && custom > 0 ? custom : defaultTimeoutMs;
+        }
+        function withDeadline(work, budget, externalSignal) {
+            if (externalSignal?.aborted || budget.cancelled) {
+                budget.cancelled = true;
+                return Promise.reject(cancelError());
+            }
+            const remaining = budget.deadlineAt - Date.now();
+            if (remaining <= 0) {
+                budget.timedOut = true;
+                if (budget.controller)
+                    try {
+                        budget.controller.abort();
+                    }
+                    catch (_) { }
+                return Promise.reject(timeoutError());
+            }
+            let timer = null;
+            let onAbort = null;
+            const deadlinePromise = new Promise((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    budget.timedOut = true;
+                    if (budget.controller)
+                        try {
+                            budget.controller.abort();
+                        }
+                        catch (_) { }
+                    reject(timeoutError());
+                }, remaining);
+                if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+                    onAbort = () => {
+                        budget.cancelled = true;
+                        if (budget.controller)
+                            try {
+                                budget.controller.abort();
+                            }
+                            catch (_) { }
+                        reject(cancelError());
+                    };
+                    externalSignal.addEventListener('abort', onAbort, { once: true });
+                }
+            });
+            return Promise.race([work(budget), deadlinePromise]).finally(() => {
+                if (timer !== null)
+                    try {
+                        clearTimeout(timer);
+                    }
+                    catch (_) { }
+                if (externalSignal && onAbort && typeof externalSignal.removeEventListener === 'function') {
+                    try {
+                        externalSignal.removeEventListener('abort', onAbort);
+                    }
+                    catch (_) { }
+                }
+            });
+        }
+        function createBudget(reqOptions) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            return {
+                controller,
+                deadlineAt: Date.now() + resolveTimeoutMs(reqOptions),
+                timedOut: false,
+                cancelled: false
+            };
+        }
+        function requestWithBudget(url, key, budget, reqOptions) {
             const destination = new URL(url, origin);
             if (destination.origin !== origin || destination.username || destination.password)
                 return Promise.reject(Error('Monitor: refused credential destination'));
-            return fetcher(destination.href, {
-                headers: { 'x-monitor-key': key },
-                redirect: 'error'
-            });
+            return withDeadline(() => {
+                const init = {
+                    headers: { 'x-monitor-key': key },
+                    redirect: 'error'
+                };
+                if (budget.controller)
+                    init.signal = budget.controller.signal;
+                return fetcher(destination.href, init).catch(err => {
+                    if (budget.timedOut)
+                        throw timeoutError();
+                    if (budget.cancelled)
+                        throw cancelError();
+                    throw err;
+                });
+            }, budget, reqOptions?.signal);
         }
-        function apiFetch(url) {
+        function request(url, key, reqOptions) {
+            return requestWithBudget(url, key, createBudget(reqOptions), reqOptions);
+        }
+        function apiFetch(url, reqOptions) {
             const key = monitorKey();
             const epoch = sessionEpoch;
-            return request(url, key).then(r => {
+            const wasMemoryOnly = memoryOnly;
+            const budget = createBudget(reqOptions);
+            return requestWithBudget(url, key, budget, reqOptions).then(r => {
                 if (r.status === 401) {
-                    // Ignore a stale rejection from a superseded session.
+                    // Ignore a stale rejection from a superseded local session.
                     if (epoch === sessionEpoch) {
+                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
                         ++sessionEpoch;
                         ++loginAttempt;
-                        try {
-                            localStorage.removeItem(AUTH_KEY);
-                        }
-                        catch (_) { }
+                        memoryKey = '';
+                        memoryOnly = false;
+                        if (!replacedElsewhere)
+                            tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
                     }
                     throw Error('unauthorized');
                 }
+                responseBudgets.set(r, budget);
                 return r;
             });
+        }
+        function readJson(response, reqOptions) {
+            const attached = responseBudgets.get(response);
+            const budget = attached && typeof reqOptions?.timeoutMs !== 'number'
+                ? attached : createBudget(reqOptions);
+            return withDeadline(() => response.json(), budget, reqOptions?.signal).catch(err => {
+                if (budget.timedOut)
+                    throw timeoutError();
+                if (budget.cancelled)
+                    throw cancelError();
+                throw err;
+            });
+        }
+        function apiJson(url, reqOptions) {
+            let destination;
+            try {
+                destination = new URL(url, origin);
+                if (destination.origin !== origin || destination.username || destination.password)
+                    return Promise.reject(Error('Monitor: refused credential destination'));
+            }
+            catch (err) {
+                return Promise.reject(err);
+            }
+            const budget = createBudget(reqOptions);
+            const key = monitorKey();
+            const epoch = sessionEpoch;
+            const wasMemoryOnly = memoryOnly;
+            return withDeadline(async (b) => {
+                const init = {
+                    headers: { 'x-monitor-key': key },
+                    redirect: 'error'
+                };
+                if (b.controller)
+                    init.signal = b.controller.signal;
+                const r = await fetcher(destination.href, init).catch(err => {
+                    if (b.timedOut)
+                        throw timeoutError();
+                    if (b.cancelled)
+                        throw cancelError();
+                    throw err;
+                });
+                if (r.status === 401) {
+                    if (epoch === sessionEpoch) {
+                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
+                        ++sessionEpoch;
+                        ++loginAttempt;
+                        memoryKey = '';
+                        memoryOnly = false;
+                        if (!replacedElsewhere)
+                            tryRemoveStorage();
+                        showLogin();
+                        options.onUnauthorized?.();
+                    }
+                    throw Error('unauthorized');
+                }
+                if (!r.ok)
+                    throw Error('Monitor request failed (' + r.status + ')');
+                return r.json();
+            }, budget, reqOptions?.signal);
         }
         function doLogin() {
             const attempt = ++loginAttempt;
@@ -926,10 +1123,8 @@
                 if (attempt !== loginAttempt)
                     return;
                 ++sessionEpoch;
-                try {
-                    localStorage.setItem(AUTH_KEY, p);
-                }
-                catch (_) { }
+                memoryKey = p;
+                memoryOnly = !tryWriteStorage(p);
                 error.style.display = 'none';
                 showContent();
                 options.onAuthorized();
@@ -941,6 +1136,17 @@
                     pass.value = '';
             });
         }
+        function onStorageEvent(ev) {
+            if (!ev || (ev.key !== null && ev.key !== AUTH_KEY))
+                return;
+            ++sessionEpoch;
+            ++loginAttempt;
+            memoryKey = '';
+            memoryOnly = false;
+            // Require current-session validation before rendering new protected data.
+            showLogin();
+            options.onUnauthorized?.();
+        }
         function bind() {
             if (bound)
                 return;
@@ -950,8 +1156,11 @@
                 doLogin(); });
             user.addEventListener('keydown', e => { if (e.key === 'Enter')
                 pass.focus(); });
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('storage', onStorageEvent);
+            }
         }
-        return Object.freeze({ monitorKey, checkAuth, showLogin, apiFetch, doLogin, bind });
+        return Object.freeze({ monitorKey, checkAuth, showLogin, apiFetch, readJson, apiJson, doLogin, bind });
     }
     window.LMMonitorCommon = Object.freeze({
         createGate, translate, escape, countryCode, parseServer, timeAgo, formatTime,
@@ -1026,7 +1235,7 @@
     async function readJson(response) {
         if (!response.ok)
             throw Error('History request failed (' + response.status + ')');
-        const result = await response.json();
+        const result = await gate.readJson(response);
         return result;
     }
     function required(id) {
@@ -1284,7 +1493,7 @@
         if (d.sid)
             q.set('session', d.sid);
         /* an older server answers this path with its endpoint list: then only the row's data is shown */
-        apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? res.json() : null)
+        apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? gate.readJson(res) : null)
             .then((j) => {
             // Existing endpoint shape; assertion is not schema verification.
             const data = record(j);
@@ -2110,9 +2319,42 @@
         }
     }
     // --- Search ---
+    function parseSessionDateInput(raw) {
+        const trimmed = raw.trim();
+        if (!trimmed)
+            return { valid: true, ts: null };
+        const ms = new Date(trimmed).getTime();
+        if (!Number.isFinite(ms))
+            return { valid: false, ts: null };
+        return { valid: true, ts: Math.floor(ms / 1000) };
+    }
+    function setSearchModeNote(text, isError = false) {
+        const note = document.getElementById('search-mode-note');
+        if (!note)
+            return;
+        note.className = 'search-mode-note' + (isError ? ' error' : '');
+        note.textContent = text;
+    }
+    function syncSearchMode() {
+        const hasQuery = control('search-q').value.trim().length > 0;
+        for (const id of ['search-from', 'search-to', 'search-region']) {
+            const el = document.getElementById(id);
+            if (el)
+                el.disabled = hasQuery;
+        }
+        setSearchModeNote(hasQuery
+            ? _lmMonT('site.monitor.history.playerSearchFiltersNote', 'Searching players by text. Date range and region filters apply only when the search box is empty (recent play sessions).')
+            : '');
+    }
     required('btn-search').addEventListener('click', doSearch);
     searchInput().addEventListener('keydown', e => { if (e.key === 'Enter')
         doSearch(); });
+    searchInput().addEventListener('input', syncSearchMode);
+    for (const id of ['search-from', 'search-to', 'search-region']) {
+        const el = document.getElementById(id);
+        if (el)
+            el.addEventListener('input', syncSearchMode);
+    }
     required('btn-clear').addEventListener('click', () => {
         invalidateView();
         lastPlayerSessions = null;
@@ -2121,6 +2363,7 @@
         control('search-from').value = '';
         control('search-to').value = '';
         control('search-region').value = '';
+        syncSearchMode();
         resetResults();
     });
     /* the idle results view (also the page's initial markup): player columns and the search hint */
@@ -2147,14 +2390,39 @@
             popPanel.hidden = section === 'detail';
     }
     async function doSearch() {
+        const q = control('search-q').value.trim();
+        const fromRaw = control('search-from').value;
+        const toRaw = control('search-to').value;
+        const region = control('search-region').value;
+        let fromTs = 0, toTs = 0;
+        if (!q) {
+            const fromParsed = parseSessionDateInput(fromRaw);
+            const toParsed = parseSessionDateInput(toRaw);
+            if (!fromParsed.valid || !toParsed.valid) {
+                const msg = _lmMonT('site.monitor.history.invalidDateInput', 'Enter valid start and end dates before searching play sessions.');
+                setSearchModeNote(msg, true);
+                const focusEl = !fromParsed.valid ? document.getElementById('search-from') : document.getElementById('search-to');
+                if (focusEl && typeof focusEl.focus === 'function')
+                    focusEl.focus();
+                return;
+            }
+            const nowSec = Math.floor(Date.now() / 1000);
+            fromTs = fromParsed.ts !== null ? fromParsed.ts : nowSec - 86400;
+            toTs = toParsed.ts !== null ? toParsed.ts : nowSec + 3600;
+            if (fromTs > toTs) {
+                const msg = _lmMonT('site.monitor.history.invertedDateRange', 'Start time must be before or equal to end time.');
+                setSearchModeNote(msg, true);
+                const toInput = document.getElementById('search-to');
+                if (toInput && typeof toInput.focus === 'function')
+                    toInput.focus();
+                return;
+            }
+        }
+        syncSearchMode();
         invalidateView();
         const session = sessionEpoch, request = viewEpoch;
         const current = () => session === sessionEpoch && request === viewEpoch;
         LMMonitorView.durations(null);
-        const q = control('search-q').value.trim();
-        const fromEl = control('search-from').value;
-        const toEl = control('search-to').value;
-        const region = control('search-region').value;
         const tbody = required('results-body');
         tbody.innerHTML = '<tr><td colspan="20" class="no-results">' + _lmMonT('site.monitor.history.searching', 'Searching...') + '</td></tr>';
         required('results-pagination').innerHTML = '';
@@ -2182,15 +2450,37 @@
                 renderResultsPage();
             }
             else {
-                const fromTs = fromEl ? Math.floor(new Date(fromEl).getTime() / 1000) : Math.floor(Date.now() / 1000) - 86400;
-                const toTs = toEl ? Math.floor(new Date(toEl).getTime() / 1000) : Math.floor(Date.now() / 1000) + 3600;
                 const params = new URLSearchParams({ from: String(fromTs), to: String(toTs) });
                 if (region)
                     params.set('region', region);
                 const resp = await apiFetch(API + '/history/play-sessions?' + params);
-                const results = decodeRows(await readJson(resp), decodeSession);
+                if (!resp.ok) {
+                    let errCode = '';
+                    try {
+                        const errBody = record(await gate.readJson(resp));
+                        errCode = typeof errBody?.error === 'string' ? errBody.error : '';
+                    }
+                    catch (_) { }
+                    if (errCode === 'range_too_large') {
+                        if (!current())
+                            return;
+                        const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
+                        setSearchModeNote(msg, true);
+                        tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+                        return;
+                    }
+                    throw Error('History request failed (' + resp.status + ')');
+                }
+                const raw = await gate.readJson(resp);
                 if (!current())
                     return;
+                if (record(raw)?.error === 'range_too_large') {
+                    const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
+                    setSearchModeNote(msg, true);
+                    tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
+                    return;
+                }
+                const results = decodeRows(raw, decodeSession);
                 lastSearchResults = { type: 'sessions', data: results };
                 resultsPage = 0;
                 renderResultsPage();
@@ -2396,7 +2686,11 @@
             : '';
         if (initialPlayer) {
             control('search-q').value = initialPlayer;
+            syncSearchMode();
             void loadPlayer(initialPlayer);
+        }
+        else {
+            syncSearchMode();
         }
     }
     chartControl('lm-chart-metric').addEventListener('change', () => resetHistoryChart(aggregateExport));

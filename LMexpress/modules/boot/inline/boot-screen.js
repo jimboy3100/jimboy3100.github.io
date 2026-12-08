@@ -74,12 +74,12 @@
     }
     catch (e) { }
     /* Actual discovered required scripts, not a previous visit's guessed total. */
-    var scripts = new Map(), gone = false, stuck = false, parsed = false;
+    var scripts = new Map(), gone = false, stuck = false, fatalStuck = false, parsed = false;
     var launchHref = location.href, retrying = false;
     var inertBody = null;
     var now = function () { return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now(); };
     var startedAt = now(), lastProgress = startedAt;
-    var wait = null, maxTimer = null;
+    var wait = null, maxTimer = null, recoveryWait = null;
     var activity = null;
     try {
         sessionStorage.removeItem('lmx-boot-resources');
@@ -141,8 +141,8 @@
         var all = document.scripts || [], queued = 0;
         for (var i = 0; i < all.length; i++) {
             observe(all[i]);
-            /* a placeholder the ordered runner still has to replace: later batches are not discovered yet */
-            if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script'))
+            /* Only required ordered-runner placeholders hold back discovery; optional placeholders can defer cleanly. */
+            if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script') && !all[i].hasAttribute('data-optional'))
                 queued++;
         }
         var counts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
@@ -190,7 +190,7 @@
     };
     var ready = function (counts) {
         var state = bootState();
-        return !counts.failed && !counts.executionFailed && !counts.pending && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
+        return !counts.failed && !counts.executionFailed && !counts.pending && !counts.queued && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
     };
     var showProgress = function (counts) {
         /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
@@ -267,18 +267,19 @@
         if (maxTimer !== null)
             clearTimeout(maxTimer);
         maxTimer = null;
+        if (recoveryWait !== null)
+            clearInterval(recoveryWait);
+        recoveryWait = null;
         window.removeEventListener('error', onExecutionError);
         document.removeEventListener('load', onLoad, true);
         document.removeEventListener('error', onLoad, true);
         document.removeEventListener('DOMContentLoaded', onDcl);
     };
-    var hide = function () {
-        if (gone || stuck)
-            return;
-        var counts = snapshot();
-        if (!ready(counts))
+    var completeReady = function () {
+        if (gone)
             return;
         gone = true;
+        stuck = false;
         /* #121: the menu takes taps from here (user timing mark, once: gone) */
         try {
             performance.mark('lm:boot-screen-hidden');
@@ -299,9 +300,17 @@
         setTimeout(function () { if (boot.parentNode)
             boot.parentNode.removeChild(boot); }, 450);
     };
+    var hide = function () {
+        if (gone || fatalStuck)
+            return;
+        var counts = snapshot();
+        if (!ready(counts))
+            return;
+        completeReady();
+    };
     w._lmBootHide = hide;
     w._lmBootRecover = function (srcPath) {
-        if (gone || stuck || !srcPath)
+        if (gone || fatalStuck || !srcPath)
             return false;
         snapshot();
         var changed = false;
@@ -315,7 +324,12 @@
         });
         if (changed) {
             lastProgress = now();
-            showProgress(snapshot());
+            var next = snapshot();
+            if (stuck && ready(next)) {
+                completeReady();
+                return true;
+            }
+            showProgress(next);
         }
         return changed;
     };
@@ -342,9 +356,39 @@
             return;
         }
         stuck = true;
-        counts = snapshot(counts.failed || counts.executionFailed || bootInitFailed() ? 'failed' : 'stalled');
-        clearTimersAndListeners();
-        scripts.clear();
+        fatalStuck = !!(counts.failed || counts.executionFailed || bootInitFailed());
+        counts = snapshot(fatalStuck ? 'failed' : 'stalled');
+        if (wait !== null)
+            clearInterval(wait);
+        wait = null;
+        if (maxTimer !== null)
+            clearTimeout(maxTimer);
+        maxTimer = null;
+        if (fatalStuck) {
+            clearTimersAndListeners();
+            scripts.clear();
+        }
+        else {
+            stopActivity();
+            recoveryWait = setInterval(function () {
+                if (gone || fatalStuck)
+                    return;
+                var cur = snapshot('stalled');
+                if (cur.failed || cur.executionFailed || bootInitFailed()) {
+                    fatalStuck = true;
+                    cur = snapshot('failed');
+                    try {
+                        sessionStorage.setItem('lmx-boot-resources', JSON.stringify(cur));
+                    }
+                    catch (e) { }
+                    clearTimersAndListeners();
+                    scripts.clear();
+                    return;
+                }
+                if (ready(cur))
+                    completeReady();
+            }, 500);
+        }
         try {
             sessionStorage.setItem('lmx-boot-resources', JSON.stringify(counts));
         }
