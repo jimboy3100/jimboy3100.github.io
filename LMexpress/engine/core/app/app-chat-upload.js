@@ -121,7 +121,15 @@
                      * text and warns instead of a line lost after the translation */
                     if (!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this.isSocketOpen()))
                         return false;
+                    /* the line belongs to the connection it was sent on (as enterChatMessage's "/fr text"):
+                     * one that connected elsewhere or reconnected during the translation (up to 8 s)
+                     * sends it nowhere; it went to the new server's team chat and relay */
+                    var _trSeq = legendmod._connectSeq || 0;
                     _lmI18n.translateOutgoing(_trLang, _trBody).then(function (translated) {
+                        if ((legendmod._connectSeq || 0) !== _trSeq) {
+                            toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                            return;
+                        }
                         _chatApp._lmSendingTranslated = true;
                         try {
                             _chatApp.sendChatMessage(type, translated || _trBody);

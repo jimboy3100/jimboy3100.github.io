@@ -557,6 +557,29 @@ const msgText = (html) => {
         relayOpen[0] = true;
         const rOpen = b.app.sendChatMessage(101, '/de hi');
         check('a translated line with no chat path is not sent (false, not translated); with the relay open it is', rClosed === false && rOpen === true && translations === 1);
+        /* the player joined another server while the line waited for its translation: the translated
+         * line is sent nowhere (it went to the new server's team chat and relay), the player is told */
+        let settle = () => { };
+        b.ctx.LM.i18n = {
+            translateOutgoing: () => ({ then: (f) => { settle = f; } }),
+            parseOutgoing: (t) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; }
+        };
+        b.ctx._lmG1tag = (_a, t) => t;
+        const conn = b.ctx.legendmod;
+        conn._connectSeq = 7;
+        const resent = [];
+        const rMove = b.app.sendChatMessage(101, '/de bye');
+        const realScm = b.app.sendChatMessage;
+        b.app.sendChatMessage = (_t, m) => { resent.push(m); return true; };
+        conn._connectSeq = 8;
+        const toasts0 = b.toasts.length;
+        settle('tschuess');
+        const movedNowhere = rMove === true && resent.length === 0 && b.toasts.length === toasts0 + 1;
+        b.app.sendChatMessage = realScm;
+        b.app.sendChatMessage(101, '/de bye');
+        b.app.sendChatMessage = (_t, m) => { resent.push(m); return true; };
+        settle('tschuess');
+        check('a translated line whose connection changed while it waited is sent nowhere, with a warning; on the same connection it is sent', movedNowhere && resent.join() === 'tschuess', JSON.stringify({ rMove, resent, toasts: b.toasts.length - toasts0 }));
     }
     // #61: sendCommand shares 500ms rate limit, works with relay absent + game open, updates EL 2s cooldown only on success, obeys tag
     {
