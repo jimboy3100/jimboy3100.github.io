@@ -223,6 +223,8 @@
         prevOwn.clear();
         if (joined) life.mass = own(conn, prevOwn).mass;
         push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start' as const, joined }));
+        /* the HUD shows while a life runs: repainted at the next tick even when the day sends no change */
+        hudDirty = true;
     }
 
     /* ---- the collector (window._lmLive) ---- */
@@ -457,6 +459,9 @@
                 hudDirty = true;
                 const d = attachment ? attachment.diagnostics() : null;
                 if (d && (d.state === 'otherTab' || d.state === 'storage')) tell(d.state);
+                /* another writer changed today's record (a tab without Web Locks): tracking stopped and
+                 * nothing was overwritten (sdk/spec/persistence.md); the player is told as for a lease */
+                else if (d && d.state === 'conflict') tell('otherTab');
                 else if (d && (d.state === 'unavailable' || d.state === 'incompatible')) tell('unsupported');
             }
         });
@@ -468,7 +473,9 @@
             detail: handle.detail, wants: handle.wants,
             view() {
                 const d = at.diagnostics(), v = d.view;
-                return v ? { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: '', progress: s.progress })) } : null;
+                /* stopped by another writer: the HUD says so instead of progress that no longer counts */
+                if (!v) return d.state === 'conflict' ? { date: d.date, status: d.state, slots: [] } : null;
+                return { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: '', progress: s.progress })) };
             },
             save() { /* the SDK saves on its own (at most every 5 s and at every boundary) */ },
             stop: () => at.detach()

@@ -636,6 +636,30 @@ async function collectorTests(): Promise<void> {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
+    /* without Web Locks, another tab wrote today's record first: the ledger's seq stops this writer
+     * (persistence.md); the player is told as for a lease and the HUD says so instead of progress
+     * that no longer counts; the other record is kept */
+    const cf = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
+    const cfa = own(cf, 71, 50);
+    cf.conn.play = true; cf.conn._lmLife = 1;
+    cf.game().spawn(cf.conn);
+    await until(() => !!cf.hooks() && cf.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    const cfDays = cf.idb.data.get('days'), cfKey = 'local|2027|06-15';
+    if (cfDays) cfDays.set(cfKey, { id: cfKey, seq: 1, other: true });
+    for (let i = 0; i < 3; i++) cf.packet(h => { h.eat(cf.conn, 71, cfa, 710 + i, { id: 710 + i, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => cf.toasts.some(t => /not\.otherTab/.test(t)));
+    cf.intervals.forEach(f => f());
+    const cfHud = cf.created[cf.created.length - 1], cfText = cfHud ? String(cfHud['textContent']) : '', cfRec = cfDays ? cfDays.get(cfKey) : undefined;
+    /* the next life shows it again (the stopped day sends no change of its own) */
+    const cfStyle = cfHud ? cfHud['style'] as Record<string, string> : {};
+    cfStyle['display'] = 'none';
+    cf.game().spawn(cf.conn);
+    cf.intervals.forEach(f => f());
+    check('G9 a second writer without Web Locks: the seq conflict stops it, the player is told (as another tab), the HUD shows it in the next life too, nothing is overwritten or awarded',
+        cf.toasts.some(t => /info:modules\.live\.not\.otherTab/.test(t)) && !cf.toasts.some(t => /success:/.test(t)) && /modules\.live\.not\.otherTab/.test(cfText) && !/★/.test(cfText) &&
+        cfStyle['display'] === 'block' && !!cfRec && cfRec['other'] === true && cfRec['seq'] === 1 && (cf.idb.data.get('awards') || new Map()).size === 0, [cf.toasts, cfText, cfStyle, cfRec]);
+    await cf.game().stop();
 
     /* the collector's detail for January 1 and 2's capabilities, through the adapter and the SDK:
      * one incarnation per cell object (a reused wire id is a new one), owners, own cells, a split
