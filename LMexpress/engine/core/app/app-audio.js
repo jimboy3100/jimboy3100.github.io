@@ -93,8 +93,9 @@
                     }
                     else {
                         try {
-                            fetch(audioUrl)
-                                .then(function (res) {
+                            /* within 8 s, its body too (runtime-globals.js): a download that stalled left the
+                             * sound without a source for good; it now plays from its address (the catch) */
+                            _lmFetchWithin(audioUrl, {}, function (res) {
                                 /* 404/5xx pages (and every half-typed URL in the settings box)
                                  * must not be cached as the sound forever */
                                 if (!res.ok)

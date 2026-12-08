@@ -777,7 +777,7 @@ function lmRagaParseConfig(raw: unknown): LmRagaConfig | null {
 /* fetch and read its body with an 8 s deadline over both (the abort ends a stalled body too; without
  * AbortController the request runs on). read gets the response and returns what its body gives. The
  * Private list's requests: Raga.pw's config and findServer, the ImSolo load balancer; the browser bots'
- * core (agar-actions.js LMBotsWorkerSocket). */
+ * core (agar-actions.js LMBotsWorkerSocket); a sound to store (app-audio.js setSound). */
 /** @template T @param {string} url @param {RequestInit} init @param {(r: Response) => Promise<T>} read @returns {Promise<T>} */
 function _lmFetchWithin<T>(url: string, init: RequestInit, read: (r: Response) => Promise<T>): Promise<T> {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;

@@ -2512,9 +2512,12 @@ async function botsCoreDeadline(): Promise<void> {
         AbortController: globalThis.AbortController, Promise, console: { warn: () => undefined },
         setTimeout: (f: () => void) => timers.push(f), clearTimeout: (id: number) => { timers[id - 1] = null; },
         window: { addEventListener: () => undefined, removeEventListener: () => undefined },
-        fetch: (_u: string, init?: { signal?: Sig }) => Promise.resolve({ ok: true, text: () => new Promise((_res, rej) => {
-            if (init && init.signal) init.signal.addEventListener('abort', () => rej(new Error('aborted')));
-        }) })
+        fetch: (_u: string, init?: { signal?: Sig }) => {
+            const stalled = (): Promise<never> => new Promise<never>((_res, rej) => {
+                if (init && init.signal) init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+            });
+            return Promise.resolve({ ok: true, text: stalled, blob: stalled });
+        }
     }) as vm.Context & Record<string, unknown>;
     vm.runInContext(rg.slice(f0, f1) + '\n' + aa.slice(c0, c1) + '\nthis.LMBotsWorkerSocket = LMBotsWorkerSocket;', g);
     const ws = new (g.LMBotsWorkerSocket as new (src: string) => { readyState: number; onclose: ((e: unknown) => void) | null })('https://example.invalid/botcore.js');
@@ -2531,6 +2534,26 @@ async function botsCoreDeadline(): Promise<void> {
     const ok = ws.readyState === 3 && closed === 1;
     if (!ok) console.log(JSON.stringify({ state: ws.readyState, closed }));
     check('bots: a bot core download that stalls after its headers ends at the 8 s deadline as a failed connection (not connecting for good)', ok);
+    /* a custom sound (app-audio.js setSound) whose download stalls after its headers: at the same deadline it plays
+     * from its address; it stayed without a source for good */
+    timers.length = 0;
+    const app: Record<string, unknown> = {};
+    const actx = vm.createContext({
+        AbortController: globalThis.AbortController, Promise, console: { warn: () => undefined },
+        setTimeout: g.setTimeout, clearTimeout: g.clearTimeout, fetch: g.fetch,
+        Audio: class { src = ''; crossOrigin = ''; removeAttribute(): void { /* none */ } },
+        window: {
+            application: app, LMSkinStorage: { getAudio: (_u: string, cb: (d: null) => void) => cb(null) },
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+        }
+    }) as vm.Context & Record<string, unknown>;
+    vm.runInContext(rg.slice(f0, f1), actx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-audio.js'), 'utf8'), actx);
+    const sound = (app.setSound as (u: string) => { src: string })('https://example.invalid/a.mp3');
+    await fire();
+    const soundOk = sound.src === 'https://example.invalid/a.mp3';
+    if (!soundOk) console.log(JSON.stringify({ src: sound.src }));
+    check('sounds: a custom sound download that stalls after its headers ends at the 8 s deadline and plays from its address', soundOk);
 }
 
 /* ---- #141 item 15: Raga.pw (LMexpress/protocols/Raga.md), synthetic packets, no request answered ----

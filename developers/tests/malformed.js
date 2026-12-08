@@ -2692,10 +2692,13 @@ async function botsCoreDeadline() {
         AbortController: globalThis.AbortController, Promise, console: { warn: () => undefined },
         setTimeout: (f) => timers.push(f), clearTimeout: (id) => { timers[id - 1] = null; },
         window: { addEventListener: () => undefined, removeEventListener: () => undefined },
-        fetch: (_u, init) => Promise.resolve({ ok: true, text: () => new Promise((_res, rej) => {
+        fetch: (_u, init) => {
+            const stalled = () => new Promise((_res, rej) => {
                 if (init && init.signal)
                     init.signal.addEventListener('abort', () => rej(new Error('aborted')));
-            }) })
+            });
+            return Promise.resolve({ ok: true, text: stalled, blob: stalled });
+        }
     });
     vm.runInContext(rg.slice(f0, f1) + '\n' + aa.slice(c0, c1) + '\nthis.LMBotsWorkerSocket = LMBotsWorkerSocket;', g);
     const ws = new g.LMBotsWorkerSocket('https://example.invalid/botcore.js');
@@ -2718,6 +2721,33 @@ async function botsCoreDeadline() {
     if (!ok)
         console.log(JSON.stringify({ state: ws.readyState, closed }));
     check('bots: a bot core download that stalls after its headers ends at the 8 s deadline as a failed connection (not connecting for good)', ok);
+    /* a custom sound (app-audio.js setSound) whose download stalls after its headers: at the same deadline it plays
+     * from its address; it stayed without a source for good */
+    timers.length = 0;
+    const app = {};
+    const actx = vm.createContext({
+        AbortController: globalThis.AbortController, Promise, console: { warn: () => undefined },
+        setTimeout: g.setTimeout, clearTimeout: g.clearTimeout, fetch: g.fetch,
+        Audio: class {
+            constructor() {
+                this.src = '';
+                this.crossOrigin = '';
+            }
+            removeAttribute() { }
+        },
+        window: {
+            application: app, LMSkinStorage: { getAudio: (_u, cb) => cb(null) },
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+        }
+    });
+    vm.runInContext(rg.slice(f0, f1), actx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-audio.js'), 'utf8'), actx);
+    const sound = app.setSound('https://example.invalid/a.mp3');
+    await fire();
+    const soundOk = sound.src === 'https://example.invalid/a.mp3';
+    if (!soundOk)
+        console.log(JSON.stringify({ src: sound.src }));
+    check('sounds: a custom sound download that stalls after its headers ends at the 8 s deadline and plays from its address', soundOk);
 }
 /* ---- #141 item 15: Raga.pw (LMexpress/protocols/Raga.md), synthetic packets, no request answered ----
  * a: its world update is read in the agar.io layout (extended flags, account id) and a %rm_ skin id
