@@ -4379,9 +4379,9 @@ pending.push((async () => {
 (function followPassesToEater() {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
-    const methods = ['_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellEaten'].map((n) => ft.symbol(n)).join(',\n');
+    const methods = ['_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
     const mk = () => {
-        const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', {});
+        const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', {}, () => 1);
         const L = Object.assign(Object.create(proto), { play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null });
         return L;
     };
@@ -4438,6 +4438,40 @@ pending.push((async () => {
         delete L.indexedCells[3];
         const p = L._lmSpecCellPos();
         check('137 gap 4 the eater gone from view in the same update: followed by nick and colour from where it ate', !!p && p.nick === 'B' && p.color === '#00f' && p.x === 700 && p.y === 100, JSON.stringify(p));
+    }
+    /* #134 LM-B01: another player of the same nick and colour far away is not summed with the one
+     * followed (their middle was followed); his cells gone while that player stays in view: his spot
+     * is held, never that player's; the eat of his last cell passes to the eater despite that player */
+    {
+        const L = mk();
+        const a1 = put(L, { id: 1, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 }), a2 = put(L, { id: 2, nick: 'S', color: '#f00', x: 1300, y: 1000, size: 100 });
+        put(L, { id: 3, nick: 'S', color: '#f00', x: 5000, y: 1000, size: 100 });
+        L._lmSpecCell = L._lmSpecCellOf(a1);
+        const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
+        a1.removed = true;
+        a2.removed = true;
+        const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y] : null;
+        const L2 = mk();
+        const b1 = put(L2, { id: 1, nick: 'S', color: '#f00', x: 1000, y: 1000, size: 100 }), e = put(L2, { id: 4, nick: 'E', color: '#00f', x: 1000, y: 1000, size: 300 });
+        put(L2, { id: 3, nick: 'S', color: '#f00', x: 5000, y: 1000, size: 100 });
+        L2._lmSpecCell = L2._lmSpecCellOf(b1);
+        eat(L2, e, b1);
+        const passed = !!L2._lmSpecCell.next && L2._lmSpecCell.next.nick === 'E';
+        check('134 LM-B01 a same nick and colour player far away: not summed into the follow, his spot held when his cells are gone, the eat of his last cell passes to the eater', JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed, JSON.stringify([at1, at2, passed]));
+    }
+    /* #134 LM-B02: Watch killer while the killer's cell is out of view and a bigger player of his nick
+     * is in view: that player is not followed, the killer's id is waited for (the spot held); his cell
+     * coming into view is followed from where it is */
+    {
+        const L = mk();
+        put(L, { id: 20, nick: 'K', color: '#0f0', x: 4000, y: 0, size: 400 });
+        L._lmKiller = { nick: 'K', mass: 100, cellId: 21, at: Date.now() };
+        L.isSpectateEnabled = true;
+        const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
+        const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
+        put(L, { id: 21, nick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
+        const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
+        check('134 LM-B02 Watch killer: a bigger cell of the killer\'s nick is not followed while his cell is out of view; his cell is once it is seen', started && waiting && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, at1, at2]));
     }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)', /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));

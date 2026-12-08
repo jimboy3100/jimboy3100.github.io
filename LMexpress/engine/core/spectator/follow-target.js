@@ -171,7 +171,8 @@
                 return null;
             }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
-            /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click */
+            /* Watch killer: the killer's cell id until it is seen, then its nick + colour like a click,
+             * from where that cell is (#134 LM-B02: until then no cell of his nick counts as his) */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
                 if (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0) {
@@ -180,13 +181,17 @@
                     t.id = 0;
                     t.anyColor = false;
                     t.wait = 0;
+                    t.x = ic.x;
+                    t.y = ic.y;
+                    t.mass = ~~(ic.size * ic.size / 100);
                 }
             }
-            for (var i = 0; i < cs.length; i++) {
+            /* his cells: his nick and colour near where he was (_lmSpecCellNear, #134 LM-B01) */
+            for (var i = 0; !t.id && i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
                     continue;
-                if ((c.nick || '') !== t.nick || (t.anyColor ? !t.nick : c.color !== t.color))
+                if ((c.nick || '') !== t.nick || c.color !== t.color || !this._lmSpecCellNear(t, c))
                     continue;
                 var w = c.size * c.size;
                 ws += w;
@@ -254,6 +259,16 @@
         _lmSpecCellOf(c) {
             return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: ~~(c.size * c.size / 100), at: Date.now(), seq: this._connectSeq || 0 };
         },
+        /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
+         * follow's last centre, within three radii of his whole mass and at least 1000): his split
+         * cells stay together, while another player of the same nick and colour elsewhere is not
+         * him (his cells were summed with that player's and the camera sat between them). None
+         * near: _lmSpecCellPos holds the last spot as for a player out of view. */
+        /** @param {LmSpecCellRecord} t @param {LmCell} c */
+        _lmSpecCellNear(t, c) {
+            var r = Math.max(1000, 3 * Math.sqrt(Math.max(0, t.mass || 0) * 100)), dx = c.x - t.x, dy = c.y - t.y;
+            return dx * dx + dy * dy <= r * r;
+        },
         /* Following passes to whoever eats the followed player (#137 gap 4): an eat record of this
          * connection (agar-world-updates _lmWuEatEvents, before the victim is removed) whose victim is
          * the followed player's last cell in view (nick and colour, as _lmSpecCellPos counts them) and
@@ -270,7 +285,7 @@
             var t = this._lmSpecCell;
             if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0))
                 return;
-            if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color)
+            if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color || !this._lmSpecCellNear(t, victimID))
                 return;
             if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0))
                 return;
@@ -282,7 +297,7 @@
                 var c = cs[i];
                 if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
                     continue;
-                if ((c.nick || '') === t.nick && c.color === t.color) {
+                if ((c.nick || '') === t.nick && c.color === t.color && this._lmSpecCellNear(t, c)) {
                     t.next = null;
                     return;
                 }
@@ -292,21 +307,17 @@
             t.next = this._lmSpecCellOf(eaterID);
         },
         /* "Watch killer" (Game Over card, lmKiller.cellId): free spectate following the cell that ate
-         * me; when it is gone, the killer's biggest visible cell (or leaderboard entry) by nick. */
+         * me. Not in view: that id is waited for (_lmSpecCellPos; the leaderboard entry of his nick
+         * meanwhile, or the spot held), never the biggest cell of his nick (#134 LM-B02: another
+         * player of that nick was followed). */
         _lmWatchKiller() {
             var k = this._lmKiller;
             if (!k || !k.cellId || k.virus || this.play)
                 return false;
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
                 return false;
-            /** @param {LmCell | null | undefined} c */
-            var live = function (c) { return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0); };
-            var cs = this.cells || [], ic = this.indexedCells && this.indexedCells[k.cellId], best = live(ic) ? ic : null;
-            if (!best && k.nick) {
-                for (var i = 0; i < cs.length; i++)
-                    if (live(cs[i]) && cs[i].nick === k.nick && (!best || cs[i].size > best.size))
-                        best = cs[i];
-            }
+            var ic = this.indexedCells && this.indexedCells[k.cellId];
+            var best = ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0 ? ic : null;
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible'))
                 application.onSpectate();
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
@@ -319,7 +330,7 @@
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             this._lmSpecCell = best ? this._lmSpecCellOf(best) :
-                /* not in view yet: wait up to 4 s for that id (or a cell / leaderboard entry with the nick) */
+                /* not in view yet: wait up to 4 s for that id (or the leaderboard entry of the nick) */
                 { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000, seq: this._connectSeq || 0 };
             return true;
         }
