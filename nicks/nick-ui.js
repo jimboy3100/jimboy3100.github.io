@@ -87,21 +87,28 @@
         field.remove();
         return ok;
     }
+    let copyOpGen = 0;
     result.addEventListener('click', async (e) => {
         const button = e.target.closest('button[data-copy]');
         if (!button)
             return;
-        const value = button.parentElement.querySelector('.lm-nick-value').textContent;
+        const myOp = ++copyOpGen;
+        const valueNode = button.parentElement?.querySelector('.lm-nick-value');
+        const value = valueNode?.textContent ?? '';
+        if (!value)
+            return;
         const ok = await copy(value);
-        if (button.isConnected)
-            button.focus({ preventScroll: true });
+        /* Drop stale completion if another copy began or result node was replaced while pending (WEB-114). */
+        if (myOp !== copyOpGen || !button.isConnected || !result.contains(button) || !valueNode || valueNode.textContent !== value)
+            return;
+        button.focus({ preventScroll: true });
         if (ok)
             announce('site.nicks.copied', 'Copied');
         else {
             const range = document.createRange();
-            if (button.isConnected) {
-                range.selectNodeContents(button.parentElement.querySelector('.lm-nick-value'));
-                const selection = window.getSelection();
+            range.selectNodeContents(valueNode);
+            const selection = window.getSelection();
+            if (selection) {
                 selection.removeAllRanges();
                 selection.addRange(range);
             }

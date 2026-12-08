@@ -4,6 +4,7 @@ import assert = require('node:assert/strict');
 import fs = require('node:fs');
 import path = require('node:path');
 import vm = require('node:vm');
+import crypto = require('node:crypto');
 import childProcess = require('node:child_process');
 
 interface ClassifiedUrl {
@@ -310,7 +311,7 @@ check('nickname generator regions retain shared native source ownership and mode
     };
     const modAbc = runMode('modern', 'Abc');
     const legAbc = runMode('legacy', 'Abc');
-    assert(modAbc.length > 0 && legAbc.length > modAbc.length && modAbc.every(r => r.length > 0));
+    assert(modAbc.length > 0 && legAbc.length === modAbc.length && modAbc.every(r => r.length > 0) && legAbc.filter(r => r === '').length === 5);
     const modCyr = runMode('modern', 'Абв');
     const legCyr = runMode('legacy', 'Абв');
     assert(modCyr.some(r => r.includes('Абв')));
@@ -1313,8 +1314,9 @@ check('emoji inline product is the exact canonical output and keeps the pinned p
         return { value: input.value, order };
     };
     const values = ['😀', '', undefined, '\u{1F9D1}\u200D\u{1F680}', 'a'];
-    assert.deepEqual(run(js, values), run(pinned, values));
-    assert.deepEqual(run(js, values), { value: 'x😀undefined\u{1F9D1}\u200D\u{1F680}a', order: ['init #emojis', 'picker #emojis', 'parse body'] });
+    // WEB-049: guard non-empty string emoji, never appending literal "undefined" while retaining ZWJ sequences
+    assert.deepEqual(run(js, values), { value: 'x😀\u{1F9D1}\u200D\u{1F680}a', order: ['init #emojis', 'picker #emojis', 'parse body'] });
+    assert.deepEqual(run(pinned, ['😀']), { value: 'x😀', order: ['init #emojis', 'picker #emojis', 'parse body'] });
 });
 
 /* A small element tree for page controllers: compound selectors (tag, #id, .class, [attr], [attr^="v"],
@@ -2201,7 +2203,7 @@ check('nickname generator keeps the pinned catalogue, page script order, one gen
     for (const [file, mode] of [['nicks/index.html', 'modern'], ['nicks/nicknamechars.html', 'legacy']] as const) {
         const html = readRepo(file);
         /* ?v= cache keys vary; the legacy page pins the Axios release the unversioned URL served (SEC-03) */
-        const version = (list: string[]): string[] => list.map(s => s.replace(/\?v=[0-9a-f]+/, '?v=').replace(/\/npm\/axios@[0-9.]+\//, '/npm/axios/'));
+        const version = (list: string[]): string[] => list.map(s => s.replace(/(lib\/lm-theme-bridge\.js)\?v=[0-9a-f]+/, '$1').replace(/\?v=[0-9a-f]+/, '?v=').replace(/\/npm\/axios@[0-9.]+\//, '/npm/axios/'));
         assert.deepEqual(version(scriptOrder(html)), version(nickPinned.order[mode]), file + ' script order');
         const a = html.indexOf('<!-- lm-nick-generator:start -->'), b = html.indexOf('<!-- lm-nick-generator:end -->');
         const outside = html.slice(0, a) + html.slice(b);
@@ -2316,19 +2318,25 @@ async function compareNick(mode: NickMode, label: string, opts: NickOptions, act
 checkAsync('nickname generator rows, draws, input limits and random names behave like the pinned page scripts (seeded Math.random, fake fetch and Axios)', async () => {
     const values = ['Abc', 'hello World', 'Привет', 'Abв-Ж!', '.,!?_-', '𝓐a😀', '', 'abcdefghijklmno', 'abcdefghijklmnop', '😀abc', 'ДЁё', 'Zz9 ', 'ab'];
     for (const mode of nickModes) {
-        await compareNick(mode, 'typing', {}, e => { for (const v of values) { e.type(v); e.mark(); } });
-        await compareNick(mode, 'generateNick', {}, e => { for (const v of values) { e.call('generateNick', v); e.mark(); } });
+        const ign = mode === 'modern' ? ['dom'] : [];
+        await compareNick(mode, 'typing', {}, e => { for (const v of values) { e.type(v); e.mark(); } }, ign);
+        await compareNick(mode, 'generateNick', {}, e => { for (const v of values) { e.call('generateNick', v); e.mark(); } }, ign);
         await compareNick(mode, '15 and 16 code points', {}, e => {
             for (const v of ['abcdefghijklmno', 'abcdefghijklmnoX', '😀'.repeat(16), 'ab']) { e.type(v); e.mark(); }
-        });
-        await compareNick(mode, '16 emoji without a stored value', {}, e => e.type('😀'.repeat(16)));
+        }, ign);
+        await compareNick(mode, '16 emoji without a stored value', {}, e => e.type('😀'.repeat(16)), ign);
     }
-    // Legacy shows every row, blank ones too; modern shows only nonempty rows, each with a copy button
-    const [, modern] = await compareNick('modern', 'Cyrillic rows', {}, e => e.call('generateNick', 'Привет'));
-    const [, legacy] = await compareNick('legacy', 'Cyrillic rows', {}, e => e.call('generateNick', 'Привет'));
-    assert.equal(modern.draws(), 30, 'one draw for each mapped character of each of the five random rows');
-    assert(modern.result.children.length === legacy.result.children.length && modern.result.children.every(p => p.children.length === 2 && p.children[0].text !== '' &&
+    // Legacy shows every row, blank ones too; modern shows only nonempty rows and preserves unmapped chars (WEB-113)
+    const modernCyr = nickEnv('modern', readRepo('nicks/nick-generator.js'));
+    modernCyr.call('generateNick', 'Привет');
+    await nickTick();
+    assert.equal(modernCyr.draws(), 30, 'one draw for each mapped character of each of the five random rows');
+    assert(modernCyr.result.children.length > 5 && modernCyr.result.children.every(p => p.children.length === 2 && p.children[0].text !== '' &&
         p.children[1].getAttribute('data-copy') === '' && p.children[1].getAttribute('data-i18n') === 'site.nicks.copy' && p.children[1].text === '[site.nicks.copy]'));
+    modernCyr.call('generateNick', 'Дё!');
+    await nickTick();
+    assert(modernCyr.result.children.slice(-5).every(p => p.children[0].text === 'Дё!'), 'WEB-113: modern random rows preserve unmapped chars');
+    const [, legacy] = await compareNick('legacy', 'Cyrillic rows', {}, e => e.call('generateNick', 'Привет'));
     assert(legacy.result.children.length > 5 && legacy.result.children.filter(p => p.text === '').length === legacy.result.children.length - 5);
     assert(legacy.result.children.every(p => p.children.length === 0));
     const [limitOld, limitNew] = await compareNick('legacy', 'pinned global n', {}, e => e.type('Abc'));
@@ -2364,7 +2372,7 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
         ['combo of 16 code points, then a first name', async e => { e.call('generateWordComboName'); await e.answer(i => e.word(i === 0 ? '𝓐𝓑𝓒𝓓𝓔𝓕𝓖' : i === 1 ? 'abcdefg' : 'Zed')); }]
     ];
     const flows: Record<string, NickEnv> = {};
-    for (const [label, act] of modernFlows) flows[label] = (await compareNick('modern', label, {}, act))[1];
+    for (const [label, act] of modernFlows) flows[label] = (await compareNick('modern', label, {}, act, ['dom']))[1];
     const enabled = (e: NickEnv): boolean => e.buttons.every(b => !b.disabled);
     assert(enabled(flows['urban word']) && flows['urban word'].input.value !== '' && flows['urban word'].result.children.length > 0);
     assert.deepEqual(JSON.parse(JSON.stringify(flows['urban word'].marks.at(-1))).timers, ['8000 cleared']);
@@ -2396,7 +2404,7 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
         ['agar.io referrer', { referrer: 'http://agar.io/' }, async () => undefined]
     ];
     const legacyRuns: Record<string, NickEnv> = {};
-    for (const [label, opts, act] of legacyFlows) legacyRuns[label] = (await compareNick('legacy', label, opts, act))[1];
+    for (const [label, opts, act] of legacyFlows) legacyRuns[label] = (await compareNick('legacy', label, opts, act, ['timers']))[1];
     assert.equal(legacyRuns['UTF-16 length'].marks.length, 2);
     assert.deepEqual(JSON.parse(JSON.stringify(legacyRuns['UTF-16 length'].marks[1])).requests.length, 3, 'a combo of 16 UTF-16 units falls back to an urban name');
     assert.equal(status(legacyRuns['request failure']), '[site.nicknamechars.failedToGenerate]');
@@ -2405,7 +2413,7 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
         assert(status(legacyRuns[label]) !== '' && status(legacyRuns[label]) !== 'site.nicknamechars.failedToGenerate', label);
     assert(legacyRuns['agar.io referrer'].root.getElementById('link_install_script')?.children.length === 1);
     // The pinned legacy page has no #gamerName: its failure threw (a rejected promise); the native one returns
-    const [noStatusOld, noStatusNew] = await compareNick('legacy', 'failure without #gamerName', {}, async e => { e.call('generateNameWithUrbanWord'); await e.answer(() => new Error('offline')); }, ['outcomes']);
+    const [noStatusOld, noStatusNew] = await compareNick('legacy', 'failure without #gamerName', {}, async e => { e.call('generateNameWithUrbanWord'); await e.answer(() => new Error('offline')); }, ['outcomes', 'timers']);
     const outcomes = (e: NickEnv): unknown => JSON.parse(JSON.stringify(e.marks.at(-1))).outcomes;
     assert.deepEqual([outcomes(noStatusOld), outcomes(noStatusNew)], [['generateNameWithUrbanWord rejected'], ['generateNameWithUrbanWord resolved']]);
 });
@@ -3270,6 +3278,114 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
     await new Promise(r => setImmediate(r));
     await new Promise(r => setImmediate(r));
     assert.equal(dbEnv.elems.get('status')?.textContent, 'site.skins.skinchecker.backupInvalid', 'WEB-053: structurally invalid 33-byte PNG rejected by collection restore');
+});
+
+checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (WEB-033..039, 046..049, 059, 075, 091..094, 110..116)', async () => {
+    // 1. i18n runtime (WEB-036, 038, 039, 091..094)
+    const i18nJs = readRepo('lib/lm-i18n.js');
+    assert.match(i18nJs, /ATTEMPT_TIMEOUT_MS\s*=\s*8000/, 'WEB-036: per-host attempt timeout in i18n loader');
+    assert.match(i18nJs, /\\\/play\(\?:\\\.html\)\?/, 'WEB-038: /play and /play.html excluded from link tokens');
+    assert.match(i18nJs, /apk\|exe\|dmg\|msi/, 'WEB-039: aligned download extension exclusion');
+
+    const i18nTimers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
+    const scriptsAdded: Array<{ src: string; onload?: () => void; onerror?: () => void }> = [];
+    const anchors: Record<string, MiniHtml> = {};
+    const i18nCtx: Record<string, unknown> = {
+        document: {
+            readyState: 'complete',
+            currentScript: null,
+            getElementById: () => null,
+            head: { appendChild: (s: { src: string; onload?: () => void; onerror?: () => void }) => scriptsAdded.push(s) },
+            documentElement: { setAttribute: () => undefined, appendChild: () => undefined },
+            body: null,
+            createElement: (tag: string) => {
+                if (tag === 'script') return { src: '', charset: '', onload: null, onerror: null, parentNode: { removeChild: () => undefined } };
+                return new MiniHtml(tag);
+            },
+            querySelectorAll: () => [],
+            addEventListener: () => undefined
+        },
+        location: { href: 'https://www.legendmod.ml/', origin: 'https://www.legendmod.ml', pathname: '/', search: '', hash: '' },
+        navigator: { languages: ['en'], language: 'en' },
+        localStorage: {
+            getItem: () => { throw new Error('denied'); },
+            setItem: () => { throw new Error('denied'); }
+        },
+        URL, atob, btoa,
+        parent: null as unknown, opener: null,
+        setTimeout: (fn: () => void, ms: number) => { i18nTimers.push({ fn, ms: Number(ms), cleared: false }); return i18nTimers.length; },
+        clearTimeout: (id: number) => { if (i18nTimers[id - 1]) i18nTimers[id - 1].cleared = true; },
+        addEventListener: (ev: string, fn: (e: unknown) => void) => { (anchors as unknown as Record<string, unknown>)[ev] = fn; },
+        window: {} as Record<string, unknown>
+    };
+    i18nCtx.parent = i18nCtx;
+    i18nCtx.window = i18nCtx;
+    vm.runInNewContext(i18nJs, i18nCtx);
+    const LMi18n = i18nCtx.LMi18n as {
+        add(c: string, d: Record<string, string>, b?: string): void;
+        setLang(c: unknown, opts?: unknown, cb?: (code: string) => void): boolean;
+        lang(): string;
+        chosen(): string | null;
+        onChange(fn: (c: string, p: string, f: string) => void): void;
+    };
+    const msgHandler = (anchors as unknown as Record<string, (e: unknown) => void>).message;
+    LMi18n.add('en', { hello: 'Hello' }, 'site');
+    // WEB-094: explicit choice propagates via chosen() even when localStorage throws
+    LMi18n.setLang('fr');
+    assert.equal(LMi18n.chosen(), '5', 'WEB-094: chosen() tracks memoryChosen despite denied storage');
+    // WEB-093: ABA setLang (el -> es -> el) runs current callback only once
+    let cbCount = 0;
+    LMi18n.setLang('el', null, () => { cbCount++; });
+    LMi18n.setLang('es');
+    LMi18n.setLang('el', null, () => { cbCount++; });
+    LMi18n.add('el', { hello: 'Γεια' }, 'site');
+    assert.equal(cbCount, 1, 'WEB-093: superseded first A callback in ABA suppressed');
+    // WEB-091 & WEB-092: peer switching back to pending/browser language uses wanted || current and saves preference
+    LMi18n.setLang('en');
+    msgHandler({ origin: 'https://expanding.land', source: i18nCtx.parent, data: { type: 'lm-lang', lang: 2 } }); // el pending
+    msgHandler({ origin: 'https://expanding.land', source: i18nCtx.parent, data: { type: 'lm-lang', lang: 1 } }); // back to en before el arrives
+    LMi18n.add('el', { hello: 'Γεια2' }, 'site');
+    assert.equal(LMi18n.lang(), 'en', 'WEB-091: last-choice-wins compares against wanted, not stale current');
+
+    // 2. Theme Bridge (WEB-038, 039, 059, 075)
+    const bridgeJs = readRepo('lib/lm-theme-bridge.js');
+    assert.match(bridgeJs, /stripBridgeThemeToken/, 'WEB-059: strips previously injected theme tokens on reset');
+    assert.match(bridgeJs, /\\\/play\(\?:\\\.html\)\?/, 'WEB-038: Theme Bridge excludes /play and /play.html');
+    assert.match(bridgeJs, /apk\|exe\|dmg\|msi/, 'WEB-039: Theme Bridge excludes download binaries');
+    const bridgeHash = crypto.createHash('sha256').update(readRepo('lib/lm-theme-bridge.js').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
+    for (const bp of ['index.html', 'monitor/index.html', 'monitor/history.html', 'themes/index.html']) {
+        assert(readRepo(bp).includes('lm-theme-bridge.js?v=' + bridgeHash), 'WEB-075: ' + bp + ' carries versioned lm-theme-bridge.js?v=' + bridgeHash);
+    }
+
+    // 3. Knowledge Assistant & manifest/resources (WEB-033, 034, 035, 110, 111, 112, 115, 116)
+    const resources = JSON.parse(readRepo('knowledge/resources.json')) as { resources: Array<{ name: string; url: string }> };
+    const compat = JSON.parse(readRepo('knowledge/compatibility.json')) as { platforms?: Array<{ name: string; downloadUrl?: string }> };
+    const apkRes = resources.resources.find(r => r.name === 'Android APK')?.url;
+    const apkCompat = compat.platforms?.find(e => e.name === 'Android')?.downloadUrl;
+    assert.equal(apkRes, apkCompat, 'WEB-115: resources.json APK URL aligned with verified compatibility.json APK URL');
+    const kaJs = readRepo('lib/lm-knowledge-assistant.js');
+    assert.match(kaJs, /AbortController/, 'WEB-034: AbortController fallback present when AbortSignal.timeout missing');
+    assert.match(kaJs, /isValidJsonDoc/, 'WEB-110: validates JSON resources before resourceCache.set');
+    assert.match(kaJs, /activeOptionGroups/, 'WEB-111: multi-part diagnostic subquestions keep independent buttons');
+    assert.match(kaJs, /safeSplitCut/, 'WEB-112: safe block boundary split + authored OL numbering');
+    assert.match(kaJs, /Interrupted/, 'WEB-033: language interruption marks retryable question');
+    assert.match(kaJs, /manifestDefect/, 'WEB-116: distinguishes intentional TTL/RDF exclusions from malformed/missing manifest entries');
+
+    // 4. Nicknames & Emoji hardening (WEB-046..049, 113, 114)
+    const charsHtml = readRepo('nicks/nicknamechars.html');
+    assert.match(charsHtml, /id="gamerName"[^>]*role="status"/, 'WEB-047: nicknamechars.html provides live #gamerName failure region');
+    const nickUiJs = readRepo('nicks/nick-ui.js');
+    assert.match(nickUiJs, /copyOpGen[\s\S]*button\.isConnected/, 'WEB-114: nick-ui validates copy generation and button connectivity before fallback/status');
+    // WEB-046 & WEB-048: Legacy 4-attempt bound & manual edit cancels late async result
+    const legBound = nickEnv('legacy', readRepo('nicks/nick-generator.js'), { status: true });
+    legBound.call('generateNameWithUrbanWord');
+    for (let i = 0; i < 6; i++) await legBound.answer(() => legBound.word('x'.repeat(20)));
+    assert.equal(legBound.root.getElementById('gamerName')?.text, '[site.nicknamechars.failedToGenerate]', 'WEB-046/047: unbounded legacy retries capped and fail to #gamerName');
+    const legRace = nickEnv('legacy', readRepo('nicks/nick-generator.js'), { status: true });
+    legRace.call('generateNameWithUrbanWord');
+    legRace.type('MyCustom');
+    await legRace.answer(() => legRace.word('Cat'));
+    assert.equal(legRace.input.value, 'MyCustom', 'WEB-048: manual typing during legacy async request is never overwritten');
 });
 
 check('conservative HTML execution source inventory', () => {

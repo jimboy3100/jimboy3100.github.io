@@ -7619,6 +7619,9 @@
   "site.index.assistantRetry": {
     "en": "Try again"
   },
+  "site.index.assistantInterrupted": {
+    "en": "Language switched before the answer finished."
+  },
   "site.index.assistantVersionMod": {
     "en": "Legend Mod"
   },

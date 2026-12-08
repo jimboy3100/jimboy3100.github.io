@@ -68,6 +68,34 @@ const pages = {
     'themes/index.html': ['css/website/public-site.css', 'css/website/public-fonts.css', 'css/website/public-galleries.css', 'lib/lm-public-site.js', 'lib/lm-public-galleries.js',
         'LMexpress/modules/server/snez-api.js']
 };
+const bridgePages = [
+    'LMexpress/olddeals.html',
+    'changelog.html',
+    'compare.html',
+    'developers/videoskins.html',
+    'extras/legendffa.html',
+    'index.html',
+    'knowledge/index.html',
+    'monitor/history.html',
+    'monitor/index.html',
+    'nicks/index.html',
+    'privacy.html',
+    'skinrotator.html',
+    'skins/index.html',
+    'skins/skinchecker.html',
+    'terms.html',
+    'themes/index.html',
+];
+function bridgeStamper(readFile = read) {
+    const version = contentVersion(readFile('lib/lm-theme-bridge.js'));
+    const re = /(<script\b[^>]*\bsrc=")(https:\/\/www\.legendmod\.ml\/lib\/lm-theme-bridge\.js|\/lib\/lm-theme-bridge\.js)(?:\?v=[a-zA-Z0-9-]+)?("[^>]*>)/g;
+    return (page, original) => {
+        const matches = [...original.matchAll(re)];
+        if (matches.length !== 1)
+            throw Error(page + ': expected one lm-theme-bridge.js reference');
+        return original.replace(re, '$1$2?v=' + version + '$3');
+    };
+}
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* the page with each listed asset reference carrying the content hash of that asset: the text and the
  * number of references */
@@ -202,6 +230,12 @@ function main(argv) {
         count++;
         update(path.join(root, page), page, original, updateTranslations(page, original), 'stale translation bundle version');
     }
+    const updateBridge = bridgeStamper();
+    for (const page of bridgePages) {
+        const original = read(page);
+        count++;
+        update(path.join(root, page), page, original, updateBridge(page, original), 'stale lm-theme-bridge version');
+    }
     // Optional companion repository. Never write into another checkout implicitly.
     const helpArg = argv.indexOf('--help-root');
     if (helpArg >= 0) {
@@ -235,7 +269,7 @@ function main(argv) {
     }
     console.log('Public asset versions: ' + count + ' references' + (check ? ' verified' : ' updated'));
 }
-const api = { pages, translationPages, contentVersion, assetVersions, translationStamper };
+const api = { pages, translationPages, bridgePages, contentVersion, assetVersions, translationStamper, bridgeStamper };
 if (require.main === module)
     main(process.argv.slice(2));
 module.exports = api;

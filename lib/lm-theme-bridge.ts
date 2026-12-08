@@ -379,6 +379,27 @@
         return true;
     }
 
+    var _mutatedAnchors: HTMLAnchorElement[] = [];
+
+    function stripBridgeThemeToken(a: HTMLAnchorElement): void {
+        try {
+            var href = a.getAttribute('href');
+            if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
+            var u = new URL(href, window.location.href);
+            if (LEGEND.indexOf(u.origin) < 0 || u.protocol !== 'https:') return;
+            var rawHash = u.hash.replace(/^#/, '');
+            if (!rawHash) return;
+            var s = split(rawHash);
+            if (!s.token) return;
+            /* Preserve pure language-only tokens while stripping Bridge theme tokens (WEB-059). */
+            var parsedTok = decode(s.token);
+            var isLangOnly = !!parsedTok && typeof parsedTok === 'object' && Object.keys(parsedTok).length === 1 && Object.prototype.hasOwnProperty.call(parsedTok, 'lang');
+            if (isLangOnly) return;
+            u.hash = s.rest ? '#' + s.rest : '';
+            a.href = u.href;
+        } catch (_e) { }
+    }
+
     /* Back to the website's own design for this tab; the game theme stays off until a new link from the game */
     function reset() {
         var de = document.documentElement, root = de.style;
@@ -394,6 +415,12 @@
         if (b && b.parentNode) b.parentNode.removeChild(b);
         _applied = false;
         _last = null;
+        for (var i = 0; i < _mutatedAnchors.length; i++) stripBridgeThemeToken(_mutatedAnchors[i]);
+        _mutatedAnchors = [];
+        if (document.querySelectorAll) {
+            var remaining = document.querySelectorAll('a[href*="lm="]');
+            for (var j = 0; j < remaining.length; j++) stripBridgeThemeToken(remaining[j] as HTMLAnchorElement);
+        }
         try { window.sessionStorage.removeItem(STORE); window.sessionStorage.setItem(OFF, '1'); } catch (e) {}
     }
     function isOff(): boolean {
@@ -515,7 +542,7 @@
             var u = new URL(href, window.location.href);
             /* exact HTTPS Legend origins only */
             if (LEGEND.indexOf(u.origin) < 0 || u.protocol !== 'https:') return href;
-            if (/\.(js|css|json|png|jpe?g|gif|webp|svg|ico|mp3|txt|zip|xml|pdf)$/i.test(u.pathname) || /\/play\.html$/.test(u.pathname)) return href;
+            if (/\.(js|css|json|png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|woff2?|txt|zip|xml|pdf|apk|exe|dmg|msi|tar|gz)$/i.test(u.pathname) || /^\/play(?:\.html)?\/?$/i.test(u.pathname)) return href;
             /* the anchor stays first, an older theme is replaced */
             var parts = split(u.hash.replace(/^#/, '')).rest;
             var encoded = encode(JSON.stringify(_last));
@@ -529,7 +556,9 @@
         if (!a || !_last) return;
         var href = a.getAttribute('href');
         if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
-        a.href = themedUrl(href);
+        var updated = themedUrl(href);
+        if (updated !== href && _mutatedAnchors.indexOf(a) < 0) _mutatedAnchors.push(a);
+        a.href = updated;
     }
     document.addEventListener('click', onLink, true);
     document.addEventListener('auxclick', onLink, true);

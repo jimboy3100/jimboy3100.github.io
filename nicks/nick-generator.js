@@ -1666,13 +1666,17 @@
             }
         }
         // Exactly five random variants, one draw for each mapped UTF-16 character.
-        // An unmapped character is omitted here, as in the pinned implementations.
+        // In legacy mode an unmapped character is omitted to retain pinned compatibility;
+        // in modern mode preserve unmapped characters like deterministic rows (WEB-113).
         for (let h = 0; h < 5 && value.length > 0; h++) {
             let row = '';
             for (let s = 0; s < value.length; s++) {
-                const choices = randomGlyphs[value.charAt(s)];
+                const ch = value.charAt(s);
+                const choices = randomGlyphs[ch];
                 if (choices && choices.length > 0)
                     row += choices[getRandomInt(0, choices.length - 1)];
+                else if (!legacy)
+                    row += ch;
             }
             rows.push(row);
         }
@@ -1729,9 +1733,16 @@
         field.selectionStart = state.selStart;
         field.selectionEnd = state.selEnd;
     }
+    let programmaticLegacyInput = false;
     function applyRandomFontAndDisplay(name) {
-        input.value = name.replace(/\s+/g, '');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+        programmaticLegacyInput = true;
+        try {
+            input.value = name.replace(/\s+/g, '');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        finally {
+            programmaticLegacyInput = false;
+        }
     }
     // Keep the modern fetch implementation and legacy axios adapter separate.
     // A JSON response is unknown until its shape is checked.
@@ -1811,6 +1822,29 @@
     // Legacy random-name semantics deliberately retain UTF-16 length, sequential
     // Axios requests and the original fallback order. Do not silently switch it
     // to the modern four-attempt behavior in a migration-only commit.
+    let legacyReqSeq = 0;
+    const LEGACY_TIMEOUT_MS = 8000;
+    function legacyFetchWordWithDeadline(deadlineAt) {
+        const remaining = deadlineAt - Date.now();
+        if (remaining <= 0)
+            return Promise.resolve(null);
+        return new Promise(resolve => {
+            let settled = false;
+            const timer = setTimeout(() => { if (!settled) {
+                settled = true;
+                resolve(null);
+            } }, remaining);
+            fetchRandomWord().then(w => { if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                resolve(w);
+            } }, () => { if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                resolve(null);
+            } });
+        });
+    }
     function legacyFailure() {
         const status = document.getElementById('gamerName');
         if (!status)
@@ -1820,37 +1854,64 @@
         status.textContent = translated && translated !== key
             ? translated : 'Failed to generate name'; /* i18n-ok: English when the language files did not load */
     }
-    async function legacyUrban() {
-        const randomWord = await fetchRandomWord();
-        const randomFirstName = firstNames[Math.floor(Math.random() * firstNames.length)];
-        if (randomWord && randomFirstName) {
-            const name = randomFirstName + randomWord;
-            if (name.length < 16)
-                applyRandomFontAndDisplay(name);
-            else
-                void legacyUrban(); // baseline retry semantics; separate lifecycle fix below
+    async function legacyRunRandom(combo) {
+        const mySeq = ++legacyReqSeq;
+        const deadlineAt = Date.now() + LEGACY_TIMEOUT_MS;
+        const allBtns = Array.from(document.querySelectorAll('button'));
+        const buttons = allBtns.filter(b => (b.getAttribute('onclick') || '').indexOf('generate') >= 0);
+        buttons.forEach(b => { b.disabled = true; });
+        const statusEl = document.getElementById('gamerName');
+        if (statusEl)
+            statusEl.textContent = '';
+        try {
+            for (let attempt = 0; attempt < 4; attempt++) {
+                if (mySeq !== legacyReqSeq || Date.now() >= deadlineAt)
+                    return;
+                if (combo && attempt === 0) {
+                    const first = await legacyFetchWordWithDeadline(deadlineAt);
+                    if (mySeq !== legacyReqSeq)
+                        return;
+                    const second = await legacyFetchWordWithDeadline(deadlineAt);
+                    if (mySeq !== legacyReqSeq)
+                        return;
+                    if (!first || !second) {
+                        legacyFailure();
+                        return;
+                    }
+                    const comboName = first + second + Math.floor(Math.random() * 100);
+                    if (comboName.length < 16) {
+                        applyRandomFontAndDisplay(comboName);
+                        return;
+                    }
+                    continue;
+                }
+                const randomWord = await legacyFetchWordWithDeadline(deadlineAt);
+                if (mySeq !== legacyReqSeq)
+                    return;
+                const randomFirstName = firstNames[Math.floor(Math.random() * firstNames.length)];
+                if (!randomWord || !randomFirstName) {
+                    legacyFailure();
+                    return;
+                }
+                const name = randomFirstName + randomWord;
+                if (name.length < 16) {
+                    applyRandomFontAndDisplay(name);
+                    return;
+                }
+            }
+            if (mySeq === legacyReqSeq)
+                legacyFailure();
         }
-        else
-            legacyFailure();
-    }
-    async function legacyCombo() {
-        const first = await fetchRandomWord();
-        const second = await fetchRandomWord();
-        if (first && second) {
-            const name = first + second + Math.floor(Math.random() * 100);
-            if (name.length < 16)
-                applyRandomFontAndDisplay(name);
-            else
-                void legacyUrban();
+        finally {
+            if (mySeq === legacyReqSeq)
+                buttons.forEach(b => { b.disabled = false; });
         }
-        else
-            legacyFailure();
     }
     function generateWordComboName() {
-        return legacy ? legacyCombo() : generateRandomName(true);
+        return legacy ? legacyRunRandom(true) : generateRandomName(true);
     }
     function generateNameWithUrbanWord() {
-        return legacy ? legacyUrban() : generateRandomName(false);
+        return legacy ? legacyRunRandom(false) : generateRandomName(false);
     }
     // Preserve classic script callable names used by existing markup and legacy
     // integrations. No new standalone nickname system or duplicate listener.
@@ -1877,4 +1938,13 @@
             if (randomRequest)
                 randomRequest.abort();
         });
+    else {
+        input.addEventListener('input', () => {
+            if (!programmaticLegacyInput)
+                legacyReqSeq++;
+        });
+        if (typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', () => { legacyReqSeq++; });
+        }
+    }
 })();

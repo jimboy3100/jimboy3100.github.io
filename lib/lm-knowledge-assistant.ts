@@ -760,7 +760,8 @@
     function accessible(node: HTMLElement,label: string){node.setAttribute('aria-label',label);node.title=label;}
     browse.href='/knowledge/';browse.target='_blank';browse.rel='noopener noreferrer';setIcon(browse,'book-open');setIcon(reset,'sync-alt');setIcon(close,'times');setIcon(send,'arrow-right');
     actions.append(browse,reset,close);names.append(heading);identity.append(avatar,names);head.append(identity,actions);panel.append(head,log,suggestionBar,status,form);root.append(panel,launch);document.body.append(root);
-    let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptions: HTMLElement | null=null, activeChoices: KaChoice[]=[];
+    let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptionGroups: Array<{ box: HTMLElement; choices: KaChoice[] }>=[];
+    let activeAskSeq = 0;
     const resourceCache=new Map<string, KaRawData | string>();
     let guideGroup: KaGuideGroup | null=null, guideCollapsed=false, guideRevision=0;
     panel.setAttribute('data-conversation','false');
@@ -779,7 +780,7 @@
         const restoreGuideFocus=panel.getAttribute('data-conversation')!=='true'&&focusInside(suggestions);
         suggestions.replaceChildren();suggestions.scrollTop=0;
         if(panel.getAttribute('data-conversation')==='true'){hideSuggestions();return;}
-        suggestionBar.hidden=!!activeOptions;
+        suggestionBar.hidden=activeOptionGroups.length>0;
         guideTitle.textContent=t(guideCollapsed?'GuideMore':guideGroup?'GuideQuestions':'GuidePrompt');
         guideHead.setAttribute('aria-expanded',String(!guideCollapsed));
         guideHead.title=t(guideCollapsed?'GuideShow':'GuideClose');
@@ -811,12 +812,12 @@
     function scroll(){if(!panel.hidden)log.scrollTop=log.scrollHeight;}
     function reveal(node: Element){if(!panel.hidden)log.scrollTop=Math.max(0,log.scrollTop+node.getBoundingClientRect().top-log.getBoundingClientRect().top-12);}
     function message(text: string, user=false){const m=el('div',user?'lm-help-message lm-help-user':'lm-help-message',text);if(user){panel.setAttribute('data-conversation','true');hideSuggestions();}log.append(m);while(log.children.length>24)log.firstElementChild!.remove();if(user)scroll();return m;}
-    function clearOptions(){if(activeOptions){activeOptions.remove();activeOptions=null;}activeChoices=[];}
-    function appendOptions(parent: Element,choices: KaChoice[]){clearOptions();const options=el('div','lm-help-diagnostic');activeOptions=options;activeChoices=choices;
-        for(const choice of choices){const b=el('button','',t(choice.label));b.type='button';b.addEventListener('click',()=>{if(!busy&&activeOptions===options)return ask(choice.query,t(choice.label));return;});options.append(b);}
+    function clearOptions(){for(const g of activeOptionGroups)g.box.remove();activeOptionGroups=[];}
+    function appendOptions(parent: Element,choices: KaChoice[],clearExisting=true){if(clearExisting)clearOptions();const options=el('div','lm-help-diagnostic');const group={box:options,choices};activeOptionGroups.push(group);
+        for(const choice of choices){const b=el('button','',t(choice.label));b.type='button';b.addEventListener('click',()=>{if(!busy&&activeOptionGroups.includes(group))return ask(choice.query,t(choice.label));return;});options.append(b);}
         parent.append(options);
     }
-    function showOptions(answer: KaAnswer){const m=message(t(answer.intro!));appendOptions(m,answer.choices!);reveal(m);}
+    function showOptions(answer: KaAnswer){const m=message(t(answer.intro!));appendOptions(m,answer.choices!,true);reveal(m);}
     function link(parent: Element, url: string, title: string) {
         try {
             const u=new URL(url,location.origin);
@@ -825,18 +826,45 @@
             const a=el('a','',title);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';parent.append(a);
         } catch(_) { /* Invalid resource link. */ }
     }
+    function isValidJsonDoc(value: unknown, expectResources = false): boolean {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+        const obj = value as Record<string, unknown>;
+        if (expectResources) return Array.isArray(obj.resources);
+        return Object.keys(obj).length > 0;
+    }
     async function get(path: string, json?: true): Promise<KaRawData>;
     async function get(path: string, json: false): Promise<string>;
     async function get(path: string, json=true): Promise<KaRawData | string> {
-        const response=await fetch(path,{credentials:'omit',cache:'default',signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(12000):undefined} as RequestInit);
-        if(!response.ok)throw Error('HTTP '+response.status);
-        return json?response.json():response.text();
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let signal: AbortSignal | undefined;
+        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+            signal = AbortSignal.timeout(12000);
+        } else if (ctrl) {
+            signal = ctrl.signal;
+            timer = setTimeout(() => ctrl.abort(), 12000);
+        }
+        try {
+            const fetchPromise = fetch(path, { credentials: 'omit', cache: 'default', signal } as RequestInit);
+            const response = ctrl ? await fetchPromise : await Promise.race([
+                fetchPromise,
+                new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 12000); })
+            ]);
+            if (!response.ok) throw Error('HTTP ' + response.status);
+            return json ? response.json() : response.text();
+        } finally {
+            if (timer !== undefined) clearTimeout(timer);
+        }
     }
-    async function cached(path: string, json?: true): Promise<KaRawData>;
-    async function cached(path: string, json: false): Promise<string>;
-    async function cached(path: string,json=true): Promise<KaRawData | string> {
+    async function cached(path: string, json?: true, validator?: (v: unknown) => boolean): Promise<KaRawData>;
+    async function cached(path: string, json: false, validator?: (v: unknown) => boolean): Promise<string>;
+    async function cached(path: string, json=true, validator?: (v: unknown) => boolean): Promise<KaRawData | string> {
         if(resourceCache.has(path))return resourceCache.get(path)!;
-        const value=await (json?get(path):get(path,false));resourceCache.set(path,value);return value;
+        const value=await (json?get(path):get(path,false));
+        const ok = validator ? validator(value) : (json ? isValidJsonDoc(value) : typeof value === 'string' && value.trim().length > 0);
+        if (!ok) throw Error('Invalid knowledge resource: ' + path);
+        resourceCache.set(path,value);
+        return value;
     }
     function pageText(node: Element | null): string{
         if(!node)return '';const blocks=Array.from(node.querySelectorAll('h2,h3,h4,p,li')).filter(n=>!n.querySelector('h2,h3,h4,p,li'));
@@ -856,21 +884,49 @@
         return docs;
     }
     async function load(): Promise<KaIndex> {
-        if(index)return index;if(pending)return pending;
-        pending=(async()=>{
-            const startRevision=revision;
-            let manifest: KaRawData | null=null;
-            try{manifest=await cached('/knowledge/api.json');}catch(_){/* Local page help remains usable. */}
-            const paths=[...new Set((Array.isArray(manifest?.resources)?manifest!.resources:[]).map(r=>{
-                try {const u=new URL(r.url);return u.hostname==='www.legendmod.ml'&&/^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)?u.pathname:null;}catch(_){return null;}
-            }).filter((p): p is string=>!!p))];
-            const results=await Promise.allSettled([...paths.map(async p=>collect(await cached(p),p)),cached('/llms-full.txt',false).then(collectText)]);
-            const docs=homepage();failures=manifest&&paths.length?0:1;
-            results.forEach(r=>{if(r.status==='fulfilled')docs.push(...r.value);else failures++;});
-            if(!docs.length)throw Error('No knowledge available');
-            const built=createIndex(docs);if(!failures&&startRevision===revision)index=built;return built;
-        })();
-        try{return await pending;}finally{pending=null;}
+        if(index)return index;
+        const localDocs=homepage();
+        if(!pending) {
+            pending=(async()=>{
+                const startRevision=revision;
+                let manifest: KaRawData | null=null;
+                let manifestDefect=0;
+                try{manifest=await cached('/knowledge/api.json', true, v => isValidJsonDoc(v, true));}catch(_){manifestDefect++;}
+                const seen=new Set<string>();
+                const paths: string[]=[];
+                for(const r of (Array.isArray(manifest?.resources)?manifest!.resources:[])){
+                    const rawUrl = r && typeof r.url === 'string' ? r.url : '';
+                    if(!rawUrl){manifestDefect++;continue;}
+                    try {
+                        const u=new URL(rawUrl);
+                        if(u.hostname!=='www.legendmod.ml'){manifestDefect++;continue;}
+                        if(/^\/knowledge\/[a-z-]+\.(?:ttl|rdf)$/.test(u.pathname))continue; /* intentional non-JSON exclusions */
+                        if(!/^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)){manifestDefect++;continue;}
+                        if(seen.has(u.pathname)){manifestDefect++;continue;}
+                        seen.add(u.pathname);
+                        paths.push(u.pathname);
+                    }catch(_){manifestDefect++;}
+                }
+                const results=await Promise.allSettled([...paths.map(async p=>collect(await cached(p, true, v=>isValidJsonDoc(v)),p)),cached('/llms-full.txt',false).then(collectText)]);
+                const docs=[...localDocs];failures=(manifest&&paths.length?0:1)+manifestDefect;
+                results.forEach(r=>{if(r.status==='fulfilled')docs.push(...r.value);else failures++;});
+                if(!docs.length)throw Error('No knowledge available');
+                const built=createIndex(docs);if(!failures&&startRevision===revision)index=built;return built;
+            })();
+            void pending.finally(()=>{pending=null;});
+        }
+        /* Return usable local index promptly if remote enrichment stalls on slow/offline links (WEB-035). */
+        if (localDocs.length) {
+            let timed = false;
+            const raced = await Promise.race([
+                pending.catch(() => null),
+                new Promise<null>(resolve => setTimeout(() => { timed = true; resolve(null); }, 4500))
+            ]);
+            if (raced) return raced;
+            if (timed) failures = Math.max(failures, 1);
+            return createIndex(localDocs);
+        }
+        return pending;
     }
     function appendText(parent: Element,text: string) {
         // Only text nodes and a small set of markup elements; no HTML interpretation.
@@ -881,6 +937,7 @@
     }
     function renderBody(parent: Element,body: string) {
         let list: HTMLElement | null=null;
+        let expectedOl = 1;
         for(const raw of String(body).split(/\r?\n/)){
             const line=raw.trim();if(!line){list=null;continue;}
             if(/^\|(?:\s*[:\-]+\s*\|)+$/.test(line))continue;
@@ -888,24 +945,52 @@
                 if(!list||list.tagName!=='UL'){list=el('ul','');parent.append(list);}
                 const li=el('li','');appendText(li,line.slice(1,-1).split('|').map(v=>v.trim()).join(' · '));list.append(li);continue;
             }
-            const bullet=/^[-*]\s+(.+)$/.exec(line), number=/^\d+[.)]\s+(.+)$/.exec(line);
-            if(bullet||number){const tag=bullet?'UL':'OL';if(!list||list.tagName!==tag){list=el(tag.toLowerCase() as 'ul' | 'ol','');parent.append(list);}
-                const li=el('li','');appendText(li,(bullet||number)![1]);list.append(li);continue;}
+            const bullet=/^[-*]\s+(.+)$/.exec(line), number=/^(\d+)[.)]\s+(.+)$/.exec(line);
+            if(bullet||number){const tag=bullet?'UL':'OL';
+                if(!list||list.tagName!==tag){
+                    list=el(tag.toLowerCase() as 'ul' | 'ol','');
+                    if(number){expectedOl=parseInt(number[1],10);if(expectedOl!==1&&list instanceof HTMLOListElement)list.start=expectedOl;}
+                    parent.append(list);
+                }
+                const li=el('li','');
+                if(number){const n=parseInt(number[1],10);if(n!==expectedOl&&li instanceof HTMLLIElement)li.value=n;expectedOl=n+1;appendText(li,number[2]);}
+                else appendText(li,bullet![1]);
+                list.append(li);continue;
+            }
             list=null;const p=el('p','lm-help-answer');appendText(p,line);parent.append(p);
         }
+    }
+    function safeSplitCut(body: string): number {
+        const limit=420;
+        if(body.length<=480)return body.length;
+        // Prefer clean paragraph break not inside a contiguous table or numbered/bullet list.
+        let pos=body.indexOf('\n\n');
+        let bestPara=-1;
+        while(pos!==-1&&pos<=limit){bestPara=pos;pos=body.indexOf('\n\n',pos+2);}
+        if(bestPara>180)return bestPara;
+        const lines=body.split(/\r?\n/);
+        let offset=0, safeLineEnd=-1;
+        for(let i=0;i<lines.length;i++){
+            const line=lines[i].trim(), nextLine=(lines[i+1]||'').trim();
+            offset+=lines[i].length+1;
+            const inListOrTable=/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(line)||/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(nextLine);
+            if(!inListOrTable&&offset<=limit&&offset>180)safeLineEnd=offset;
+        }
+        if(safeLineEnd>180)return safeLineEnd;
+        const sentence=body.lastIndexOf('. ',limit), space=body.lastIndexOf(' ',limit);
+        const rawCut=sentence>180?sentence+1:space>180?space:body.length;
+        // Do not split mid-list/mid-table line
+        const lineStart=body.lastIndexOf('\n',rawCut)+1;
+        if(/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(body.slice(lineStart,rawCut).trim()))return body.length;
+        return rawCut;
     }
     function renderRecord(section: Element,d: KaRecord,collapsible: boolean,showTitle=true) {
         if(collapsible||showTitle)section.append(el(collapsible?'summary':'h3','',d.title));
         const body=String(d.body);
-        // Prefer whole sentences, then paragraphs, before a word-boundary fallback.
-        // Never drop the remaining text, caveats or citations.
-        if(body.length>480){
-            const limit=420, paragraph=body.lastIndexOf('\n',limit),sentence=body.lastIndexOf('. ',limit),space=body.lastIndexOf(' ',limit);
-            const cut=paragraph>180?paragraph:sentence>180?sentence+1:space>180?space:body.length;
+        const cut=safeSplitCut(body);
+        if(cut<body.length){
             renderBody(section,body.slice(0,cut));
-            if(cut<body.length){
-                const more=el('details','lm-help-more');more.append(el('summary','',t('MoreDetails')));renderBody(more,body.slice(cut).trimStart());section.append(more);
-            }
+            const more=el('details','lm-help-more');more.append(el('summary','',t('MoreDetails')));renderBody(more,body.slice(cut).trimStart());section.append(more);
         }else renderBody(section,body);
         const sources=el('div','lm-help-sources');
         const provenance=el('details','lm-help-provenance'), summary=el('summary','',t('Source'));
@@ -926,7 +1011,11 @@
     async function ask(question: string,displayQuestion=question) {
         question=String(question).trim().slice(0,300);if(!question)return;
         if(busy)return;
-        const chosen=activeChoices.find(c=>norm(t(c.label))===norm(question)||norm(c.query)===norm(question));
+        let chosen: KaChoice | undefined;
+        for(const g of activeOptionGroups){
+            chosen=g.choices.find(c=>norm(t(c.label))===norm(question)||norm(c.query)===norm(question));
+            if(chosen)break;
+        }
         if(chosen){question=chosen.query;displayQuestion=t(chosen.label);}
         clearOptions();
         const immediate=conversationIntent(question);
@@ -934,12 +1023,19 @@
             if(immediate.kind==='diagnostic'){previous='';showOptions(immediate);}else reveal(message(t(immediate.intro!)));
             updateSuggestions();return;
         }
+        const mySeq=++activeAskSeq;
         busy=true;reset.disabled=true;send.disabled=true;input.readOnly=true;for(const b of suggestions.children)(b as HTMLButtonElement).disabled=true;status.setAttribute('aria-busy','true');
         message(displayQuestion,true);input.value='';status.textContent=t('Loading');
         const requestRevision=revision;
         try {
             const idx=await load();
-            if(requestRevision!==revision)return;
+            if(requestRevision!==revision){
+                status.textContent='';
+                const m=message(t('Interrupted'));
+                const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
+                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});
+                m.append(retry);reveal(m);return;
+            }
             const answer=planAnswer(idx,question,previous), results=answer.docs;
             if(results.length&&answer.kind!=='parts'){previous=results[0].title;if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
             status.textContent=failures?t('Partial'):'';
@@ -953,7 +1049,7 @@
                     for(const d of g.docs)renderRecord(section,d,false,norm(g.question)!==norm(d.title));
                     renderActions(section,g);
                     if(!g.docs.length&&!g.intro&&!g.actions?.length)section.append(el('p','',t('Unknown')));
-                    if(g.choices?.length&&!activeOptions)appendOptions(section,g.choices);
+                    if(g.choices?.length)appendOptions(section,g.choices,false);
                     m.append(section);
                 }
                 reveal(m);return;
@@ -969,10 +1065,19 @@
                 renderRecord(section,d,collapsible,answer.kind!=='retrieval'||!(/\?$/.test(d.title)||norm(d.title)===norm(question)));(collapsible?alternatives:m)!.append(section);
             }
             if(alternatives)m.append(alternatives);
-            if(answer.choices?.length)appendOptions(m,answer.choices);
+            if(answer.choices?.length)appendOptions(m,answer.choices,true);
             reveal(m);
-        } catch(_) {if(requestRevision!==revision)return;status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});m.append(retry);reveal(m);}
-        finally {busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}
+        } catch(_) {
+            if(requestRevision!==revision){
+                status.textContent='';
+                const m=message(t('Interrupted'));
+                const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
+                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});
+                m.append(retry);reveal(m);return;
+            }
+            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});m.append(retry);reveal(m);
+        }
+        finally {if(mySeq===activeAskSeq){busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}}
     }
     function toggle(open: boolean) {
         panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));

@@ -36,6 +36,8 @@
     var aliases: Record<string, string> = {};
     var current = 'en';
     var wanted: string | null = null;
+    var langReqSeq = 0;
+    var memoryChosen: string | null = null;
 
     var cs = document.currentScript as HTMLScriptElement | null;
     /* the ?v= of this script: the language files are asked for with the same version */
@@ -64,6 +66,7 @@
         try { return toCode(W.localStorage.getItem('languagemod')); } catch (e) { return null; }
     }
     function save(code: string): void {
+        memoryChosen = code;
         try { W.localStorage.setItem('languagemod', String(CODES.indexOf(code) + 1)); } catch (e) { }
     }
     /* the first supported language of the browser's list (navigator.languages in order, then navigator.language:
@@ -172,19 +175,30 @@
         if (have[id]) { cb(); return; }
         if (waiting[id]) { waiting[id].push(cb); return; }
         waiting[id] = [cb];
+        var ATTEMPT_TIMEOUT_MS = 8000;
         var tryHost = function (i: number): void {
             var s = document.createElement('script');
+            var settled = false;
             s.charset = 'utf-8';
             s.src = urlFor(code, bundle, HOSTS[i]);
+            var timer = setTimeout(function () { failed(); }, ATTEMPT_TIMEOUT_MS);
             var failed = function (): void {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                s.onload = s.onerror = null;
                 if (s.parentNode) s.parentNode.removeChild(s);
-                if (have[id]) return;
+                if (have[id]) { finishLoad(id); return; }
                 if (i + 1 < HOSTS.length) tryHost(i + 1);
                 else finishLoad(id); /* fallback now, but allow a later retry */
             };
             s.onerror = failed;
             /* HTTP success is not proof that a dictionary registered (stale or invalid script). */
-            s.onload = function () { if (!have[id]) failed(); };
+            s.onload = function () {
+                if (settled) return;
+                if (have[id]) { settled = true; clearTimeout(timer); finishLoad(id); }
+                else failed();
+            };
             (document.head || document.documentElement).appendChild(s);
         };
         tryHost(0);
@@ -224,10 +238,11 @@
         var code: string = maybeCode;
         if (!options || options.save !== false) save(code);
         wanted = code;
+        var mySeq = ++langReqSeq;
         var incomplete = bundles.some(function (b) { return !loaded(code!, b) || !loaded('en', b); });
         load(code, function () {
-            /* two quick changes: only the last one counts, whichever file arrives first */
-            if (wanted !== code) return;
+            /* two quick changes or ABA requests: only the latest request sequence counts (WEB-093). */
+            if (mySeq !== langReqSeq || wanted !== code) return;
             var prev = current;
             current = code;
             setDocLang();
@@ -423,7 +438,7 @@
     function frameOrigin(f: HTMLIFrameElement): string { var o = originOf(f.getAttribute('src') || ''); return o === 'https://jimboy3100.github.io' ? 'https://www.legendmod.ml' : o; }
     function langNum(v: unknown): string | null { var s = String(v); return /^(?:[1-9]|1[0-6])$/.test(s) ? s : null; }
     /* the chosen (saved) language number, or null while the page only follows the browser */
-    function chosen(): string | null { var c = stored(); return c ? String(CODES.indexOf(c) + 1) : null; }
+    function chosen(): string | null { var c = memoryChosen || stored(); return c ? String(CODES.indexOf(c) + 1) : null; }
     api.chosen = chosen;
     function tell(win: Window | null | undefined, origin: string, n: string | null): void {
         if (!win || !n || PEERS.indexOf(origin) < 0 || origin === W.location.origin) return;
@@ -453,7 +468,11 @@
             /* a frame only speaks for the origin its address points to */
             if (frame && frameOrigin(frame) !== ev.origin) return;
             var n = langNum(d.lang);
-            if (n && CODES[Number(n) - 1] !== current) { echo = { code: CODES[Number(n) - 1], win: src }; setLang(n); }
+            if (!n) return;
+            var targetCode = CODES[Number(n) - 1];
+            var targetIntent = wanted || current;
+            if (targetCode !== targetIntent) { echo = { code: targetCode, win: src }; setLang(n); }
+            else { save(targetCode); }
         });
         /* a choice made here goes to the other windows (not the start-up language, not a browser fallback) */
         onChange(function (code, prev) {
@@ -546,8 +565,8 @@
             try {
                 var u = new URL(a.getAttribute('href') || '', W.location.href);
                 if (PEERS.indexOf(u.origin) < 0 || u.origin === W.location.origin) return;
-                /* not the game page (its address hash is a party code) nor files */
-                if (/\/play\.html$/.test(u.pathname) || /\.(js|css|json|png|jpe?g|gif|webp|svg|ico|mp3|txt|zip|xml|pdf|apk|exe)$/i.test(u.pathname)) return;
+                /* not game routes (/play, /play.html) or binary/static files (WEB-038, WEB-039) */
+                if (/^\/play(?:\.html)?\/?$/i.test(u.pathname) || /\.(js|css|json|png|jpe?g|gif|webp|svg|ico|mp3|wav|ogg|woff2?|txt|zip|xml|pdf|apk|exe|dmg|msi|tar|gz)$/i.test(u.pathname)) return;
                 var parts = u.hash.replace(/^#/, '').split('&'), rest: string[] = [];
                 for (var i = 0; i < parts.length; i++) {
                     if (parts[i].indexOf('lm=') !== 0) { if (parts[i]) rest.push(parts[i]); continue; }

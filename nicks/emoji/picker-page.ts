@@ -1,25 +1,27 @@
 /* Legacy public emoji picker page. Keep existing external plugin order:
  * jQuery, twemoji and DisMojiPicker load before this script. */
-(function ():void {
+(function (): void {
     interface PickerPlugin {
-        disMojiPicker():unknown;
-        picker(callback:(emoji:string|undefined)=>void):unknown;
+        disMojiPicker(): unknown;
+        picker(callback: (emoji: unknown) => void): unknown;
     }
     interface EmojiRuntime {
-        $:(selector:string)=>PickerPlugin;
-        twemoji:{parse(node:HTMLElement):unknown};
+        $?: (selector: string) => PickerPlugin;
+        twemoji?: { parse(node: HTMLElement): unknown };
     }
-    // Narrow structural views of the vendor globals (jQuery with the DisMojiPicker plugin, twemoji).
-    const w=window as unknown as EmojiRuntime;
-    w.$('#emojis').disMojiPicker();
-    w.$('#emojis').picker(emoji=>{
-        const target=document.getElementById('jim');
-        if(!(target instanceof HTMLInputElement))
+    var w = window as unknown as EmojiRuntime;
+    if (typeof w.$ !== 'function') return;
+    var container = w.$('#emojis');
+    if (!container || typeof container.disMojiPicker !== 'function' || typeof container.picker !== 'function') return;
+    container.disMojiPicker();
+    container.picker(function (emoji) {
+        if (typeof emoji !== 'string' || !emoji.length) return;
+        var target = document.getElementById('jim');
+        if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement))
             throw Error('Emoji picker: missing input');
-        // Original += coerces undefined to the literal string "undefined".
-        // Retain parity for the existing plugin callback; a missing-alt
-        // behavior correction needs a separate reviewed change.
-        target.value+=String(emoji);
+        target.value += emoji;
     });
-    w.twemoji.parse(document.body);
+    if (w.twemoji && typeof w.twemoji.parse === 'function' && document.body) {
+        w.twemoji.parse(document.body);
+    }
 })();
