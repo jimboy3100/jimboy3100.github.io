@@ -812,6 +812,10 @@
         },
         _lmOp85(data) {
             window.testobjectsOpcode85 = data;
+            /* a recorded request played back in a replay asks nobody: the v2 window opened over the
+             * replay (its token went to no server) and the bots path connected to the replay URL */
+            if (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)
+                return;
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Captcha requested');
             //if (window.master && window.master.recaptchaRequested) {
             if (window.smartbotslimited && legendmod5.autoResp) { //
@@ -844,6 +848,9 @@
             //(function anonymous(t) {
             console.log('case 87');
             window.testobjectsOpcode87 = data;
+            /* played back in a replay: no v3 check (as opcode 85) */
+            if (typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)
+                return;
             var _lmCaptchaSelf = this;
             /* the token answers this connection's request: one that comes back after a server
              * change or reconnect is dropped (the new socket has its own client key), as the
