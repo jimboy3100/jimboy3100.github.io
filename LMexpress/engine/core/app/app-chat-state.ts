@@ -201,7 +201,7 @@
                     if (_lmTr && _lmI18n && _lmI18n.translateOutgoing) {
                         var _lmAt = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
                         /* no chat path open: the text stays (as an untranslated line) */
-                        if (!_lmTr.body || !((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this.isSocketOpen() || (_lmAt && _lmAt.ready && _lmAt.room))) {
+                        if (!_lmTr.body || !((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this._lmRelayOpen(this.socket) || (_lmAt && _lmAt.ready && _lmAt.room))) {
                             toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                             return;
                         }

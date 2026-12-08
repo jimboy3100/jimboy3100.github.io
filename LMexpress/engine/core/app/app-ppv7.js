@@ -205,6 +205,21 @@
         isSocketOpen() {
             return null !== this.socket && this.socket.readyState === this.socket.OPEN;
         },
+        /* Can this way to the relay send now? The relay wrapper (standby-server) always says it is open
+         * (readyState 1) and drops chat and positions while its sockets reconnect: it can only when one
+         * of its sockets is open; any other socket when it is open (lmWaveRoute, sendChatMessage) */
+        _lmRelayOpen(r) {
+            if (!r || r.readyState !== 1)
+                return false;
+            if (!r.isFake || !Array.isArray(r.sockets))
+                return true;
+            for (var i = 0; i < r.sockets.length; i++) {
+                var s = r.sockets[i];
+                if (s && typeof s === 'object' && s.readyState === 1)
+                    return true;
+            }
+            return false;
+        },
         //Sonia6 Below
         isSLGSocketOpen() {
             return false;
@@ -851,20 +866,9 @@
          * not in private mode, where that socket is not the relay that gave us our ID. */
         lmWaveRoute() {
             var r = window.ogarioWS, st = this.lmWaveStats();
-            if (r) {
-                var open = r.readyState === 1;
-                if (open && r.isFake && Array.isArray(r.sockets)) {
-                    open = false;
-                    for (var i = 0; i < r.sockets.length; i++) {
-                        var sockK = r.sockets[i];
-                        if (sockK && typeof sockK === 'object' && sockK.readyState === 1)
-                            open = true;
-                    }
-                }
-                if (open) {
-                    st.route = 'relay';
-                    return r;
-                }
+            if (r && this._lmRelayOpen(r)) {
+                st.route = 'relay';
+                return r;
             }
             if (this.socket && this.socket !== r && this.isSocketOpen()) {
                 st.route = 'socket';

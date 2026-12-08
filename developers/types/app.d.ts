@@ -383,6 +383,8 @@ interface LmApplication {
     closeSLGConnection(): void;
     reconnect(): void;
     isSocketOpen(): boolean;
+    /* r can send now: open, and for the relay wrapper (isFake) one of its sockets open */
+    _lmRelayOpen(r: { readonly readyState: number; isFake?: boolean; sockets?: LmOgarioWs['sockets'] } | null | undefined): boolean;
     isSLGSocketOpen(): boolean;
     /* appends value as a varint (7 bits per byte) */
     writeUint32(data: number[], value: number): void;

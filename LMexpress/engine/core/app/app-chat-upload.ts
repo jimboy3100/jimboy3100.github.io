@@ -136,7 +136,7 @@
                     if (!_trBody) return false;
                     /* no chat path (the checks of the send below): not sent, so the caller keeps the
                      * text and warns instead of a line lost after the translation */
-                    if (!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this.isSocketOpen())) return false;
+                    if (!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this._lmRelayOpen(this.socket))) return false;
                     /* the line belongs to the connection it was sent on (as enterChatMessage's "/fr text"):
                      * one that connected elsewhere or reconnected during the translation (up to 8 s)
                      * sends it nowhere; it went to the new server's team chat and relay */
@@ -198,8 +198,10 @@
                     } catch (eT) { }
                     return true;
                 }
-                /* All other servers: use chat relay websocket (shared with Delta) */
-                else if (this.isSocketOpen()) {
+                /* All other servers: use chat relay websocket (shared with Delta). The relay wrapper
+                 * (standby-server) says it is open while its socket reconnects and drops the line:
+                 * it counts as sent only when it can go out (_lmRelayOpen) */
+                else if (this._lmRelayOpen(this.socket)) {
                     var fullMessage = currentNick + ': ' + message;
                     var view = this.createView(10 + 2 * fullMessage.length);
                     view.setUint8(0, 100);

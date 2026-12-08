@@ -61,6 +61,12 @@ const rcm = mainAst.members('readChatMessage');
 const nickMuted = mainAst.members('isChatNickMuted');
 /* knows the echo of a line this socket just sent (Expanding Land own lines) */
 const scm = mainAst.members('sendChatMessage');
+/* the relay socket can send (the standby-server wrapper only while one of its sockets is open) */
+const relayOpenSrc = mainAst.members('_lmRelayOpen');
+/* the application's relay socket as open (readyState 1) or closed (3) while open() says so */
+const relaySocket = (app: ChatApp, open: () => boolean): void => {
+    Object.defineProperty(app, 'socket', { configurable: true, get: () => ({ readyState: open() ? 1 : 3 }) });
+};
 const ownEcho = fnFrom(src, '        _lmElOwnChatEcho(text, socket) {').trim();
 
 interface ChatHistoryItem {
@@ -191,6 +197,8 @@ function boot(lang?: string) {
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
     vm.runInContext('application.isChatNickMuted = function ' + nickMuted.replace(/^isChatNickMuted/, '') + ';', ctx);
     vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
+    /* can the relay socket send (app-ppv7.js): sendChatMessage's relay path asks it */
+    vm.runInContext('application._lmRelayOpen = function ' + relayOpenSrc.replace(/^_lmRelayOpen/, '') + ';', ctx);
     /* the opcode 99 method run as the packet handler runs it */
     const onChat = (vm.runInContext('({' + op99 + '})', ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
     const bubbles = vm.runInContext(lookup + '\n(function (now, myNick) {\n var _chatMap = new Map();\n lmWorldChatLookup(_chatMap, now, myNick);\n return _chatMap;\n})', ctx) as (now: number, myNick: string) => Map<string, ChatBubbleEntry>;
@@ -653,7 +661,7 @@ const msgText = (html: string): string | null => {
             translateOutgoing: (_l: string, t: string) => { translations++; return { then: () => t }; },
             parseOutgoing: (t: string) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; }
         };
-        b.app.isSocketOpen = () => relayOpen[0];
+        relaySocket(b.app, () => relayOpen[0]);
         vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
         const rClosed = b.app.sendChatMessage(101, '/de hi');
         relayOpen[0] = true;
@@ -686,6 +694,28 @@ const msgText = (html: string): string | null => {
             movedNowhere && resent.join() === 'tschuess', JSON.stringify({ rMove, resent, toasts: b.toasts.length - toasts0 }));
     }
 
+    // the relay wrapper (standby-server) says it is open (readyState 1) while its socket reconnects and drops
+    // chat then: a line was reported as sent (the typed text cleared) and lost; it is not sent until a socket of it opens
+    {
+        const b = boot();
+        const relaySent: DataView[] = [];
+        const inner = { readyState: 3 };
+        Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => false });
+        Object.defineProperty(b.app, 'socket', { configurable: true, value: { readyState: 1, OPEN: 1, isFake: true, sockets: [inner] } });
+        b.app.isSocketOpen = () => true;
+        b.app.createView = (n: number) => new DataView(new ArrayBuffer(n));
+        b.app.sendBuffer = (v: DataView) => { relaySent.push(v); };
+        b.app.lastMessageSentTime = 0;
+        vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
+        const rDown = b.app.sendChatMessage(101, 'hi team');
+        inner.readyState = 0;
+        const rConnecting = b.app.sendChatMessage(101, 'hi team');
+        inner.readyState = 1;
+        const rUp = b.app.sendChatMessage(101, 'hi team');
+        check('relay chat: not sent (false) while the relay wrapper\'s socket is closed or connecting; sent once it is open',
+            rDown === false && rConnecting === false && rUp === true && relaySent.length === 1, JSON.stringify({ rDown, rConnecting, rUp, sent: relaySent.length }));
+    }
+
     // #61: sendCommand shares 500ms rate limit, works with relay absent + game open, updates EL 2s cooldown only on success, obeys tag
     {
         let fakeNow = 10000;
@@ -708,7 +738,7 @@ const msgText = (html: string): string | null => {
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v: DataView) => { if (!gameOk) return false; gameSent.push(v); return true; }
         };
-        b.app.isSocketOpen = () => relayOpen[0];
+        relaySocket(b.app, () => relayOpen[0]);
         b.app.createView = (n: number) => new DataView(new ArrayBuffer(n));
         b.app.sendBuffer = (v: DataView) => relaySent.push(v);
         b.app.currentSector = 'B4';
@@ -1136,7 +1166,7 @@ async function translatedTypedLine(): Promise<void> {
     };
     const decode99 = (v: DataView) => { let s = ''; for (let i = 2; i + 1 < v.byteLength; i += 2) { const c = v.getUint16(i, true); if (!c) break; s += String.fromCharCode(c); } return s; };
     const appObj: Record<string, unknown> & { lastMessageSentTime: number, enterChatMessage?: () => void } = {
-        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, isSocketOpen: () => true,
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, isSocketOpen: () => true, _lmRelayOpen: () => true,
         /* the real one's 500 ms window */
         sendChatMessage: (_t: number, text: string) => {
             if (fakeNow - appObj.lastMessageSentTime < 500) return false;
