@@ -504,13 +504,13 @@
     }
 
     /* a message is accepted only from the window that opened or embeds this page, on an exact game / Legend origin */
-    function trusted(ev: LmThemeBridgeMessageEvent | null | undefined): boolean {
+    function trusted(ev: LmThemeBridgeMessageEvent | null | undefined): ev is LmThemeBridgeTrustedEvent {
         if (!ev || !plain(ev.data) || ev.data.type !== 'lm-theme' || !plain(ev.data.theme)) return false;
         var src = ev.source;
         if (!src || (src !== window.parent && src !== window.opener)) return false;
         return GAME.indexOf(ev.origin!) >= 0;
     }
-    window.addEventListener('message', function (ev) {
+    window.addEventListener('message', function (ev: MessageEvent<unknown>) {
         if (trusted(ev) && !isOff()) applyTheme(ev.data.theme);
     });
     /* a Legend page opened from another one with a new #lm= */

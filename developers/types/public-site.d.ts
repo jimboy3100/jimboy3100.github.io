@@ -124,11 +124,17 @@ interface LmThemeBridgeMessageEvent {
     origin?: string;
 }
 
+/* an event trusted() accepted: an lm-theme message with a plain-object theme from the opener or embedder, on a game origin */
+interface LmThemeBridgeTrustedEvent extends LmThemeBridgeMessageEvent {
+    data: { type: 'lm-theme'; theme: Record<string, unknown> };
+    origin: string;
+}
+
 interface LmThemeBridgeApi {
     apply(data: unknown): boolean;
     clean(data: unknown): LmThemeBridgeTheme | null;
     url(href: string): string;
-    trusted(ev: LmThemeBridgeMessageEvent | null | undefined): boolean;
+    trusted(ev: LmThemeBridgeMessageEvent | null | undefined): ev is LmThemeBridgeTrustedEvent;
     reset(): void;
     isOff(): boolean;
     image(v: unknown): string;
