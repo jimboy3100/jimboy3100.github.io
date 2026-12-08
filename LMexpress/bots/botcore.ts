@@ -966,7 +966,11 @@
                     if (flags & 8) entity.name = decodeName(reader.readString());
                     if (extendedFlags & 1) entity.isPellet = true;
                     if (extendedFlags & 4) reader.byteOffset += 4;
-                    if (this.viewportEntities[entity.id] && this.viewportEntities[entity.id].name && entity.name) entity.name = this.viewportEntities[entity.id].name;
+                    // The game server sends a cell's name only when the cell appears (or its name changes):
+                    // an update without one keeps the name (the player's own cells and the sibling bots are
+                    // recognised by it)
+                    const known = this.viewportEntities[entity.id];
+                    if (known && known.name && !(flags & 8)) entity.name = known.name;
                     this.viewportEntities[entity.id] = entity;
                 }
                 const removeRecordLength = reader.readUint16();

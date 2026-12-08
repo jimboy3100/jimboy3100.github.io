@@ -89,3 +89,52 @@ test('native updater rejects unsupported schemes and embedded credentials', asyn
     await assert.rejects(fetchUpdateText('file:///update.json'), /protocol/);
     await assert.rejects(fetchUpdateText(base.replace('://', '://user:pass@') + '/ok'), /Credentials/);
 });
+const botCore = require('../../LMexpress/bots/botcore');
+/* a bot's game socket that never connects (the test feeds the packets itself) */
+class FakeGameSocket {
+    constructor() {
+        this.readyState = 0;
+        this.onopen = null;
+        this.onmessage = null;
+        this.onerror = null;
+        this.onclose = null;
+    }
+    send() { }
+    close() { this.readyState = 3; }
+}
+/* opcode 16's body: no eat records, the cells (a name only when given), no remove records */
+function cellUpdate(cells) {
+    const bytes = [0, 0];
+    const u32 = (v) => { bytes.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255); };
+    for (const c of cells) {
+        u32(c.id);
+        u32(c.x);
+        u32(c.y);
+        bytes.push(c.size & 255, c.size >> 8, c.name === undefined ? 0 : 8);
+        if (c.name !== undefined) {
+            for (const ch of c.name)
+                bytes.push(ch.charCodeAt(0));
+            bytes.push(0);
+        }
+    }
+    u32(0);
+    bytes.push(0, 0);
+    return new Uint8Array(bytes);
+}
+test('botcore keeps the name the game server sends only with a cell\'s first appearance', () => {
+    const server = botCore.createServer({ WebSocket: FakeGameSocket });
+    const bot = new server.Bot();
+    try {
+        bot.updateViewportEntities(new botCore.Reader(cellUpdate([{ id: 7, x: 100, y: 0, size: 60, name: 'Me' }])));
+        bot.updateViewportEntities(new botCore.Reader(cellUpdate([{ id: 7, x: 110, y: 0, size: 61 }])));
+        assert.equal(bot.viewportEntities[7]?.name, 'Me');
+        /* so the player's own cell (sendMode nick) stays no victim of a bot's split */
+        server.user.nickName = 'Me';
+        bot.cellsIDs = [1];
+        const own = { x: 0, y: 0, size: 150, biggestCellsize: 150, smallestCellsize: 150 };
+        assert.equal(bot.getClosestEntity('upperhand', own).entity, null);
+    }
+    finally {
+        bot.destroy();
+    }
+});

@@ -74,3 +74,58 @@ test('native updater rejects unsupported schemes and embedded credentials', asyn
     await assert.rejects(fetchUpdateText('file:///update.json'), /protocol/);
     await assert.rejects(fetchUpdateText(base.replace('://', '://user:pass@') + '/ok'), /Credentials/);
 });
+
+/* botcore.js (the bots of server.js and Legend Mod's browser bots): what a bot makes of the cells it sees */
+interface CoreEntity { id: number; name: string; size: number }
+interface CoreAggregate { x: number; y: number; size: number; biggestCellsize: number; smallestCellsize: number }
+interface CoreBot {
+    cellsIDs: number[];
+    viewportEntities: Record<number, CoreEntity>;
+    updateViewportEntities(reader: unknown): void;
+    getClosestEntity(type: 'upperhand', bot: CoreAggregate): { distance: number; entity: CoreEntity | null };
+    destroy(): void;
+}
+interface BotCoreMod {
+    Reader: new (buffer: Uint8Array) => unknown;
+    createServer(opts: { WebSocket: unknown }): { Bot: new () => CoreBot; user: { nickName: string } };
+}
+const botCore = require('../../LMexpress/bots/botcore') as BotCoreMod;
+/* a bot's game socket that never connects (the test feeds the packets itself) */
+class FakeGameSocket {
+    readyState = 0;
+    onopen: unknown = null;
+    onmessage: unknown = null;
+    onerror: unknown = null;
+    onclose: unknown = null;
+    send(): void { /* never open */ }
+    close(): void { this.readyState = 3; }
+}
+/* opcode 16's body: no eat records, the cells (a name only when given), no remove records */
+function cellUpdate(cells: Array<{ id: number; x: number; y: number; size: number; name?: string }>): Uint8Array {
+    const bytes: number[] = [0, 0];
+    const u32 = (v: number): void => { bytes.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255); };
+    for (const c of cells) {
+        u32(c.id); u32(c.x); u32(c.y);
+        bytes.push(c.size & 255, c.size >> 8, c.name === undefined ? 0 : 8);
+        if (c.name !== undefined) { for (const ch of c.name) bytes.push(ch.charCodeAt(0)); bytes.push(0); }
+    }
+    u32(0);
+    bytes.push(0, 0);
+    return new Uint8Array(bytes);
+}
+test('botcore keeps the name the game server sends only with a cell\'s first appearance', () => {
+    const server = botCore.createServer({ WebSocket: FakeGameSocket });
+    const bot = new server.Bot();
+    try {
+        bot.updateViewportEntities(new botCore.Reader(cellUpdate([{ id: 7, x: 100, y: 0, size: 60, name: 'Me' }])));
+        bot.updateViewportEntities(new botCore.Reader(cellUpdate([{ id: 7, x: 110, y: 0, size: 61 }])));
+        assert.equal(bot.viewportEntities[7]?.name, 'Me');
+        /* so the player's own cell (sendMode nick) stays no victim of a bot's split */
+        server.user.nickName = 'Me';
+        bot.cellsIDs = [1];
+        const own: CoreAggregate = { x: 0, y: 0, size: 150, biggestCellsize: 150, smallestCellsize: 150 };
+        assert.equal(bot.getClosestEntity('upperhand', own).entity, null);
+    } finally {
+        bot.destroy();
+    }
+});
