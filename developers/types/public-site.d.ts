@@ -204,6 +204,7 @@ interface LmMonitorRequestOptions {
 interface LmMonitorGate {
     monitorKey(): string;
     checkAuth(): boolean;
+    isAuthorized(): boolean;
     showLogin(): void;
     apiFetch(url: string, options?: LmMonitorRequestOptions): Promise<Response>;
     readJson(response: Response, options?: LmMonitorRequestOptions): Promise<unknown>;

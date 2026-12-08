@@ -165,6 +165,7 @@
         // window storage events.
         let loginAttempt=0;
         let sessionEpoch=0;
+        let sessionAuthorized=false;
         // In-memory session fallback used only for the lifetime of this document when storage
         // access is denied or over quota; never logged or persisted in URLs/globals.
         let memoryKey='';
@@ -213,11 +214,15 @@
         }
         function checkAuth(): boolean {
             // This is a UI gate, NOT proof of server authorization.
-            if(monitorKey()){showContent();return true;}
+            if(monitorKey()){sessionAuthorized=true;showContent();return true;}
+            sessionAuthorized=false;
             if(options.kind==='live') {
                 overlay.style.display='flex';content.style.display='none';
             }
             return false;
+        }
+        function isAuthorized(): boolean {
+            return sessionAuthorized&&!!monitorKey();
         }
         function timeoutError(): Error {
             const err=Error('Request timed out');
@@ -314,9 +319,10 @@
                         const replacedElsewhere=cur.ok&&cur.value!==''&&key!==''&&cur.value!==key;
                         ++sessionEpoch;
                         ++loginAttempt;
+                        sessionAuthorized=false;
                         memoryKey='';
                         memoryOnly=false;
-                        if(!replacedElsewhere) tryRemoveStorage();
+                        if(!wasMemoryOnly&&!replacedElsewhere) tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
                     }
@@ -366,9 +372,10 @@
                         const replacedElsewhere=cur.ok&&cur.value!==''&&key!==''&&cur.value!==key;
                         ++sessionEpoch;
                         ++loginAttempt;
+                        sessionAuthorized=false;
                         memoryKey='';
                         memoryOnly=false;
-                        if(!replacedElsewhere) tryRemoveStorage();
+                        if(!wasMemoryOnly&&!replacedElsewhere) tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
                     }
@@ -390,6 +397,7 @@
                 if(!r.ok) throw Error('bad key');
                 if(attempt!==loginAttempt) return;
                 ++sessionEpoch;
+                sessionAuthorized=true;
                 memoryKey=p;
                 memoryOnly=!tryWriteStorage(p);
                 error.style.display='none';
@@ -402,9 +410,11 @@
             });
         }
         function onStorageEvent(ev: StorageEvent): void {
+            if(ev&&ev.storageArea&&typeof localStorage!=='undefined'&&ev.storageArea!==localStorage) return;
             if(!ev||(ev.key!==null&&ev.key!==AUTH_KEY)) return;
             ++sessionEpoch;
             ++loginAttempt;
+            sessionAuthorized=false;
             memoryKey='';
             memoryOnly=false;
             // Require current-session validation before rendering new protected data.
@@ -421,7 +431,7 @@
                 window.addEventListener('storage',onStorageEvent);
             }
         }
-        return Object.freeze({monitorKey,checkAuth,showLogin,apiFetch,readJson,apiJson,doLogin,bind});
+        return Object.freeze({monitorKey,checkAuth,isAuthorized,showLogin,apiFetch,readJson,apiJson,doLogin,bind});
     }
     window.LMMonitorCommon=Object.freeze({
         createGate,translate,escape,countryCode,parseServer,timeAgo,formatTime,

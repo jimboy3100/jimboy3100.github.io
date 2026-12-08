@@ -4244,6 +4244,94 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         deadline12s.forEach(t => t.fn());
         await flush();
     }
+    // WEB-R02 R09: decodePngBlob closes late-resolved ImageBitmap on timeout and fails explicitly if no decoder exists
+    const checkerJs = readRepo('skins/skinchecker-page.js');
+    {
+        const decSrc = checkerJs.slice(checkerJs.indexOf('async function decodePngBlob'), checkerJs.indexOf('async function validatePng'));
+        let closeCalls = 0;
+        let resolveLate;
+        let decTimer = null;
+        const decFn = new Function('createImageBitmap', 'window', 'Image', 'URL', 'return (' + decSrc + ');');
+        const dec1 = decFn(() => new Promise(res => { resolveLate = res; }), { setTimeout: (f) => { decTimer = f; return 1; } }, undefined, undefined);
+        const pTimeout = dec1(new Blob(['x']), 64, 64).catch(e => e.message);
+        decTimer();
+        assert.equal(await pTimeout, 'PNG timeout', 'R09: decodePngBlob rejects with PNG timeout');
+        resolveLate({ width: 64, height: 64, close() { closeCalls++; } });
+        await flush();
+        assert.equal(closeCalls, 1, 'R09: late-settled ImageBitmap is closed once after timeout');
+        const decMissing = decFn(undefined, { setTimeout }, undefined, undefined);
+        const pMiss = await decMissing(new Blob(['x']), 64, 64).then(() => 'ok', e => e.message);
+        assert.equal(pMiss, 'PNG decoder unavailable', 'R09: missing decoder fails explicitly');
+    }
+    // WEB-R02 R08 & R10 & WEB-099 contracts in generated skins/skinchecker-page.js
+    assert(!/baseDraftRev\s*=\s*res\.project\s*\?\s*res\.rev\s*:\s*''/.test(checkerJs.slice(checkerJs.indexOf('async function refreshDraft'), checkerJs.indexOf('function scheduleDraft'))), 'R08: refreshDraft must not advance baseDraftRev passively without user restore/save');
+    assert.match(checkerJs, /!force\s*&&\s*\(\(baseDraftRev === null && existingProj\)\s*\|\|\s*\(baseDraftRev !== null && existingRev !== baseDraftRev\)\)/, 'R08: writeDraft detects unseen pre-existing drafts, foreign updates, and external deletions');
+    assert.match(checkerJs, /finally\s*\{\s*draftSuspended = false;\s+draftBusy = false;\s+syncControls\(\);\s+if \(deleteFailed && draftAuto\.checked\)\s+scheduleDraft\(\);/, 'R10: clearDraft lifts draftSuspended before calling scheduleDraft() on failure');
+    assert.match(checkerJs, /preSnapCanvas[\s\S]*await openCollection\(\)/, 'WEB-099: snapshot canvas captured before awaiting IndexedDB when editable source has no portable original');
+    // WEB-R02 monitor session lifecycle: cross-tab storage invalidation revokes isAuthorized() and memoryOnly 401 keeps localStorage
+    {
+        const monSrc = readRepo('lib/lm-monitor-common.js');
+        const storeMap = new Map([['lm_monitor_key', 'persisted-key']]);
+        const winHandlers = {};
+        class FakeHtmlInput {
+            constructor() {
+                this.value = '';
+            }
+            addEventListener() { }
+        }
+        const overlay = Object.assign(new MiniHtml('div'), { style: { display: '' } });
+        const content = Object.assign(new MiniHtml('div'), { style: { display: '' } });
+        const errorEl = Object.assign(new MiniHtml('div'), { style: { display: 'none' } });
+        const userEl = Object.assign(new FakeHtmlInput(), { value: 'admin' });
+        const passEl = Object.assign(new FakeHtmlInput(), { value: '' });
+        const submitEl = Object.assign(new MiniHtml('button'), { addEventListener() { } });
+        const domMap = { 'login-overlay': overlay, 'main-content': content, 'login-error': errorEl, 'login-user': userEl, 'login-pass': passEl, 'login-btn': submitEl };
+        const fakeLs = {
+            getItem: (k) => storeMap.has(k) ? storeMap.get(k) : null,
+            setItem: (k, v) => { storeMap.set(k, String(v)); },
+            removeItem: (k) => { storeMap.delete(k); },
+        };
+        const mCtx = {
+            document: { getElementById: (id) => domMap[id] ?? null, createElement: (t) => new MiniHtml(t) },
+            HTMLInputElement: FakeHtmlInput,
+            localStorage: fakeLs,
+            location: { origin: 'https://www.legendmod.ml' },
+            URL, Error, Promise, Object, Number, String, JSON,
+            setTimeout: () => 1, clearTimeout() { },
+            addEventListener: (t, fn) => { (winHandlers[t] || (winHandlers[t] = [])).push(fn); },
+            window: {},
+        };
+        mCtx.window = mCtx;
+        vm.runInNewContext(monSrc, mCtx);
+        const common = mCtx.LMMonitorCommon;
+        let fetchResp = { ok: true, status: 200, json: async () => ({}) };
+        const gate = common.createGate({
+            kind: 'live',
+            validationUrl: 'https://api.legendmod.ml/stats',
+            expectedUsername: 'admin',
+            onAuthorized() { },
+            onUnauthorized() { },
+            fetcher: () => Promise.resolve(fetchResp),
+        });
+        gate.bind();
+        assert.equal(gate.checkAuth(), true, 'monitor initial persisted auth passes');
+        assert.equal(gate.isAuthorized(), true, 'monitor isAuthorized true after checkAuth');
+        storeMap.set('lm_monitor_key', 'other-tab-key');
+        (winHandlers.storage || []).forEach(fn => fn({ key: 'lm_monitor_key', storageArea: fakeLs }));
+        assert.equal(gate.isAuthorized(), false, 'monitor cross-tab storage event revokes local session even if replacement key stored');
+        /* Re-test memory-only 401 does not remove persisted key in localStorage */
+        let throwSet = true;
+        fakeLs.setItem = (k, v) => { if (throwSet)
+            throw new Error('quota'); storeMap.set(k, String(v)); };
+        passEl.value = 'mem-secret';
+        gate.doLogin();
+        await flush();
+        throwSet = false;
+        assert.equal(gate.isAuthorized(), true, 'monitor memory-only fallback authorized');
+        fetchResp = { ok: false, status: 401, json: async () => ({}) };
+        await gate.apiFetch('https://api.legendmod.ml/stats').catch(() => { });
+        assert.equal(storeMap.get('lm_monitor_key'), 'other-tab-key', 'monitor memoryOnly 401 never deletes unrelated localStorage key');
+    }
 });
 void (async () => {
     for (const [name, fn] of asyncChecks) {

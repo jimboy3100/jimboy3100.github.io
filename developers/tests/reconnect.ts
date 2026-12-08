@@ -5240,6 +5240,66 @@ pending.push((async () => {
             revOk && twinOk && noForeignPass && holdNoLineage,
             JSON.stringify([revOk, twinOk, noForeignPass, holdNoLineage]));
     }
+    /* #135 LM-B37, LM-B38 & B01 canonical handover / accID residuals */
+    {
+        /* LM-B37: temporarily unobserved split piece rejoins cleanly within window instead of being marked foreign */
+        const L37 = mk();
+        const r1 = put(L37, { id: 1, nick: 'G', color: '#0f0', x: 1000, y: 1000, size: 100 });
+        L37._lmSpecCell = L37._lmSpecCellOf(r1);
+        L37._lmSpecCellPos();
+        r1.size = 70;
+        const r4 = put(L37, { id: 4, nick: 'G', color: '#0f0', x: 1100, y: 1000, size: 70 });
+        const pSplit37 = L37._lmSpecCellPos(), splitMass37 = pSplit37 ? pSplit37.mass : 0;
+        /* Temporarily out of view (removed from cs and indexedCells, NOT marked removed=true) */
+        L37.cells = [r1]; L37.indexedCells = { 1: r1 };
+        const pOut37 = L37._lmSpecCellPos(), outMass37 = pOut37 ? pOut37.mass : 0;
+        /* Returns unchanged while surviving r1 never shrank */
+        L37.cells = [r1, r4]; L37.indexedCells = { 1: r1, 4: r4 };
+        const pBack37 = L37._lmSpecCellPos();
+        const b37Ok = splitMass37 === 98 && outMass37 === 49 &&
+            !!pBack37 && pBack37.mass === 98 && pBack37.x === 1050;
+
+        /* LM-B38: disappearing tracked piece must NOT supply split budget for an unrelated incoming cell */
+        const L38 = mk();
+        const c1 = put(L38, { id: 1, nick: 'H', color: '#00f', x: 1000, y: 1000, size: 100 });
+        L38._lmSpecCell = L38._lmSpecCellOf(c1);
+        L38._lmSpecCellPos();
+        c1.size = 70;
+        put(L38, { id: 2, nick: 'H', color: '#00f', x: 1100, y: 1000, size: 70 });
+        L38._lmSpecCellPos();
+        c1.size = 200;
+        L38._lmSpecCellPos();
+        const c3 = { id: 3, nick: 'H', color: '#00f', x: 1200, y: 1000, size: 70 };
+        L38.cells = [c1, c3]; L38.indexedCells = { 1: c1, 3: c3 };
+        const p38 = L38._lmSpecCellPos();
+        const b38Ok = !!p38 && p38.mass === 400 && p38.x === 1000 &&
+            !(p38 as FRec & { cellIds?: Record<number, number> }).cellIds?.[3];
+
+        /* B01 residual: canonical copy handover without size loss must NOT admit nearby small stranger,
+         * and temporary absence of accID on a previously tracked cell preserves tracking */
+        const LCh = mk();
+        const o7 = put(LCh, { id: 7, _lmCanonId: 10, nick: 'C', color: '#fa0', x: 1000, y: 1000, size: 100 });
+        const o8 = { id: 8, _lmCanonId: 10, nick: 'C', color: '#fa0', x: 1000, y: 1000, size: 100 };
+        const o9 = { id: 9, nick: 'C', color: '#fa0', x: 1200, y: 1000, size: 50 };
+        LCh._lmSpecCell = LCh._lmSpecCellOf(o7);
+        LCh._lmSpecCellPos();
+        LCh.cells = [o8, o9]; LCh.indexedCells = { 8: o8, 9: o9 };
+        const pCh = LCh._lmSpecCellPos();
+        const chOk = !!pCh && pCh.mass === 100 && pCh.x === 1000;
+
+        const LAcc = mk();
+        const a10 = put(LAcc, { id: 10, nick: 'A', color: '#0af', x: 500, y: 500, size: 100, accID: 77 });
+        LAcc._lmSpecCell = LAcc._lmSpecCellOf(a10);
+        LAcc._lmSpecCellPos();
+        delete a10.accID;
+        a10.x = 600;
+        const pAcc = LAcc._lmSpecCellPos();
+        const accOk = !!pAcc && pAcc.x === 600 && pAcc.mass === 100;
+
+        check('135 LM-B37, LM-B38 & B01 residuals: temporarily unseen split piece rejoins; missing piece supplies no fake split budget; canonical handover & transient accID drop behave safely',
+            b37Ok && b38Ok && chOk && accOk,
+            JSON.stringify([b37Ok, b38Ok, chOk, accOk, pBack37, p38, pCh, pAcc]));
+    }
     /* #134 LM-B02: Watch killer waits up to 4 s for exact killer cell id; a fresh ghost steers provisionally
      * without refreshing t.at or outliving the hard 4 s acquisition deadline */
     {

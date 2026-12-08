@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.9.4
+// @version      1.9.5
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -21,6 +21,8 @@
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.deleteValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_removeValueChangeListener
 // @connect      hslo.io
 // @connect      agartool.io
 // @connect      jimboy3100.github.io
@@ -246,10 +248,10 @@ setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj: LmxGmApi | null = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.4' } };
+var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.5' } };
 var gmXhr: LmxGmXhrFn | null = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o: LmxGmXhrRequest) { return gmObj!.xmlHttpRequest!(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.4');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.5');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;
@@ -500,6 +502,8 @@ if (mode.legend) {
 
 /* the release cache (below) */
 var CACHE_KEY = 'release-' + pageVersion;
+var CACHE_INDEX_KEY = CACHE_KEY + ':idx';
+var CACHE_MAX_CANDIDATES = 2;
 
 go('LOADING');
 if (mode.notice) {
@@ -554,19 +558,70 @@ function loadLegendPage(): void {
             window.addEventListener('pagehide', onEarlyHide);
         }
     } catch (e) { }
+    type ReleaseIdxEntry = { sum: number; time: number };
+    function normalizeIndex(raw: unknown): ReleaseIdxEntry[] {
+        if (!Array.isArray(raw)) return [];
+        var bySum: Record<number, ReleaseIdxEntry> = {};
+        var out: ReleaseIdxEntry[] = [];
+        for (var i = 0; i < raw.length; i++) {
+            var item = raw[i] as { sum?: unknown; time?: unknown } | null;
+            if (!item || typeof item.sum !== 'number' || !isFinite(item.sum) || typeof item.time !== 'number' || !isFinite(item.time)) continue;
+            if (!bySum[item.sum] || item.time > bySum[item.sum].time) bySum[item.sum] = { sum: item.sum, time: item.time };
+        }
+        for (var k in bySum) out.push(bySum[k as unknown as number]);
+        out.sort(function (a, b) { return b.time - a.time; });
+        return out;
+    }
+    function readNewestCandidate(idxList: ReleaseIdxEntry[], excludeSum: number, done: (best: LmxRelease | null) => void): void {
+        if (!idxList.length) { done(null); return; }
+        var failedRef = lmxReadFailedRelease();
+        var pending = idxList.length, best: LmxRelease | null = null;
+        idxList.forEach(function (entry) {
+            if (entry.sum === excludeSum) {
+                if (--pending === 0) done(best);
+                return;
+            }
+            store.get(CACHE_KEY + ':r:' + entry.sum, function (candVal, candProb) {
+                if (!candProb && candVal && lmxUsableRelease(candVal, legendPage)) {
+                    var candRel = candVal as LmxRelease;
+                    if ((!failedRef || !lmxSameRelease(candRel, failedRef)) && (!best || candRel.time > best.time)) {
+                        best = candRel;
+                    }
+                }
+                if (--pending === 0) done(best);
+            });
+        });
+    }
     store.get(CACHE_KEY, function (saved, readProblem) {
         if (unloadedBeforeRead || fetchAborted) { cleanupFetch(); return; }
         var bypass = false;
         try { bypass = sessionStorage.getItem('lmx-boot-retry') === '1'; sessionStorage.removeItem('lmx-boot-retry'); } catch (e) { }
         var failedId = lmxReadFailedRelease();
-        var usable = !bypass && lmxUsableRelease(saved, legendPage) ? saved : null;
+        var usable = !bypass && lmxUsableRelease(saved, legendPage) ? (saved as LmxRelease) : null;
         var failedMatch = !!(usable && failedId && lmxSameRelease(usable, failedId));
         var cached: LmxRelease | null = failedMatch ? null : usable;
-        if (!readProblem && saved && !usable) {
+        /* Sync storage can immediately reconcile bounded immutable :r:<sum> candidates; async managers
+         * check :idx alongside fetchFresh() so a stalled index read never delays network bootstrap (#133 T3/T4). */
+        if (!bypass && typeof GM_getValue === 'function') {
+            try {
+                var syncIdx = normalizeIndex(GM_getValue(CACHE_INDEX_KEY, null));
+                for (var si = 0; si < syncIdx.length; si++) {
+                    if (cached && syncIdx[si].sum === cached.sum) continue;
+                    var scRaw = GM_getValue(CACHE_KEY + ':r:' + syncIdx[si].sum, null);
+                    if (scRaw && lmxUsableRelease(scRaw, legendPage)) {
+                        var scRel = scRaw as LmxRelease;
+                        if ((!failedId || !lmxSameRelease(scRel, failedId)) && (!cached || scRel.time > cached.time)) {
+                            cached = scRel;
+                        }
+                    }
+                }
+            } catch (_sIdxErr) { }
+        }
+        if (!readProblem && saved && !usable && !cached) {
             diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
             try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
             /* Do not unguardedly wipe shared cache; valid network fetch overwrites it safely (#133 N4). */
-        } else if (failedMatch) {
+        } else if (failedMatch && !cached) {
             diag.conflict = diag.conflict || 'cache-init-failed';
             try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
         }
@@ -594,6 +649,23 @@ function loadLegendPage(): void {
             });
         };
         wait = recent && cached ? setTimeout(function () { write(cached!.html, 'cache', cached); }, LMX_FRESH_WAIT_MS) : undefined;
+        if (!bypass && typeof GM_getValue !== 'function') {
+            store.get(CACHE_INDEX_KEY, function (asyncIdxRaw) {
+                if (written || fetchAborted) return;
+                var asyncIdx = normalizeIndex(asyncIdxRaw);
+                if (!asyncIdx.length) return;
+                readNewestCandidate(asyncIdx, cached ? cached.sum : -1, function (bestCand) {
+                    if (written || fetchAborted || !bestCand) return;
+                    if (!cached || bestCand.time > cached.time) {
+                        cached = bestCand;
+                        recent = Date.now() - cached.time < LMX_CACHE_MAX_MS;
+                        store.set(CACHE_KEY, bestCand, function () { });
+                        if (wait !== undefined) { clearTimeout(wait); wait = undefined; }
+                        if (recent) wait = setTimeout(function () { write(cached!.html, 'cache', cached); }, LMX_FRESH_WAIT_MS);
+                    }
+                });
+            });
+        }
         var tries = 0, fetchStartedAt = Date.now();
         var fetchFresh = function (): void {
             if (fetchAborted) return;
@@ -613,8 +685,7 @@ function loadLegendPage(): void {
                     showLoadError(legendPage, 'cache-init-failed');
                     return;
                 }
-                /* Persist immutable digest-addressed record + verify after pointer update (#133 N8 / R10 / S3)
-                 * so concurrent slow tabs neither clobber each other's immutable release nor leave stale CACHE_KEY unrecovered. */
+                /* Bounded immutable digest-addressed candidates (:idx max 2) + verified pointer recovery (#133 N8 / R10 / S3 / T3 / T4). */
                 if (fresh) {
                     var saveCandidate = fresh;
                     var candKey = CACHE_KEY + ':r:' + saveCandidate.sum;
@@ -625,17 +696,55 @@ function loadLegendPage(): void {
                         var newerOther = (extRel && extRel.sum !== saveCandidate.sum && extRel.time > fetchStartedAt) ||
                             (curUsable && curUsable.sum !== saveCandidate.sum && curUsable.time > fetchStartedAt);
                         if (!newerOther && (!cached || saveCandidate.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
-                            store.set(candKey, saveCandidate, function () {
-                                if (fetchAborted) return;
-                                var extAfterCand = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
-                                if (extAfterCand && extAfterCand.sum !== saveCandidate.sum && extAfterCand.time > fetchStartedAt) return;
-                                store.set(CACHE_KEY, saveCandidate, function (savedOk) {
-                                    if (!savedOk) return;
-                                    latestSaved = saveCandidate;
-                                    var newerExt = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
-                                    if (newerExt && newerExt.sum !== saveCandidate.sum && newerExt.time > saveCandidate.time) {
-                                        store.set(CACHE_KEY, newerExt, function () { });
-                                    }
+                            store.set(candKey, saveCandidate, function (candOk) {
+                                if (!candOk || fetchAborted) return;
+                                store.get(CACHE_INDEX_KEY, function (latestIdxRaw) {
+                                    if (fetchAborted) return;
+                                    var mergedIdx = normalizeIndex((Array.isArray(latestIdxRaw) ? latestIdxRaw : []).concat([{ sum: saveCandidate.sum, time: saveCandidate.time }]));
+                                    var evicted = mergedIdx.slice(CACHE_MAX_CANDIDATES);
+                                    var keptIdx = mergedIdx.slice(0, CACHE_MAX_CANDIDATES);
+                                    evicted.forEach(function (ev) { store.remove(CACHE_KEY + ':r:' + ev.sum); });
+                                    var newestEntry = keptIdx[0];
+                                    store.set(CACHE_INDEX_KEY, keptIdx, function () {
+                                        if (fetchAborted) return;
+                                        if (newestEntry && newestEntry.sum !== saveCandidate.sum && newestEntry.time > saveCandidate.time) return;
+                                        var extAfterCand = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
+                                        if (extAfterCand && extAfterCand.sum !== saveCandidate.sum && extAfterCand.time > fetchStartedAt) return;
+                                        var writePtr = function () {
+                                            store.set(CACHE_KEY, saveCandidate, function (savedOk) {
+                                                if (!savedOk) return;
+                                                latestSaved = saveCandidate;
+                                                var newerExt = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
+                                                if (newerExt && newerExt.sum !== saveCandidate.sum && newerExt.time > saveCandidate.time) {
+                                                    store.set(CACHE_KEY, newerExt, function () { });
+                                                    return;
+                                                }
+                                                store.get(CACHE_INDEX_KEY, function (postIdxRaw) {
+                                                    var postIdx = normalizeIndex(postIdxRaw);
+                                                    if (postIdx.length && postIdx[0].sum !== saveCandidate.sum && postIdx[0].time > saveCandidate.time) {
+                                                        store.get(CACHE_KEY + ':r:' + postIdx[0].sum, function (newerCandVal, ncProb) {
+                                                            if (!ncProb && newerCandVal && lmxUsableRelease(newerCandVal, legendPage)) {
+                                                                store.set(CACHE_KEY, newerCandVal, function () { });
+                                                            }
+                                                        });
+                                                    }
+                                                });
+                                            });
+                                        };
+                                        var syncPtr = peekSyncRelease();
+                                        if (syncPtr !== undefined && typeof GM_getValue === 'function') {
+                                            var spRel = lmxUsableRelease(syncPtr, legendPage) ? (syncPtr as LmxRelease) : null;
+                                            if (spRel && spRel.sum !== saveCandidate.sum && spRel.time > saveCandidate.time) return;
+                                            writePtr();
+                                        } else if (typeof GM_getValue !== 'function' && gmObj && typeof gmObj.getValue === 'function') {
+                                            store.get(CACHE_KEY, function (prePtrVal, prePtrProb) {
+                                                if (fetchAborted) return;
+                                                var ppRel = !prePtrProb && prePtrVal && lmxUsableRelease(prePtrVal, legendPage) ? (prePtrVal as LmxRelease) : null;
+                                                if (ppRel && ppRel.sum !== saveCandidate.sum && ppRel.time > saveCandidate.time) return;
+                                                writePtr();
+                                            });
+                                        } else writePtr();
+                                    });
                                 });
                             });
                         }

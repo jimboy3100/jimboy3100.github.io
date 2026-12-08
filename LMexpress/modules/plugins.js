@@ -737,12 +737,14 @@
         confirmed[n] = { url: url, sum: sum };
         if (changed)
             setApprovedSum(n, url, sum);
-        /* Stop any currently running copy of this slot before running the replacement (#133 R1/S1/S2).
-         * Dispose at most once and refuse hot replacement (locking reloadRequired) if synchronous
-         * onDisable throws or returns a deferred Promise (async teardown cannot guarantee clean swap). */
-        if (r.opts && (r.status === 'running' || r.status === 'injected' || liveGen[n])) {
-            var repDis = callOpt(n, 'onDisable');
-            if (repDis === 'failed' || repDis === 'pending') {
+        /* Stop any currently active / undisposed execution of this slot before replacing (#133 R1/S1/S2/T1/T2).
+         * A script without synchronous onDisable cleanup (or throwing / returning a Promise) cannot unload
+         * safely in-page, so lock reloadRequired and refuse hot replacement. A previously cleanly disposed
+         * slot (r.disposed && r.status === 'stopped') does not re-invoke onDisable (T2). */
+        var hasLiveExec = !r.disposed && (r.status === 'running' || r.status === 'injected' || (liveGen[n] && r.status !== 'stopped'));
+        if (hasLiveExec) {
+            var repDis = r.opts ? callOpt(n, 'onDisable') : 'absent';
+            if (repDis !== 'ok') {
                 r.reloadRequired = true;
                 r.lifeGen = (r.lifeGen || 0) + 1;
                 r.status = 'reloadOn';
@@ -755,6 +757,7 @@
                 refresh();
                 return false;
             }
+            r.disposed = true;
         }
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.status = '';
@@ -785,12 +788,14 @@
         liveGen[n] = ok && typeof execGen === 'number' ? execGen : 0;
         if (!ok) {
             r.status = 'error';
+            r.disposed = false;
             refresh();
             return;
         }
         if (!r.status) {
             /* Distinguish legacy hookless injection ('injected') from verified ready() ('running', #133 S4). */
             r.status = r.opts ? 'running' : 'injected';
+            r.disposed = false;
             refresh();
         }
     };
@@ -823,17 +828,20 @@
         if (!r)
             return;
         var was = r.status === 'running' || r.status === 'injected';
-        var erDis = r.opts && was ? callOpt(n, 'onDisable') : 'absent';
+        var needDispose = !r.disposed && (was || (liveGen[n] && r.status !== 'stopped'));
+        var erDis = needDispose ? (r.opts ? callOpt(n, 'onDisable') : 'absent') : 'ok';
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.opts = null;
         r.schema = [];
         r.id = '';
-        if (erDis === 'failed' || erDis === 'pending') {
+        if (erDis !== 'ok') {
             r.reloadRequired = true;
             r.status = 'reloadOn';
         }
-        else if (!r.reloadRequired) {
-            r.status = '';
+        else {
+            r.disposed = true;
+            if (!r.reloadRequired)
+                r.status = '';
         }
         r.fetchStatus = '';
         liveGen[n] = 0;
@@ -907,6 +915,7 @@
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.execGen = execGen || r.execGen || 0;
         r.opts = opts;
+        r.disposed = false;
         r.schema = schema;
         r.id = id;
         r.status = 'running';
@@ -1083,10 +1092,19 @@
                     refresh();
                     return false;
                 }
-                if (enRes === 'ok')
+                if (enRes === 'ok') {
+                    r.disposed = false;
                     r.status = 'running';
-                else
-                    r.status = r.opts && typeof r.opts.onDisable === 'function' ? 'reloadOn' : 'running';
+                }
+                else {
+                    if (r.opts && typeof r.opts.onDisable === 'function') {
+                        r.reloadRequired = true;
+                        r.status = 'reloadOn';
+                    }
+                    else {
+                        r.status = r.opts ? 'running' : 'injected';
+                    }
+                }
             }
             else {
                 /* Remote URL: defer confirm to gate() AFTER fetch completes so latest metadata/digest is reviewed (#133 M4). */
@@ -1100,14 +1118,16 @@
                 window._lmUserscriptSetEnabled(n, false);
             else
                 lsSet('UserscriptEnabled' + n, '0');
-            if (r.status === 'running' || r.status === 'injected' || (r.opts && r.status !== 'stopped' && ranCode(n) !== null)) {
-                var disRes = callOpt(n, 'onDisable');
+            var needOffDispose = !r.disposed && (r.status === 'running' || r.status === 'injected' || (liveGen[n] && r.status !== 'stopped' && ranCode(n) !== null));
+            if (needOffDispose) {
+                var disRes = r.opts ? callOpt(n, 'onDisable') : 'absent';
                 r.lifeGen = (r.lifeGen || 0) + 1;
-                if (disRes === 'failed' || disRes === 'pending') {
+                if (disRes !== 'ok') {
                     r.reloadRequired = true;
                     r.status = 'reloadOn';
                 }
                 else {
+                    r.disposed = true;
                     r.status = 'stopped';
                 }
                 toast('info', tx('offToast', n));
@@ -1213,8 +1233,10 @@
             return { t: tx('stReloadOn') };
         if (st === 'error')
             return { t: tx('readFail'), bad: true };
-        if (st === 'running' || st === 'injected')
+        if (st === 'running')
             return { t: tx('stRunning'), good: true };
+        if (st === 'injected')
+            return { t: tx('stInjected') };
         if (fst === 'error' && s.enabled)
             return { t: tx('readFail'), bad: true };
         if (st === 'stopped')
@@ -1231,7 +1253,7 @@
         if (st === 'reloadOn')
             return { t: tx('stReloadOn') };
         if (ranCode(s.n) !== null)
-            return { t: tx('stRunning'), good: true };
+            return { t: (r && r.opts) ? tx('stRunning') : tx('stInjected'), good: !!(r && r.opts) };
         return { t: tx('stNotRun') };
     }
     /** @param {Element} box @param {PlMeta} meta */

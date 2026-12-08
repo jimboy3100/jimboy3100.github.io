@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lib Legend Mod
 // @namespace    Legend mod agar.io socket
-// @version      0.8
+// @version      0.9
 // @description  client side handler of communication socket
 // @author       You
 // @match        https://jimboy3100.github.io/play*
@@ -641,14 +641,24 @@ prot.loadSkin = function (skinsCache, skinURL) {
         return (ogar._connGen || 0) === connGen && skinsCache[skinURL] === img && metaMap[skinURL] === meta && meta._attempt === attemptSeq;
     };
     meta._attempt = attemptSeq;
+    var rawSettled = false;
     var timer = setTimeout(function () {
         timer = null;
-        if (!isCurrent())
+        if (rawSettled || !isCurrent())
             return;
+        rawSettled = true;
+        img.onload = null;
+        img.onerror = null;
+        try {
+            img.src = '';
+        }
+        catch (_tErr) { }
+        meta._cancel = undefined;
         if (meta.state === 'loading')
             _lmMarkSkinFailed(meta);
     }, 10000);
     meta._cancel = function () {
+        rawSettled = true;
         if (timer) {
             clearTimeout(timer);
             timer = null;
@@ -661,19 +671,29 @@ prot.loadSkin = function (skinsCache, skinURL) {
         catch (_sErr) { }
     };
     img.onerror = function () {
+        if (rawSettled)
+            return;
+        rawSettled = true;
         if (timer) {
             clearTimeout(timer);
             timer = null;
         }
+        img.onload = null;
+        img.onerror = null;
         if (!isCurrent())
             return;
         _lmMarkSkinFailed(meta);
     };
     img.onload = function () {
+        if (rawSettled)
+            return;
+        rawSettled = true;
         if (timer) {
             clearTimeout(timer);
             timer = null;
         }
+        img.onload = null;
+        img.onerror = null;
         if (!isCurrent())
             return;
         if (img.complete && img.width > 0 && img.height > 0 && img.width <= 0x7d0 && img.height <= 0x7d0) {
@@ -729,10 +749,15 @@ prot.cacheSkin = function (skinsCache) {
                 var dataUrl = canvas.toDataURL();
                 (function (urlKey, m, raw, seq, outImg) {
                     var settled = false;
+                    var convTimer = null;
                     var finishConv = function (ok) {
                         if (settled)
                             return;
                         settled = true;
+                        if (convTimer) {
+                            clearTimeout(convTimer);
+                            convTimer = null;
+                        }
                         outImg.onload = null;
                         outImg.onerror = null;
                         var alive = (selfLib._connGen || 0) === connGen && targetCache[urlKey] === raw && (!m || (metaMap && metaMap[urlKey] === m && m._attempt === seq));
@@ -749,12 +774,21 @@ prot.cacheSkin = function (skinsCache) {
                         else {
                             if (targetCache[urlKey + "_cached"] === outImg)
                                 delete targetCache[urlKey + "_cached"];
+                            try {
+                                outImg.src = '';
+                            }
+                            catch (_cErr) { }
                             _lmMarkSkinFailed(m);
                         }
                     };
+                    convTimer = setTimeout(function () { convTimer = null; finishConv(false); }, 10000);
                     if (m) {
                         m._cancel = function () {
                             settled = true;
+                            if (convTimer) {
+                                clearTimeout(convTimer);
+                                convTimer = null;
+                            }
                             outImg.onload = null;
                             outImg.onerror = null;
                             try {

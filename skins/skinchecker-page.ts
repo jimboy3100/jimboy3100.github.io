@@ -282,7 +282,7 @@
     var estimateBtn = requiredElement('estimate-btn', HTMLButtonElement), estimateOut = requiredElement('export-estimate', HTMLOutputElement), previewDownload = requiredElement('preview-download', HTMLButtonElement);
     var projectExport = requiredElement('project-export', HTMLButtonElement), projectImport = requiredElement('project-import', HTMLButtonElement), projectFile = requiredElement('project-file', HTMLInputElement);
     var videoTime = requiredElement('video-time', HTMLOutputElement), videoRate = requiredElement('video-rate', HTMLSelectElement);
-    var filterSupported = canvasAvailable ? (function () { try { return 'filter' in context2d(edCv); } catch (_) { return false; } })() : false, encoding = false, portableBusy = false, editRevision = 0, persistedDraftFingerprint = '', draftSuspended = false, baseDraftRev: string | null = null, draftWriteSeq = 0, activeRestoreToken = 0, draftAutoEpoch = 0;
+    var filterSupported = canvasAvailable ? (function () { try { return 'filter' in context2d(edCv); } catch (_) { return false; } })() : false, encoding = false, portableBusy = false, editRevision = 0, persistedDraftFingerprint = '', draftSuspended = false, baseDraftRev: string | null = null, observedDraftRev = '', draftWriteSeq = 0, activeRestoreToken = 0, draftAutoEpoch = 0;
     var PROJECT_MAGIC = 'LMSKIN1\n', MAX_PROJECT_HEADER = 16384;
     var previewNameScale = requiredElement('preview-name-scale', HTMLInputElement), previewMassScale = requiredElement('preview-mass-scale', HTMLInputElement), previewShort = requiredElement('preview-short', HTMLInputElement), previewTextColor = requiredElement('preview-text-color', HTMLInputElement), previewOutlineColor = requiredElement('preview-outline-color', HTMLInputElement), previewRingColor = requiredElement('preview-ring-color', HTMLInputElement);
     var motionCard = requiredElement('motion-card', HTMLElement), motionStart = requiredElement('motion-start', HTMLInputElement), motionLength = requiredElement('motion-length', HTMLInputElement), motionSize = requiredElement('motion-size', HTMLSelectElement), motionFps = requiredElement('motion-fps', HTMLSelectElement), motionBitrate = requiredElement('motion-bitrate', HTMLSelectElement), motionSave = requiredElement('motion-save', HTMLButtonElement), motionCancel = requiredElement('motion-cancel', HTMLButtonElement), motionProgress = requiredElement('motion-progress', HTMLProgressElement), motionResult = requiredElement('motion-result', HTMLOutputElement);
@@ -1808,7 +1808,7 @@
         }
         return null;
     }
-    async function makeProject(source: SkinSource, editState: SkinState, nick: string, color: string, resolution: number, original: Blob | null, kindOverride?: SkinProject['kind'] | null, timeOverride?: number): Promise<SkinProject> {
+    async function makeProject(source: SkinSource, editState: SkinState, nick: string, color: string, resolution: number, original: Blob | null, kindOverride?: SkinProject['kind'] | null, timeOverride?: number, preSnapshotCanvas?: HTMLCanvasElement | null): Promise<SkinProject> {
         var mode: SkinMode = source instanceof HTMLVideoElement ? 'video' : 'image';
         var rawTime = timeOverride !== undefined ? timeOverride : (source instanceof HTMLVideoElement ? source.currentTime : 0);
         var time = Number.isFinite(rawTime) && mode === 'video' ? rawTime : 0;
@@ -1819,11 +1819,14 @@
             blob = makePortableBlob(original, mode, nameHint);
         }
         if (!blob) {
-            var d = dimensions(source);
-            var ratio = Math.min(1, MAX_SNAPSHOT_SIDE / Math.max(d.x, d.y));
-            var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(d.x * ratio)); c.height = Math.max(1, Math.round(d.y * ratio));
-            context2d(c).drawImage(source, 0, 0, c.width, c.height);
-            blob = await encodePng(c);
+            var snapCv = preSnapshotCanvas;
+            if (!snapCv) {
+                var d = dimensions(source);
+                var ratio = Math.min(1, MAX_SNAPSHOT_SIDE / Math.max(d.x, d.y));
+                snapCv = document.createElement('canvas'); snapCv.width = Math.max(1, Math.round(d.x * ratio)); snapCv.height = Math.max(1, Math.round(d.y * ratio));
+                context2d(snapCv).drawImage(source, 0, 0, snapCv.width, snapCv.height);
+            }
+            blob = await encodePng(snapCv);
             kind = 'snapshot'; mode = 'image'; time = 0;
         }
         if (!blob.size || blob.size > MAX_FILE || !isValidProjectShape(kind, mode) || !portableMime(blob.type, mode)) throw new Error('editable source invalid');
@@ -1866,7 +1869,7 @@
             var tx = db.transaction('meta', 'readwrite'), store = tx.objectStore('meta');
             var status: 'ok' | 'conflict' = 'ok';
             tx.oncomplete = function () {
-                if (status === 'ok') { baseDraftRev = nextRev; }
+                if (status === 'ok') { baseDraftRev = nextRev; observedDraftRev = nextRev; }
                 resolve(status);
             };
             tx.onerror = tx.onabort = function () { reject(tx.error || new Error('draft transaction')); };
@@ -1875,10 +1878,10 @@
                 var existing = record(checkReq.result);
                 var existingProj = !!existing.project;
                 var existingRev = existingProj ? draftRecordRev(existing) : '';
-                var existingTab = typeof existing.tabId === 'string' ? existing.tabId : '';
-                /* Compare transaction revision identity rather than wall-clock order (R08):
-                 * detect unseen existing foreign drafts (baseDraftRev === null) and equal-ms updates. */
-                if (!force && existingProj && ((baseDraftRev === null && (!existingTab || existingTab !== TAB_ID)) || (baseDraftRev !== null && existingRev !== baseDraftRev && existingTab !== TAB_ID))) {
+                /* Compare local write baseline against storage (never passively bumped on focus):
+                 * block overwriting pre-existing unseen drafts (baseDraftRev === null), foreign updates,
+                 * or drafts deleted externally while edited here (R08). */
+                if (!force && ((baseDraftRev === null && existingProj) || (baseDraftRev !== null && existingRev !== baseDraftRev))) {
                     status = 'conflict';
                     return;
                 }
@@ -1892,7 +1895,8 @@
         try {
             var res = await readDraft(); if (serial !== draftSerial || draftBusy) return;
             draftExists = !!res.project;
-            baseDraftRev = res.project ? res.rev : '';
+            observedDraftRev = res.project ? res.rev : '';
+            void observedDraftRev;
             if (draftAuto.checked && isDraftDirty()) {
                 draftMessage('draftUnsaved', [cleanName(nameIn.value) || 'Skin']);
             } else {
@@ -1990,6 +1994,7 @@
     async function clearDraft(): Promise<void> {
         if (draftBusy || !draftExists || !window.confirm(studioText('draftDeleteConfirm'))) return;
         var prevAuto = draftAuto.checked;
+        var deleteFailed = false;
         clearTimeout(draftTimer); draftTimer = 0; draftSuspended = true; draftBusy = true; ++draftSerial; syncControls();
         try {
             await writeDraft(null, true);
@@ -1998,11 +2003,14 @@
             persistedDraftFingerprint = '';
             draftMessage('draftCleared');
         } catch (_) {
+            deleteFailed = true;
             draftAuto.checked = prevAuto;
             draftMessage('draftFailure');
-            if (prevAuto) scheduleDraft();
         }
-        finally { draftSuspended = false; draftBusy = false; syncControls(); }
+        finally {
+            draftSuspended = false; draftBusy = false; syncControls();
+            if (deleteFailed && draftAuto.checked) scheduleDraft();
+        }
     }
     // Portable format: 8-byte magic, little-endian uint32 JSON length, UTF-8 metadata, raw media.
     // No executable payloads, external URL references, or base64 expansion.
@@ -2082,18 +2090,30 @@
     }
     async function decodePngBlob(blob: Blob, expectedWidth: number, expectedHeight: number): Promise<void> {
         if (typeof createImageBitmap === 'function') {
-            var timer = 0;
-            try {
-                var bmp = await Promise.race([
-                    createImageBitmap(blob),
-                    new Promise<never>(function (_, reject) { timer = window.setTimeout(function () { reject(new Error('PNG timeout')); }, 5000); })
-                ]);
-                try {
-                    if (!bmp || bmp.width !== expectedWidth || bmp.height !== expectedHeight) throw new Error('PNG decode mismatch');
-                } finally {
-                    if (bmp && typeof bmp.close === 'function') bmp.close();
+            var timedOut = false, timer = 0;
+            var bmp: ImageBitmap | null = null;
+            var decodePromise = createImageBitmap(blob).then(function (decoded) {
+                if (timedOut) {
+                    if (decoded && typeof decoded.close === 'function') { try { decoded.close(); } catch (_) { } }
+                    return null;
                 }
-            } finally { clearTimeout(timer); }
+                return decoded;
+            }, function (err) {
+                if (timedOut) return null;
+                throw err;
+            });
+            try {
+                bmp = await Promise.race([
+                    decodePromise,
+                    new Promise<never>(function (_, reject) {
+                        timer = window.setTimeout(function () { timedOut = true; reject(new Error('PNG timeout')); }, 5000);
+                    })
+                ]);
+                if (!bmp || bmp.width !== expectedWidth || bmp.height !== expectedHeight) throw new Error('PNG decode mismatch');
+            } finally {
+                clearTimeout(timer);
+                if (bmp && typeof bmp.close === 'function') { try { bmp.close(); } catch (_) { } }
+            }
             return;
         }
         if (typeof Image !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -2107,7 +2127,9 @@
                     im.src = u;
                 });
             } finally { URL.revokeObjectURL(u); }
+            return;
         }
+        throw new Error('PNG decoder unavailable');
     }
     async function validatePng(blob: Blob): Promise<void> {
         if (blob.size < 33 || blob.size > DB_BYTES) throw new Error('PNG size');
@@ -2233,11 +2255,25 @@
         var canvas: HTMLCanvasElement;
         var thumb: HTMLCanvasElement;
         var legacySnap = '';
+        var preSnapCanvas: HTMLCanvasElement | null = null;
         try {
             canvas = renderOut(size, null, true);
             thumb = document.createElement('canvas');
             thumb.width = thumb.height = 96; context2d(thumb).drawImage(canvas, 0, 0, 96, 96);
-            if (!wantEditable) legacySnap = scaledLegacyDataUrl(canvas);
+            if (!wantEditable) {
+                legacySnap = scaledLegacyDataUrl(canvas);
+            } else {
+                var snapMode: SkinMode = sourceSnap instanceof HTMLVideoElement ? 'video' : 'image';
+                var portableOrig = origSnap ? makePortableBlob(origSnap, snapMode, origSnap instanceof File ? origSnap.name : undefined) : null;
+                if (!portableOrig) {
+                    var sd = dimensions(sourceSnap);
+                    var sRatio = Math.min(1, MAX_SNAPSHOT_SIDE / Math.max(sd.x, sd.y));
+                    preSnapCanvas = document.createElement('canvas');
+                    preSnapCanvas.width = Math.max(1, Math.round(sd.x * sRatio));
+                    preSnapCanvas.height = Math.max(1, Math.round(sd.y * sRatio));
+                    context2d(preSnapCanvas).drawImage(sourceSnap, 0, 0, preSnapCanvas.width, preSnapCanvas.height);
+                }
+            }
         } catch (_) { setStatus('exportFailed', true); return; }
         saving = true; syncControls();
         try {
@@ -2246,7 +2282,7 @@
             if (!db) { if (wantEditable) { note(studioText('originalUnavailable'), true); return; } keepLegacy(legacySnap, nick); return; }
             var project: SkinProject | null = null;
             if (wantEditable) {
-                try { project = await makeProject(sourceSnap, editSnap, nick, color, size, origSnap, kindSnap, timeSnap); }
+                try { project = await makeProject(sourceSnap, editSnap, nick, color, size, origSnap, kindSnap, timeSnap, preSnapCanvas); }
                 catch (_) { note(studioText('originalUnavailable'), true); return; }
             }
             if (requestSeq !== loadSeq) { note(studioText('sourceChanged'), true); return; }

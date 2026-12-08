@@ -10277,6 +10277,24 @@
     "ja": "実行中",
     "it": "in esecuzione"
   },
+  "modules.plugins.stInjected": {
+    "en": "injected (unverified)",
+    "el": "εγχύθηκε (μη επαληθευμένο)",
+    "es": "inyectado (sin verificar)",
+    "bg": "инжектиран (непотвърден)",
+    "fr": "injecté (non vérifié)",
+    "ar": "محقون (غير مُتحقق منه)",
+    "zh": "已注入（未驗證）",
+    "ru": "внедрён (не подтверждён)",
+    "de": "eingefügt (unbestätigt)",
+    "tr": "enjekte edildi (doğrulanmadı)",
+    "pl": "wstrzyknięty (niezweryfikowany)",
+    "nl": "geïnjecteerd (niet geverifieerd)",
+    "pt": "injetado (não verificado)",
+    "id": "disuntikkan (belum terverifikasi)",
+    "ja": "注入済み（未確認）",
+    "it": "iniettato (non verificato)"
+  },
   "modules.plugins.stOff": {
     "en": "off",
     "el": "ανενεργό",

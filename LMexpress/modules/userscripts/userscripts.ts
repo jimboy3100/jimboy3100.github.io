@@ -328,37 +328,37 @@
                 scriptEl.setAttribute('data-lm-slot', String(slot));
                 scriptEl.setAttribute('data-lm-gen', String(execGen));
                 scriptEl.text = code;
+                var curPageUrl = typeof location !== 'undefined' && location.href ? String(location.href).split('#')[0] : '';
                 window._lmUsExecSlot = { slot: slot, gen: execGen };
+                _usLastExec = { slot: slot, gen: execGen, at: Date.now(), pageUrl: curPageUrl };
+                _usSyncCspGen = 0;
                 var ranOk = false, execErr = false;
                 var onExecErr = function (ev: ErrorEvent) {
                     if (!window._lmUsExecSlot || window._lmUsExecSlot.gen !== execGen) return;
-                    /* Ignore unrelated external <script src="..."> errors during inline insertion (#133 S4). */
+                    /* Ignore unrelated external <script src="..."> errors during inline insertion (#133 S4/T5). */
                     var fn = ev && ev.filename ? String(ev.filename).split('#')[0] : '';
-                    var pageUrl = typeof location !== 'undefined' && location.href ? String(location.href).split('#')[0] : '';
-                    if (fn && pageUrl && fn !== pageUrl) return;
+                    if (fn && curPageUrl && fn !== curPageUrl) return;
                     execErr = true;
                 };
-                var onCsp = function () {
-                    if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen) execErr = true;
-                };
                 if (typeof window.addEventListener === 'function') window.addEventListener('error', onExecErr, true);
-                if (document && typeof document.addEventListener === 'function') document.addEventListener('securitypolicyviolation', onCsp, true);
                 try {
                     var headEl = $('head');
                     if (document.head && typeof document.head.appendChild === 'function') {
                         document.head.appendChild(scriptEl);
                         /* Self-removing scripts (e.g. currentScript.remove()) execute inside appendChild and detach themselves cleanly (#133 R11 follow-up). */
-                        ranOk = !execErr;
+                        ranOk = !execErr && _usSyncCspGen !== execGen;
                     } else if (headEl && headEl.length) {
                         headEl.append(scriptEl);
-                        ranOk = !execErr;
+                        ranOk = !execErr && _usSyncCspGen !== execGen;
                     }
                 } catch (_appendErr) {
                     ranOk = false;
                 } finally {
                     if (typeof window.removeEventListener === 'function') window.removeEventListener('error', onExecErr, true);
-                    if (document && typeof document.removeEventListener === 'function') document.removeEventListener('securitypolicyviolation', onCsp, true);
-                    if (!ranOk && window._lmUsRan) delete window._lmUsRan[slot];
+                    if (!ranOk) {
+                        if (_usLastExec && _usLastExec.gen === execGen) _usLastExec = null;
+                        if (window._lmUsRan) delete window._lmUsRan[slot];
+                    }
                     if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen) window._lmUsExecSlot = null;
                     if (typeof window._lmUsOnSlotResult === 'function') {
                         try { window._lmUsOnSlotResult(slot, ranOk, execGen); } catch (eRes) { }
@@ -387,10 +387,42 @@
         }
     }
 
+    var _usLastExec: { slot: number; gen: number; at: number; pageUrl: string } | null = null;
+    var _usSyncCspGen = 0;
+    var _usCspBound = false;
+    function _bindUserscriptCspMonitor() {
+        if (_usCspBound || !document || typeof document.addEventListener !== 'function') return;
+        _usCspBound = true;
+        document.addEventListener('securitypolicyviolation', function (ev: SecurityPolicyViolationEvent) {
+            var target = (window._lmUsExecSlot && _usLastExec && window._lmUsExecSlot.gen === _usLastExec.gen)
+                ? _usLastExec
+                : (_usLastExec && (Date.now() - _usLastExec.at) <= 250 ? _usLastExec : null);
+            if (!target) return;
+            var dir = String((ev && (ev.effectiveDirective || ev.violatedDirective)) || '');
+            if (dir && dir.indexOf('script-src') === -1) return;
+            var blocked = String((ev && ev.blockedURI) || '');
+            if (blocked && blocked !== 'inline' && blocked !== "'inline'" && blocked !== target.pageUrl) return;
+            var sf = ev && ev.sourceFile ? String(ev.sourceFile).split('#')[0] : '';
+            if (sf && target.pageUrl && sf !== target.pageUrl) return;
+            if (window._lmUsExecSlot && window._lmUsExecSlot.gen === target.gen) {
+                _usSyncCspGen = target.gen;
+                return;
+            }
+            /* Late asynchronous CSP delivery after inline appendChild: transition slot to error (#133 T5). */
+            var failSlot = target.slot, failGen = target.gen;
+            _usLastExec = null;
+            if (window._lmUsRan) delete window._lmUsRan[failSlot];
+            if (typeof window._lmUsOnSlotResult === 'function') {
+                try { window._lmUsOnSlotResult(failSlot, false, failGen); } catch (_ce) { }
+            }
+        }, true);
+    }
+
     function _setupUserscripts() {
         if (document.getElementById('userscripts') || !document.getElementById('menu-footer')) {
             return;
         }
+        _bindUserscriptCspMonitor();
 
         var _legbgpic = String((typeof window.legbgpic !== 'undefined') ? window.legbgpic : ($('#menuBg').val() || ''))
             .replace(/["'()<>\\\s`]/g, '');

@@ -2832,8 +2832,39 @@ async function verifyUserscriptPluginLifecycle() {
     assert.equal(ctx.window._lmUsGate(3, repCode, false), false, 'S2: pending async onDisable refuses hot replacement');
     assert.equal(LMPlugins.list()[2].status, 'reloadOn', 'S2: pending async onDisable locks slot to reloadOn');
     assert.equal(ctx.window._lmUsGate(3, repCode, false), false, 'S2: reloadRequired stays enforced on retry');
-    /* R1 follow-up: statusOf reports readFail before stStopped when stopped slot fetch fails while enabled */
-    assert.match(pluginsSrc, /if \(st === 'running' \|\| st === 'injected'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1: enabled fetch error takes precedence over stopped state in statusOf');
+    /* T1 (#133): hookless injected slot and plugin missing onDisable lock reloadRequired on disable/replace/erase */
+    els['Userscripttexture5'] = Object.assign(makeDomEl('textarea'), { value: 'window.__leg = 1;' });
+    ls.set('Userscripttexture5', 'window.__leg = 1;');
+    ls.set('UserscriptEnabled5', '1');
+    ctx.window._lmUsRan[5] = 'window.__leg = 1;';
+    onSlotResult(5, true, 80);
+    assert.equal(LMPlugins.list()[4].status, 'injected', 'T1/T5 setup: legacy script settles as injected');
+    assert.equal(ctx.window._lmUsGate(5, repCode, false), false, 'T1: legacy injected slot refuses hot replacement and locks reload');
+    assert.equal(LMPlugins.list()[4].status, 'reloadOn', 'T1: legacy slot locks to reloadOn');
+    assert.equal(ctx.window._lmUsGate(5, repCode, false), false, 'T1: erase/retry stays locked to reloadOn');
+    ctx.window._lmUsOnSlotErase(5);
+    assert.equal(LMPlugins.setEnabled(5, true, true), false, 'T1: reloadRequired survives erase');
+    /* T2 (#133): cleanly stopped plugin does NOT invoke onDisable a 2nd time on replacement */
+    let t2DisCalls = 0;
+    const t2Code = '// ==LMPlugin==\n// @name T2\n// @id t2-pl\n// ==/LMPlugin==\n';
+    els['Userscripttexture4'].value = t2Code;
+    ls.set('Userscripttexture4', t2Code);
+    ls.set('UserscriptEnabled4', '1');
+    ctx.window._lmUsRan[4] = t2Code;
+    ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+        text: t2Code,
+        getAttribute(k) { return k === 'data-lm-slot' ? '4' : k === 'data-lm-gen' ? '81' : null; },
+    });
+    const t2Inst = LMPi.instance();
+    ctx.document.currentScript = null;
+    onSlotResult(4, true, 81);
+    assert.equal(t2Inst.ready({ onDisable() { t2DisCalls++; } }).id, 't2-pl', 'T2 setup: registers slot 4');
+    LMPlugins.setEnabled(4, false, true);
+    assert.equal(t2DisCalls, 1, 'T2: disable invokes onDisable once');
+    assert.equal(ctx.window._lmUsGate(4, repCode, false), true, 'T2: replacement after clean disable is allowed');
+    assert.equal(t2DisCalls, 1, 'T2: replacement after clean disable does NOT invoke onDisable a 2nd time');
+    /* R1 & T5 follow-up: statusOf separates verified stRunning from unverified stInjected and keeps enabled error above stopped */
+    assert.match(pluginsSrc, /if \(st === 'running'\)[\s\S]*?if \(st === 'injected'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1/T5: statusOf distinguishes running vs injected and keeps enabled fetch error above stopped');
     void confirms;
     void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
@@ -2976,14 +3007,66 @@ async function verifyLoaderUserscriptSecurity() {
     /* N1: consumer exception after sync GM_getValue never falls back to localStorage or re-invokes */
     let gmGetCount = 0;
     const n1 = bootUs({
-        gmGet: () => { gmGetCount++; return goodRel; },
+        gmGet: (k) => { if (!k || k === 'release-2') {
+            gmGetCount++;
+            return goodRel;
+        } return null; },
         gmSet: () => { throw new Error('quota'); },
         lsPreset: { ['lmx-release-2']: JSON.stringify(relA) },
         throwOnWrite: true,
         gmXhr() { return { abort() { } }; }
     });
-    assert.equal(gmGetCount, 1, 'N1: storage getter invoked once before network callback');
+    assert.equal(gmGetCount, 1, 'N1: storage getter invoked once per CACHE_KEY read before network callback');
     void n1;
+    /* T3 & T4 (#133): bounded 2-candidate immutable :r:<sum> ring prunes evicted keys, gates pointer on candOk,
+     * and recovers newer release in async-only manager without GM_addValueChangeListener */
+    {
+        const tStore = {};
+        let failNextSet = false;
+        const makeRelHtml = (ver, tag) => '<!doctype html><html><head></head><body><script src="/LMexpress/LMexpress.js?v=' + ver + '"></script>' + tag.repeat(1100) + '</body></html>';
+        const gmAsyncObj = {
+            getValue: (k) => Promise.resolve(k in tStore ? tStore[k] : null),
+            setValue: (k, v) => {
+                if (failNextSet) {
+                    failNextSet = false;
+                    return Promise.reject(new Error('cand-fail'));
+                }
+                tStore[k] = v;
+                return Promise.resolve();
+            },
+            deleteValue: (k) => { delete tStore[k]; return Promise.resolve(); }
+        };
+        const runAsyncBoot = async (htmlResp) => {
+            const b = bootUs({
+                gmObj: gmAsyncObj,
+                gmXhr: htmlResp ? (req) => { req.onload({ status: 200, finalUrl: String(req.url), responseText: htmlResp }); } : () => ({ abort() { } }),
+            });
+            for (let t = 0; t < 12; t++) {
+                await new Promise(r => setImmediate(r));
+                while (b.timers.length)
+                    b.timers.shift().f();
+            }
+            return b;
+        };
+        /* First write blocked when candidate set rejects (T4) */
+        failNextSet = true;
+        await runAsyncBoot(makeRelHtml('3.7001', 'a'));
+        assert.equal(tStore['release-2'], undefined, 'T4: failed candidate save does not advance CACHE_KEY pointer');
+        /* Write 3 successive releases -> only 2 :r:<sum> entries remain (T4 pruning) */
+        await runAsyncBoot(makeRelHtml('3.7002', 'b'));
+        await new Promise(r => setTimeout(r, 5));
+        await runAsyncBoot(makeRelHtml('3.7003', 'c'));
+        await new Promise(r => setTimeout(r, 5));
+        await runAsyncBoot(makeRelHtml('3.7004', 'd'));
+        const rKeys = Object.keys(tStore).filter(k => k.startsWith('release-2:r:'));
+        assert.equal(rKeys.length, 2, 'T4: bounded immutable storage retains at most 2 :r:<sum> records');
+        /* Simulate Tab A clobbering CACHE_KEY back to stale release while :idx still knows newest 3.7004 (T3 recovery) */
+        const staleRel = shCtx.lmxMakeRelease(makeRelHtml('3.7003', 'c'), 'https://www.legendmod.ml/play.html?2');
+        staleRel.time = Date.now() - 10000;
+        tStore['release-2'] = staleRel;
+        const recBoot = await runAsyncBoot(null);
+        assert.ok(recBoot.getWritten().includes('3.7004'), 'T3: reader discovers newer immutable :r:<sum> via :idx despite stale CACHE_KEY');
+    }
     console.log('ok #133 batch 2: loader cache transactions, watchdogs, failed-release exclusion & N1-N9');
 }
 /* Regression tests for #133 batch 3a: B1-B3, C1-C5, D1-D4, E1-E3, I2-I5, I8, M5-M8. */
@@ -3444,9 +3527,9 @@ async function verifyUserscriptBatch3b() {
     assert.match(taMain, /_lmGrabGen[\s\S]*_lmMinimapGen/, 'G8: LMtoAgartool scopes socket callbacks by generation');
     /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
     const canonVersions = [
-        ['LMexpress/LMexpress.user.js', '1.9.4'],
+        ['LMexpress/LMexpress.user.js', '1.9.5'],
         ['LMexpress/addons/Voicechat.user.js', '2.2'],
-        ['LMexpress/addons/compatibility/libLM.user.js', '0.8'],
+        ['LMexpress/addons/compatibility/libLM.user.js', '0.9'],
         ['LMexpress/addons/compatibility/LMAgartool.user.js', '0.13'],
         ['LMexpress/addons/compatibility/LMtoAgartool.user.js', '1.2'],
         ['LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js', 'v2.2'],
@@ -3516,6 +3599,37 @@ async function verifyUserscriptBatch3b() {
         assert.equal(evictImg.onload, null, 'S5: evicted in-flight skin clears onload');
         assert.equal(evictImg.onerror, null, 'S5: evicted in-flight skin clears onerror');
         assert.equal(evictImg.src, '', 'S5: evicted in-flight skin clears src');
+        /* T6 (#133): converted image decode timeout transitions 'converting' -> 'failed'; raw load timeout cancels handler without double increment */
+        const t6HangUrl = 'https://i.imgur.com/t6ConvHang.png';
+        libCtx.document.createElement = (t) => t === 'canvas' ? {
+            width: 512, height: 512,
+            getContext: () => ({ beginPath() { }, arc() { }, clip() { }, drawImage() { } }),
+            toDataURL: () => 'data:image/png;base64,HANG'
+        } : prevCreateEl(t);
+        skinCli.loadSkin(skinCli.customSkinsCache, t6HangUrl);
+        const rawHang = skinCli.customSkinsCache[t6HangUrl];
+        rawHang.complete = true;
+        rawHang.width = 64;
+        rawHang.height = 64;
+        const convHangTimers = [];
+        const prevLibSetTo = libCtx.setTimeout;
+        libCtx.setTimeout = (f) => { convHangTimers.push(f); return convHangTimers.length; };
+        rawHang.onload?.();
+        while (convHangTimers.length)
+            convHangTimers.shift()();
+        const metaConvTimeout = skinCli._skinMeta[t6HangUrl];
+        assert.equal(metaConvTimeout.state, 'failed', 'T6: stalled converted image decode hits watchdog timeout -> failed');
+        const t6RawUrl = 'https://i.imgur.com/t6RawTimeout.png';
+        skinCli.loadSkin(skinCli.customSkinsCache, t6RawUrl);
+        const rawTimeImg = skinCli.customSkinsCache[t6RawUrl];
+        while (convHangTimers.length)
+            convHangTimers.shift()();
+        const metaRawTime = skinCli._skinMeta[t6RawUrl];
+        assert.equal(metaRawTime.state, 'failed', 'T6: raw load timeout marks failed');
+        assert.equal(metaRawTime.attempts, 1, 'T6: raw load timeout counts 1 attempt');
+        assert.equal(rawTimeImg.onerror, null, 'T6: raw load timeout detaches onerror to prevent duplicate attempt count');
+        libCtx.setTimeout = prevLibSetTo;
+        libCtx.document.createElement = prevCreateEl;
     }
     /* R7 (#133): Voicechat supersedes unnavigated about:blank placeholder without leaking windows */
     {

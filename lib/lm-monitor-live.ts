@@ -795,7 +795,7 @@ let statsPending = false;
 let pageSuspended = false;
 
 function isLiveEligible(): boolean {
-    if (!monitorKey() || pageSuspended) return false;
+    if (!monitorGate.isAuthorized() || pageSuspended) return false;
     return !(typeof document === 'object' && document && (document as { hidden?: boolean }).hidden);
 }
 
@@ -1543,7 +1543,7 @@ function bindLiveLifecycle(): void {
         });
         window.addEventListener('pageshow', () => {
             pageSuspended = false;
-            if (monitorKey()) startApp();
+            if (monitorGate.isAuthorized()) startApp();
         });
     }
 }

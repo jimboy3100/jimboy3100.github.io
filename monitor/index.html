@@ -767,6 +767,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         // window storage events.
         let loginAttempt = 0;
         let sessionEpoch = 0;
+        let sessionAuthorized = false;
         // In-memory session fallback used only for the lifetime of this document when storage
         // access is denied or over quota; never logged or persisted in URLs/globals.
         let memoryKey = '';
@@ -826,14 +827,19 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         function checkAuth() {
             // This is a UI gate, NOT proof of server authorization.
             if (monitorKey()) {
+                sessionAuthorized = true;
                 showContent();
                 return true;
             }
+            sessionAuthorized = false;
             if (options.kind === 'live') {
                 overlay.style.display = 'flex';
                 content.style.display = 'none';
             }
             return false;
+        }
+        function isAuthorized() {
+            return sessionAuthorized && !!monitorKey();
         }
         function timeoutError() {
             const err = Error('Request timed out');
@@ -948,9 +954,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                         const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
                         ++sessionEpoch;
                         ++loginAttempt;
+                        sessionAuthorized = false;
                         memoryKey = '';
                         memoryOnly = false;
-                        if (!replacedElsewhere)
+                        if (!wasMemoryOnly && !replacedElsewhere)
                             tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
@@ -1007,9 +1014,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                         const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
                         ++sessionEpoch;
                         ++loginAttempt;
+                        sessionAuthorized = false;
                         memoryKey = '';
                         memoryOnly = false;
-                        if (!replacedElsewhere)
+                        if (!wasMemoryOnly && !replacedElsewhere)
                             tryRemoveStorage();
                         showLogin();
                         options.onUnauthorized?.();
@@ -1035,6 +1043,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 if (attempt !== loginAttempt)
                     return;
                 ++sessionEpoch;
+                sessionAuthorized = true;
                 memoryKey = p;
                 memoryOnly = !tryWriteStorage(p);
                 error.style.display = 'none';
@@ -1049,10 +1058,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             });
         }
         function onStorageEvent(ev) {
+            if (ev && ev.storageArea && typeof localStorage !== 'undefined' && ev.storageArea !== localStorage)
+                return;
             if (!ev || (ev.key !== null && ev.key !== AUTH_KEY))
                 return;
             ++sessionEpoch;
             ++loginAttempt;
+            sessionAuthorized = false;
             memoryKey = '';
             memoryOnly = false;
             // Require current-session validation before rendering new protected data.
@@ -1072,7 +1084,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 window.addEventListener('storage', onStorageEvent);
             }
         }
-        return Object.freeze({ monitorKey, checkAuth, showLogin, apiFetch, readJson, apiJson, doLogin, bind });
+        return Object.freeze({ monitorKey, checkAuth, isAuthorized, showLogin, apiFetch, readJson, apiJson, doLogin, bind });
     }
     window.LMMonitorCommon = Object.freeze({
         createGate, translate, escape, countryCode, parseServer, timeAgo, formatTime,
@@ -1828,7 +1840,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     let statsPending = false;
     let pageSuspended = false;
     function isLiveEligible() {
-        if (!monitorKey() || pageSuspended)
+        if (!monitorGate.isAuthorized() || pageSuspended)
             return false;
         return !(typeof document === 'object' && document && document.hidden);
     }
@@ -2645,7 +2657,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             });
             window.addEventListener('pageshow', () => {
                 pageSuspended = false;
-                if (monitorKey())
+                if (monitorGate.isAuthorized())
                     startApp();
             });
         }

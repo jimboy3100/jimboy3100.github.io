@@ -397,6 +397,9 @@ interface LmKillerRecord {
 /* what a click or tap landed on (follow-target.js _lmSpecClickAt): an element, or another event target
  * (a touch's), which is no canvas */
 type LmSpecClickTarget = EventTarget & { tagName?: string; closest?: Element['closest'] };
+interface LmSpecCellHistEntry {
+    t: number; misses: number; x: number; y: number; size: number; mass: number; canon?: number | undefined;
+}
 /* the cell free spectate follows (follow-target.js): picked or the killer (id, anyColor, wait: until it
  * is in view) */
 interface LmSpecCellRecord {
@@ -404,8 +407,8 @@ interface LmSpecCellRecord {
     at: number; wait?: number; seq: number;
     /* Watch killer hard acquisition start timestamp & provisional ghost indicator (#134 LM-B02) */
     startedAt?: number | undefined; provisional?: boolean | undefined;
-    /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01) */
-    cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; foreignIds?: Record<number, number> | undefined; accId?: number | undefined;
+    /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01/B37/B38) */
+    cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; obsMass?: Record<string, number> | undefined; foreignIds?: Record<number, number> | undefined; cellHist?: Record<number, LmSpecCellHistEntry> | undefined; canonHist?: Record<number, LmSpecCellHistEntry> | undefined; accId?: number | undefined;
     /* the tracked cells' mass by the server's sizes (targetSize) when last in view: the split test compares
      * it, since the drawn sizes (mass) shrink over the animation after the split packet */
     tm?: number | undefined;
