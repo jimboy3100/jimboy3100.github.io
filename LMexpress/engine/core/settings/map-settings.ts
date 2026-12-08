@@ -88,6 +88,7 @@ var defaultmapsettings: LmSettingsValues = {
     noSkins: false,
     noColors: false,              /* Issue #9: added so the checkbox persists via setSettings/loadSettings */
     videoSkins: true,
+    gifSkins: true,
     videoDestorted: false,
     videoSkinsMusic2: true,
     videoOthersSkinSoundLevelproportion: true,
@@ -406,6 +407,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     customSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'auto-join'] },
     noSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels'] },
     noColors: { owner: 'cells', consumers: ['app-core', 'app-menu-build', 'runtime-globals'] },
+    gifSkins: { owner: 'skins', consumers: ['render-pixi-cell-pack', 'map-settings'] },
     videoSkins: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-skin-gpu', 'render-frame', 'map-settings', 'cell-model', 'dom-setup', 'auto-join'] },
     videoDestorted: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-skin-gpu', 'cell-model'] },
     videoSkinsMusic2: { owner: 'skins', consumers: ['app-menu-build', 'render-frame', 'video-skins'] },
@@ -843,7 +845,7 @@ function lmCellPhysicsLive(s: LmSettingsValues): 'classic' | 'jelly' | 'liquid' 
 /* The values of the Battery saver preset (Settings > Presets: application.lmPresets.battery, app-menu.js
  * takes them from here), read by lmFoldHiDpiOn on load and import as well. */
 /** @type {Readonly<Record<string, boolean | number | string>>} */
-var LM_PRESET_BATTERY: Readonly<Record<string, boolean | number | string>> = Object.freeze({ fpsLimit: 60, cellPhysicsMode: 'classic', videoSkins: false, animatedRainbowColor: false, rainbowMapBorders: false, borderGlow: false, virusGlow: false, suckAnimation: false, showGhostCells: false, hudBlur: 0, highDPI: false, showBgSectors: false });
+var LM_PRESET_BATTERY: Readonly<Record<string, boolean | number | string>> = Object.freeze({ fpsLimit: 60, cellPhysicsMode: 'classic', videoSkins: false, gifSkins: false, animatedRainbowColor: false, rainbowMapBorders: false, borderGlow: false, virusGlow: false, suckAnimation: false, showGhostCells: false, hudBlur: 0, highDPI: false, showBgSectors: false });
 /* High DPI (highDPI) was off by default and is on now; every save holds every setting, so an older
  * save has it off mostly because that was the default. Once per stored or imported set (one without
  * the mark _hiDpiOn; the step sets it, and every save writes it after, as defaultmapsettings has it

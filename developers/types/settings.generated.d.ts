@@ -63,6 +63,7 @@ interface LmSettingsValues {
     noSkins: boolean; /* owner skins */
     noColors: boolean; /* owner cells */
     videoSkins: boolean; /* owner skins */
+    gifSkins: boolean; /* owner skins */
     videoDestorted: boolean; /* owner skins */
     videoSkinsMusic2: boolean; /* owner skins */
     videoOthersSkinSoundLevelproportion: boolean; /* owner skins */

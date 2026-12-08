@@ -1062,6 +1062,12 @@ interface DrawRender {
     _lmPixiOrdHintMiss(cellsArray: ArrayLike<LmCell | null | undefined>, jelly: boolean): number;
     /* G09: a skin URL names a video (window._lmVideoUrlCache) */
     _lmVideoUrl(url: string): boolean;
+    /* a skin URL names an animated picture format (.gif .webp .apng), cached per URL (_lmGifUrlCache) */
+    _lmGifUrl(url: string): boolean;
+    _lmGifUrlCache?: Map<string, boolean>;
+    /* loads modules/skins/gif-skins.js once (again after a minute when it failed; _lmGifLoadAt: when asked) */
+    _lmGifLoad(): void;
+    _lmGifLoadAt?: number;
 }
 interface LmLiveSuffixTx {
     cell: LmCell;

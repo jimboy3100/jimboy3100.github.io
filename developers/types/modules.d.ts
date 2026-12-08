@@ -1535,6 +1535,8 @@ interface Window {
     switcheryLegendSwitch2?: { isChecked?(): boolean } | undefined;
     /* modules/skins/animated-skins.js */
     _lmAnimatedSkinsLoaded?: boolean;
+    /* modules/skins/gif-skins.js */
+    _lmGifSkinsLoaded?: boolean;
     /* modules/skins/skin-utils.js */
     _lmSkinUtilsLoaded?: boolean;
     /* modules/smalltools.js */

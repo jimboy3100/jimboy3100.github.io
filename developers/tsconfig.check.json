@@ -326,6 +326,7 @@
     "../LMexpress/modules/shop/skin-ownership.ts",
     "../LMexpress/modules/shop/skin-shop-core.ts",
     "../LMexpress/modules/skins/animated-skins.ts",
+    "../LMexpress/modules/skins/gif-skins.ts",
     "../LMexpress/modules/skins/skin-utils.ts",
     "../LMexpress/modules/smalltools.ts",
     "../LMexpress/modules/social/friends.ts",

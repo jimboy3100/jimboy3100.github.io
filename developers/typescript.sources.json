@@ -342,6 +342,10 @@
       "output": "LMexpress/modules/skins/animated-skins.js"
     },
     {
+      "source": "LMexpress/modules/skins/gif-skins.ts",
+      "output": "LMexpress/modules/skins/gif-skins.js"
+    },
+    {
       "source": "LMexpress/shop/shop.ts",
       "output": "LMexpress/shop/shop.js"
     },

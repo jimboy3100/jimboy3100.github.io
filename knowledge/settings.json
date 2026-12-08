@@ -671,6 +671,11 @@
       "owner": "cells",
       "default": false
     },
+    "gifSkins": {
+      "label": "Animated skins (.gif .webp .apng)",
+      "owner": "skins",
+      "default": true
+    },
     "videoSkins": {
       "label": "Video skins (.mp4 .webm .ogv)",
       "owner": "skins",
@@ -1631,6 +1636,11 @@
         {
           "key": "videoSkins",
           "label": "Video skins (.mp4 .webm .ogv)",
+          "value": false
+        },
+        {
+          "key": "gifSkins",
+          "label": "Animated skins (.gif .webp .apng)",
           "value": false
         },
         {

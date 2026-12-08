@@ -547,6 +547,8 @@ interface LmApplication {
      * _lmSkinDepth or 64 for the thumbnail, read inside its try) */
     _lmBuildSkinRaster(e: string, purpose: LmSkinPurpose, sheet: boolean, uploadKey: string | null): void;
     _lmIsFinishedGameSkin(src: unknown): boolean;
+    /* marks a circle canvas made elsewhere (an animated skin frame) as a finished game skin */
+    _lmMarkGameSkin(cv: LmAppSkinCanvas): void;
     _lmCacheWholeSkin(queue: string[], purpose: LmSkinPurpose): void;
     _lmSkinDepth(): number;
     /* the skin canvas size now (kept per graphics value; force: read again); 0 when unreadable */

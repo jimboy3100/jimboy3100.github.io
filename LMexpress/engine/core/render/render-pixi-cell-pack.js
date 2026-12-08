@@ -20,6 +20,17 @@
          * keys: its _lmUrlKeys(url) (built here when not given).
          */
         _lmSkinFrame(url, cache, app, keys) {
+            /* an animated skin (GIF, animated WebP, APNG) in our cache, "Animated skins" on: its frame of
+             * now (modules/skins/gif-skins.js, loaded the first time one is drawn); until it is ready,
+             * or when it cannot be animated, the static picture below */
+            if (app && defaultmapsettings.gifSkins && this._lmGifUrl(url)) {
+                var G = window.LM && window.LM.skins ? window.LM.skins.gifSkins : undefined;
+                var gp = G ? G.frame(url, cache[url], this) : (this._lmGifLoad(), null);
+                if (gp && gp.node) {
+                    this._lmSkinFrameNode = gp.node;
+                    return gp.key;
+                }
+            }
             var key = keys ? keys.c3 : url + '_cached3';
             var node = this._skinHalf ? cache[key] : undefined;
             /* the candidates in order (the second frame, the cell canvas, the picture): the first one
@@ -54,6 +65,32 @@
                 vc.set(url, v);
             }
             return v;
+        },
+        /* Whether a skin URL names an animated picture format (.gif, .webp, .apng; whether it really
+         * moves is found when it is decoded), cached per URL as _lmVideoUrl */
+        _lmGifUrl(url) {
+            var gc = this._lmGifUrlCache || (this._lmGifUrlCache = new Map());
+            var v = gc.get(url);
+            if (v === undefined) {
+                v = /\.(gif|webp|apng)(?:[?#]|$)/i.test(url);
+                if (gc.size > 2000)
+                    gc.clear();
+                gc.set(url, v);
+            }
+            return v;
+        },
+        /* loads modules/skins/gif-skins.js once (window._lmLoader); a failed load is asked again after a minute */
+        _lmGifLoad() {
+            var t = Date.now();
+            if (this._lmGifLoadAt && t - this._lmGifLoadAt < 60000)
+                return;
+            this._lmGifLoadAt = t;
+            var L = window._lmLoader;
+            if (!L || typeof L.load !== 'function')
+                return;
+            L.load('gifSkins', 'https://www.legendmod.ml/LMexpress/modules/skins/gif-skins.js?v=' + (window.OgVer || '')).catch(function () {
+                /* the static pictures stay */
+            });
         },
         _lmSkinLayerOf(key, node, own) {
             var layer = this.glSkinMap[key];

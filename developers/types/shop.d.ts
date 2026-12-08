@@ -553,6 +553,31 @@ interface LmSkins {
     parseCellColor?: (cellColor: number | string) => string;
     /* skins/animated-skins.js: the legacy animated skin table (also window.animatedskins) */
     animatedSkins?: Record<string, LmAnimatedSkin | null>;
+    /* skins/gif-skins.js: animated skins (GIF, animated WebP, APNG) played frame by frame */
+    gifSkins?: LmGifSkins;
+}
+
+/* skins/gif-skins.js: one decode (sent to its worker): the URL, the bytes loadSkin kept (null: fetched),
+ * the largest frame side, the most frames kept, and whether it runs on the main thread */
+interface LmGifJob { id: number; url: string; blob: Blob | null; max: number; frames: number; mainThread: boolean }
+/* its result: the frames as side x side RGBA pixels cut to the skin circle, and how long each shows (ms);
+ * ok false: why ('static', 'unsupported', 'large', 'HTTP n', 'worker' or the error) */
+interface LmGifResult { ok: boolean; why: string; size: number; frames: ArrayBuffer[]; ms: number[] }
+/* one animated skin URL: state 0 decoding, 1 ready, 2 not animated or failed (until retryAt); its frame
+ * canvases and their cache / GPU keys, the end of each frame in its loop (ends, ms) and the loop (dur);
+ * the frame being shown (cur, between curFrom and curTo in the loop) and the last one whose layer was up */
+interface LmGifEntry {
+    url: string; serial: number; state: 0 | 1 | 2; blob: Blob | null; depth: number;
+    frames: LmAppSkinCanvas[]; keys: string[]; ends: number[]; dur: number; bytes: number;
+    lastDraw: number; retryAt: number; shown: number; cur: number; curFrom: number; curTo: number;
+}
+/* the frame to draw now: its cache / GPU key and canvas */
+interface LmGifPick { key: string; node: LmAppSkinCanvas | null }
+interface LmGifSkins {
+    frame(url: string, src: LmSkinPic | null | undefined, dr: DrawRender | null): LmGifPick | null;
+    stats(): { started: number; ready: number; notAnimated: number; failed: number; freed: number;
+        worker: number; mainThread: number; held: number; bytes: number };
+    decode(job: LmGifJob): Promise<LmGifResult>;
 }
 
 /* ---- page globals the area uses by bare name ---- */

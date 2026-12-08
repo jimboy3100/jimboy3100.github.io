@@ -394,6 +394,13 @@
                 catch (upErr) { /* the CPU canvas stays */ }
             }
         },
+        /* a finished game skin canvas made elsewhere (an animated skin's frame, modules/skins/gif-skins.js):
+         * already cut to the circle, drawn once, as _lmBuildSkinRaster marks its cell canvases */
+        _lmMarkGameSkin(cv) {
+            cv._lmCircle = true;
+            cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+            lmFinishedGameSkinCanvases.add(cv);
+        },
         _lmIsFinishedGameSkin(src) {
             return typeof HTMLCanvasElement === 'function' &&
                 src instanceof HTMLCanvasElement &&
