@@ -394,7 +394,7 @@ function page(manifestDays, locks, grouped) {
     let mono = 1000, wall = Date.UTC(2027, 5, 15, 12);
     const idb = fakeIndexedDB({ fail: false });
     const conn = { serverType: 'agario', gameMode: ':ffa', isLegendWorld: false, play: false, playerCells: [], _playerCellIDSet: new Set(), _connectSeq: 1, _lmLife: 0, indexedCells: {}, leaderboard: [], playerPosition: 0 };
-    const loaded = new Set(), created = [];
+    const loaded = new Set(), created = [], lock = { held: locks === 'held' };
     const el = { id: '', className: '', style: {}, textContent: '', isConnected: true, setAttribute() { return undefined; }, appendChild() { return undefined; } };
     const ctx = newContext({
         performance: { now: () => mono },
@@ -406,7 +406,7 @@ function page(manifestDays, locks, grouped) {
             return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
         },
         indexedDB: idb, IDBKeyRange: { bound: (lower, upper) => ({ lower, upper }) },
-        navigator: locks === 'none' ? {} : { locks: { request: (_n, _o, cb) => Promise.resolve(cb(locks === 'held' ? null : {})) } },
+        navigator: locks === 'none' ? {} : { locks: { request: (_n, _o, cb) => Promise.resolve(cb(lock.held ? null : {})) } },
         document: { visibilityState: 'visible', hidden: false, getElementById: () => null, body: el, createElement: () => { const c = Object.assign({}, el, { style: {} }); created.push(c); return c; }, addEventListener() { return undefined; }, removeEventListener() { return undefined; } },
         toastr: { info: (m) => toasts.push('info:' + m), success: (m) => toasts.push('success:' + m) },
         lmT: (k) => k,
@@ -441,6 +441,7 @@ function page(manifestDays, locks, grouped) {
     const hooks = () => ctx['_lmLive'];
     return {
         ctx, conn, loads, toasts, fetches, sink, idb, intervals, hooks, created,
+        freeLock() { lock.held = false; },
         emit(n, d) { (listeners[n] || []).slice().forEach(f => f(d)); },
         tick(ms) { mono += ms; },
         setWall(ms) { wall = ms; ctx['__wall'] = ms; },
@@ -674,9 +675,10 @@ async function collectorTests() {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
-    /* without Web Locks, another tab wrote today's record first: the ledger's seq stops this writer
-     * (persistence.md); the player is told as for a lease and the HUD says so instead of progress
-     * that no longer counts; the other record is kept */
+    /* without Web Locks, another tab wrote today's record first (food 1): the ledger's seq stops this
+     * writer (persistence.md); the player is told as for a lease, the collector is uninstalled (no
+     * per-packet work while another tab tracks) and the other record is kept. The next spawn takes
+     * over from that newer record, never from this page's stale progress */
     const cf = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
     const cfa = own(cf, 71, 50);
     cf.conn.play = true;
@@ -685,21 +687,56 @@ async function collectorTests() {
     await until(() => !!cf.hooks() && cf.loads.indexOf('trophyDay:06-15/r1') >= 0);
     await new Promise(r => setTimeout(r, 30));
     const cfDays = cf.idb.data.get('days'), cfKey = 'local|2027|06-15';
+    const otherRecord = {
+        id: cfKey, scope: 'local', year: 2027, date: '06-15', seq: 1, updatedAt: 0, other: true, slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: null, stages: [] })),
+        group: { api: 3, revision: 1, schema: 1, checkpoint: { version: 1, date: '06-15', revision: 1, schema: 1, data: { food: 1, top3: 0 } } }
+    };
     if (cfDays)
-        cfDays.set(cfKey, { id: cfKey, seq: 1, other: true });
+        cfDays.set(cfKey, otherRecord);
     for (let i = 0; i < 3; i++)
         cf.packet(h => { h.eat(cf.conn, 71, cfa, 710 + i, { id: 710 + i, targetSize: 10, size: 10, isFood: true }); });
-    await until(() => cf.toasts.some(t => /not\.otherTab/.test(t)));
-    cf.intervals.forEach(f => f());
-    const cfHud = cf.created[cf.created.length - 1], cfText = cfHud ? String(cfHud['textContent']) : '', cfRec = cfDays ? cfDays.get(cfKey) : undefined;
-    /* the next life shows it again (the stopped day sends no change of its own) */
-    const cfStyle = cfHud ? cfHud['style'] : {};
-    cfStyle['display'] = 'none';
+    await until(() => cf.toasts.some(t => /not\.otherTab/.test(t)) && !cf.hooks());
+    const cfRec = cfDays ? cfDays.get(cfKey) : undefined, cfHud = cf.created[cf.created.length - 1];
+    const cfShown = cfHud ? cfHud['style']['display'] : '';
+    check('G9 a second writer without Web Locks: the seq conflict stops it, the player is told (as another tab), the collector is uninstalled and the HUD hidden, nothing is overwritten or awarded', cf.toasts.some(t => /info:modules\.live\.not\.otherTab/.test(t)) && !cf.toasts.some(t => /success:/.test(t)) && !cf.hooks() && cf.game().reason() === 'otherTab' && cfShown !== 'block' &&
+        !!cfRec && cfRec['other'] === true && cfRec['seq'] === 1 && (cf.idb.data.get('awards') || new Map()).size === 0, [cf.toasts, cf.game().reason(), cfShown, cfRec]);
+    /* the next life activates again: tracking continues from the other writer's record (food 1 + 2) */
+    cf.conn._lmLife = 2;
     cf.game().spawn(cf.conn);
-    cf.intervals.forEach(f => f());
-    check('G9 a second writer without Web Locks: the seq conflict stops it, the player is told (as another tab), the HUD shows it in the next life too, nothing is overwritten or awarded', cf.toasts.some(t => /info:modules\.live\.not\.otherTab/.test(t)) && !cf.toasts.some(t => /success:/.test(t)) && /modules\.live\.not\.otherTab/.test(cfText) && !/★/.test(cfText) &&
-        cfStyle['display'] === 'block' && !!cfRec && cfRec['other'] === true && cfRec['seq'] === 1 && (cf.idb.data.get('awards') || new Map()).size === 0, [cf.toasts, cfText, cfStyle, cfRec]);
+    await until(() => !!cf.hooks());
+    await new Promise(r => setTimeout(r, 30));
+    for (let i = 0; i < 2; i++)
+        cf.packet(h => { h.eat(cf.conn, 71, cfa, 720 + i, { id: 720 + i, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => cf.toasts.some(t => /success:modules\.live\.awarded/.test(t)));
+    const cfAfter = cfDays ? cfDays.get(cfKey) : undefined;
+    check('G10 after a conflict the next spawn takes over from the newer record (never this page\'s stale progress): food 1 + 2 awards slot 1 once', !!cf.hooks() && !!cfAfter && (cfAfter.seq || 0) >= 2 && !!cfAfter.group && cfAfter.group.checkpoint.data.food === 3 &&
+        [...(cf.idb.data.get('awards') || new Map()).keys()].join() === cfKey + '|1', [cfAfter, [...(cf.idb.data.get('awards') || new Map()).keys()]]);
     await cf.game().stop();
+    /* Web Locks: another tab holds the scope's lease, so this API 3 page is otherTab: the collector is
+     * uninstalled at once (the world update and leaderboard pay one property check, as for API 2, C2);
+     * the other tab crashes (the browser frees its lease) and the next spawn takes over */
+    const ot = page([{ date: '06-15', revision: 1 }], 'held', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
+    const ota = own(ot, 81, 50);
+    ot.conn.play = true;
+    ot.conn._lmLife = 1;
+    ot.game().spawn(ot.conn);
+    await until(() => ot.toasts.some(t => /not\.otherTab/.test(t)) && !ot.hooks(), 1500);
+    const idleOk = !ot.hooks() && ot.game().reason() === 'otherTab';
+    const ot0 = ot.sink.length;
+    for (let i = 0; i < 3; i++)
+        ot.packet(h => { h.eat(ot.conn, 81, ota, 730 + i, { id: 730 + i, targetSize: 10, size: 10, isFood: true }); });
+    await settle();
+    check('G11 API 3 with another tab holding the lease: otherTab, the player is told, the collector is uninstalled (no per-packet work), nothing reaches a day', idleOk && ot.sink.length === ot0 && (ot.idb.data.get('days') || new Map()).size === 0, [ot.game().reason(), !!ot.hooks(), ot.toasts]);
+    ot.freeLock();
+    ot.conn._lmLife = 2;
+    ot.game().spawn(ot.conn);
+    await until(() => !!ot.hooks() && ot.game().reason() === '');
+    await new Promise(r => setTimeout(r, 30));
+    for (let i = 0; i < 3; i++)
+        ot.packet(h => { h.eat(ot.conn, 81, ota, 740 + i, { id: 740 + i, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => ot.toasts.some(t => /success:modules\.live\.awarded/.test(t)));
+    check('G12 after the other tab crashed (lease freed) the next spawn takes over: the collector is back, 3 food award slot 1 once', !!ot.hooks() && [...(ot.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1' && ot.sink.filter(m => m['kind'] === 'frame').length === 3, [ot.game().reason(), [...(ot.idb.data.get('awards') || new Map()).keys()], ot.sink.length]);
+    await ot.game().stop();
     /* the collector's detail for January 1 and 2's capabilities, through the adapter and the SDK:
      * one incarnation per cell object (a reused wire id is a new one), owners, own cells, a split
      * request matched with the new own cell, a remote virus eat, the death's settled accounting, a

@@ -565,6 +565,12 @@
                     tell('otherTab');
                 else if (d && (d.state === 'unavailable' || d.state === 'incompatible'))
                     tell('unsupported');
+                /* another tab tracks this scope today (it holds the lease, or wrote a newer record):
+                 * nothing of this page can count, so the collector is uninstalled and the attachment
+                 * detached, as an API 2 day never starts here; the next spawn activates again and takes
+                 * over once that tab has closed or crashed (the browser then releases its lease) */
+                if (d && (d.state === 'otherTab' || d.state === 'conflict'))
+                    idle(g);
             }
         });
         const at = await DailyTrophies.create(platform).attach(handle.adapter);
@@ -578,9 +584,9 @@
             detail: handle.detail, wants: handle.wants,
             view() {
                 const d = at.diagnostics(), v = d.view;
-                /* stopped by another writer: the HUD says so instead of progress that no longer counts */
+                /* no day running (another tab's: the collector is uninstalled at once, idle) */
                 if (!v)
-                    return d.state === 'conflict' ? { date: d.date, status: d.state, slots: [] } : null;
+                    return null;
                 return { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: '', progress: s.progress })) };
             },
             save() { },
@@ -673,6 +679,13 @@
             if (g === gen)
                 checking = false;
         }
+    }
+    /* API 3, another tab tracks: off the SDK's callback stack, and only while activation g is still
+     * the tracked one, the collector is uninstalled and the attachment detached (deactivate); the
+     * next spawn tries again */
+    function idle(g) {
+        void Promise.resolve().then(function () { if (g === gen && act)
+            return deactivate('otherTab'); return undefined; });
     }
     async function deactivate(why) {
         const a = act;

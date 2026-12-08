@@ -133,7 +133,11 @@ secondary multibox units. Experimental needs captured protocol tests first. A da
   account change or logout ends tracking; the next spawn starts the new scope. Scopes never merge.
 - Tabs: one tracking tab per scope (Web Locks lease, released by the browser when the tab closes or
   crashes); the other tab is told and does not track. Without Web Locks, the ledger's write counter
-  stops the second writer (`conflict`) and nothing is double counted.
+  stops the second writer (`conflict`) and nothing is double counted. A tab that does not track has
+  no collector installed (`window._lmLive` unset: the world update and the leaderboard pay one
+  property check), for API 2 and API 3 alike (an API 3 attachment in `otherTab` or `conflict` is
+  detached at once). Its next spawn activates again: it takes over once the other tab has closed or
+  crashed, starting from the newest stored record, never from its own stale progress.
 
 ## Clocks and dates
 
