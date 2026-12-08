@@ -3925,6 +3925,31 @@ pending.push((async () => {
     ctx3.onloadCallbackV3();
     check('#136 DEP-01 captcha: of the requests that waited for reCAPTCHA v3 to load, the load runs the most urgent first (controlled before playing before passive), one at a time', exec3.join() === 'P1', JSON.stringify({ exec3 }));
 })();
+/* a captcha request (opcodes 85 and 87, packet-dispatcher.js _lmOp85 / _lmOp87, the real methods) played
+ * back in a replay asks for no captcha: the v2 window opened over the replay (its token went to no server)
+ * and the v3 check ran for nothing; a live connection's request still asks */
+(() => {
+    const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
+    const asked = [];
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '',
+        agarCaptcha: { requestCaptcha() { asked.push('v2'); }, requestCaptchaV3() { asked.push('v3'); } },
+        lmIsReplayConn: (l) => !!l && l._lmConnState === 'replay'
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    const ops = vm.runInContext('({' + pd.members('_lmOp85') + ',\n' + pd.members('_lmOp87') + '})', ctx);
+    const run = (state, ws) => {
+        asked.length = 0;
+        const conn = Object.assign(Object.create(ops), { _lmConnState: state, ws, _connectSeq: 3, socket: {} });
+        conn._lmOp85(new DataView(new Uint8Array([85]).buffer));
+        conn._lmOp87(new DataView(new Uint8Array([87]).buffer));
+        return asked.join();
+    };
+    const inReplay = run('replay', 'wss://imsolo.pro.replay:2000');
+    const live = run('open', 'wss://live-arena-x.agar.io:443');
+    check('a captcha request (85, 87) played back in a replay asks for no captcha; a live one still asks (v2, v3)', inReplay === '' && live === 'v2,v3', JSON.stringify({ inReplay, live }));
+})();
 /* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
  * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):
  * guest at once, no login wait, no click; ready: the wait (_lmPendLogin) and one click, as before */
