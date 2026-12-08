@@ -9,7 +9,8 @@
  * { data } the Senpa WASM socket's onMessage callback is wrapped in (data: the frame's bytes) */
 interface LmSocketMessage { data: ArrayBuffer }
 /* what onClose reads of a close: a CloseEvent, a Senpa WASM close, or the record _finishConnect makes
- * for delt.io's 8 s connect timeout ({ code: 4408, reason }); currentTarget / target: the socket that
+ * for delt.io's 8 s connect timeout ({ code: 4408, reason }) or onMobileData's 102 queue overflow
+ * ({ code: 4413, reason, target }); currentTarget / target: the socket that
  * closed (master.onDisconnect) */
 interface LmSocketClose {
     code: number;

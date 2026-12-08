@@ -2769,6 +2769,36 @@ pending.push((async () => {
     const el = run('expandingland'), arena = run('agario');
     check('AM-2b: back to the same region from a private server joined without the list reconnects; on an agar.io arena it does not', el === 'EU-London:false' && arena === 'EU-London:true', JSON.stringify({ el, arena }));
 })();
+/* The 102 queue overflow (the real onMobileData of proto-account.js): the socket is dropped as a lost
+ * connection, its handlers at once, then onClose (the one reconnect path, the menu back) after this
+ * message; no closeConnection with a connect of its own. A connect or disconnect meanwhile keeps it. */
+pending.push((async () => {
+    const code = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8');
+    const run = async (moveOn) => {
+        const log = [];
+        const noop = () => { };
+        const sock = { readyState: 1, OPEN: 1, onopen: noop, onmessage: noop, onerror: noop, onclose: noop, close() { sock.readyState = 2; log.push('close'); } };
+        const LM = {
+            ws: 'wss://arena.example', socket: sock, _connectSeq: 5, _lmProtoEpoch: 0, _lmProtoTailKey: '5:0', _lmProtoTailLen: 256, _lmProtoTail: Promise.resolve(),
+            isSocketOpen() { return LM.socket === sock && sock.readyState === 1; },
+            onClose(t) { log.push('onClose ' + t.code + (t.target === sock ? ' own' : '')); },
+            closeConnection() { log.push('closeConnection'); },
+            connect() { log.push('connect'); }
+        };
+        const win = { legendmod: LM, decodeMobileData: () => ({ compressedData: [1] }),
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)) };
+        vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        LM.onMobileData(new Uint8Array([8]));
+        const gone = sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null;
+        const before = log.join();
+        if (moveOn)
+            LM._connectSeq = 6;
+        await new Promise((r) => setTimeout(r, 80));
+        return (gone ? '' : 'handlers kept;') + before + '|' + log.join();
+    };
+    const same = await run(false), moved = await run(true);
+    check('102 queue overflow: the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it', same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
+})());
 /* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
  * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the

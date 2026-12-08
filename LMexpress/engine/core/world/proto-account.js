@@ -61,14 +61,30 @@
                     selfLM._lmProtoTailLen = 0;
                     selfLM._lmProtoTailKey = '';
                     var isRep = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(selfLM) : !!(selfLM.ws && selfLM.ws.indexOf('replay') !== -1);
-                    if (!isRep && typeof selfLM.isSocketOpen === 'function' && selfLM.isSocketOpen() && typeof selfLM.closeConnection === 'function') {
-                        var recWs = selfLM.ws;
-                        selfLM.closeConnection();
-                        if (recWs && typeof selfLM.connect === 'function') {
-                            var recUrl = recWs;
-                            setTimeout(function () { if (!selfLM.socket)
-                                selfLM.connect(recUrl); }, 50);
+                    if (!isRep && typeof selfLM.isSocketOpen === 'function' && selfLM.isSocketOpen()) {
+                        /* The socket is dropped as a lost connection, as the connection watchdog drops one
+                         * (_lmConnWatch): its handlers go at once (nothing more of it is read), then onClose,
+                         * the one reconnect path (master.onDisconnect on agar.io, whose connect waits for this
+                         * socket's close before it opens the next; the retries on Expanding Land), which also
+                         * brings the menu back when the player was in a game. A closeConnection with a connect
+                         * of its own 50 ms later opened the next agar.io socket before the old one's close
+                         * (the overlap of reason 3), left the menu hidden over a world the player was no
+                         * longer in, and took back a server pick or a disconnect made in those 50 ms.
+                         * onClose runs after this message, while this socket is still the connection's. */
+                        var ovSock = selfLM.socket, ovSeq = curSeq;
+                        ovSock.onopen = null;
+                        ovSock.onmessage = null;
+                        ovSock.onerror = null;
+                        ovSock.onclose = null;
+                        try {
+                            ovSock.close();
                         }
+                        catch (eOvClose) { }
+                        setTimeout(function () {
+                            if (selfLM.socket !== ovSock || (selfLM._connectSeq || 0) !== ovSeq)
+                                return;
+                            selfLM.onClose({ code: 4413, reason: 'protobuf 102 queue overflow', target: ovSock });
+                        }, 0);
                     }
                     return;
                 }
