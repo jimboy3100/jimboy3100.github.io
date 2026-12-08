@@ -1,9 +1,6 @@
 {
  "about": "Inline event handler and javascript: URL sites per tracked page outside quarantine/ and monitor/ (developers/audit/html-execution.js), developers/tests/csp.js (SEC-05). A page with more fails, a page not listed has none. Lower it after replacing one with a listener: node developers/tests/csp.js --update (it never raises a count).",
  "pages": {
-  "LMexpress/LMexpress.html": {
-   "handler": 4
-  },
   "play.html": {
    "handler": 6
   }

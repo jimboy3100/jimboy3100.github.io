@@ -4,7 +4,7 @@
  * opened again there (Spect#rejoin, Quick Respawn's refresh; added here, not moved), the
  * in-game spectator (addSpectator) and a Full Map tile of the plan (addFullSpectator, with the plan
  * cache lmFullMapTilePlan / window.lmFullMapLastPlan it opens from), moved unchanged from
- * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right after spect.js and
+ * LMexpress/engine/spect.js (#80). play.html loads it right after spect.js and
  * engine/spect/mb-login.js: window.addBox, lmFullMapTilePlan and addFullSpectator, which callers test
  * before they open a unit or a tile (app-core, world-session), exist only once Spect and its static
  * state are complete.

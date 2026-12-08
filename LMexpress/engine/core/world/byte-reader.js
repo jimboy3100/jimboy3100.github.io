@@ -5,7 +5,7 @@
  * packet parsers call. decompressMessage (ws-codec.js) returns one, and the opcode 16 world
  * updates of the main connection (packet-dispatcher.js) and of spect.js wrap their DataView in
  * one, with no copy (the same ArrayBuffer, offset and length). It replaces the browserified Buffer
- * of utils/buffer.js, which stays served at its URL for the legacy page and older copies.
+ * of utils/buffer.js (retired with the old LMexpress.html page on 2026-12-08; Git history).
  *
  * Every read goes through a DataView over the same bytes, built on the first read: an offset
  * past the end throws a RangeError of the page (as buffer.js did), which the parsers catch as a

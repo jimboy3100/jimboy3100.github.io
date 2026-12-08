@@ -13,7 +13,7 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | Path | What it is |
 | --- | --- |
 | `play.html`, `index.html` and the other root pages | The game page, the home page and the site pages in `sitemap.xml`. Root files such as `CNAME`, `.nojekyll`, `google*.html`, `7e0ef7e8...txt` and `a1b2c3...indexnow.txt` (site verification and IndexNow keys), `robots.txt`, `opensearch.xml`, `rss.xml`, `manifest.json`, `llms.txt`, `llms-full.txt`, `LICENSE`, `MITlicence.txt` and `VERSION.txt` (asked for by old installed userscripts) stay. |
-| `LMexpress/` | The core mod directory: userscript (`LMexpress.user.js`), browser extension (`extension/`), Android app (`mobileApp/`), modular engine (`engine/core/` loaded in strict order via `play.html`, `LMexpress/LMexpress.html`, and compatibility bootloader `engine/ogario.v4.js`; master/OAuth split under `engine/master/` with compatibility bootloader `engine/ogario.v4.master.js`; small compatibility shims like `engine/ogario.v4.static.js`; `engine/spect.js`, `engine/hotkeysCommand.js`, `engine/skinresolver.js`, `engine/skinregistry.js`), domain modules (`modules/` with bootloaders `LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, `LMexpress.sniff*.js`, `legend.sniff2.js`), standalone utils (`utils/`), assets/skins/css (`assets/`, `skins/`, `css/`, `themes/`), and bots (`bots/`). |
+| `LMexpress/` | The core mod directory: userscript (`LMexpress.user.js`), browser extension (`extension/`), Android app (`mobileApp/`), modular engine (`engine/core/` loaded in strict order via `play.html` and compatibility bootloader `engine/ogario.v4.js`; master/OAuth split under `engine/master/` with compatibility bootloader `engine/ogario.v4.master.js`; small compatibility shims like `engine/ogario.v4.static.js`; `engine/spect.js`, `engine/hotkeysCommand.js`, `engine/skinresolver.js`, `engine/skinregistry.js`), domain modules (`modules/` with bootloaders `LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, `LMexpress.sniff*.js`, `legend.sniff2.js`), standalone utils (`utils/`), assets/skins/css (`assets/`, `skins/`, `css/`, `themes/`), and bots (`bots/`). |
 | `LMmobile/` | Mobile controls and layout. |
 | `lib/` | One shared copy of each library (see `lib/README.md`); `lib/lm-i18n.js` and `lib/lm-theme-bridge.js` are shared with the other sites. |
 | `languages/` | Language packs. `lm-*.js` are generated from `developers/i18n/src/*.json` by `node developers/i18n/build.js` and `node developers/i18n/extension.js` (committed on purpose, never edit them by hand); `LanguagePack*.js` are kept for old URLs. |
@@ -154,18 +154,18 @@ workflow (`.github/workflows/tests.yml`, started by hand only), with loader-cont
 The strict cross-repository mode rejects dirty checkouts, and coverage reports show the inspected
 commit and working-tree status. A local commit is not proof of current remote deployment.
 
-The legacy game page LMexpress/LMexpress.html remains a supported public entry point.
-Its skin registry/resolver load before the game engine, and its single reCAPTCHA API script
-invokes both existing callbacks in the same order as play.html, retaining blocking loading
-for the legacy page. The lightweight loader-contract.js check protects these invariants.
+The old game page `LMexpress/LMexpress.html` is a redirect to play.html since 2026-12-08 (owner
+decision): a page of the generated `lm-redirect` region of `lib/lm-public-redirects.ts` (route `game`) that
+keeps the address's query and hash, with a `<noscript>` meta refresh and `rel=canonical` to play.html; it is
+out of sitemap.xml. Its address stays (old bookmarks and the userscripts of 2020 that opened it);
+public-url-contract.js checks the redirect, loader-contract.js the script order of play.html.
 
 ### Extracted modules (`LMexpress/modules/`)
 
 The `LMexpress/modules/` directory contains extracted, deduplicated domain modules that power
 `LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, and `LMexpress.sniff*.js`. Each module is a plain IIFE with a
 load guard, registers its exports on the shared `window.LM` namespace, and sets backward-compatible
-`window` globals. Registered modules in `developers/typescript.sources.json` are authored in classic `.ts` and compiled locally to their sibling `.js` scripts via `node developers/tools/build-typescript.js --write`; there is no on-site build or bundler. The legacy page `LMexpress/LMexpress.html`
-loads the module list of `LMexpress.js` with static `<script>` tags. On `play.html` (a few early modules,
+`window` globals. Registered modules in `developers/typescript.sources.json` are authored in classic `.ts` and compiled locally to their sibling `.js` scripts via `node developers/tools/build-typescript.js --write`; there is no on-site build or bundler. On `play.html` (a few early modules,
 such as `utils/_namespace.js`, have their own tags) the thin loaders queue their lists in strict order
 through `window._lmLoader`: `LMexpress.js` (its tag on the page), `lm_extended_ui.js` (started at boot by
 `engine/core/loader/feature-loaders.js`) and `skinsAndDeals.js` (loaded on demand by `shop/shop-loader.js`);
@@ -268,15 +268,13 @@ code unchanged first, in its own commit, and keep the order in which it runs.
      `developers/tests/fixtures/generated.json`;
    - two `text eol=lf` lines (the `.ts` and the `.js`) in `.gitattributes`, and a `<dir>/<name>.js merge=ours` line in its
      generated-outputs block at the end (`generated.js` checks both);
-   - its `<script>` tag (with the `?v=` of its neighbours) in `play.html` and in `LMexpress/LMexpress.html`,
-     right where the moved code ran; for `engine/core`, its `['_lmCore_<flag>', '<dir>/<name>.js']` row
-     in the `lm-core-modules` list of `LMexpress/engine/ogario.v4.ts`, in the same order as the two pages
+   - its `<script>` tag (with the `?v=` of its neighbours) in `play.html`, right where the moved code ran; for `engine/core`, its `['_lmCore_<flag>', '<dir>/<name>.js']` row
+     in the `lm-core-modules` list of `LMexpress/engine/ogario.v4.ts`, in the same order as the page
      (`developers/loader/build.js` refuses another order; `feature-loaders.js` stays last), and the
      `window._lmCore_<flag> = true;` line at the end of the file. `node developers/tools/build-typescript.js
      --write` then regenerates the `lm-required-core` copy of the list in `feature-loaders.js`;
    - the `_lmCore_<flag>` global: a declaration in `developers/types/config.d.ts`;
-   - for a `LMexpress/modules/` script instead: its row in the module list of `LMexpress/LMexpress.ts` and its
-     tag at the same place in `LMexpress/LMexpress.html`;
+   - for a `LMexpress/modules/` script instead: its row in the module list of `LMexpress/LMexpress.ts`;
    - the `"strict"` list of `developers/i18n/scan-config.json` when the file it came from is in it.
 2. **Merge call in the first 1,000 characters.** An engine core file adds its members inside
    `window._lmMergeDescriptors(<obj>, {` (`<obj>` one of `Settings`, `application`, `LM`, `drawRender`,

@@ -6,7 +6,7 @@
  *   2. master-client.js — window.master REST API client (servers, regions, parties, tokens)
  *   3. master-oauth.js  — Facebook & Google GIS/GAPI authentication
  *
- * Static entrypoints (play.html, LMexpress/LMexpress.html) load those three modules
+ * The static entrypoint play.html loads those three modules
  * directly, making this bootloader a fast no-op when window._lmMasterBootReady is true.
  */
 (function () {

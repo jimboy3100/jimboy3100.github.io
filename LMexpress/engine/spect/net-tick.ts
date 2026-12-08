@@ -23,7 +23,7 @@
  * So no run is added beyond one per slot (25 a second at most, as the timer), a missed slot is never
  * made up (a frame after a stall runs the current one once), and each entry still computes its aim
  * when it runs. Without frames (a hidden page) the timer alone runs, as before.
- * play.html and LMexpress.html load it right before spect.js; world-init.js calls it only when
+ * play.html loads it right before spect.js; world-init.js calls it only when
  * LM.init runs (the boot, after every script has loaded), never while a file loads.
  */
 interface LmNetTickEntry { id: number; fn: () => void; every: number; rank: number; acc: number; live: boolean }

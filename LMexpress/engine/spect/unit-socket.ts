@@ -691,8 +691,8 @@
 
         /** @param {DataView} message @returns {LmWuBuffer} */
         /* opcode 255: the main client's LZ4 decoder (ws-client.js LM.decompressMessage, which refuses
-         * a block that decodes short). spect.js runs only after it: play.html and LMexpress.html (the
-         * pages the userscript, the extension, the apps and Expanding Land open) load ws-client.js
+         * a block that decodes short). spect.js runs only after it: play.html (the
+         * page the userscript, the extension, the apps and Expanding Land open) loads ws-client.js
          * before spect.js, and a Spect connects only through window.legendmod. Without it the call
          * throws and handleSubmessage counts it as a block that does not decode. */
         decompressMessage(message: DataView): LmWuBuffer {

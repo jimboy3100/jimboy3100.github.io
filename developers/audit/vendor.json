@@ -23,8 +23,7 @@
       "license": "MIT",
       "notice": "header",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -38,8 +37,7 @@
       "license": "MIT",
       "notice": "header",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -54,7 +52,6 @@
       "notice": "header",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/core/boot/lib-guard.ts"
       ]
     },
@@ -69,7 +66,6 @@
       "notice": "header of LMexpress/vendor/bootstrap-colorpicker.min.css (the JS header names no licence)",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/core/boot/lib-guard.ts"
       ]
     },
@@ -84,8 +80,7 @@
       "license": "Apache-2.0",
       "notice": "header",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -112,7 +107,6 @@
       "notice": "LMexpress/vendor/toastr.LICENSE.txt",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/core/boot/lib-guard.ts"
       ]
     },
@@ -126,8 +120,7 @@
       "license": "MIT",
       "notice": "LMexpress/vendor/toastr.LICENSE.txt",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -154,7 +147,6 @@
       "notice": "LMexpress/vendor/switchery.LICENSE.txt",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/core/boot/lib-guard.ts"
       ]
     },
@@ -168,8 +160,7 @@
       "license": "MIT",
       "notice": "LMexpress/vendor/switchery.LICENSE.txt",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -184,7 +175,6 @@
       "notice": "header",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/core/boot/lib-guard.ts"
       ]
     },
@@ -198,8 +188,7 @@
       "license": "MIT",
       "notice": "header of LMexpress/vendor/rangeslider.min.js",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -214,7 +203,6 @@
       "notice": "none in the file (upstream LICENSE of npm:perfect-scrollbar@0.6.12)",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/core/boot/lib-guard.ts"
       ]
     },
@@ -228,8 +216,7 @@
       "license": "MIT",
       "notice": "none in the file (upstream LICENSE of npm:perfect-scrollbar@0.6.12)",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -242,8 +229,7 @@
       "license": "BSD-3-Clause",
       "notice": "LMexpress/vendor/protobuf.LICENSE.txt",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -260,19 +246,6 @@
       ]
     },
     {
-      "path": "LMexpress/vendor/TweenMax.min.js",
-      "name": "GSAP TweenMax",
-      "version": "1.20.5",
-      "upstream": "npm:gsap@1.20.6/src/minified/TweenMax.min.js (its banner says 1.20.5: the last 1.x code; 1.20.6 changed only the package)",
-      "match": "final-newline",
-      "sha256": "c94bc2d03441fb621b90382615edf95045336d89f92590945042453ca3bce21b",
-      "license": "LicenseRef-GreenSock-Standard-No-Charge",
-      "notice": "header (terms at http://greensock.com/standard-license)",
-      "consumers": [
-        "LMexpress/LMexpress.html"
-      ]
-    },
-    {
       "path": "LMexpress/vendor/context-menu.min.js",
       "name": "context-menu",
       "version": "unversioned",
@@ -283,8 +256,7 @@
       "license": "MIT",
       "notice": "LMexpress/vendor/context-menu.LICENSE.txt",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -298,8 +270,7 @@
       "license": "MIT",
       "notice": "LMexpress/vendor/context-menu.LICENSE.txt",
       "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ]
     },
     {
@@ -314,7 +285,6 @@
       "notice": "none (the upstream repository states no licence)",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "nicks/emoji/index.html"
       ]
     },
@@ -360,21 +330,6 @@
       "notice": "header",
       "consumers": [
         "LMexpress/shop/shop.ts"
-      ]
-    },
-    {
-      "path": "LMexpress/utils/buffer.js",
-      "name": "buffer (browserify standalone bundle)",
-      "version": "5.x",
-      "upstream": "npm:buffer@5 (>= 5.2.0, < 6) with base64-js and ieee754, browserify --standalone buffer",
-      "match": "unverified",
-      "changes": "No published file has these bytes (committed 5e1450cc1, 2020); the version range comes from its error texts.",
-      "sha256": "bb2ceead04209a46265457b156acd6d6a521b32654efaf3c8958936be6a0b71e",
-      "license": "MIT",
-      "notice": "none in the file (upstream LICENSE of npm:buffer)",
-      "consumers": [
-        "play.html",
-        "LMexpress/LMexpress.html"
       ]
     },
     {
@@ -457,7 +412,6 @@
       "notice": "LICENSE of npm:@twemoji/api@17.0.3",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "nicks/emoji/index.html"
       ]
     },
@@ -471,7 +425,6 @@
       "notice": "Google reCAPTCHA terms of service",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/captcha.html"
       ]
     },

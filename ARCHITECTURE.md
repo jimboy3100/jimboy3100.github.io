@@ -12,15 +12,15 @@ Engine paths are under `LMexpress/engine/`.
 
 | Layer | Folders and files | Dependency rules |
 | --- | --- | --- |
-| Platform and boot | `play.html`, `LMexpress/LMexpress.html`, `core/boot/`, `core/loader/`, `engine/master/`, `ogario.v4.static.js`, `captcha.js`, the phone layer `LMmobile/`, the userscript `LMexpress/LMexpress.user.js` and the extension `LMexpress/extension/` (their shared bootstrap: `developers/loader/`) | none of its own; the order is checked by `loader-contract.js` (`core-features` counts the names of `LMmobile/` as feature code: the engine core does not call the phone layer) |
+| Platform and boot | `play.html`, `core/boot/`, `core/loader/`, `engine/master/`, `ogario.v4.static.js`, `captcha.js`, the phone layer `LMmobile/`, the userscript `LMexpress/LMexpress.user.js` and the extension `LMexpress/extension/` (their shared bootstrap: `developers/loader/`) | none of its own; the order is checked by `loader-contract.js` (`core-features` counts the names of `LMmobile/` as feature code: the engine core does not call the phone layer) |
 | Domain core | `core/world/`, `core/protocols/`, `core/multibox/`, `core/spectator/`, `spect.js` and `engine/spect/`, `core/settings/` (the settings definitions), `core/replay/`, `quadtree.js`, `wasm_quadtree.js` | `world-dom`, `world-ui-functions`, `parsers-ui`, `settings-dom`, `multibox-render`, `core-ui` (no call into `core/ui/` or `core/app/`), `domain-dom`, `world-app-quick`, and the owner rules `state-*` (State ownership below) |
 | Render | `core/render/`: PixiJS (the only game renderer) with the Canvas2D painters `render-2d-*` as the input of its canvas backend; `render-pixi-gl.js` holds the only raw GL calls; the overlay canvas is a PixiJS top layer, the background canvas and Dying Light stay DOM canvases ([render README](LMexpress/engine/core/render/README.md)) | `render-network`, `render-engine-privates`, `engine-render-privates`, `raw-gl` |
 | UI | `core/ui/`, `core/app/` (menus, HUD, skins, profiles, chat), `core/input/`, `hotkeysCommand.js`, `gamepad.js`, `skinresolver.js`, `LMexpress/modules/ui/` | `input-no-protobuf-reader`; the domain core reaches it only through state, `LMEvents` or `_lmHooks` (`core-ui`) |
 | Features | `LMexpress/modules/*` (the domain modules and lazy features; `modules/utils/` and `modules/i18n/` are shared), `core/economy/`, `core/account/`, `core/rooms/`, `core/stats/`, `core/agar-config/`, `mergetimer.js`, `autoplay.js`, `anti.js`, `LMexpress/utils/` | `feature-dom-debt` (agar-config, stats, rooms), `feature-feature`, `engine-feature-privates`, `modules-engine-privates`; from the engine core: `core-features`, `core-mergetimer` |
 | Compatibility | `LMexpress/LMexpress.js` (`window.init`), the thin `LMexpress.sniff*.js`, `legend.sniff2.js`, `lm_extended_ui.js`, `skinsAndDeals.js` loaders, the bootloaders `ogario.v4.js` and `ogario.v4.master.js` of the old URLs, the `window.*` globals and `window.LMEvents` | the public contract: `public-url-contract.js` |
 
-- **Boot and loaders.** `play.html` lists the scripts in order (below); `LMexpress/LMexpress.html` is
-  the legacy page with the same mandatory order (`developers/tests/loader-contract.js`).
+- **Boot and loaders.** `play.html` lists the scripts in order (below; `developers/tests/loader-contract.js`);
+  the old game page `LMexpress/LMexpress.html` is a redirect to it since 2026-12-08.
   `engine/ogario.v4.js` and `engine/ogario.v4.master.js` are compatibility bootloaders for the old
   URLs; the code lives in `engine/core/` and `engine/master/`. `core/boot/lib-guard.js` sets up the
   library guards and the `LMEvents` bus, `core/boot/runtime-globals.js` shared runtime helpers,

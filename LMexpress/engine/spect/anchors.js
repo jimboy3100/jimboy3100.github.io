@@ -3,7 +3,7 @@
 /* anchors.js — the food anchor index of the Spect calibration (LM_ANCHOR_*, lmAnchorGrid, lmAnchorPut,
  * lmAnchorResiduals, lmAnchorLive), the robust offset of its residuals (lmMedian, lmRobustOffset) and
  * the shared reference food it is checked against (_lmFoodRef, lmFoodReference, lmFoodRefInvalidate),
- * moved unchanged from LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right
+ * moved unchanged from LMexpress/engine/spect.js (#80). play.html loads it right
  * before spect.js. Its functions read the connections (window.spects) and the main client only when
  * they are called, never while this file loads.
  */

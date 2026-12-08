@@ -1,4 +1,5 @@
-/* Old LMexpress.html must keep the mandatory script order of play.html.
+/* The loaders and the game page play.html keep their mandatory script order and contracts.
+ * The old LMexpress/LMexpress.html is a redirect to play.html since 2026-12-08 (public-url-contract.js).
  * No browser or external API calls: this tests the committed markup, not live captcha service. */
 'use strict';
 import fs = require('node:fs');
@@ -2372,9 +2373,10 @@ async function verifyBootHardening(): Promise<void> {
     console.log('ok boot hardening: AU3 coreBatchPending, AU4 feature idempotence, AV1 batch/export checks, AV4 PracticeSim gate, AW wait/startup isolation');
 }
 
-/* The served language fallback region of both game pages: current (play.html) fails boot closed when the
- * runtime or the English texts cannot be had, legacy (LMexpress.html) does not; each synchronous request
- * only for a missing file, with the page's ?v=; only the current page acknowledges a recovered file. */
+/* The served language fallback region of the game page (play.html, data-lm-startup="current") fails boot
+ * closed when the runtime or the English texts cannot be had; each synchronous request only for a missing
+ * file, with the page's ?v=; a recovered file is acknowledged. Run in any other mode (the old LMexpress.html
+ * had "legacy"; it is a redirect since 2026-12-08) or without one, it does nothing. */
 function verifyStartupLanguageRegions(): void {
     interface FakeLanguage {
         loaded(c: string): boolean;
@@ -2382,14 +2384,15 @@ function verifyStartupLanguageRegions(): void {
         setLang(c: string, opts: { save: boolean; force: boolean }, cb: () => void): void;
     }
     let combinations = 0;
-    for (const mode of ['current', 'legacy'] as const) {
-        const rel = mode === 'current' ? 'play.html' : 'LMexpress/LMexpress.html';
+    for (const mode of ['current', 'legacy', null] as const) {
+        const rel = 'play.html';
         const html = fs.readFileSync(path.join(root, rel), 'utf8');
         const region = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, rel, html), 'lm-startup-language-recovery');
-        assert.equal(region.attributes['data-lm-startup'], mode, rel + ': language fallback mode');
+        assert.equal(region.attributes['data-lm-startup'], 'current', rel + ': language fallback mode');
+        const attr = (n: string): string | null => n === 'data-lm-startup' ? mode : region.attributes[n] ?? null;
         for (const initial of ['none', 'runtime', 'english'] as const) {
             for (const succeeds of [false, true]) {
-                const label = rel + ' ' + initial + ' ' + (succeeds ? 'recovers' : 'fails');
+                const label = rel + ' ' + String(mode) + ' ' + initial + ' ' + (succeeds ? 'recovers' : 'fails');
                 const requests: string[] = [];
                 const recovered: string[] = [];
                 const calls: string[] = [];
@@ -2427,7 +2430,7 @@ function verifyStartupLanguageRegions(): void {
                     }
                 }
                 const doc = {
-                    currentScript: { getAttribute: (n: string) => region.attributes[n] ?? null },
+                    currentScript: { getAttribute: attr },
                     querySelector: () => ({ src: 'https://www.legendmod.ml/languages/lm-en.js?v=fixture' }),
                     createElement: () => ({ text: '' }),
                     head: {
@@ -2438,10 +2441,15 @@ function verifyStartupLanguageRegions(): void {
                     }
                 };
                 vm.runInNewContext(region.code, { window: w, document: doc, XMLHttpRequest: FakeXHR });
+                if (mode !== 'current') {
+                    assert.deepEqual([requests, recovered, calls, w.LM], [[], [], [], undefined], label + ': nothing outside the game page mode');
+                    combinations++;
+                    continue;
+                }
                 const expected = initial === 'none' ? (succeeds ? ['lm-i18n.js', 'lm-en.js'] : ['lm-i18n.js'])
                     : initial === 'runtime' ? ['lm-en.js'] : [];
                 assert.deepEqual(requests, expected.map(n => 'https://www.legendmod.ml/languages/' + n + '?v=fixture'), label + ': requests');
-                if (mode === 'current' && !succeeds && initial !== 'english') {
+                if (!succeeds && initial !== 'english') {
                     assert.equal(w.LM?.boot?.initState, 'failed', label + ': boot failed');
                     assert.equal(w.init._lmStubFailed, true, label + ': init stub failed');
                     assert.equal(w.LM?.boot?.requiredFailed, 'languages/' + expected[0], label + ': failed file');
@@ -2450,36 +2458,45 @@ function verifyStartupLanguageRegions(): void {
                     assert.equal(w.LM, undefined, label + ': boot state untouched');
                     if (initial !== 'none' || succeeds) assert.deepEqual(calls, ['el:false:true', 'apply'], label + ': chosen language applied');
                 }
-                assert.deepEqual(recovered, mode === 'current' && succeeds ? expected.map(n => '/languages/' + n) : [], label + ': acknowledged');
+                assert.deepEqual(recovered, succeeds ? expected.map(n => '/languages/' + n) : [], label + ': acknowledged');
                 combinations++;
             }
         }
     }
-    assert.equal(combinations, 12);
-    console.log('ok startup language fallback: current/legacy x none/runtime/english x success/failure');
+    assert.equal(combinations, 18);
+    console.log('ok startup language fallback: current (other modes do nothing) x none/runtime/english x success/failure');
 }
 
-/* The other page-mode startup regions keep their current/legacy differences: the current page catches a
- * storage error (logs it), the old page throws as it did; the Facebook SDK URL scheme of each page. */
+/* The other page-mode startup regions of the game page: storage-reset catches a storage error (logs it);
+ * the Facebook SDK by its https URL, once. Run in any other mode (the old LMexpress.html had "legacy"; it is a
+ * redirect since 2026-12-08) or without one, they do nothing. */
 function verifyStartupModeRegions(): void {
-    for (const [rel, mode] of [['play.html', 'current'], ['LMexpress/LMexpress.html', 'legacy']] as const) {
+    for (const mode of ['current', 'legacy', null] as const) {
+        const rel = 'play.html';
         const regions = inlineFixture.readInlineFixtures(root, rel, fs.readFileSync(path.join(root, rel), 'utf8'));
         const run = (id: string, sandbox: Record<string, unknown>): void => {
             const region = inlineFixture.requiredInline(regions, id);
-            assert.equal(region.attributes['data-lm-startup'], mode, rel + ' ' + id + ': page mode');
-            const doc = Object.assign({ currentScript: { getAttribute: (n: string) => region.attributes[n] ?? null } }, sandbox.document);
+            assert.equal(region.attributes['data-lm-startup'], 'current', rel + ' ' + id + ': page mode');
+            const attr = (n: string): string | null => n === 'data-lm-startup' ? mode : region.attributes[n] ?? null;
+            const doc = Object.assign({ currentScript: { getAttribute: attr } }, sandbox.document);
             vm.runInNewContext(region.code, Object.assign({}, sandbox, { document: doc }));
         };
+        if (mode !== 'current') {
+            const store: Record<string, string> = { 's/s': 'x', keep: 'y' };
+            run('lm-startup-storage-reset', { localStorage: store });
+            assert.deepEqual(store, { 's/s': 'x', keep: 'y' }, rel + ' ' + String(mode) + ': storage untouched');
+            const touched: string[] = [];
+            run('lm-startup-facebook-sdk', { document: { getElementsByTagName: () => { touched.push('tags'); return []; }, getElementById: () => { touched.push('id'); return null; }, createElement: () => { touched.push('create'); return {}; } } });
+            assert.deepEqual(touched, [], rel + ' ' + String(mode) + ': no SDK tag');
+            continue;
+        }
         const store: Record<string, string> = { 's/s': 'x', keep: 'y' };
         run('lm-startup-storage-reset', { localStorage: store });
         assert.deepEqual(store, { keep: 'y' }, rel + ': s/s removed');
         const logs: unknown[] = [];
         const blocked = new Proxy({}, { deleteProperty() { throw new Error('storage blocked'); } });
-        const attempt = (): void => run('lm-startup-storage-reset', { localStorage: blocked, console: { log: (...a: unknown[]) => logs.push(a[0]) } });
-        if (mode === 'current') {
-            attempt();
-            assert.deepEqual(logs, ['[Legend] localStorage is not available'], rel + ': storage error logged');
-        } else assert.throws(attempt, /storage blocked/, rel + ': storage error thrown as before');
+        run('lm-startup-storage-reset', { localStorage: blocked, console: { log: (...a: unknown[]) => logs.push(a[0]) } });
+        assert.deepEqual(logs, ['[Legend] localStorage is not available'], rel + ': storage error logged');
         const inserted: Array<{ id: string; src: string }> = [];
         const first = { parentNode: { insertBefore: (el: { id: string; src: string }) => { inserted.push(el); } } };
         const sdkDoc = (existing: boolean) => ({
@@ -2492,9 +2509,9 @@ function verifyStartupModeRegions(): void {
         run('lm-startup-facebook-sdk', sdkDoc(true));
         assert.equal(inserted.length, 0, rel + ': SDK tag not added twice');
         run('lm-startup-facebook-sdk', sdkDoc(false));
-        assert.deepEqual(inserted, [{ id: 'facebook-jssdk', src: (mode === 'current' ? 'https:' : '') + '//connect.facebook.net/en_US/sdk.js' }], rel + ': SDK URL');
+        assert.deepEqual(inserted, [{ id: 'facebook-jssdk', src: 'https://connect.facebook.net/en_US/sdk.js' }], rel + ': SDK URL');
     }
-    console.log('ok startup regions: current/legacy storage reset and Facebook SDK URL');
+    console.log('ok startup regions: storage reset and Facebook SDK URL of the game page (other modes do nothing)');
 }
 
 /* #114 AL: launch auto-join (modules/server/auto-join.js) with the typed SNEZ search records
@@ -4508,7 +4525,7 @@ function verifyModAnniversary(): void {
 /* Blocked storage (owner decision 2026-12-08): in a third-party frame with its storage blocked (expanding.land
  * embeds play.html) or in a strict privacy mode, reading window.localStorage (and so every getItem) throws a
  * SecurityError. A throw at load stopped a whole script, a boot step or the first connect.
- * 1. Static: no first-party script of play.html / LMexpress.html (their tags and inline regions, the modules
+ * 1. Static: no first-party script of play.html (its tags and inline regions, the modules
  *    of LMexpress.js and lm_extended_ui.js, the boot features of feature-loaders.js, LMmobile.js) touches
  *    localStorage / sessionStorage at load outside a try block, and neither do the boot-step functions below
  *    (their synchronous array callbacks included; event handlers and timers run later and are not counted).
@@ -4517,7 +4534,7 @@ function verifyModAnniversary(): void {
  *    scope where what it does not get is a do-anything stand-in; the empty-storage run proves the stand-ins. */
 function verifyBlockedStorage(): void {
     const scripts = new Set<string>();
-    for (const page of ['play.html', 'LMexpress/LMexpress.html']) {
+    for (const page of ['play.html']) {
         const html = fs.readFileSync(path.join(root, page), 'utf8');
         for (const m of html.matchAll(/<script[^>]*\ssrc="https:\/\/www\.legendmod\.ml\/([^"?#]+)/g)) scripts.add(m[1]!);
         for (const m of html.matchAll(/GENERATED by developers\/tools\/build-typescript\.js from (\S+)\.ts/g)) scripts.add(m[1]! + '.js');
@@ -4529,9 +4546,9 @@ function verifyBlockedStorage(): void {
     listed('LMexpress/lm_extended_ui.ts', /'(modules\/[\w\-/]+\.js)'/g, 'LMexpress/');
     listed('LMexpress/engine/core/loader/feature-loaders.ts', /L\.load\('\w+', 'https:\/\/www\.legendmod\.ml\/([^'?]+)/g, '');
     scripts.add('LMmobile/LMmobile.js');
-    /* the old LMexpress.html keeps its throwing startup on purpose (data-lm-startup="legacy",
-     * build-typescript.ts startupRegion); play.html runs the guarded branch of the same region */
-    const allowed = new Set(['LMexpress/modules/boot/inline/storage-reset.ts: delete localStorage[\'s/s\'];']);
+    /* no exception left: the unguarded legacy branch of storage-reset.ts went with the old LMexpress.html
+     * (a redirect to play.html since 2026-12-08) */
+    const allowed = new Set<string>();
     /* the boot steps up to the first connect (core-init.js, init.js startLM, master.init, ws-client open, the
      * Expanding Land login answer) that read storage: file and function */
     const bootFns: Array<[string, string]> = [
@@ -4761,6 +4778,6 @@ if (require.main === module) {
         if (!asyncChecksSettled) { console.error('FAIL loader-contract: the async checks never settled'); process.exitCode = 1; }
     });
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).then(() => vanillaCoreRecovery).then(verifyServiceWorkerRetirement).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
-    for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
+    verify(fs.readFileSync(path.join(root, 'play.html'), 'utf8'), 'play.html');
 }
 export = verify;

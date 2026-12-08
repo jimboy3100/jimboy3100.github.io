@@ -1,782 +1,116 @@
 <!DOCTYPE html>
-<html lang="en" translate="no" prefix="og: https://ogp.me/ns#">
- <head>
-  <meta charset="utf-8">
-  <!-- nicks, chat and the HUD stay as typed: a browser page translation rewrote them -->
-  <meta name="google" content="notranslate">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">	 
-  <title>Legend Mod Express — Agar.io Extension Alternate Client</title>
-  <meta name="description" content="Legend Mod Express alternate client for agar.io. All Legend Mod features with an alternative loading method.">
-  <meta name="keywords" content="legend mod express, agar.io extension, agario alternate client, agario mod, legend mod client, agario script">
-  <meta name="author" content="Jimboy3100 — ℄ Legend Clan">
-  <meta name="robots" content="index, follow">
-  <meta name="theme-color" content="#7c3aed">
-  <link rel="canonical" href="https://www.legendmod.ml/LMexpress/LMexpress.html">
-  <link rel="alternate" hreflang="en" href="https://www.legendmod.ml/LMexpress/LMexpress.html">
-  <link rel="alternate" hreflang="x-default" href="https://www.legendmod.ml/LMexpress/LMexpress.html">
-  <meta property="og:url" content="https://www.legendmod.ml/LMexpress/LMexpress.html">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Legend Mod Express — Agar.io Extension Alternate Client">
-  <meta property="og:description" content="Legend Mod Express alternate client for agar.io. All Legend Mod features with an alternative loading method.">
-  <meta property="og:image" content="https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Legend Mod Express Browser Extension">
-  <meta property="og:site_name" content="Legend Mod">
-  <meta property="og:locale" content="en_US">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Legend Mod Express — Agar.io Extension Alternate Client">
-  <meta name="twitter:description" content="Legend Mod Express alternate client for agar.io. All Legend Mod features with an alternative loading method.">
-  <meta name="twitter:image" content="https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png">
-  <meta name="twitter:image:alt" content="Legend Mod Express Browser Extension">
-  <link rel="schema.dcterms" href="https://purl.org/dc/terms/">
-  <meta name="dcterms.title" content="Legend Mod Express — Agar.io Extension Alternate Client">
-  <meta name="dcterms.creator" content="Jimboy3100">
-  <meta name="dcterms.description" content="Legend Mod Express alternate client for agar.io. All Legend Mod features with an alternative loading method.">
-  <meta name="dcterms.publisher" content="℄ Legend Clan">
-  <meta name="dcterms.type" content="Text">
-  <meta name="dcterms.format" content="text/html">
-  <meta name="dcterms.language" content="en">
-  <link rel="shortcut icon" href="https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif">	 
-  <!-- the fonts ogario.v3.css @import-ed (render-blocking), loaded without blocking the page as in play.html -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:400,700|Roboto:400,700|Shojumaru:400,700|Allura:400,700|Oswald:400,700&amp;subset=cyrillic,cyrillic-ext,greek,greek-ext,latin-ext,vietnamese" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:400,700|Roboto:400,700|Shojumaru:400,700|Allura:400,700|Oswald:400,700&amp;subset=cyrillic,cyrillic-ext,greek,greek-ext,latin-ext,vietnamese"></noscript>
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/master.css">
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/bootstrap-colorpicker.min.css"></link>
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/toastr.min.css"></link>
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/switchery.min.css"></link>
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/rangeslider.css"></link>
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/perfect-scrollbar.min.css"></link>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"></link>
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/css/ogario.v3.css">
-  <link rel="stylesheet" href="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.5.0/css/flag-icon.min.css">
-  <!-- PixiJS downloads while the scripts below run; the loader still runs it (as in play.html: the same URL as
-       render-pixi-init.js _lmPixiUrl, no crossorigin or integrity, so the browser fetches it once) -->
-  <link rel="preload" as="script" href="https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js">
-  <!--script src="https://deltav4.gitlab.io/standby-server.js"></script-->
-  <!--script src="https://deltav4.gitlab.io/standby-server.js"></script-->
-  <script src="https://www.legendmod.ml/LMexpress/standby-server.js"></script>
-  <!-- lm-startup-storage-reset:start -->
-<script data-lm-startup="legacy">
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/storage-reset.ts
-/* Historical game startup compatibility. Distinguish the old page's
- * throwing behavior from the current page's guarded storage operation. */
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- the old game page, retired on 2026-12-08: the game is https://www.legendmod.ml/play.html (one page per purpose) -->
+<title>Legend Mod</title>
+<link rel="canonical" href="https://www.legendmod.ml/play.html">
+<meta name="robots" content="noindex, follow">
+<noscript><meta http-equiv="refresh" content="0; url=https://www.legendmod.ml/play.html"></noscript>
+<!-- lm-redirect:start -->
+<script data-lm-redirect="game">
+// GENERATED by developers/tools/build-typescript.js from lib/lm-public-redirects.ts
+/* Public compatibility redirects. Keep synchronous inline execution in the old pages. */
 (function () {
-    const mode = document.currentScript?.getAttribute('data-lm-startup');
-    if (mode === 'legacy') {
-        delete localStorage['s/s'];
-    }
-    else if (mode === 'current') {
-        try {
-            delete localStorage['s/s'];
-        }
-        catch (e) {
-            console.log('[Legend] localStorage is not available', e);
-        }
-    }
-})();
-</script>
-<!-- lm-startup-storage-reset:end -->
-
-<script src="https://www.legendmod.ml/lib/jquery-3.8.0.min.js"></script>	
-<script src="https://www.legendmod.ml/LMexpress/vendor/protobuf.min.js?v=c7b991377d88"></script>
-   <script i="hope" u="gamer">
-  </script>
-		<div id="captchaWindow" style="display:none; position:absolute; top:0px; left:0px; width: 100%; height: 100%; background-color: rgba(0,0,0,0.8); z-index:500">
-			<div id="verifyUser" style="position:absolute; top:50%; left:50%; margin-left:-152px; margin-top:-40px;"></div>
-		</div>
-
-
-		<div id="captchaWindowV3" style="display:none;"></div>	 
-  <script src="https://www.legendmod.ml/LMexpress/vendor/jquery-ui-1.14.2-draggable.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/bootstrap-3.4.1.min.js?v=61a984c5b092"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/bootstrap-colorpicker.min.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/toastr.min.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/switchery.min.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/rangeslider.min.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/perfect-scrollbar.jquery.min.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/utils/key-event.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/utils/foggy.js"></script>
-  <!-- the same start as play.html (the old LanguagePackEnglish.js switched the saved language back to English) -->
-    <!-- Texts in the language chosen in Legend Mod (built from developers/i18n/src): lm-i18n.js writes the
-         chosen language's file right after itself; English (lm-en.js) is the fallback for missing texts.
-         Both stay parser-blocking on purpose: the scripts after them read the texts while they run (see play.html). -->
-    <script src="https://www.legendmod.ml/languages/lm-i18n.js" charset="utf-8"></script>
-    <script src="https://www.legendmod.ml/languages/lm-en.js" charset="utf-8"></script>
-    <!-- lm-startup-language-recovery:start -->
-<script data-lm-startup="legacy">
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/language-recovery.ts
-/* On agar.io this page is written with document.write and Chrome may refuse such scripts. The runtime and
- * the English texts (the fallback of every text, read while the mod starts) then come synchronously; the
- * chosen language comes asynchronously and is applied when it is there, like a language picked in the
- * menu (LMi18n.setLang: texts, old globals, the menus). Nothing happens when they are there.
- * Keep the synchronous fallback before the core boot scripts. No new URL,
- * network path, language-selection semantics or changes to required boot policy.
- * Page-specific failure handling is explicitly selected by the inline tag. */
-(function () {
-    // This local structural view avoids the legacy Window any index signature
-    // and does not redeclare the incomplete public-site LMi18n interface.
-    const w = window;
-    const mode = document.currentScript?.getAttribute('data-lm-startup');
-    if (mode !== 'current' && mode !== 'legacy')
+    'use strict';
+    const script = document.currentScript;
+    if (!script)
         return;
-    const current = mode === 'current';
-    const en = document.querySelector('script[src*="/languages/lm-en.js"]');
-    const q = en ? (/\?v=[^&#]+/.exec(en.src) || [''])[0] : '';
-    function failRequired(file) {
-        if (!current)
-            return;
-        var lm = w.LM = w.LM || {};
-        var boot = lm.boot = lm.boot || {};
-        if (!boot.requiredFailed)
-            boot.requiredFailed = 'languages/' + file;
-        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' ||
-            boot.initState === 'running') {
-            boot.initState = 'failed';
-            if (!boot.initError)
-                boot.initError = 'Required script failed: ' + boot.requiredFailed;
-        }
-        if (w.init && w.init._lmStub)
-            w.init._lmStubFailed = true;
-    }
-    function need(file, ok) {
-        try {
-            var x = new XMLHttpRequest();
-            x.open('GET', 'https://www.legendmod.ml/languages/' + file + q, false);
-            x.send();
-            if (x.status !== 200)
-                return false;
-            var s = document.createElement('script');
-            s.text = x.responseText;
-            (document.head || document.documentElement).appendChild(s);
-            if (!current)
-                return true;
-            if (ok() && typeof w._lmBootRecover === 'function')
-                w._lmBootRecover('/languages/' + file);
-            return ok();
-        }
-        catch (_) {
-            return false;
-        }
-    }
-    if (!w.LMi18n)
-        need('lm-i18n.js', function () { return !!w.LMi18n; });
-    const L = w.LMi18n;
-    if (!L) {
-        failRequired('lm-i18n.js');
-        return;
-    }
-    if (!L.loaded('en'))
-        need('lm-en.js', function () { return !!L.loaded('en'); });
-    // Preserve current-page fail-closed boot behavior. Old LMexpress.html
-    // did not have this additional English-pack readiness barrier.
-    if (current && !L.loaded('en')) {
-        failRequired('lm-en.js');
-        return;
-    }
-    var c = L.lang();
-    /* the menus filled by id (languages/LanguagePackHandler.js) too, when it ran before the file came */
-    if (c !== 'en' && !L.loaded(c))
-        L.setLang(c, { save: false, force: true }, function () {
-            if (typeof w.lmApplyLanguagePack === 'function') {
-                try {
-                    w.lmApplyLanguagePack();
-                }
-                catch (_) { }
+    const route = script.getAttribute('data-lm-redirect');
+    const rawParts = location.hash.slice(1).split('&');
+    const lmHashParts = rawParts.filter(part => /^lm=[A-Za-z0-9_%.,:+=-]{1,512}$/.test(part));
+    function safeSearch(allowedKeys) {
+        if (!location.search)
+            return '';
+        const src = new URL(location.search, 'https://www.legendmod.ml').searchParams;
+        const dst = new URL('https://www.legendmod.ml').searchParams;
+        src.forEach((value, key) => {
+            if (allowedKeys.indexOf(key) >= 0 && value.length <= 256 && !/[\r\n\0<>]/.test(value)) {
+                dst.append(key, value);
             }
         });
-})();
-</script>
-<!-- lm-startup-language-recovery:end -->
-  <script src="https://www.legendmod.ml/LMexpress/modules/utils/_namespace.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/skins/animated-skins.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/userscripts/userscripts.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/modules/ui/hud-fixes.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/i18n.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/proto.decoder.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.master.regionobj.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/engine/master/master-config.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/master/master-client.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/master/master-oauth.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.master.js" charset="utf-8"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js" integrity="sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU" crossorigin="anonymous" async></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js"></script>		 
-  <!--script type="text/javascript" id="cookieinfo" src="//cookieinfoscript.com/js/cookieinfo.min.js" data-bg="#645862" data-fg="#FFFFFF" data-link="#F1D600" data-height= "50" data-cookie="CookieInfoScript" data-text-align="left" data-close-text="Got it!" data-message="We use cookies to enhance your experience. By continuing using our scripts, you agree to our use of cookies."></script-->
-  <script src="https://www.legendmod.ml/LMexpress/vendor/TweenMax.min.js"></script>
-  <script src="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.js"></script>
-    <script type="application/ld+json">
-    {
-        "@context": "https://schema.org",
-        "@graph": [
-            {
-                "@type": "Organization",
-                "@id": "https://www.legendmod.ml/#organization",
-                "name": "℄ Legend Clan",
-                "url": "https://www.legendmod.ml/",
-                "logo": "https://www.legendmod.ml/LMexpress/assets/icons/icon512.png"
-            },
-            {
-                "@type": "WebPage",
-                "@id": "https://www.legendmod.ml/LMexpress/LMexpress.html",
-                "url": "https://www.legendmod.ml/LMexpress/LMexpress.html",
-                "name": "Legend Mod Express — Alternate Client",
-                "description": "Legend Mod Express alternate client for agar.io with all features.",
-                "isPartOf": {"@id": "https://www.legendmod.ml/#website"},
-                "inLanguage": "en"
-            },
-            {
-                "@type": "SoftwareApplication",
-                "name": "Legend Mod Express",
-                "applicationCategory": "GameApplication",
-                "operatingSystem": "Web Browser",
-                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
-            },
-            {
-                "@type": "BreadcrumbList",
-                "itemListElement": [
-                    {"@type": "ListItem", "position": 1, "name": "Legend Mod", "item": "https://www.legendmod.ml/"},
-                    {"@type": "ListItem", "position": 2, "name": "LM Express", "item": "https://www.legendmod.ml/LMexpress/LMexpress.html"}
-                ]
-            }
-        ]
+        const str = dst.toString();
+        return str ? '?' + str : '';
     }
-    </script>
- </head>
-
-<body> 
- <div id="fb-root"></div>
- <!-- lm-startup-facebook-sdk:start -->
-<script data-lm-startup="legacy">
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/facebook-sdk.ts
-/* Existing SDK loader; do not alter login flow, SDK or permissions. */
-(function () {
-    const mode = document.currentScript?.getAttribute('data-lm-startup');
-    if (mode !== 'current' && mode !== 'legacy')
-        return;
-    const d = document, id = 'facebook-jssdk';
-    var fjs = d.getElementsByTagName('script')[0];
-    if (d.getElementById(id))
-        return;
-    var js = d.createElement('script');
-    js.id = id;
-    js.src = mode === 'legacy'
-        ? '//connect.facebook.net/en_US/sdk.js'
-        : 'https://connect.facebook.net/en_US/sdk.js';
-    if (!fjs || !fjs.parentNode)
-        throw Error('Facebook SDK: missing script parent');
-    fjs.parentNode.insertBefore(js, fjs);
-})();
-</script>
-<!-- lm-startup-facebook-sdk:end -->
- <div id="overlays" style="position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 200;">
-  <div id="helloContainer" data-logged-in="0" data-has-account-data="0" data-party-state="0" data-results-state="0" data-gamemode="">
-   <div id="leftPanel" class="side-container left-container">
-    <div class="agario-panel agario-side-panel agario-profile-panel">
-     <div class="clearfix" style="margin-bottom: 16px;">
-      <img class="agario-profile-picture" src="https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png"/>
-                                   <div class="agario-profile-name-container">
-                                        <div class="agario-profile-name"></div>
-                                        <div id="coins" style="display: inline-block;">💰000</div>
-                                        <div id="dna" style="display: inline-block;">💊000</div>
-                                        <div id="trophy" style="display: inline-block;">🏆000</div>
-                                    </div>
-                                    <img class="vanilla-skin-preview" src="https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png" />
-                                    <div id="user-stats" class="clearfix" style="position: relative; top: 10px; width: 100%; display: none;">
-                                        <div id="close-stats" style="float: right;">X</div>
-                                        <br />
-                                        <div id="stats-content" style="float: right; width: 50%; display: inline-block; font-size: 12px;"></div>
-                                        <div id="user-info" style="font-size: 12px;"></div>
-										<div style="font-size: 12px;">
-										<div id="UserProfileName"><span data-i18n="misc.page.nameLabel">Name:</span> <div id="UserProfileName1" class="user-name" style="display:inline-block" data-i18n="misc.page.guest">Guest</div></div>
-										<div id="UserProfileUUID"><span data-i18n="misc.page.uidLabel">UID:</span> <input id="UserProfileUUID1" class="user-name" style="display:inline-block; width: 180px; font-size: 9px;"></div>
-										<div id="UserProfileUID"><span data-i18n="misc.page.socialIdLabel">Social ID:</span> <input id="UserProfileUID1" class="user-name" style="display:inline-block"></div>
-										<div id="TimesUsedPanel" class="user-name" style="display:inline-block;"><span data-i18n="misc.page.timesUsedLabel">Times Used:</span> <div id="TimesUsed" style="display:inline-block"></div></div>
-										</div>
-                                    </div>
-     </div>
-     <div style="position: relative;" class="clearfix">
-      <div class="agario-exp-bar progress">
-       <span class="progress-bar-text"></span>
-       <div class="progress-bar progress-bar-striped" style="width: 0%;"></div>
-      </div>
-      <div class="progress-bar-border"></div>
-      <div class="progress-bar-star"></div>
-     </div>
-     <br clear="both"/>
-                                <div style="display: none; width: 100%;">
-                                    <select id="s-boost" class="form-control" onchange="" required="" style="float: left; width: 60%;">
-                                        <option selected="" value="" data-itr="--Select boost--"></option>
-                                        <option value="mass_boost_3x_24h" data-itr="mass_boost_3x_24h(990):"></option>
-                                        <option value="mass_boost_3x_1h" data-itr="mass_boost_3x_1h(490):"></option>
-                                        <option value="mass_boost_2x_24h" data-itr="mass_boost_2x_24h(790):"></option>
-                                        <option value="mass_boost_2x_1h" data-itr="mass_boost_2x_1h(290):"></option>
-                                        <option value="xp_boost_3x_24h" data-itr="xp_boost_3x_24h(990):"></option>
-                                        <option value="xp_boost_3x_1h" data-itr="xp_boost_3x_1h(490):"></option>
-                                        <option value="xp_boost_2x_24h" data-itr="xp_boost_2x_24h(790):"></option>
-                                        <option value="xp_boost_2x_1h" data-itr="xp_boost_2x_1h(290):"></option>
-                                    </select>
-                                    <button id="buy-boost" class="btn btn-primary" style="float: left; width: 20%;">BUY</button>
-                                    <button id="use-boost" class="btn btn-success" style="float: left; width: 20%;">USE</button>
-                                </div>
-                                <br clear="both" />
-                                <div id="xp-active" style="width: 100%;"></div>
-                                <div id="mass-active" style="width: 100%;"></div>
-                                <div id="quest-active" style="width: 100%;"></div>
-                                <div id="player-skins" class="submenu-panel" style="display: none; width: 100%; height: 250px;"></div>
-
-                                <div id="potions" class="clearfix" style="display: none">
-                                    <div id="potion1" class="potion">
-                                        <img src="https://www.legendmod.ml/LMexpress/assets/icons/potion_empty.png" />
-                                        <div>empty</div>
-                                    </div>
-                                    <div id="potion2" class="potion">
-                                        <img src="https://www.legendmod.ml/LMexpress/assets/icons/potion_empty.png" />
-                                        <div>empty</div>
-                                    </div>
-                                    <div id="potion3" class="potion">
-                                        <img src="https://www.legendmod.ml/LMexpress/assets/icons/potion_empty.png" />
-                                        <div>empty</div>
-                                    </div>
-                                </div>
-                                <br clear="both" />
-    </div>
-	</div>
-   <div class="center-container">
-    <div id="mainPanel" class="agario-panel">
-     <div role="form" novalidate>
-      <div class="form-group clearfix"></div>
-       <div class="form-group clearfix">
-        <input id="nick" class="form-control" placeholder="Nick" data-i18n-placeholder="pack.name" data-i18n-data-original-title="pack.insertYourInGame" autofocus />
-        <select id="gamemode" class="form-control" required data-i18n-data-original-title="pack.theModeToPlay">
-         <option value=":ffa" data-itr="page_gamemode_ffa"></option>
-         <option value=":battleroyale" data-itr="page_gamemode_battle_royale"></option>
-         <option value=":teams" data-itr="page_gamemode_teams"></option>
-         <option value=":experimental" data-itr="page_gamemode_experimental"></option>
-         <option value=":party" data-itr="page_party"></option>
-        </select>
-       </div>
-       <div id="locationUnknown">
-        <select id="region" class="form-control" required data-i18n-data-original-title="pack.theRegionToPlay">
-         <option selected value="" data-itr="page_region_select"></option>
-	 <option value="Private" data-i18n="misc.page.private">Private</option>
-         <option value="US-Atlanta" data-itr="page_region_north_america"></option>
-         <option value="BR-Brazil" data-itr="page_region_south_america"></option>
-         <option value="EU-London" data-itr="page_region_europe"></option>
-         <option value="RU-Russia" data-itr="page_region_russia"></option>
-         <option value="TK-Turkey" data-itr="page_region_turkey"></option>
-         <option value="JP-Tokyo" data-itr="page_region_east_asia"></option>
-         <option value="CN-China" data-itr="page_region_china"></option>
-         <option value="SG-Singapore" data-itr="page_region_oceania"></option>
-        </select>
-       </div>
-       <div class="form-group" id="agario-main-buttons">
-       <div class="row">
-        <button type="button" class="btn btn-info btn-settings"><i class="glyphicon glyphicon-cog"></i></button>
-        <button type="submit" class="btn btn-play btn-primary btn-needs-server" data-itr="page_play" data-i18n="pack.play"></button>
-        <button type="submit" class="btn btn-play-guest btn-success btn-needs-server" data-itr="page_play_as_guest" data-i18n="pack.playAsGuest"></button>
-        <button type="submit" onclick="toggleSocialLogin(); return false" class="btn btn-warning btn-login-play btn-needs-server" data-itr="page_login_and_play" data-i18n="pack.loginAndPlay"></button>
-       </div>
-       <div id="socialLoginContainer" style="display:none;">
-        <div class="row">
-         <button onclick="master.facebookLogin(); return false;" class="btn btn-primary btn-login btn-fb">
-          <span class="fa fa-facebook fa-lg" style="position: absolute; left: 15px; top: 12px;"></span>
-          <span class="btn-text" data-itr="page_menu_login_facebook" data-i18n="pack.signInWithFacebook"></span>
-         </button>
-        </div>
-        <div class="row">
-         <button id="gplusLogin" class="btn btn-primary btn-login btn-gplus">
-          <span class="gplus-icon"></span>
-          <span class="btn-text" data-itr="page_menu_login_google" data-i18n="pack.signInWithGoogle"></span>
-         </button>
-        </div>
-       </div>
-      </div>
-      <div id="settings" class="checkbox" style="display:none;">
-       <div style="float: left; width: 200px;">
-        <div id="locationKnown"></div>
-       </div>
-       <div style="float: right; width: 120px;">
-        <button class="btn btn-warning btn-spectate btn-needs-server" data-itr="page_spectate" data-i18n="agario.page_spectate" data-i18n-data-original-title="pack.spectate">Spectate</button>
-        <button id="logoutbtn" onclick="logout(); return false;" class="btn btn-danger btn-logout" data-itr="page_logout" data-i18n="agario.page_logout" data-i18n-data-original-title="pack.logout">Logout</button>
-       </div>
-       <br clear="both"/>
-      </div>
-     </div>
-    </div>
-   </div>
-   <div id="rightPanel" class="side-container right-container">
-    <div class="agario-panel agario-side-panel agario-party">
-     <div class="agario-party-6">
-      <h4><center data-itr="page_party"></center></h4>
-      <div class="party-text" data-itr="page_party_join_error"></div>
-      <div class="clearfix" style="margin: 10px -10px 0px -10px;">
-       <button id="closePartyAlert" class="btn btn-primary btn-block" data-itr="page_back_button"></button>
-      </div>
-     </div>
-    </div>
-   </div>
-  </div>
- </div>
- <canvas id="canvas"></canvas>
- <script src="https://www.legendmod.ml/LMexpress/utils/buffer.js" charset="utf-8"></script>	
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/launch-params.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/quadtree.js" charset="utf-8"></script>	
- <script src="https://www.legendmod.ml/LMexpress/engine/wasm_quadtree.js" charset="utf-8"></script>
- <!-- Keep the same skin registry/resolver order as play.html for old installed loaders. -->
- <script src="https://www.legendmod.ml/LMexpress/engine/skinregistry.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/skinresolver.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/boot/lib-guard.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-players.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/stats/history-badges.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/rooms/private-rooms.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-ghosts.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-feed-match.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-looks.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-twins.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-observations.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-motion-conf.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-food-store.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-food-frame.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-food-dedup.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/multibox/mb-camera-hud.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/agar-identity.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/agar-auth.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/boot/runtime-globals.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/agar-actions.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/byte-reader.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/native-proto.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/xp-panel.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/video-skins.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-index.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-values.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-catalog.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-evaluators.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-party.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-challenges.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-products.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-events.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/agar-config/config-economy.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/settings/theme-presets.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/el-teams.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/settings/map-settings.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/settings/setting-writer.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/settings/render-backend-pref.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/settings/settings-theme.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-theme-controls.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-theme-apply.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-helpers.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-core.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-input-actions.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-visibility.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-respawn.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-spectator-controls.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-multibox.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-multibox-roster.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-visual-controls.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-hud.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-chat-state.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-menu-visibility.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-settings-storage.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-menu.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-menu-controls.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-menu-build.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-ui-bindings.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-menu-panels.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-play-controls.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-play-entry.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-life-events.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-profile-identity.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-profiles.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-skins.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-skin-jobs.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-skin-lookup.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-minimap.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-cell-style.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-party-state.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-server-session.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-ppv7.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-chat-upload.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-audio.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-targeting.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/app/app-skin-upload.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-index.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-pool.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-entity.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-jelly.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-motion.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-labels.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-model.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/world-reader.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/opcode-readers.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/ppv7.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/registry.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/agario.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/garix.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/sigmally.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/protocols/senpa.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/world-state.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-client.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-receive.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-lifecycle.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-replay.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-close.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-actions.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-spawn.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-aim-auth.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-codec.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/map-event.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/ws-packet-guard.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/packet-dispatcher.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/proto-economy.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/proto-account.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/proto-skins.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/proto-arena.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/economy-handlers.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/ui/match-results.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/economy/potions.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/account/user-settings.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/economy/boosts.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/economy/quests.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/account/user-info.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/leaderboard.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/spectator/follow-target.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/world-session.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/spectator/spect-controller.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/map-bounds.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/world-cell-updates.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/private-world-updates.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/cell-identity-scan.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/agar-world-updates.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/own-cell-lifecycle.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/player-metrics.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/aim-controller.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/world-init.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/profiler-net.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/profiler.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/world/frame-step.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-el-map.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-gl.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-scene-gate.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-glsl.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-skin-gpu.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-skin-upload.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-land-pack.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-shape-pack.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-label-atlas.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-cell-pack.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-init.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-cells.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-text.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-world.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-fx.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-frame-layers.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-pixi-ctx.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-pixi-draw.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-pixi-path.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-pixi-removed.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-guides.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-map.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-borders-food.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-rings.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-areas.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-overlays.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/render/render-pixi-deathfx.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/input/hotkeys-setup.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/input/input-handlers.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/boot/core-init.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/ui/gui-context-chat.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/ui/team-panels.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/ui/server-browser.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/replay/replay-runtime.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/core/loader/feature-loaders.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/hotkeysCommand.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/captcha.js" charset="utf-8"></script>		
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/unit-profile.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/coords.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/orientation.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/anchors.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/viewport-plan.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/net-tick.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/unit-transform.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/unit-own.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/unit-socket.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/unit-spawn.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/unit-send.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/mb-login.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/factories.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/spect/fullmap-health.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/autoplay.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/mergetimer.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/engine/anti.js" charset="utf-8"></script>	
- <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.static.js" charset="utf-8"></script>
- <script src="https://www.legendmod.ml/LMexpress/utils/ProLicenceUsersTableJS.js"></script>
- <!-- Legend Mod shared modules -->
- <!-- Core foundation -->
- <script src="https://www.legendmod.ml/LMexpress/modules/utils/html-escape.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/utils/clipboard.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/utils/css-color.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/utils/object.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/utils/inject.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/auth/auth.js"></script>
- <!-- i18n & boot state -->
- <script src="https://www.legendmod.ml/LMexpress/modules/i18n/i18n-bridge.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/i18n/chat-translation.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/premium.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/boot-state.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/version.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/skins/skin-utils.js"></script>
- <!-- Theme & chrome -->
- <script src="https://www.legendmod.ml/LMexpress/modules/theme/hud-bg.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/theme/theme-data.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/theme/theme-sync.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/theme/ui-kit.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/theme/modal-chrome.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/dyinglight/dyinglight.js"></script>
- <!-- UI -->
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/menu.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/panel-toggles.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/leaderboard-skins.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/skin-changer.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/button-hover.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/promo.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/effects.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/copy-tools.js"></script>
- <!-- Chat -->
- <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-media.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-panel-toggles.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-commands.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-emphasis.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/chat/chat-embeds.js"></script>
- <!-- Server & search -->
- <script src="https://www.legendmod.ml/LMexpress/modules/server/snez-api.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/server/snez-relay.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/server/server-search.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/server/auto-join.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/server/agar-versions.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/ui/hud-logs.js"></script>
- <!-- Settings & Admin -->
- <script src="https://www.legendmod.ml/LMexpress/modules/settings/settings-io.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/settings/settings-ui.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/settings/cloud-settings.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/admin/ban-system.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/admin/admin.js"></script>
- <!-- Shop helpers & skin shop modules -->
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-modal-factory.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-button-helpers.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-deal-card.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-loader.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-config-resolver.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-theme.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-i18n.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/deal-utils.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-image-loader.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-ownership.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/deal-skin-helpers.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-discovery.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-balance.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-promo.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-equip.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-config-validation.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-payment.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-grid-helpers.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-buy-skin.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-deals-grid.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-config-loader.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/skin-shop-core.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-auth-state.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-uploader.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/shop/shop-modal.js"></script>
- <!-- Boot pipeline -->
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/init.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js"></script>
- <script src="https://www.legendmod.ml/LMexpress/modules/boot/post-boot.js"></script>
- <!-- One API load, both existing callbacks; preserve legacy blocking execution order. -->
- <!-- lm-startup-captcha-callback:start -->
-<script>
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/captcha-callback.ts
-/* Bug #32 fix: single reCAPTCHA load with a combined callback.
- * Defined before api.js so the callback always exists when reCAPTCHA calls it.
- * Preserve the combined callback for the existing single reCAPTCHA script.
- * No change to verification, challenge flow, token handling or API request. */
-function onloadRecaptcha() {
-    if (typeof onloadCallback === 'function')
-        onloadCallback();
-    if (typeof onloadCallbackV3 === 'function')
-        onloadCallbackV3();
-}
-</script>
-<!-- lm-startup-captcha-callback:end -->
- <script src="https://www.google.com/recaptcha/api.js?onload=onloadRecaptcha&amp;render=explicit"></script>
- <!-- Google login: GIS (new) is loaded by ogario.v4.master.js on our domains;
-      gapi.auth2 (deprecated) is only needed when injected into agar.io's origin. -->
- <!-- lm-startup-google-sdk:start -->
-<script>
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/google-sdk.ts
-/* Keep existing host-specific Google SDK selection and timing. */
-(function () {
-    const w = window;
-    if (/(^|\.)(legendmod\.ml|expanding\.land|jimboy3100\.github\.io)$/i.test(location.hostname || "")) {
-        /* On our own domains, GIS handles login: skip the deprecated gapi library entirely.
-           Still call gapiAsyncInit so setup() runs (it branches to GIS). On DOMContentLoaded, not on
-           load: a stalled third-party script (async, it holds load) left the Google button without
-           its sign-in. */
-        if (document.readyState !== "loading") {
-            if (w.gapiAsyncInit)
-                w.gapiAsyncInit();
+    function buildHash(anchor) {
+        const out = (anchor ? [anchor] : []).concat(lmHashParts);
+        return out.length ? '#' + out.join('&') : '';
+    }
+    switch (route) {
+        case 'home': {
+            const first = rawParts[0] || '';
+            const homeAnchor = /^(Scripts|About|Features|Changelog|FPS|Developers|LMmobile|lm-install|lm-faq-[A-Za-z0-9-]+|controls|macros|skins|troubleshooting|servers)$/.test(first) ? first : null;
+            const target = new URL('https://www.legendmod.ml/' + safeSearch(['lm', 'nav', 'ref', 'v']) + buildHash(homeAnchor));
+            location.replace(target.href);
+            return;
         }
-        else
-            document.addEventListener("DOMContentLoaded", function () {
-                if (w.gapiAsyncInit)
-                    w.gapiAsyncInit();
-            });
+        case 'skins': {
+            const first = rawParts[0] || '';
+            const skinAnchor = /^[A-Za-z0-9_-]{1,64}$/.test(first) ? first : null;
+            const target = new URL('https://www.legendmod.ml/skins/' + safeSearch(['lm', 'v']) + buildHash(skinAnchor));
+            location.replace(target.href);
+            return;
+        }
+        case 'clan': {
+            const first = rawParts[0] || '';
+            const clanAnchor = /^(Clan|Members|Policies|Videos|Gallery|Friendship|BasicStrategy|ServerStatus|[A-Za-z0-9_-]{1,64})$/.test(first) && !/^lm=/.test(first) ? first : null;
+            const target = new URL('https://www.legendmod.ml/Lc/Lc.html' + safeSearch(['lm', 'nav', 'v']) + buildHash(clanAnchor));
+            location.replace(target.href);
+            return;
+        }
+        case 'game':
+            /* LMexpress/LMexpress.html, the old game page (retired on 2026-12-08): the game page with the
+             * address's query and hash as they are (play.html reads its own launch parameters) */
+            location.replace('https://www.legendmod.ml/play.html' + location.search + location.hash);
+            return;
+        case 'extension-privacy':
+            /* LMexpress/privacy.html: keeps what the address carried (#lm= language and theme from the game
+             * or another Legend site, ?lm=) after #extension */
+            location.replace('https://www.legendmod.ml/privacy.html' + safeSearch(['lm']) + '#' + ['extension'].concat(rawParts.filter(function (p) { return p && p !== 'extension' && /^lm=/.test(p); })).join('&'));
+            return;
+        case 'features':
+        case 'developers':
+        case 'faq':
+            break;
+        default:
+            return;
     }
+    const target = new URL('/', location.origin);
+    target.search = location.search;
+    target.searchParams.delete('nav');
+    const parts = rawParts;
+    let anchor;
+    if (route === 'features')
+        anchor = 'Features';
+    else if (route === 'developers')
+        anchor = 'Developers';
     else {
-        /* On agar.io (extension): load gapi.auth2 for their Google client ID (a failed script:
-           master-oauth.js hears its error and the Google button says it is blocked) */
-        var s = document.createElement("script");
-        s.src = "https://apis.google.com/js/client:platform.js?onload=gapiAsyncInit";
-        s.async = true;
-        s.defer = true;
-        document.head.appendChild(s);
+        switch (parts[0]) {
+            case 'controls':
+            case 'macros':
+                anchor = 'lm-faq-gameplay';
+                break;
+            case 'skins':
+                anchor = 'lm-faq-howDoIAdd';
+                break;
+            case 'troubleshooting':
+                anchor = 'lm-faq-setup';
+                break;
+            case 'servers':
+                anchor = 'lm-faq-doesLegendModWork';
+                break;
+            default: anchor = 'lm-faq-setup';
+        }
     }
+    target.hash = [anchor].concat(parts.filter(part => part.indexOf('lm=') === 0)).join('&');
+    location.replace(target.href);
 })();
 </script>
-<!-- lm-startup-google-sdk:end -->
- <div style="font-family:'Ubuntu'">&nbsp;</div>
- <!-- Universal Analytics removed (UA shut down 2023-07-01); no-op ga() stub for old calls -->
- <!-- lm-startup-analytics-compat:start -->
-<script>
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/analytics-compat.ts
-/* Google Analytics (Universal Analytics) was removed: Google stopped recording UA data in 2023,
- * so it only sent requests. LMexpress.js still calls ga() from a link's onclick; keep a no-op.
- * Keep the existing no-op compatibility; never overwrite a truthy owner. */
-(function () {
-    const w = window;
-    w.ga = w.ga || function () { };
-})();
-</script>
-<!-- lm-startup-analytics-compat:end -->
- <!-- lm-startup-apply-language:start -->
-<script>
-// GENERATED by developers/tools/build-typescript.js from LMexpress/modules/boot/inline/apply-language.ts
-/* Existing final page translation pass: the texts marked data-i18n above (profile, boosts, potions,
- * region list...) in the chosen language; a language change fills them again (LMi18n.setLang applies
- * the whole page) */
-(function () {
-    const w = window;
-    if (w.LMi18n)
-        w.LMi18n.apply(document.body);
-})();
-</script>
-<!-- lm-startup-apply-language:end -->	
- <!--script src="https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit" async defer></script-->	
- </body>	
+<!-- lm-redirect:end -->
+<style>body { background: #111; color: #ddd; font-family: sans-serif; text-align: center; padding-top: 40px; } a { color: #01d9cc; }</style>
+</head>
+<body>
+<p><a href="https://www.legendmod.ml/play.html">https://www.legendmod.ml/play.html</a></p>
+</body>
 </html>

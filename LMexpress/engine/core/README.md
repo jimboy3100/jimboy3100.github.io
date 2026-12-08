@@ -4,7 +4,7 @@ The engine of the game page, split by domain into classic scripts under `LMexpre
 file is a TypeScript source (`.ts`, registered in `developers/typescript.sources.json`) built to the
 committed `.js` that the pages load. Layers, load order and state owners: [ARCHITECTURE.md](../../../ARCHITECTURE.md).
 
-- `play.html` and `LMexpress/LMexpress.html` load every core file with its own parser-blocking tag, in
+- `play.html` loads every core file with its own parser-blocking tag, in
   the order of the `lm-core-modules` list of the compatibility bootloader `../ogario.v4.js` (which loads
   the same list itself only for a page that has no tags for them).
 - `boot/lib-guard.js` creates the shared engine objects (`window.legendmod` = `LM`, `application`,

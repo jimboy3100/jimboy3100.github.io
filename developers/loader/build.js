@@ -220,7 +220,7 @@ function coreInventory(engine, read) {
         if (!text.includes('window.' + flag + ' = true'))
             throw new Error(p + ': missing completion assignment ' + flag);
     }
-    for (const page of ['play.html', 'LMexpress/LMexpress.html']) {
+    for (const page of ['play.html']) {
         const html = norm(read(page)).replace(/<!--[\s\S]*?-->/g, '');
         const scripts = [...html.matchAll(/<script\b([^>]*?)\bsrc\s*=\s*(['"])(.*?)\2[^>]*>/gi)]
             .filter((m) => /\/LMexpress\/engine\/core\//.test(m[3]));

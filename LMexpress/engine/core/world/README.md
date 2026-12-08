@@ -68,7 +68,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   parsers call (`readUInt8`, `readUInt16LE`, `readUInt32LE`, `readInt32LE`, `readDoubleLE`, `writeUInt8`), every
   read through a `DataView` (a `RangeError` past the end); `decompressMessage` returns one and the opcode 16
   updates of `_lmOp16` and spect.js wrap their bytes in one (no copy). It replaced `utils/buffer.js` on
-  play.html (the file stays served; `LMexpress/LMexpress.html` still loads it). Loaded right before native-proto.js.
+  play.html (the file was retired with the old `LMexpress/LMexpress.html` page on 2026-12-08). Loaded right before native-proto.js.
 - `native-proto.js`: the agar.io protobuf message types (`mesega`, the compressed request decoder
   `decodeCompressedMobileData`) taken from the one schema parse of `LMexpress/proto.decoder.js`
   (`window._lmProtoRoot`; its `window.decodeMobileData` is the one envelope decoder), the pending opcode-130

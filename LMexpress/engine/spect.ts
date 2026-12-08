@@ -2,7 +2,7 @@
 //SPECS v4.8 WORKS UNTIL HERE
 
 /* The Spect unit (#80): this file is the Spect class with the state its connections share; its
- * helpers are classic scripts of engine/spect/ that play.html and LMexpress.html load around it:
+ * helpers are classic scripts of engine/spect/ that play.html loads around it:
  *   before it: unit-profile.js (lmUnitProfileIdx, loadMultiCellSkin, lmPreloadUnitSkin), coords.js
  *     (LM_WORLD_SIZE, lmRawToWorld, lmWorldToRaw, lmMainCentre, lmMainScale, lmDisplayFlip, lmXfFwd,
  *     lmXfInv), orientation.js (LM_ORI, lmGhostOrientationCounts, lmDecideOrientation), anchors.js

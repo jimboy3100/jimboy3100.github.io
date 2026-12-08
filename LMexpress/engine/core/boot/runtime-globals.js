@@ -1879,7 +1879,7 @@ function makeUpperCaseAfterUnderline(str) {
 }
 /* Skin asset resolver (engine/skinresolver.js): the one definition of skin URLs, their cache
  * identity, the places to try and the skin kinds (custom, vanilla, premium, level, flag). Every
- * entry loads it before this file: play.html and LMexpress.html in order
+ * entry loads it before this file: play.html in order
  * (developers/tests/loader-contract.js), engine/ogario.v4.js first of the modules it adds; it works
  * without its registry. Only if its download failed is it asked once more; until it arrives
  * this stand-in loads each skin under its own URL and knows no skin kinds. */

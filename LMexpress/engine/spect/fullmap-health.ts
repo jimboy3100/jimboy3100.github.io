@@ -1,7 +1,7 @@
 // @ts-check
 /* fullmap-health.js — the Full Map health for the console and the HUD (window.lmFullMapHealth) and the
  * immediate reconnect of the spectators that gave up (window.lmFullMapRetry), moved unchanged from
- * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right after the unit factories
+ * LMexpress/engine/spect.js (#80). play.html loads it right after the unit factories
  * (engine/spect/factories.js: lmFullMapTilePlan), so it exists only once Spect, its static state and
  * the tile plan do.
  */

@@ -39,7 +39,7 @@ window.lmApplyLanguagePack = function () {
     $("#connect2").text(Languageletter12a).attr('data-original-title', Languageletter12);
     $("#server-join").text(Languageletter13);
     $("#join-party-btn-2").text(Languageletter13);
-    /* The main-menu Home tab controls of play.html and LMexpress.html (#nick, #region, #gamemode, Play, Play as guest,
+    /* The main-menu Home tab controls of play.html (#nick, #region, #gamemode, Play, Play as guest,
      * Login and play, the Facebook / Google sign-in texts, Spectate, Logout) carry data-i18n / data-i18n-placeholder /
      * data-i18n-data-original-title attributes with the pack keys of Languageletter8, 8a, 10, 11, 14-19 and 31;
      * LMi18n.apply fills them on every language change. agar.io's setUI writes the data-itr texts of the same buttons

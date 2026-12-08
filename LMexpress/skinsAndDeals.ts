@@ -4,8 +4,8 @@
  * Preserves public URL contract (https://www.legendmod.ml/LMexpress/skinsAndDeals.js)
  * used by extensions, userscripts, and lazy-loading from play.html via BeforeSpecialDeals().
  *
- * - On LMexpress.html, all shop modules are preloaded before LMexpress.js; calling or loading
- *   this bootloader initializes the CDN environment and opens SpecialDeals() immediately.
+ * - When the shop modules are already loaded (a second load of this bootloader), it initializes the
+ *   CDN environment and opens SpecialDeals() immediately.
  * - On play.html (where only core LMexpress modules were queued by LMexpress.js), it dynamically
  *   loads the shop modules in strict dependency order (async = false) and opens the modal once loaded.
  */

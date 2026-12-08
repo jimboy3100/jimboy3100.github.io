@@ -37,7 +37,7 @@ thresholds and the tile and spawn timers.
 
 ## Load order
 
-`play.html` and `LMexpress/LMexpress.html` load the unit as one block of parser-blocking scripts after
+`play.html` loads the unit as one block of parser-blocking scripts after
 `../captcha.js` and before `LMexpress/LMexpress.js`:
 
 1. `unit-profile.js`, `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `net-tick.js`;

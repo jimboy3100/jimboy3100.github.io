@@ -65,7 +65,7 @@
             return false;
         }
         var targetTab = tab || 'skins';
-        /* --- Reuse existing shop if already loaded (or preloaded via LMexpress.html) --- */
+        /* --- Reuse existing shop if already loaded --- */
         if ($('#specialShopModal').length || (LM.shop._modalReady && typeof window.SpecialDeals === 'function')) {
             if (typeof window.SpecialDeals === 'function') {
                 if (typeof LM.shop.initShopEnvironment === 'function') {

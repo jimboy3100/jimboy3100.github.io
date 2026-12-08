@@ -7,7 +7,7 @@ shop, leagues and profile windows (`LMexpress/modules/`) show what these files r
 itself is downloaded by `../../master/master-config.js`. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 The sources are the `.ts` files of this folder; a `.js` name here means its `.ts` source (AGENTS.md). They
-load as classic core scripts, in this order in `play.html`, `LMexpress/LMexpress.html` and the
+load as classic core scripts, in this order in `play.html` and the
 `lm-core-modules` list of `LMexpress/engine/ogario.v4.ts` (other core scripts sit between some of them):
 `LMexpress/engine/core/agar-config/agar-identity.js`, `LMexpress/engine/core/agar-config/agar-auth.js`,
 `LMexpress/engine/core/agar-config/agar-actions.js`, `LMexpress/engine/core/agar-config/config-index.js`,
@@ -101,7 +101,7 @@ load as classic core scripts, in this order in `play.html`, `LMexpress/LMexpress
   taken off the pending list when the server answers (`../world/proto-skins.js`) or the send fails, and
   the potion digger runs once at a time.
 - No new DOM or toast use and no new read of feature-module globals here.
-- A core script is added or moved in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modules`
+- A core script is added or moved in `play.html` and the `lm-core-modules`
   list together; `node developers/loader/build.js --core` writes the required-core list of
   `../loader/feature-loaders.js` from it.
 

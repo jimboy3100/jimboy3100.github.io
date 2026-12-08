@@ -1,7 +1,7 @@
 // @ts-check
 /* viewport-plan.js — the server view of a connection (lmServerViewSize, lmPlayerViewScale) and the
  * Full Map viewport planner (lmFullMapAxis, lmFullMapPlan), moved unchanged from
- * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right before spect.js.
+ * LMexpress/engine/spect.js (#80). play.html loads it right before spect.js.
  * Pure functions of their arguments and the constants here: no Spect, no state. The plan cache
  * (lmFullMapTilePlan, window.lmFullMapLastPlan), the Spect scratch arrays (_lmSvSize, _lmSvWorld),
  * the population thresholds and the tile and spawn timers stay in spect.js.

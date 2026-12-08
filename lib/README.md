@@ -8,25 +8,24 @@ pages and the old game page share one file (and one browser cache entry). Before
 use the one here; before removing one, search every page, script, test and the other repositories
 (expandingland, legendworld-help, LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`.
 
-Every third-party file (the ones below, `skins/jquery.lazyload.min.js`, `LMexpress/utils/buffer.js`,
+Every third-party file (the ones below, `skins/jquery.lazyload.min.js`,
 `LMexpress/engine/senpa_module.js`, the socket.io copies, and the Twemoji CDN script with its SRI) is recorded in
 `developers/audit/vendor.json`: version, upstream file, sha256, SPDX licence, licence notice and consumers.
 Licence notices that the minified files lack are next to them as `LMexpress/vendor/*.LICENSE.txt`.
 
 | Library | File | Version | Loaded by |
 | --- | --- | --- | --- |
-| jQuery | `lib/jquery-3.8.0.min.js` | 3.8.0 | play.html, LMexpress/LMexpress.html (the site pages run native code without jQuery) |
-| jQuery UI | `LMexpress/vendor/jquery-ui-1.14.2-draggable.js` | 1.14.2, Draggable only | play.html, LMexpress/LMexpress.html (Legend Mod uses only `.draggable()`) |
-| Bootstrap (JS) | `LMexpress/vendor/bootstrap-3.4.1.min.js` | 3.4.1, with the Legend Mod security patches its header names | play.html, LMexpress/LMexpress.html, the library guard in LMexpress/engine/core/boot/lib-guard.js |
-| Bootstrap Colorpicker | `LMexpress/vendor/bootstrap-colorpicker.min.js`, `LMexpress/vendor/bootstrap-colorpicker.min.css` | 2.3.6 (Apache-2.0) | play.html, LMexpress/LMexpress.html, library guard |
-| perfect-scrollbar | `LMexpress/vendor/perfect-scrollbar.jquery.min.js`, `LMexpress/vendor/perfect-scrollbar.min.css` | 0.6.12 | play.html, LMexpress/LMexpress.html, library guard |
-| rangeslider.js | `LMexpress/vendor/rangeslider.min.js`, `LMexpress/vendor/rangeslider.css` | 2.3.3 (without the window resize handler; see developers/audit/vendor.json) | play.html, LMexpress/LMexpress.html, library guard |
-| Switchery | `LMexpress/vendor/switchery.min.js`, `LMexpress/vendor/switchery.min.css` (notice: `LMexpress/vendor/switchery.LICENSE.txt`) | 0.8.2 | play.html, LMexpress/LMexpress.html, library guard |
-| toastr | `LMexpress/vendor/toastr.min.js`, `LMexpress/vendor/toastr.min.css` (notice: `LMexpress/vendor/toastr.LICENSE.txt`) | 2.1.4 | play.html, LMexpress/LMexpress.html, library guard |
-| protobuf.js | `LMexpress/vendor/protobuf.min.js` (notice: `LMexpress/vendor/protobuf.LICENSE.txt`) | 7.6.6 | play.html, LMexpress/LMexpress.html |
-| GSAP TweenMax | `LMexpress/vendor/TweenMax.min.js` | 1.20.5 (npm gsap 1.20.6) | LMexpress/LMexpress.html (legacy page only; no Legend Mod code calls it since the HUD tilt uses the Web Animations API) |
-| context-menu | `LMexpress/vendor/context-menu.min.js`, `LMexpress/vendor/context-menu.min.css` (notice: `LMexpress/vendor/context-menu.LICENSE.txt`) | unversioned: a plain ES `class ContextMenu` (no jQuery) from a 2019 CodePen | play.html, LMexpress/LMexpress.html (the chat context menu of core/ui/gui-context-chat.ts) |
-| DisMojiPicker | `LMexpress/vendor/DisMojiPicker.js` | 16b62f40d6bd, the one commit of Je7z/disMojiPicker (no release; no licence stated) | play.html, LMexpress/LMexpress.html, nicks/emoji/index.html |
+| jQuery | `lib/jquery-3.8.0.min.js` | 3.8.0 | play.html (the site pages run native code without jQuery) |
+| jQuery UI | `LMexpress/vendor/jquery-ui-1.14.2-draggable.js` | 1.14.2, Draggable only | play.html (Legend Mod uses only `.draggable()`) |
+| Bootstrap (JS) | `LMexpress/vendor/bootstrap-3.4.1.min.js` | 3.4.1, with the Legend Mod security patches its header names | play.html, the library guard in LMexpress/engine/core/boot/lib-guard.js |
+| Bootstrap Colorpicker | `LMexpress/vendor/bootstrap-colorpicker.min.js`, `LMexpress/vendor/bootstrap-colorpicker.min.css` | 2.3.6 (Apache-2.0) | play.html, library guard |
+| perfect-scrollbar | `LMexpress/vendor/perfect-scrollbar.jquery.min.js`, `LMexpress/vendor/perfect-scrollbar.min.css` | 0.6.12 | play.html, library guard |
+| rangeslider.js | `LMexpress/vendor/rangeslider.min.js`, `LMexpress/vendor/rangeslider.css` | 2.3.3 (without the window resize handler; see developers/audit/vendor.json) | play.html, library guard |
+| Switchery | `LMexpress/vendor/switchery.min.js`, `LMexpress/vendor/switchery.min.css` (notice: `LMexpress/vendor/switchery.LICENSE.txt`) | 0.8.2 | play.html, library guard |
+| toastr | `LMexpress/vendor/toastr.min.js`, `LMexpress/vendor/toastr.min.css` (notice: `LMexpress/vendor/toastr.LICENSE.txt`) | 2.1.4 | play.html, library guard |
+| protobuf.js | `LMexpress/vendor/protobuf.min.js` (notice: `LMexpress/vendor/protobuf.LICENSE.txt`) | 7.6.6 | play.html |
+| context-menu | `LMexpress/vendor/context-menu.min.js`, `LMexpress/vendor/context-menu.min.css` (notice: `LMexpress/vendor/context-menu.LICENSE.txt`) | unversioned: a plain ES `class ContextMenu` (no jQuery) from a 2019 CodePen | play.html (the chat context menu of core/ui/gui-context-chat.ts) |
+| DisMojiPicker | `LMexpress/vendor/DisMojiPicker.js` | 16b62f40d6bd, the one commit of Je7z/disMojiPicker (no release; no licence stated) | play.html, nicks/emoji/index.html |
 | FingerprintJS | `LMexpress/vendor/fingerprintjs-3.4.2.min.js` (notice: `LMexpress/vendor/fingerprintjs-3.4.2.LICENSE.txt`) | 3.4.2 (MIT; v4 and later are under a source-available licence and stay out) | no page: developers/tools/build-typescript.js puts it at the head of LMexpress/standby-server.js |
 | PixiJS | `LMexpress/vendor/pixi-8.23.0.min.js` (MIT, notice in `pixi-8.23.0.LICENSE.txt`) | 8.23.0, `dist/pixi.min.js` of the npm package without its source map line | the only game renderer (#74 R): loaded lazily by `L.load('pixi')` (render-pixi-init.js `_lmPixiBoot`, started by `setCanvas`) for every `renderBackend` choice: WebGL2 by default (`auto`, `webgl`), WebGPU opt-in (`webgpu`), its canvas backend (`canvas`, and devices without WebGL2) |
 | Legend language packs | `lib/lm-i18n.js` | generated | the site pages, expanding.land, help.expanding.land |

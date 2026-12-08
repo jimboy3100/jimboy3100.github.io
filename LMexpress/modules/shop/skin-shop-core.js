@@ -41,7 +41,7 @@
         set: function (v) { skinShopPage = v; },
         configurable: true
     });
-    // ── Canonical owner bridges (all owners load earlier in skinsAndDeals.js / LMexpress.html) ──
+    // ── Canonical owner bridges (all owners load earlier in skinsAndDeals.js) ──
     function ownedLookupFor(map) {
         if (typeof LM.shop.createOwnedSkinLookup === 'function')
             return LM.shop.createOwnedSkinLookup(map);

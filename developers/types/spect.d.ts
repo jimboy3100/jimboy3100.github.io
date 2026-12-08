@@ -133,8 +133,8 @@ interface LmMbAccount {
     waiters?: Array<(ok: boolean) => void>;
     failAt?: number;
 }
-/* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html,
- * LMexpress.html) without a test: the button is assumed there (master-oauth.js tests it) */
+/* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html)
+ * without a test: the button is assumed there (master-oauth.js tests it) */
 interface Document { getElementById(elementId: 'gplusLogin'): HTMLElement; }
 /* the core's indexed-list helpers (window.lmCellIdx of ogario.v4.js, or spect.js's plain ones) */
 interface LmSpectIdx {

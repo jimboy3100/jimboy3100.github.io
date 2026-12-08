@@ -2,7 +2,7 @@
 /* Malformed world updates on agar.io / Expanding Land / private servers (the normal parser):
  * the real handleMessage, handleSubmessage, decompressMessage, updateCells,
  * _lmCellIdentityScan and flushCellsData of ogario/ogario.v4.js run in a vm with the site's own
- * packet reader (core/world/byte-reader.js; a version from before it: extras/buffer.js) and are fed
+ * packet reader (core/world/byte-reader.js; a version from before it: utils/buffer.js from the Git history) and are fed
  *   - golden packets: the 979 world updates of the real recording extras/jim.lm (private server,
  *     protocol 6 records) and agar.io / Expanding Land packets written to the layouts below,
  *     plain (opcode 16) and LZ4 compressed (opcode 255); the world they build must stay exactly
@@ -28,6 +28,7 @@ const fs = require("fs");
 const vm = require("vm");
 const path = require("path");
 const crypto = require("crypto");
+const childProcess = require("child_process");
 const sourcePaths = require("./lib/source-paths");
 const sourceAst = require("./lib/source-ast");
 const testHelpers = require("./lib/test-helpers");
@@ -39,7 +40,12 @@ const args = process.argv.slice(2);
 const oldAt = args.indexOf('--old');
 const oldFile = oldAt >= 0 ? args.splice(oldAt, 2)[1] : null;
 const srcFile = args[0] || _lmResolvePath('ogario/' + ('ogario.v4.js'));
-const bufferSrc = _lmReadSource(_lmResolvePath('extras/' + ('buffer.js')));
+/* the packet reader of the versions before core/world/byte-reader.js (window.buffer.Buffer): LMexpress/utils/buffer.js,
+ * retired from the site on 2026-12-08 (developers/audit/manifest.json); read from the Git history, and only when such
+ * a version is tested (an argument or --old) */
+const BUFFER_JS_AT = '8257f1b306f75ad6855d50a096881b18ac9d4e25:LMexpress/utils/buffer.js';
+let bufferJs = null;
+const bufferSrc = () => bufferJs ?? (bufferJs = childProcess.execFileSync('git', ['-C', _root, 'show', BUFFER_JS_AT], { encoding: 'utf8', maxBuffer: 1 << 24 }).replace(/\r\n/g, '\n'));
 const byteReaderSrc = sourcePaths.readByteReader();
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
@@ -134,7 +140,7 @@ function client(src) {
     gObj.global = gObj;
     vm.createContext(gObj);
     /* the packet reader the source wraps its bytes in: LmByteReader, or window.buffer.Buffer before it */
-    vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc : byteReaderSrc, gObj);
+    vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc() : byteReaderSrc, gObj);
     vm.runInContext(p.helpers + '\n' + p.helperFns.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => k in t ? t[k] : noop });
     if (p.rd)

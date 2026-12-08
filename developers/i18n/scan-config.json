@@ -298,7 +298,6 @@
     "LMexpress/utils/legendhelper.js",
     "LMexpress/utils/dyinglight.js",
     "LMexpress/utils/BleedingMod.js",
-    "LMexpress/utils/buffer.js",
     "LMexpress/utils/foggy.js",
     "LMexpress/utils/key-event.js",
     "LMexpress/utils/rotating500images.js",

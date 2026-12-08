@@ -21,7 +21,6 @@ const LEGACY_MAP = {
     'ogario/senpa_module.js': 'LMexpress/engine/senpa_module.js',
     'ogario/themes/catalogue.json': 'LMexpress/themes/catalogue.json',
     'extras/dyinglight.js': 'LMexpress/utils/dyinglight.js',
-    'extras/buffer.js': 'LMexpress/utils/buffer.js',
     'extras/legendhelper.js': 'LMexpress/utils/legendhelper.js',
     'extras/BleedingMod.js': 'LMexpress/utils/BleedingMod.js',
     'extras/rotating500images.js': 'LMexpress/utils/rotating500images.js',

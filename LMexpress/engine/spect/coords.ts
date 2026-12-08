@@ -1,8 +1,8 @@
 // @ts-check
 /* coords.js — the coordinate contract of every Spect connection (LM_WORLD_SIZE, lmRawToWorld,
  * lmWorldToRaw, the main connection's centre and scale, the Rotate Map flip and the snapshot
- * transforms lmXfFwd / lmXfInv), moved unchanged from LMexpress/engine/spect.js (#80). play.html and
- * LMexpress.html load it right before spect.js. The main client (window.legendmod) is read only when a
+ * transforms lmXfFwd / lmXfInv), moved unchanged from LMexpress/engine/spect.js (#80). play.html
+ * loads it right before spect.js. The main client (window.legendmod) is read only when a
  * function is called, never while this file loads.
  */
 

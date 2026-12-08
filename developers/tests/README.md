@@ -125,12 +125,12 @@ developers/i18n/README.md). The tests:
   the ones in comments, `--no-cross` skips the other repositories. It also fails on a tracked file that a
   committed `.gitignore` ignores (`lib/tracked-ignored.js`, with a temporary-repository self-test; the
   allowed ones are listed with the reason in its `ALLOWED`).
-- `public-url-contract.js` and `loader-contract.js`: the public URLs keep serving their classic scripts, and the
-  old `LMexpress/LMexpress.html` keeps the mandatory script order of play.html (also the `lm-loader bootstrap`
-  block, identical in every public loader).
+- `public-url-contract.js` and `loader-contract.js`: the public URLs keep serving their classic scripts (the old
+  `LMexpress/LMexpress.html` redirects to play.html), and play.html keeps its mandatory script order (also the
+  `lm-loader bootstrap` block, identical in every public loader).
 - `release-identity.js`: the version strings of one release agree. Every non-hash `www.legendmod.ml` `?v=` of
   play.html equals `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts`; every content-hash vendor
-  ref (`?v=` and 12 hex digits) of play.html, LMexpress/LMexpress.html and `engine/core/boot/lib-guard.ts` equals
+  ref (`?v=` and 12 hex digits) of play.html and `engine/core/boot/lib-guard.ts` equals
   sha256[0:12] of the file's LF bytes; OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a
   shallow clone); `VERSION.txt` equals `pageVersion` of `developers/loader/userscript.ts` and
   `extension-content.ts`; the extension manifest version equals `knowledge/extension.json`; every legendmod.ml
@@ -599,7 +599,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [hooks.test](hooks.test.cts) | hooks | Node | The local git hooks (developers/hooks/commit-msg, pre-commit and pre-push, developers/tools/hooks.js), each case |
 | [incremental-build](incremental-build.ts) | release only (no feature) | Node | The incremental builds of developers/tools/build-typescript.js and build-node-typescript.js write the same |
 | [live-trophies](live-trophies.ts) | live-trophies | Node | Live daily trophies (#143): the runtime (LMexpress/challenges/core/live.js), its ledger and the game |
-| [loader-contract](loader-contract.ts) | loaders | Node | Old LMexpress.html must keep the mandatory script order of play.html. |
+| [loader-contract](loader-contract.ts) | loaders | Node | The loaders and the game page play.html keep their mandatory script order and contracts. |
 | [malformed](malformed.ts) | world | Node | Malformed world updates on agar.io / Expanding Land / private servers (the normal parser): |
 | [mbswap](mbswap.ts) | multibox | Node | LMEvents 'multiboxSwap' for every change of the multibox unit you control, with the real code cut |
 | [practice](practice.ts) | practice, vmglobal | Node | Practice arena: simulation physics, determinism, scoring, personal best storage, and the |

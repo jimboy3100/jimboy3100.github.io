@@ -977,7 +977,6 @@
         "LMexpress/engine/ogario.v4.js",
         "LMexpress/LMexpress.js",
         "play.html",
-        "LMexpress/LMexpress.html",
         "LMexpress/LMexpress.ts",
         "LMexpress/engine/ogario.v4.ts",
         "LMexpress/LMexpress.sniff.ts",
@@ -1477,7 +1476,8 @@
         "skins/skins3.html",
         "skins/skinsworking.html",
         "Lc/index.html",
-        "LMexpress/privacy.html"
+        "LMexpress/privacy.html",
+        "LMexpress/LMexpress.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",
@@ -1686,8 +1686,7 @@
         "developers/tests/fixtures/generated.json"
       ],
       "outputs": [
-        "play.html",
-        "LMexpress/LMexpress.html"
+        "play.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",

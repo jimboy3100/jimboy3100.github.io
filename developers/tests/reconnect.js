@@ -3142,7 +3142,7 @@ pending.push((async () => {
  * synchronous connects). The pages' #region has no inline onchange; the delegated handler of setUI
  * sets app.region and leaves Expanding Land, then runs it. */
 (() => {
-    const pages = ['play.html', 'LMexpress/LMexpress.html'];
+    const pages = ['play.html'];
     const inline = pages.map((p) => { const m = /<select[^>]*\sid="region"[^>]*>/.exec(fs.readFileSync(path.join(root, p), 'utf8')); return m ? /\sonchange\s*=/i.test(m[0]) : null; });
     const i = src.indexOf('$(document).on("change", "#region"'), j = src.indexOf('/* If Private was already selected', i);
     const handlers = [];
@@ -3160,7 +3160,7 @@ pending.push((async () => {
                 handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; }, master, setters.window.lmSetLegendWorld);
     const regionSel = { value: 'Private' };
     handlers.forEach((fn) => fn.call(regionSel));
-    check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html / LMexpress.html, one delegated handler)', inline.every((x) => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && copies.join('|') === 'app' && LM.isLegendWorld === false && ogario.isLegendWorld === false, JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region, copies }));
+    check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html, one delegated handler)', inline.every((x) => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && copies.join('|') === 'app' && LM.isLegendWorld === false && ogario.isLegendWorld === false, JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region, copies }));
 })();
 /* AM-2b: a private server joined without the Private list (Join box, link, server search) shows
  * Private in #region; picking the region of the arena before again reconnects (the real changeregion:
@@ -3242,12 +3242,12 @@ pending.push((async () => {
     }
     check('a full storage on the agar.io login and Game Over: the login goes on (config id in effect, skin map, wallet) and the death screen shows', !thrown.length && calls.join() === 'skin map,wallet,death screen' && win.agarversion === 'v15/12345/', JSON.stringify({ thrown, calls, agarversion: win.agarversion }));
 })();
-/* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
+/* Load L7 on the game page: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
  * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the
- * generated lm-startup-google-sdk region of each page (modules/boot/inline/google-sdk.ts), run as served. */
+ * generated lm-startup-google-sdk region of play.html (modules/boot/inline/google-sdk.ts), run as served. */
 (() => {
-    const res = ['play.html', 'LMexpress/LMexpress.html'].map((p) => {
+    const res = ['play.html'].map((p) => {
         const html = fs.readFileSync(path.join(root, p), 'utf8');
         let code;
         try {
@@ -3267,7 +3267,7 @@ pending.push((async () => {
         const a = run('loading'), b = run('interactive');
         return a.inits === 1 && a.doc.join() === 'DOMContentLoaded' && !a.win.length && b.inits === 1 && !b.doc.length && !b.win.length ? 'ok' : p + ': ' + JSON.stringify([a, b]);
     });
-    check('L7: play.html and LMexpress.html set up Google sign-in on DOMContentLoaded (at once past loading), never on window load', res.every((x) => x === 'ok'), res.join(' | '));
+    check('L7: play.html sets up Google sign-in on DOMContentLoaded (at once past loading), never on window load', res.every((x) => x === 'ok'), res.join(' | '));
 })();
 /* EN-1: a shared private-server link (?sip=wss://party.delt.io&r=Private&m=10020, modules/server/auto-join.js
  * joinSIPonstart) builds the Private list with deleteGamemode(), whose 100 ms timer selected 5001 and fired the

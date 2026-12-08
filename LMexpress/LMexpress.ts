@@ -4,8 +4,8 @@
  * Preserves synchronous window.init(modVersion, loaderName) contract required by
  * LMexpress.user.js, extension/content.js, and play.html.
  *
- * - On LMexpress.html, all modules are already loaded before this script; it runs
- *   LM.boot.runImmediateStartup() immediately.
+ * - When boot/init.js has already loaded (a page that loads the modules itself, or a second load of this
+ *   file), it runs LM.boot.runImmediateStartup() immediately.
  * - On play.html (no static module <script> tags), it synchronously exposes a queueing
  *   window.init(), loads the domain modules in strict dependency order (async = false),
  *   and boot/init.js completes startup + drains any queued init() call.

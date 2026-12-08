@@ -369,14 +369,13 @@ function buildSnapshot(rows) {
         path.join(ROOT, 'LMexpress/engine/core/settings/map-settings.js')
     ]);
     if (rows.some(row => CORE_COMPOSED_OUTPUTS.includes(row.output))) {
-        // Composition reads public loader templates, their exact inventory and both
-        // static HTML entrypoints. Protect all of them from concurrent changes.
+        // Composition reads public loader templates, their exact inventory and the
+        // static HTML entrypoint play.html. Protect all of them from concurrent changes.
         const loader = require('../loader/build.js');
         for (const rel of [
             'developers/loader/build.js',
             'developers/loader/build.ts',
             'play.html',
-            'LMexpress/LMexpress.html',
             ...loader.CORE_TARGETS
         ])
             files.add(path.join(ROOT, rel));
@@ -559,7 +558,9 @@ const REDIRECT_REGIONS = [
     { output: 'skins/skins3.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
     { output: 'skins/skinsworking.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
     { output: 'Lc/index.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="clan">' },
-    { output: 'LMexpress/privacy.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="extension-privacy">' }
+    { output: 'LMexpress/privacy.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="extension-privacy">' },
+    /* the old game page, a redirect to play.html since 2026-12-08 */
+    { output: 'LMexpress/LMexpress.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="game">' }
 ];
 const NICK_REGIONS = [
     /* the embedded style class, first in the head */
@@ -633,9 +634,9 @@ const BOOT_SCREEN_REGIONS = [
     { output: 'play.html', source: 'LMexpress/modules/boot/inline/boot-loading-text.ts', scriptOutput: 'LMexpress/modules/boot/inline/boot-loading-text.js', start: '<!-- lm-boot-texts:start -->', end: '<!-- lm-boot-texts:end -->', opening: '<script>' },
     { output: 'play.html', source: 'LMexpress/modules/boot/inline/boot-screen.ts', scriptOutput: 'LMexpress/modules/boot/inline/boot-screen.js', start: '<!-- lm-boot-screen:start -->', end: '<!-- lm-boot-screen:end -->', opening: '<script>' }
 ];
-/* The game pages' startup scripts, each at its original place. One source serves the current page
- * (play.html) and the old one (LMexpress/LMexpress.html); data-lm-startup keeps their differences
- * (storage errors, language fallback policy, Facebook SDK URL). id="lm-sw-retire" stays. */
+/* The game page's startup scripts, each at its original place. data-lm-startup="current" selects the
+ * page mode of storage-reset, language-recovery and facebook-sdk (the old LMexpress/LMexpress.html, which
+ * ran them in a legacy mode, is a redirect to play.html since 2026-12-08). id="lm-sw-retire" stays. */
 const startupRegion = (output, name, opening = '<script>') => ({
     output,
     source: 'LMexpress/modules/boot/inline/' + name + '.ts',
@@ -659,14 +660,7 @@ const GAME_STARTUP_REGIONS = [
     startupRegion('play.html', 'analytics-compat'),
     startupRegion('play.html', 'mobile-loader'),
     startupRegion('play.html', 'apply-language'),
-    startupRegion('play.html', 'referral-compat'),
-    startupRegion('LMexpress/LMexpress.html', 'storage-reset', '<script data-lm-startup="legacy">'),
-    startupRegion('LMexpress/LMexpress.html', 'language-recovery', '<script data-lm-startup="legacy">'),
-    startupRegion('LMexpress/LMexpress.html', 'facebook-sdk', '<script data-lm-startup="legacy">'),
-    startupRegion('LMexpress/LMexpress.html', 'captcha-callback'),
-    startupRegion('LMexpress/LMexpress.html', 'google-sdk'),
-    startupRegion('LMexpress/LMexpress.html', 'analytics-compat'),
-    startupRegion('LMexpress/LMexpress.html', 'apply-language')
+    startupRegion('play.html', 'referral-compat')
 ];
 /* One owner of every generated region of the game pages: one composed product per page */
 const GAME_PAGE_REGIONS = [...BOOT_SCREEN_REGIONS, ...GAME_STARTUP_REGIONS];

@@ -2,7 +2,7 @@
 // @ts-check
 /* unit-profile.js — the profile a multibox unit plays (lmUnitProfileIdx) and the preload of its profile
  * skin (loadMultiCellSkin, lmPreloadUnitSkin), moved unchanged from LMexpress/engine/spect.js (#80).
- * play.html and LMexpress.html load it right before spect.js. The application, the profiles and the
+ * play.html loads it right before spect.js. The application, the profiles and the
  * player slots are read only when a function is called, never while this file loads.
  */
 /** @param {Spect} spect @returns {ProfileId | -1} */

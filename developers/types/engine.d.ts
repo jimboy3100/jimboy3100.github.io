@@ -1,6 +1,6 @@
 /* Types of the top-level engine files (LMexpress/engine/*.js) and the page helpers in LMexpress/utils/
  * that are type-checked (developers/tsconfig.check.json); utils/dyinglight.js has its own
- * dyinglight.d.ts. Left unchecked: minified or vendor code: quadtree.js, foggy.js, buffer.js,
+ * dyinglight.d.ts. Left unchecked: minified or vendor code: quadtree.js, foggy.js,
  * senpa_module.js (Emscripten glue); the loader bootstrap copy in ogario.v4.js. */
 
 /* utils/key-event.js: the fields the KeyEvent constructor sets (modifiers set <name>Key) and what it is made from */

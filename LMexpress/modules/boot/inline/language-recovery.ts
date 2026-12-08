@@ -4,7 +4,8 @@
  * menu (LMi18n.setLang: texts, old globals, the menus). Nothing happens when they are there.
  * Keep the synchronous fallback before the core boot scripts. No new URL,
  * network path, language-selection semantics or changes to required boot policy.
- * Page-specific failure handling is explicitly selected by the inline tag. */
+ * The game page selects it with data-lm-startup="current" (the old LMexpress.html ran a legacy mode
+ * without the fail-closed boot; it is a redirect to play.html since 2026-12-08). */
 (function (): void {
     interface RecoveryLanguage {
         loaded(code: string): boolean;
@@ -32,12 +33,10 @@
     // and does not redeclare the incomplete public-site LMi18n interface.
     const w: RecoveryWindow = window;
     const mode = document.currentScript?.getAttribute('data-lm-startup');
-    if (mode !== 'current' && mode !== 'legacy') return;
-    const current = mode === 'current';
+    if (mode !== 'current') return;
     const en = document.querySelector<HTMLScriptElement>('script[src*="/languages/lm-en.js"]');
     const q = en ? (/\?v=[^&#]+/.exec(en.src) || [''])[0] : '';
     function failRequired(file: string): void {
-        if (!current) return;
         var lm = w.LM = w.LM || {};
         var boot = lm.boot = lm.boot || {};
         if (!boot.requiredFailed) boot.requiredFailed = 'languages/' + file;
@@ -57,7 +56,6 @@
             var s = document.createElement('script');
             s.text = x.responseText;
             (document.head || document.documentElement).appendChild(s);
-            if (!current) return true;
             if (ok() && typeof w._lmBootRecover === 'function')
                 w._lmBootRecover('/languages/' + file);
             return ok();
@@ -67,9 +65,8 @@
     const L = w.LMi18n;
     if (!L) { failRequired('lm-i18n.js'); return; }
     if (!L.loaded('en')) need('lm-en.js', function () { return !!L.loaded('en'); });
-    // Preserve current-page fail-closed boot behavior. Old LMexpress.html
-    // did not have this additional English-pack readiness barrier.
-    if (current && !L.loaded('en')) { failRequired('lm-en.js'); return; }
+    // Fail-closed boot: the English pack is a readiness barrier of the game page.
+    if (!L.loaded('en')) { failRequired('lm-en.js'); return; }
     var c = L.lang();
     /* the menus filled by id (languages/LanguagePackHandler.js) too, when it ran before the file came */
     if (c !== 'en' && !L.loaded(c)) L.setLang(c, { save: false, force: true }, function () {

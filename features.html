@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- scripts: only the redirect below (developers/tests/csp.js) -->
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'sha256-ozVtyZh7EuSradfjtM487CwNO5jhXuMp+juv07fkaDE='">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'sha256-ESBE29mPGY4BAlv0qFNTxZw0e3B3vphtAPayIRDJaoo='">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Legend Mod</title>
 <link rel="canonical" href="https://www.legendmod.ml/#Features">
@@ -60,6 +60,11 @@
             location.replace(target.href);
             return;
         }
+        case 'game':
+            /* LMexpress/LMexpress.html, the old game page (retired on 2026-12-08): the game page with the
+             * address's query and hash as they are (play.html reads its own launch parameters) */
+            location.replace('https://www.legendmod.ml/play.html' + location.search + location.hash);
+            return;
         case 'extension-privacy':
             /* LMexpress/privacy.html: keeps what the address carried (#lm= language and theme from the game
              * or another Legend site, ?lm=) after #extension */

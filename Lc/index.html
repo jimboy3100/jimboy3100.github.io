@@ -56,6 +56,11 @@
             location.replace(target.href);
             return;
         }
+        case 'game':
+            /* LMexpress/LMexpress.html, the old game page (retired on 2026-12-08): the game page with the
+             * address's query and hash as they are (play.html reads its own launch parameters) */
+            location.replace('https://www.legendmod.ml/play.html' + location.search + location.hash);
+            return;
         case 'extension-privacy':
             /* LMexpress/privacy.html: keeps what the address carried (#lm= language and theme from the game
              * or another Legend site, ?lm=) after #extension */

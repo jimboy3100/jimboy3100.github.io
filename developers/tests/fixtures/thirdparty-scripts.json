@@ -4,7 +4,6 @@
     {
       "url": "https://www.google.com/recaptcha/api.js",
       "pages": [
-        "LMexpress/LMexpress.html",
         "LMexpress/engine/captcha.html",
         "play.html"
       ],

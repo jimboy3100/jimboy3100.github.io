@@ -218,13 +218,19 @@ check('native redirect compatibility with old URLs, theme payloads, and FAQ anch
     for (const bad of ['unknown', 'https://evil.example', null])
         assert.deepEqual(executeRedirect(redirectJs, bad, 'https://www.legendmod.ml/old.html'), []);
     assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://www.legendmod.ml/old.html', false), []);
+    /* the old game page LMexpress/LMexpress.html (a redirect since 2026-12-08): play.html with the query and hash as they are */
+    assert.deepEqual(executeRedirect(redirectJs, 'game', 'https://jimboy3100.github.io/LMexpress/LMexpress.html?sip=wss%3A%2F%2Fparty.delt.io&r=Private&m=10020#lm=abc&x'),
+        ['https://www.legendmod.ml/play.html?sip=wss%3A%2F%2Fparty.delt.io&r=Private&m=10020#lm=abc&x']);
+    assert.deepEqual(executeRedirect(redirectJs, 'game', 'https://www.legendmod.ml/LMexpress/LMexpress.html'), ['https://www.legendmod.ml/play.html']);
+    assert.deepEqual(executeRedirect(redirectJs, 'game', 'https://www.legendmod.ml/LMexpress/LMexpress.html', false), []);
 });
-check('all ten redirect pages embed only their assigned generated classic region', () => {
+check('all eleven redirect pages embed only their assigned generated classic region', () => {
     const redirectJs = fs.readFileSync(path.join(redirectRoot, 'lib/lm-public-redirects.js'), 'utf8');
-    const pages: readonly [string, RedirectFixtureRoute][] = [
+    const pages: readonly [string, RedirectFixtureRoute | 'game'][] = [
         ['features.html', 'features'], ['developers/index.html', 'developers'], ['faq.html', 'faq'],
         ['extras/website/index.html', 'home'], ['extras/website/index2.html', 'home'], ['extras/website/index3.html', 'home'],
-        ['skins/skins.html', 'skins'], ['skins/skins3.html', 'skins'], ['skins/skinsworking.html', 'skins'], ['Lc/index.html', 'clan']
+        ['skins/skins.html', 'skins'], ['skins/skins3.html', 'skins'], ['skins/skinsworking.html', 'skins'], ['Lc/index.html', 'clan'],
+        ['LMexpress/LMexpress.html', 'game']
     ];
     const norm = (s: string): string => s.replace(/\r\n/g, '\n').trim();
     for (const [file, route] of pages) {
@@ -252,6 +258,12 @@ check('all ten redirect pages embed only their assigned generated classic region
     assert.match(clanRedir, /<meta\s+name="viewport"/);
     assert.match(clanRedir, /<noscript><meta\s+http-equiv="refresh"[^>]*Lc\/Lc\.html/);
     assert.match(clanRedir, /<a\s+href="https:\/\/www\.legendmod\.ml\/Lc\/Lc\.html">/);
+    /* the old game page: canonical, noscript refresh and link to play.html, no script but its redirect region */
+    const gameRedir = fs.readFileSync(path.join(redirectRoot, 'LMexpress/LMexpress.html'), 'utf8');
+    assert.match(gameRedir, /<link rel="canonical" href="https:\/\/www\.legendmod\.ml\/play\.html">/);
+    assert.match(gameRedir, /<noscript><meta http-equiv="refresh" content="0; url=https:\/\/www\.legendmod\.ml\/play\.html"><\/noscript>/);
+    assert.match(gameRedir, /<a href="https:\/\/www\.legendmod\.ml\/play\.html">/);
+    assert.equal((gameRedir.match(/<script\b/g) || []).length, 1, 'LMexpress/LMexpress.html: one script, the redirect');
 });
 check('nickname generator regions retain shared native source ownership and mode behavior', () => {
     const nickJs = fs.readFileSync(path.join(redirectRoot, 'nicks/nick-generator.js'), 'utf8');

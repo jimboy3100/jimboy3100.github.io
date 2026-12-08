@@ -6,7 +6,7 @@
     "coreModulesDir": "LMexpress/engine/core/",
     "masterModulesDir": "LMexpress/engine/master/",
     "lines": "47 core modules + 3 master modules",
-    "description": "Main Legend Mod engine compatibility bootloader; static entrypoints (play.html, LMexpress/LMexpress.html) load the 47 domain modules in LMexpress/engine/core/ and 3 modules in LMexpress/engine/master/ directly."
+    "description": "Main Legend Mod engine compatibility bootloader; the static entrypoint play.html loads the 47 domain modules in LMexpress/engine/core/ and 3 modules in LMexpress/engine/master/ directly."
   },
   "modules": [
     {

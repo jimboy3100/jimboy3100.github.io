@@ -24,7 +24,7 @@ Outside this folder, in `LMexpress/engine/`:
 
 ## Load order
 
-`play.html` and `LMexpress/LMexpress.html` load `../ogario.v4.master.regionobj.js`,
+`play.html` loads `../ogario.v4.master.regionobj.js`,
 `master-config.js`, `master-client.js`, `master-oauth.js`, then `../ogario.v4.master.js`, after the
 translations and before the engine core. `thelegendmodproject()` (`core/boot/core-init.js`) calls
 `master.init()` as its own boot step.
@@ -60,7 +60,7 @@ translations and before the engine core. `thelegendmodproject()` (`core/boot/cor
   `localStorage`; its token is checked in memory only.
 - A multibox unit's login popup belongs to the unit that asked for it (`spect/mb-login.js`,
   [Spect README](../spect/README.md)); the main player's login is this folder's.
-- The URLs of these files and of the bootloader are public (play.html, LMexpress.html, older installed
+- The URLs of these files and of the bootloader are public (play.html, older installed
   copies): moving one is a dependency migration ([developers/REPOSITORY.md](../../../developers/REPOSITORY.md)).
 
 ## Entry points

@@ -1,7 +1,7 @@
 /* Release identity check: the version strings of one release agree with each other.
  * - every non-hash www.legendmod.ml ?v= of play.html equals window.OgVer of
  *   LMexpress/engine/core/stats/history-badges.ts (as the runtime writes it: String(OgVer));
- * - every content-hash vendor ref (?v= and 12 hex digits) of play.html, LMexpress/LMexpress.html and
+ * - every content-hash vendor ref (?v= and 12 hex digits) of play.html and
  *   LMexpress/engine/core/boot/lib-guard.ts equals sha256[0:12] of the file's LF bytes (as GitHub Pages
  *   serves it);
  * - OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a shallow clone or without git);
@@ -26,7 +26,6 @@ interface SourceText { file: string; text: string }
 interface AllowEntry { file: string; url: string; reason: string }
 interface Inputs {
     play: string;
-    lmexpressHtml: string;
     libGuard: string;
     historyBadges: string;
     versionTxt: string;
@@ -52,7 +51,6 @@ interface Report {
 }
 
 const PLAY = 'play.html';
-const LMX_HTML = 'LMexpress/LMexpress.html';
 const LIB_GUARD = 'LMexpress/engine/core/boot/lib-guard.ts';
 const HISTORY_BADGES = 'LMexpress/engine/core/stats/history-badges.ts';
 const VERSION_TXT = 'VERSION.txt';
@@ -211,8 +209,6 @@ function checkIdentity(ts: typeof tsApi, inputs: Inputs): Report {
     }
     if (pageCount === 0) errors.push(PLAY + ': no www.legendmod.ml URL with a release ?v= found');
     checkHashRefs(PLAY, playHashes, inputs.play, inputs, errors);
-    const htmlHashes = pageRefs(inputs.lmexpressHtml).filter(r => HASH.test(r.v)).map(r => ({ rel: r.rel, hash: r.v, line: r.line }));
-    checkHashRefs(LMX_HTML, htmlHashes, inputs.lmexpressHtml, inputs, errors);
     /* lib-guard: var base = '<url>'; ... file === '<name>' ? '?v=<hash>' : ver */
     const guardHashes: Array<{ rel: string; hash: string; line: number }> = [];
     const base = /\bvar\s+base\s*=\s*'(?:https?:)?\/\/(?:www\.)?legendmod\.ml\/([^']*)'/.exec(inputs.libGuard);
@@ -255,7 +251,7 @@ function checkIdentity(ts: typeof tsApi, inputs: Inputs): Report {
     for (const a of allow) {
         if (!used.has(a.file + ' ' + a.url)) errors.push(ALLOWLIST + ': ' + a.file + ' no longer loads ' + a.url + ' without ?v=: remove the entry');
     }
-    return { errors, ogVer, pageRefs: pageCount, hashRefs: playHashes.length + htmlHashes.length + guardHashes.length, versionedLoads, allowed: allow.length };
+    return { errors, ogVer, pageRefs: pageCount, hashRefs: playHashes.length + guardHashes.length, versionedLoads, allowed: allow.length };
 }
 
 /* ---- self-test on in-memory pages and sources ---- */
@@ -275,7 +271,6 @@ function selfTest(ts: typeof tsApi): string[] {
     const base = (): Inputs => ({
         play: '<script src="https://www.legendmod.ml/LMexpress/a.js?v=3.71"></script>\n' + vendorTag +
             '<link rel="stylesheet" href="https://www.legendmod.ml/css/a.css?v=3.71">\n',
-        lmexpressHtml: vendorTag,
         libGuard: "var base = 'https://www.legendmod.ml/LMexpress/vendor/';\n" +
             "s.src = base + file + (file === 'b.min.js' ? '?v=" + hash + "' : ver);\n",
         historyBadges: 'window.OgVer = 3.71;\n',
@@ -352,7 +347,6 @@ function repoInputs(root: string, release: string | null): Inputs {
     listSources(root, SOURCE_DIR, sources);
     return {
         play: read(PLAY),
-        lmexpressHtml: read(LMX_HTML),
         libGuard: read(LIB_GUARD),
         historyBadges: read(HISTORY_BADGES),
         versionTxt: read(VERSION_TXT),

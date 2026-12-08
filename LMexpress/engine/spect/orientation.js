@@ -2,7 +2,7 @@
 // @ts-check
 /* orientation.js — the orientation evidence of a Spect connection against the main one (LM_ORI, the
  * top-player vote lmGhostOrientationCounts, its LM_GHOST_* tolerances and lmDecideOrientation), moved
- * unchanged from LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right before
+ * unchanged from LMexpress/engine/spect.js (#80). play.html loads it right before
  * spect.js. Pure functions of their arguments and the constants here.
  */
 /* orientation candidates [sx, sy] against the main connection */

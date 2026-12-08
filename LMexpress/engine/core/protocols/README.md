@@ -6,7 +6,7 @@ of a socket message and the keepalives, the byte readers that the main connectio
 [core/world](../world/README.md). Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 The sources are the `.ts` files of this folder; a `.js` name here means its `.ts` source (AGENTS.md). Load
-order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modules` list of
+order, the same in `play.html` and the `lm-core-modules` list of
 `LMexpress/engine/ogario.v4.ts`: after the cell scripts (`../world/cell-model.js`) and before
 `../world/world-state.js` and `../world/ws-client.js`:
 `LMexpress/engine/core/protocols/world-reader.js`, `LMexpress/engine/core/protocols/opcode-readers.js`,

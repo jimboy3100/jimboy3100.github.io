@@ -17,7 +17,7 @@
    "tests": ["mbswap"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js"],
    "tests": ["malformed", "reconnect", "fblogin", "chatunnamed"]
   },
   "render": {
@@ -85,7 +85,7 @@
    "tests": ["public-media.test", "public-server-status.test", "public-theme.test"]
   },
   "vendor": {
-   "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "lib/jquery-3.8.0.min.js", "skins/jquery.lazyload.min.js", "LMexpress/utils/buffer.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json"],
+   "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "lib/jquery-3.8.0.min.js", "skins/jquery.lazyload.min.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json"],
    "tests": ["repo-integrity"]
   },
   "thirdparty": {
