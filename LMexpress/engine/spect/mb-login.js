@@ -240,13 +240,16 @@ function lmMbAccIdOf(provider, token, userID) {
     return p && typeof p.sub === 'string' && p.sub ? 'g:' + p.sub : '';
 }
 /** @returns {string} the main player's (P1) account id, '' when it is not logged in or not known */
+/* a forced refresh (reason 11, 14, 15) takes master.accessToken away until it answers (up to 15 s):
+ * P1 still plays with the dropped token's account (master._lmTokenDropped), no unit takes it */
 function lmMbAccMainId() {
-    if (typeof master === 'undefined' || !master || !master.accessToken)
+    var token = typeof master === 'undefined' || !master ? null : master.accessToken || master._lmTokenDropped;
+    if (!token)
         return '';
     if (master.context === 'google')
-        return lmMbAccIdOf('google', master.accessToken);
+        return lmMbAccIdOf('google', token);
     if (master.context === 'facebook')
-        return lmMbAccIdOf('facebook', master.accessToken, master._lmFbUserId || '');
+        return lmMbAccIdOf('facebook', token, master._lmFbUserId || '');
     return '';
 }
 /** @param {Spect} u @returns {boolean} the unit still plays (not closed or removed, its slot still its own) */

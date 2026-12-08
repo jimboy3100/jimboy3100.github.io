@@ -1435,16 +1435,22 @@
          * 15): the Google account check below reads it, else a token of any account was taken */
         refreshSocialToken(force, onDone, dropped) {
             var doneCalled = false;
+            var m = this;
             var done = function (ok) {
                 if (doneCalled)
                     return;
                 doneCalled = true;
+                if (dropped && m._lmTokenDropped === dropped)
+                    m._lmTokenDropped = null;
                 if (typeof onDone === "function")
                     onDone(ok);
             };
             if (!force && (!this.accessToken || (this.context === "facebook" && this._lmFbExpiresAt) || Date.now() - (this._tokenTime || 0) < 40 * 60 * 1000))
                 return;
-            var m = this;
+            /* the main player still plays with the dropped token's account until this refresh answers:
+             * the saved multibox accounts give that account to no unit meanwhile (spect/mb-login.js) */
+            if (dropped)
+                this._lmTokenDropped = dropped;
             var refreshAuthGen = this.authGeneration || 0;
             /* the Google account logged in now (its ID token's sub and e-mail): One Tap is asked for that
              * account (login hint), and a token of another account (a multibox one) is not taken */
@@ -1554,6 +1560,7 @@
                 window.MultiPending = null;
             this._lmMonitorProfile = null;
             this.accessToken = null;
+            this._lmTokenDropped = null;
             this._lmFbUserId = "";
             /* Multibox tokens belong to the session that is ending too. */
             this.accessTokenGPlus = null;

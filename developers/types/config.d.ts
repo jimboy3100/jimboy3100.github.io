@@ -470,6 +470,9 @@ interface LmMaster {
     /* the main Facebook account's user id (doLoginWithFB, refreshSocialToken): the saved multibox
      * accounts never give it to a unit (spect/mb-login.js) */
     _lmFbUserId?: string;
+    /* the token a forced refresh (reason 11, 14, 15: refreshSocialToken's dropped) replaces while it
+     * runs: accessToken is null meanwhile, the main player still plays with that account (spect/mb-login.js) */
+    _lmTokenDropped?: string | null;
     _lmMonitorProfile?: LmMonitorProfile | null;
     accessTokenFB?: string | null;
     accessTokenGPlus?: string | null;

@@ -1592,7 +1592,9 @@ pending.push((async () => {
         const genBefore = h.m.connectionGeneration;
         h.m.onDisconnect();
         const genAfter = h.m.connectionGeneration;
+        const droppedWhile = h.m._lmTokenDropped;
         h.fbGetLoginCalls[0].cb({ status: 'connected', authResponse: { accessToken: 'fresh-fb-tok' } });
+        check('Reason 14 refresh: the dropped token is kept as the main account while the refresh runs (spect/mb-login.js gives it to no unit), released by its answer', droppedWhile === 'expired-tok' && h.m._lmTokenDropped === null, JSON.stringify({ droppedWhile, after: h.m._lmTokenDropped }));
         check('Reason 14 refresh: succeeds even after immediate doReconnect bumped connectionGeneration', genAfter > genBefore && h.m.accessToken === 'fresh-fb-tok' && h.s.loggedIn === true, JSON.stringify({ genBefore, genAfter, tok: h.m.accessToken, loggedIn: h.s.loggedIn }));
         h.s._lmLastDisconnect = { reason: 15, time: h.now() };
         h.m.onDisconnect();
@@ -3916,6 +3918,37 @@ pending.push((async () => {
     };
     const loading = run(false), absent = run(null), ok = run(true);
     check('#136 DEP-05 a unit\'s Google login: not ready or no ready check: guest at once with no login wait or click; ready: the login wait and one click', loading === 'spawn:hello' && absent === 'spawn:hello' && ok === 'pend:google,click pending', [loading, absent, ok].join(' | '));
+})();
+/* Saved multibox accounts (spect/mb-login.js, the real file): while a forced refresh of the main Google login
+ * runs (reason 11, 14, 15: master.accessToken null, master._lmTokenDropped the dropped token), a unit's hello
+ * does not pick the main player's own saved account (its token logs P1 out: "Login elsewhere"); a free one it does */
+(() => {
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
+    const far = Math.floor(Date.now() / 1000) + 3600;
+    const tok = (sub) => 'jwt.' + sub;
+    const stored = [
+        { id: 'g:main', provider: 'google', name: 'Main', email: 'main@example.com', token: tok('main'), exp: far * 1000, used: 2 },
+        { id: 'g:free', provider: 'google', name: 'Free', email: 'free@example.com', token: tok('free'), exp: far * 1000, used: 1 }
+    ];
+    const pick = (accounts, master) => {
+        const store = { lmMbAccounts: JSON.stringify(accounts) };
+        const ctx = {
+            master, console, JSON, Date, Math, Array, Number, isFinite, setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
+            localStorage: { getItem: (k) => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
+            document: { getElementById: () => null, addEventListener() { } },
+            _lmDecodeJwtPayload: (t) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: far } : null)
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(src, ctx);
+        const a = ctx.lmMbAccPick({ integrity: true, connectionGeneration: 1 });
+        return a ? a.id : 'none';
+    };
+    const refreshing = pick(stored, { context: 'google', accessToken: null, _lmTokenDropped: tok('main') });
+    const onlyMain = pick([stored[0]], { context: 'google', accessToken: null, _lmTokenDropped: tok('main') });
+    const loggedIn = pick([stored[0]], { context: 'google', accessToken: tok('main') });
+    const loggedOut = pick([stored[0]], { context: '', accessToken: null, _lmTokenDropped: null });
+    check('Saved multibox accounts: during a forced refresh of the main Google login the main account goes to no unit (a free one does); logged out it is free', refreshing === 'g:free' && onlyMain === 'none' && loggedIn === 'none' && loggedOut === 'g:main', JSON.stringify({ refreshing, onlyMain, loggedIn, loggedOut }));
 })();
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
