@@ -90,9 +90,13 @@ Limits of what negotiates:
   complete. Owner decision 2026-12-08: `rank.fresh` revision 2's `outside` marker over at least 10
   listed rows counts as outside the top ten; January 1 requires revision 2, so a climb from unlisted
   to rank 1 in one life completes it (`trophy-sdk.js` D12).
-- 01-02: two split requests within 1 s are ambiguous and credit nothing, so a double split (two
-  sends) is not credited today; an automatic split of an oversized cell with no request makes the
-  packet incomplete.
+- 01-02: owner decision 2026-12-08: double splits stay uncredited when ambiguous, as documented.
+  Two split requests pending together (within 1 s, before the first one's new cells arrived: the
+  usual quick double split) do not say which request made which cell, so neither is confirmed, the
+  packet is incomplete and no double popsplit is credited; nothing is inferred. A second request
+  sent after the first split's cells arrived is a second confirmed split (`trophy-sdk.js` D17). Slot 2 (15
+  double popsplits) is not relaxed for Legend Mod. An automatic split of an oversized cell with no
+  request makes the packet incomplete.
 - Remote owner tokens are per incarnation of the remote cell: they prove the eater is none of the
   local lives, not that two cells belong to different players.
 

@@ -7,7 +7,15 @@
  * january02.ts and day.ts verbatim except that the module imports and exports are gone; its
  * contract imports are the SDK authoring library (DailyTrophies.authoring, the same functions) and
  * the candidate's projection view types, copied below. Predicates, thresholds, ownership rules and
- * artwork are unchanged. One classic script, no global: it only registers the day. */
+ * artwork are unchanged. One classic script, no global: it only registers the day.
+ *
+ * Owner decision 2026-12-08 (#140): double splits stay uncredited where the evidence is ambiguous.
+ * The day counts only split.confirmed splits; two split requests pending together (the usual quick
+ * double split) do not say which request made which cell, so the adapter confirms neither and the
+ * packet is incomplete: no double popsplit is credited and nothing is inferred. A double whose
+ * second request goes out after the first split's cells arrived is two confirmed splits, evaluated
+ * as usual.
+ * The rules are not relaxed for this (slot 2 keeps its 15 double popsplits). */
 (function () {
     'use strict';
     const { slotsFromMask, validOwnership, independent } = DailyTrophies.authoring;

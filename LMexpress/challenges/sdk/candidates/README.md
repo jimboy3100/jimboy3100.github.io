@@ -45,6 +45,15 @@ the climb is still rank 1, fresh, with at least 10 ranked, once per observed lif
 life and every continuity break still clear the outside state, so a spawn or a death is never a
 climb. The checkpoint schema (1) and every other predicate and threshold are unchanged.
 
+### January 2 double popsplits (owner decision 2026-12-08)
+
+Double splits stay uncredited when the evidence is ambiguous, as documented: the day counts only
+`split.confirmed` splits, and two split requests pending together (the usual quick double split)
+do not prove which request made which cell, so the Legend Mod adapter confirms neither and the
+packet is incomplete. A second request sent after the first split's cells arrived is a second
+confirmed split, evaluated by the day as usual. No rule of the day changed and none is relaxed for Legend Mod (notes
+in `01-02-r1/day.ts`; `trophy-sdk.js` D7 and D17 check both cases).
+
 ## Required capabilities
 
 | Day | Capabilities |

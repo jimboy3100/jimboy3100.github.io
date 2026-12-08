@@ -1203,6 +1203,28 @@ async function detailTests() {
     pk(r, 3, [40, 250, 41, 250], [], { conn: 2, life: 2 });
     check('D11 a new subscription replaces the old one: nothing more for the old generation, the new one numbers from 1 with a status first', got.length === before && got2.length >= 2 && got2.every(m => m.generation === 'g2') && got2[0] !== undefined && got2[0].kind === 'status' && got2[0].seq === 1, [got.length - before, got2.map(m => m.kind)]);
     await climbTests();
+    doubleSplitTests();
+}
+/* January 2 double splits (owner decision 2026-12-08: uncredited when ambiguous): two requests
+ * pending together confirm nothing; a request after the first split's cells arrived is a second
+ * confirmed split */
+function doubleSplitTests() {
+    const A = lmAdapter(), clock = { t: 1000 }, got = [];
+    const h = A.createLegendModAdapter({ session: 'S', mono: () => clock.t, status: () => ({ scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' }) });
+    h.adapter.subscribe({ contractMajor: 1, contractMinor: 1, capabilities: REQ(['interference', 'lifecycle', 'ownership', 'split.confirmed', 'virus.remote', 'world.mass']), generation: 'g' }, { publish(m) { got.push(m); } });
+    const r = lmDriver(h, got, clock);
+    r.rec({ kind: 'life.start', joined: false });
+    pk(r, 1, [1, 2000]);
+    r.split();
+    r.split();
+    pk(r, 2, [1, 500, 2, 500, 3, 500, 4, 500]);
+    pk(r, 3, [1, 2000]);
+    r.split();
+    pk(r, 4, [1, 1000, 5, 1000]);
+    r.split();
+    pk(r, 5, [1, 500, 5, 500, 6, 500, 7, 500]);
+    const seq = worldTx(got).map(m => (m.complete ? 'C' : 'I') + (m.splitInteractions || []).map(e => e.kind === 'split' ? ':' + e.beforeCount : '').join(''));
+    check('D17 January 2 doubles: two split requests pending together confirm no split (incomplete); one request, its cells, then another request are two confirmed splits (1 then 2 cells before)', seq.join() === 'C,I,C,C:1,C:2', seq);
 }
 /* January 1 slot 5 `climbs` (owner decision 2026-12-08): rank.fresh revision 2's outside marker.
  * The stored checkpoint has slot 5 complete except climbs 9 of 10; one climb from unlisted to rank 1
