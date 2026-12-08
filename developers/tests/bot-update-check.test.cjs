@@ -138,3 +138,18 @@ test('botcore keeps the name the game server sends only with a cell\'s first app
         bot.destroy();
     }
 });
+test('botcore: a bot of one cell never takes that cell for the victim of its split', () => {
+    const server = botCore.createServer({ WebSocket: FakeGameSocket });
+    const bot = new server.Bot();
+    try {
+        bot.updateViewportEntities(new botCore.Reader(cellUpdate([
+            { id: 1, x: 0, y: 0, size: 150, name: 'bot' }, { id: 7, x: 200, y: 0, size: 60, name: 'other' }
+        ])));
+        bot.cellsIDs = [1];
+        const own = { x: 0, y: 0, size: 150, biggestCellsize: 150, smallestCellsize: 150 };
+        assert.equal(bot.getClosestEntity('upperhand', own).entity?.id, 7);
+    }
+    finally {
+        bot.destroy();
+    }
+});

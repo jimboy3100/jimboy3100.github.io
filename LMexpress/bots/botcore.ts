@@ -1014,7 +1014,8 @@
                             isConditionMet = !entity.isVirus && entity.isPellet;
                             break;
                         case 'upperhand':
-                            isConditionMet = !entity.isVirus && !entity.isPellet && entity.size < bot.smallestCellsize * 1.4 && !isPlayerEntity(entity) && entity.size > bot.size / 10 && bot.size > 120 && this.cellsIDs.length == 1;
+                            // never the bot's own cell (it was always the closest "victim": the bot split onto itself)
+                            isConditionMet = !entity.isVirus && !entity.isPellet && entity.size < bot.smallestCellsize * 1.4 && !isPlayerEntity(entity) && entity.size > bot.size / 10 && bot.size > 120 && this.cellsIDs.length == 1 && entity.id !== this.cellsIDs[0];
                             break;
                     }
                     if (isConditionMet) {
