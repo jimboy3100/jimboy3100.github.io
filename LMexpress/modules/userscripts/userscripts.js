@@ -376,9 +376,10 @@
                     window.addEventListener('error', onExecErr, true);
                 try {
                     var headEl = $('head');
-                    if (document.head) {
+                    if (document.head && typeof document.head.appendChild === 'function') {
                         document.head.appendChild(scriptEl);
-                        ranOk = !execErr && scriptEl.parentNode === document.head;
+                        /* Self-removing scripts (e.g. currentScript.remove()) execute inside appendChild and detach themselves cleanly (#133 R11 follow-up). */
+                        ranOk = !execErr;
                     }
                     else if (headEl && headEl.length) {
                         headEl.append(scriptEl);

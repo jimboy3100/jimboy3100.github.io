@@ -4958,7 +4958,7 @@ pending.push((async () => {
  * another connection keep the follow; the eat of his last cell in view moves the follow to the eater, which
  * it then follows. The world update calls it for each eat (agar-world-updates.js _lmWuEatEvents). */
 (function followPassesToEater(): void {
-    interface FCell { id: number; nick: string; color: string; x: number; y: number; size: number; targetSize?: number; accID?: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
+    interface FCell { id: number; nick: string; color: string; x: number; y: number; size: number; targetSize?: number; accID?: number; _lmCanonId?: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
     interface FRec { id?: number; nick: string; color?: string; x: number; y: number; mass: number; at: number; seq: number; next?: FRec | null; eater?: number }
     interface FLm {
         play: boolean; isFreeSpectate: boolean; _connectSeq: number; cells: FCell[]; indexedCells: Record<number, FCell>; ghostCells: unknown[];
@@ -5056,10 +5056,27 @@ pending.push((async () => {
         L2._lmSpecCell = L2._lmSpecCellOf(b1);
         eat(L2, e, b1);
         const passed = !!L2._lmSpecCell.next && L2._lmSpecCell.next.nick === 'E';
-        check('134 LM-B01 nearby/overlapping same nick+color distinct players not summed; genuine split followed & spot held & eat passes',
+        /* Partial multi-cell split without accID (3rd cell splits while total mass stays > 78% of prevMass) */
+        const LP = mk();
+        const pc1 = put(LP, { id: 101, nick: 'P', color: '#0f0', x: 0, y: 0, size: 200 });
+        LP._lmSpecCell = LP._lmSpecCellOf(pc1);
+        pc1.size = 173; const pc2 = put(LP, { id: 102, nick: 'P', color: '#0f0', x: 100, y: 0, size: 100 });
+        LP._lmSpecCellPos();
+        pc2.size = 70; put(LP, { id: 103, nick: 'P', color: '#0f0', x: 200, y: 0, size: 70 });
+        const pMultiSplit = LP._lmSpecCellPos();
+        const partialOk = !!pMultiSplit && Math.round(pMultiSplit.x) === 37 && ((pMultiSplit as { cellIds?: Record<number, number> }).cellIds?.[103] === 1);
+        /* 64-bit unit IDs & _lmCanonId namespace separation in obsKey */
+        const LObs = mk();
+        const oc1 = put(LObs, { id: 0x100000001, _lmCanonId: 5, nick: 'O', color: '#0af', x: 0, y: 0, size: 100, accID: 99 });
+        put(LObs, { id: 5, nick: 'O', color: '#0af', x: 300, y: 0, size: 100, accID: 99 });
+        put(LObs, { id: 0x200000001, nick: 'O', color: '#0af', x: 600, y: 0, size: 100, accID: 99 });
+        LObs._lmSpecCell = LObs._lmSpecCellOf(oc1);
+        const pObs = LObs._lmSpecCellPos();
+        const obsOk = !!pObs && pObs.mass === 300 && Math.round(pObs.x) === 300;
+        check('134 LM-B01 nearby/overlapping same nick+color distinct players not summed; genuine & partial splits followed, obsKey preserves 64-bit/canon IDs, spot held & eat passes',
             JSON.stringify(atNearby) === '[1000,1000,100]' && JSON.stringify(atOverlap) === '[1000,1000,100]' &&
-            JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed,
-            JSON.stringify([atNearby, atOverlap, at1, at2, passed]));
+            JSON.stringify(at1) === '[1150,1000]' && JSON.stringify(at2) === '[1150,1000]' && passed && partialOk && obsOk,
+            JSON.stringify([atNearby, atOverlap, at1, at2, passed, partialOk, obsOk]));
     }
     /* #134 LM-B01 split while the sizes animate: the split packet halves the followed cell's targetSize and adds
      * the piece, but its drawn size shrinks over the animation (cell-motion moveCell), so a follow sample right

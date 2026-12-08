@@ -2834,14 +2834,14 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
                 const id = sel.slice(1);
                 if (!els[id]) els[id] = { id, value: '', checked: false, style: {}, children: [], _ev: {} as Record<string, ((...a: unknown[]) => unknown)[]> };
             }
-            const node = typeof sel === 'string' && sel.startsWith('#') ? els[sel.slice(1)]! : (sel as Record<string, unknown>);
+            const node = typeof sel === 'string' && sel.startsWith('#') ? els[sel.slice(1)]! : (typeof sel === 'object' && sel !== null ? sel as Record<string, unknown> : { _ev: {} });
             const evMap = (node._ev || (node._ev = {})) as Record<string, ((...a: unknown[]) => unknown)[]>;
             return {
                 0: node,
                 length: 1,
                 val(v?: unknown) { if (arguments.length) { node.value = String(v == null ? '' : v); return this; } return String(node.value || ''); },
                 text(v?: unknown) { if (arguments.length) { node.textContent = String(v); return this; } return String(node.textContent || ''); },
-                toggle() { return this; }, show() { return this; }, hide() { return this; },
+                toggle() { return this; }, show() { return this; }, hide() { return this; }, tooltip() { return this; },
                 append() { return this; }, after() { return this; }, before() { return this; },
                 click(fn?: (...a: unknown[]) => unknown) { if (fn) { (evMap.click ||= []).push(fn); return this; } for (const h of evMap.click || []) h({}); return this; },
                 blur(fn?: (...a: unknown[]) => unknown) { if (fn) { (evMap.blur ||= []).push(fn); return this; } for (const h of evMap.blur || []) h({}); return this; },
@@ -3097,18 +3097,29 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     await Promise.resolve(); await Promise.resolve();
     assert.equal(LMPlugins.list()[2].status, 'running', 'R2: stale async onEnable failure leaves newer activation running');
 
-    /* R11 (#133): missing document.head reports failed execution cleanly */
-    els['Userscripttexture4'] = Object.assign(makeDomEl('textarea'), { value: 'window.__x = 1;' });
+    /* R11 (#133): missing document.head reports failed execution cleanly, while self-removing script stays running */
+    els['menu-footer'] = makeDomEl('div');
+    ['A', 'B', 'C', 'D', 'E'].forEach((lt, idx) => {
+        if (!els['Userscripttext' + lt]) els['Userscripttext' + lt] = makeDomEl('input');
+        if (!els['Userscripttexture' + (idx + 1)]) els['Userscripttexture' + (idx + 1)] = makeDomEl('textarea');
+    });
+    (ctx.window._setupUserscripts as () => void)();
+    els['Userscripttexture4'].value = 'window.__x = 1;';
     const origHead = (ctx.document as unknown as { head?: unknown }).head;
-    const origJQ = ctx.jQuery;
-    ctx.jQuery = ((sel: string) => sel === 'head' ? { length: 0, append() {} } : origJQ(sel)) as typeof origJQ;
+    const origDollar = (ctx as unknown as { $: unknown }).$;
+    (ctx as unknown as { $: unknown }).$ = (sel: unknown) => sel === 'head' ? { length: 0, append() {} } : (origDollar as (s: unknown) => unknown)(sel);
     (ctx.document as unknown as { head?: unknown }).head = null;
     (ctx.window._lmUsRan as Record<number, string>)[4] = 'stale';
-    (els['userscriptBtn4'] as unknown as { trigger(e: unknown): void })?.trigger?.({});
-    onSlotResult(4, false, 73);
-    assert.notEqual(LMPlugins.list()[3].status, 'running', 'R11: failed script slot is not marked running');
+    (ctx.jQuery as (s: string) => { click(): void })('#userscriptBtn4').click();
+    assert.equal(LMPlugins.list()[3].status, 'error', 'R11: missing head marks failed script slot error cleanly');
     (ctx.document as unknown as { head?: unknown }).head = origHead;
-    ctx.jQuery = origJQ;
+    (ctx as unknown as { $: unknown }).$ = origDollar;
+    /* R11 follow-up: self-removing script (scriptEl.parentNode === null after execution) stays running */
+    els['Userscripttexture4'].value = 'window.__x = 1;';
+    (ctx.jQuery as (s: string) => { click(): void })('#userscriptBtn4').click();
+    assert.equal(LMPlugins.list()[3].status, 'running', 'R11: self-removing script executes and stays running');
+    /* R1 follow-up: statusOf reports readFail before stStopped when stopped slot fetch fails while enabled */
+    assert.match(pluginsSrc, /if \(st === 'running'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1: enabled fetch error takes precedence over stopped state in statusOf');
     void confirms; void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
 }

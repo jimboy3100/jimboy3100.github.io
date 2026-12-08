@@ -1151,10 +1151,12 @@
         var st = r ? r.status : '', fst = r ? r.fetchStatus : '';
         if (st === 'error')
             return { t: tx('readFail'), bad: true };
-        if (st === 'stopped')
-            return { t: tx('stStopped') };
         if (st === 'running')
             return { t: tx('stRunning'), good: true };
+        if (fst === 'error' && s.enabled)
+            return { t: tx('readFail'), bad: true };
+        if (st === 'stopped')
+            return { t: tx('stStopped') };
         if (fst === 'error')
             return { t: tx('readFail'), bad: true };
         if (fst === 'loading')

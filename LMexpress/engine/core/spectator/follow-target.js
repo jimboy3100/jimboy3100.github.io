@@ -179,6 +179,9 @@
                     var kAcc = (ic.accID || ic._garixAccountID || 0) | 0;
                     var kIds = {};
                     kIds[ic.id] = 1;
+                    var ktsz = ic.targetSize > 0 ? ic.targetSize : ic.size;
+                    var kMass = {};
+                    kMass[ic.id] = ~~(ktsz * ktsz / 100);
                     t.nick = ic.nick || '';
                     t.color = ic.color;
                     t.id = 0;
@@ -186,10 +189,12 @@
                     t.wait = 0;
                     t.provisional = false;
                     t.cellIds = kIds;
+                    t.cellMass = kMass;
                     t.accId = kAcc || undefined;
                     t.x = ic.x;
                     t.y = ic.y;
                     t.mass = ~~(ic.size * ic.size / 100);
+                    t.tm = kMass[ic.id];
                     t.at = now;
                 }
                 else {
@@ -215,6 +220,8 @@
             /* Exact cell/account tracking + conservative split/merge lineage (#134 LM-B01):
              * deduplicate canonical/raw observations and never sum unrelated same-nick/same-color cells. */
             var tracked = t.cellIds || (t.cellIds = {});
+            var prevCellMass = t.cellMass || (t.cellMass = {});
+            var curCellMass = {};
             var seenForeign = t.foreignIds || (t.foreignIds = {});
             var seenObs = {};
             /* tws: the tracked cells' mass by the server's sizes (targetSize). The split test below uses
@@ -226,7 +233,7 @@
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0))
                     continue;
-                var obsKey = (c._lmCanonId || c.id) | 0;
+                var obsKey = c._lmCanonId ? ('c:' + c._lmCanonId) : ('i:' + c.id);
                 if (seenObs[obsKey])
                     continue;
                 var cAcc = (c.accID || c._garixAccountID || 0) | 0;
@@ -240,6 +247,7 @@
                     wx += c.x * wAcc;
                     wy += c.y * wAcc;
                     tsz = c.targetSize > 0 ? c.targetSize : c.size;
+                    curCellMass[c.id] = ~~(tsz * tsz / 100);
                     tws += tsz * tsz;
                     trackedCount++;
                     continue;
@@ -251,16 +259,13 @@
                 if ((c.nick || '') !== t.nick || c.color !== t.color)
                     continue;
                 if (tracked[c.id]) {
-                    if (t.accId && cAcc && cAcc !== t.accId) {
-                        delete tracked[c.id];
-                        continue;
-                    }
                     seenObs[obsKey] = 1;
                     var wTr = c.size * c.size;
                     ws += wTr;
                     wx += c.x * wTr;
                     wy += c.y * wTr;
                     tsz = c.targetSize > 0 ? c.targetSize : c.size;
+                    curCellMass[c.id] = ~~(tsz * tsz / 100);
                     tws += tsz * tsz;
                     trackedCount++;
                 }
@@ -270,12 +275,22 @@
                 }
             }
             if (!t.accId && cands.length) {
-                var trackedMassNow = ~~(tws / 100);
                 var prevMass = typeof t.tm === 'number' ? t.tm : (t.mass || 0);
                 if (trackedCount > 0) {
-                    /* Admit untracked near pieces only if tracked piece(s) shrank (split) and total mass stays continuous */
-                    var rx = t.x, ry = t.y;
-                    if (prevMass > 0 && trackedMassNow <= prevMass * 0.78 + 5) {
+                    /* Per-cell split detection (using server targetSize mass): count mass lost by any tracked cell that shrank or vanished without an enemy eat. */
+                    var splitDeltaMass = 0;
+                    for (var cidStr in curCellMass) {
+                        var pmc = prevCellMass[cidStr] || 0;
+                        var cmc = curCellMass[cidStr] || 0;
+                        if (pmc > 0 && cmc <= pmc * 0.80 + 5)
+                            splitDeltaMass += (pmc - cmc);
+                    }
+                    for (var pidStr in prevCellMass) {
+                        if (!(pidStr in curCellMass))
+                            splitDeltaMass += (prevCellMass[pidStr] || 0);
+                    }
+                    var rx = t.x, ry = t.y, addedMass = 0;
+                    if (splitDeltaMass > 0 && prevMass > 0) {
                         cands.sort(function (a, b) {
                             var da = (a.x - rx) * (a.x - rx) + (a.y - ry) * (a.y - ry);
                             var db = (b.x - rx) * (b.x - rx) + (b.y - ry) * (b.y - ry);
@@ -284,8 +299,11 @@
                         for (var ci = 0; ci < cands.length; ci++) {
                             var cc = cands[ci], cm = cc.size * cc.size;
                             tsz = cc.targetSize > 0 ? cc.targetSize : cc.size;
-                            if ((tws + tsz * tsz) / 100 <= prevMass * 1.35 + 30) {
+                            var ccMass = ~~(tsz * tsz / 100);
+                            if ((addedMass + ccMass) <= splitDeltaMass * 1.45 + 30 && (tws + tsz * tsz) / 100 <= prevMass * 1.35 + 30) {
                                 tracked[cc.id] = 1;
+                                curCellMass[cc.id] = ccMass;
+                                addedMass += ccMass;
                                 ws += cm;
                                 wx += cc.x * cm;
                                 wy += cc.y * cm;
@@ -313,7 +331,9 @@
                     if (prevMass > 0 && sumCandMass >= prevMass * 0.5 && sumCandMass <= prevMass * 1.35 + 30) {
                         for (var rj = 0; rj < cands.length; rj++) {
                             var rc = cands[rj], rm = rc.size * rc.size;
+                            var rtsz = rc.targetSize > 0 ? rc.targetSize : rc.size;
                             tracked[rc.id] = 1;
+                            curCellMass[rc.id] = ~~(rtsz * rtsz / 100);
                             ws += rm;
                             wx += rc.x * rm;
                             wy += rc.y * rm;
@@ -330,6 +350,7 @@
                 t.at = now;
                 t.vd = null;
                 t.provisional = false;
+                t.cellMass = curCellMass;
                 /* still in view: an eat before was not of his last cell */
                 t.next = null;
             }
@@ -382,10 +403,16 @@
         /** @param {LmCell} c */
         _lmSpecCellOf(c) {
             var ids = {};
-            if (c && c.id != null)
+            var cm = {};
+            var m0 = c ? ~~(c.size * c.size / 100) : 0;
+            var tsz0 = c && c.targetSize > 0 ? c.targetSize : (c ? c.size : 0);
+            var tm0 = ~~(tsz0 * tsz0 / 100);
+            if (c && c.id != null) {
                 ids[c.id] = 1;
+                cm[c.id] = tm0;
+            }
             var acc = c ? ((c.accID || c._garixAccountID || 0) | 0) : 0;
-            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: ~~(c.size * c.size / 100), at: Date.now(), seq: this._connectSeq || 0, cellIds: ids, accId: acc || undefined };
+            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: Date.now(), seq: this._connectSeq || 0, cellIds: ids, cellMass: cm, accId: acc || undefined };
         },
         /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
          * follow's last centre, within three radii of his whole mass and at least 1000): his split
@@ -433,10 +460,18 @@
                     delete tracked[victimID.id];
                     tracked[eaterID.id] = 1;
                 }
+                if (t.cellMass) {
+                    delete t.cellMass[victimID.id];
+                    /* Keep merged eater mass inclusive so absorbing a same-player cell does not suppress future splits */
+                    var etsz = eaterID.targetSize > 0 ? eaterID.targetSize : eaterID.size;
+                    t.cellMass[eaterID.id] = ~~(etsz * etsz / 100);
+                }
                 return;
             }
             if (tracked)
                 delete tracked[victimID.id];
+            if (t.cellMass)
+                delete t.cellMass[victimID.id];
             /* another cell of his still in view: he lives on (that eat was not of him) */
             var cs = this.cells || [];
             for (var i = 0; i < cs.length; i++) {
