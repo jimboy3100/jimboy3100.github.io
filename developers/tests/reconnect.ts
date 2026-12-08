@@ -2639,6 +2639,29 @@ pending.push((async () => {
             }).map((x) => x[0]);
         check('    ... getClientVersion: a saved newer version is used, an older one ignored, an invalid one removed', !saved.length, saved.join(' '));
 
+        /* a full (QuotaExceededError) or blocked storage: the version setters and the region change keep the
+         * value for this page and still reconnect (the throwing save skipped the reconnect: the player
+         * stayed on the old server or version); checkRegion (master.init) goes on */
+        {
+            const q = createMasterHarness();
+            const qm = q.m as unknown as AeMaster & { setxsupportprotoversion(v: string): void; setRegion(r: string, left?: boolean): void; checkRegion(): void; reconnect(...a: unknown[]): void; _lmVersionReconnect(): void; region: string };
+            Object.assign(q.s.core, { setClientVersion() { } });
+            q.s.localStorage.setItem = () => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
+            const calls: string[] = [];
+            qm._lmVersionReconnect = () => { calls.push('version'); };
+            qm.reconnect = () => { calls.push('region'); };
+            const thrown: string[] = [];
+            const run = (name: string, fn: () => void) => { try { fn(); } catch (e) { thrown.push(name + ': ' + (e as Error).name); } };
+            run('setProtocolVersion', () => qm.setProtocolVersion('24'));
+            run('setxsupportprotoversion', () => qm.setxsupportprotoversion('15.0.4'));
+            run('setClientVersion', () => qm.setClientVersion(31201, '3.12.1'));
+            run('setRegion', () => qm.setRegion('US-Atlanta', true));
+            run('checkRegion', () => qm.checkRegion());
+            check('    ... a full storage: the version setters and setRegion keep the value and still reconnect; checkRegion does not throw',
+                !thrown.length && calls.join() === 'version,version,version,region' && qm.protocolVersion === 24 && qm.clientVersion === 31201 && qm.region === 'US-Atlanta',
+                JSON.stringify({ thrown, calls, pv: qm.protocolVersion, cv: qm.clientVersion, region: qm.region }));
+        }
+
         /* findServer replies (server JSON) without a usable endpoint: no connect, retried, given up after 3 */
         const replies: unknown[] = [null, 0, 'x', {}, { endpoints: null }, { endpoints: {} }, { endpoints: { https: '' } }, { endpoints: { https: '0.0.0.0:0' } }, { status: 'invalid_client' }];
         const badReplies = replies.filter((reply) => {

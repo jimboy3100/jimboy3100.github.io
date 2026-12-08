@@ -111,7 +111,11 @@
                 if (self.core) {
                     self.core.setClientVersion(parsedClientVersion, serverVersion);
                 }
-                self.localStorage.setItem("ogarioClientVersionString", serverVersion);
+                /* a full or blocked storage keeps the version for this page only: the reconnect still runs */
+                try {
+                    self.localStorage.setItem("ogarioClientVersionString", serverVersion);
+                }
+                catch (e) { }
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setClientVersion called, reconnecting");
                 this._lmVersionReconnect();
             }
@@ -120,7 +124,10 @@
             if (this.xsupportprotoversion != serverVersion) {
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing x-support version...");
                 this.xsupportprotoversion = serverVersion;
-                self.localStorage.setItem("ogarioXProtoVersion", serverVersion);
+                try {
+                    self.localStorage.setItem("ogarioXProtoVersion", serverVersion);
+                }
+                catch (e) { }
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setxsupportprotoversion called, reconnecting");
                 this._lmVersionReconnect();
             }
@@ -130,7 +137,10 @@
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing protocol version...");
                 /* a number, as the saved value is read back at load (the handshake and the bots send it) */
                 this.protocolVersion = Number(serverVersion);
-                self.localStorage.setItem("ogarioProtocolVersion", serverVersion);
+                try {
+                    self.localStorage.setItem("ogarioProtocolVersion", serverVersion);
+                }
+                catch (e) { }
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " ProtocolVersion called, reconnecting");
                 this._lmVersionReconnect();
             }
@@ -210,7 +220,11 @@
                     /* .text(): JSON.stringify does not escape < and >. */
                     $("#response").text(JSON.stringify(playlistCopy, null, 4));
                     if (playlistCopy != null) {
-                        localStorage.setItem("userData", JSON.stringify(playlistCopy));
+                        /* a full storage must not stop the first connect below */
+                        try {
+                            localStorage.setItem("userData", JSON.stringify(playlistCopy));
+                        }
+                        catch (e) { }
                     }
                     if (canvasLayersManager.connectionGeneration !== regionGeneration) {
                         /* Still record the region (party join needs one), without reconnecting. */
@@ -266,7 +280,11 @@
             if (items === "Private") {
                 return;
             }
-            self.localStorage.setItem("location", items);
+            /* a full or blocked storage: the region holds for this page, the reconnect still runs */
+            try {
+                self.localStorage.setItem("location", items);
+            }
+            catch (e) { }
             if ($("#region").val() !== items)
                 $("#region").val(items);
             if (left) {
@@ -293,8 +311,12 @@
             var x = $("#region");
             var options = x.val();
             if (options) {
-                if (options !== "Private")
-                    self.localStorage.setItem("location", options);
+                if (options !== "Private") {
+                    try {
+                        self.localStorage.setItem("location", options);
+                    }
+                    catch (e) { }
+                }
             }
             else {
                 if (options = self.localStorage.getItem("location")) {
