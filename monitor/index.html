@@ -705,14 +705,27 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         }
         return result;
     }
+    const pagerStates = new WeakMap();
     function renderPagination(containerId, totalItems, current, onPageClick, kind) {
         const container = required(containerId);
         const totalPages = Math.ceil(totalItems / PAGE_SIZE);
         if (totalPages <= 1) {
-            container.innerHTML = '';
+            pagerStates.delete(container);
+            if (container.children.length || container.innerHTML) {
+                container.innerHTML = '';
+            }
             return;
         }
         const prefix = kind === 'live' ? 'site.monitor.' : 'site.monitor.history.';
+        const prevLabel = '‹ ' + translate(prefix + 'prev', 'Prev');
+        const nextLabel = translate(prefix + 'next', 'Next') + ' ›';
+        const signature = JSON.stringify([totalItems, current, kind, prevLabel, nextLabel]);
+        const previous = pagerStates.get(container);
+        if (previous && previous.signature === signature && previous.first === container.children[0] && previous.count === container.children.length) {
+            previous.onPageClick = onPageClick;
+            return;
+        }
+        const state = { signature, onPageClick, first: undefined, count: 0 };
         const fragment = document.createDocumentFragment();
         function button(label, page, disabled, active = false) {
             const b = document.createElement('button');
@@ -725,8 +738,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 b.setAttribute('aria-current', 'page');
             }
             b.addEventListener('click', () => {
-                if (page >= 0 && page < totalPages)
-                    onPageClick(page);
+                if (pagerStates.get(container) === state && state.first === container.children[0] &&
+                    state.count === container.children.length && !b.disabled && page >= 0 && page < totalPages) {
+                    state.onPageClick(page);
+                }
             });
             return b;
         }
@@ -736,14 +751,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             span.textContent = label;
             return span;
         }
-        fragment.appendChild(button('‹ ' + translate(prefix + 'prev', 'Prev'), current - 1, current === 0));
+        fragment.appendChild(button(prevLabel, current - 1, current === 0));
         for (const p of pages(totalPages, current)) {
             if (p === -1)
                 fragment.appendChild(info('…'));
             else
                 fragment.appendChild(button(String(p + 1), p, false, p === current));
         }
-        fragment.appendChild(button(translate(prefix + 'next', 'Next') + ' ›', current + 1, current === totalPages - 1));
+        fragment.appendChild(button(nextLabel, current + 1, current === totalPages - 1));
         const from = current * PAGE_SIZE + 1;
         const to = Math.min((current + 1) * PAGE_SIZE, totalItems);
         fragment.appendChild(info(from + '–' + to + ' of ' + totalItems));
@@ -751,6 +766,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const focusPage = focused?.parentElement === container ? focused.dataset.page : undefined;
         const focusLabel = focused?.textContent;
         container.replaceChildren(fragment);
+        state.first = container.children[0];
+        state.count = container.children.length;
+        pagerStates.set(container, state);
         if (focusPage !== undefined) {
             const next = Array.from(container.querySelectorAll('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
             const fallback = Array.from(container.querySelectorAll('button')).find(b => b.className === 'active');
@@ -1925,6 +1943,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         detachAndCloseSocket();
         pauseSkinVideos(document);
         skinThumbObserver?.disconnect();
+        skinThumbObserver = null;
         const dot = document.getElementById('ws-dot');
         const status = document.getElementById('ws-status');
         if (dot)
@@ -1938,6 +1957,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             cachedLiveSnapshot = null;
             lastPlayerRowsMarkup = null;
             worldMapStale = false;
+            const activity = document.getElementById('lm-monitor-activity');
+            if (activity) {
+                activity.hidden = true;
+            }
+            const refreshWarning = document.getElementById('lm-refresh-error');
+            if (refreshWarning) {
+                refreshWarning.hidden = true;
+            }
             for (const id of ['pagination', 'last-update', 'lm-live-feat-totals']) {
                 required(id).textContent = '';
             }
@@ -2434,7 +2461,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 continue;
             }
             if (!skinThumbObserver) {
-                skinThumbObserver = new IntersectionObserver(entries => {
+                skinThumbObserver = new IntersectionObserver((entries, observer) => {
+                    if (observer !== skinThumbObserver || !isLiveEligible()) {
+                        return;
+                    }
                     for (const entry of entries) {
                         if (entry.target instanceof HTMLVideoElement && entry.target.isConnected) {
                             if (entry.isIntersecting) {
@@ -2447,7 +2477,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                     }
                 });
             }
-            skinThumbObserver.unobserve(video);
             skinThumbObserver.observe(video);
         }
     }
@@ -2535,10 +2564,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const tbody = required('players-body');
         if (sorted.length === 0) {
             lastPlayerRowsMarkup = null;
-            releaseSkinVideos(tbody);
-            tbody.innerHTML = '<tr><td colspan="13" class="no-players">' +
+            const emptyMarkup = '<tr><td colspan="13" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
-            required('pagination').innerHTML = '';
+            if (tbody.innerHTML !== emptyMarkup) {
+                releaseSkinVideos(tbody);
+                tbody.innerHTML = emptyMarkup;
+            }
+            renderPagination('pagination', 0, 0, () => {});
         }
         else {
             const totalPages = Math.ceil(sorted.length / PAGE_SIZE);

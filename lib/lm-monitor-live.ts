@@ -842,6 +842,7 @@ function stopLiveSession(resetView: boolean): void {
     detachAndCloseSocket();
     pauseSkinVideos(document);
     skinThumbObserver?.disconnect();
+    skinThumbObserver = null;
     const dot = document.getElementById('ws-dot');
     const status = document.getElementById('ws-status');
     if (dot) dot.className = 'live-dot off';
@@ -853,6 +854,14 @@ function stopLiveSession(resetView: boolean): void {
         cachedLiveSnapshot = null;
         lastPlayerRowsMarkup = null;
         worldMapStale = false;
+        const activity = document.getElementById('lm-monitor-activity');
+        if (activity) {
+            activity.hidden = true;
+        }
+        const refreshWarning = document.getElementById('lm-refresh-error');
+        if (refreshWarning) {
+            refreshWarning.hidden = true;
+        }
         for (const id of ['pagination', 'last-update', 'lm-live-feat-totals']) {
             required(id).textContent = '';
         }
@@ -1344,7 +1353,10 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 continue;
             }
             if (!skinThumbObserver) {
-                skinThumbObserver = new IntersectionObserver(entries => {
+                skinThumbObserver = new IntersectionObserver((entries, observer) => {
+                    if (observer !== skinThumbObserver || !isLiveEligible()) {
+                        return;
+                    }
                     for (const entry of entries) {
                         if (entry.target instanceof HTMLVideoElement && entry.target.isConnected) {
                             if (entry.isIntersecting) {
@@ -1357,7 +1369,6 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                     }
                 });
             }
-            skinThumbObserver.unobserve(video);
             skinThumbObserver.observe(video);
         }
     }
@@ -1447,10 +1458,13 @@ function updateUI() {
     const tbody = required('players-body');
     if (sorted.length === 0) {
         lastPlayerRowsMarkup = null;
-        releaseSkinVideos(tbody);
-        tbody.innerHTML = '<tr><td colspan="13" class="no-players">' +
+        const emptyMarkup = '<tr><td colspan="13" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
-        required('pagination').innerHTML = '';
+        if (tbody.innerHTML !== emptyMarkup) {
+            releaseSkinVideos(tbody);
+            tbody.innerHTML = emptyMarkup;
+        }
+        renderPagination('pagination', 0, 0, () => {});
     } else {
         const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
         if (currentPage >= totalPages) currentPage = totalPages - 1;

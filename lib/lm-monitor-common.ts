@@ -109,13 +109,35 @@
         }
         return result;
     }
+    interface PagerState {
+        signature: string;
+        onPageClick: (page: number) => void;
+        first: Element | undefined;
+        count: number;
+    }
+    const pagerStates = new WeakMap<HTMLElement, PagerState>();
     function renderPagination(containerId: string,totalItems: number,current: number,
         onPageClick: (page: number)=>void,kind: LmMonitorPageKind): void {
         const container=required(containerId);
         const totalPages=Math.ceil(totalItems/PAGE_SIZE);
-        if(totalPages<=1){container.innerHTML='';return;}
-        const prefix=kind==='live'?'site.monitor.':'site.monitor.history.';
-        const fragment=document.createDocumentFragment();
+        if (totalPages <= 1) {
+            pagerStates.delete(container);
+            if (container.children.length || container.innerHTML) {
+                container.innerHTML = '';
+            }
+            return;
+        }
+        const prefix = kind === 'live' ? 'site.monitor.' : 'site.monitor.history.';
+        const prevLabel = '‹ ' + translate(prefix + 'prev', 'Prev');
+        const nextLabel = translate(prefix + 'next', 'Next') + ' ›';
+        const signature = JSON.stringify([totalItems, current, kind, prevLabel, nextLabel]);
+        const previous = pagerStates.get(container);
+        if (previous && previous.signature === signature && previous.first === container.children[0] && previous.count === container.children.length) {
+            previous.onPageClick = onPageClick;
+            return;
+        }
+        const state: PagerState = { signature, onPageClick, first: undefined, count: 0 };
+        const fragment = document.createDocumentFragment();
         function button(label: string,page: number,disabled: boolean,active=false): HTMLButtonElement {
             const b=document.createElement('button');
             b.type = 'button';
@@ -126,8 +148,11 @@
                 b.className = 'active';
                 b.setAttribute('aria-current', 'page');
             }
-            b.addEventListener('click',()=>{
-                if(page>=0&&page<totalPages) onPageClick(page);
+            b.addEventListener('click', () => {
+                if (pagerStates.get(container) === state && state.first === container.children[0] &&
+                    state.count === container.children.length && !b.disabled && page >= 0 && page < totalPages) {
+                    state.onPageClick(page);
+                }
             });
             return b;
         }
@@ -137,12 +162,12 @@
             span.textContent=label;
             return span;
         }
-        fragment.appendChild(button('‹ '+translate(prefix+'prev','Prev'),current-1,current===0));
+        fragment.appendChild(button(prevLabel, current - 1, current === 0));
         for(const p of pages(totalPages,current)) {
             if(p===-1) fragment.appendChild(info('…'));
             else fragment.appendChild(button(String(p+1),p,false,p===current));
         }
-        fragment.appendChild(button(translate(prefix+'next','Next')+' ›',current+1,current===totalPages-1));
+        fragment.appendChild(button(nextLabel, current + 1, current === totalPages - 1));
         const from=current*PAGE_SIZE+1;
         const to=Math.min((current+1)*PAGE_SIZE,totalItems);
         fragment.appendChild(info(from+'–'+to+' of '+totalItems));
@@ -150,6 +175,9 @@
         const focusPage = focused?.parentElement === container ? (focused as HTMLButtonElement).dataset.page : undefined;
         const focusLabel = focused?.textContent;
         container.replaceChildren(fragment);
+        state.first = container.children[0];
+        state.count = container.children.length;
+        pagerStates.set(container, state);
         if (focusPage !== undefined) {
             const next = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
             const fallback = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.className === 'active');
