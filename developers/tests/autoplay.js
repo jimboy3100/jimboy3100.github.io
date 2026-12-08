@@ -92,7 +92,7 @@ function world(ownCells, others, food, o) {
         vm.runInContext(ownership, ctx, { filename: 'ownership.js' });
     }
     return {
-        LM, log, hud, logs, clock,
+        LM, log, hud, logs, clock, ctx,
         calc() { log.length = 0; vm.runInContext('calcTarget()', ctx); return log.join('; '); },
         run(code) { return vm.runInContext(code, ctx); }
     };
@@ -384,6 +384,122 @@ function perms(a) {
     check('AP-16 a relay report 5 s old: unconfirmed, not fed', w.calc() === 'aim 50,0', w.log.join('; '));
     w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], food(), { clanTag: 'T', mates: ['Mate'], team: [] });
     check('AP-16 the nick listed, no relay record of it: not fed', w.calc() === 'aim 50,0', w.log.join('; '));
+}
+// ── #137 gap 3: stuck detection (no progress for 3 s while going for a point: a new heading for 1.5 s)
+{
+    /* the cell does not move (pressed into something): the food far to the right stays out of reach */
+    const w = world([own(0, 0, 200)], [], [cell(2000, 0, 1, '', { isFood: true })]);
+    const seen = [];
+    for (let i = 0; i <= 120; i++) {
+        seen.push({ t: w.clock.t - 10000, r: w.calc() });
+        w.clock.t += 40;
+    }
+    const firstOther = seen.find((s) => s.r !== 'aim 2000,0');
+    check('#137 stuck: the food aim for the first 3 s', !!firstOther && firstOther.t === 3000, firstOther ? firstOther.t + ' ' + firstOther.r : 'none');
+    const m = firstOther ? /^aim (-?\d+),(-?\d+)$/.exec(firstOther.r) : null;
+    const away = !!m && Number(m[1]) / Math.hypot(Number(m[1]), Number(m[2])) <= 0.7;
+    check('#137 stuck: a new heading, not within 45 degrees of the way it could not go, to the wall', away && (Math.abs(Number(m[1])) === 7000 || Math.abs(Number(m[2])) === 7000), firstOther && firstOther.r);
+    const held = seen.filter((s) => s.t >= 3000 && s.t < 4500);
+    check('#137 stuck: the heading is held for 1.5 s, no split or eject with it', held.length > 30 && held.every((s) => s.r === firstOther.r), held.map((s) => s.r).join(' | '));
+    const after = seen.filter((s) => s.t >= 4500);
+    check('#137 stuck: then the food again, watched anew (no second heading at once)', after.length > 5 && after.every((s) => s.r === 'aim 2000,0'), after.map((s) => s.r).join(' | '));
+    /* a danger during the held heading: the escape wins (safety first) */
+    w.clock.t += 3000;
+    w.calc();
+    const held2 = w.calc();
+    w.LM.cells.push(cell(300, 0, 600, 'Danger'));
+    check('#137 stuck: a danger during the new heading: the escape from it', held2 !== 'aim 2000,0' && w.calc() === 'aim -7000,0', held2 + ' | ' + w.log.join('; '));
+}
+{
+    /* moving on: no stuck */
+    const me = own(0, 0, 200);
+    const w = world([me], [], [cell(6000, 0, 1, '', { isFood: true })]);
+    const out = new Set();
+    for (let i = 0; i <= 150; i++) {
+        out.add(w.calc());
+        w.clock.t += 40;
+        me.targetX += 30;
+        me.x += 30;
+    }
+    check('#137 stuck: a cell that moves on toward its food is never stuck', out.size === 1 && out.has('aim 6000,0'), [...out].join(' | '));
+    /* a rest (no food, at the middle) is no stuck */
+    const r = world([own(0, 0, 200)], []);
+    const rest = new Set();
+    for (let i = 0; i <= 150; i++) {
+        rest.add(r.calc());
+        r.clock.t += 40;
+    }
+    check('#137 stuck: resting at the middle with no food is no stuck', rest.size === 1 && rest.has('aim 0,0'), [...rest].join(' | '));
+}
+// ── #137 gap 3: autoplay for every multibox player (a unit's own cells, view and socket)
+{
+    /* a playing unit n: its own cells and what its socket sees (spectator n), its raw frame 1000 off
+     * the world's (convertX / Y), its sends in the world's log as "u<n> ..." */
+    const unitOf = (w, n, ownCells, seen) => {
+        const u = {
+            number: n, player: true, active: true, connectionGeneration: 3, _lmLife: 1, _lmWorldAt: 1, isFreeSpectate: false, held: false, own: ownCells, seen,
+            getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true,
+            _lmAimHeld() { return this.held; }, _lmOwnsId: () => true,
+            convertX: (x) => Math.round(x + 1000), convertY: (y) => Math.round(y + 1000),
+            sendPosition(x, y) { w.log.push('u' + n + ' aim ' + x + ',' + y); return true; },
+            sendAction(a) { w.log.push('u' + n + ' act ' + a); return true; }
+        };
+        ownCells.forEach((c) => { c.spectator = n; c.isPlayerCell = c.isPlayerCellMulti = true; c._lmOwner = u; });
+        seen.forEach((c) => { c.spectator = n; });
+        const sps = w.ctx.spects || [];
+        sps.push(u);
+        w.ctx.spects = sps;
+        w.ctx.lmObsOfSource = (src) => { const s = sps.find((x) => x.number === src); return s ? new Set(s.own.concat(s.seen)) : null; };
+        w.ctx.multiboxPlayerEnabled = 0;
+        w.ctx['_u' + n] = u;
+        w.run('window.autoPlay = true;');
+        return u;
+    };
+    const tick = (w, u) => { w.log.length = 0; const r = w.run('lmApUnitTick(_u' + u.number + ')'); return r + ': ' + w.log.join('; '); };
+    let w = world([own(0, 0, 200)], []);
+    let u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
+    check('#137 P2 on autoplay while you steer P1: it chases a prey of its own view on its own socket (its frame), P1 sends nothing', tick(w, u) === 'true: u2 aim 4200,1030; u2 act 17', w.log.join('; '));
+    w = world([own(0, 0, 200)], []);
+    u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3300, 0, 600, 'Danger')]);
+    check('#137 P2 flees a danger it sees by itself', tick(w, u) === 'true: u2 aim -6000,1000', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(3300, 0, 600, 'Danger')]);
+    u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3100, 0, 1, '', { isFood: true })]);
+    check('#137 P2 reads only its own socket: a danger the main connection sees is not in its view, it eats its food', tick(w, u) === 'true: u2 aim 4100,1000', w.log.join('; '));
+    w = world([own(0, 0, 600)], []);
+    u = unitOf(w, 2, [own(300, 0, 200)], [cell(5, 3, 600, 'P1copy'), cell(400, 50, 1, '', { isFood: true })]);
+    check('#137 your P1 as P2\'s socket sees it (same place and size): no danger, P2 eats its food', tick(w, u) === 'true: u2 aim 1400,1050', w.log.join('; '));
+    w.LM.play = false;
+    w.LM.playerCells = [];
+    u._lmWorldAt++;
+    const notP1 = tick(w, u);
+    check('#137 the same cell when P1 does not play: a danger, P2 flees', /^true: u2 aim -?\d+,-?\d+$/.test(notP1) && notP1 !== 'true: u2 aim 1400,1050', notP1);
+    w = world([own(0, 0, 200)], []);
+    u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
+    w.ctx.multiboxPlayerEnabled = 2;
+    check('#137 the unit you control: autoplay leaves it to you (the cursor loop steers it)', tick(w, u) === 'false: ', w.log.join('; '));
+    w.ctx.multiboxPlayerEnabled = 0;
+    w.run('window.autoPlay = false;');
+    check('#137 autoplay off: no unit is driven', tick(w, u) === 'false: ', w.log.join('; '));
+    w.run('window.autoPlay = true;');
+    u.held = true;
+    check('#137 the unit\'s own crazy double split holds its aim: nothing goes out', tick(w, u) === 'true: ', w.log.join('; '));
+    u.held = false;
+    u._lmWorldAt++;
+    check('#137 a new world update of the unit: its decision', tick(w, u) === 'true: u2 aim 4200,1030; u2 act 17', w.log.join('; '));
+    w.clock.t += 40;
+    check('#137 no new world update since: nothing more goes out (the server keeps the aim)', tick(w, u) === 'true: ', w.log.join('; '));
+    u._lmWorldAt++;
+    w.LM.cells.push(cell(200, 30, 50, 'Prey'));
+    const mainSplit = w.calc();
+    const unitAfter = tick(w, u);
+    check('#137 cooldowns per player: the unit\'s 2 s split cooldown holds while P1 splits on its own prey', unitAfter === 'true: u2 aim 4200,1030' && mainSplit === 'aim 200,30; act 17', mainSplit + ' | ' + unitAfter);
+    u._lmLife++;
+    u._lmWorldAt++;
+    check('#137 a new life of the unit: its own state starts clean', tick(w, u) === 'true: u2 aim 4200,1030; u2 act 17', w.log.join('; '));
+    const u3 = unitOf(w, 3, [own(-3000, 0, 200)], [cell(-3200, 0, 600, 'Danger3')]);
+    u._lmWorldAt++;
+    const r3 = tick(w, u3), r2 = tick(w, u);
+    check('#137 P3 and P2 decide each on their own view', r3 === 'true: u3 aim 8000,1000' && r2 === 'true: u2 aim 4200,1030', r3 + ' | ' + r2);
 }
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;

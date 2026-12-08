@@ -7,24 +7,40 @@ window.targetFood = null;
 /* Autoplay forces no display setting (#129 AP-07: it reads the server's record of each cell, _apX ..
  * _apNick); the ?autoplayplayer= launch settings (auto-join.js) are a session override that
  * lmSetAutoPlay (lib-guard.js) clears when it stops: never saved (STATE-10). */
-/* Where autoplay measures from: P1's own centre (autoplay drives the main player), filled at the
- * start of each calcTarget from its cells (none: no decision, #129 AP-15). Not LM.playerX/Y: that is
- * the camera, which with "View on middle of the players" sits between the players. */
+/* #137 gap 3: one autoplay for every player. A decision (_apDecide) is made for one player at a
+ * time: the main player (calcTarget, at each world update of the main connection) or a multibox
+ * unit P2-P6 (lmApUnitTick, from the unit's own cursor loop, spect/unit-send.js sendCursor, at most
+ * once per world update of that unit's socket). While it runs, _apU is the unit (null: the main
+ * player), _apSt its state (LmApState: cooldowns, life, stuck watch) and _apMine its own cells;
+ * the scratch below is shared, filled again at each decision (they never overlap: one thread).
+ * A unit is driven only while autoplay is on and it is not the player you control
+ * (window.multiboxPlayerEnabled): you steer one, the others play by themselves; the main player
+ * keeps its own rule (on autoplay also while you steer a unit). */
+var _apU = null;
+/** @returns {LmApState} */
+function _apNewState() {
+    return { gen: -1, life: -1, epoch: -1, worldAt: 0, splitUntil: 0, virusUntil: 0, biggerUntil: 0, smallerUntil: 0, feedUntil: 0,
+        stX: 0, stY: 0, stMass: 0, stAt: 0, escUntil: 0, escX: 0, escY: 0 };
+}
+var _apMainSt = _apNewState();
+var _apSt = _apMainSt;
+var _apMine = [];
+/* Where autoplay measures from: the deciding player's own centre, filled at the start of each
+ * decision from its cells (none: no decision, #129 AP-15). Not LM.playerX/Y: that is the camera,
+ * which with "View on middle of the players" sits between the players. */
 var _apMe = { x: 0, y: 0, mass: 0 };
 var _apOn = false;
+/* one more at each switch on or off: every player's state starts clean at its next decision */
+var _apEpoch = 0;
 Object.defineProperty(window, 'autoPlay', {
     configurable: true,
     get: function () { return _apOn; },
     /* #129 AP-19: switching autoplay on or off starts it clean (_apReset) */
-    set: function (v) { var on = !!v; if (on !== _apOn)
-        _apReset(); _apOn = on; }
+    set: function (v) { var on = !!v; if (on !== _apOn) {
+        _apEpoch++;
+        _apReset(_apMainSt);
+    } _apOn = on; }
 });
-/* Cooldown timestamps — replace boolean+setTimeout pattern.
- * A flag is 'ready' when performance.now() >= the timestamp. */
-window._cooldownSplitUntil = 0;
-window._cooldownVirusUntil = 0;
-window._cooldownBiggerUntil = 0;
-window._cooldownSmallerUntil = 0;
 window.bestDist = 10000;
 /* #129 AP-01 / AP-13: one decision per world update. The cells loop only collects what it sees (the
  * dangers, the viruses, the virus we touch, the teammate to feed, the smaller cell to chase); the
@@ -46,13 +62,69 @@ window.bestDist = 10000;
 var _apOwn = new Set();
 /** @param {LmCell | null | undefined} c @returns {c is LmCell} */
 function _apSeen(c) {
-    if (!c || c.removed || _apOwn.has(c))
-        return false;
-    if (typeof c.spectator === 'number' && c.spectator > 0)
+    if (!c || c.removed || _apOwn.has(c) || !_apSrc(c))
         return false;
     if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !(c.size > 0))
         return false;
+    /* #137: a unit reads only what its own socket saw (_apSrc); a cell there of another of your
+     * players (P1 or another unit) is no danger, prey or teammate (_apFriend) */
+    if (_apU)
+        return !_apFriend(c);
     return !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(c, c.id));
+}
+/* the connection a decision reads: the main player's (spectator 0 / none) or the unit's own
+ * (spectator = its number), never a Full Map tile's or another unit's
+ * @param {LmCell} c @returns {boolean} */
+function _apSrc(c) {
+    if (_apU)
+        return c.spectator === _apU.number;
+    return !(typeof c.spectator === 'number' && c.spectator > 0);
+}
+/* #137: the own cells of your other players as a unit's decision sees them (x, y, radius in
+ * _apFrXYR, filled once per unit decision, _apFriends): P1's cells and the live own cells of the
+ * other units. A cell the unit's socket saw at the same place with the same size is that cell (its
+ * id differs where the server scrambles ids per connection, so the place decides). At most the
+ * cells of six players: a bounded scan per cell read. */
+var _apFrXYR = [];
+function _apFriends() {
+    var LM = window.legendmod, u = _apU, out = _apFrXYR;
+    out.length = 0;
+    var add = function (list) {
+        if (!list)
+            return;
+        for (var i = 0; i < list.length; i++) {
+            var c = list[i];
+            if (!c || c.removed)
+                continue;
+            var x = _apX(c), y = _apY(c), r = _apR(c);
+            if (Number.isFinite(x) && Number.isFinite(y) && r > 0)
+                out.push(x, y, r);
+        }
+    };
+    if (LM.play)
+        add(LM.playerCells);
+    var sps = window.spects;
+    if (!sps)
+        return;
+    for (var i = 0; i < sps.length; i++) {
+        var s = sps[i];
+        if (s && s !== u && s.player === true && s.active === true && typeof s.getOwnPlayerCells === 'function')
+            add(s.getOwnPlayerCells());
+    }
+}
+/** @param {LmCell} c @returns {boolean} */
+function _apFriend(c) {
+    var f = _apFrXYR, x = _apX(c), y = _apY(c), r = _apR(c);
+    /* the copies of two sockets can be a server tick apart: a small cell moves some 25 in one */
+    var near = Math.max(40, r * 0.5), dr = Math.max(10, r * 0.15);
+    for (var i = 0; i < f.length; i += 3) {
+        var dx = f[i] - x, dy = f[i + 1] - y;
+        if (dx > near || dx < -near || dy > near || dy < -near)
+            continue;
+        if (dx * dx + dy * dy <= near * near && Math.abs(f[i + 2] - r) <= dr)
+            return true;
+    }
+    return false;
 }
 /* #129 AP-12: the decision's scratch, made once and emptied per decision. It made about 15 sparse
  * arrays indexed by cell id on every world update (window.DistanceX / Y / Name / Id, DangerDistance*,
@@ -105,17 +177,18 @@ function _apMaxCells() {
  * eject, the 1 s HUD notes), the teammates it fed and its HUD note start over at a new life, a
  * reconnect or server change (_connectSeq, _lmLife) and when autoplay is switched on or off. Only
  * autoplay's state: the other players (multibox) and the merge timer keep theirs. */
-var _apGen = -1, _apLife = -1;
-function _apReset() {
-    window._cooldownSplitUntil = 0;
-    window._cooldownVirusUntil = 0;
-    window._cooldownBiggerUntil = 0;
-    window._cooldownSmallerUntil = 0;
-    window._lmTeamFeedUntil = 0;
-    window.autoteammatenicks = [];
+/* #137: per player (LmApState: the main player's _apMainSt, each unit's _lmAp), with its stuck
+ * watch; the HUD note and the fed teammates are the main player's */
+/** @param {LmApState} st */
+function _apReset(st) {
+    st.splitUntil = st.virusUntil = st.biggerUntil = st.smallerUntil = st.feedUntil = 0;
+    st.stAt = st.escUntil = 0;
     /* #129 AP-15: no aim of the last life or connection can go out again */
     _apClear(_apAim);
     _apClear(_apEsc);
+    if (st !== _apMainSt)
+        return;
+    window.autoteammatenicks = [];
     _apHudKey = '';
     _apHudHtml = '';
     _apHudAt = -Infinity;
@@ -127,6 +200,9 @@ function _apReset() {
  * @param {string} key the kind of note @param {string} html */
 var _apHudKey = '', _apHudHtml = '', _apHudAt = -Infinity;
 function _apHud(key, html) {
+    /* #137: the note is the main player's; a unit's decisions write none */
+    if (_apU)
+        return;
     var now = performance.now();
     if (html === _apHudHtml || (key === _apHudKey && now - _apHudAt < 200))
         return;
@@ -135,13 +211,70 @@ function _apHud(key, html) {
     _apHudAt = now;
     $('#pause-hud').html(html);
 }
+/* the main player's decision, at each world update of the main connection (world-updates.js) */
 function calcTarget() {
-    //legendmod.zoomValue=0.3;
     var LM = window.legendmod;
-    if (LM._connectSeq !== _apGen || LM._lmLife !== _apLife) {
-        _apGen = LM._connectSeq;
-        _apLife = LM._lmLife;
-        _apReset();
+    _apDecide(null, _apMainSt, LM.playerCells, LM._connectSeq, LM._lmLife, LM.food, LM.cells);
+}
+/* #137: a unit's own observations (lmObsOfSource: the cells its socket tracks), split into its
+ * pellets and its other cells once per decision (reused lists) */
+var _apUFood = [], _apUCells = [];
+/** @param {LmCell} c */
+function _apSort(c) { (c.isFood ? _apUFood : _apUCells).push(c); }
+/* #137 gap 3: autoplay for a multibox unit, called by its cursor loop (spect/unit-send.js
+ * sendCursor, every 40 ms) for a unit you do not control. true: autoplay drives this unit now (the
+ * loop sends nothing else for it); false: the loop goes on as without autoplay (off, the unit you
+ * control, not alive, its place not verified yet: a decision through a guessed transform would
+ * steer it the wrong way). One decision per world update of its socket (_lmWorldAt): in between the
+ * server keeps the last aim, so nothing piles up and a late tick takes only the newest view. The
+ * cost is one pass over what its own socket sees (bounded by its view), as the main player's.
+ * @param {Spect} u @returns {boolean} */
+function lmApUnitTick(u) {
+    if (!_apOn || u.player !== true || u.active !== true || u.isFreeSpectate === true)
+        return false;
+    if (window.multiboxPlayerEnabled === u.number)
+        return false;
+    if (typeof u.transformReady === 'function' && !u.transformReady())
+        return false;
+    if (typeof u._lmCentreOk === 'function' && !u._lmCentreOk())
+        return false;
+    if (typeof lmObsOfSource !== 'function')
+        return false;
+    var st = u._lmAp || (u._lmAp = _apNewState());
+    var w = u._lmWorldAt || 0;
+    if (!w || w === st.worldAt)
+        return true;
+    st.worldAt = w;
+    _apUFood.length = _apUCells.length = 0;
+    var obs = lmObsOfSource(u.number);
+    if (obs)
+        obs.forEach(_apSort);
+    try {
+        _apDecide(u, st, u.getOwnPlayerCells(), u.connectionGeneration, u._lmLife, _apUFood, _apUCells);
+    }
+    finally {
+        /* the cells are the world's: no reference stays here between decisions */
+        _apUFood.length = _apUCells.length = 0;
+        _apU = null;
+    }
+    return true;
+}
+/* One decision for one player (_apU, its state st and own cells), from the pellets and cells it
+ * reads (the main player: LM.food and LM.cells; a unit: its own socket's). Sends at most one aim
+ * and its one action (_apCommit).
+ * @param {Spect | null} u @param {LmApState} st @param {LmCell[]} mine
+ * @param {number | undefined} gen @param {number | undefined} life
+ * @param {LmCell[]} food @param {LmCell[]} cells */
+function _apDecide(u, st, mine, gen, life, food, cells) {
+    var LM = window.legendmod;
+    _apU = u;
+    _apSt = st;
+    _apMine = mine;
+    if (gen !== st.gen || life !== st.life || st.epoch !== _apEpoch) {
+        st.gen = gen;
+        st.life = life;
+        st.epoch = _apEpoch;
+        _apReset(st);
     }
     let target;
     let bestDist = 10000;
@@ -159,15 +292,16 @@ function calcTarget() {
     /* your biggest cell (its server place and mass; with no cell { mass: 0 }: x / y undefined, every
      * comparison false) and the sum of your cells' radii (was LM.playerSize, the drawn sizes) */
     let biggercell = { mass: 0 };
-    let ownSize = 0, ownN = 0, ownX = 0, ownY = 0;
+    let ownSize = 0, ownN = 0, ownX = 0, ownY = 0, ownMass = 0;
     _apOwn.clear();
-    for (var i = 0; i < LM.playerCells.length; i++) {
-        var oc = LM.playerCells[i];
+    for (var i = 0; i < mine.length; i++) {
+        var oc = mine[i];
         if (!oc || oc.removed)
             continue;
         _apOwn.add(oc);
         var om = _apMass(oc);
         ownSize += _apR(oc);
+        ownMass += om;
         ownN++;
         ownX += _apX(oc);
         ownY += _apY(oc);
@@ -175,9 +309,9 @@ function calcTarget() {
             biggercell = { mass: om, x: _apX(oc), y: _apY(oc) };
         }
     }
-    /* where autoplay measures from: P1's own centre (the mean of its cells' server places, as the
-     * drawn LM.viewXTrue), not the camera.
-     * #129 AP-15: no usable observation yet (no live cell of P1 with a place: dead, before the first
+    /* where autoplay measures from: the player's own centre (the mean of its cells' server places, as
+     * the drawn LM.viewXTrue), not the camera.
+     * #129 AP-15: no usable observation yet (no live cell of its own with a place: dead, before the first
      * spawn, spectating): nothing to steer, so nothing goes out and no earlier aim is kept (it steered
      * from the camera toward the food it saw); "no food" is decided below, with a cell of your own */
     _apOthers.length = 0;
@@ -190,11 +324,13 @@ function calcTarget() {
     _apMe.x = ownX / ownN;
     _apMe.y = ownY / ownN;
     var maxCells = _apMaxCells();
-    var food = LM.food;
+    /* #137: a unit's friends (your other players' cells) once per decision (_apFriend) */
+    if (u)
+        _apFriends();
     for (var fi = 0; fi < food.length; fi++) { //function to define and eat food
         var f = food[fi];
-        /* #129 AP-11: the main connection's live food only (as _apSeen) */
-        if (f && f.isFood && !f.removed && !(typeof f.spectator === 'number' && f.spectator > 0) && Number.isFinite(_apX(f)) && Number.isFinite(_apY(f))) {
+        /* #129 AP-11: the live food of the deciding player's connection only (as _apSeen) */
+        if (f && f.isFood && !f.removed && _apSrc(f) && Number.isFinite(_apX(f)) && Number.isFinite(_apY(f))) {
             let distance = calcDist(_apX(f), _apY(f));
             if (distance < bestDist) {
                 //acting
@@ -204,7 +340,6 @@ function calcTarget() {
         } //
     }
     var now = performance.now();
-    var cells = LM.cells;
     for (var ci = 0; ci < cells.length; ci++) { //function to define and act to cells
         var seen = cells[ci];
         if (!_apSeen(seen))
@@ -225,7 +360,7 @@ function calcTarget() {
         if (!PlayerCell.isFood)
             _apOthers.push(PlayerCell);
         /* a virus that can pop you (as below) near enough to matter for an escape */
-        if (PlayerCell.isVirus && biggercell.mass > 1.25 * cm && LM.playerCells.length !== maxCells && distancePlayerCell < cr + ownSize + 2 * _AP_LOOK)
+        if (PlayerCell.isVirus && biggercell.mass > 1.25 * cm && mine.length !== maxCells && distancePlayerCell < cr + ownSize + 2 * _AP_LOOK)
             _apHaz.push(PlayerCell);
         //remember the viruses
         if (PlayerCell.isVirus) {
@@ -234,7 +369,7 @@ function calcTarget() {
         }
         /* a virus pops a cell 1.25 times its mass (125 for a new 100-mass virus, the threshold the
          * shots label gave); at the most cells a player can have it pops nothing */
-        if (distancePlayerCell < ownSize + cr && biggercell.mass > 1.25 * cm && PlayerCell.isVirus && LM.playerCells.length !== maxCells) { //avoid viruses
+        if (distancePlayerCell < ownSize + cr && biggercell.mass > 1.25 * cm && PlayerCell.isVirus && mine.length !== maxCells) { //avoid viruses
             if (distancePlayerCell < virusTouchDist || (distancePlayerCell === virusTouchDist && virusTouch && PlayerCell.id < virusTouch.id)) {
                 virusTouch = PlayerCell;
                 virusTouchDist = distancePlayerCell;
@@ -246,7 +381,7 @@ function calcTarget() {
                 mateDist = distancePlayerCell;
                 /* it ejected on every update packet until the bot was tiny: keep at least
                  * 200 mass and feed at most every 100 ms */
-                mateFeed = cm > 0 && nick != "" && biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0);
+                mateFeed = cm > 0 && nick != "" && biggercell.mass > 200 && now >= st.feedUntil;
             }
         }
         //window.legendmod.cells[0].isPlayerCell is our cell
@@ -263,7 +398,7 @@ function calcTarget() {
             }
         }
         else if (distancePlayerCell < cr + ownSize + 320 && cm * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus && sure) { //acting when you have the upper hand (never a virus: following one popped the bot)
-            var split = cm > 0 && nick != "" && cm * 3 < biggercell.mass && LM.playerCells.length == 1 && !(cm * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
+            var split = cm > 0 && nick != "" && cm * 3 < biggercell.mass && mine.length == 1 && !(cm * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
             if (split || (cm * 1.4 < biggercell.mass && !(cm * 10 < biggercell.mass))) { //split-eat or follow cell
                 if (distancePlayerCell < preyDist || (distancePlayerCell === preyDist && prey && PlayerCell.id < prey.id)) {
                     prey = PlayerCell;
@@ -293,16 +428,21 @@ function calcTarget() {
     /* not toward a virus while one touches us: that pops the bot */
     if (anyTop)
         shot = !virusTouch && DefineVirusshootCaseAndShoot(_apClear(_apAim)) === true;
-    /* #129 AP-01: one aim and only its own action */
+    /* #129 AP-01: one aim and only its own action. #137: the stuck watch (_apStuck) follows the
+     * moves of the virus flight, the chase, the food and the way to the middle; a shot, an escape
+     * from a danger or a teammate fed is no move to judge (the watch starts again after it) */
+    var bigR = Math.sqrt(biggercell.mass * 100), unstuck = false;
+    if (shot || danger || mate)
+        _apStuckRest();
     if (shot) {
         /* #129 AP-05: the same eject rules as the teammate feed: at least 200 mass kept, at most
          * one eject every 100 ms (it ejected on every world update: 3 in 80 ms); the aim goes on */
-        _apCommit(_apAim, biggercell.mass > 200 && now >= (window._lmTeamFeedUntil || 0) ? 21 : 0, 0);
+        _apCommit(_apAim, biggercell.mass > 200 && now >= st.feedUntil ? 21 : 0, 0);
     }
     else if (danger) {
         PlayerCell = danger;
-        if (now >= window._cooldownBiggerUntil) {
-            window._cooldownBiggerUntil = now + 1000;
+        if (now >= st.biggerUntil) {
+            st.biggerUntil = now + 1000;
             _apHud('close', lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         }
         _apClear(_apEsc);
@@ -319,11 +459,14 @@ function calcTarget() {
     }
     else if (virusTouch) {
         PlayerCell = virusTouch;
-        if (now >= window._cooldownVirusUntil) {
-            window._cooldownVirusUntil = now + 1000;
+        if (now >= st.virusUntil) {
+            st.virusUntil = now + 1000;
             _apHud('virus', lmT('game2.apVirusClose', { c: _lmG1e(PlayerCell.color), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         }
-        _apCommit(GeneralAvoiding(_apClear(_apAim), PlayerCell), 0, 0);
+        /* (watched, never replaced: away from the virus that pops you first) */
+        GeneralAvoiding(_apClear(_apAim), PlayerCell);
+        _apStuck(_apAim, now, bigR, ownMass, false);
+        _apCommit(_apAim, 0, 0);
     }
     else if (mate) {
         PlayerCell = mate;
@@ -335,17 +478,19 @@ function calcTarget() {
     }
     else if (prey) {
         PlayerCell = prey;
-        if (now >= window._cooldownSmallerUntil) {
-            window._cooldownSmallerUntil = now + 1000;
+        if (now >= st.smallerUntil) {
+            st.smallerUntil = now + 1000;
             _apHud(preySplit ? 'split' : 'follow', lmT(preySplit ? 'game2.apSplitEat' : 'game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(_apNick(PlayerCell)), mass: ~~_apMass(PlayerCell), x: parseInt(_apX(PlayerCell) - _apMe.x), y: parseInt(_apY(PlayerCell) - _apMe.y) }));
         }
         _apAim.x = _apX(PlayerCell);
         _apAim.y = _apY(PlayerCell);
-        _apCommit(_apAim, preySplit && now >= window._cooldownSplitUntil ? 17 : 0, 2000);
+        unstuck = _apStuck(_apAim, now, bigR, ownMass, true);
+        _apCommit(_apAim, preySplit && !unstuck && now >= st.splitUntil ? 17 : 0, 2000);
     }
     else if (target != undefined) {
         _apAim.x = _apX(target);
         _apAim.y = _apY(target);
+        _apStuck(_apAim, now, bigR, ownMass, true);
         _apCommit(_apAim, 0, 0);
     }
     else {
@@ -355,8 +500,97 @@ function calcTarget() {
         var mx = (LM.mapMinX + LM.mapMaxX) / 2, my = (LM.mapMinY + LM.mapMaxY) / 2;
         _apAim.x = Number.isFinite(mx) ? mx : _apMe.x;
         _apAim.y = Number.isFinite(my) ? my : _apMe.y;
+        _apStuck(_apAim, now, bigR, ownMass, true);
         _apCommit(_apAim, 0, 0);
     }
+}
+/* #137 gap 3: stuck detection. A player that goes for a point (its aim more than its biggest cell's
+ * radius and 60 away) but whose centre stays within _apStuckStep of where the watch began and does
+ * not grow (2%) for _AP_STUCK_MS is stuck: pressed into a wall or a corner, held between two targets
+ * it takes in turn, or blocked by a virus it keeps avoiding. It then takes a new heading
+ * (_apStuckHeading) for _AP_STUCK_HOLD_MS, over the chase, the food and the way to the middle (never
+ * over an escape from a danger or the flight from a virus), and is watched again after it. A rest
+ * (the aim where it is: no food, at the middle) is no stuck. O(1) per decision; the heading, at most
+ * once per _AP_STUCK_MS, looks at _AP_DIRS headings as the escape does.
+ * @param {LmApTarget} aim the aim of this decision (replaced by the new heading while it holds)
+ * @param {number} now @param {number} r its biggest cell's radius @param {number} mass its mass
+ * @param {boolean} may the new heading may replace this aim
+ * @returns {boolean} the aim was replaced */
+var _AP_STUCK_MS = 3000, _AP_STUCK_HOLD_MS = 1500;
+function _apStuck(aim, now, r, mass, may) {
+    var st = _apSt;
+    if (now < st.escUntil) {
+        if (!may)
+            return false;
+        aim.x = st.escX;
+        aim.y = st.escY;
+        return true;
+    }
+    var ax = Number(aim.x) - _apMe.x, ay = Number(aim.y) - _apMe.y, far = r + 60;
+    var dx = _apMe.x - st.stX, dy = _apMe.y - st.stY, step = _apStuckStep(r);
+    if (!st.stAt || !(ax * ax + ay * ay > far * far) || dx * dx + dy * dy >= step * step || mass > st.stMass * 1.02) {
+        /* a new watch: none yet, a rest, it moved on or it grew */
+        st.stX = _apMe.x;
+        st.stY = _apMe.y;
+        st.stMass = mass;
+        st.stAt = now;
+        return false;
+    }
+    if (now - st.stAt < _AP_STUCK_MS)
+        return false;
+    st.stAt = 0;
+    if (!_apStuckHeading(ax, ay))
+        return false;
+    st.escUntil = now + _AP_STUCK_HOLD_MS;
+    if (!may)
+        return false;
+    aim.x = st.escX;
+    aim.y = st.escY;
+    return true;
+}
+/** @param {number} r @returns {number} how far the centre must get from the watch's start */
+function _apStuckStep(r) { return Math.max(40, r * 0.75); }
+/* the watch starts again (a shot, a danger, a teammate fed) and a held heading ends */
+function _apStuckRest() { _apSt.stAt = 0; _apSt.escUntil = 0; }
+/* the new heading of a stuck player: of the _AP_DIRS headings around it, not within 45 degrees of
+ * the way it could not go (ax, ay: its aim from its centre), the one with the most room: the
+ * smallest of its run to the wall and its clearance from every danger and every virus that can pop
+ * it (_apHaz) at two points of its next _AP_LOOK (as GeneralAvoiding); the first on a tie. Its aim
+ * is where that heading meets the wall (full speed). false: no map known, nothing set.
+ * @param {number} ax @param {number} ay @returns {boolean} */
+function _apStuckHeading(ax, ay) {
+    var LM = window.legendmod, st = _apSt;
+    var minX = LM.mapMinX, minY = LM.mapMinY, maxX = LM.mapMaxX, maxY = LM.mapMaxY;
+    var mx = _apMe.x, my = _apMe.y, al = Math.sqrt(ax * ax + ay * ay);
+    if (!(al > 0))
+        return false;
+    var best = -Infinity, bx = NaN, by = NaN;
+    for (var k = 0; k < _AP_DIRS; k++) {
+        var a = k * 2 * Math.PI / _AP_DIRS, ux = Math.cos(a), uy = Math.sin(a);
+        if ((ux * ax + uy * ay) / al > 0.7)
+            continue;
+        var rx = ux > 1e-9 ? (maxX - mx) / ux : ux < -1e-9 ? (minX - mx) / ux : Infinity;
+        var ry = uy > 1e-9 ? (maxY - my) / uy : uy < -1e-9 ? (minY - my) / uy : Infinity;
+        var run = Math.max(0, Math.min(rx, ry));
+        if (!Number.isFinite(run) || !(run > 0))
+            continue;
+        var reach = Math.min(run, _AP_LOOK), score = run;
+        for (var q = 1; q <= 2; q++) {
+            var px = mx + ux * reach * q / 2, py = my + uy * reach * q / 2;
+            for (var h = 0; h < _apHaz.length; h++)
+                score = Math.min(score, _apClearance(_apHaz[h], px, py));
+        }
+        if (score > best) {
+            best = score;
+            bx = mx + ux * run;
+            by = my + uy * run;
+        }
+    }
+    if (!Number.isFinite(bx) || !Number.isFinite(by))
+        return false;
+    st.escX = Math.round(bx);
+    st.escY = Math.round(by);
+    return true;
 }
 /* #129 AP-08: a cell is a danger when it can eat your biggest cell (2.5 times its mass within a split
  * of 760, 1.25 times when it touches: as before, measured from your centre) OR any smaller piece of
@@ -368,7 +602,7 @@ function calcTarget() {
 function _apThreat(c, cx, cy, cr, cm, dist, ownSize, bigMass) {
     if ((dist < cr + ownSize + 760 && cm > bigMass * 2.5) || (dist < cr + ownSize + 95 && cm > bigMass * 1.25))
         return true;
-    var own = window.legendmod.playerCells;
+    var own = _apMine;
     for (var i = 0; i < own.length; i++) {
         var o = own[i];
         if (!o || o.removed || o === c)
@@ -398,7 +632,7 @@ var _AP_SPLIT = 760;
  * lands. Nothing seen there is not proof of safety beyond the view, but it is what the split knows.
  * @param {LmApTarget} aim @returns {boolean} */
 function _apSplitSafe(aim) {
-    var LM = window.legendmod, own = LM.playerCells;
+    var LM = window.legendmod, own = _apMine;
     var ax = Number(aim.x), ay = Number(aim.y);
     if (!Number.isFinite(ax) || !Number.isFinite(ay))
         return false;
@@ -470,13 +704,11 @@ function _apCommit(aim, action, splitMs) {
     var x = Number(aim.x), y = Number(aim.y);
     if (!Number.isFinite(x) || !Number.isFinite(y))
         return;
+    if (_apU)
+        return _apUnitCommit(_apU, x, y, action, splitMs);
     var at = LM._lmLastCursorAt, gen = LM._connectSeq, life = LM._lmLife;
     LM.sendPosition(undefined, aim);
-    /* your own input first (#129): while your held or permanent feed runs (application.macroFeedActive,
-     * feedIntervalPerm) or a split macro (double, triple, 16 split: _lmSplitBusyUntil, _lmSplitRun)
-     * autoplay adds no split or eject of its own; the aim goes on. A crazy double split holds the aim
-     * itself (sendPosition), so nothing follows it either. */
-    if (!action || application.macroFeedActive || application.feedIntervalPerm || (application._lmSplitBusyUntil || 0) > performance.now())
+    if (!action || _apMacroBusy())
         return;
     var v = LM.vector && LM.vector[LM.vnr];
     var cx = v && v[0] ? LM.translateX(x) : x, cy = v && v[1] ? LM.translateY(y) : y;
@@ -487,9 +719,39 @@ function _apCommit(aim, action, splitMs) {
         return;
     var now = performance.now();
     if (action === 17)
-        window._cooldownSplitUntil = now + splitMs;
+        _apSt.splitUntil = now + splitMs;
     else
-        window._lmTeamFeedUntil = now + 100;
+        _apSt.feedUntil = now + 100;
+}
+/* your own input first (#129): while your held or permanent feed runs (application.macroFeedActive,
+ * feedIntervalPerm) or a split macro (double, triple, 16 split: _lmSplitBusyUntil, _lmSplitRun)
+ * autoplay adds no split or eject of its own, for any player (#137: a macro's keys go to the player
+ * you control); the aim goes on. A crazy double split holds the aim itself (the main player's
+ * sendPosition, a unit's _lmAimHeld), so nothing follows it either.
+ * @returns {boolean} */
+function _apMacroBusy() {
+    return !!(application.macroFeedActive || application.feedIntervalPerm || (application._lmSplitBusyUntil || 0) > performance.now());
+}
+/* #137 gap 3: a unit's decision goes out on its own socket: the aim (world coordinates made raw
+ * through the unit's transform, convertX / convertY, as its cursor) by its sendPosition, which says
+ * whether it went out; only then its split or eject by its sendAction (the merge timer is told of
+ * a split there), with its own cooldowns (_apSt). Nothing while the unit's own crazy double split
+ * holds its aim (_lmAimHeld); a refused aim or action consumes no cooldown, nothing is queued.
+ * @param {Spect} u @param {number} x @param {number} y @param {0 | 17 | 21} action @param {number} splitMs */
+function _apUnitCommit(u, x, y, action, splitMs) {
+    if (typeof u._lmAimHeld === 'function' && u._lmAimHeld())
+        return;
+    if (u.sendPosition(u.convertX(x), u.convertY(y)) !== true)
+        return;
+    if (!action || _apMacroBusy() || u.active !== true)
+        return;
+    if (u.sendAction(action) !== true)
+        return;
+    var now = performance.now();
+    if (action === 17)
+        _apSt.splitUntil = now + splitMs;
+    else
+        _apSt.feedUntil = now + 100;
 }
 /* #129 AP-10: the split / eject of the server's protocol. Senpa has its own split (22 + unit + count)
  * and eject (23 + unit + macro flag): sendSplit / sendEject (ws-actions.js) build them; their own

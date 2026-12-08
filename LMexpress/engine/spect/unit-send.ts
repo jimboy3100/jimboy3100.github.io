@@ -93,6 +93,10 @@
                 } else if (legendmod.pause && !me) {
                     /* true: an unchanged hold goes again only as a 1 s keepalive (sendPosition) */
                     this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY), true);
+                } else if (!me && typeof lmApUnitTick === 'function' && lmApUnitTick(this)) {
+                    /* #137 gap 3: autoplay drives this unit (on, not the one you control, alive,
+                     * its place verified): its own decision went out at its own world update
+                     * (engine/autoplay.js); you steer the one in control */
                 } else if (me || this.isFreeSpectate || window.multiboxFollowMouse) {
                     /* Only the controlled unit follows the cursor (any truthy value moved every unit).
                      * Same rules as the main cell (_lmAimSend): line lock / dance aim, no update while

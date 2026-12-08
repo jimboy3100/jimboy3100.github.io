@@ -66,6 +66,15 @@ declare var Externalletter2: string, Externalletter6: string, Externalletter7: s
 
 /* engine/autoplay.js (the autoplay bot): the point calcTarget sends (unset: no point) */
 interface LmApTarget { x?: number; y?: number; }
+/* engine/autoplay.js (#137): one player's autoplay state (the main player's, a unit's Spect#_lmAp): the
+ * connection and life and the switch-on it belongs to (a change starts it clean), the unit's last world
+ * update decided on, the cooldowns (performance.now() times), the stuck watch (where and when it began,
+ * the mass then; 0: none) and the new heading it holds until escUntil */
+interface LmApState {
+    gen: number | undefined; life: number | undefined; epoch: number; worldAt: number;
+    splitUntil: number; virusUntil: number; biggerUntil: number; smallerUntil: number; feedUntil: number;
+    stX: number; stY: number; stMass: number; stAt: number; escUntil: number; escX: number; escY: number;
+}
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */
 interface LmQtBox { x: number; y: number; w: number; h: number; }
@@ -90,11 +99,6 @@ interface Window {
     targetFood: LmCell | null;
     /* autoplay is on (stored by the autoplay.js accessor); written only by lmSetAutoPlay (lib-guard.js) */
     autoPlay: boolean;
-    _cooldownSplitUntil: number;
-    _cooldownVirusUntil: number;
-    _cooldownBiggerUntil: number;
-    _cooldownSmallerUntil: number;
-    _lmTeamFeedUntil?: number;
     bestDist: number;
     teammatenicks: string[];
 }

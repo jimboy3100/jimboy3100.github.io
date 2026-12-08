@@ -141,6 +141,8 @@ interface Spect {
     _lmOwn?: LmCell[];
     /* a Full Map tile's state (Spect#_lmTileTo, Spect._lmTileTable) */
     _lmTileState?: LmTileState;
+    /* engine/autoplay.js (#137): its autoplay state (lmApUnitTick; undefined until autoplay first drove it) */
+    _lmAp?: LmApState;
 }
 /* LM_MB_RESET_MS, LM_TILE_STALE_MS ...: engine/spect.js (checked), typed by its JSDoc */
 /* the registry as mb-players.js fills it: its read-only members are set there once */
