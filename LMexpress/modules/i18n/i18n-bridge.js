@@ -268,6 +268,8 @@
         }
         window.LMi18n.setLang(window.languagemod, function () {
             runLanguageHandler();
+            if (window.LM && window.LM.theme && typeof window.LM.theme.themeChanged === 'function')
+                window.LM.theme.themeChanged();
             if (fromUser === true && window.toastr)
                 window.toastr.info(escapeBasic(window.lmT('pkg.r23w.langChanged')));
         });

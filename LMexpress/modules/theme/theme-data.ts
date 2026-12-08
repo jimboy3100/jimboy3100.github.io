@@ -105,7 +105,7 @@
         } catch (e) { }
         try {
             var chosen = window.LMi18n && typeof window.LMi18n.chosen === 'function'
-                ? window.LMi18n.chosen()
+                ? (window.LMi18n.chosen() || (typeof window.LMi18n.num === 'function' ? window.LMi18n.num() : null))
                 : localStorage.getItem('languagemod');
             var lang = chosen && /^\s*(?:[1-9]|1[0-6])\s*$/.test(String(chosen)) ? parseInt(String(chosen), 10) : NaN;
             if (lang >= 1 && lang <= 16) d.lang = String(lang);

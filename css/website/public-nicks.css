@@ -31,7 +31,7 @@ body.lm-public-utility.lm-nicks {margin:0;padding:16px;min-height:100vh;backgrou
 .lm-nick-embedded body.lm-nicks {padding:4px;}
 .lm-nick-embedded .lm-nicks .modal-content {padding:10px;box-shadow:none;}
 .lm-nick-embedded .lm-nicks .lm-nick-header {margin-bottom:8px;}
-.lm-nick-embedded .lm-nicks .lm-nick-header img,.lm-nick-embedded .lm-nicks .lm-nick-home,.lm-nick-embedded .lm-nicks .lm-utility-theme {display:none;}
+.lm-nick-embedded .lm-nicks .lm-nick-header img,.lm-nick-embedded .lm-nicks .lm-nick-home,.lm-nick-embedded .lm-nicks .lm-utility-theme,.lm-nick-embedded .lm-nicks [data-lm-lang-picker],.lm-nick-embedded .lm-nicks .lm-nick-tools {display:none;}
 .lm-nick-embedded .lm-nicks .lm-nick-symbol-grid {height:112px;}
 html.lm-themed-root .lm-nicks .modal-content {border-radius:var(--lm-radius,14px);}
 @media(max-width:480px){body.lm-public-utility.lm-nicks{padding:8px;}.lm-nicks .modal-content{padding:12px;}.lm-nicks .lm-nick-header{gap:6px;}.lm-nicks #emojis button{font-size:18px;}}
