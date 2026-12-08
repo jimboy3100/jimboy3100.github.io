@@ -235,6 +235,26 @@
                 this.camX += (targetCamX - this.camX) * _lmKSpec;
                 this.camY += (targetCamY - this.camY) * _lmKSpec;
             }
+            if (typeof window !== 'undefined' && window._lmEvReplayOn) {
+                var rcx = Number.isFinite(this._lmRecCamX) ? this._lmRecCamX : this.camX;
+                var rcy = Number.isFinite(this._lmRecCamY) ? this._lmRecCamY : this.camY;
+                if (activeHasCells) {
+                    var kRec = Math.hypot(targetCamX - rcx, targetCamY - rcy) > 1500 ? 1 : (1 - Math.pow(1 / 3, _lmF));
+                    rcx += (targetCamX - rcx) * kRec;
+                    rcy += (targetCamY - rcy) * kRec;
+                }
+                else {
+                    var kSpecR = (_lmDirWS || !Number.isFinite(rcx)) ? 1 : (1 - Math.pow(29 / 30, _lmF));
+                    rcx += (targetCamX - rcx) * kSpecR;
+                    rcy += (targetCamY - rcy) * kSpecR;
+                }
+                this._lmRecCamX = rcx;
+                this._lmRecCamY = rcy;
+            }
+            else {
+                this._lmRecCamX = undefined;
+                this._lmRecCamY = undefined;
+            }
             var _lmRc = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
             if (_lmRc && !LM.play && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
                 Number.isFinite(_lmRc.x) && Number.isFinite(_lmRc.y)) {
@@ -305,6 +325,14 @@
             var next = prev + (target - prev) * k;
             this.scale = next > 0 && next <= maxScale ? next : prev;
             LM.viewScale = this.scale;
+            if (typeof window !== 'undefined' && window._lmEvReplayOn) {
+                var rsPrev = this._lmRecScale !== undefined && this._lmRecScale > 0 && this._lmRecScale <= maxScale ? this._lmRecScale : prev;
+                var rsNext = rsPrev + (target - rsPrev) * k;
+                this._lmRecScale = rsNext > 0 && rsNext <= maxScale ? rsNext : rsPrev;
+            }
+            else {
+                this._lmRecScale = undefined;
+            }
             var _lmRcS = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
             if (_lmRcS && !LM.play && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
                 _lmRcS.zoom > 0 && _lmRcS.zoom <= maxScale) {

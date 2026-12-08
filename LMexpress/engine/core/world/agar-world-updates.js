@@ -561,10 +561,12 @@
             }
             /* Virus sound (Settings > Sounds): also when an own cell pops a virus or eats one at 16 pieces
              * (all servers), with the same sound as a virus shot */
-            if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti) && window.application &&
-                defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
-                this._lmVirSndAt = Date.now();
-                application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + victimRawID });
+            if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti)) {
+                this._lmSndVirusPopAt = Date.now();
+                if (window.application && defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
+                    this._lmVirSndAt = Date.now();
+                    application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + victimRawID + ':' + Math.round((victimID.x || 0) / 100) + ',' + Math.round((victimID.y || 0) / 100) });
+                }
             }
             /* Confirmed eat / elimination audio feedback (strictly off confirmed eat observations). */
             if (defaultmapsettings.eatKillSound && eaterID && !_victimWasPlayer &&

@@ -947,7 +947,7 @@
                 var virusSoundNow = Date.now();
                 if (!cell._virusSoundAt || virusSoundNow - cell._virusSoundAt > 300) {
                     cell._virusSoundAt = virusSoundNow;
-                    void application.playSound(application.virusSoundurl, cell.x);
+                    void application.playSound(application.virusSoundurl, cell.x, cell.y);
                 }
             }
             if (defaultmapsettings.virusFeedSound && cell._virusSoundMass && rawVirusMass > cell._virusSoundMass) {
@@ -955,7 +955,7 @@
                 if (!cell._virusFeedSoundAt || _vfNow - cell._virusFeedSoundAt > 300) {
                     cell._virusFeedSoundAt = _vfNow;
                     if (typeof application.playVirusFeedSound === 'function')
-                        void application.playVirusFeedSound(cell.x);
+                        void application.playVirusFeedSound(cell.x, cell.y);
                 }
             }
             cell._virusSoundMass = rawVirusMass;

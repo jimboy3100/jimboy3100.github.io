@@ -477,19 +477,96 @@ function createAudioEnv(opts?: {
 {
     const wuJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'agar-world-updates.js'), 'utf8');
     const pmJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'player-metrics.js'), 'utf8');
+    const pxJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.js'), 'utf8');
     const chJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'app', 'app-chat-upload.js'), 'utf8');
     const wsJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'world-session.js'), 'utf8');
     const clJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8');
     const hhJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8');
     const mbJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8');
-    check('producer integration: 2D coords passed, confirmed kill/split/merge/milestone/ping guards and session audio reset compiled',
+    check('producer integration: 2D coords passed (Canvas2D & Pixi), confirmed kill/split/merge/milestone/ping guards and session audio reset compiled',
         wuJs.includes('victimID.y') && wuJs.includes('eatKillSound') && !wuJs.includes('lmMbOwnUnitCell(victimID, victimRawID)) === false') &&
-        pmJs.includes('splitMergeSound') && pmJs.includes('massMilestoneSound') && pmJs.includes('_lmSndSpawnAt') &&
+        pmJs.includes('splitMergeSound') && pmJs.includes('massMilestoneSound') && pmJs.includes('_lmSndSpawnAt') && pmJs.includes('_lmSndVirusPopAt') &&
+        pxJs.includes('application.playSound(application.virusSoundurl, cell.x, cell.y)') && pxJs.includes('playVirusFeedSound(cell.x, cell.y)') &&
         chJs.includes('teammatePingSound') && chJs.includes('_lmTm.id == plId') &&
         wsJs.includes('_lmResetAudioSession') &&
         clJs.includes('this.x, this.y') &&
         hhJs.includes('LM.viewX, LM.viewY') &&
         mbJs.includes('wx, wy'));
+}
+
+/* 10. Audit A02-A14 behaviors: non-Classic pack + dedup, delayed rejection, burst drop on reuse, 10s lifetime, Classic menu parity, HRTF sign, secondary unit fallback, bounded cueAt */
+{
+    /* A12: Retro pack with default virusSoundurl + dedupKey must synthesize retro cue on 1st hit and suppress both retro & HTML fallback on 2nd */
+    const pEnv = createAudioEnv({ profile: 'spatial', pack: 'retro' });
+    pEnv.defaults.virusSoundurl = (pEnv.ctx.LM_SETTINGS_DEFAULTS as { virusSoundurl?: string }).virusSoundurl || 'https://www.legendmod.ml/virus.mp3';
+    const virEl = new pEnv.MockAudio();
+    virEl.src = 'data:audio/wav;base64,DEFVIR';
+    (pEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = virEl;
+    pEnv.app.playSound(virEl, 100, 100, { dedupKey: 'vir:900', cooldownMs: 300 });
+    pEnv.app.playSound(virEl, 100, 100, { dedupKey: 'vir:900', cooldownMs: 300 });
+    const retroOscCount = pEnv.nodes.filter((n) => n.kind === 'osc').length;
+    const htmlNotFallback = virEl.playCalls === 0;
+
+    /* A13: delayed promise rejection from play A on reused element must be a no-op on play B */
+    const dEnv = createAudioEnv({ profile: 'spatial' });
+    const rejList: Array<(e: unknown) => void> = [];
+    const elA = new dEnv.MockAudio();
+    elA.src = 'data:audio/wav;base64,REJ';
+    let callIdx = 0;
+    elA.play = function () {
+        elA.playCalls++;
+        elA.paused = false;
+        elA.ended = false;
+        callIdx++;
+        if (callIdx === 1) return { catch(fn: (e: unknown) => void) { rejList.push(fn); return this; } } as unknown as Promise<void>;
+        return Promise.resolve();
+    };
+    dEnv.app.playSound(elA, 100, 50, { bypassClassicRestart: true, channel: 'notifications', family: 'notif1' });
+    const elB = new dEnv.MockAudio();
+    elB.src = 'data:audio/wav;base64,B2';
+    dEnv.app.playSound(elA, 200, 50, { bypassClassicRestart: true, channel: 'notifications', family: 'notif2' });
+    if (rejList[0]) rejList[0](new Error('abort A'));
+    const bStillActive = dEnv.app._lmAudioStats().active === 1;
+
+    /* A14 + A02: rejected acquisition stops previous playback; 10s asset stays tracked */
+    const eLong = createAudioEnv({ profile: 'spatial' });
+    const longEl = new eLong.MockAudio();
+    longEl.src = 'https://www.legendmod.ml/long.mp3';
+    longEl.duration = 10;
+    eLong.app.playSound(longEl, 0, 0, { priority: 95 });
+    const trackedLong = eLong.app._lmAudioStats().active === 1 && !longEl.paused;
+    /* Trigger burst limit so next play on longEl rejects; previous playback must be stopped (paused = true) */
+    for (let b = 0; b < 7; b++) eLong.app._lmPlayAudioCue('split', b * 10, 0, { priority: 20, family: 'b' + b });
+    eLong.app.playSound(longEl, 0, 0, { priority: 10 });
+    const pausedAfterRejectedReuse = longEl.paused === true;
+
+    /* A08: Missing secondary multibox unit falls back to camera, NOT P1 viewXTrue */
+    const uEnv = createAudioEnv({ profile: 'spatial', listener: 'unit' });
+    (uEnv.ctx.legendmod as { play: boolean; playerCells: unknown[]; viewXTrue: number; viewYTrue: number }) = {
+        play: true, playerCells: [{}], viewXTrue: 9999, viewYTrue: 9999
+    };
+    uEnv.ctx.multiboxPlayerEnabled = 2;
+    uEnv.ctx.spects = [{ number: 2, player: true, playerCellIDs: [] }];
+    const secDeadFallback = uEnv.app._lmGetAudioListener('spatial');
+
+    /* A06 + A05 + A07: cueAt bounded <= 128; Classic menu not dropped under 20 calls; HRTF signed front/back */
+    for (let k = 0; k < 200; k++) uEnv.app._lmCheckCueDedup('key-' + k, 300);
+    const boundedCue = Object.keys(uEnv.app._lmAudioState().cueAt).length <= 128;
+    const cMenu = createAudioEnv({ profile: 'classic' });
+    for (let m = 0; m < 15; m++) cMenu.app.playMenuSound();
+    const classicMenuAll = cMenu.nodes.filter((n) => n.kind === 'osc').length === 15;
+    const hEnv = createAudioEnv({ profile: 'immersive', withHrtf: true });
+    const pNode = { positionX: { vals: [] as number[], setValueAtTime(v: number) { this.vals.push(v); } }, positionY: { setValueAtTime() { } }, positionZ: { vals: [] as number[], setValueAtTime(v: number) { this.vals.push(v); } } };
+    const applyCoords = (hEnv.app as unknown as { _lmApplyPannerCoords: (p: unknown, s: unknown) => void })._lmApplyPannerCoords.bind(hEnv.app);
+    applyCoords(pNode, { dx: 0, dy: -600, refRange: 1200 });
+    applyCoords(pNode, { dx: 0, dy: 600, refRange: 1200 });
+    const hrtfSigned = pNode.positionZ.vals[0] < 0 && pNode.positionZ.vals[1] > 0;
+
+    void elB;
+    check('audio audit A01-A14: non-classic pack dedup, stale promise no-op, transactional reuse pause, 10s duration, unit camera fallback, bounded cueAt, classic menu parity, signed HRTF',
+        retroOscCount === 1 && htmlNotFallback && bStillActive && trackedLong && pausedAfterRejectedReuse &&
+        secDeadFallback.mode === 'camera' && secDeadFallback.x === 0 &&
+        boundedCue && classicMenuAll && hrtfSigned);
 }
 
 void sourcePaths;

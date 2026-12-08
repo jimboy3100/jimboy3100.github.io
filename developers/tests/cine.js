@@ -28,7 +28,7 @@ function loadCineVm(withDom) {
         pause: () => { coreObj.P.playing = false; },
         fmtTime: (ms) => Math.round(ms) + 'ms'
     };
-    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, bgThrows: true, activeCanvasTag: 'none' };
+    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, bgThrows: true, gameTainted: false, drawCalls: 0, canvasAlloc: 0, activeCanvasTag: 'none' };
     coreObj.toast = (kind) => { if (kind === 'warning')
         tracked.warnCalls++; };
     let bgCv = null;
@@ -40,11 +40,21 @@ function loadCineVm(withDom) {
         const ctxOps = { filter: 'none', fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left', textBaseline: 'alphabetic', globalAlpha: 1 };
         const fakeCtx = Object.assign(ctxOps, {
             save() { }, restore() { }, fillRect() { }, strokeRect() { }, setLineDash() { }, fillText() { },
+            _lastImg: null,
             drawImage(img) {
+                tracked.drawCalls++;
+                this._lastImg = img || null;
                 if (img && img._tag === 'bg' && tracked.bgThrows)
                     throw new Error('SecurityError: tainted');
                 if (img && (img._tag === 'pixi' || img._tag === 'canvas'))
                     tracked.activeCanvasTag = String(img._tag);
+            },
+            getImageData() {
+                if (this._lastImg && (this._lastImg._tag === 'bg' && tracked.bgThrows))
+                    throw new Error('SecurityError: tainted bg');
+                if (tracked.gameTainted && this._lastImg && (this._lastImg._tag === 'pixi' || this._lastImg._tag === 'canvas'))
+                    throw new Error('SecurityError: tainted game');
+                return { data: new Uint8ClampedArray(4) };
             }
         });
         const obj = Object.create(FakeHTMLCanvasElement.prototype);
@@ -111,8 +121,10 @@ function loadCineVm(withDom) {
                 return null;
             },
             createElement(tag) {
-                if (tag === 'canvas')
+                if (tag === 'canvas') {
+                    tracked.canvasAlloc++;
                     return makeCanvas('out', 1280, 720);
+                }
                 return {
                     style: {}, children: [], type: '', className: '', textContent: '', title: '', value: '',
                     appendChild(c) { this.children.push(c); return c; },
@@ -121,6 +133,12 @@ function loadCineVm(withDom) {
                     remove() { }
                 };
             },
+            addEventListener(ev, fn) { (listeners['doc:' + ev] = listeners['doc:' + ev] || []).push(fn); },
+            removeEventListener(ev, fn) { const arr = listeners['doc:' + ev]; if (arr) {
+                const idx = arr.indexOf(fn);
+                if (idx !== -1)
+                    arr.splice(idx, 1);
+            } },
             createTextNode: (t) => ({ textContent: t })
         };
         ctx.MediaRecorder = FakeMediaRecorder;
@@ -264,6 +282,7 @@ function loadCineVm(withDom) {
     const dr = env.ctx.drawRender;
     dr._lmPixi = { state: 'ready', lost: false, canvas: env.pixiCv };
     env.coreObj.P.speed = 1.75;
+    env.coreObj.P.dir = -1;
     env.coreObj.P.inMs = 1500;
     env.coreObj.P.outMs = 9500;
     env.cine.mount(host);
@@ -280,6 +299,7 @@ function loadCineVm(withDom) {
     if (exportBtn)
         exportBtn.click();
     const busyDuringExport = env.cine.isBusy();
+    const forcedDirDuringExport = env.coreObj.P.dir === 1;
     const firstRaf = env.rafQueue.values().next().value;
     if (firstRaf)
         firstRaf();
@@ -288,12 +308,12 @@ function loadCineVm(withDom) {
     const busyAfterCancel = env.cine.isBusy();
     const pAfter = env.coreObj.P;
     const dsAfter = env.ctx.defaultmapsettings;
-    const restoredTransport = pAfter.speed === 1.75 && pAfter.inMs === 1500 && pAfter.outMs === 9500 &&
+    const restoredTransport = pAfter.speed === 1.75 && pAfter.dir === -1 && pAfter.inMs === 1500 && pAfter.outMs === 9500 &&
         !pAfter.playing && !dsAfter.noNames && !dsAfter.hideChat && env.ctx._lmReplayCineCam === null;
     env.cine.onDispose('left');
-    check('compositor & cleanup: PixiJS selected over #canvas, CORS background skipped safely, MediaRecorder export starts/cancels cleanly', pickedPixiAfterMount && warnedOnTaint && busyDuringExport && !busyAfterCancel &&
+    check('compositor & cleanup: PixiJS selected over #canvas, CORS background skipped safely, MediaRecorder export starts/cancels cleanly', pickedPixiAfterMount && warnedOnTaint && busyDuringExport && forcedDirDuringExport && !busyAfterCancel &&
         env.tracked.tracksStopped >= 1 && env.tracked.recStopped >= 1 && env.tracked.downloads === 0);
-    check('UI repaint & runtime restore: repeated 250ms paint preserves DOM nodes, cancel restores replay speed/inMs/outMs/privacy flags', preservedDomOnRepaint && restoredTransport);
+    check('UI repaint & runtime restore: repeated 250ms paint preserves DOM nodes, cancel restores replay dir/speed/inMs/outMs/privacy flags', preservedDomOnRepaint && restoredTransport);
 }
 /* 8. Stalled seek timeout aborts export instead of recording torn state */
 {
@@ -359,7 +379,58 @@ function loadCineVm(withDom) {
     const ruiJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-ui.js'), 'utf8');
     check('boundary contracts: _lmReplayCineCam strictly replay-gated in render-frame.js, replaystudio dispose clears state, cine module lazy-loaded only on tab click', rfJs.includes('_lmReplayCineCam') && rfJs.includes('!LM.play') && rfJs.includes('window._lmEvReplayOn') &&
         rsJs.includes('RS.cine.onDispose') && rsJs.includes('_lmReplayCineCam = null') &&
-        ruiJs.includes("Ldr.load('replayStudioCine'"));
+        ruiJs.includes("Ldr.load('replayStudioCine'") && ruiJs.includes('isRecorderBusy'));
+}
+/* 10. Audit C02, C06, C09, C11, C12 behavioral guards */
+{
+    /* C02: Live session (including mixed replay + live P1) must do ZERO drawImage calls and ZERO canvas allocations */
+    const liveEnv = loadCineVm(true);
+    liveEnv.ctx.legendmod.play = true;
+    const host = liveEnv.ctx.document.createElement('div');
+    const allocBefore = liveEnv.tracked.canvasAlloc;
+    const drawBefore = liveEnv.tracked.drawCalls;
+    liveEnv.cine.mount(host);
+    liveEnv.cine.paint();
+    const zeroLiveWork = liveEnv.tracked.canvasAlloc === allocBefore && liveEnv.tracked.drawCalls === drawBefore;
+    /* C06: Strict import validation rejects out-of-range duration and outMs <= inMs */
+    const badDur = liveEnv.pure.validateCineProject({ v: 1, recDurMs: 999999, inMs: 0, outMs: 1000 }, 5000, { strict: true });
+    const badRange = liveEnv.pure.validateCineProject({ v: 1, recDurMs: 5000, inMs: 3000, outMs: 2000 }, 5000, { strict: true });
+    /* C09 + C11 + C12: tainted game canvas rejected cleanly; shared recorder lock blocks concurrent capture; visibilitychange aborts export */
+    const expEnv = loadCineVm(true);
+    expEnv.tracked.gameTainted = true;
+    const doc = expEnv.ctx.document;
+    const origCreate = doc.createElement;
+    const btns = [];
+    doc.createElement = function (tag) {
+        const node = origCreate.call(this, tag);
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev, fn) { node._cbs.push(fn); };
+            node.click = function () { node._cbs.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const eHost = doc.createElement('div');
+    expEnv.cine.mount(eHost);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    if (expBtn)
+        expBtn.click();
+    const blockedTainted = !expEnv.cine.isBusy() && expEnv.tracked.warnCalls >= 1;
+    expEnv.tracked.gameTainted = false;
+    expEnv.ctx.LMReplayStudio.isRecorderBusy = () => true;
+    if (expBtn)
+        expBtn.click();
+    const blockedSharedLock = !expEnv.cine.isBusy();
+    expEnv.ctx.LMReplayStudio.isRecorderBusy = () => false;
+    if (expBtn)
+        expBtn.click();
+    const startedNow = expEnv.cine.isBusy();
+    doc.hidden = true;
+    for (const r of expEnv.rafQueue.values())
+        r();
+    const abortedOnHidden = !expEnv.cine.isBusy() && expEnv.tracked.downloads === 0;
+    check('audit guards C02/C06/C09/C11/C12: zero canvas/draw work in mixed live+replay, strict import duration/interval checks, tainted game canvas blocked, shared recorder lock respected, hidden tab cancels', zeroLiveWork && badDur === null && badRange === null && blockedTainted && blockedSharedLock && startedNow && abortedOnHidden);
 }
 if (failed > 0) {
     console.log('\n' + failed + ' FAILED');

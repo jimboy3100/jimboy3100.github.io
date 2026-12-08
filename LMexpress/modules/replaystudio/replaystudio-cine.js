@@ -15,6 +15,10 @@
     var MAX_OVERLAYS = 64;
     var MAX_TEXT_LEN = 120;
     var MAX_PROJECT_BYTES = 262144;
+    var MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+    var MAX_AUDIO_SECS = 600;
+    var MAX_EXPORT_BYTES = 128 * 1024 * 1024;
+    var PREVIEW_THROTTLE_MS = 250;
     var MAX_STORED_PROJECTS = 15;
     var MAX_UNDO = 30;
     var STORAGE_KEY = 'lmCineProjects';
@@ -39,7 +43,7 @@
         return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
     }
     function makeDefaultOutput() {
-        return { preset: '1080p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: false, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 };
+        return { preset: '1080p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 };
     }
     function makeDefaultAudio() {
         return { enabled: false, fileName: '', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false };
@@ -300,7 +304,7 @@
         }
         return out;
     }
-    function validateCineProject(raw, maxDurMs) {
+    function validateCineProject(raw, maxDurMs, opts) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw))
             return null;
         var s = JSON.stringify(raw);
@@ -309,9 +313,15 @@
         var o = raw;
         if (Number(o.v) !== 1)
             return null;
-        var dur = Math.max(1000, Math.round(clamp(Number(o.recDurMs || maxDurMs || 60000), 1000, 36000000)));
+        var strict = !!(opts && opts.strict);
+        var rawDur = Number(o.recDurMs || maxDurMs || 60000);
+        if (strict && (!Number.isFinite(maxDurMs) || maxDurMs <= 0 || !Number.isFinite(rawDur) || rawDur <= 0 || rawDur > maxDurMs + 1000))
+            return null;
+        var dur = Math.max(1000, Math.round(clamp(rawDur, 1000, strict ? maxDurMs : 36000000)));
+        if (strict && (Number(o.outMs) <= Number(o.inMs) || Number(o.inMs) >= dur || !Number.isFinite(Number(o.inMs)) || !Number.isFinite(Number(o.outMs))))
+            return null;
         var proj = makeDefaultProject(typeof o.recId === 'string' ? o.recId : 'replay', dur);
-        proj.inMs = Math.round(clamp(Number(o.inMs ?? 0), 0, dur));
+        proj.inMs = Math.round(clamp(Number(o.inMs ?? 0), 0, dur - 200));
         proj.outMs = Math.round(clamp(Number(o.outMs ?? Math.min(dur, MAX_EXPORT_MS)), proj.inMs + 200, dur));
         if (Array.isArray(o.cameraTrack)) {
             var ck = [];
@@ -398,15 +408,13 @@
     }
     function canEnterCinematic() {
         var core = rsRef.core;
-        if (!core || !core.REC)
-            return { ok: false, reason: 'no_recording' };
         if (window.lmSessionType && window.lmSessionType() === 'live')
             return { ok: false, reason: 'live_play' };
         var lg = window.legendmod;
-        if (lg && lg.play && !core.inReplay())
+        if (lg && lg.play)
             return { ok: false, reason: 'live_play' };
         var sp = window.spects;
-        if (sp && sp.length && !core.inReplay()) {
+        if (sp && sp.length) {
             for (var i = 0; i < sp.length; i++) {
                 if (sp[i] && sp[i].player && sp[i].playerCellIDs && sp[i].playerCellIDs.length)
                     return { ok: false, reason: 'live_play' };
@@ -414,6 +422,8 @@
         }
         if (window.LMPractice && window.LMPractice.on)
             return { ok: false, reason: 'practice' };
+        if (!core || !core.REC || !core.inReplay())
+            return { ok: false, reason: 'no_recording' };
         return { ok: true, reason: '' };
     }
     var pure = {
@@ -452,11 +462,14 @@
     var stateMode = 'inactive';
     var sessionGen = 1;
     var exportGen = 0;
+    var audioImportGen = 0;
+    var jsonImportGen = 0;
     var curProj = null;
     var undoStack = [];
     var redoStack = [];
     var hostEl = null;
     var previewCv = null;
+    var probeCv = null;
     var previewRaf = 0;
     var localAudioBuf = null;
     var privacyCssEl = null;
@@ -500,10 +513,13 @@
             curProj = null;
             undoStack = [];
             redoStack = [];
+            localAudioBuf = null;
+            audioImportGen++;
+            jsonImportGen++;
             if (hadRec) {
-                stopPreview();
+                stopPreview(false);
                 if (activeExport)
-                    cancelExport(TC('cineCancelled', 'Cancelled'));
+                    cancelExport(TC('cineCancelled', 'Cancelled'), true);
             }
             return null;
         }
@@ -515,10 +531,13 @@
         curProj = map[id] ? validateCineProject(map[id], core.REC.endT) || makeDefaultProject(id, core.REC.endT) : makeDefaultProject(id, core.REC.endT);
         undoStack = [];
         redoStack = [];
+        localAudioBuf = null;
+        audioImportGen++;
+        jsonImportGen++;
         if (switchedRec) {
-            stopPreview();
+            stopPreview(false);
             if (activeExport)
-                cancelExport(TC('cineCancelled', 'Cancelled'));
+                cancelExport(TC('cineCancelled', 'Cancelled'), true);
         }
         return curProj;
     }
@@ -556,7 +575,10 @@
             return;
         var ds = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
         savedStateBackup = {
+            recId: core.REC ? (core.REC.key + ':' + core.REC.n) : '',
             speed: core.P.speed,
+            dir: core.P.dir,
+            playing: !!(core.P.playing || (core.P.ff && core.P.ff.resume)),
             inMs: core.P.inMs,
             outMs: core.P.outMs,
             noNames: ds ? ds.noNames : undefined,
@@ -602,20 +624,54 @@
             }
         }
     }
-    function restoreRuntimeState(shouldPause) {
+    function restoreRuntimeState(shouldPause, skipTransport) {
         window._lmReplayCineCam = null;
         applyPrivacyMasks(false, null);
-        if (savedStateBackup) {
-            if (savedStateBackup.inMs !== undefined)
-                core.P.inMs = savedStateBackup.inMs;
-            if (savedStateBackup.outMs !== undefined)
-                core.P.outMs = savedStateBackup.outMs;
-            if (savedStateBackup.speed !== undefined && Number.isFinite(savedStateBackup.speed))
-                core.setSpeed(savedStateBackup.speed, true);
-            savedStateBackup = null;
+        var dr = window.drawRender;
+        if (dr && Number.isFinite(dr._lmRecCamX) && Number.isFinite(dr._lmRecCamY)) {
+            dr.camX = dr._lmRecCamX;
+            dr.camY = dr._lmRecCamY;
+            if (dr._lmRecScale && dr._lmRecScale > 0)
+                dr.scale = dr._lmRecScale;
         }
-        if (shouldPause)
+        var bak = savedStateBackup;
+        savedStateBackup = null;
+        if (!skipTransport && bak && core.REC && (core.REC.key + ':' + core.REC.n) === bak.recId && canEnterCinematic().ok) {
+            if (bak.dir === 1 || bak.dir === -1)
+                core.P.dir = bak.dir;
+            if (bak.inMs !== undefined)
+                core.P.inMs = bak.inMs;
+            if (bak.outMs !== undefined)
+                core.P.outMs = bak.outMs;
+            if (bak.speed !== undefined && Number.isFinite(bak.speed))
+                core.setSpeed(bak.speed, true);
+            if (!shouldPause && bak.playing)
+                core.play(bak.dir || 1);
+            else if (shouldPause)
+                core.pause();
+            return;
+        }
+        if (shouldPause && canEnterCinematic().ok)
             core.pause();
+    }
+    function probeCanvasClean(cv) {
+        try {
+            if (!probeCv) {
+                probeCv = document.createElement('canvas');
+                probeCv.width = 1;
+                probeCv.height = 1;
+            }
+            var pCtx = probeCv.getContext('2d');
+            if (!pCtx)
+                return true;
+            pCtx.drawImage(cv, 0, 0, 1, 1);
+            if (typeof pCtx.getImageData === 'function')
+                pCtx.getImageData(0, 0, 1, 1);
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
     }
     function activeGameCanvas() {
         var dr = window.drawRender;
@@ -656,13 +712,19 @@
             var vp = computeOutputViewport(gameCv.width, gameCv.height, W, H, proj.output.fit, proj.output.cropFocusX, proj.output.cropFocusY);
             var bg = document.getElementById('backgroundCanvas');
             if (bg instanceof HTMLCanvasElement && bg.width > 0 && bg.height > 0 && !taintedWarned) {
-                try {
-                    var bgVp = computeOutputViewport(bg.width, bg.height, W, H, proj.output.fit, proj.output.cropFocusX, proj.output.cropFocusY);
-                    ctx.drawImage(bg, bgVp.sx, bgVp.sy, bgVp.sw, bgVp.sh, bgVp.dx, bgVp.dy, bgVp.dw, bgVp.dh);
-                }
-                catch (eTaint) {
+                if (!probeCanvasClean(bg)) {
                     taintedWarned = true;
                     toast('warning', TC('cineTainted', 'External background asset skipped due to CORS'));
+                }
+                else {
+                    try {
+                        var bgVp = computeOutputViewport(bg.width, bg.height, W, H, proj.output.fit, proj.output.cropFocusX, proj.output.cropFocusY);
+                        ctx.drawImage(bg, bgVp.sx, bgVp.sy, bgVp.sw, bgVp.sh, bgVp.dx, bgVp.dy, bgVp.dw, bgVp.dh);
+                    }
+                    catch (eTaint) {
+                        taintedWarned = true;
+                        toast('warning', TC('cineTainted', 'External background asset skipped due to CORS'));
+                    }
                 }
             }
             try {
@@ -775,29 +837,28 @@
             window._lmReplayCineCam = null;
             return;
         }
-        var fb = {
-            x: dr && Number.isFinite(dr.camX) ? dr.camX : (lg && Number.isFinite(lg.viewX) ? lg.viewX : 0),
-            y: dr && Number.isFinite(dr.camY) ? dr.camY : (lg && Number.isFinite(lg.viewY) ? lg.viewY : 0),
-            zoom: dr && Number.isFinite(dr.scale) && dr.scale > 0 ? dr.scale : 1
-        };
+        var rx = dr && Number.isFinite(dr._lmRecCamX) ? dr._lmRecCamX : (dr && Number.isFinite(dr.camX) ? dr.camX : (lg && Number.isFinite(lg.viewX) ? lg.viewX : 0));
+        var ry = dr && Number.isFinite(dr._lmRecCamY) ? dr._lmRecCamY : (dr && Number.isFinite(dr.camY) ? dr.camY : (lg && Number.isFinite(lg.viewY) ? lg.viewY : 0));
+        var rz = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && Number.isFinite(dr.scale) && dr.scale > 0 ? dr.scale : 1);
+        var fb = { x: rx, y: ry, zoom: rz };
         var bnd = lg && Number.isFinite(lg.mapMinX) && Number.isFinite(lg.mapMaxX) && lg.mapMaxX > lg.mapMinX
             ? { minX: lg.mapMinX, maxX: lg.mapMaxX, minY: lg.mapMinY, maxY: lg.mapMaxY }
             : null;
         var cam = evaluateCameraAt(proj.cameraTrack, srcMs, fb, bnd);
         window._lmReplayCineCam = cam.active ? { x: cam.x, y: cam.y, zoom: cam.zoom } : null;
     }
-    function stopPreview() {
+    function stopPreview(restoreTransport) {
         var wasPreview = stateMode === 'preview' || !!previewRaf;
         if (previewRaf) {
             cancelAnimationFrame(previewRaf);
             previewRaf = 0;
         }
         if (wasPreview)
-            restoreRuntimeState(true);
+            restoreRuntimeState(false, restoreTransport === false);
         if (stateMode === 'preview')
-            stateMode = 'editing';
+            stateMode = core.REC ? 'editing' : 'inactive';
     }
-    function cancelExport(reason) {
+    function cancelExport(reason, skipTransportRestore) {
         var exp = activeExport;
         activeExport = null;
         exportGen++;
@@ -807,6 +868,12 @@
                 cancelAnimationFrame(exp.raf);
             if (exp.timeoutTimer)
                 clearTimeout(exp.timeoutTimer);
+            if (exp.unwatchVis) {
+                try {
+                    exp.unwatchVis();
+                }
+                catch (eV) { }
+            }
             try {
                 exp.rec.ondataavailable = null;
                 exp.rec.onstop = null;
@@ -835,13 +902,13 @@
                 }
                 catch (eC) { }
             }
-            restoreRuntimeState(true);
+            restoreRuntimeState(true, !!skipTransportRestore);
         }
         else {
-            restoreRuntimeState(false);
+            restoreRuntimeState(false, true);
         }
         if (stateMode === 'exporting' || stateMode === 'stopping')
-            stateMode = core.REC ? 'editing' : 'inactive';
+            stateMode = core.REC && canEnterCinematic().ok ? 'editing' : 'inactive';
         progressPct = 0;
         if (reason)
             statusText = reason;
@@ -868,14 +935,18 @@
             toast('warning', TC('cineBlockedLive', 'Exit live gameplay before cinematic preview'));
             return;
         }
-        if (activeExport)
+        if (activeExport || (rsRef.isRecorderBusy && rsRef.isRecorderBusy())) {
+            toast('warning', T('recNoSup'));
             return;
+        }
         var proj = ensureProject();
         if (!proj || !core.REC)
             return;
-        stopPreview();
+        stopPreview(false);
+        captureRuntimeBackup();
         stateMode = 'preview';
         applyPrivacyMasks(true, proj.output);
+        core.P.dir = 1;
         if (core.P.inMs !== proj.inMs || core.P.outMs !== proj.outMs) {
             core.P.inMs = proj.inMs;
             core.P.outMs = proj.outMs;
@@ -884,7 +955,8 @@
         var gen = sessionGen;
         var loop = function () {
             if (stateMode !== 'preview' || gen !== sessionGen || !canEnterCinematic().ok) {
-                stopPreview();
+                stopPreview(canEnterCinematic().ok);
+                paint();
                 return;
             }
             var cur = core.tAt(core.shownPos());
@@ -895,7 +967,7 @@
             if (previewCv)
                 renderCompositeFrame(previewCv, proj, cur, true);
             if (!core.P.ff && cur >= proj.outMs) {
-                stopPreview();
+                stopPreview(true);
                 paint();
                 return;
             }
@@ -910,11 +982,23 @@
             toast('warning', TC('cineBlockedLive', 'Exit live gameplay before cinematic export'));
             return;
         }
-        if (activeExport)
+        if (activeExport || (rsRef.isRecorderBusy && rsRef.isRecorderBusy())) {
+            toast('warning', T('recNoSup'));
             return;
-        var proj = ensureProject();
-        if (!proj || !core.REC)
+        }
+        var proj0 = ensureProject();
+        if (!proj0 || !core.REC)
             return;
+        var rawOutMs = computeOutputDurationMs(proj0.speedTrack, proj0.inMs, proj0.outMs);
+        if (rawOutMs > MAX_EXPORT_MS) {
+            toast('warning', TC('cineOverDur', 'Export duration exceeds 60s limit; trim In/Out or add speed ramps'));
+            return;
+        }
+        var srcCheck = activeGameCanvas();
+        if (srcCheck && !probeCanvasClean(srcCheck)) {
+            toast('warning', TC('cineTainted', 'Canvas contains cross-origin media that cannot be exported'));
+            return;
+        }
         if (typeof MediaRecorder !== 'function') {
             toast('warning', T('recNoSup'));
             return;
@@ -924,7 +1008,10 @@
             toast('warning', T('recNoSup'));
             return;
         }
-        stopPreview();
+        /* Snapshot immutable copy for duration of capture so edits cannot mutate job mid-flight. */
+        var proj = JSON.parse(JSON.stringify(proj0));
+        stopPreview(false);
+        captureRuntimeBackup();
         taintedWarned = false;
         var preset = PRESETS[proj.output.preset] || PRESETS['1080p'];
         var expCv = document.createElement('canvas');
@@ -944,29 +1031,18 @@
         }
         var expAudioCtx = null;
         var expAudioSrc = null;
+        var expGainNode = null;
         if (proj.audio.enabled && !proj.audio.mute && localAudioBuf) {
             try {
                 var Ctx = window.AudioContext || window.webkitAudioContext;
                 if (Ctx) {
                     expAudioCtx = new Ctx();
                     var dest = expAudioCtx.createMediaStreamDestination();
-                    var gNode = expAudioCtx.createGain();
-                    var outDurS = Math.min(MAX_EXPORT_MS, Math.max(500, computeOutputDurationMs(proj.speedTrack, proj.inMs, proj.outMs))) / 1000;
-                    var now = expAudioCtx.currentTime;
-                    var targetGain = clamp(proj.audio.gain, 0, 1.5);
-                    gNode.gain.setValueAtTime(0.0001, now);
-                    if (proj.audio.fadeInMs > 0)
-                        gNode.gain.linearRampToValueAtTime(targetGain, now + Math.min(outDurS * 0.4, proj.audio.fadeInMs / 1000));
-                    else
-                        gNode.gain.setValueAtTime(targetGain, now);
-                    if (proj.audio.fadeOutMs > 0 && outDurS > 0.2) {
-                        gNode.gain.setValueAtTime(targetGain, now + Math.max(0, outDurS - proj.audio.fadeOutMs / 1000));
-                        gNode.gain.linearRampToValueAtTime(0.0001, now + outDurS);
-                    }
+                    expGainNode = expAudioCtx.createGain();
                     expAudioSrc = expAudioCtx.createBufferSource();
                     expAudioSrc.buffer = localAudioBuf;
-                    expAudioSrc.connect(gNode);
-                    gNode.connect(dest);
+                    expAudioSrc.connect(expGainNode);
+                    expGainNode.connect(dest);
                     var aTracks = dest.stream.getAudioTracks();
                     for (var ti = 0; ti < aTracks.length; ti++)
                         stream.addTrack(aTracks[ti]);
@@ -980,6 +1056,8 @@
                     catch (eC) { }
                     expAudioCtx = null;
                 }
+                expAudioSrc = null;
+                expGainNode = null;
             }
         }
         var rec;
@@ -1002,19 +1080,44 @@
         }
         var myGen = ++exportGen;
         var mySess = sessionGen;
-        var outTotalMs = Math.min(MAX_EXPORT_MS, Math.max(500, computeOutputDurationMs(proj.speedTrack, proj.inMs, proj.outMs)));
+        var outTotalMs = Math.max(500, Math.round(rawOutMs));
         var chunks = [];
+        var totalBytes = 0;
+        var lastPv = 0;
         stateMode = 'exporting';
         progressPct = 0;
         statusText = TC('cineExporting', 'Exporting...');
         applyPrivacyMasks(true, proj.output);
+        var onVisAbort = function () {
+            if (document.hidden && activeExport === job && !job.cancelled) {
+                toast('warning', TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+            }
+        };
+        var onPageHideAbort = function () {
+            if (activeExport === job && !job.cancelled)
+                cancelExport(TC('cineCancelled', 'Cancelled'), true);
+        };
+        document.addEventListener('visibilitychange', onVisAbort);
+        window.addEventListener('pagehide', onPageHideAbort);
         var job = activeExport = {
             gen: myGen, rec: rec, stream: stream, canvas: expCv, raf: 0,
-            audioCtx: expAudioCtx, audioSrc: expAudioSrc, timeoutTimer: 0, hiddenSince: 0, cancelled: false, mime: mime
+            audioCtx: expAudioCtx, audioSrc: expAudioSrc, timeoutTimer: 0, hiddenSince: 0, cancelled: false, mime: mime,
+            unwatchVis: function () {
+                document.removeEventListener('visibilitychange', onVisAbort);
+                window.removeEventListener('pagehide', onPageHideAbort);
+            }
         };
         rec.ondataavailable = function (ev) {
-            if (!job.cancelled && job.gen === myGen && ev.data && ev.data.size > 0)
-                chunks.push(ev.data);
+            if (job.cancelled || job.gen !== myGen || !ev.data || !(ev.data.size > 0))
+                return;
+            totalBytes += ev.data.size;
+            if (totalBytes > MAX_EXPORT_BYTES) {
+                toast('warning', TC('cineExportFailed', 'Export exceeded size limit'));
+                cancelExport(TC('cineExportFailed', 'Export exceeded size limit'));
+                return;
+            }
+            chunks.push(ev.data);
         };
         rec.onerror = function () {
             if (job.gen === myGen)
@@ -1024,6 +1127,20 @@
         rec.onstop = function () {
             if (job.cancelled || job.gen !== myGen || mySess !== sessionGen)
                 return;
+            if (job.timeoutTimer) {
+                clearTimeout(job.timeoutTimer);
+                job.timeoutTimer = 0;
+            }
+            if (job.raf) {
+                cancelAnimationFrame(job.raf);
+                job.raf = 0;
+            }
+            if (job.unwatchVis) {
+                try {
+                    job.unwatchVis();
+                }
+                catch (eU) { }
+            }
             stream.getTracks().forEach(function (tr) { try {
                 tr.stop();
             }
@@ -1041,16 +1158,25 @@
                 }
                 catch (eAC) { }
             }
-            restoreRuntimeState(true);
             activeExport = null;
+            if (document.hidden || !canEnterCinematic().ok) {
+                restoreRuntimeState(true, !canEnterCinematic().ok);
+                stateMode = canEnterCinematic().ok ? 'editing' : 'inactive';
+                progressPct = 0;
+                statusText = TC('cineCancelled', 'Cancelled');
+                paint();
+                return;
+            }
+            restoreRuntimeState(true, false);
             stateMode = 'editing';
             progressPct = 100;
             statusText = TC('cineDone', 'Export complete');
             paint();
             if (!chunks.length)
                 return;
-            var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
-            var blob = new Blob(chunks, { type: mime }), url = URL.createObjectURL(blob);
+            var actualMime = (typeof rec.mimeType === 'string' && rec.mimeType) ? rec.mimeType : mime;
+            var ext = actualMime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+            var blob = new Blob(chunks, { type: actualMime }), url = URL.createObjectURL(blob);
             var a = document.createElement('a');
             a.download = 'LegendMod-cinematic-' + Date.now() + '.' + ext; // i18n-ok: filename
             a.href = url;
@@ -1065,12 +1191,13 @@
             }
             toast('success', T('recSaved'));
         };
+        core.P.dir = 1;
         core.P.inMs = proj.inMs;
         core.P.outMs = proj.outMs;
         core.seekTime(proj.inMs, true);
         var waitSeekStart = performance.now();
         var beginCapture = function () {
-            if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok) {
+            if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok || document.hidden) {
                 cancelExport();
                 return;
             }
@@ -1091,48 +1218,79 @@
                 toast('warning', T('recNoSup'));
                 return;
             }
-            if (expAudioSrc && expAudioCtx) {
+            if (expAudioSrc && expAudioCtx && expGainNode) {
                 try {
                     void expAudioCtx.resume();
-                    expAudioSrc.start(expAudioCtx.currentTime, Math.max(0, proj.audio.trimMs / 1000), outTotalMs / 1000);
+                    var aNow = expAudioCtx.currentTime;
+                    var outDurS = outTotalMs / 1000;
+                    var tGain = clamp(proj.audio.gain, 0, 1.5);
+                    expGainNode.gain.setValueAtTime(0.0001, aNow);
+                    if (proj.audio.fadeInMs > 0)
+                        expGainNode.gain.linearRampToValueAtTime(tGain, aNow + Math.min(outDurS * 0.4, proj.audio.fadeInMs / 1000));
+                    else
+                        expGainNode.gain.setValueAtTime(tGain, aNow);
+                    if (proj.audio.fadeOutMs > 0 && outDurS > 0.2) {
+                        expGainNode.gain.setValueAtTime(tGain, aNow + Math.max(0, outDurS - proj.audio.fadeOutMs / 1000));
+                        expGainNode.gain.linearRampToValueAtTime(0.0001, aNow + outDurS);
+                    }
+                    expAudioSrc.start(aNow, Math.max(0, proj.audio.trimMs / 1000), outDurS);
                 }
                 catch (ePlay) { }
             }
             var tStart = performance.now();
             job.timeoutTimer = window.setTimeout(function () {
                 if (activeExport === job && !job.cancelled) {
+                    if (document.hidden) {
+                        cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                        return;
+                    }
                     try {
                         if (job.rec.state !== 'inactive')
                             job.rec.stop();
                     }
-                    catch (e) { }
+                    catch (e) {
+                        cancelExport();
+                    }
                 }
             }, outTotalMs + 250);
             var tickFrame = function () {
                 if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok) {
-                    cancelExport();
+                    cancelExport(undefined, !canEnterCinematic().ok);
                     return;
                 }
                 if (document.hidden) {
-                    if (!job.hiddenSince)
-                        job.hiddenSince = performance.now();
-                    else if (performance.now() - job.hiddenSince > 1500) {
-                        toast('warning', TC('cineTabHidden', 'Export cancelled: tab hidden'));
-                        cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
-                        return;
-                    }
+                    toast('warning', TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                    cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                    return;
                 }
-                else
-                    job.hiddenSince = 0;
+                if (core.P.ff) {
+                    job.raf = requestAnimationFrame(tickFrame);
+                    return;
+                }
                 var elapsedOut = performance.now() - tStart;
                 var srcMs = outputToSourceMs(proj.speedTrack, proj.inMs, proj.outMs, Math.min(elapsedOut, outTotalMs));
+                var actualCur = core.tAt(core.shownPos());
+                if (Math.abs(actualCur - srcMs) > 450 && elapsedOut < outTotalMs - 200) {
+                    core.seekTime(srcMs, true);
+                    job.raf = requestAnimationFrame(tickFrame);
+                    return;
+                }
                 var spd = evaluateSpeedAt(proj.speedTrack, srcMs);
                 if (Math.abs(core.P.speed - spd) > 0.02)
                     core.setSpeed(spd, true);
                 applyCameraOverrideForTime(proj, srcMs);
                 renderCompositeFrame(expCv, proj, srcMs, false);
-                if (previewCv)
-                    renderCompositeFrame(previewCv, proj, srcMs, true);
+                var nowPerf = performance.now();
+                if (previewCv && nowPerf - lastPv >= PREVIEW_THROTTLE_MS) {
+                    lastPv = nowPerf;
+                    var pCtx = previewCv.getContext('2d');
+                    if (pCtx && previewCv.width > 0 && previewCv.height > 0) {
+                        try {
+                            pCtx.drawImage(expCv, 0, 0, previewCv.width, previewCv.height);
+                        }
+                        catch (eCp) { }
+                    }
+                }
                 progressPct = Math.min(99, Math.round((elapsedOut / outTotalMs) * 100));
                 if (elapsedOut >= outTotalMs) {
                     stateMode = 'stopping';
@@ -1176,6 +1334,9 @@
         warnEl.style.cssText = 'padding:6px 8px;border-left:3px solid #f0ad4e;background:rgba(240,173,78,0.12);font-size:11px;';
         warnEl.textContent = TC('cineBlockedLive', 'Cinematic tools require a replay (exit live gameplay first).');
         wrapEl.appendChild(warnEl);
+        var editArea = document.createElement('div');
+        editArea.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+        wrapEl.appendChild(editArea);
         /* Top bar: Preset, FPS, Fit, Grade, Letterbox */
         var row1 = document.createElement('div');
         row1.className = 'lm-rs-row lm-rs-scroll';
@@ -1187,6 +1348,8 @@
             selPreset.appendChild(o);
         });
         selPreset.addEventListener('change', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1199,6 +1362,8 @@
         var selFps = document.createElement('select');
         [30, 60].forEach(function (f) { var o = document.createElement('option'); o.value = String(f); o.textContent = f + ' fps'; selFps.appendChild(o); });
         selFps.addEventListener('change', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1211,6 +1376,8 @@
         var selFit = document.createElement('select');
         [['contain', 'Contain'], ['crop', 'Crop']].forEach(function (pair) { var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; selFit.appendChild(o); });
         selFit.addEventListener('change', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1223,6 +1390,8 @@
         var selGrade = document.createElement('select');
         GRADES.forEach(function (g) { var o = document.createElement('option'); o.value = g; o.textContent = 'Look: ' + g; selGrade.appendChild(o); });
         selGrade.addEventListener('change', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1233,6 +1402,8 @@
         });
         row1.appendChild(selGrade);
         var btnLetterbox = mkBtn('Full', 'Toggle cinema letterbox', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1242,7 +1413,7 @@
             paint();
         });
         row1.appendChild(btnLetterbox);
-        wrapEl.appendChild(row1);
+        editArea.appendChild(row1);
         /* Privacy + Audio toggles */
         var rowPriv = document.createElement('div');
         rowPriv.className = 'lm-rs-row lm-rs-scroll';
@@ -1251,6 +1422,8 @@
             var cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.addEventListener('change', function () {
+                if (!canEnterCinematic().ok || activeExport)
+                    return;
                 var p = ensureProject();
                 if (!p)
                     return;
@@ -1275,34 +1448,58 @@
         audInp.addEventListener('change', function () {
             var f = audInp.files && audInp.files[0];
             audInp.value = '';
+            if (!f || !canEnterCinematic().ok || activeExport)
+                return;
+            if (f.size > MAX_AUDIO_BYTES) {
+                toast('warning', 'Audio file too large (max 20 MB)');
+                return;
+            }
             var p = ensureProject();
-            if (!f || !p)
+            if (!p)
                 return;
             var pickedName = f.name;
+            var reqGen = ++audioImportGen, reqRec = p.recId, reqSess = sessionGen;
             f.arrayBuffer().then(function (buf) {
+                if (!canEnterCinematic().ok || audioImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
+                    return;
                 var Ctx = window.AudioContext || window.webkitAudioContext;
                 if (!Ctx)
                     return;
                 var tmp = new Ctx();
                 tmp.decodeAudioData(buf).then(function (decoded) {
-                    var latest = ensureProject();
-                    if (!latest)
+                    if (!canEnterCinematic().ok || audioImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
                         return;
+                    if (decoded.duration > MAX_AUDIO_SECS) {
+                        toast('warning', 'Audio duration exceeds 10 min limit');
+                        return;
+                    }
                     localAudioBuf = decoded;
-                    latest.audio.enabled = true;
-                    latest.audio.fileName = sanitizeText(pickedName, 80);
+                    curProj.audio.enabled = true;
+                    curProj.audio.fileName = sanitizeText(pickedName, 80);
                     saveProject();
                     paint();
-                }, function () { toast('warning', 'Audio decode failed'); }).finally(function () { try {
+                }, function () {
+                    if (audioImportGen === reqGen && sessionGen === reqSess)
+                        toast('warning', 'Audio decode failed');
+                }).finally(function () { try {
                     void tmp.close();
                 }
                 catch (e) { } });
+            }, function () {
+                if (audioImportGen === reqGen && sessionGen === reqSess)
+                    toast('warning', 'Audio read failed');
             });
         });
         rowPriv.appendChild(audInp);
-        var btnMusic = mkBtn(TC('cineAddMusic', '+ Music'), 'Import local audio file', function () { audInp.click(); });
+        var btnMusic = mkBtn(TC('cineAddMusic', '+ Music'), 'Import local audio file', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
+            audInp.click();
+        });
         rowPriv.appendChild(btnMusic);
         var btnMute = mkBtn('Audio On', 'Toggle music mute', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1311,21 +1508,30 @@
             paint();
         });
         rowPriv.appendChild(btnMute);
-        wrapEl.appendChild(rowPriv);
+        editArea.appendChild(rowPriv);
         /* Timeline editing controls: Keyframes, Auto-cut, Auto-speed, Titles, Undo/Redo, JSON sidecar */
         var rowTrack = document.createElement('div');
         rowTrack.className = 'lm-rs-row lm-rs-scroll';
         rowTrack.appendChild(mkBtn(TC('cineAddCam', '+ Cam Key'), 'Add camera key at current playhead', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
+            if (p.cameraTrack.length >= MAX_CAM_KEYS) {
+                toast('warning', 'Max camera keyframes reached');
+                return;
+            }
             pushUndo();
             var cur = core.tAt(core.shownPos()), dr = window.drawRender;
+            var camX = dr && Number.isFinite(dr._lmRecCamX) ? dr._lmRecCamX : (dr && Number.isFinite(dr.camX) ? dr.camX : 0);
+            var camY = dr && Number.isFinite(dr._lmRecCamY) ? dr._lmRecCamY : (dr && Number.isFinite(dr.camY) ? dr.camY : 0);
+            var camZ = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && dr.scale > 0 ? dr.scale : 1);
             p.cameraTrack.push({
                 sourceMs: Math.round(cur),
-                x: Math.round(dr && Number.isFinite(dr.camX) ? dr.camX : 0),
-                y: Math.round(dr && Number.isFinite(dr.camY) ? dr.camY : 0),
-                zoom: +(dr && dr.scale > 0 ? clamp(dr.scale, 0.2, 3) : 1).toFixed(2),
+                x: Math.round(camX),
+                y: Math.round(camY),
+                zoom: +clamp(camZ, 0.2, 3).toFixed(2),
                 easing: 'smoothstep'
             });
             p.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
@@ -1333,6 +1539,8 @@
             paint();
         }));
         rowTrack.appendChild(mkBtn('- Cam', 'Remove last camera key', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p || !p.cameraTrack.length)
                 return;
@@ -1342,6 +1550,8 @@
             paint();
         }));
         rowTrack.appendChild(mkBtn(TC('cineAutoShots', 'Auto Shots'), 'Suggest camera keys from bookmarks', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p || !core.REC)
                 return;
@@ -1351,6 +1561,8 @@
             paint();
         }));
         rowTrack.appendChild(mkBtn(TC('cineAutoRamp', 'Auto Ramp'), 'Generate highlight speed ramp (1x/4x)', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p || !core.REC)
                 return;
@@ -1368,9 +1580,15 @@
         });
         rowTrack.appendChild(selOvKind);
         rowTrack.appendChild(mkBtn(TC('cineAddTitle', '+ Title'), 'Add plain-text title, team intro or subtitle at playhead', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
+            if (p.overlays.length >= MAX_OVERLAYS) {
+                toast('warning', 'Max title overlays reached');
+                return;
+            }
             var cur = Math.round(core.tAt(core.shownPos()));
             var kind = selOvKind.value === 'intro' || selOvKind.value === 'subtitle' ? selOvKind.value : 'title';
             var txt = window.prompt ? window.prompt(TC('cineTitlePrompt', 'Title text (plain text):'), 'LEGEND') : 'LEGEND';
@@ -1383,6 +1601,8 @@
             paint();
         }));
         rowTrack.appendChild(mkBtn('- Title', 'Remove last title card', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p || !p.overlays.length)
                 return;
@@ -1392,6 +1612,8 @@
             paint();
         }));
         rowTrack.appendChild(mkBtn('Sync In/Out', 'Use current replay In/Out markers', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
             var p = ensureProject();
             if (!p)
                 return;
@@ -1399,12 +1621,14 @@
             var lo = Math.min(curIn, curOut), hi = Math.max(lo + 500, curOut);
             pushUndo();
             p.inMs = Math.round(clamp(lo, 0, p.recDurMs));
-            p.outMs = Math.round(clamp(Math.min(hi, p.inMs + MAX_EXPORT_MS), p.inMs + 500, p.recDurMs));
+            p.outMs = Math.round(clamp(hi, p.inMs + 500, p.recDurMs));
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn('\u21b6', 'Undo', function () { applyUndo(false); }));
-        rowTrack.appendChild(mkBtn('\u21b7', 'Redo', function () { applyUndo(true); }));
+        rowTrack.appendChild(mkBtn('\u21b6', 'Undo', function () { if (!activeExport && canEnterCinematic().ok)
+            applyUndo(false); }));
+        rowTrack.appendChild(mkBtn('\u21b7', 'Redo', function () { if (!activeExport && canEnterCinematic().ok)
+            applyUndo(true); }));
         var impJson = document.createElement('input');
         impJson.type = 'file';
         impJson.accept = '.json,.lmcine.json';
@@ -1412,22 +1636,41 @@
         impJson.addEventListener('change', function () {
             var f = impJson.files && impJson.files[0];
             impJson.value = '';
-            var p = ensureProject();
-            if (!f || !p || f.size > MAX_PROJECT_BYTES)
+            if (!f || !canEnterCinematic().ok || activeExport)
                 return;
+            if (f.size > MAX_PROJECT_BYTES) {
+                toast('error', T('badFile'));
+                return;
+            }
+            var p = ensureProject();
+            if (!p)
+                return;
+            var reqGen = ++jsonImportGen, reqRec = p.recId, reqSess = sessionGen;
             f.text().then(function (t) {
-                var parsed = validateCineProject(JSON.parse(t), core.REC ? core.REC.endT : 3600000);
-                var latest = ensureProject();
-                if (!parsed || !latest) {
+                if (!canEnterCinematic().ok || jsonImportGen !== reqGen || sessionGen !== reqSess || !curProj || curProj.recId !== reqRec)
+                    return;
+                var rawObj = null;
+                try {
+                    rawObj = JSON.parse(t);
+                }
+                catch (eJson) {
+                    toast('error', T('badFile'));
+                    return;
+                }
+                var parsed = validateCineProject(rawObj, core.REC ? core.REC.endT : 0, { strict: true });
+                if (!parsed) {
                     toast('error', T('badFile'));
                     return;
                 }
                 pushUndo();
-                parsed.recId = latest.recId;
+                parsed.recId = curProj.recId;
                 curProj = parsed;
                 saveProject();
                 paint();
-            }, function () { toast('error', T('badFile')); });
+            }, function () {
+                if (jsonImportGen === reqGen && sessionGen === reqSess)
+                    toast('error', T('badFile'));
+            });
         });
         rowTrack.appendChild(impJson);
         rowTrack.appendChild(mkBtn('Export JSON', 'Save .lmcine.json project', function () {
@@ -1448,14 +1691,18 @@
                 setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
             }
         }));
-        rowTrack.appendChild(mkBtn('Import JSON', 'Load .lmcine.json project', function () { impJson.click(); }));
-        wrapEl.appendChild(rowTrack);
+        rowTrack.appendChild(mkBtn('Import JSON', 'Load .lmcine.json project', function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
+            impJson.click();
+        }));
+        editArea.appendChild(rowTrack);
         /* Preview & Export bar + miniature compositor preview */
         var rowExp = document.createElement('div');
         rowExp.className = 'lm-rs-row lm-rs-scroll';
         var pvBtn = mkBtn(TC('cinePreview', 'Preview'), '', function () {
             if (stateMode === 'preview') {
-                stopPreview();
+                stopPreview(true);
                 paint();
             }
             else
@@ -1473,26 +1720,30 @@
         infoEl.className = 'lm-rs-dim';
         infoEl.style.marginLeft = '6px';
         rowExp.appendChild(infoEl);
-        wrapEl.appendChild(rowExp);
+        editArea.appendChild(rowExp);
+        host.appendChild(wrapEl);
+        return {
+            host: host, emptyEl: emptyEl, wrapEl: wrapEl, warnEl: warnEl, editArea: editArea,
+            selPreset: selPreset, selFps: selFps, selFit: selFit, selGrade: selGrade,
+            btnLetterbox: btnLetterbox, cbHideHud: cbHideHud, cbHideChat: cbHideChat,
+            cbHideNames: cbHideNames, cbSafeArea: cbSafeArea, btnMusic: btnMusic, btnMute: btnMute,
+            pvBtn: pvBtn, exBtn: exBtn, infoEl: infoEl
+        };
+    }
+    function ensurePreviewCanvas(editArea) {
         if (!previewCv) {
             previewCv = document.createElement('canvas');
             previewCv.style.cssText = 'width:100%;max-height:170px;object-fit:contain;background:#07090e;border-radius:4px;border:1px solid rgba(255,255,255,0.12);';
         }
-        wrapEl.appendChild(previewCv);
-        host.appendChild(wrapEl);
-        return {
-            host: host, emptyEl: emptyEl, wrapEl: wrapEl, warnEl: warnEl,
-            selPreset: selPreset, selFps: selFps, selFit: selFit, selGrade: selGrade,
-            btnLetterbox: btnLetterbox, cbHideHud: cbHideHud, cbHideChat: cbHideChat,
-            cbHideNames: cbHideNames, cbSafeArea: cbSafeArea, btnMusic: btnMusic, btnMute: btnMute,
-            pvBtn: pvBtn, exBtn: exBtn, infoEl: infoEl, canvasEl: previewCv
-        };
+        if (previewCv.parentNode !== editArea)
+            editArea.appendChild(previewCv);
+        return previewCv;
     }
     function mount(host) {
         hostEl = host;
         if (!uiRefs || uiRefs.host !== host)
             uiRefs = buildUi(host);
-        if (stateMode === 'inactive')
+        if (stateMode === 'inactive' && canEnterCinematic().ok)
             stateMode = 'editing';
         paint();
     }
@@ -1503,6 +1754,23 @@
             uiRefs = buildUi(hostEl);
         var ui = uiRefs;
         var guard = canEnterCinematic();
+        if (!guard.ok) {
+            if (stateMode === 'preview')
+                stopPreview(false);
+            if (activeExport)
+                cancelExport(undefined, true);
+            if (!core.REC) {
+                ui.emptyEl.style.display = '';
+                ui.wrapEl.style.display = 'none';
+            }
+            else {
+                ui.emptyEl.style.display = 'none';
+                ui.wrapEl.style.display = 'flex';
+                ui.warnEl.style.display = '';
+                ui.editArea.style.display = 'none';
+            }
+            return;
+        }
         var proj = ensureProject();
         if (!proj) {
             ui.emptyEl.style.display = '';
@@ -1511,7 +1779,8 @@
         }
         ui.emptyEl.style.display = 'none';
         ui.wrapEl.style.display = 'flex';
-        ui.warnEl.style.display = guard.ok ? 'none' : '';
+        ui.warnEl.style.display = 'none';
+        ui.editArea.style.display = 'flex';
         var act = typeof document !== 'undefined' ? document.activeElement : null;
         if (act !== ui.selPreset && ui.selPreset.value !== proj.output.preset)
             ui.selPreset.value = proj.output.preset;
@@ -1522,6 +1791,16 @@
         if (act !== ui.selGrade && ui.selGrade.value !== proj.output.grade)
             ui.selGrade.value = proj.output.grade;
         ui.btnLetterbox.textContent = proj.output.letterbox > 0 ? '2.39:1' : 'Full';
+        var locked = !!activeExport;
+        ui.selPreset.disabled = locked;
+        ui.selFps.disabled = locked;
+        ui.selFit.disabled = locked;
+        ui.selGrade.disabled = locked;
+        ui.btnLetterbox.disabled = locked;
+        ui.cbHideHud.disabled = locked;
+        ui.cbHideChat.disabled = locked;
+        ui.cbHideNames.disabled = locked;
+        ui.cbSafeArea.disabled = locked;
         ui.cbHideHud.checked = proj.output.hideHud;
         ui.cbHideChat.checked = proj.output.hideChat;
         ui.cbHideNames.checked = proj.output.hideNames;
@@ -1534,23 +1813,40 @@
         ui.exBtn.textContent = activeExport ? TC('cineCancel', 'Cancel Export') + ' (' + progressPct + '%)' : TC('cineExportVideo', 'Export Video');
         ui.exBtn.disabled = !guard.ok && !activeExport;
         var outMs = computeOutputDurationMs(proj.speedTrack, proj.inMs, proj.outMs);
+        var overNote = outMs > MAX_EXPORT_MS ? ' (>60s)' : '';
         ui.infoEl.textContent = 'Cam ' + proj.cameraTrack.length + ' \u00b7 Speed ' + proj.speedTrack.length + ' \u00b7 Titles ' + proj.overlays.length +
-            ' \u00b7 Out ' + core.fmtTime(Math.min(MAX_EXPORT_MS, outMs)) + (statusText ? ' \u00b7 ' + statusText : '');
-        renderCompositeFrame(ui.canvasEl, proj, core.tAt(core.shownPos()), true);
+            ' \u00b7 Out ' + core.fmtTime(outMs) + overNote + (statusText ? ' \u00b7 ' + statusText : '');
+        var pCv = ensurePreviewCanvas(ui.editArea);
+        if (!activeExport && stateMode !== 'preview') {
+            renderCompositeFrame(pCv, proj, core.tAt(core.shownPos()), true);
+        }
     }
     function onHide() {
-        stopPreview();
+        stopPreview(true);
         if (activeExport)
             cancelExport();
     }
     function onDispose(reason) {
         sessionGen++;
-        stopPreview();
-        cancelExport();
+        audioImportGen++;
+        jsonImportGen++;
+        localAudioBuf = null;
+        stopPreview(false);
+        cancelExport(undefined, true);
         if (reason === 'left')
             stateMode = 'inactive';
     }
     window.addEventListener('pagehide', function () { onDispose('left'); });
+    if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+        var onLeaveReplay = function () {
+            if (!canEnterCinematic().ok && (stateMode === 'preview' || activeExport))
+                onDispose('left');
+        };
+        window.LMEvents.on('spawn', onLeaveReplay);
+        window.LMEvents.on('playerSpawned', onLeaveReplay);
+        window.LMEvents.on('serverChange', function () { onDispose('left'); });
+        window.LMEvents.on('replayStop', function () { onDispose('left'); });
+    }
     RS.cine = {
         _pure: pure,
         mount: mount,

@@ -143,18 +143,24 @@
                 var _lmSndCtrl = _lmSndCtrlMb > 0 ? (this as LmConnection & { number?: number }).number === _lmSndCtrlMb : this === window.legendmod;
                 if (_lmSndCtrl) {
                     var _lmAliveNow = !!(this.play && playersLength > 0);
+                    var _lmNowSnd = Date.now();
+                    if (this._lmSndLastSlot !== _lmSndCtrlMb) {
+                        this._lmSndLastSlot = _lmSndCtrlMb;
+                        this._lmSndPrevCount = 0;
+                        this._lmSndSpawnAt = 0;
+                    }
                     if (!_lmAliveNow) {
                         this._lmSndPrevCount = 0;
                         this._lmSndSpawnAt = 0;
                         this._lmMassMilestoneTop = 0;
                     } else {
-                        var _lmNowSnd = Date.now();
                         if (!this._lmSndSpawnAt) this._lmSndSpawnAt = _lmNowSnd;
                         var _lmPrevC = this._lmSndPrevCount || 0;
+                        var _lmWasVirPop = !!(this._lmSndVirusPopAt && _lmNowSnd - this._lmSndVirusPopAt < 350);
                         if (defaultmapsettings.splitMergeSound) {
                             if (_lmMergedN > 0) {
                                 application._lmPlayAudioCue('merge', validCount > 0 ? x : undefined, validCount > 0 ? y : undefined, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: 'merge' });
-                            } else if (_lmPrevC > 0 && playersLength > _lmPrevC && _lmNowSnd - this._lmSndSpawnAt > 250) {
+                            } else if (_lmPrevC > 0 && playersLength > _lmPrevC && !_lmWasVirPop && _lmNowSnd - this._lmSndSpawnAt > 250) {
                                 application._lmPlayAudioCue('split', validCount > 0 ? x : undefined, validCount > 0 ? y : undefined, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: 'split' });
                             }
                         }

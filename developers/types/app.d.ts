@@ -42,6 +42,8 @@ interface LmAudioPlayOpts {
     worldY?: number;
     gain?: number;
     bypassClassicRestart?: boolean;
+    bypassScheduler?: boolean;
+    skipDedup?: boolean;
     cooldownMs?: number;
     dedupKey?: string;
 }
@@ -52,6 +54,7 @@ interface LmAudioRtVoice {
     startedAt: number;
     endAt: number;
     stop: () => void;
+    isAlive?: () => boolean;
 }
 interface LmAudioRtState {
     ctx: AudioContext | null;
@@ -59,12 +62,15 @@ interface LmAudioRtState {
     gestureBound: boolean;
     voices: LmAudioRtVoice[];
     nextId: number;
+    nextPlayTok: number;
     epoch: number;
     burstAt: number;
     burstCount: number;
     dropped: number;
     stolen: number;
     cueAt: Record<string, number>;
+    cueOrder: string[];
+    classicMedia: HTMLAudioElement[];
     pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
     hrtfWarned: boolean;
 }
@@ -153,7 +159,9 @@ interface LmApplication {
     _lmAudioMono(): boolean;
     _lmApplyPannerCoords(panner: PannerNode, spatial: { dx: number; dy: number; refRange: number }): void;
     _lmAcquirePooledAudio(baseAudio: HTMLAudioElement): HTMLAudioElement | null;
-    _lmVoiceAcquire(st: LmAudioRtState, family: string, priority: number, durationMs: number, stopFn: () => void): { id: number; release: () => void } | null;
+    _lmCheckCueDedup?(key: string | undefined, cooldownMs: number | undefined): boolean;
+    _lmVoicePrune?(st: LmAudioRtState, now: number): void;
+    _lmVoiceAcquire(st: LmAudioRtState, family: string, priority: number, durationMs: number, stopFn: () => void, isAlive?: () => boolean): { id: number; release: () => void } | null;
     _lmPackSpecs: Record<string, Record<string, LmAudioPackSpec>>;
     _lmPlayPackOverrideForElement(audio: HTMLAudioElement, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
     _lmBindSwapAudio?(): void;

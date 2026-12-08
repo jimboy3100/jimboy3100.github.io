@@ -1428,6 +1428,9 @@ interface DrawRender {
     camX: number;
     camY: number;
     scale: number;
+    _lmRecCamX?: number | undefined;
+    _lmRecCamY?: number | undefined;
+    _lmRecScale?: number | undefined;
     fpsLastRequest: number | null;
     renderedFrames: number;
     fps: number;

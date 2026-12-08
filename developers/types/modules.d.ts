@@ -881,6 +881,7 @@ interface LmReplayStudioApi {
     run?: (action: string, arg?: unknown) => unknown;
     open?: (key?: string) => void;
     close?: () => void;
+    isRecorderBusy?: () => boolean;
     /* the window's part (modules/replaystudio/replaystudio-ui.js) and what the core gives it */
     ui?: RsUi;
     core?: RsCore;
@@ -893,6 +894,7 @@ interface RsCineCameraKey { sourceMs: number; x: number; y: number; zoom: number
 interface RsCineSpeedKey { sourceMs: number; speed: number; }
 interface RsCineOverlayItem { id: string; startMs: number; endMs: number; kind: 'title' | 'intro' | 'subtitle'; text: string; subtext?: string; fadeMs: number; }
 interface RsCineOutputConfig { preset: RsCinePreset; fps: 30 | 60; fit: 'contain' | 'crop'; letterbox: number; grade: RsCineGrade; hideHud: boolean; hideChat: boolean; hideNames: boolean; safeArea: boolean; cropFocusX: number; cropFocusY: number; }
+type RsCineValidateOpts = { strict?: boolean };
 interface RsCineAudioConfig { enabled: boolean; fileName: string; trimMs: number; fadeInMs: number; fadeOutMs: number; gain: number; mute: boolean; mixReplaySfx: boolean; }
 interface RsCineProject { v: 1; recId: string; recDurMs: number; inMs: number; outMs: number; cameraTrack: RsCineCameraKey[]; speedTrack: RsCineSpeedKey[]; overlays: RsCineOverlayItem[]; output: RsCineOutputConfig; audio: RsCineAudioConfig; }
 interface RsCineApi {

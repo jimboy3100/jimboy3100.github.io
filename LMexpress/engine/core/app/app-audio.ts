@@ -144,13 +144,6 @@
             var worldY: number | undefined = typeof arg2 === 'number' ? arg2 : (opts && typeof opts.worldY === 'number' ? opts.worldY : undefined);
             /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
             if (!audio || typeof audio.play !== 'function' || window._lmReplayQuiet) return;
-            if (opts && opts.dedupKey) {
-                var stDed = this._lmAudioState();
-                var cdPlay = typeof opts.cooldownMs === 'number' ? opts.cooldownMs : 180;
-                var nowPlay = Date.now();
-                if (cdPlay > 0 && nowPlay - (stDed.cueAt[opts.dedupKey] || 0) < cdPlay) return;
-                stDed.cueAt[opts.dedupKey] = nowPlay;
-            }
             var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
             var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
             var mono = this._lmAudioMono ? this._lmAudioMono() : false;
@@ -160,13 +153,23 @@
             try {
                 _lmVol = _lmMix && _lmMix.soundVolume ? _lmMix.soundVolume(_lmCh) : lmSoundVolume(this._lmSoundVolKeys[_lmCh] || '');
             } catch (eVol) { }
+            if (typeof _lmVol === 'number' && !(_lmVol > 0)) return;
+            if (typeof _lmVol !== 'number' || !isFinite(_lmVol)) _lmVol = 1;
+            if (opts && opts.dedupKey && !opts.skipDedup && this._lmCheckCueDedup) {
+                if (!this._lmCheckCueDedup(opts.dedupKey, typeof opts.cooldownMs === 'number' ? opts.cooldownMs : 180)) return;
+            }
             /* Optional sound packs synthesize default built-in gameplay SFX while preserving user custom URLs. */
-            if (pack !== 'classic' && this._lmPlayPackOverrideForElement && this._lmPlayPackOverrideForElement(audio, worldX, worldY, opts)) {
-                return;
+            if (pack !== 'classic' && this._lmPlayPackOverrideForElement) {
+                var packOpts: LmAudioPlayOpts | undefined = opts && opts.dedupKey ? Object.assign({}, opts, { skipDedup: true }) : opts;
+                if (this._lmPlayPackOverrideForElement(audio, worldX, worldY, packOpts)) return;
             }
             var spatial = this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0, dx: 0, dy: 0, distGain: 1, positional: typeof worldX === 'number' && isFinite(worldX), refRange: 1200 };
-            /* Legacy Classic: preserve exact pause/reset/play/volume/pan semantics for compatibility and tests. */
+            /* Legacy Classic: preserve exact pause/reset/play/volume/pan semantics while tracking for session reset. */
             if (profile === 'classic' && !mono && !(opts && opts.bypassClassicRestart)) {
+                var cEl = audio as HTMLAudioElement & { _lmClassicDone?: (() => void) | null; _lmActivePlay?: { tok: number; cleanup: (s: boolean) => void } | null };
+                if (cEl._lmActivePlay) cEl._lmActivePlay.cleanup(false);
+                if (cEl._lmClassicDone) cEl._lmClassicDone();
+                var stC = this._lmAudioState ? this._lmAudioState() : null;
                 audio.pause();
                 audio.currentTime = 0;
                 try {
@@ -174,37 +177,81 @@
                 } catch (eVol2) { }
                 var _lmPan = spatial.pan;
                 if (this._lmApplyElementPan) this._lmApplyElementPan(audio, _lmPan, spatial.positional, 1, spatial);
+                var cDoneCalled = false;
+                var cDone = function () {
+                    if (cDoneCalled) return;
+                    cDoneCalled = true;
+                    if (cEl._lmClassicDone === cDone) cEl._lmClassicDone = null;
+                    if (typeof cEl.removeEventListener === 'function') {
+                        cEl.removeEventListener('ended', cDone);
+                        cEl.removeEventListener('error', cDone);
+                    }
+                    if (stC && stC.classicMedia) {
+                        var idx = stC.classicMedia.indexOf(audio);
+                        if (idx !== -1) stC.classicMedia.splice(idx, 1);
+                    }
+                };
+                cEl._lmClassicDone = cDone;
+                if (stC && stC.classicMedia && stC.classicMedia.indexOf(audio) === -1) stC.classicMedia.push(audio);
+                if (typeof cEl.addEventListener === 'function') {
+                    cEl.addEventListener('ended', cDone);
+                    cEl.addEventListener('error', cDone);
+                }
                 var nopromise = { catch: new Function() };
                 var _lmPr = audio.play();
-                (_lmPr || nopromise).catch(function () { });
+                (_lmPr || nopromise).catch(cDone);
                 if (_lmMix && _lmMix.duckPlayback) {
                     try { _lmMix.duckPlayback(audio, _lmCh, _lmPr); } catch (eDk) { }
                 }
                 return;
             }
-            var playEl = audio as HTMLAudioElement & { _lmVoiceEnd?: (() => void) | null };
+            type PlayEl = HTMLAudioElement & { _lmActivePlay?: { tok: number; cleanup: (s: boolean) => void } | null; _lmClassicDone?: (() => void) | null };
+            var playEl = audio as PlayEl;
             var family = (opts && opts.family) || (_lmCh === 'gameplay' ? 'gameplay' : _lmCh);
             var prio = opts && typeof opts.priority === 'number' ? opts.priority : (_lmCh === 'chat' || _lmCh === 'commands' ? 70 : _lmCh === 'notifications' ? 60 : 80);
             var distGain = spatial.positional && !mono ? spatial.distGain : (spatial.positional && mono ? Math.min(1, 0.25 + 0.75 * spatial.distGain) : 1);
             if (_lmCh === 'gameplay' && distGain <= 0.005) return;
             /* Pooled playback for overlapping gameplay SFX in spatial/immersive modes without leaking Audio elements. */
             if (profile !== 'classic' && _lmCh === 'gameplay' && this._lmAcquirePooledAudio) {
-                playEl = (this._lmAcquirePooledAudio(audio) || audio) as HTMLAudioElement & { _lmVoiceEnd?: (() => void) | null };
+                playEl = (this._lmAcquirePooledAudio(audio) || audio) as PlayEl;
             }
-            if (playEl._lmVoiceEnd) {
-                try { playEl._lmVoiceEnd(); } catch (ePrev) { }
-            }
+            /* Stop and detach any previous playback on this element BEFORE acquiring a voice slot so rejected acquisition never leaves old playback orphaned. */
+            if (playEl._lmClassicDone) playEl._lmClassicDone();
+            if (playEl._lmActivePlay) playEl._lmActivePlay.cleanup(true);
+
+            var st = this._lmAudioState();
+            var myTok = ++st.nextPlayTok;
             var releaseVoice: (() => void) | null = null;
+            var doneFired = false;
+            var onDone: (() => void) | null = null;
+            var myCleanup = function (stopMedia: boolean) {
+                if (doneFired) return;
+                doneFired = true;
+                if (playEl._lmActivePlay && playEl._lmActivePlay.tok === myTok) playEl._lmActivePlay = null;
+                if (onDone && typeof playEl.removeEventListener === 'function') {
+                    playEl.removeEventListener('ended', onDone);
+                    playEl.removeEventListener('error', onDone);
+                }
+                if (stopMedia) {
+                    try { playEl.pause(); playEl.currentTime = 0; } catch (eS) { }
+                }
+                if (releaseVoice) {
+                    var rv = releaseVoice;
+                    releaseVoice = null;
+                    rv();
+                }
+            };
+            onDone = function () { myCleanup(false); };
+
             if (profile !== 'classic' && this._lmVoiceAcquire) {
-                var st = this._lmAudioState();
-                var dur = isFinite(+playEl.duration) && +playEl.duration > 0 ? Math.min(2500, +playEl.duration * 1000 + 60) : 700;
-                var acquired = this._lmVoiceAcquire(st, family, prio, dur, function () {
-                    try { playEl.pause(); } catch (e) { }
-                    if (playEl._lmVoiceEnd) { try { playEl._lmVoiceEnd(); } catch (e2) { } }
+                var dur = isFinite(+playEl.duration) && +playEl.duration > 0 ? Math.min(15000, Math.ceil(+playEl.duration * 1000) + 120) : 10000;
+                var acquired = this._lmVoiceAcquire(st, family, prio, dur, function () { myCleanup(true); }, function () {
+                    return !playEl.paused && !playEl.ended;
                 });
                 if (!acquired) return;
                 releaseVoice = acquired.release;
             }
+            playEl._lmActivePlay = { tok: myTok, cleanup: myCleanup };
             try { playEl.pause(); playEl.currentTime = 0; } catch (eR) { }
             var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
             var routeHandled = false;
@@ -216,28 +263,13 @@
                 var elVol = routeHandled ? _lmVol : Math.max(0, Math.min(1, _lmVol * distGain));
                 if (playEl.volume !== elVol) playEl.volume = elVol;
             } catch (eVol3) { }
-            if (releaseVoice) {
-                var rel = releaseVoice;
-                var doneFired = false;
-                var onDone = function () {
-                    if (doneFired) return;
-                    doneFired = true;
-                    if (playEl._lmVoiceEnd === onDone) playEl._lmVoiceEnd = null;
-                    if (typeof playEl.removeEventListener === 'function') {
-                        playEl.removeEventListener('ended', onDone);
-                        playEl.removeEventListener('error', onDone);
-                    }
-                    rel();
-                };
-                playEl._lmVoiceEnd = onDone;
-                if (typeof playEl.addEventListener === 'function') {
-                    playEl.addEventListener('ended', onDone);
-                    playEl.addEventListener('error', onDone);
-                }
+            if (typeof playEl.addEventListener === 'function' && onDone) {
+                playEl.addEventListener('ended', onDone);
+                playEl.addEventListener('error', onDone);
             }
             var nopromise2 = { catch: new Function() };
             var _lmPr2 = playEl.play();
-            (_lmPr2 || nopromise2).catch(function () { if (playEl._lmVoiceEnd) playEl._lmVoiceEnd(); else if (releaseVoice) releaseVoice(); });
+            (_lmPr2 || nopromise2).catch(function () { myCleanup(false); });
             if (_lmMix && _lmMix.duckPlayback) {
                 try { _lmMix.duckPlayback(playEl, _lmCh, _lmPr2); } catch (eDk2) { }
             }
@@ -255,21 +287,7 @@
         },
         _lmAudioState() {
             var host = (typeof window !== 'undefined' ? window : this) as unknown as {
-                _lmAudioRt?: {
-                    ctx: AudioContext | null;
-                    gestured: boolean;
-                    gestureBound: boolean;
-                    voices: { id: number; family: string; prio: number; startedAt: number; endAt: number; stop: () => void }[];
-                    nextId: number;
-                    epoch: number;
-                    burstAt: number;
-                    burstCount: number;
-                    dropped: number;
-                    stolen: number;
-                    cueAt: Record<string, number>;
-                    pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
-                    hrtfWarned: boolean;
-                };
+                _lmAudioRt?: LmAudioRtState;
             };
             if (!host._lmAudioRt) {
                 host._lmAudioRt = {
@@ -278,12 +296,15 @@
                     gestureBound: false,
                     voices: [],
                     nextId: 1,
+                    nextPlayTok: 1,
                     epoch: 1,
                     burstAt: 0,
                     burstCount: 0,
                     dropped: 0,
                     stolen: 0,
-                    cueAt: {},
+                    cueAt: Object.create(null) as Record<string, number>,
+                    cueOrder: [],
+                    classicMedia: [],
                     pools: typeof WeakMap === 'function' ? new WeakMap() : null,
                     hrtfWarned: false
                 };
@@ -358,7 +379,7 @@
                             }
                         }
                     }
-                    if (lg && lg.play && lg.playerCells && lg.playerCells.length &&
+                    if (!mb && lg && lg.play && lg.playerCells && lg.playerCells.length &&
                         typeof lg.viewXTrue === 'number' && isFinite(lg.viewXTrue) &&
                         typeof lg.viewYTrue === 'number' && isFinite(lg.viewYTrue)) {
                         return { x: lg.viewXTrue, y: lg.viewYTrue, mode: 'unit' as const };
@@ -428,22 +449,23 @@
         _lmCanPanElement(audio) {
             return this._lmCanPanSrc ? this._lmCanPanSrc(audio.currentSrc || audio.src || '') : false;
         },
+        /* Maps 2D world delta (dx: +right, dy: +down/+behind) to Web Audio listener coords (+X right, -Z forward, +Z behind). HRTF front/back clarity depends on hardware/headphone HRTF. */
         _lmApplyPannerCoords(panner, spatial) {
             var dx = spatial ? spatial.dx : 0;
             var dy = spatial ? spatial.dy : 0;
-            var span = spatial && spatial.refRange ? spatial.refRange : 1200;
-            var dist = Math.hypot(dx, dy) || 0;
-            var az = Math.max(-1, Math.min(1, dx / Math.max(450, span * 0.75)));
-            var elev = Math.max(-0.5, Math.min(0.5, -dy / Math.max(900, span * 1.4)));
-            var z = -Math.max(0.25, Math.sqrt(Math.max(0.05, 1 - Math.min(0.9, az * az * 0.65)))) * (dist > span * 1.5 && dy > span * 0.8 ? 0.6 : 1);
+            var span = Math.max(450, spatial && spatial.refRange ? spatial.refRange : 1200);
+            var nx = Math.max(-2, Math.min(2, dx / (span * 0.75)));
+            var nz = Math.max(-2, Math.min(2, dy / (span * 0.75)));
+            if (Math.abs(nx) < 0.02 && Math.abs(nz) < 0.02) nz = -0.05;
+            var elev = 0;
             var ctx = this._lmAudioState().ctx;
             var now = ctx ? ctx.currentTime : 0;
             if (panner.positionX && typeof panner.positionX.setValueAtTime === 'function') {
-                panner.positionX.setValueAtTime(az, now);
+                panner.positionX.setValueAtTime(nx, now);
                 panner.positionY.setValueAtTime(elev, now);
-                panner.positionZ.setValueAtTime(z, now);
+                panner.positionZ.setValueAtTime(nz, now);
             } else if (typeof (panner as PannerNode & { setPosition?: (x: number, y: number, z: number) => void }).setPosition === 'function') {
-                (panner as PannerNode & { setPosition: (x: number, y: number, z: number) => void }).setPosition(az, elev, z);
+                (panner as PannerNode & { setPosition: (x: number, y: number, z: number) => void }).setPosition(nx, elev, nz);
             }
         },
         _lmApplyElementPan(audio, pan, wantPan, distGain, spatial) {
@@ -537,10 +559,40 @@
             poolMeta._lmNext = idx + 1;
             return pool[idx];
         },
-        _lmVoiceAcquire(st, family, priority, durationMs, stopFn) {
+        _lmCheckCueDedup(key, cooldownMs) {
+            if (!key || !(cooldownMs && cooldownMs > 0)) return true;
+            var st = this._lmAudioState();
             var now = Date.now();
+            var sKey = st.epoch + ':' + key;
+            var prev = st.cueAt[sKey];
+            if (prev !== undefined && now - prev < cooldownMs) return false;
+            var order = st.cueOrder || (st.cueOrder = []);
+            while (order.length > 0 && (order.length >= 128 || now - (st.cueAt[order[0]] || 0) > 5000)) {
+                var oldest = order.shift();
+                if (oldest) delete st.cueAt[oldest];
+            }
+            if (prev === undefined) order.push(sKey);
+            st.cueAt[sKey] = now;
+            return true;
+        },
+        _lmVoicePrune(st, now) {
             for (var i = st.voices.length - 1; i >= 0; i--) {
-                if (now >= st.voices[i].endAt) st.voices.splice(i, 1);
+                var v = st.voices[i];
+                if (now < v.endAt) continue;
+                st.voices.splice(i, 1);
+                try { v.stop(); } catch (eExp) { }
+            }
+        },
+        _lmVoiceAcquire(st, family, priority, durationMs, stopFn, isAlive) {
+            var now = Date.now();
+            if (this._lmVoicePrune) this._lmVoicePrune(st, now);
+            else {
+                for (var i = st.voices.length - 1; i >= 0; i--) {
+                    if (now >= st.voices[i].endAt) {
+                        var exp = st.voices.splice(i, 1)[0];
+                        try { exp.stop(); } catch (eExp) { }
+                    }
+                }
             }
             if (now - st.burstAt <= 50) {
                 st.burstCount++;
@@ -574,7 +626,8 @@
                 try { victim.v.stop(); } catch (eStop) { }
             }
             var id = st.nextId++;
-            var voice = { id: id, family: family, prio: priority, startedAt: now, endAt: now + Math.max(40, durationMs), stop: stopFn };
+            var voice: LmAudioRtVoice = { id: id, family: family, prio: priority, startedAt: now, endAt: now + Math.max(40, durationMs), stop: stopFn };
+            if (isAlive) voice.isAlive = isAlive;
             st.voices.push(voice);
             return {
                 id: id,
@@ -692,11 +745,9 @@
             } catch (eV) { }
             if (!(vol > 0)) return false;
             var cd = opts && typeof opts.cooldownMs === 'number' ? opts.cooldownMs : 0;
-            if (cd > 0) {
+            if (cd > 0 && !(opts && opts.skipDedup)) {
                 var cdKey = (opts && opts.dedupKey) || cue;
-                var nowMs = Date.now();
-                if (nowMs - (st.cueAt[cdKey] || 0) < cd) return false;
-                st.cueAt[cdKey] = nowMs;
+                if (this._lmCheckCueDedup && !this._lmCheckCueDedup(cdKey, cd)) return false;
             }
             var spatial = this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: 1200 };
             var distGain = spatial.positional ? (mono ? Math.min(1, 0.25 + 0.75 * spatial.distGain) : spatial.distGain) : 1;
@@ -707,8 +758,8 @@
             var spec = packMap[cue] || this._lmPackSpecs.classic[cue] || this._lmPackSpecs.classic.test;
             var fam = (opts && opts.family) || cue;
             var prio = opts && typeof opts.priority === 'number' ? opts.priority : (cue === 'x16' || cue === 'non16' || cue === 'mergeReady' ? 95 : cue === 'kill' || cue === 'virusPop' ? 80 : 50);
-            var acq = this._lmVoiceAcquire(st, fam, prio, Math.ceil(spec.dur * 1000) + 40, function () { });
-            if (!acq) return false;
+            var acq = (opts && opts.bypassScheduler) ? null : this._lmVoiceAcquire(st, fam, prio, Math.ceil(spec.dur * 1000) + 40, function () { });
+            if (!(opts && opts.bypassScheduler) && !acq) return false;
             var rel = acq ? acq.release : null;
             var epochAt = st.epoch;
             try {
@@ -813,16 +864,23 @@
                 try { st.voices[i].stop(); } catch (e) { }
             }
             st.voices.length = 0;
-            st.cueAt = {};
+            if (st.classicMedia) {
+                for (var cm = st.classicMedia.length - 1; cm >= 0; cm--) {
+                    var mel = st.classicMedia[cm] as HTMLAudioElement & { _lmClassicDone?: (() => void) | null };
+                    try { mel.pause(); mel.currentTime = 0; } catch (eM) { }
+                    if (mel._lmClassicDone) try { mel._lmClassicDone(); } catch (eD) { }
+                }
+                st.classicMedia.length = 0;
+            }
+            st.cueAt = Object.create(null) as Record<string, number>;
+            if (st.cueOrder) st.cueOrder.length = 0;
             st.burstAt = 0;
             st.burstCount = 0;
         },
         _lmAudioStats() {
             var st = this._lmAudioState();
             var now = Date.now();
-            for (var i = st.voices.length - 1; i >= 0; i--) {
-                if (now >= st.voices[i].endAt) st.voices.splice(i, 1);
-            }
+            if (this._lmVoicePrune) this._lmVoicePrune(st, now);
             return {
                 active: st.voices.length,
                 epoch: st.epoch,
@@ -837,12 +895,20 @@
         playMenuSound() {
             if (!defaultmapsettings.menuSounds || window._lmReplayQuiet || typeof window === 'undefined') return;
             if (this._lmEnsureAudioCtx) this._lmEnsureAudioCtx(true);
-            if (this._lmPlayAudioCue) void this._lmPlayAudioCue('menu', undefined, undefined, { channel: 'notifications', family: 'menu', priority: 20 });
+            var isLegacy = (this._lmAudioProfile ? this._lmAudioProfile() : 'classic') === 'classic' && (this._lmAudioPack ? this._lmAudioPack() : 'classic') === 'classic' && !(this._lmAudioMono && this._lmAudioMono());
+            if (this._lmPlayAudioCue) void this._lmPlayAudioCue('menu', undefined, undefined, { channel: 'notifications', family: 'menu', priority: 20, bypassScheduler: isLegacy });
         },
         playVirusFeedSound(worldX) {
             if (!defaultmapsettings.virusFeedSound || window._lmReplayQuiet || typeof window === 'undefined') return;
             var worldY: number | undefined = arguments.length > 1 && typeof arguments[1] === 'number' ? arguments[1] : undefined;
-            if (this._lmPlayAudioCue) void this._lmPlayAudioCue('virusFeed', worldX, worldY, { channel: 'gameplay', family: 'virusFeed', priority: 45 });
+            var prof = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
+            var isLegacy = prof === 'classic' && (this._lmAudioPack ? this._lmAudioPack() : 'classic') === 'classic' && !(this._lmAudioMono && this._lmAudioMono());
+            var vfOpts: LmAudioPlayOpts = { channel: 'gameplay', family: 'virusFeed', priority: 45, bypassScheduler: isLegacy };
+            if (!isLegacy && typeof worldX === 'number' && isFinite(worldX)) {
+                vfOpts.dedupKey = 'vfeed:' + Math.round(worldX / 120) + ',' + Math.round((typeof worldY === 'number' && isFinite(worldY) ? worldY : 0) / 120);
+                vfOpts.cooldownMs = 280;
+            }
+            if (this._lmPlayAudioCue) void this._lmPlayAudioCue('virusFeed', worldX, worldY, vfOpts);
         },
     });
     window._lmCore_app_audio = true;

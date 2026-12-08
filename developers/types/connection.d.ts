@@ -851,6 +851,8 @@ interface LmConnection {
     _lmEvMergeN?: number | undefined;
     _lmSndPrevCount?: number | undefined;
     _lmSndSpawnAt?: number | undefined;
+    _lmSndVirusPopAt?: number | undefined;
+    _lmSndLastSlot?: number | undefined;
     _lmMassMilestoneTop?: number | undefined;
     _lmRebuildCellsIdx(a: LmCell[]): void;
     _playerMaxSize?: number | undefined;

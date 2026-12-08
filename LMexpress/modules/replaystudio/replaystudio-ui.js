@@ -141,6 +141,11 @@
             stopVideoClip(false);
             return;
         }
+        var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
+        if (rsP && rsP.cine && rsP.cine.isBusy()) {
+            toast('warning', T('recNoSup'));
+            return;
+        }
         var cv = /** @type {(HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null} */ (document.getElementById('canvas'));
         if (!cv || typeof cv.captureStream !== 'function' || typeof MediaRecorder !== 'function') {
             toast('warning', T('recNoSup'));
@@ -241,6 +246,9 @@
         ui();
     }
     function tickSmartRamp() {
+        var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
+        if (rsP && rsP.cine && rsP.cine.isBusy())
+            return;
         if (!smartRamp || !C.REC)
             return;
         var playing = P.playing || !!(P.ff && P.ff.resume);
@@ -1128,4 +1136,5 @@
             }
         });
     RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset, onDispose: onDispose };
+    RS.isRecorderBusy = function () { return !!clipCap; };
 })();
