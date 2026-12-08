@@ -52,12 +52,14 @@
                         app.displayStats();
                     }, 250);
                 }
-                /* A phone hides this line (LMmobile's #lm-mobile-css, display:none!important) until
-                 * its stats are tapped, which sets an inline display:block and calls displayStats at
-                 * once: no build or write while it is folded away, unless the HUD editor is open (it
-                 * measures the line). The multibox roster box is still painted (its phone toggle). */
+                /* A phone hides this line (LMmobile's phone stylesheet, #lm-mobile-css[data-lm-phone],
+                 * display:none!important) until its stats are tapped, which sets an inline display:block
+                 * and calls displayStats at once: no build or write while it is folded away, unless the
+                 * HUD editor is open (it measures the line). The multibox roster box is still painted (its
+                 * phone toggle). A touch laptop gets #lm-mobile-css without the phone HUD: its desktop
+                 * line stays shown and keeps updating. */
                 var statsEd = window.LMHudEditor;
-                if (this.statsHUD && this.statsHUD.style.getPropertyValue('display') !== 'block' && document.getElementById('lm-mobile-css')
+                if (this.statsHUD && this.statsHUD.style.getPropertyValue('display') !== 'block' && document.querySelector('#lm-mobile-css[data-lm-phone]')
                     && !(statsEd && typeof statsEd.isEditing === 'function' && statsEd.isEditing())) {
                     if (legendmod.multiBoxPlayerExists || this._lmMbRosterEl)
                         this._lmMbRosterPaint(legendmod.multiBoxPlayerExists ? this._lmMbRosterHtml() : '');

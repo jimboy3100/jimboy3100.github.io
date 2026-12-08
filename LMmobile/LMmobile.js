@@ -397,6 +397,8 @@
     /* a touch laptop: the controls' styles with the controls, at its first touch (boot below) */
     if (_lmmTouchOnly) {
         css.textContent += phoneCss;
+        /* the phone HUD is on: app-hud's displayStats skips the folded-away stats line only then */
+        css.setAttribute('data-lm-phone', '');
         document.head.appendChild(css);
     }
     /* ═══════════════════════════════════════════════════════════
