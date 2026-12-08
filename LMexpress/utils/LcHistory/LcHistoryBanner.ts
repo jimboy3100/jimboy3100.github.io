@@ -5,10 +5,11 @@ function _lmLcT(key: string) {
     var s = window.lmT ? window.lmT(key) : key;
     return '<span data-i18n="' + key + '">' + String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';
 }
-$("#main-menu").hide();
-$("#skins-panel").hide();
-$("#quick-menu").hide();
-$("#exp-bar").hide();
+/* the menu panels through their one owner (team-panels.js): Close shows again only the panels that were
+ * shown (it showed all four, so a skins panel turned off in the settings or the quick menu the quick bots
+ * replace came back) */
+if (typeof lmMenuPanelsHide === 'function') lmMenuPanelsHide();
+else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").hide();
 /* menu background values from settings: no quotes/brackets, so they stay inside url(...) and the style attribute (as userscripts.js) */
 var _lmBgPic = String(typeof window.legbgpic !== 'undefined' ? window.legbgpic : '').replace(/["'()<>\\\s`]/g, '');
 var _lmBgColor = String(typeof window.legbgcolor !== 'undefined' ? window.legbgcolor : '').replace(/[^#a-zA-Z0-9(),.%\s-]/g, '');
@@ -24,9 +25,7 @@ $("#menu-footer").after('<div id="lcHistoryBanner" style="background-image: url(
 
 
 function closeLcHistoryBanner(){
-$("#main-menu").show();
-$("#skins-panel").show();
-$("#quick-menu").show();
-$("#exp-bar").show();
+if (typeof lmMenuPanelsRestore === 'function') lmMenuPanelsRestore();
+else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").show();
 $("#lcHistoryBanner").remove();
 }

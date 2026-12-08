@@ -3933,6 +3933,21 @@ function verifyModAnniversary(): void {
     assert.equal(lc.run('window.celebrationDay'), 'LcDay', '12 November: the Legend Clan celebration');
     assert.ok(scripts.length === 1 && /LcHistory\/LcHistoryBanner\.js\?v=4242$/.test(scripts[0]), '12 November: the LC script URL is unchanged');
     assert.equal(loads.length + lc.timers.length, 0, '12 November: no anniversary load or timer');
+    /* the LC banner hides the menu panels through their owner (team-panels.js lmMenuPanelsHide) and its Close
+     * gives back only the ones that were shown (lmMenuPanelsRestore); it showed all four */
+    {
+        const lcLog: string[] = [];
+        const lcQ = (sel: string) => {
+            const q = { hide() { lcLog.push('hide ' + sel); return q; }, show() { lcLog.push('show ' + sel); return q; }, after() { lcLog.push('add'); return q; }, remove() { lcLog.push('remove ' + sel); return q; } };
+            return q;
+        };
+        const lcCtx: Record<string, unknown> = { $: lcQ, lmT: (k: string) => k, lmMenuPanelsHide() { lcLog.push('owner hide'); }, lmMenuPanelsRestore() { lcLog.push('owner restore'); } };
+        lcCtx.window = lcCtx;
+        vm.createContext(lcCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/LcHistory/LcHistoryBanner.js'), 'utf8'), lcCtx);
+        vm.runInContext('closeLcHistoryBanner()', lcCtx);
+        assert.equal(lcLog.join(), 'owner hide,add,owner restore,remove #lcHistoryBanner', 'the LC banner: the menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, none shown by itself');
+    }
 
     /* the banner itself, in a fake document */
     const bannerSrc = fs.readFileSync(path.join(root, 'LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js'), 'utf8');
