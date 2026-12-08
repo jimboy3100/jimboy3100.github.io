@@ -99,7 +99,7 @@ setTimeout(function() {
     });
 	//setTimeout(function() {
 		if ($("#nav a")[0]){
-			$("#nav a")[0].click();
+			($("#nav a")[0] as HTMLElement).click();
 		}
 		startSpecialEffectSkin();
 	//}, 950);
@@ -110,7 +110,7 @@ function startSpecialEffectSkin(){
 	if (localStorage.getItem("isActualUsingSpecialEffectsSkin")){
 			try {
 			for (var i = 0; i < $(".skins-wrapper").length; i++){
-				if ($(".skins-wrapper")[i].style.display != "none"){
+				if (($(".skins-wrapper")[i] as HTMLElement).style.display != "none"){
 					for (var j = 0; j < document.getElementsByClassName("skins-wrapper")[i].children.length; j++)
 						if (((document.getElementsByClassName("skins-wrapper")[i].children[j].children[0]) as HTMLImageElement).name ==localStorage.getItem("isActualUsingSpecialEffectsSkin")){
 							if (document.getElementsByClassName("skins-wrapper")[4].children[0]) document.getElementsByClassName("skins-wrapper")[4].children[0].remove()
@@ -127,13 +127,13 @@ function startSpecialEffectSkin(){
 /* the click event (unused) */
 function loadSpecialEffectSkin(_e: unknown){
 	if 	($("#skin-url").val()!= ""){
-		if (($("#nick").val().includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
+		if ((($("#nick").val() as string).includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
 		($("#skin-url").val() == "Byzantium" || $("#skin-url").val() == "LegendHeroes" || $("#skin-url").val() == "LegendClan" || $("#skin-url").val() == "HappyNewYear" || $("#skin-url").val() == "ThanksGivings" || $("#skin-url").val() == "ChristmasTree" || $("#skin-url").val() == "Flag4July")
 		|| window.tempAnimatedCoolArray.includes($("#skin-url").val())){
 			try {
 			toastr.info(lmT('shop.activated', [String($('#skin-url').val() || '').replace(/[&<>"']/g, function(c) { return  (({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}) as Record<string, string>)[c]; })]));
 			for (var i = 0; i < $(".skins-wrapper").length; i++){
-				if ($(".skins-wrapper")[i].style.display != "none"){
+				if (($(".skins-wrapper")[i] as HTMLElement).style.display != "none"){
 					for (var j = 0; j < document.getElementsByClassName("skins-wrapper")[i].children.length; j++)
 						if (((document.getElementsByClassName("skins-wrapper")[i].children[j].children[0]) as HTMLImageElement).name ==$("#skin-url").val()){
 							if (document.getElementsByClassName("skins-wrapper")[4].children[0]) document.getElementsByClassName("skins-wrapper")[4].children[0].remove()

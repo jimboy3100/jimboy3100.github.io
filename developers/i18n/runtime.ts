@@ -321,7 +321,7 @@
         missing: function () { var o: Record<string, number> = {}; for (var k in misses) if (own(misses, k)) o[k] = misses[k]; return o; },
         /* the language files call this (they may run before this file: see _lmI18nQueue) */
         _drain: function () {
-            var q = Array.isArray(W._lmI18nQueue) ? W._lmI18nQueue : [];
+            var q: [string, string, Record<string, string>][] = Array.isArray(W._lmI18nQueue) ? W._lmI18nQueue : [];
             W._lmI18nQueue = { push: function (e: [string, string, Record<string, string>]) { add(e[0], e[2], e[1]); return 0; } };
             for (var i = 0; i < q.length; i++) add(q[i][0], q[i][2], q[i][1]);
         }

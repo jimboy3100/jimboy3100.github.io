@@ -827,7 +827,7 @@
                         } catch (srcError) {
                             if (finishBlob()) blobFailed();
                         }
-                    }).catch(function (fetchError) {
+                    }).catch(function (fetchError: { lmStatus?: unknown } | null | undefined) {
                         /* an ended phase or attempt (a deadline, a cache win): ignored */
                         if (!fetchLive()) {
                             abandoned();

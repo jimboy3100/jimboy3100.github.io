@@ -724,7 +724,7 @@
         if (null !== raw) {
             /* a damaged or "null" value used to throw here and break every login */
             try {
-                var stored = JSON.parse(raw);
+                var stored: LmOAuthOptions | null = JSON.parse(raw);
                 if (stored && typeof stored === "object") {
                     if (!stored.userInfo || typeof stored.userInfo !== "object") stored.userInfo = {};
                     options = stored;

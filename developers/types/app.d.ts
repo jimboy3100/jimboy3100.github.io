@@ -156,6 +156,8 @@ interface LmApplication {
     /* the agar.io account as the server last sent it (window.legendmod.user, server JSON read through
      * Number()), else a stand-in kept in _user (a getter / setter of this file) */
     user: LmAppUser;
+    /* the stand-in the user getter makes when legendmod has no user, and the value the setter was given */
+    _user?: LmAppUser;
     /* fields this file makes when first needed: the muted nicks, chat id -> nick (last 300), the
      * game-server chat ids by nick and the last one given, the last mention notification (Date.now()),
      * init()'s intervals started, the point object lmPlayerPoint fills, the target's quadrant info */
@@ -1052,7 +1054,13 @@ interface LmSbItem { value: string; text: string; title: string; current: boolea
 declare var lmCounters: LmCounters;
 /* modules/smalltools.js (window.LMSmallTools); lmDebugReport checks it and redactReport before the call */
 /* the module's other tools too, and _core (the pure parts, developers/tests/smalltools.js) */
-declare var LMSmallTools: { redactReport?(text: string): string; [key: string]: unknown };
+/* keyCheck: a key the hotkeys window is given (hotkeys-setup.js setHotkey): null = fine, level 'block' =
+ * the browser or Legend Mod keeps it, 'warn' = the browser may still act on it; what: the reason, msg: the toast */
+declare var LMSmallTools: {
+    redactReport?(text: string): string;
+    keyCheck?(key: string | null | undefined): { level: string; what: string; msg: string } | null;
+    [key: string]: unknown;
+};
 /* #helloContainer keeps the observer that follows its data-logged-in */
 interface LmHelloContainer extends HTMLElement { _lmVsObs?: MutationObserver }
 /* _lmRoomState (window._lmRoomState): the joined room (code, password in memory, ticket url) and the owner key of a

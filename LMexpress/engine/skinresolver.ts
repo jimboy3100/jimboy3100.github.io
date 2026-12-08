@@ -62,14 +62,14 @@
 
     /** @param {unknown} s "a|b|c" @returns {NameSet} */
     function setOf(s: unknown): NameSet {
-        var o = Object.create(null);
+        var o: NameSet = Object.create(null);
         if (s) { var p = String(s).split('|'); for (var i = 0; i < p.length; i++) if (p[i]) o[p[i]] = 1; }
         return o;
     }
     /** @param {{ lr?: string, a?: Record<string, string>, x?: string, j?: string, src?: string } | null | undefined} r the registry (skinregistry.js) */
     function setRegistry(r: { lr?: string, a?: Record<string, string>, x?: string, j?: string, src?: string } | null | undefined) {
         if (!r || typeof r !== 'object') return;
-        var a = Object.create(null);
+        var a: Record<string, string> = Object.create(null);
         if (r.a) for (var k in r.a) if (Object.prototype.hasOwnProperty.call(r.a, k)) a[k] = r.a[k];
         reg = { lr: setOf(r.lr), a: a, x: setOf(r.x), j: setOf(r.j), src: r.src || '' };
         window.LMSkinRegistry = r;
@@ -232,7 +232,7 @@
         var n = String(id || '').replace(/^%/, '').replace(/^skin_/, '').replace(/_level_\d+$/, '');
         if (!n) return '';
         n = n.charAt(0).toUpperCase() + n.slice(1);
-        n = n.replace(/_\s*([a-z])/g, function (_d, e) { return '_' + e.toUpperCase(); });
+        n = n.replace(/_\s*([a-z])/g, function (_d, e: string) { return '_' + e.toUpperCase(); });
         return canonicalPath('vanillaskins/' + n + '.png');
     }
     /* uploaded custom skins keep their id as is (official addCustomSkin: '%x' -> 'skin_x') */
@@ -332,8 +332,8 @@
     /** @param {{ productId?: unknown, image?: string }[] | null | undefined} equippable the configuration's equippable products
      *  @param {Record<string, string> | null | undefined} spineMap @returns {VanillaMap} */
     function buildVanillaMap(equippable: { productId?: unknown, image?: string }[] | null | undefined, spineMap: Record<string, string> | null | undefined): VanillaMap {
-        var map = Object.create(null);
-        var spine = Object.create(null);
+        var map: VanillaMap = Object.create(null);
+        var spine: NameSet = Object.create(null);
         var altChanged = false;
         if (!equippable || !equippable.length) return map;
         for (var i = 0; i < equippable.length; i++) {

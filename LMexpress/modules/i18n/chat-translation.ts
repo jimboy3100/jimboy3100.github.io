@@ -84,7 +84,7 @@
             var trHost = msgNode ? msgNode.lastChild : (targetNode.lastChild && targetNode.lastChild.lastChild);
             if (!trHost) return;
             var box = targetNode && targetNode.nodeType === 1 ? targetNode : null;
-            var $box = box && window.jQuery ? window.jQuery(box) : null;
+            var $box: LmJQuery | null = box && window.jQuery ? window.jQuery(box) : null;
             var follow = !!box && (box.scrollHeight - box.scrollTop - box.clientHeight < 40 || !!($box && $box.is(':animated')));
             var trText = document.createElement('span');
             trText.style.color = 'deepskyblue';

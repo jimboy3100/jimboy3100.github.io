@@ -130,7 +130,7 @@ function _lmTemplateKeepPersonal() {
     var box = /** @type {HTMLTextAreaElement | null} */ ((document.getElementById("import-settings")) as HTMLTextAreaElement | null); /* the import box (app-menu.js) */
     if (!box) return;
     try {
-        var o = JSON.parse(box.value);
+        var o: Record<string, unknown> = JSON.parse(box.value);
         delete o.ogarioPlayerProfiles;
         delete o.ogarioHotkeys;
         delete o.ogarioCommands;

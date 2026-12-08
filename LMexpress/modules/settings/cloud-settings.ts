@@ -43,7 +43,7 @@
         if (m.context === 'google') {
             try {
                 var part = String(m.accessToken).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-                var p = JSON.parse(atob(part + '==='.slice((part.length + 3) % 4)));
+                var p: { sub?: unknown } | null = JSON.parse(atob(part + '==='.slice((part.length + 3) % 4)));
                 if (p && p.sub) user = String(p.sub);
             } catch (e) { }
         }
@@ -114,7 +114,7 @@
     function _lmCloudSettingsFilter(text: string) {
         // Consent is for this download, never a previous snapshot.
         window._lmCloudConfirmedScripts = {};
-        var json;
+        var json: { legendSettings?: Record<string, unknown> | null } | null | undefined;
         try { json = JSON.parse(text); } catch (e) { return text; }
         var ls = json && json.legendSettings;
         if (!ls || typeof ls !== "object") return text;
@@ -131,7 +131,7 @@
         if (!changed.length) return text;
         if (confirm(_lmxT('lmx.ex.cloudScriptsAsk', [changed.join(", ")]))) {
             window._lmCloudConfirmedScripts = {};
-            changed.forEach(function (k) { window._lmCloudConfirmedScripts[k] = String(ls[k]); });
+            changed.forEach(function (k) { window._lmCloudConfirmedScripts[k] = String(ls![k]); });
             return text;
         }
         for (var j = 0; j < keys.length; j++) delete ls[keys[j]];

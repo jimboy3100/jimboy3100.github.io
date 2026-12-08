@@ -53,9 +53,9 @@
             /* LB-R16: _lmBotOwn counts a nick's never-collapsed rows (own, multibox unit, teammate,
              * friend: the name loop's rule), so "xN" shows only the rows the collapsed line stands
              * for; the 3+ threshold still counts every row (same rule as the bot counter) */
-            var _lmBotCnt = null, _lmBotOwn = null, _lmBotSeen = null, _lmLbHidden = null;
+            var _lmBotCnt: Record<string, number> | null = null, _lmBotOwn: Record<string, number> | null = null, _lmBotSeen: Record<string, number> | null = null, _lmLbHidden = null;
             if (defaultmapsettings.lbHideBots) {
-                _lmBotCnt = Object.create(null); _lmBotOwn = Object.create(null); _lmBotSeen = Object.create(null); _lmLbHidden = Object.create(null);
+                _lmBotCnt = Object.create(null) as Record<string, number>; _lmBotOwn = Object.create(null) as Record<string, number>; _lmBotSeen = Object.create(null) as Record<string, number>; _lmLbHidden = Object.create(null);
                 for (var _lmBi = 0; _lmBi < this.leaderboard.length; _lmBi++) {
                     var _lmBe = this.leaderboard[_lmBi];
                     var _lmBk = '#' + _lmBe.nick;
@@ -85,9 +85,9 @@
                 if (_lmBotCnt && html === '<span>') {
                     var _lmBk2 = '#' + this.leaderboard[temp].nick;
                     if (_lmBotCnt[_lmBk2] > 2) {
-                        if (_lmBotSeen[_lmBk2]) { _lmLbHidden[temp] = 1; continue; }
-                        _lmBotSeen[_lmBk2] = 1;
-                        var _lmBotN = _lmBotCnt[_lmBk2] - (_lmBotOwn[_lmBk2] || 0); /* LB-R16 */
+                        if (_lmBotSeen![_lmBk2]) { _lmLbHidden[temp] = 1; continue; }
+                        _lmBotSeen![_lmBk2] = 1;
+                        var _lmBotN = _lmBotCnt[_lmBk2] - (_lmBotOwn![_lmBk2] || 0); /* LB-R16 */
                         if (_lmBotN > 1) _lmBotSuffix = ' <span class="top5-mass-color">\u00d7' + _lmBotN + '</span>';
                     }
                 }

@@ -934,7 +934,7 @@
                 if (open && r.isFake && Array.isArray(r.sockets)) {
                     open = false;
                     for (var i = 0; i < r.sockets.length; i++) {
-                        var sockK = r.sockets[i]; if (sockK && typeof sockK === 'object' && sockK.readyState === 1) open = true;
+                        var sockK: NonNullable<LmOgarioWs['sockets']>[number] = r.sockets[i]; if (sockK && typeof sockK === 'object' && sockK.readyState === 1) open = true;
                     }
                 }
                 if (open) {
@@ -1105,10 +1105,10 @@
         sendDeltaRoom() {
             var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
             if (!ws || ws.readyState !== 1) return;
-            var serverToken = (this.serverToken || $("#server-token").val() || '').substring(0, 255);
+            var serverToken = (this.serverToken || ($("#server-token").val() as string) || '').substring(0, 255);
             var clanTag = (ogarcopythelb.clanTag || '').substring(0, 255);
-            var region = (this.region || $('#region').val() || '').substring(0, 255);
-            var gamemode = (this.gameMode || $('#gamemode').val() || '').substring(0, 255);
+            var region = (this.region || ($('#region').val() as string) || '').substring(0, 255);
+            var gamemode = (this.gameMode || ($('#gamemode').val() as string) || '').substring(0, 255);
             var partyToken = (this.partyToken || '').substring(0, 255);
 
             ws.send(lmPpv7Codec.write9(serverToken, clanTag, region, gamemode, partyToken).buffer);

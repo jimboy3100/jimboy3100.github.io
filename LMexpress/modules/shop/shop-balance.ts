@@ -28,11 +28,11 @@
             coins = userObj.coins || 0;
         }
         if (!dna && $('#dna').length) {
-            var dText = $('#dna').text().replace(/[^0-9]/g, '');
+            var dText = ($('#dna').text() as string).replace(/[^0-9]/g, '');
             if (dText) dna = parseInt(dText, 10);
         }
         if (!coins && $('#coins').length) {
-            var cText = $('#coins').text().replace(/[^0-9]/g, '');
+            var cText = ($('#coins').text() as string).replace(/[^0-9]/g, '');
             if (cText) coins = parseInt(cText, 10);
         }
         $('#dealsDnaCount').text(dna.toLocaleString());
@@ -51,11 +51,11 @@
             coins = userObj.coins || 0;
         }
         if (!dna && $('#dna').length) {
-            var dText = $('#dna').text().replace(/[^0-9]/g, '');
+            var dText = ($('#dna').text() as string).replace(/[^0-9]/g, '');
             if (dText) dna = parseInt(dText, 10);
         }
         if (!coins && $('#coins').length) {
-            var cText = $('#coins').text().replace(/[^0-9]/g, '');
+            var cText = ($('#coins').text() as string).replace(/[^0-9]/g, '');
             if (cText) coins = parseInt(cText, 10);
         }
         $('#dnaCountModal').text(dna.toLocaleString());

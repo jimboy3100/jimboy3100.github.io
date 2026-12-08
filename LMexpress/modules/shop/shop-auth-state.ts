@@ -163,11 +163,11 @@
                 coins = window.application.user.coins || 0;
             }
             if (!dna && $('#dna').length) {
-                var dText = $('#dna').text().replace(/[^0-9]/g, '');
+                var dText = ($('#dna').text() as string).replace(/[^0-9]/g, '');
                 if (dText) dna = parseInt(dText, 10);
             }
             if (!coins && $('#coins').length) {
-                var cText = $('#coins').text().replace(/[^0-9]/g, '');
+                var cText = ($('#coins').text() as string).replace(/[^0-9]/g, '');
                 if (cText) coins = parseInt(cText, 10);
             }
             if (!dna && window.legendmod && window.legendmod.user) {

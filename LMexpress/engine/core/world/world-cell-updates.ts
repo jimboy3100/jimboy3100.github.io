@@ -56,7 +56,7 @@
                 /* Build O(1) flag/free-skin indexes only when their source arrays change. */
                 var resolverCache = window._lmVanillaSkinResolverCache;
                 var flagSource = window.legendflags || (typeof legendflags !== 'undefined' ? legendflags : []);
-                var freeSource = window.FreeSkins || [];
+                var freeSource = (window.FreeSkins as LmAgarConfigRows) || [];
                 var flagsLength = flagSource.length;
                 var freeLength = freeSource.length;
                 if (!resolverCache ||

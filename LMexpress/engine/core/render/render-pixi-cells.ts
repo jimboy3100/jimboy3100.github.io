@@ -3490,7 +3490,7 @@
             var fill = c.virusColor || ds.virusColor || '#33ff33', stroke = c.virusStroke || ds.virusStrokeColor || '#2ca52c';
             var key = [c.x % 1, c.y % 1, c.size, c.pi2, px, w, ms.virusSpikes ? ds.virusSpikesRatio + '/' + ds.virusSpikesSize : '', glow ? gb + '/' + ds.virusGlowColor : '',
                 ds.cellShadowColor, b1, O.shOx, O.shOy, fa, fill, stroke, fx, fy].join('|');
-            var map = P.vshPics || (P.vshPics = new Map()), e = map.get(key), f = P.frameN || 0;
+            var map = P.vshPics || (P.vshPics = new Map<string, LmPixiVirusShadowPic>()), e = map.get(key), f = P.frameN || 0;
             if (!e) {
                 if (map.size >= 96) this._lmPixiVirusShadowSweep(P, true);
                 if (map.size >= 96) return null;

@@ -119,7 +119,7 @@ function setGUIEvents() {
         }
         var lb = lm.leaderboard || []
         if (!lb.length) return lmT('game1.bots.waiting')
-        var seen = Object.create(null), bots = 0, i
+        var seen: Record<string, number> = Object.create(null), bots = 0, i
         for (i = 0; i < lb.length; i++) { var k = '#' + (lb[i] && lb[i].nick); seen[k] = (seen[k] || 0) + 1 }
         for (var name in seen) if (seen[name] > 2) bots += seen[name]
         return count(lb.length - bots, 'game2.sbPlayer', 'game2.sbPlayers') + (bots > 0 ? ' · ' + count(bots, 'game2.sbBot', 'game2.sbBots') : '')
@@ -775,7 +775,7 @@ function animateCustomSkin(nick: string, id: string) {
     if (!/** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._idx || /** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._src !== animatedskins) {
         /** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._src = animatedskins;
         /* no prototype: the id comes from a teammate ("constructor" found Object) */
-        var idx = Object.create(null);
+        var idx: Record<string, LmAnimatedSkin> = Object.create(null);
         var keys = Object.keys(animatedskins);
         for (var i = 0; i < keys.length; i++) {
             var entry = animatedskins[keys[i]];

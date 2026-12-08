@@ -105,7 +105,7 @@
     function getOwnedCustomSkinEntries(ownedSkinsObj: LmOwnedSkinsMap | null | undefined): LmShopSkinEntry[] {
         /** @type {LmShopSkinEntry[]} */
         var entries: LmShopSkinEntry[] = [];
-        var seen = Object.create(null);
+        var seen: Record<string, boolean> = Object.create(null);
         if (!ownedSkinsObj) return entries;
         for (var k in ownedSkinsObj) {
             if (!ownedSkinsObj.hasOwnProperty(k)) continue;

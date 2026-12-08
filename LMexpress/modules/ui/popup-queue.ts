@@ -103,7 +103,7 @@
             stateId !== null &&
             String(stateId) !== '';
 
-        var configured = null;
+        var configured: LmAgarConfigRow | null = null;
 
         if (
             hasPopupId &&

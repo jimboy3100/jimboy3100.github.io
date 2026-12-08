@@ -485,7 +485,7 @@
                     try { if (Settings) { Settings.setTheme(); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
                 }
                 if (sel('ogarioHotkeys') && v.ogarioHotkeys && typeof v.ogarioHotkeys === 'object' && !Array.isArray(v.ogarioHotkeys)) {
-                    var h = JSON.parse(JSON.stringify(v.ogarioHotkeys));
+                    var h: Record<string, string> = JSON.parse(JSON.stringify(v.ogarioHotkeys));
                     lmRenameOldHotkeys(h);
                     var cmds = window.hotkeysCommand;
                     /* commands newer than the export: their default key, where it is free */

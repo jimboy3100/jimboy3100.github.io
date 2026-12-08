@@ -602,7 +602,7 @@
             var entry = list[r];
             var bag = entry.bag;
             var cur = targets[bag] || (targets[bag] = readStoredBag(bag));
-            var del = deletedByBag[bag] || (deletedByBag[bag] = Object.create(null));
+            var del = deletedByBag[bag] || (deletedByBag[bag] = Object.create(null) as Record<string, boolean>);
             var dKeys = Object.keys(entry.diff);
             for (var j = 0; j < dKeys.length; j++) {
                 var dk = dKeys[j];

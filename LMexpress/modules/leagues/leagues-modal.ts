@@ -978,7 +978,7 @@
      * Fail the pending request now instead of waiting for the timeout.
      */
     document.addEventListener('noProperResponse', function(e) {
-        var detail =  ((e) as CustomEvent).detail || {}; /* a CustomEvent from the packet handler */
+        var detail =  ((e) as CustomEvent<{ leagueRequestType?: unknown } | null>).detail || {}; /* a CustomEvent from the packet handler */
         /* only a 22 that answered a pending leagues request (ogario fills leagueRequestType) */
         if (!detail.leagueRequestType) return;
         if (Number(detail.leagueRequestType) === 2) {

@@ -125,7 +125,7 @@
             var message = $('#message');
             if (messageBox.is(':visible')) {
                 /* spaces only: nothing to send (it sent "Nick:    " and used the rate window) */
-                const value = message.val().trim();
+                const value = (message.val() as string).trim();
                 if (value.length) {
 
                     /* Expanding Land drops chat (99/202) sent within 2 s of the previous

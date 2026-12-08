@@ -24,7 +24,7 @@
         try { link = localStorage.getItem('url'); } catch (e) { }
         try { origin = performance.timeOrigin || performance.timing.navigationStart; } catch (e) { }
         try {
-            var own = JSON.parse(sessionStorage.getItem('lm-launch-url') || 'null');
+            var own: { url?: unknown; o?: unknown } | null = JSON.parse(sessionStorage.getItem('lm-launch-url') || 'null');
             if (own && typeof own.url === 'string' && origin && Number(own.o) === origin) link = own.url;
         } catch (e) { }
         return link;

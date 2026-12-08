@@ -63,22 +63,25 @@ $(document).ready(function() {
 		});*/		
         $("#skin-url").val($(hello).children().attr("src")).select();
     });
+	/* a preview video of the list: its first child is its <source>. playing is no property of a media
+	 * element (it reads undefined), so the test below lets play() run on each enter, as it always did */
+	interface LmSkinPreviewVideo extends HTMLVideoElement { readonly firstElementChild: HTMLSourceElement; readonly playing?: boolean }
 	$(".lazy2").parent().mouseenter(function(this: HTMLElement) {
 		var hello=this;
 		$("video").each(function(this: HTMLElement) {
-			if ($(hello).children().attr("src")!=$(this).get(0).firstElementChild.src){
-				$(this).get(0).pause();
+			if ($(hello).children().attr("src")!=($(this).get(0) as LmSkinPreviewVideo).firstElementChild.src){
+				($(this).get(0) as LmSkinPreviewVideo).pause();
 			}
 			else{
-				if (!$(this).get(0).playing){
-					$(this).get(0).play()
+				if (!($(this).get(0) as LmSkinPreviewVideo).playing){
+					($(this).get(0) as LmSkinPreviewVideo).play()
 				}
 			}
 		});		
         //$("#skin-url").val($(hello).children().attr("src")).select();
     }).mouseleave(function(this: HTMLElement) {
 		$("video").each(function(this: HTMLElement) {
-				$(this).get(0).pause();
+				($(this).get(0) as LmSkinPreviewVideo).pause();
 			
 		});		
         //$("#skin-url").val($(hello).children().attr("src")).select();

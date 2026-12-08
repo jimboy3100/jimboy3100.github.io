@@ -58,7 +58,7 @@ function Socket3handler(message: unknown) {
         if (typeof message === 'object') {
             Socket3data = message;
         } else {
-            var parsed = JSON.parse(message as string);
+            var parsed: { msg?: unknown } = JSON.parse(message as string);
             Socket3data = parsed.msg || parsed;
         }
     } catch (err) { return; }
@@ -216,7 +216,7 @@ function enterChatMessage2() {
     var t = $('#message-box');
     var e = $('#message');
     if (t.is(':visible')) {
-        var o = e.val();
+        var o = e.val() as string;
         o.length ? (Socket3MessageChat(101, o), legendmod.play && (e.blur(), t.hide())) : (e.blur(), t.hide()), e.val('');
         setTimeout(function () {
             t.hide();
@@ -237,7 +237,7 @@ function repeatSendingSpecialSkins() {
      * here: the shop page (LMexpress/shop/shopscript.js) and other tabs write it, a cached copy
      * would send an old effect. */
     var nick;
-    if (temp && temp != "null" && (((nick = $("#nick").val()).includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID || temp === "Byzantium" || window.tempAnimatedCoolArray.includes(temp))) {
+    if (temp && temp != "null" && (((nick = $("#nick").val() as string).includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID || temp === "Byzantium" || window.tempAnimatedCoolArray.includes(temp))) {
         if (application.lastSentNick === "") application.lastSentNick = nick
         SpecialEffectPlayers[application.lastSentNick] = temp
         //
