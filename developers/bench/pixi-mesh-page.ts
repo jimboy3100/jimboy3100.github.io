@@ -59,10 +59,10 @@
         this.validFrom = 0;   /* first cell of this frame whose indices differ */
         this.grew = false;
     }
-    BodyPack.prototype.begin = function (this: BodyPackInstance) {
+    (BodyPack.prototype as BodyPackInstance).begin = function (this: BodyPackInstance) {
         this.nv = 0; this.cells = 0; this.validFrom = -1; this.grew = false;
     };
-    BodyPack.prototype._room = function (this: BodyPackInstance, nv: number) {
+    (BodyPack.prototype as BodyPackInstance)._room = function (this: BodyPackInstance, nv: number) {
         var v = this.nv + nv;
         if (v * 2 > this.pos.length) { this.pos = grown(this.pos, v * 2, Float32Array); this.col = grown(this.col, v, Uint32Array); this.grew = true; }
         var k = this.cells + 1;
@@ -73,7 +73,7 @@
     };
     /* one cell: points (>= 3, {x, y}), centre cx/cy, fill colour, and optionally one band from
      * inner to outer offset along the normals (radial normals for viruses, as LM's spikes) */
-    BodyPack.prototype.cell = function (this: BodyPackInstance, cx: number, cy: number, points: readonly { x: number; y: number }[], fillCol: number, band: boolean | number, bandIn: number, bandOut: number, bandCol: number, radial?: boolean | number) {
+    (BodyPack.prototype as BodyPackInstance).cell = function (this: BodyPackInstance, cx: number, cy: number, points: readonly { x: number; y: number }[], fillCol: number, band: boolean | number, bandIn: number, bandOut: number, bandCol: number, radial?: boolean | number) {
         var n = points.length, nb = band ? 1 : 0;
         this._room(n + 1 + nb * 2 * n);
         var p = this.pos, c = this.col, v = this.nv, o = v * 2, i: number;
@@ -110,7 +110,7 @@
         this.cells++;
     };
     /* the index list from the first changed cell on; returns true when it changed */
-    BodyPack.prototype.end = function (this: BodyPackInstance): boolean {
+    (BodyPack.prototype as BodyPackInstance).end = function (this: BodyPackInstance): boolean {
         var from = this.validFrom < 0 ? this.cells : this.validFrom;
         if (from >= this.cells && this.cells === this.keptCells) return false;
         var at = from > 0 ? this.idxAt[from - 1] + this.counts[from - 1] * 3 * (1 + 2 * this.bands[from - 1]) : 0;
@@ -136,7 +136,7 @@
         this.keptCells = this.cells;
         return true;
     };
-    BodyPack.prototype.bytes = function (this: BodyPackInstance): number {
+    (BodyPack.prototype as BodyPackInstance).bytes = function (this: BodyPackInstance): number {
         return this.pos.byteLength + this.col.byteLength + this.idx.byteLength;
     };
 
@@ -151,12 +151,12 @@
         this.order = new Int32Array(64); this.tmpF = new Int32Array(4096); this.tmpS = new Int32Array(4096);
         this.gen = 0;
     }
-    FoodPack.prototype._room = function (this: FoodPackInstance, n: number) {
+    (FoodPack.prototype as FoodPackInstance)._room = function (this: FoodPackInstance, n: number) {
         if (n * 3 > this.inst.length) { this.inst = grown(this.inst, n * 3, Float32Array); this.col = grown(this.col, n, Uint32Array); }
         if (n > this.tmpF.length) { this.tmpF = grown(this.tmpF, n, Int32Array); this.tmpS = grown(this.tmpS, n, Int32Array); }
     };
     /* food: LM.food; o: { minX, maxX, minY, maxY, rainbow, foodSize, defColor, colorInt(css) } */
-    FoodPack.prototype.pack = function (this: FoodPackInstance, food: readonly (LmCell | null | undefined)[] | undefined, o: FoodPackOptions): number {
+    (FoodPack.prototype as FoodPackInstance).pack = function (this: FoodPackInstance, food: readonly (LmCell | null | undefined)[] | undefined, o: FoodPackOptions): number {
         var len = food ? food.length : 0, i: number, f: LmCell | null | undefined;
         this.n = 0;
         if (!len || !food) return 0;
@@ -203,7 +203,7 @@
         this.n = m;
         return m;
     };
-    FoodPack.prototype.bytes = function (this: FoodPackInstance): number { return this.inst.byteLength + this.col.byteLength; };
+    (FoodPack.prototype as FoodPackInstance).bytes = function (this: FoodPackInstance): number { return this.inst.byteLength + this.col.byteLength; };
 
     var pure = { BodyPack: BodyPack, FoodPack: FoodPack, rgba: rgba };
     if (typeof module !== 'undefined' && module && module.exports) { module.exports = pure; return; }
@@ -253,7 +253,7 @@
         this.fo = { minX: 0, maxX: 0, minY: 0, maxY: 0, rainbow: false, foodSize: 0, defColor: '', colorInt: this.colorInt };
         this.view = { cx: 0, cy: 0, sx: 1, sy: 1, px: 1 };
     }
-    Front.prototype.pack = function (this: FrontInstance, check: boolean): boolean {
+    (Front.prototype as FrontInstance).pack = function (this: FrontInstance, check: boolean): boolean {
         var dr = window.drawRender, L = window.legendmod, ms = window.defaultmapsettings, ds = window.defaultSettings;
         var cells = L.cells, bp = this.body;
         var virusStroke = Math.max(0, Number(ds.virusStrokeSize) || 0);
@@ -357,7 +357,7 @@
         this.stage.addChild(this.foodMesh, this.bodyMesh);
         this.allocated = false;
     }
-    PixiSide.prototype.upload = function (this: PixiSideInstance, layers: string) {
+    (PixiSide.prototype as PixiSideInstance).upload = function (this: PixiSideInstance, layers: string) {
         var f = this.front, bp = f.body, fp = f.food, bs = this.renderer.buffer;
         /* a full-size allocation when an array grew; outside any vertex array (an element buffer
          * bound while a VAO is bound would become that VAO's index buffer) */
@@ -382,7 +382,7 @@
         this.uB.uScale[0] = this.uF.uScale[0] = v.sx; this.uB.uScale[1] = this.uF.uScale[1] = v.sy;
         this.uF.uPx = v.px;
     };
-    PixiSide.prototype.draw = function (this: PixiSideInstance) { this.renderer.render(this.stage); };
+    (PixiSide.prototype as PixiSideInstance).draw = function (this: PixiSideInstance) { this.renderer.render(this.stage); };
 
     /* The same packer and shaders on a raw WebGL2 context of its own: what the numbers are
      * without PixiJS (vertex arrays, bufferSubData of the used part, the changed indices only). */
@@ -425,7 +425,7 @@
         this.cap = { pos: null, idx: null, inst: null };
         this.layers = '';
     }
-    RawSide.prototype.upload = function (this: RawSideInstance, layers: string) {
+    (RawSide.prototype as RawSideInstance).upload = function (this: RawSideInstance, layers: string) {
         var gl = this.gl, f = this.front, bp = f.body, fp = f.food;
         this.layers = layers || '';
         gl.bindVertexArray(null);
@@ -455,7 +455,7 @@
             gl.bindBuffer(gl.ARRAY_BUFFER, this.fCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fp.col, 0, f.nf);
         }
     };
-    RawSide.prototype.draw = function (this: RawSideInstance) {
+    (RawSide.prototype as RawSideInstance).draw = function (this: RawSideInstance) {
         var gl = this.gl, f = this.front, v = f.view;
         gl.viewport(0, 0, this.view.width, this.view.height);
         gl.clearColor(0, 0, 0, 0);
@@ -544,7 +544,7 @@
     }
     /* the pack's vertices (count floats) and the index range from..to it changed; a new array (grown):
      * all of it */
-    LmSide.prototype.upload = function (this: LmSideInstance, P: LmJellyPart, v: Float32Array, count: number, idx: Uint32Array, from: number, to: number) {
+    (LmSide.prototype as LmSideInstance).upload = function (this: LmSideInstance, P: LmJellyPart, v: Float32Array, count: number, idx: Uint32Array, from: number, to: number) {
         var gl = this.gl;
         gl.bindBuffer(gl.ARRAY_BUFFER, P.vb);
         if (P.vData !== v) { gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); P.vData = v; }
@@ -554,7 +554,7 @@
         else if (to > from) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx, from, to - from);
         gl.bindVertexArray(null);
     };
-    LmSide.prototype.bodies = function (this: LmSideInstance): boolean {
+    (LmSide.prototype as LmSideInstance).bodies = function (this: LmSideInstance): boolean {
         var dr = window.drawRender, gl = this.gl;
         /* the index lists this side holds (the game's renderer keeps its own count: reset after compare) */
         dr._glJellyIdxCells = this.idxCells;
@@ -588,7 +588,7 @@
         gl.bindVertexArray(null);
         return true;
     };
-    LmSide.prototype.food = function (this: LmSideInstance) {
+    (LmSide.prototype as LmSideInstance).food = function (this: LmSideInstance) {
         var dr = window.drawRender, ctx = dr.ctx!, cv = dr.canvas; if (!cv) throw new Error('no #canvas');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, cv.width, cv.height);
@@ -596,7 +596,7 @@
         dr.drawFood();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
-    LmSide.prototype.frame = function (this: LmSideInstance, t: FrameTiming | null): number {
+    (LmSide.prototype as LmSideInstance).frame = function (this: LmSideInstance, t: FrameTiming | null): number {
         var t0 = now();
         var ok = this.bodies();
         this.gl.disable(this.gl.DEPTH_TEST);
@@ -612,20 +612,20 @@
         this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as DisjointTimerExt | null;
         this.pending = []; this.free = []; this.out = []; this.disjoint = 0; this.cur = null;
     }
-    GpuTimer.prototype.begin = function (this: GpuTimerInstance) {
+    (GpuTimer.prototype as GpuTimerInstance).begin = function (this: GpuTimerInstance) {
         if (!this.ext) return;
         var q = this.free.pop() || this.gl.createQuery()!;
         this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
         this.cur = q;
     };
-    GpuTimer.prototype.end = function (this: GpuTimerInstance, tag: string) {
+    (GpuTimer.prototype as GpuTimerInstance).end = function (this: GpuTimerInstance, tag: string) {
         if (!this.ext || !this.cur) return;
         this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
         this.pending.push([this.cur, tag]);
         this.cur = null;
         this.poll();
     };
-    GpuTimer.prototype.poll = function (this: GpuTimerInstance) {
+    (GpuTimer.prototype as GpuTimerInstance).poll = function (this: GpuTimerInstance) {
         var gl = this.gl;
         while (this.pending.length && gl.getQueryParameter(this.pending[0][0], gl.QUERY_RESULT_AVAILABLE)) {
             var p = this.pending.shift()!;
@@ -634,7 +634,7 @@
             this.free.push(p[0]);
         }
     };
-    GpuTimer.prototype.take = function (this: GpuTimerInstance, tag: string): number[] {
+    (GpuTimer.prototype as GpuTimerInstance).take = function (this: GpuTimerInstance, tag: string): number[] {
         var r: number[] = [];
         this.out = this.out.filter(function (x) { if (x[1] >= 0 && x[0] === tag) { r.push(x[1]); return false; } return true; });
         return r;

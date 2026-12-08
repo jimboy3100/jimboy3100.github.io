@@ -490,25 +490,25 @@ interface BenchWindowRoot {
         done(): ArrayBuffer;
     }
     function Writer(this: WriterInstance): void { this.b = new Uint8Array(1 << 16); this.n = 0; }
-    Writer.prototype.room = function (this: WriterInstance, k: number): void {
+    (Writer.prototype as WriterInstance).room = function (this: WriterInstance, k: number): void {
         if (this.n + k <= this.b.length) return;
         var nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k + 1024));
         nb.set(this.b.subarray(0, this.n));
         this.b = nb;
     };
-    Writer.prototype.u8 = function (this: WriterInstance, v: number): void { this.room(1); this.b[this.n++] = v & 255; };
-    Writer.prototype.u16 = function (this: WriterInstance, v: number): void { this.room(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >>> 8) & 255; };
-    Writer.prototype.u32 = function (this: WriterInstance, v: number): void { this.room(4); for (var i = 0; i < 4; i++) this.b[this.n++] = (v >>> (8 * i)) & 255; };
-    Writer.prototype.i32 = function (this: WriterInstance, v: number): void { this.u32(v | 0); };
-    Writer.prototype.f64 = function (this: WriterInstance, v: number): void { this.room(8); new DataView(this.b.buffer, this.n, 8).setFloat64(0, v, true); this.n += 8; };
-    Writer.prototype.f32 = function (this: WriterInstance, v: number): void { this.room(4); new DataView(this.b.buffer, this.n, 4).setFloat32(0, v, true); this.n += 4; };
-    Writer.prototype.str = function (this: WriterInstance, s: string | null | undefined): void {
+    (Writer.prototype as WriterInstance).u8 = function (this: WriterInstance, v: number): void { this.room(1); this.b[this.n++] = v & 255; };
+    (Writer.prototype as WriterInstance).u16 = function (this: WriterInstance, v: number): void { this.room(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >>> 8) & 255; };
+    (Writer.prototype as WriterInstance).u32 = function (this: WriterInstance, v: number): void { this.room(4); for (var i = 0; i < 4; i++) this.b[this.n++] = (v >>> (8 * i)) & 255; };
+    (Writer.prototype as WriterInstance).i32 = function (this: WriterInstance, v: number): void { this.u32(v | 0); };
+    (Writer.prototype as WriterInstance).f64 = function (this: WriterInstance, v: number): void { this.room(8); new DataView(this.b.buffer, this.n, 8).setFloat64(0, v, true); this.n += 8; };
+    (Writer.prototype as WriterInstance).f32 = function (this: WriterInstance, v: number): void { this.room(4); new DataView(this.b.buffer, this.n, 4).setFloat32(0, v, true); this.n += 4; };
+    (Writer.prototype as WriterInstance).str = function (this: WriterInstance, s: string | null | undefined): void {
         var strVal = String(s || '');
         this.room(strVal.length + 1);
         for (var i = 0; i < strVal.length; i++) this.b[this.n++] = strVal.charCodeAt(i) & 127;
         this.b[this.n++] = 0;
     };
-    Writer.prototype.done = function (this: WriterInstance): ArrayBuffer { return this.b.slice(0, this.n).buffer; };
+    (Writer.prototype as WriterInstance).done = function (this: WriterInstance): ArrayBuffer { return this.b.slice(0, this.n).buffer; };
     var WriterCtor = Writer as unknown as new () => WriterInstance;
 
     function encodeClear(): ArrayBuffer { return new Uint8Array([18]).buffer; }
