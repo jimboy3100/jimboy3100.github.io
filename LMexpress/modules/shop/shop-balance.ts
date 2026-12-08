@@ -27,16 +27,6 @@
             dna = userObj.dna || 0;
             coins = userObj.coins || 0;
         }
-        var appObj = (window.legendmod && window.legendmod.userInfo) ? window.legendmod : window.application;
-        if (appObj && appObj.userInfo && appObj.userInfo.userWalletItems) {
-            var items = appObj.userInfo.userWalletItems || [];
-            for (var i = 0; i < items.length; i++) {
-                var prod = items[i].productId || '';
-                var qty = items[i].quantity || 0;
-                if (prod.indexOf('dna') !== -1 && !dna) dna += qty;
-                if (prod.indexOf('coins') !== -1 && !coins) coins += qty;
-            }
-        }
         if (!dna && $('#dna').length) {
             var dText = $('#dna').text().replace(/[^0-9]/g, '');
             if (dText) dna = parseInt(dText, 10);

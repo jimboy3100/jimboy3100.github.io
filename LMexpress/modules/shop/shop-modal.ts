@@ -525,20 +525,6 @@
             window.open(typeof window.lmThemeUrl === 'function' ? window.lmThemeUrl('https://www.legendmod.ml/LMexpress/olddeals.html') : 'https://www.legendmod.ml/LMexpress/olddeals.html', '_blank');
         });
 
-        $('#specialShopModal .xpmt-buy-content').off('click.lmShopBetaNotice').on('click.lmShopBetaNotice', function () {
-            toastr['warning'](
-                '<div id="tutorial" style="background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/v25toastricon.jpg); color:#018cf6; font-size:16px; text-align:center">' +
-                esc(Premadeletter90) + ' v0.5<br>' + _sdEscHtml('lmx.sd.betaWarnShort') + '<br><font color="red">' + esc(Premadeletter91a) + '</font>' +
-                '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + esc(Premadeletter24) + '</button>' +
-                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + esc(Premadeletter25) + '</button></div>',
-                '',
-                { timeOut: 20000, extendedTimeOut: 20000 }
-            ).css('width', '300px');
-            $('.btn.btn-sm.btn-primary').click(function () {
-                if (typeof window.buydeals === 'function') window.buydeals();
-            });
-        });
-
         $('#agario_uid_input').blur(function () {
             if ($('#agario_uid_input').val().length > 50) {
                 /** @type {HTMLInputElement} */ ((document.getElementById('checkBoxLockUID')) as HTMLInputElement).checked = true; /* the shop markup has it */
