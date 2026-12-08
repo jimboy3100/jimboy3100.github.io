@@ -1,5 +1,16 @@
 # Daily Trophy SDK changelog
 
+## 1.1.0 (2026-12-08, #140)
+
+Additions only; every 1.0.0 adapter and day keeps working unchanged.
+
+- `rank.fresh` revision 2: the rank view adds `listed` and the `outside` marker (fresh leaderboard
+  of this life, the earning life alive and not among the listed rows; `rank` stays `null`). The SDK
+  delivers the two fields only to days requiring revision 2; a revision 1 day sees the 1.0.0 view.
+- `defineGroupedDay` accepts `revisions` (a minimum revision above 1 per capability).
+- The SDK requests `min(own minor, supportedMinor)` as `contractMinor`, as versioning.md says.
+- The Legend Mod adapter (version 3) offers `rank.fresh` revision 2 and `supportedMinor: 1`.
+
 ## 1.0.0 (2026-12-08, #140)
 
 First public contract of the portable, engine-neutral SDK.

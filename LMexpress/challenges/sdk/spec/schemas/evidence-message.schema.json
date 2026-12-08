@@ -119,7 +119,9 @@
         "rank": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
         "fresh": { "type": "boolean" },
         "population": { "type": "integer", "minimum": 0 },
-        "epoch": { "type": "integer", "minimum": 0 }
+        "epoch": { "type": "integer", "minimum": 0 },
+        "listed": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "rank.fresh revision 2: rows of the fresh leaderboard, 0 when not fresh" },
+        "outside": { "type": "boolean", "description": "rank.fresh revision 2: fresh, alive and not among the listed rows (rank stays null)" }
       }
     },
     "combatEat": {

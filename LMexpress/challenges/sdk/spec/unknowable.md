@@ -10,7 +10,8 @@ client-side evidence, and no day may award as if they were:
 - **Remote ownership the protocol does not send.** Which player owns a remote cell is known only
   when the protocol says so. Names, skins, colours and positions are not owners.
 - **The exact rank outside the listed rows.** A leaderboard packet lists the top rows; "not listed"
-  proves only "outside them". The server population is not sent by every mode.
+  proves only "outside them" (`rank.fresh` revision 2's `outside` marker says exactly that and no
+  more). The server population is not sent by every mode.
 - **Causes the protocol does not state.** A cell appearing is not proven to be a split or a pop; a
   cell disappearing is not proven to be a merge or a kill; a key press is an intent, not a split.
 - **Exact action time.** Commit time is when the client applied a packet. Packet timestamps,

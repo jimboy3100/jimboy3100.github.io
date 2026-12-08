@@ -7,7 +7,15 @@
  * january01.ts and day.ts verbatim except that the module imports and exports are gone; its
  * contract imports are the SDK authoring library (DailyTrophies.authoring, the same functions) and
  * the candidate's projection view types, copied below. Predicates, thresholds, ownership rules and
- * artwork are unchanged. One classic script, no global: it only registers the day. */
+ * artwork are unchanged. One classic script, no global: it only registers the day.
+ *
+ * One change, owner decision 2026-12-08 (#140): slot 5's `climbs` counted rank 1 after a fresh rank
+ * above 10, but Agar.io lists only 10 rows and never sends a rank above them, so it could not
+ * complete. The day now requires rank.fresh revision 2 and also counts the revision's "outside the
+ * listed rows" marker as a confirmed rank outside the top ten: alive, fresh, at least 10 listed
+ * rows and none of them the player's. The climb itself is unchanged (rank 1, fresh, at least 10
+ * ranked, one per observed life); a death and a new life still clear the outside state, so a spawn
+ * or a death is never a climb. Every other rule is unchanged. */
 (function () {
     'use strict';
     const { slotsFromMask, validOwnership, independent } = DailyTrophies.authoring;
@@ -52,7 +60,7 @@
     // All structural checks run before any state changes. Ownership and mass facts are
     // computed in the same pass, even if a later record makes the frame unusable.
     function validate(f) {
-        if (!f.life || !f.segment || !Number.isSafeInteger(f.seq) || f.seq < 0 || !Number.isFinite(f.at) || f.at < 0 || !Number.isSafeInteger(f.population) || f.population < 0 || !Number.isSafeInteger(f.rankEpoch) || (f.rank !== null && (!Number.isSafeInteger(f.rank) || f.rank < 1)))
+        if (!f.life || !f.segment || !Number.isSafeInteger(f.seq) || f.seq < 0 || !Number.isFinite(f.at) || f.at < 0 || !Number.isSafeInteger(f.population) || f.population < 0 || !Number.isSafeInteger(f.rankEpoch) || (f.rank !== null && (!Number.isSafeInteger(f.rank) || f.rank < 1)) || !Number.isSafeInteger(f.rankListed) || f.rankListed < 0 || typeof f.rankOutside !== 'boolean')
             throw Error('Invalid frame header');
         if (!Number.isSafeInteger(f.ownBirths) || f.ownBirths < 0 || f.ownBirths > 4096)
             throw Error('Invalid births');
@@ -313,6 +321,9 @@
             const rankOK = alive && f.rankFresh && f.rank !== null && f.population >= 10;
             if (rankOK && f.rank > 10)
                 L.outside = true;
+            // Owner decision 2026-12-08: alive and fresh, not among at least ten listed rows = below rank 10.
+            if (alive && f.rankFresh && f.rankOutside && f.rankListed >= 10)
+                L.outside = true;
             if (rankOK && L.observedSpawn && f.rank === 1 && L.outside && !L.climb) {
                 L.climb = true;
                 this.add('climbs', 1);
@@ -342,12 +353,13 @@
     }
     DailyTrophies.registerDay(DailyTrophies.authoring.defineGroupedDay({ date: '01-01', revision: 1, schema: 1,
         capabilities: ['source.agario.live', 'ownership', 'lifecycle', 'world.cells', 'combat.accounting', 'combat.eats', 'merge.natural', 'rank.fresh'],
+        revisions: { 'rank.fresh': 2 },
         create: initial => new January01(initial), restore: restoreProgress,
         project(f) {
             const w = f.world, r = f.rank;
-            if (!w || !w.cells || w.births === undefined || !r || !f.combat)
+            if (!w || !w.cells || w.births === undefined || !r || !f.combat || r.listed === undefined || r.outside === undefined)
                 throw Error('Missing world/combat/rank evidence');
-            return { life: f.life, segment: f.stream, seq: f.seq, at: f.at, localLife: f.localLife, ownedLives: f.ownedLives, eligible: f.eligible, continuity: f.continuity, spawnConfirmed: f.spawnConfirmed, ownBirths: w.births, own: w.cells, eats: f.combat, rankOwner: r.owner, rank: r.rank, rankFresh: r.fresh, population: r.population, rankEpoch: r.epoch };
+            return { life: f.life, segment: f.stream, seq: f.seq, at: f.at, localLife: f.localLife, ownedLives: f.ownedLives, eligible: f.eligible, continuity: f.continuity, spawnConfirmed: f.spawnConfirmed, ownBirths: w.births, own: w.cells, eats: f.combat, rankOwner: r.owner, rank: r.rank, rankFresh: r.fresh, population: r.population, rankEpoch: r.epoch, rankListed: r.listed, rankOutside: r.outside };
         },
         objectives: (p, s) => objectives(p, s).map(o => ({ id: o.id, label: o.id.replace(/-/g, " "), current: o.value, target: o.target, done: o.value >= o.target, unit: o.unit })),
         settle: (m, complete) => m.closeCombatSegment(complete).reduce((mask, slot) => mask | (1 << (slot - 1)), 0),

@@ -986,7 +986,7 @@ async function candidateTests() {
     for (let i = 0; i < 3; i++)
         days.push(await loadCandidate(C, i));
     const again = await loadCandidate(C, 0);
-    check('K1 the January 1-3 candidates register as grouped days (API 3, revision 1) with their sorted requirements, once', days.every((d, i) => d.apiVersion === 3 && d.date === '01-0' + (i + 1) && d.revision === 1 && d.requiredCapabilities.map(c => c.id + '@' + c.minimumRevision).join() === JAN[i].map(id => id + '@1').join()) && again === days[0], days.map(d => d.requiredCapabilities.map(c => c.id)));
+    check('K1 the January 1-3 candidates register as grouped days (API 3, revision 1) with their sorted requirements, once', days.every((d, i) => d.apiVersion === 3 && d.date === '01-0' + (i + 1) && d.revision === 1 && d.requiredCapabilities.map(c => c.id + '@' + c.minimumRevision).join() === JAN[i].map(id => id + '@' + (i === 0 && id === 'rank.fresh' ? 2 : 1)).join()) && again === days[0], days.map(d => d.requiredCapabilities.map(c => c.id)));
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
     check('K2 on Legend Mod January 1 and 2 negotiate; January 3 is unavailable, its gaps are the adapter\'s declared capabilities (README.md)', gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
@@ -995,7 +995,7 @@ async function candidateTests() {
         const e = env(date => date === day.date ? day : null);
         e.wall = Date.UTC(2026, 0, i + 1, 12);
         const clock = { at: 1000 };
-        const f = fakeAdapter({ adapterId: 'full-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: offers(withImplied(ids)), unavailable: [] }, { scope: 'u', mode: 'm', eligible: true, reason: '' }, clock);
+        const f = fakeAdapter({ adapterId: 'full-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: offers(withImplied(ids)).map(o => o.id === 'rank.fresh' ? { ...o, revision: 2 } : o), unavailable: [] }, { scope: 'u', mode: 'm', eligible: true, reason: '' }, clock);
         const att = await C.create(e.P).attach(f.adapter);
         await att.ready;
         const gen = f.gens[f.gens.length - 1];
@@ -1005,7 +1005,7 @@ async function candidateTests() {
                 kind: 'transaction', source: 'world', session: 's', scope: 'u', server: 'srv', connection: 1, epoch: 1, packet: k, stream: 'st', life: 'me',
                 owners: { local: 'me', units: ['unit'], complete: true }, complete: true, spawnConfirmed: k === 1, time: { lo: clock.at, hi: clock.at },
                 world: { mass: 100, count: 1, births: k === 1 ? 1 : 0, cells: [{ id: 'c1', mass: 100, owner: 'me' }] },
-                rank: { owner: 'me', rank: null, fresh: false, population: 0, epoch: 0 }, combat: [], splitInteractions: [],
+                rank: { owner: 'me', rank: null, fresh: false, population: 0, epoch: 0, listed: 0, outside: false }, combat: [], splitInteractions: [],
                 cooperativeMotion: { events: [], alive: ['me'], donorLeaves: [] }
             }, f.header(gen)));
         }
@@ -1019,7 +1019,7 @@ async function candidateTests() {
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests() {
     const A = lmAdapter();
-    check('A1 Legend Mod offers 15 capabilities (agario.ffa), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds', A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === LM_OFFERS.map(id => id + '@1:agario.ffa').join() &&
+    check('A1 Legend Mod offers 15 capabilities (agario.ffa), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds', A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === LM_OFFERS.map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1) + ':agario.ffa').join() &&
         withImplied(LM_OFFERS).join() === LM_OFFERS.join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
         A.mode === 'agario.ffa', A.descriptor);
     const C = core(), log = [], messages = [], raw = [];
@@ -1099,9 +1099,9 @@ function pk(r, n, cells, eats = [], o = {}) {
     r.rec(Object.assign({ kind: 'world', packet: n, mass, cells: cells.length / 2, dt: 40, fed: false }, o.conn ? { conn: o.conn } : {}, o.life ? { life: o.life } : {}));
 }
 /* a January candidate through the SDK on the Legend Mod adapter */
-async function lmDay(i) {
+async function lmDay(i, store) {
     const C = core(), A = lmAdapter(), day = await loadCandidate(C, i);
-    const e = env(date => date === day.date ? day : null);
+    const e = env(date => date === day.date ? day : null, store);
     e.wall = Date.UTC(2026, 0, i + 1, 12);
     const clock = { t: 1000 }, raw = [];
     const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
@@ -1134,8 +1134,8 @@ async function detailTests() {
     check('D1 January 1 negotiates on Legend Mod and asks for the detail; every message is canonical, none rejected, no fault', wants1 && !errs1.length && d1.counters.malformed === 0 && d1.counters.faults === 0 && d1.counters.delivered >= 5, [wants1, errs1.slice(0, 3), d1.counters]);
     check('D2 own cells are incarnation tokens owned by the life (births: the spawn, then the new cell); owners are complete; the fresh rank is the board\'s own row', t1.length === 5 && JSON.stringify(t1.map(m => [m.world && m.world.births, m.world && m.world.cells && m.world.cells.map(c => c.id + ':' + c.mass + ':' + c.owner).join('|')])) ===
         JSON.stringify([[1, 'S.i1:200:S.l1'], [0, 'S.i1:320:S.l1'], [1, 'S.i1:160:S.l1|S.i2:160:S.l1'], [0, 'S.i1:320:S.l1'], [0, '']]) &&
-        t1.every(m => m.owners.complete && m.owners.local === 'S.l1' && m.complete) && JSON.stringify(t1[0] && t1[0].rank) === JSON.stringify({ owner: null, rank: null, fresh: false, population: 0, epoch: 1 }) &&
-        JSON.stringify(t1[1] && t1[1].rank) === JSON.stringify({ owner: 'S.l1', rank: 3, fresh: true, population: 10, epoch: 2 }), t1.map(m => [m.world, m.rank, m.owners]));
+        t1.every(m => m.owners.complete && m.owners.local === 'S.l1' && m.complete) && JSON.stringify(t1[0] && t1[0].rank) === JSON.stringify({ owner: null, rank: null, fresh: false, population: 0, epoch: 1, listed: 0, outside: false }) &&
+        JSON.stringify(t1[1] && t1[1].rank) === JSON.stringify({ owner: 'S.l1', rank: 3, fresh: true, population: 10, epoch: 2, listed: 10, outside: false }), t1.map(m => [m.world, m.rank, m.owners]));
     check('D3 eat records become combat: enemy (remote owner per incarnation), natural merge, unknown loss (a new eater token, owner null); the death packet, then the settled accounting (complete), then life.end', JSON.stringify(t1.map(m => m.combat)) === JSON.stringify([[], [{ victim: 'S.i50', eater: 'S.i1', victimOwner: 'S.p50', eaterOwner: 'S.l1', kind: 'enemy', mass: 120 }], [],
         [{ victim: 'S.i2', eater: 'S.i1', victimOwner: 'S.l1', eaterOwner: 'S.l1', kind: 'merge', mass: 160 }], [{ victim: 'S.i1', eater: 'S.x1', victimOwner: 'S.l1', eaterOwner: null, kind: 'unknown-loss', mass: 320 }]]) &&
         after1.join() === 'combat.settled:true,life.end', [t1.map(m => m.combat), after1]);
@@ -1202,6 +1202,89 @@ async function detailTests() {
     sub1.close();
     pk(r, 3, [40, 250, 41, 250], [], { conn: 2, life: 2 });
     check('D11 a new subscription replaces the old one: nothing more for the old generation, the new one numbers from 1 with a status first', got.length === before && got2.length >= 2 && got2.every(m => m.generation === 'g2') && got2[0] !== undefined && got2[0].kind === 'status' && got2[0].seq === 1, [got.length - before, got2.map(m => m.kind)]);
+    await climbTests();
+}
+/* January 1 slot 5 `climbs` (owner decision 2026-12-08): rank.fresh revision 2's outside marker.
+ * The stored checkpoint has slot 5 complete except climbs 9 of 10; one climb from unlisted to rank 1
+ * in one life completes it. Before the revision no rank above 10 ever came, so it never completed. */
+const J1_SLOT5_BUT_ONE = {
+    growth5k: 0, growth10k: 0, peak: 25000, enemyCells: 500, enemyMass: 250000, cells100: 0, cells1000: 0, cells3000: 0, combatMass: 0, hostileLoss: 0, clean: 0,
+    fragment: 0, recovery: 0, top10Ms: 5400000, top3Ms: 2700000, firstMs: 1200000, climbs: 9
+};
+function janStore(date, data) {
+    const s = memStore(), id = 'local|2026|' + date;
+    s.days.set(id, {
+        id, scope: 'local', year: 2026, date, seq: 1, updatedAt: 0, slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: null, stages: [] })),
+        group: { api: 3, revision: 1, schema: 1, checkpoint: { version: 1, date, revision: 1, schema: 1, data } }
+    });
+    return s;
+}
+/* one life of January 1 on the Legend Mod adapter: boards (rank, listed) between packets; 'die'
+ * ends the life; returns the stored climbs and the slots awarded */
+async function climbRun(steps) {
+    const store = janStore('01-01', J1_SLOT5_BUT_ONE);
+    const r = await lmDay(0, store);
+    let n = 0, life = 1;
+    r.rec({ kind: 'life.start', joined: false, life });
+    for (const [what, a, b] of steps) {
+        if (what === 'pk')
+            pk(r, ++n, [life, 400], [], { life });
+        else if (what === 'board')
+            r.rec({ kind: 'rank', rank: a, listed: b, life });
+        else if (what === 'wait')
+            r.wait(a || 0);
+        else if (what === 'die') {
+            r.rec({ kind: 'life.end', cause: 'death', mass: 0, life });
+            life++;
+            r.rec({ kind: 'life.start', joined: false, life });
+        }
+    }
+    await r.e.flush();
+    await detachAll(r.att, r.e);
+    const d = groupData(r.e);
+    return { climbs: d ? d['climbs'] : null, awarded: [...r.e.store.awardMap.values()].map(a => a.slot).sort().join(), raw: r.raw };
+}
+async function climbTests() {
+    const C = core(), A = lmAdapter(), day = await loadCandidate(C, 0);
+    const rf = day.requiredCapabilities.find(c => c.id === 'rank.fresh'), offer = A.descriptor.capabilities.find(c => c.id === 'rank.fresh');
+    const old = { ...A.descriptor, capabilities: A.descriptor.capabilities.map(c => c.id === 'rank.fresh' ? { ...c, revision: 1 } : c) };
+    const gap = C.negotiate(day.requiredCapabilities, old, A.mode).missing;
+    check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker', !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 1 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
+        gap.length === 1 && gap[0] !== undefined && gap[0].id === 'rank.fresh' && gap[0].reason === 'revision' && gap[0].offered === 1, [rf, offer, gap]);
+    /* unlisted (alive, fresh, 10 rows) then rank 1 in the same life: the climb, slot 5 awarded */
+    const ok = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['board', 1, 10], ['pk']]);
+    const ranks = worldTx(ok.raw).map(m => m.rank);
+    check('D13 the outside marker: alive, fresh and not among the 10 listed rows; rank stays null; the epoch changes with it', JSON.stringify(ranks.map(v => v && [v.rank, v.fresh, v.listed, v.outside, v.population])) === JSON.stringify([[null, false, 0, false, 0], [null, true, 10, true, 11], [1, true, 10, false, 10]]) &&
+        new Set(ranks.map(v => v && v.epoch)).size === 3, ranks);
+    check('D14 January 1: a climb from unlisted to rank 1 completes slot 5 (climbs 10, 5 trophies once)', ok.climbs === 10 && ok.awarded === '5', [ok.climbs, ok.awarded]);
+    /* what is no climb: the unlisted state of another life (a death between), a stale board, fewer
+     * than 10 listed rows, a rank 1 without an unlisted state before it (a spawn) */
+    const died = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['die'], ['pk'], ['board', 1, 10], ['pk']]);
+    const stale = await climbRun([['pk'], ['board', 0, 10], ['wait', 3500], ['pk'], ['board', 1, 10], ['pk']]);
+    const few = await climbRun([['pk'], ['board', 0, 5], ['pk'], ['board', 1, 10], ['pk']]);
+    const spawn = await climbRun([['pk'], ['board', 1, 10], ['pk']]);
+    const staleView = worldTx(stale.raw)[1], diedViews = worldTx(died.raw);
+    check('D15 no climb: unlisted in a life that died, a stale unlisted board, an unlisted board of 5 rows, rank 1 without unlisted before it (nothing awarded)', [died, stale, few, spawn].every(x => x.climbs === 9 && x.awarded === '') && !!staleView && !!staleView.rank && !staleView.rank.fresh && staleView.rank.outside === false &&
+        diedViews.every(m => !m.rank || m.rank.outside === (m.world !== undefined && m.world.count > 0 && m.rank.listed === 10 && m.rank.rank === null && m.rank.fresh)) &&
+        diedViews.filter(m => m.rank && m.rank.outside).length === 1, [died, stale, few, spawn].map(x => [x.climbs, x.awarded]));
+    /* backward compatible: a day requiring rank.fresh revision 1 gets exactly the revision 1 view */
+    const log = [], messages = [];
+    const probe = probeDay(C, REQ(['lifecycle', 'ownership', 'rank.fresh', 'source.agario.live', 'world.mass']), log, { messages });
+    const e = env(date => date === probe.date ? probe : null);
+    let t = 1000;
+    const h = A.createLegendModAdapter({ session: 'S', mono: () => t, status: () => ({ scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' }) });
+    const att = await C.create(e.P).attach(h.adapter);
+    await att.ready;
+    await e.flush();
+    const r = lmDriver(h, [], { t });
+    r.rec({ kind: 'life.start', joined: false });
+    pk(r, 1, [1, 400]);
+    r.rec({ kind: 'rank', rank: 0, listed: 10 });
+    pk(r, 2, [1, 400]);
+    await e.flush();
+    await detachAll(att, e);
+    const views = messages.filter((m) => m.kind === 'frame').map(m => m.rank);
+    check('D16 a day requiring rank.fresh revision 1 sees exactly the revision 1 view (no listed, no outside) from the same adapter', views.length === 2 && views.every(v => !!v && Object.keys(v).sort().join() === 'epoch,fresh,owner,population,rank'), views);
 }
 async function main() {
     const started = Date.now();

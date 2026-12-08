@@ -24,7 +24,7 @@ affected. Negotiation happens at activation and again at every status change; if
 an offer disappear (capability loss) the day's unfinished attempts reset (boundary `ineligible`) and
 it waits, `unavailable`, until the offers are met again.
 
-## Capabilities of contract 1.0.0 (all revision 1)
+## Capabilities of contract 1.1.0 (revision 1; `rank.fresh` also revision 2)
 
 | id | View | Requires | Guarantee |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ it waits, `unavailable`, until the offers are met again.
 | `combat.eats` | combat | ownership | enemy / loss / merge / unknown-loss with incarnations and protocol-proven owners |
 | `combat.accounting` | - | combat.eats | `combat.settled` with `complete` certification |
 | `merge.natural` | - | combat.eats | every combat merge is a natural recombination of two cells of the earning life |
-| `rank.fresh` | rank | ownership | rank snapshot on every world transaction, `null` when unknown |
+| `rank.fresh` | rank | ownership | rank snapshot on every world transaction, `null` when unknown; revision 2 adds `listed` and the `outside` marker (outside the listed rows while alive) |
 | `rank.listed` | board | lifecycle | leaderboard own row, confirmed-outside marker, listed interval |
 | `split.confirmed` | splitInteractions | ownership | server-confirmed physical splits with child lineage |
 | `virus.remote` | splitInteractions | split.confirmed | independent cells consuming pre-existing ordinary viruses |
@@ -63,7 +63,14 @@ API 2 days require them.
 
 A revision strengthens or clarifies one capability's guarantee without breaking days written for an
 older revision (versioning.md). A change that would break them is a new capability id. Each
-revision has its own summary in the JSON; days state the lowest revision they rely on.
+revision has its own summary in the JSON; days state the lowest revision they rely on
+(`defineGroupedDay`'s `revisions`, authoring.md).
+
+`rank.fresh` revision 2 (contract 1.1.0, #140): the rank view also carries `listed` and `outside`
+(evidence.md "rank"). The SDK delivers the two fields only to a day that requires revision 2 or
+more; a day requiring revision 1 receives exactly the revision 1 view on every adapter, so its
+outcomes are unchanged. A day requiring revision 2 on an adapter offering revision 1 is
+`unavailable` (reason `revision`).
 
 ## Which mod offers what
 

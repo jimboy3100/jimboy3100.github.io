@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.0.0 (#140): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.1.0 (#140): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -17,7 +17,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 0 as const, version: '1.0.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 1, version: '1.1.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -153,7 +153,10 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     function defineGroupedDay<P extends object, F>(h: TrophyGroupedDayHooks<P, F>): TrophyGroupedDay {
         const ids = h.capabilities.slice().sort();
         if (new Set(ids).size !== ids.length) throw new Error('Duplicate capabilities');
-        const requiredCapabilities = Object.freeze(ids.map(id => Object.freeze({ id, minimumRevision: 1 })));
+        /* a minimum revision above 1 only for a listed capability (a capability revision, capabilities.md) */
+        const revs = h.revisions || {};
+        for (const id of Object.keys(revs)) if (ids.indexOf(id) < 0 || !posInt(revs[id])) throw new Error('Invalid capability revision ' + id);
+        const requiredCapabilities = Object.freeze(ids.map(id => Object.freeze({ id, minimumRevision: revs[id] || 1 })));
         const date = h.date, revision = h.revision, schema = h.schema;
         return Object.freeze({
             apiVersion: 3 as const, date, revision, checkpointSchema: schema, requiredCapabilities,
@@ -330,11 +333,18 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             ...(interval ? { intervalMs: time(v.intervalMs) } : {})
         });
     }
-    function copyRank(raw: unknown): TrophyRankView {
+    /* marker: the day requires rank.fresh revision 2 (listed and the outside marker, evidence.md
+     * "rank"); a revision 1 day gets exactly the revision 1 view */
+    function copyRank(raw: unknown, marker: boolean): TrophyRankView {
         const v = obj(raw);
         const rank = v.rank === null ? null : count(v.rank);
         if (rank === 0) throw bad();
-        return Object.freeze({ owner: v.owner === null ? null : tok(v.owner), rank, fresh: bool(v.fresh), population: count(v.population), epoch: count(v.epoch) });
+        const base = { owner: v.owner === null ? null : tok(v.owner), rank, fresh: bool(v.fresh), population: count(v.population), epoch: count(v.epoch) };
+        if (!marker) return Object.freeze(base);
+        const listed = count(v.listed), outside = bool(v.outside);
+        /* outside: a fresh board of listed rows without the player (the exact rank stays unknown) */
+        if (listed > 1000 || (outside && (rank !== null || !base.fresh || listed < 1)) || (rank !== null && rank > listed)) throw bad();
+        return Object.freeze({ ...base, listed, outside });
     }
     function copyCombat(raw: unknown): readonly TrophyCombatEat[] {
         return Object.freeze(list(raw, limits.combatMax).map(function (x): TrophyCombatEat {
@@ -413,6 +423,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         readonly views: ReadonlySet<string>;
         readonly cells: boolean;
         readonly interval: boolean;
+        /* rank.fresh required at revision 2 or more: listed and the outside marker are delivered */
+        readonly rankMarker: boolean;
         readonly store: TrophyLedgerStore;
         readonly release: () => void;
         disp: TrophyDispatcher | null;
@@ -481,8 +493,10 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             sub = null;
             if (oldGen) issued.set(oldGen, false);
             try {
+                /* never a minor beyond the adapter's (versioning.md) */
+                const supported = descriptor && Number.isSafeInteger(descriptor.supportedMinor) && descriptor.supportedMinor >= 0 ? descriptor.supportedMinor : 0;
                 const request: TrophyEvidenceRequest = Object.freeze({
-                    contractMajor: contract.major, contractMinor: contract.minor, generation: gen,
+                    contractMajor: contract.major, contractMinor: Math.min(contract.minor, supported), generation: gen,
                     capabilities: Object.freeze(reqs.map(r => Object.freeze({ id: r.id, minimumRevision: r.minimumRevision })))
                 });
                 const s = adapter.subscribe(request, sink);
@@ -755,7 +769,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 release = null;
                 group = {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, views, cells: ids.has('world.cells'), interval: ids.has('world.interval'),
-                    store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
+                    rankMarker: day.requiredCapabilities.some(c => c.id === 'rank.fresh' && c.minimumRevision >= 2), store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? (record.slots[i] as TrophyStoredSlot).stages.slice(0, limits.stagesPerSlot) : []),
                     restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
                 };
@@ -883,7 +897,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const frame: Pending = source === 'board' ? Object.freeze({ ...base, board: copyBoard(v.board) }) : Object.freeze({
                 ...base,
                 ...(has('world') ? { world: copyWorld(v.world, g.cells, g.interval) } : {}),
-                ...(has('rank') ? { rank: copyRank(v.rank) } : {}),
+                ...(has('rank') ? { rank: copyRank(v.rank, g.rankMarker) } : {}),
                 ...(has('combat') ? { combat: copyCombat(v.combat) } : {}),
                 ...(has('splitInteractions') ? { splitInteractions: copySplit(v.splitInteractions) } : {}),
                 ...(has('cooperativeMotion') ? { cooperativeMotion: copyCooperative(v.cooperativeMotion) } : {}),

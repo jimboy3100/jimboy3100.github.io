@@ -6,7 +6,15 @@
  * january01.ts and day.ts verbatim except that the module imports and exports are gone; its
  * contract imports are the SDK authoring library (DailyTrophies.authoring, the same functions) and
  * the candidate's projection view types, copied below. Predicates, thresholds, ownership rules and
- * artwork are unchanged. One classic script, no global: it only registers the day. */
+ * artwork are unchanged. One classic script, no global: it only registers the day.
+ *
+ * One change, owner decision 2026-12-08 (#140): slot 5's `climbs` counted rank 1 after a fresh rank
+ * above 10, but Agar.io lists only 10 rows and never sends a rank above them, so it could not
+ * complete. The day now requires rank.fresh revision 2 and also counts the revision's "outside the
+ * listed rows" marker as a confirmed rank outside the top ten: alive, fresh, at least 10 listed
+ * rows and none of them the player's. The climb itself is unchanged (rank 1, fresh, at least 10
+ * ranked, one per observed life); a death and a new life still clear the outside state, so a spawn
+ * or a death is never a climb. Every other rule is unchanged. */
 (function () {
 'use strict';
 type Eat = TrophyCombatEat;
@@ -27,6 +35,8 @@ interface WorldCombatView extends Ownership {
   readonly rankFresh: boolean;
   readonly population: number;
   readonly rankEpoch: number;        // changes on any rank/freshness/population transition
+  readonly rankListed: number;       // rank.fresh revision 2: rows of the fresh board (0: not fresh)
+  readonly rankOutside: boolean;     // rank.fresh revision 2: alive and not among the listed rows
 }
 type Frame = WorldCombatView;
 const { slotsFromMask, validOwnership, independent } = DailyTrophies.authoring;
@@ -80,7 +90,7 @@ interface FrameFacts {mass:number; enemyMass:number; loss:number; hasLoss:boolea
 // All structural checks run before any state changes. Ownership and mass facts are
 // computed in the same pass, even if a later record makes the frame unusable.
 function validate(f:Frame):FrameFacts {
-  if (!f.life || !f.segment || !Number.isSafeInteger(f.seq) || f.seq<0 || !Number.isFinite(f.at) || f.at<0 || !Number.isSafeInteger(f.population) || f.population<0 || !Number.isSafeInteger(f.rankEpoch) || (f.rank!==null&&(!Number.isSafeInteger(f.rank)||f.rank<1))) throw Error('Invalid frame header');
+  if (!f.life || !f.segment || !Number.isSafeInteger(f.seq) || f.seq<0 || !Number.isFinite(f.at) || f.at<0 || !Number.isSafeInteger(f.population) || f.population<0 || !Number.isSafeInteger(f.rankEpoch) || (f.rank!==null&&(!Number.isSafeInteger(f.rank)||f.rank<1)) || !Number.isSafeInteger(f.rankListed) || f.rankListed<0 || typeof f.rankOutside!=='boolean') throw Error('Invalid frame header');
   if(!Number.isSafeInteger(f.ownBirths)||f.ownBirths<0||f.ownBirths>4096)throw Error('Invalid births');
   if(f.own.length>16 || f.eats.length>4096) throw Error('Frame bounds');
   let owned=validOwnership(f)&&f.life===f.localLife&&(!f.rankFresh||f.rank===null||f.rankOwner===f.localLife);
@@ -200,6 +210,8 @@ class January01 {
     // with an unchanged rankEpoch proving no intermediate rank/eligibility transition.
     const rankOK=alive&&f.rankFresh&&f.rank!==null&&f.population>=10;
     if(rankOK&&f.rank!>10)L.outside=true;
+    // Owner decision 2026-12-08: alive and fresh, not among at least ten listed rows = below rank 10.
+    if(alive&&f.rankFresh&&f.rankOutside&&f.rankListed>=10)L.outside=true;
     if(rankOK&&L.observedSpawn&&f.rank===1&&L.outside&&!L.climb){L.climb=true;this.add('climbs',1)}
     if(continuous&&old&&rankOK&&old.count&&old.rankFresh&&old.population>=10&&old.rank===f.rank&&old.rankEpoch===f.rankEpoch){
       const rank=f.rank!;if(rank<=10)this.add('top10Ms',dt);if(rank<=3)this.add('top3Ms',dt);if(rank===1&&m>=10000&&prevMass>=10000)this.add('firstMs',dt);
@@ -213,9 +225,10 @@ class January01 {
 }
 DailyTrophies.registerDay(DailyTrophies.authoring.defineGroupedDay<Progress, Frame>({date:'01-01',revision:1,schema:1,
  capabilities:['source.agario.live','ownership','lifecycle','world.cells','combat.accounting','combat.eats','merge.natural','rank.fresh'],
+ revisions:{'rank.fresh':2},
  create:initial=>new January01(initial),restore:restoreProgress,
- project(f){const w=f.world,r=f.rank;if(!w||!w.cells||w.births===undefined||!r||!f.combat)throw Error('Missing world/combat/rank evidence');
- return {life:f.life,segment:f.stream,seq:f.seq,at:f.at,localLife:f.localLife,ownedLives:f.ownedLives,eligible:f.eligible,continuity:f.continuity,spawnConfirmed:f.spawnConfirmed,ownBirths:w.births,own:w.cells,eats:f.combat,rankOwner:r.owner,rank:r.rank,rankFresh:r.fresh,population:r.population,rankEpoch:r.epoch}},
+ project(f){const w=f.world,r=f.rank;if(!w||!w.cells||w.births===undefined||!r||!f.combat||r.listed===undefined||r.outside===undefined)throw Error('Missing world/combat/rank evidence');
+ return {life:f.life,segment:f.stream,seq:f.seq,at:f.at,localLife:f.localLife,ownedLives:f.ownedLives,eligible:f.eligible,continuity:f.continuity,spawnConfirmed:f.spawnConfirmed,ownBirths:w.births,own:w.cells,eats:f.combat,rankOwner:r.owner,rank:r.rank,rankFresh:r.fresh,population:r.population,rankEpoch:r.epoch,rankListed:r.listed,rankOutside:r.outside}},
  objectives:(p,s)=>objectives(p,s).map(o=>({id:o.id,label:o.id.replace(/-/g," "),current:o.value,target:o.target,done:o.value>=o.target,unit:o.unit})),
  settle:(m,complete)=>(m as January01).closeCombatSegment(complete).reduce((mask,slot)=>mask|(1<<(slot-1)),0),
 }));

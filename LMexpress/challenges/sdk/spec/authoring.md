@@ -66,7 +66,9 @@ Register it exactly once while the SDK loads that date and revision:
 `DailyTrophies.authoring.defineGroupedDay(hooks)` wraps an existing optimized state machine
 (`acceptMask(projected)`, `snapshot()`, `resetContinuity()`) into a `TrophyGroupedDay`:
 
-- requirements: `hooks.capabilities`, each at revision 1, sorted; duplicates throw;
+- requirements: `hooks.capabilities`, sorted, each at revision 1 unless `hooks.revisions` names a
+  higher minimum (`{ 'rank.fresh': 2 }`); duplicates, and a revision for an unlisted id or not a
+  positive integer, throw;
 - `create(cp)`: a checkpoint of another envelope version, date, revision or schema throws
   `Incompatible checkpoint`; otherwise `hooks.restore(cp.data)` builds the initial progress;
 - every message: the header is validated (version 1, tokens, safe integer `seq >= 1`, finite

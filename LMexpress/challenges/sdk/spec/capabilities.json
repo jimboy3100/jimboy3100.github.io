@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.0.0",
+  "contract": "1.1.0",
   "capabilities": [
     {
       "id": "source.agario.live",
@@ -84,7 +84,10 @@
       "family": "rank",
       "view": "rank",
       "requires": ["ownership"],
-      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "rank view on every world transaction: owner, numeric rank or null (unknown), freshness, population and an epoch that changes at every transition." }]
+      "revisions": [
+        { "revision": 1, "since": "1.0.0", "summary": "rank view on every world transaction: owner, numeric rank or null (unknown), freshness, population and an epoch that changes at every transition." },
+        { "revision": 2, "since": "1.1.0", "summary": "adds listed (rows of the fresh leaderboard, 0 when not fresh) and the outside marker: true only when the fresh leaderboard of this life lists its rows and none is the earning life's while it is alive (rank stays null; only rank > listed is proven). Delivered only to days requiring revision 2." }
+      ]
     },
     {
       "id": "rank.listed",

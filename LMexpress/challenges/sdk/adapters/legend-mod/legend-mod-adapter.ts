@@ -91,7 +91,10 @@ interface LmTrophyAdapterApi {
 const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
     'use strict';
     const MODE = 'agario.ffa';
-    const offer = (id: string): TrophyCapabilityOffer => Object.freeze({ id, revision: 1, modes: Object.freeze([MODE]) });
+    /* revision 1 of every offer, except rank.fresh: revision 2 (listed and the outside-the-listed-rows
+     * marker, contract 1.1.0) */
+    const REVISION: Readonly<Record<string, number>> = Object.freeze({ 'rank.fresh': 2 });
+    const offer = (id: string): TrophyCapabilityOffer => Object.freeze({ id, revision: REVISION[id] || 1, modes: Object.freeze([MODE]) });
     /* why each capability of contract 1.0.0 that is not offered cannot be proven (README.md) */
     const UNAVAILABLE: readonly (readonly [string, string])[] = [
         ['party.ownership', 'the Agar.io protocol sends no party membership: party members, donors and enemies are not told apart by the server (names, skins and colours are no evidence)'],
@@ -101,7 +104,7 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
         ['event.time-bounds', 'the protocol carries no server time: only when an update arrived is known, never when inside or before its tick an event happened']
     ];
     const descriptor: TrophyAdapterDescriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '2', contractMajor: 1, supportedMinor: 0,
+        adapterId: 'legend-mod', adapterVersion: '3', contractMajor: 1, supportedMinor: 1,
         capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'rank.listed',
             'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
@@ -170,7 +173,7 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
         const pending: number[] = [];
         /* the last board of this life (rank.fresh) and the rank epoch */
         let lastBoard: Readonly<{ rank: number; listed: number; t: number; stream: string }> | null = null;
-        let rankEpoch = 0, rankFresh = false, rankValue: number | null = null, rankPop = -1, rankStream = '';
+        let rankEpoch = 0, rankFresh = false, rankValue: number | null = null, rankPop = -1, rankStream = '', rankOutside = false;
         /* combat.accounting: world transactions of the current stream and whether all were complete */
         let segTx = 0, segClean = true;
         let held: Readonly<{ rank: number; listed: number; t: number }> | null = null;
@@ -238,16 +241,22 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
          * stream, fresh while at most RANK_FRESH_MS old; rank null when not fresh or not listed (an
          * exact rank outside the listed rows is never known); population: the players the board
          * proves (its rows, plus the player when not among them); the epoch changes at every change
-         * of rank, freshness, population or stream */
-        function rankView(t: number): TrophyRankView {
+         * of rank, freshness, population, the outside marker or stream.
+         * Revision 2: listed, the rows of the fresh board (0: not fresh), and outside, the board lists
+         * them and none is the player's while he is alive (alive: own cells in this transaction). The
+         * board is of this life only (lastBoard is cleared at every life start and reset, and the
+         * collector reads a board only while the main player plays), so a spawn, a death or the time
+         * between lives is never "outside" */
+        function rankView(t: number, alive: boolean): TrophyRankView {
             const b = lastBoard, stream = streamToken();
             const fresh = !!b && b.stream === stream && t >= b.t && t - b.t <= RANK_FRESH_MS;
             const rank = fresh && b && b.rank > 0 ? b.rank : null;
             const population = fresh && b ? (b.rank > 0 ? b.listed : b.listed + 1) : 0;
-            if (fresh !== rankFresh || rank !== rankValue || population !== rankPop || stream !== rankStream) {
-                rankEpoch++; rankFresh = fresh; rankValue = rank; rankPop = population; rankStream = stream;
+            const listed = fresh && b ? b.listed : 0, outside = fresh && !!b && b.rank === 0 && alive;
+            if (fresh !== rankFresh || rank !== rankValue || population !== rankPop || stream !== rankStream || outside !== rankOutside) {
+                rankEpoch++; rankFresh = fresh; rankValue = rank; rankPop = population; rankStream = stream; rankOutside = outside;
             }
-            return Object.freeze({ owner: rank !== null ? lifeToken() : null, rank, fresh, population, epoch: rankEpoch });
+            return Object.freeze({ owner: rank !== null ? lifeToken() : null, rank, fresh, population, epoch: rankEpoch, listed, outside });
         }
         /* one world transaction (death: the losses of the packet that ended the life) */
         function world(mass: number, count: number, dt: number, t: number, death: boolean): void {
@@ -310,7 +319,7 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
             send({
                 ...head, source: 'world', complete,
                 ...(s.world ? { world: Object.freeze({ mass, count, ...(s.cells && cells ? { births, cells: Object.freeze(cells) } : {}), ...(s.interval ? { intervalMs: dt } : {}) }) } : {}),
-                ...(s.rank ? { rank: rankView(t) } : {}),
+                ...(s.rank ? { rank: rankView(t, !death && count > 0) } : {}),
                 ...(s.combat ? { combat: Object.freeze(combatBuf.slice()) } : {}),
                 /* a split comes first: its request preceded the update */
                 ...(s.split ? { splitInteractions: Object.freeze(split ? [split as TrophySplitInteraction, ...splitBuf] : splitBuf.slice()) } : {}),

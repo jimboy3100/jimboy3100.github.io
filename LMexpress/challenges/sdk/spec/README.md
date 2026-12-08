@@ -1,6 +1,6 @@
-# Daily Trophy SDK specification, contract 1.0.0
+# Daily Trophy SDK specification, contract 1.1.0
 
-Status: normative for contract 1.0.0 (#140). No daily package is published; the publication
+Status: normative for contract 1.1.0 (#140). No daily package is published; the publication
 manifest (`../../manifest.json`) stays empty until the owner approves a verified day.
 
 This folder is the public specification. It is written so that a contributor can implement a game

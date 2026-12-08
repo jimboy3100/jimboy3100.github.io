@@ -11,7 +11,7 @@ leaderboard, lifecycle, the split send) stay where they are and work exactly as 
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1, adapter version 2)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 3, `supportedMinor` 1)
 
 | Capability | From the collector |
 | --- | --- |
@@ -26,7 +26,7 @@ negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one pla
 | `combat.eats` | the eat records of a packet with an own cell on either side: `enemy` (own ate a player cell), `loss` (a player cell ate an own cell), `unknown-loss` (the eater is not in view), `merge` (own ate own) |
 | `combat.accounting` | `combat-settled` is sent when a segment with transactions ends: complete at a death or a stall gap after complete transactions only, incomplete otherwise (fault, reset, status change, a new life) |
 | `merge.natural` | an own cell eating an own cell is a recombination in Agar.io (the protocol has no other own-own eat) |
-| `rank.fresh` | each world transaction carries the own row of the leaderboard of the same stream at most 3 s old; `rank` is null when the own row is not listed (Agar.io lists 10 rows and sends no position outside them) |
+| `rank.fresh` | each world transaction carries the own row of the leaderboard of the same stream at most 3 s old; `rank` is null when the own row is not listed (Agar.io lists 10 rows and sends no position outside them). Revision 2: `listed` (the rows of that leaderboard, 0 when not fresh) and `outside`, true when that fresh leaderboard has no own row and the transaction has own cells. The leaderboard is always of the current life: the collector reads one only while the main player plays, and the adapter forgets it at every life start and reset, so a spawn, a death or the time between lives is never `outside` |
 | `interference` | losses and unknown losses are always reported; nothing is filtered |
 | `split.confirmed` | a `split` record when exactly one split request (the `splitSent` hook of P1) is pending within 1 s, no own virus eat happened within 500 ms and the new own cells are no more than the cells before |
 | `virus.remote` | a player cell eating a virus that was in view: a `virus` record with the eater's mass; `ordinaryNearby` when the virus did not move in its last update |
@@ -85,10 +85,11 @@ these reasons (`diagnostics().missing`, reason `declared`).
 
 Limits of what negotiates:
 
-- 01-01: the `climbs` objective of slot 5 counts a rank 1 after a fresh rank above 10, and Agar.io
-  never sends a rank above 10 (`rank` is null there), so `climbs` is never credited on Legend Mod and
-  slot 5 cannot complete. Changing that needs an owner decision on the day or a capability revision
-  (for example a proven "outside the listed rows" marker), not an inference.
+- 01-01: the `climbs` objective of slot 5 counts a rank 1 after a confirmed rank outside the top
+  ten. Agar.io never sends a rank above 10, so revision 1 could never credit it and slot 5 could not
+  complete. Owner decision 2026-12-08: `rank.fresh` revision 2's `outside` marker over at least 10
+  listed rows counts as outside the top ten; January 1 requires revision 2, so a climb from unlisted
+  to rank 1 in one life completes it (`trophy-sdk.js` D12).
 - 01-02: two split requests within 1 s are ambiguous and credit nothing, so a double split (two
   sends) is not credited today; an automatic split of an oversized cell with no request makes the
   packet incomplete.

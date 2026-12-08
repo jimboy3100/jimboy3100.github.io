@@ -4,7 +4,7 @@
 
 | Thing | Version | Where |
 | --- | --- | --- |
-| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.0.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.1.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
 | a capability | integer revision per id | `capabilities.json` |
 | a day message | `version: 1` | every frame and boundary |
 | a checkpoint envelope | `version: 1` | `TrophyGroupCheckpoint` |
@@ -22,7 +22,8 @@
   contract; adapters and days of the old major keep working with an SDK that still supports it, or
   are explicitly `incompatible`.
 - Capability revision: strengthens a guarantee for the same id without invalidating days written
-  for an older revision. Anything else needs a new id.
+  for an older revision. Anything else needs a new id. Fields a revision adds are delivered only to
+  days requiring that revision (example: `rank.fresh` revision 2, contract 1.1.0).
 - Day revision: a new published behaviour is a new `rN+1`; a released revision is never changed.
   Awards are kept across revisions; a new revision migrates the older checkpoint in `create`, or
   starts fresh on purpose.
@@ -41,4 +42,5 @@ The candidates were staged against their own "candidate contract v1" (CommonJS, 
 #140). In this repository they are classic scripts on contract 1.0.0: the same state machines,
 predicates and ownership checks, registered through `defineGroupedDay`, with day messages
 structurally identical to the candidate frames (`version: 1`, same fields). Their requirements now
-carry `minimumRevision` instead of `revision`. They are not published.
+carry `minimumRevision` instead of `revision`. January 1 requires `rank.fresh` revision 2 for its
+`climbs` objective (owner decision 2026-12-08, `../candidates/README.md`).

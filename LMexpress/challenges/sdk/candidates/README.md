@@ -8,13 +8,14 @@ of the Daily Trophy SDK (API 3). Each `01-0N-r1/day.ts` is one classic script th
 They are **not published**: they are not in `../../manifest.json` and not under `../../days/`. Only
 `developers/tests/trophy-sdk.js` loads them. Publishing needs owner approval, the description and
 banner of the review branch, and an adapter whose offers are certified for every required
-capability. The Legend Mod adapter offers all of January 1 and 2 (not yet certified; the limits of
-January 1's `climbs` and January 2's doubles are in `../adapters/legend-mod/README.md`); January 3
-needs capabilities it declares unavailable.
+capability. The Legend Mod adapter offers all of January 1 and 2 (not yet certified; January 1's
+`climbs` and January 2's doubles are in `../adapters/legend-mod/README.md`); January 3 needs
+capabilities it declares unavailable.
 
 ## What changed from the candidate
 
-Nothing in the rules. The rule code of `januaryNN.ts` and `day.ts` is copied verbatim except:
+Nothing in the rules except January 1's `climbs` (owner decision, below). The rule code of
+`januaryNN.ts` and `day.ts` is copied verbatim except:
 
 - the module `import` and `export` keywords are gone (classic script, everything inside one IIFE);
 - the contract helpers (`slotsFromMask`, `identity`, `validOwnership`, `independent`) come from
@@ -32,11 +33,23 @@ Nothing in the rules. The rule code of `januaryNN.ts` and `day.ts` is copied ver
 The requirements become `{ id, minimumRevision: 1 }`; the checkpoint envelope, header validation,
 ordering, gap and boundary handling are the candidate's `defineDay`, unchanged (`defineGroupedDay`).
 
+### January 1 `climbs` (owner decision 2026-12-08)
+
+Slot 5's `climbs` counted a rank 1 after a fresh rank above 10; Agar.io lists 10 rows and never
+sends a rank above them, so the objective (and slot 5) could never complete. The owner chose a
+revised capability over changing the day: January 1 now requires `rank.fresh` at revision 2
+(`revisions: { 'rank.fresh': 2 }`) and also sets its outside-the-top-ten state when the rank view's
+`outside` marker is true over at least 10 listed rows while alive and fresh. Its projection passes
+`listed` and `outside` on (two new frame fields, validated with the header). Nothing else changed:
+the climb is still rank 1, fresh, with at least 10 ranked, once per observed life; a death, a new
+life and every continuity break still clear the outside state, so a spawn or a death is never a
+climb. The checkpoint schema (1) and every other predicate and threshold are unchanged.
+
 ## Required capabilities
 
 | Day | Capabilities |
 | --- | --- |
-| 01-01 | `combat.accounting`, `combat.eats`, `lifecycle`, `merge.natural`, `ownership`, `rank.fresh`, `source.agario.live`, `world.cells` |
+| 01-01 | `combat.accounting`, `combat.eats`, `lifecycle`, `merge.natural`, `ownership`, `rank.fresh` (revision 2), `source.agario.live`, `world.cells` |
 | 01-02 | `combat.eats`, `interference`, `lifecycle`, `ownership`, `source.agario.live`, `split.confirmed`, `virus.remote`, `world.mass` |
 | 01-03 | `combat.eats`, `event.time-bounds`, `interference`, `jump.motion`, `lifecycle`, `ownership`, `party.ownership`, `source.agario.live`, `source.agario.party`, `split.confirmed`, `split.lineage` |
 

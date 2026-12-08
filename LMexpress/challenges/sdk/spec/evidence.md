@@ -91,7 +91,20 @@ Counterexample: a cell count rising by one is not a split.
 
 On every world transaction: `owner` (the life the rank belongs to, or `null`), `rank` (integer >= 1
 or `null` = unknown), `fresh`, `population` (ranked players known to exist), `epoch` (changes at
-any rank, freshness, population or eligibility transition). `null` is never "outside the top".
+any rank, freshness, population, outside-marker or eligibility transition). `null` is never
+"outside the top".
+
+Revision 2 adds two fields, delivered only to days requiring `rank.fresh` at revision 2:
+
+| Field | Meaning |
+| --- | --- |
+| `listed` | the rows of the fresh leaderboard the rank comes from; 0 when not fresh |
+| `outside` | `true` only when the leaderboard is fresh, was committed during this life while the earning life was alive, lists `listed` rows and none of them is the earning life's, and the earning life is alive at this commit (it has own cells). `rank` stays `null`: only `rank > listed` is proven, never the exact rank |
+
+Counterexamples: a leaderboard seen before the life started, between two lives or after a death is
+never `outside` (a spawn or a death is not a rank); a stale leaderboard is `fresh: false`,
+`listed: 0`, `outside: false`; a leaderboard listing fewer rows than a day's threshold proves only
+`rank > listed`, not a rank above that threshold.
 
 ### board (`rank.listed`)
 

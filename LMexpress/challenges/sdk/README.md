@@ -5,7 +5,7 @@ slot n = n trophies, 15 a day). It is engine neutral: a mod plugs in through one
 same SDK build and the same daily packages run on every mod that implements that adapter. This
 file is the tour; the normative specification is [spec/](spec/README.md).
 
-Status: contract 1.0.0, infrastructure only (#140). The publication manifest is empty; no day is
+Status: contract 1.1.0, infrastructure only (#140). The publication manifest is empty; no day is
 active anywhere.
 
 ## Paths

@@ -1,4 +1,4 @@
-/* Daily Trophy SDK: public declarations, contract 1.0.0 (#140).
+/* Daily Trophy SDK: public declarations, contract 1.1.0 (#140).
  *
  * Normative together with the documents in this folder (spec/README.md is the index). Engine
  * neutral: nothing here names a mod, an engine object, a socket opcode, the DOM or a renderer. A
@@ -245,13 +245,22 @@ interface TrophyOwnedCell {
 }
 
 /** rank.fresh: the earning life's rank at this commit. rank null = unknown (NOT outside the top);
- * epoch changes at any rank, freshness, population or eligibility transition. */
+ * epoch changes at any rank, freshness, population, outside-marker or eligibility transition.
+ * Revision 2 (contract 1.1.0) adds listed and outside; they are delivered only to a day that
+ * requires rank.fresh at revision 2 or more (a revision 1 day sees exactly the five fields above). */
 interface TrophyRankView {
     readonly owner: TrophyToken | null;
     readonly rank: number | null;
     readonly fresh: boolean;
     readonly population: number;
     readonly epoch: number;
+    /** revision 2: the rows of the fresh leaderboard the rank comes from; 0 when not fresh */
+    readonly listed?: number;
+    /** revision 2: the outside-the-listed-rows marker. true only when the leaderboard is fresh, was
+     * observed during this life while the earning life was alive, lists `listed` rows and none of them
+     * is the earning life's, and the life is alive at this commit (it has own cells). rank stays null:
+     * the exact rank is still unknown; only rank > listed is proven. false otherwise (unknown is false) */
+    readonly outside?: boolean;
 }
 
 /** combat.eats: one consumption with owners resolved before the commit mutated anything.
@@ -427,8 +436,11 @@ interface TrophyGroupedDayHooks<P extends object, F> {
     readonly date: string;
     readonly revision: number;
     readonly schema: number;
-    /** capability ids, each required at revision 1 */
+    /** capability ids, each required at revision 1 unless revisions names a higher one */
     readonly capabilities: readonly string[];
+    /** the minimum revision of some of the capabilities above (an integer >= 1; an id not listed in
+     * capabilities throws) */
+    readonly revisions?: Readonly<Record<string, number>>;
     create(initial?: P): TrophyGroupedLegacyMachine<P, F>;
     restore(raw: unknown): P;
     project(frame: TrophyDayFrame): F;
@@ -675,7 +687,7 @@ interface TrophyBrowserServices {
 
 /** window.DailyTrophies (sdk/src/core/trophy-core.js). */
 interface TrophySdkGlobal {
-    readonly contract: Readonly<{ major: 1; minor: 0; version: string }>;
+    readonly contract: Readonly<{ major: 1; minor: number; version: string }>;
     readonly limits: TrophyLimits;
     readonly authoring: TrophyAuthoringApi;
     /** accepted only while loadDay loads that date and revision; any other call throws */
