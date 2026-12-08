@@ -827,6 +827,11 @@
             /* the family's handshake and keepalive: Sigmally ("SIG 0.0.1"), Senpa (none, its ping), Garix (opcode 171),
              * the agar.io family (254 / 255); their adapters (#80 A6, ../protocols/) */
             window.lmProtocolAdapterFor(this).onOpen(this);
+            /* #136 LAT-06: the LZ4 WASM decoder's one-time async init starts here, after the handshake
+             * went out, not on the first compressed world update (which then still took the JS fallback).
+             * Nothing waits for it: until it is ready every packet decodes with the JS fallback, as before. */
+            if (!window._lz4wasm && !window._lz4wasmLoading && typeof this._lmLz4WasmInit === 'function')
+                this._lmLz4WasmInit();
             /* Private server login: trigger Google/Facebook OAuth.
              * On real agar.io this is called from opcode 241 handler.
              * On Expanding Land, login is deferred until the LW beacon

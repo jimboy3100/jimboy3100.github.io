@@ -2882,6 +2882,21 @@ pending.push((async () => {
     owned.run(250);
     check('timer ownership: replacement UI and login callbacks each run once',
         owned.calls.length === 4 && owned.masterLogins.length === 1);
+    /* #136 LAT-06: a socket open starts the LZ4 WASM decoder's async init once (not again while it loads or
+     * once it is ready); the handshake went out before it and nothing waits for it */
+    {
+        const lzEnv = fxEnv(false), LZ = lzEnv.LM as typeof L & { _lmLz4WasmInit?: () => void };
+        const lw = lzEnv.win as unknown as Record<string, unknown>;
+        let inits = 0;
+        lw._lz4wasm = undefined; lw._lz4wasmLoading = undefined;
+        LZ._lmLz4WasmInit = () => { inits++; lw._lz4wasmLoading = true; };
+        LZ.connect('wss://one.example:8080'); LZ.onOpen();
+        const once = inits;
+        LZ.onOpen();
+        lw._lz4wasmLoading = false; lw._lz4wasm = {};
+        LZ.onOpen();
+        check('#136 LAT-06 onOpen starts the LZ4 WASM init once; not again while it loads or once ready', once === 1 && inits === 1, once + '/' + inits);
+    }
     // Closing a still-opening socket must cancel its UI and watchdog, not just stability.
     L.connect(EL);
     const closingFx = entry('_lmConnFxTimer'), closingWatch = entry('_lmConnWatchTimer');
