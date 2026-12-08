@@ -2637,7 +2637,7 @@ function timeIt(LL) {
     catch (e) {
         b29Err = e.message;
     }
-    const b29Ok = b29Err === 'eject boom' && !appAct.macroFeedActive && appAct.macroFeedFrame == null;
+    const b29Ok = b29Err === 'eject boom' && !appAct.macroFeedActive && appAct.macroFeedTimer == null;
     check('#134 LM-B28/B29: throwing split/macro-feed clears lockPosition and active loop state', b28Ok && b29Ok);
     /* LM-B30/B31: input-handlers press tokens & press-time held command identity */
     const ihTimers = [];
