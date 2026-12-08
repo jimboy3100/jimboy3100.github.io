@@ -270,6 +270,7 @@
     /** @param {string} text @returns {number[] | null} */
     function parseOg(text) {
         try {
+            /* a parsed JSON value: read only after the object check */
             var o = JSON.parse(text);
             if (!o || typeof o !== 'object')
                 return null;

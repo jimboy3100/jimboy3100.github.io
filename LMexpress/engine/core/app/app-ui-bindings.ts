@@ -492,7 +492,7 @@
             $(document).on("click", "#chat-emoticons .emoticon", /** @this {HTMLElement} */ function (this: HTMLElement) {
                 var d = $(this).attr("alt");
                 var e = $("#message");
-                var n = e.val();
+                var n: string = e.val();
                 if (n.length + d.length <= 80) {
                     e.val(n + d);
                 }
@@ -555,7 +555,8 @@
              * Unscaled sliders keep the library's own code. Patched once, on the plugin's prototype,
              * when the first slider is made. */
             var scaleFix = /** @param {LmRangeSlider | null} rs the rangeslider plugin of a slider */ function (rs: LmRangeSlider | null) {
-                var P = rs && Object.getPrototypeOf(rs);
+                /* the plugin's prototype (the methods every slider shares) */
+                var P: LmRangeSlider | null = rs && Object.getPrototypeOf(rs);
                 if (!P || P._lmScaleFix || typeof P.getRelativePosition !== 'function' || typeof P.getPositionFromNode !== 'function') return;
                 P._lmScaleFix = true;
                 var rel0 = P.getRelativePosition, node0 = P.getPositionFromNode;
@@ -569,13 +570,13 @@
                     return Math.abs(k - 1) < 0.001 || !(k > 0) ? null : { k: k, start: b[s.DIRECTION === 'top' ? 'top' : 'left'] };
                 };
                 P.getRelativePosition = /** @this {LmRangeSlider} */ function (this: LmRangeSlider) {
-                    var v = rel0.apply(this, arguments), sc = scaleOf(this);
+                    var v = rel0.apply(this, arguments as unknown as unknown[]), sc = scaleOf(this);
                     return sc ? v / sc.k : v;
                 };
                 /* used for the knob: the track's start plus the knob's distance from it in unscaled pixels */
                 P.getPositionFromNode = /** @this {LmRangeSlider} @param {HTMLElement | null} n */ function (this: LmRangeSlider, n: HTMLElement | null) {
                     var sc = scaleOf(this);
-                    if (!sc || !n || !n.getBoundingClientRect) return node0.apply(this, arguments);
+                    if (!sc || !n || !n.getBoundingClientRect) return node0.apply(this, arguments as unknown as Parameters<LmRangeSlider['getPositionFromNode']>);
                     return sc.start + (n.getBoundingClientRect()[this.DIRECTION === 'top' ? 'top' : 'left'] - sc.start) / sc.k;
                 };
             };

@@ -33,6 +33,7 @@
     /* ═══ Stored state ═══ */
     /** @param {unknown} raw @returns {DcStore} */
     function parseStore(raw) {
+        /* a parsed JSON value: read only after the object check below */
         var o = null;
         if (typeof raw === 'string' && raw.length < 20000) {
             try {

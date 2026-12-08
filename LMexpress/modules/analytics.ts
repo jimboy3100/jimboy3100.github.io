@@ -278,7 +278,8 @@
     function parseStore<R extends { t: number }>(raw: unknown, field: string, clean: (r: unknown) => R | null, cap: number): R[] {
         var out: R[] = [];
         try {
-            var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            /* a parsed JSON value (or the stored value): read only after the object check below */
+            var o: Record<string, unknown> | null = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (o && typeof o === 'object') {
                 /* Accept current schema or attempt migration from any older version */
                 var arr = Array.isArray(o[field]) ? o[field] : [];
@@ -295,7 +296,8 @@
             var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (!Array.isArray(o)) return out;
             for (var i = 0; i < o.length; i++) {
-                var r = o[i];
+                /* a parsed JSON entry: its fields are read only after the object check */
+                var r: Record<string, unknown> | null = o[i];
                 if (!r || typeof r !== 'object') continue;
                 var g = sanitizeGame({ src: 'mh', t: r.t, ms: r.ms, peak: r.mass, srv: r.server, mode: r.mode, slot: r.slot });
                 if (g) out.push(g);
@@ -771,7 +773,8 @@
      * death, also of games older than the stored ones): best mass and longest life */
     function personalBests() {
         try {
-            var o = JSON.parse(((lsGet('lmPersonalBests')) as string)); /* null parses as null */
+            /* a parsed JSON value: read only after the object check */
+            var o: Record<string, unknown> | null = JSON.parse(((lsGet('lmPersonalBests')) as string)); /* null parses as null */
             if (o && typeof o === 'object') return { m: num(o.m, 0, 1e9, 0), t: num(o.t, 0, 6 * 3600000, 0) };
         } catch (e) { }
         return { m: 0, t: 0 };
@@ -780,13 +783,16 @@
         flushPending();
         var s: AnGoals = { v: SCHEMA, day: '', daily: [], custom: [], done: {} };
         try {
-            var o = JSON.parse(((lsGet(KEY_GOALS)) as string)); /* null parses as null */
+            /* a parsed JSON value; a field read on a primitive is undefined, so after the null check the record
+             * view is safe */
+            var o: Record<string, unknown> | null = JSON.parse(((lsGet(KEY_GOALS)) as string)); /* null parses as null */
             if (o && o.v === SCHEMA) {
-                s.day = /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : '';
+                /* test() reads it as a string (as it always did); a value that passes is kept as stored */
+                s.day = /^\d{4}-\d\d-\d\d$/.test(o.day as string) ? o.day as string : '';
                 /* filter(Boolean) drops the nulls */
                 s.daily =  (((Array.isArray(o.daily) ? o.daily : []).slice(0, 5).map(/* a stored objective */ function (g: unknown) { return sanitizeGoal(g, false); }).filter(Boolean)) as AnGoal[]);
                 s.custom =  (((Array.isArray(o.custom) ? o.custom : []).slice(0, MAX_CUSTOM).map( function (g: unknown) { return sanitizeGoal(g, true); }).filter(Boolean)) as AnGoal[]);
-                if (o.done && typeof o.done === 'object') Object.keys(o.done).slice(0, 50).forEach(function (k) { if (o.done[k] === 1) s.done[k.slice(0, 40)] = 1; });
+                if (o.done && typeof o.done === 'object') Object.keys(o.done).slice(0, 50).forEach(function (k) { if ((o!.done as Record<string, unknown>)[k] === 1) s.done[k.slice(0, 40)] = 1; });
             }
         } catch (e) { }
         return s;

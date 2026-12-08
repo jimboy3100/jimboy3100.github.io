@@ -44,7 +44,8 @@
 
     /** @param {unknown} raw @returns {DcStore} */
     function parseStore(raw: unknown): DcStore {
-        var o = null;
+        /* a parsed JSON value: read only after the object check below */
+        var o: Record<string, unknown> | null = null;
         if (typeof raw === 'string' && raw.length < 20000) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
         if (!o || typeof o !== 'object' || Array.isArray(o)) return { v: '', seen: [], had: false };
         var seen = [];

@@ -81,6 +81,7 @@
         var el = typeof element === 'string' ? document.querySelector(element) : element;
         if (!el)
             return false;
+        /* the page's jQuery, when it has loaded (window.$ / jQuery are tested before use) */
         var $ = window.jQuery || window.$;
         var html = $ ? $(el).html() : el.innerHTML;
         html = html.replace(/<br\s*\/?>/gi, '\n');
@@ -108,6 +109,7 @@
         return legacyCopy(text);
     }
     function copyToClipboardAll() {
+        /* the page's jQuery, when it has loaded (window.$ / jQuery are tested before use) */
         var $ = window.jQuery || window.$;
         if (!$)
             return false;

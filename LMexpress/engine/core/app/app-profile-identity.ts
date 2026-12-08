@@ -15,9 +15,11 @@
             let player, freeImage = '';
             const isFlag = legendflags.includes(LowerCase(ogarcopythelb.nick));
             /* free-skin ids keep their case in the configuration (Pika, Sonic): compared ignoring
-             * case, as other cells' names are (vanillaskins). The only own free-skin registration */
-            for (player = 0; !isFlag && !freeImage && window.FreeSkins && player < window.FreeSkins.length; player++) {
-                if (window.FreeSkins[player] && LowerCase(String(window.FreeSkins[player].id)) === LowerCase(ogarcopythelb.nick)) freeImage = window.FreeSkins[player].image;
+             * case, as other cells' names are (vanillaskins). The only own free-skin registration.
+             * window.FreeSkins: the configuration's Free Skins rows when set (config-economy.js; the global stays
+             * loosely typed for its other readers) */
+            for (player = 0; !isFlag && !freeImage && window.FreeSkins && player < (window.FreeSkins as LmAgarConfigRows).length; player++) {
+                if ((window.FreeSkins as LmAgarConfigRows)[player] && LowerCase(String((window.FreeSkins as LmAgarConfigRows)[player].id)) === LowerCase(ogarcopythelb.nick)) freeImage = (window.FreeSkins as LmAgarConfigRows)[player].image;
             }
             if (isFlag) {
                 core.registerSkin(ogarcopythelb.nick, null, _lmSkinRes().flag(LowerCase(ogarcopythelb.nick)), null);
@@ -92,10 +94,11 @@
              * anyway, but this also prevents the relay/minimap from showing
              * the updated nick to other LM users mid-game. */
             if (ogario.play) return;
-            var nick = $('#nick').val();
-            var tag = $('#clantag').val();
-            var skin = $('#skin').val();
-            var color = $('#color').val();
+            /* the values of the profile's text inputs */
+            var nick: string = $('#nick').val();
+            var tag: string = $('#clantag').val();
+            var skin: string = $('#skin').val();
+            var color: string = $('#color').val();
             ogarcopythelb.nick = nick;
             //changed
             ogarcopythelb.clanTag = tag.trim();

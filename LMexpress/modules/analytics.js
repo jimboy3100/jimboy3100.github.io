@@ -279,6 +279,7 @@
     function parseStore(raw, field, clean, cap) {
         var out = [];
         try {
+            /* a parsed JSON value (or the stored value): read only after the object check below */
             var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (o && typeof o === 'object') {
                 /* Accept current schema or attempt migration from any older version */
@@ -304,6 +305,7 @@
             if (!Array.isArray(o))
                 return out;
             for (var i = 0; i < o.length; i++) {
+                /* a parsed JSON entry: its fields are read only after the object check */
                 var r = o[i];
                 if (!r || typeof r !== 'object')
                     continue;
@@ -878,6 +880,7 @@
      * death, also of games older than the stored ones): best mass and longest life */
     function personalBests() {
         try {
+            /* a parsed JSON value: read only after the object check */
             var o = JSON.parse((lsGet('lmPersonalBests'))); /* null parses as null */
             if (o && typeof o === 'object')
                 return { m: num(o.m, 0, 1e9, 0), t: num(o.t, 0, 6 * 3600000, 0) };
@@ -889,8 +892,11 @@
         flushPending();
         var s = { v: SCHEMA, day: '', daily: [], custom: [], done: {} };
         try {
+            /* a parsed JSON value; a field read on a primitive is undefined, so after the null check the record
+             * view is safe */
             var o = JSON.parse((lsGet(KEY_GOALS))); /* null parses as null */
             if (o && o.v === SCHEMA) {
+                /* test() reads it as a string (as it always did); a value that passes is kept as stored */
                 s.day = /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : '';
                 /* filter(Boolean) drops the nulls */
                 s.daily = ((Array.isArray(o.daily) ? o.daily : []).slice(0, 5).map(/* a stored objective */ function (g) { return sanitizeGoal(g, false); }).filter(Boolean));

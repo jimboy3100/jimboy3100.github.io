@@ -292,6 +292,7 @@
             return window
                 ._leagueCurrentUserIdentity;
         }
+        /* the rows of the server JSON (LmLeagueEntry: fields the code checks before it compares them) */
         var leagueRows = Array.isArray(data.league)
             ? data.league
             : [];

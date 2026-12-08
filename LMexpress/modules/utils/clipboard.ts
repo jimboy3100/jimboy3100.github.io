@@ -72,7 +72,8 @@
     function copyHtml(element: string | Element): boolean {
         var el = typeof element === 'string' ? document.querySelector(element) : element;
         if (!el) return false;
-        var $ = window.jQuery || window.$;
+        /* the page's jQuery, when it has loaded (window.$ / jQuery are tested before use) */
+        var $: LmJQueryStatic | null | undefined = window.jQuery || window.$;
         var html = $ ? $(el).html() : el.innerHTML;
         html = html.replace(/<br\s*\/?>/gi, '\n');
         /* Decode HTML entities */
@@ -83,9 +84,9 @@
 
     /** @param {string} id @returns {string} */
     function boardHtml(id: string): string {
-        var t = window.application && typeof window.application.boardText === 'function'
+        var t: string = window.application && typeof window.application.boardText === 'function'
             ? window.application.boardText(id)
-            : (window.jQuery ? window.jQuery('#' + id).text() : '');
+            : (window.jQuery ? (window.jQuery as LmJQueryStatic)('#' + id).text() : '');
         /* LM.utils: seeded above (this module's load) */
         var esc: (v: unknown) => string = ((LM.utils!).escapeHtml || window._lmEscHtml || function (v: unknown) { return String(v == null ? '' : v); });
         return (t.indexOf('\n') !== -1 ? '<br>' : '') + esc(t).replace(/\n/g, '<br>');
@@ -102,7 +103,8 @@
     }
 
     function copyToClipboardAll(): boolean {
-        var $ = window.jQuery || window.$;
+        /* the page's jQuery, when it has loaded (window.$ / jQuery are tested before use) */
+        var $: LmJQueryStatic | null | undefined = window.jQuery || window.$;
         if (!$) return false;
         $('#CopyTkPwLb').remove();
         /* LM.utils: seeded above; escapeHtml from utils/html-escape.js */

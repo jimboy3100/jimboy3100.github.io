@@ -423,7 +423,8 @@
                 ._leagueCurrentUserIdentity;
         }
 
-        var leagueRows =
+        /* the rows of the server JSON (LmLeagueEntry: fields the code checks before it compares them) */
+        var leagueRows: LmLeagueEntry[] =
             Array.isArray(data.league)
                 ? data.league
                 : [];
@@ -1264,7 +1265,7 @@
                     response.league.length;
                 leagueIndex++
             ) {
-                var candidate =
+                var candidate: LmLeagueEntry | null | undefined =
                     response.league[
                         leagueIndex
                     ];

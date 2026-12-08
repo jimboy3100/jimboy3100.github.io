@@ -1442,7 +1442,8 @@ interface Window {
         localeTag: LmGcField;
         icon: LmGcField;
         isTiered: LmGcField;
-        outlineColor: LmGcField;
+        /* the parseAgarLeagueColor result of the row's outlineColor */
+        outlineColor: ReturnType<Window['parseAgarLeagueColor']>;
         css: LmGcField;
         raw: LmGcField;
     } | null;

@@ -594,6 +594,7 @@
              * Unscaled sliders keep the library's own code. Patched once, on the plugin's prototype,
              * when the first slider is made. */
             var scaleFix = /** @param {LmRangeSlider | null} rs the rangeslider plugin of a slider */ function (rs) {
+                /* the plugin's prototype (the methods every slider shares) */
                 var P = rs && Object.getPrototypeOf(rs);
                 if (!P || P._lmScaleFix || typeof P.getRelativePosition !== 'function' || typeof P.getPositionFromNode !== 'function')
                     return;

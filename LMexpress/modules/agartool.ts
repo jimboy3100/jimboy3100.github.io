@@ -51,27 +51,27 @@
     interface Reader { v: DataView; u: Uint8Array; o: number; u8(): number; u16(): number; i32(): number; u32(): number; str(): string; }
     function Writer(this: Writer, op: number) { this.b = [op & 255]; }
     /** @param {number} n */
-    Writer.prototype.u8 = function (this: Writer, n: number) { this.b.push(n & 255); return this; };
+    (Writer.prototype as Writer).u8 = function (this: Writer, n: number) { this.b.push(n & 255); return this; };
     /** @param {number} n */
-    Writer.prototype.u32 = function (this: Writer, n: number) { n = n >>> 0; this.b.push(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24); return this; };
+    (Writer.prototype as Writer).u32 = function (this: Writer, n: number) { n = n >>> 0; this.b.push(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24); return this; };
     /** @param {number} n */
-    Writer.prototype.i32 = function (this: Writer, n: number) { return this.u32(n | 0); };
+    (Writer.prototype as Writer).i32 = function (this: Writer, n: number) { return this.u32(n | 0); };
     /** @param {unknown} s */
-    Writer.prototype.str = function (this: Writer, s: unknown) {
+    (Writer.prototype as Writer).str = function (this: Writer, s: unknown) {
         var bytes = enc.encode(String(s == null ? '' : s).replace(/\0/g, ''));
         for (var i = 0; i < bytes.length; i++) this.b.push(bytes[i]);
         this.b.push(0);
         return this;
     };
-    Writer.prototype.buffer = function (this: Writer) { return new Uint8Array(this.b).buffer; };
+    (Writer.prototype as Writer).buffer = function (this: Writer) { return new Uint8Array(this.b).buffer; };
 
     /** @param {ArrayBuffer} buf */
     function Reader(this: Reader, buf: ArrayBuffer) { this.v = new DataView(buf); this.u = new Uint8Array(buf); this.o = 1; }
-    Reader.prototype.u8 = function (this: Reader) { return this.v.getUint8(this.o++); };
-    Reader.prototype.u16 = function (this: Reader) { var n = this.v.getUint16(this.o, true); this.o += 2; return n; };
-    Reader.prototype.i32 = function (this: Reader) { var n = this.v.getInt32(this.o, true); this.o += 4; return n; };
-    Reader.prototype.u32 = function (this: Reader) { var n = this.v.getUint32(this.o, true); this.o += 4; return n; };
-    Reader.prototype.str = function (this: Reader) {
+    (Reader.prototype as Reader).u8 = function (this: Reader) { return this.v.getUint8(this.o++); };
+    (Reader.prototype as Reader).u16 = function (this: Reader) { var n = this.v.getUint16(this.o, true); this.o += 2; return n; };
+    (Reader.prototype as Reader).i32 = function (this: Reader) { var n = this.v.getInt32(this.o, true); this.o += 4; return n; };
+    (Reader.prototype as Reader).u32 = function (this: Reader) { var n = this.v.getUint32(this.o, true); this.o += 4; return n; };
+    (Reader.prototype as Reader).str = function (this: Reader) {
         var start = this.o, end = this.u.length;
         while (this.o < end && this.u[this.o] !== 0) this.o++;
         if (this.o >= end) throw new RangeError('string without its 0 byte');
@@ -224,7 +224,8 @@
     /** @param {string} text @returns {number[] | null} */
     function parseOg(text: string): number[] | null {
         try {
-            var o = JSON.parse(text);
+            /* a parsed JSON value: read only after the object check */
+            var o: Record<string, unknown> | null = JSON.parse(text);
             if (!o || typeof o !== 'object') return null;
             var ids = [];
             for (var k in o) { var n = Number(o[k]); if (Number.isFinite(n) && n > 0) ids.push(n >>> 0); }
