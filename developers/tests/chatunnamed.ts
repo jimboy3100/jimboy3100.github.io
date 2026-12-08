@@ -1080,6 +1080,40 @@ const msgText = (html: string): string | null => {
         JSON.stringify({ box: box.value, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
 }
 
+/* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
+ * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
+ * the 2 s window and kept an echo that never comes, as the chat box's line did before (310fb869ee) */
+{
+    const lg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+    const from = lg.indexOf('/* LMEvents: hooks for user scripts'), to = lg.indexOf('/* _lmHooks:');
+    let gameOk = false;
+    const appObj: Record<string, unknown> & { _lmElSentChat?: ChatSentEcho[], _lmLegendChatLast?: number } = {
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, sendChatMessage: () => false
+    };
+    const conn: Record<string, unknown> = { integrity: false, serverType: 'deltio', isLegendWorld: false, socket: {}, isSocketOpen: () => true, sendMessage: () => gameOk };
+    const sObj: Record<string, unknown> = {
+        console, Date, Object, String, WeakSet, DataView, ArrayBuffer, TextEncoder, $: () => ({ val: () => '' }), _lmElTeamChat: () => false,
+        legendmod: conn, application: appObj
+    };
+    sObj.window = sObj;
+    const sctx = vm.createContext(sObj);
+    vm.runInContext('application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';\nvar LM = legendmod;\n' +
+        'application.createView = function (n) { return new DataView(new ArrayBuffer(n)); };', sctx);
+    vm.runInContext(lg.slice(from, to), sctx);
+    const api = (sObj.LMEvents as { api: { sendChat(t: string): boolean } }).api;
+    const deltio = api.sendChat('hello');
+    conn.serverType = 'expandingland'; conn.isLegendWorld = true;
+    (sObj as { Date: DateConstructor }).Date = class extends Date { static override now() { return 1e13; } } as DateConstructor;
+    const el = api.sendChat('hello');
+    const elState = { last: appObj._lmLegendChatLast, echo: (appObj._lmElSentChat || []).length };
+    gameOk = true;
+    (sObj as { Date: DateConstructor }).Date = class extends Date { static override now() { return 2e13; } } as DateConstructor;
+    const sent = api.sendChat('hello');
+    check('LMEvents sendChat: a chat 99 line that did not go out (relay closed) is not sent: false, no 2 s window, no echo kept; one that went out is',
+        deltio === false && el === false && !elState.last && elState.echo === 0 && sent === true && !!appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 1,
+        JSON.stringify({ deltio, el, elState, sent, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
+}
+
 /* a video slot (chat-media.js setytNurl) keeps the video id of a YouTube link: only watch?v= was read, so a share
  * link (youtu.be/<id>) or a shorts link was sent as [yt]<link>[/yt], which parseMessage shows as text, not a video */
 {

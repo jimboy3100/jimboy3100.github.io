@@ -321,10 +321,19 @@
             var sent99 = false;
             try {
                 if (!o.integrity && o.serverType !== 'sigmally' && o.serverType !== 'senpa' && $('#clantag').val() === '' && !_lmElTeamChat(o)) {
-                    o.sendMessage(app.buildChat99View(text));
-                    sent99 = true;
-                    if (o.isLegendWorld)
-                        app._lmLegendChatLast = Date.now();
+                    /* only a line that went out counts, as the chat box's (enterChatMessage): delt.io takes
+                     * no chat 99 (sendMessage false), which answered true with the relay closed, and on
+                     * Expanding Land started the 2 s window and kept an echo that never comes */
+                    sent99 = o.sendMessage(app.buildChat99View(text)) !== false;
+                    if (sent99) {
+                        if (o.isLegendWorld)
+                            app._lmLegendChatLast = Date.now();
+                    }
+                    else if (o.isLegendWorld && app._lmElSentChat && app._lmElSentChat.length) {
+                        var lastEcho = app._lmElSentChat[app._lmElSentChat.length - 1];
+                        if (lastEcho && lastEcho.text === text && !lastEcho.team)
+                            app._lmElSentChat.pop();
+                    }
                 }
                 return !!app.sendChatMessage(101, text) || sent99;
             }
