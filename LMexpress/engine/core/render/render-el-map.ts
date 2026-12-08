@@ -1678,10 +1678,13 @@
                             0.5;
 
 
+                        /* opcode 200 sends the equal-area map size; the
+                         * border (currentSize) is the circle's diameter,
+                         * 2 * size / sqrt(pi) (setMapOffset, mapscaler.c) */
                         var targetSize =
                             Number(
                                 me.targetSize
-                            );
+                            ) * 2 / Math.sqrt(Math.PI);
 
 
                         var remainingGrowth =
