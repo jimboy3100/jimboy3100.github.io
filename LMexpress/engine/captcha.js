@@ -57,6 +57,8 @@ function CaptchaRouter(arg) {
      * request passed over CAPTCHA_V3_MAX_PASSED times goes next. CAPTCHA_V3_MAX_QUEUE bounds the
      * queue: past it the newest most passive request is dropped (its failed() told, never toasted). */
     var CAPTCHA_V3_MAX_PASSED = 4, CAPTCHA_V3_MAX_QUEUE = 32;
+    /* the requests waiting for reCAPTCHA v3 to load (requestCaptchaV3's poll; onloadCallbackV3 wakes them) */
+    var _captchaLoadWait = [];
     function _captchaCount(name) {
         if (window.lmCounters)
             window.lmCounters.inc(name);
@@ -171,7 +173,21 @@ function CaptchaRouter(arg) {
                     lmReopenMenu();
                 return;
             }
-            setTimeout(function () { requestCaptchaV3(t, e, _tries, _retried, owner); }, 1000);
+            /* reCAPTCHA's load (onloadCallbackV3) runs it at once; the 1 s poll stays the bounded
+             * fallback; either one, once (#136 DEP-01) */
+            var woke = false, tries = _tries;
+            var go = function () {
+                if (woke)
+                    return;
+                woke = true;
+                clearTimeout(pollTimer);
+                var k = _captchaLoadWait.indexOf(go);
+                if (k >= 0)
+                    _captchaLoadWait.splice(k, 1);
+                requestCaptchaV3(t, e, tries, _retried, owner);
+            };
+            var pollTimer = setTimeout(go, 1000);
+            _captchaLoadWait.push(go);
             return;
         }
         if (_captchaV3Busy) {
@@ -246,6 +262,10 @@ function CaptchaRouter(arg) {
             enumerable: !1
         });
         window.cookieCaptchaOK = true;
+        /* the requests that waited for this load go now, not at their next 1 s poll */
+        var waiting = _captchaLoadWait.splice(0);
+        for (var i = 0; i < waiting.length; i++)
+            waiting[i]();
         //var t = document.createElement("script");
         //t.setAttribute("src", "https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit"),
         //document.head.appendChild(t)

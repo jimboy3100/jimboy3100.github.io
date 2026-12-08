@@ -3850,6 +3850,27 @@ pending.push((async () => {
     check('#136 DEP-01 captcha queue: controlled before playing before passive (FIFO within), passive passed over at most 4 times, gone sockets skipped, a timed-out request\'s late answer ignored, the queue bounded',
         orderOk && classOk && fairOk && timeoutOk && boundOk && nextAfterBound === 'Q',
         JSON.stringify({ order, orderOk, seen, classOk, fairSeq, fairOk, timeoutOk, failedN, nextAfterBound, counts }));
+    /* reCAPTCHA v3 not loaded yet: the request waits on a 1 s poll; the load (onloadCallbackV3) runs it at
+     * once, and its poll then runs nothing more (each request once) */
+    const exec2: string[] = [];
+    const t2 = new Map<number, () => void>();
+    let tid2 = 0;
+    const ctx2: Record<string, unknown> = {
+        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, toastr: ctx.toastr, lmT: ctx.lmT,
+        setTimeout(fn: () => void) { t2.set(++tid2, fn); return tid2; }, clearTimeout(id: number) { t2.delete(id); },
+        grecaptcha: { render: () => 1, reset() { }, execute(_id: number, p: { action: string }) { exec2.push(p.action); return { then() { } }; } }
+    };
+    ctx2.window = ctx2;
+    vm.createContext(ctx2);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx2);
+    const r2 = ctx2.agarCaptcha as typeof router;
+    r2.requestCaptchaV3('W', () => { }, 0, false, { alive: () => true, prio: () => 0 });
+    const polls = t2.size;
+    (ctx2.onloadCallbackV3 as () => void)();
+    const wokeNow = exec2.join() === 'W';
+    [...t2.values()].forEach((fn) => fn());
+    check('#136 DEP-01 captcha: a request waiting for reCAPTCHA v3 to load runs at its load (onloadCallbackV3), not at its next 1 s poll, and only once',
+        polls === 1 && wokeNow && exec2.length === 1, JSON.stringify({ polls, exec2 }));
 })();
 
 /* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
