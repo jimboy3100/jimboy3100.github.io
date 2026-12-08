@@ -1,0 +1,39 @@
+{
+  "contract": "1.0.0",
+  "description": "Host-neutral gameplay stories. Each synthetic host model renders a story into its own raw engine shape (cell layout, ids, event format) and translates it through its own adapter. Every model must produce identical day messages, checkpoints and awards. Steps: spawn, eat {target, mass, sameNameAsPlayer?}, lose {by, mass}, merge {mass}, tick, board {rank, listed}, die {mass}, disconnect, fault (a packet that fails after staging an eat), spectate {on}, assist {on}, reuseId (an enemy cell reuses the wire id of a removed own cell and is eaten).",
+  "stories": [
+    {
+      "id": "ordinary-life",
+      "steps": [
+        { "step": "spawn" },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "tick" },
+        { "step": "eat", "target": "cell", "mass": 140, "sameNameAsPlayer": true },
+        { "step": "eat", "target": "ownUnit", "mass": 60 },
+        { "step": "board", "rank": 3, "listed": 10 },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "fault" },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "reuseId" },
+        { "step": "lose", "by": "unknown", "mass": 20 },
+        { "step": "spectate", "on": true },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "spectate", "on": false },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "assist", "on": true },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "assist", "on": false },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "eat", "target": "food", "mass": 1 },
+        { "step": "die", "mass": 300 },
+        { "step": "disconnect" },
+        { "step": "spawn" },
+        { "step": "merge", "mass": 40 },
+        { "step": "eat", "target": "food", "mass": 1 }
+      ]
+    }
+  ]
+}

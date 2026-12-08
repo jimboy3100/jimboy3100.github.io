@@ -1,0 +1,73 @@
+# Capability registry
+
+`capabilities.json` is the machine-readable registry (schema `schemas/capability-registry.schema.json`).
+A capability is a named, revisioned guarantee about evidence. An adapter offers `{ id, revision,
+modes }`; a day requires `{ id, minimumRevision }`. Ids are lower case, dot separated, at most 64
+characters.
+
+## Negotiation
+
+For the current status mode, each requirement is met when an offer with the same id lists the mode
+and its revision is at least `minimumRevision`. Otherwise the requirement is a
+`TrophyCapabilityGap`:
+
+| reason | Meaning |
+| --- | --- |
+| `unknown` | the id is not in the registry (the day needs a newer SDK) |
+| `declared` | the adapter declared it unavailable (`detail` gives the adapter's reason) |
+| `missing` | not offered at all |
+| `mode` | offered, but not in the current mode |
+| `revision` | offered below `minimumRevision` (`offered` is the revision offered) |
+
+A day with any gap is `unavailable`: nothing of it runs, the player is told why and the game is not
+affected. Negotiation happens at activation and again at every status change; if a mode change makes
+an offer disappear (capability loss) the day's unfinished attempts reset (boundary `ineligible`) and
+it waits, `unavailable`, until the offers are met again.
+
+## Capabilities of contract 1.0.0 (all revision 1)
+
+| id | View | Requires | Guarantee |
+| --- | --- | --- | --- |
+| `source.agario.live` | - | lifecycle | live play on an official Agar.io server in the offered mode; Practice, replay, private and other servers, spectating, autoplay and bots are status `eligible: false` |
+| `source.agario.party` | - | source.agario.live, party.ownership | official Party play with server-identified members |
+| `lifecycle` | - | - | life.start / life.end / reset as in evidence.md |
+| `ownership` | - | lifecycle | `owners.complete` is true on every transaction: every local life, inactive units included, as incarnation tokens; observations through several local connections delivered once |
+| `world.mass` | world | lifecycle | `mass` and `count` after every committed world update |
+| `world.cells` | world | world.mass, ownership | `births` and `cells` incarnations |
+| `world.interval` | world | world.mass | `intervalMs`: eligible monotonic interval, gap-bounded, never extrapolated |
+| `consumption.own` | consumption | world.mass | own eats, losses and merges by category with pre-eat mass; unexplained own cell changes |
+| `combat.eats` | combat | ownership | enemy / loss / merge / unknown-loss with incarnations and protocol-proven owners |
+| `combat.accounting` | - | combat.eats | `combat.settled` with `complete` certification |
+| `merge.natural` | - | combat.eats | every combat merge is a natural recombination of two cells of the earning life |
+| `rank.fresh` | rank | ownership | rank snapshot on every world transaction, `null` when unknown |
+| `rank.listed` | board | lifecycle | leaderboard own row, confirmed-outside marker, listed interval |
+| `split.confirmed` | splitInteractions | ownership | server-confirmed physical splits with child lineage |
+| `virus.remote` | splitInteractions | split.confirmed | independent cells consuming pre-existing ordinary viruses |
+| `interference` | - | - | negative and unknown events are always delivered |
+| `party.ownership` | - | ownership | party member lives as server-proven identities |
+| `split.lineage` | - | split.confirmed | donor split parent/children and remaining donor fragments |
+| `jump.motion` | cooperativeMotion | split.lineage, event.time-bounds | ordered cooperative maneuver observations of one jumping cell |
+| `event.time-bounds` | - | - | conservative `[lo, hi]` bounds of physical occurrence, chronologically ordered |
+
+An offer of a capability implies its `requires` (an adapter offering `world.cells` without
+`ownership` is invalid and the requirement is treated as missing).
+
+## API 2 ids
+
+The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,
+`evidence.world`, `evidence.eat`, `evidence.loss`, `evidence.merge`, `evidence.cells` and
+`evidence.rank` (listed under `api2` in the JSON). They are negotiated with the same function; only
+API 2 days require them.
+
+## Revisions
+
+A revision strengthens or clarifies one capability's guarantee without breaking days written for an
+older revision (versioning.md). A change that would break them is a new capability id. Each
+revision has its own summary in the JSON; days state the lowest revision they rely on.
+
+## Which mod offers what
+
+Offers are per adapter and per mode, and an offer must be proven by protocol captures before a day
+relying on it is published (adapter.md "Certification"). The Legend Mod adapter's offers and its
+declared unavailable capabilities are listed in `../adapters/legend-mod/README.md`. A day is never
+relaxed for a mod that lacks a capability: the day is unavailable there.

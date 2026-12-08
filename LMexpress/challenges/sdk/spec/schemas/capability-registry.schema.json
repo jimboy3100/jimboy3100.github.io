@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.legendmod.ml/LMexpress/challenges/sdk/spec/schemas/capability-registry.schema.json",
+  "title": "Daily Trophy SDK capability registry, contract 1",
+  "type": "object",
+  "required": ["contract", "capabilities", "api2"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "contract": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "family", "view", "requires", "revisions"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/capabilityId" },
+          "family": { "enum": ["eligibility", "lifecycle", "ownership", "world", "combat", "rank", "split", "negative", "cooperative", "timing"] },
+          "view": { "enum": [null, "world", "rank", "combat", "splitInteractions", "cooperativeMotion", "consumption", "board"] },
+          "requires": { "type": "array", "items": { "$ref": "#/$defs/capabilityId" } },
+          "revisions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["revision", "since", "summary"],
+              "additionalProperties": false,
+              "properties": {
+                "revision": { "type": "integer", "minimum": 1 },
+                "since": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+                "summary": { "type": "string", "minLength": 1, "maxLength": 600 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "api2": {
+      "type": "object",
+      "required": ["summary", "ids"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": { "type": "string" },
+        "ids": { "type": "array", "items": { "$ref": "#/$defs/capabilityId" } }
+      }
+    }
+  },
+  "$defs": {
+    "capabilityId": { "type": "string", "pattern": "^[a-z][a-z0-9.-]*$", "maxLength": 64 }
+  }
+}

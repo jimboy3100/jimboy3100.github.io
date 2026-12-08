@@ -1,0 +1,66 @@
+# Persistence
+
+The ledger is local to one browser origin (IndexedDB database `lmLiveTrophies`, stores `days` and
+`awards`), separate from every official wallet. Nothing is sent over the network. Types:
+`TrophyLedgerStore`, `TrophyDayRecord`, `TrophyAward` in `trophy-sdk.d.ts`; schema of the grouped
+part: `schemas/group-checkpoint.schema.json`. API 2 (`../../LIVE.md`) uses the same database and
+records.
+
+## Records
+
+- Day record, key `scope|year|MM-DD`: `seq` (write counter), `slots` (always five; the API 2 slot
+  checkpoints and completed stages), `group` (API 3: `{ api: 3, revision, schema, checkpoint }`),
+  `updatedAt`.
+- Award, key `scope|year|MM-DD|slot`: `trophies` = slot, `revision` and `at` as metadata. The
+  revision and the API are not part of the key, so an award is unique per scope, year, date and slot
+  across revisions, APIs and mods sharing the origin.
+
+## Transactions
+
+`write({ key, expectSeq, record, awards })` is one atomic transaction: when the stored `seq` is not
+`expectSeq`, nothing is written and the result is `conflict`; otherwise the record is replaced and
+each new award is inserted unless one with its key exists. Therefore:
+
+- new awards and the checkpoint that produced them commit together or not at all;
+- retries, duplicate candidates and reruns never add a second award;
+- totals are derived from the unique awards (`DailyTrophies.totals`): 15 per day, 1825 slots and
+  5475 trophies per year and scope at most;
+- a second writer (another tab without the lease, a stale page) gets `conflict` and stops: stale
+  in-memory state is never merged over newer stored state.
+
+The API 3 runtime writes the record it read plus its own `group` and stages: API 2 slot checkpoints
+are kept byte for byte, and the API 2 runtime keeps an existing `group` when it writes. Migration
+from API 2 never duplicates an award, because both APIs use the same award keys.
+
+## When it writes
+
+- at once when new completion candidates appear (checkpoint and awards prepared from the same
+  machine state);
+- at life ends, gaps, resets and stops;
+- otherwise at most every `limits.saveEveryMs` (5 s) while progress changed.
+
+A crash or a closed tab loses at most the progress since the last committed write, never a shown
+award: an award is announced only after its write committed. Uncommitted writes are not promised.
+
+## Failures
+
+| Failure | Behaviour |
+| --- | --- |
+| write throws (quota, blocked, aborted) | `saveFailed`; retried after 2 s, 4 s, ... at most 60 s apart, 8 times; tracking continues; pending awards are not shown |
+| `conflict` | `conflict`; tracking stops; nothing is overwritten |
+| read fails or the database cannot open | `storage`; nothing runs |
+| stored record invalid | `corrupt`; nothing runs and the record is never written (no destructive recovery without consent) |
+| stored checkpoint rejected by the day | `faulted` (restore); the record is kept |
+
+## Concurrency
+
+One tracking tab per scope: a Web Locks lease (`lm-live-trophies|<scope>`, the same lease as API 2),
+released by the browser when the tab closes or crashes. Without Web Locks the `seq` check still
+prevents lost updates and double counting.
+
+## Portability of data
+
+Code is portable across mods; data is not automatically. IndexedDB is per origin: two mods served
+from different origins keep separate ledgers, even for the same account scope. Merging ledgers
+across origins would be a separate, explicitly designed feature. Local storage can be edited; the
+ledger is not cryptographic proof of anything.

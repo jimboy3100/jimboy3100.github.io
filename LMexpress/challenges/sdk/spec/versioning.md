@@ -1,0 +1,44 @@
+# Versioning and migration
+
+## What is versioned
+
+| Thing | Version | Where |
+| --- | --- | --- |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.0.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| a capability | integer revision per id | `capabilities.json` |
+| a day message | `version: 1` | every frame and boundary |
+| a checkpoint envelope | `version: 1` | `TrophyGroupCheckpoint` |
+| a day's durable data | `checkpointSchema` | the day |
+| a day | revision `rN` | `days/MM-DD/rN/`, the manifest |
+| the day API | `apiVersion` 1 (Practice), 2 (slot evaluators), 3 (grouped) | the day and `description.json` |
+
+## Rules
+
+- Patch: documentation and fixes that change no guarantee.
+- Minor: additions only (a new optional family, a new capability id, a new message kind that older
+  SDKs may ignore). An adapter reports the highest minor it understands; the SDK requests
+  `min(sdk minor, supportedMinor)` and never sends a request beyond it.
+- Major: anything that changes the meaning of an existing field or message. A new major is a new
+  contract; adapters and days of the old major keep working with an SDK that still supports it, or
+  are explicitly `incompatible`.
+- Capability revision: strengthens a guarantee for the same id without invalidating days written
+  for an older revision. Anything else needs a new id.
+- Day revision: a new published behaviour is a new `rN+1`; a released revision is never changed.
+  Awards are kept across revisions; a new revision migrates the older checkpoint in `create`, or
+  starts fresh on purpose.
+- API 2 days stay valid; API 2 records migrate as described in persistence.md (no duplicate award).
+
+## Migrating an adapter
+
+An adapter migrates by translating its new engine internals into the same messages; days are not
+touched. A change of engine behaviour that weakens a guarantee requires withdrawing the offer (the
+day becomes unavailable with diagnostics) until the adapter is fixed and re-certified. Automatic
+compatibility with arbitrary future engine changes is not possible.
+
+## Migrating the January 1-3 candidates
+
+The candidates were staged against their own "candidate contract v1" (CommonJS, review branch of
+#140). In this repository they are classic scripts on contract 1.0.0: the same state machines,
+predicates and ownership checks, registered through `defineGroupedDay`, with day messages
+structurally identical to the candidate frames (`version: 1`, same fields). Their requirements now
+carry `minimumRevision` instead of `revision`. They are not published.

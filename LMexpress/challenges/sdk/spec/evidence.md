@@ -1,0 +1,151 @@
+# Evidence catalogue
+
+Two message layers exist. The adapter publishes `TrophyEvidenceMessage`s to the SDK; the SDK
+validates them once and delivers `TrophyDayMessage`s (frames and boundaries) to the active day's
+machine. Declarations: `trophy-sdk.d.ts`. Schemas: `schemas/evidence-message.schema.json`,
+`schemas/day-message.schema.json`.
+
+## Units and conventions
+
+| Quantity | Unit and rule |
+| --- | --- |
+| mass | `floor(r * r / 100)` of the radius the server committed; never an interpolated drawing size. Finite, 0 to 1e9. A value that is not a radius is invalid: the adapter sends `gap: invalid` instead |
+| `at`, `lo`, `hi`, `intervalMs` | milliseconds of one monotonic clock (`performance.now`); never the wall clock |
+| date | the UTC date `MM-DD`; 365 annual dates, 02-29 has no day |
+| tokens | 1-160 characters, opaque, compared for equality within their scope only |
+| counts | integers |
+
+Every number is finite. A field that cannot be known is absent, `null` or replaced by a gap, as
+each entry below says. Unknown is never "zero", "outside" or "independent".
+
+## Header (every adapter message)
+
+| Field | Meaning |
+| --- | --- |
+| `generation` | the subscription generation; a message of another generation is rejected |
+| `seq` | 1, 2, ... per generation over every kind. A repeated or smaller seq is a duplicate (rejected); a skipped number is a gap (the SDK breaks continuity, then accepts the message) |
+| `at` | the commit time. It never decreases; a smaller `at` is a clock fault: the message is dropped and continuity breaks |
+
+Commit time is not action time: two records with the same `at` were committed together, which does
+not prove which happened first. Chronology is known only from record order inside one transaction,
+or from `event.time-bounds` intervals.
+
+## status
+
+| Field | Meaning |
+| --- | --- |
+| `session` | random per page load; never reused after a reload |
+| `scope` | the earning account scope: stable per account, never a nickname; `''` when none. Scopes never merge |
+| `mode` | the adapter mode now (`''` when none); capability offers apply per mode |
+| `eligible` | the adapter verified source, mode, assistance and player policy |
+| `reason` | why not eligible: `idle`, `source`, `server`, `mode`, `practice`, `replay`, `assisted`, `spectating`, `account`, `unsupported` |
+
+Becoming ineligible ends unfinished attempts at once (boundary `ineligible`); progress already
+validated stays. Counterexample: an autoplay or bot toggle MUST produce `eligible: false` before any
+transaction it influenced.
+
+## lifecycle
+
+| transition | Fields | Rule |
+| --- | --- | --- |
+| `life.start` | `stream`, `life`, `spawnConfirmed` | `spawnConfirmed` only for a genuinely new spawn of the earning player; a life already running when observation began is `false` (whole-life objectives must not count it) |
+| `life.end` | `stream`, `life`, `cause` | once per life, after its last transaction; `death` comes after the losses of the packet that killed it |
+| `reset` | `reason` | world flush, server change or new connection: every token of the old stream is void |
+| `combat.settled` | `stream`, `life`, `complete` | `combat.accounting` only. `complete: true` certifies that every loss of that segment was delivered |
+
+## gap
+
+`reason`: `stall` (the update stream stalled longer than the adapter's gap threshold), `fault` (a
+packet failed to parse or apply; nothing of it is published), `overflow` (a bound was hit),
+`invalid` (a value was not valid), `clock` (time went backwards), `capability` (a promised
+guarantee could not be kept). Every sequence that needs complete evidence restarts.
+
+## transaction
+
+One committed world update (`source: 'world'`) or leaderboard packet (`source: 'board'`), whole or
+not at all.
+
+| Field | Meaning |
+| --- | --- |
+| `session`, `scope` | as in status at commit |
+| `server`, `connection`, `epoch`, `packet` | opaque server identity, connection generation, world epoch, packet ordinal |
+| `stream` | continuity segment: changes at every gap, reset and eligibility change |
+| `life` | the earning life |
+| `owners` | `local` (the earning life), `units` (every other local life, inactive ones included), `complete` (all local lives listed; only with `ownership`) |
+| `complete` | the adapter observed everything its offered capabilities promise for this packet |
+| `spawnConfirmed` | the first transaction of a genuinely new life |
+| `time` | `{lo, hi}` physical bounds of the packet's events (only with `event.time-bounds`), else `null` |
+
+Families (present only when requested; on a world transaction a requested family is always present,
+an empty array meaning "complete, nothing happened"):
+
+### world (`world.mass`, `world.cells`, `world.interval`)
+
+`mass` and `count` of the earning life after the commit. `world.cells` adds `births` (own
+incarnations new in this packet) and `cells` (`id` incarnation token, `mass`, `owner`). `world.interval`
+adds `intervalMs`, the eligible monotonic time since the previous world transaction of the same
+life and stream: 0 at the first one and after a gap, never more than the adapter's gap threshold.
+Counterexample: a cell count rising by one is not a split.
+
+### rank (`rank.fresh`)
+
+On every world transaction: `owner` (the life the rank belongs to, or `null`), `rank` (integer >= 1
+or `null` = unknown), `fresh`, `population` (ranked players known to exist), `epoch` (changes at
+any rank, freshness, population or eligibility transition). `null` is never "outside the top".
+
+### board (`rank.listed`)
+
+Board transactions only. `rank` 1..`listed`, or 0 = the packet lists `listed` rows and none is the
+player's (confirmed outside them; the exact rank stays unknown). `intervalMs` and `worst`: eligible
+time between two listed observations of the same life and stream with a fresh world at both ends,
+and the worse of the two ranks; 0 when not credited. Time at rank 1 is also top-3 and top-10 time;
+never add one interval twice to one metric.
+
+### consumption (`consumption.own`)
+
+What the earning life's cells consumed or lost, by category only, in packet order: `eat` (`target`
+food, virus, ejected, cell, ownUnit), `loss` (`by` cell, virus, ownUnit, unknown), `merge`, and
+`own.added` / `own.removed` (cells that appeared or left without an eat record; cause unknown).
+`mass` is the victim's mass before the eat (first or last mass for own.added / own.removed).
+Counterexamples: an `eat` of a `cell` is a consumed cell, not a killed player; `ownUnit` is the
+player feeding himself, never combat; `own.removed` is not a merge.
+
+### combat (`combat.eats`, `combat.accounting`, `merge.natural`)
+
+Records `{victim, eater, victimOwner, eaterOwner, kind, mass}` with incarnations and owners resolved
+before the commit mutated anything. `enemy`: a local cell ate an independent player's cell; `loss`:
+an independent cell ate a local cell; `merge`: local ate local; `unknown-loss`: a local cell was
+consumed by an eater that is not known (`eaterOwner: null`). Independent means "not any local
+life", proven by the protocol, never by a name. Same-account feeding is never independent combat.
+
+### splitInteractions (`split.confirmed`, `virus.remote`, `interference`)
+
+`split` (server-confirmed physical split: `owner`, `action`, `children` incarnations, `beforeMass`,
+`beforeCount`), `loss` (with `eaterMass`), `virus` (an independent cell consumed a pre-existing
+ordinary virus: `ordinaryNearby`, `beforeMass`), `capture`, `unknown-loss`. A split request is not a
+split; a virus seen near a cell is not a pop.
+
+### cooperativeMotion (`jump.motion`, `party.ownership`, `split.lineage`, `event.time-bounds`)
+
+Ordered `begin`, `donor-split`, `jump`, `transfer`, `kill` and `interference` observations, each with
+`[lo, hi]` bounds, plus `alive` (post-commit living owners) and `donorLeaves` (the donor's remaining
+fragments). `begin` selects a correlated candidate (attacker, donor, target), not a maneuver: the
+day decides. A bound qualifies a timing condition only when `latest.hi - earliest.lo` is within the
+limit and the order is proven; equal packet timestamps never prove chronology.
+
+## Day messages (SDK to day)
+
+`frame`: `kind`, `version: 1`, `stream`, `life`, `seq` (1, 2, ... per machine, consecutive),
+`at`, `localLife`, `ownedLives` (`[owners.local, ...owners.units]`), `eligible`, `continuity`
+(= the transaction's `complete`), `spawnConfirmed` and exactly the families the day required.
+
+`boundary`: the same identity header and `reason`: `gap`, `life-end`, `reset`, `ineligible` or
+`combat-settled` (with `complete`). A boundary is delivered only after at least one frame since the
+previous boundary, with that frame's identity; it resets unfinished attempts.
+
+Ordering guarantee: day messages arrive in adapter order; inside a frame, records keep packet order.
+A world transaction without a required family is malformed (dropped, a gap boundary instead); a
+board transaction is delivered only to days that require `rank.listed`.
+
+Every day message is a frozen copy: no engine object, cell or array of the adapter is ever passed
+through.

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.legendmod.ml/LMexpress/challenges/sdk/spec/schemas/group-checkpoint.schema.json",
+  "title": "TrophyGroupCheckpoint, envelope version 1, as stored in TrophyDayRecord.group",
+  "description": "data is validated by the day's own restore; the SDK limits its JSON text to limits.groupCheckpointChars (20480) characters.",
+  "type": "object",
+  "required": ["api", "revision", "schema", "checkpoint"],
+  "additionalProperties": false,
+  "properties": {
+    "api": { "const": 3 },
+    "revision": { "type": "integer", "minimum": 1, "maximum": 999999 },
+    "schema": { "type": "integer", "minimum": 1, "maximum": 999999 },
+    "checkpoint": {
+      "type": "object",
+      "required": ["version", "date", "revision", "schema", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 1 },
+        "date": { "type": "string", "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
+        "revision": { "type": "integer", "minimum": 1, "maximum": 999999 },
+        "schema": { "type": "integer", "minimum": 1, "maximum": 999999 },
+        "data": {}
+      }
+    }
+  }
+}

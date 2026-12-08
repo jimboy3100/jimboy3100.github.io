@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.legendmod.ml/LMexpress/challenges/sdk/spec/schemas/conformance-case.schema.json",
+  "title": "Daily Trophy SDK conformance cases (conformance/cases.json)",
+  "type": "object",
+  "required": ["contract", "probeDay", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "contract": { "type": "string" },
+    "probeDay": {
+      "type": "object",
+      "required": ["date", "revision", "requires"],
+      "additionalProperties": false,
+      "properties": {
+        "date": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "requires": { "type": "array", "items": { "type": "object", "required": ["id", "minimumRevision"], "properties": { "id": { "type": "string" }, "minimumRevision": { "type": "integer", "minimum": 1 } } } }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "messages", "expect"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "title": { "type": "string", "minLength": 1 },
+          "offers": { "type": "array" },
+          "messages": {
+            "type": "array",
+            "description": "Adapter messages without generation and seq unless the case sets them on purpose (stale generations, duplicates, skipped numbers): the reference fake adapter fills generation and seq in order.",
+            "items": { "type": "object", "required": ["kind"] }
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": { "type": "string" },
+              "delivered": { "type": "array", "items": { "type": "string" }, "description": "day messages in order: 'frame', 'frame:<n>' (n = probe counter after it) or 'boundary:<reason>'" },
+              "counters": { "type": "object" },
+              "awards": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 5 } },
+              "missing": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

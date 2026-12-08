@@ -1,0 +1,232 @@
+{
+  "$schema": "../spec/schemas/conformance-case.schema.json",
+  "contract": "1.0.0",
+  "probeDay": {
+    "date": "06-15",
+    "revision": 1,
+    "requires": [
+      { "id": "consumption.own", "minimumRevision": 1 },
+      { "id": "lifecycle", "minimumRevision": 1 },
+      { "id": "world.mass", "minimumRevision": 1 }
+    ]
+  },
+  "cases": [
+    {
+      "id": "basic-award",
+      "title": "Five food eats in one continuous life: slots 1, 2 and 3 are awarded once, after their write",
+      "messages": [
+        { "kind": "lifecycle", "transition": "life.start", "stream": "st1", "life": "l1", "spawnConfirmed": true },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 5 }
+      ],
+      "expect": { "state": "tracking", "delivered": ["frame:1", "frame:2", "frame:3", "frame:4", "frame:5"], "awards": [1, 2, 3] }
+    },
+    {
+      "id": "duplicate-packet",
+      "title": "A repeated seq (duplicate packet) is rejected and counted once",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "@seq": "repeat" }
+      ],
+      "expect": { "delivered": ["frame:1"], "counters": { "duplicate": 1 } }
+    },
+    {
+      "id": "skipped-seq",
+      "title": "A skipped seq breaks continuity before the message is accepted",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "@seq": "skip" }
+      ],
+      "expect": { "delivered": ["frame:1", "boundary:gap", "frame:2"], "counters": { "gaps": 1 } }
+    },
+    {
+      "id": "stale-generation",
+      "title": "A message of a generation this attachment never issued is rejected",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "@generation": "unknown" }
+      ],
+      "expect": { "delivered": [], "counters": { "stale": 1 } }
+    },
+    {
+      "id": "late-old-generation",
+      "title": "A late callback of the closed pre-activation subscription is rejected",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "@generation": "previous" }
+      ],
+      "expect": { "delivered": [], "counters": { "late": 1 } }
+    },
+    {
+      "id": "clock-reversal",
+      "title": "A commit time going backwards is a clock gap; that message is dropped",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "at": 5000 },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "at": 4000 }
+      ],
+      "expect": { "delivered": ["frame:1", "boundary:gap"], "counters": { "gaps": 1 } }
+    },
+    {
+      "id": "malformed-record",
+      "title": "A transaction with an invalid record is dropped whole (no partial commit) and breaks continuity",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }, { "kind": "bogus", "mass": 1 }] }
+      ],
+      "expect": { "delivered": ["frame:1", "boundary:gap"], "counters": { "malformed": 1 } }
+    },
+    {
+      "id": "partial-transaction",
+      "title": "A world transaction without a required family is malformed",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "transaction", "@omit": ["consumption"] }
+      ],
+      "expect": { "delivered": ["frame:1", "boundary:gap"], "counters": { "malformed": 1 } }
+    },
+    {
+      "id": "board-not-required",
+      "title": "A board transaction is not delivered to a day that does not require rank.listed",
+      "messages": [
+        { "kind": "transaction", "source": "board", "@omit": ["world", "consumption"], "board": { "rank": 2, "listed": 10, "intervalMs": 0, "worst": 0 } }
+      ],
+      "expect": { "delivered": [], "counters": { "malformed": 0 } }
+    },
+    {
+      "id": "unknown-owner-and-own-unit",
+      "title": "An unknown eater stays unknown and feeding on an own unit is never a cell eat",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "loss", "by": "unknown", "mass": 30 }, { "kind": "eat", "target": "ownUnit", "mass": 50 }] },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "cell", "mass": 120 }] }
+      ],
+      "expect": { "delivered": ["frame:0", "frame:0"], "awards": [4] }
+    },
+    {
+      "id": "spectating",
+      "title": "Spectating is not eligible: attempts reset and nothing counts",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "status", "eligible": false, "reason": "spectating" },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 4 }
+      ],
+      "expect": { "delivered": ["frame:1", "boundary:ineligible", "frame:1", "frame:1", "frame:1", "frame:1"], "awards": [] }
+    },
+    {
+      "id": "assistance",
+      "title": "Assistance resets the unfinished streak at once; validated progress stays",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 2 },
+        { "kind": "status", "eligible": false, "reason": "assisted" },
+        { "kind": "status", "eligible": true, "reason": "" },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 3 }
+      ],
+      "expect": { "delivered": ["frame:1", "frame:2", "boundary:ineligible", "frame:3", "frame:4", "frame:5"], "awards": [1, 2] }
+    },
+    {
+      "id": "disconnect-death-reset",
+      "title": "Disconnect, reset and death end unfinished attempts; a boundary is sent only after a frame",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 3 },
+        { "kind": "lifecycle", "transition": "life.end", "stream": "st1", "life": "l1", "cause": "disconnect" },
+        { "kind": "lifecycle", "transition": "reset", "reason": "connection" },
+        { "kind": "lifecycle", "transition": "life.start", "stream": "st2", "life": "l2", "spawnConfirmed": true },
+        { "kind": "transaction", "stream": "st2", "life": "l2", "owners": { "local": "l2", "units": [], "complete": false }, "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "lifecycle", "transition": "life.end", "stream": "st2", "life": "l2", "cause": "death" }
+      ],
+      "expect": { "delivered": ["frame:1", "frame:2", "frame:3", "boundary:life-end", "frame:4", "boundary:life-end"], "awards": [1] }
+    },
+    {
+      "id": "overflow",
+      "title": "A queue overflow drops the queued evidence for one gap; no catch-up burst",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 1030 }
+      ],
+      "expect": { "delivered": ["boundary:gap", "frame:1", "frame:2", "frame:3", "frame:4", "frame:5"], "counters": { "overflow": 1 }, "awards": [1, 2, 3] }
+    },
+    {
+      "id": "capability-loss",
+      "title": "A mode without the offers suspends the day (attempts reset); the offers back resume it",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 2 },
+        { "kind": "status", "mode": "x" },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 3 },
+        { "kind": "status", "mode": "m" },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }], "repeat": 3 }
+      ],
+      "expect": { "state": "tracking", "delivered": ["frame:1", "frame:2", "boundary:ineligible", "frame:3", "frame:4", "frame:5"], "awards": [1, 2] }
+    },
+    {
+      "id": "late-after-detach",
+      "title": "After detach every message is late and nothing is delivered",
+      "messages": [
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] },
+        { "kind": "@detach" },
+        { "kind": "transaction", "consumption": [{ "kind": "eat", "target": "food", "mass": 1 }] }
+      ],
+      "expect": { "state": "detached", "delivered": ["frame:1"], "counters": { "late": 1 } }
+    },
+    {
+      "id": "unpublished",
+      "title": "No day published today: nothing is evaluated",
+      "offers": [],
+      "messages": [{ "kind": "@unpublished" }],
+      "expect": { "state": "unpublished", "delivered": [] }
+    },
+    {
+      "id": "missing-capability",
+      "title": "A requirement that is not offered makes the day unavailable with diagnostics",
+      "offers": [
+        { "id": "lifecycle", "revision": 1, "modes": ["m"] },
+        { "id": "world.mass", "revision": 1, "modes": ["m"] }
+      ],
+      "messages": [],
+      "expect": { "state": "unavailable", "delivered": [], "missing": ["consumption.own:missing"] }
+    },
+    {
+      "id": "implied-requirement",
+      "title": "An offer whose own requirements are not offered does not count",
+      "offers": [
+        { "id": "lifecycle", "revision": 1, "modes": ["m"] },
+        { "id": "consumption.own", "revision": 1, "modes": ["m"] }
+      ],
+      "messages": [],
+      "expect": { "state": "unavailable", "missing": ["consumption.own:missing", "world.mass:missing"] }
+    },
+    {
+      "id": "declared-unavailable",
+      "title": "The adapter's declared reason is reported",
+      "offers": [
+        { "id": "lifecycle", "revision": 1, "modes": ["m"] },
+        { "id": "world.mass", "revision": 1, "modes": ["m"] }
+      ],
+      "unavailable": [{ "id": "consumption.own", "reason": "the engine does not expose eat records" }],
+      "messages": [],
+      "expect": { "state": "unavailable", "missing": ["consumption.own:declared"] }
+    },
+    {
+      "id": "revision-too-low",
+      "title": "An offer below the minimum revision is a gap",
+      "requires": [
+        { "id": "consumption.own", "minimumRevision": 1 },
+        { "id": "lifecycle", "minimumRevision": 1 },
+        { "id": "world.mass", "minimumRevision": 2 }
+      ],
+      "messages": [],
+      "expect": { "state": "unavailable", "missing": ["world.mass:revision"] }
+    },
+    {
+      "id": "unknown-capability",
+      "title": "A capability missing from the registry is unknown",
+      "requires": [
+        { "id": "lifecycle", "minimumRevision": 1 },
+        { "id": "teleport.proof", "minimumRevision": 1 }
+      ],
+      "messages": [],
+      "expect": { "state": "unavailable", "missing": ["teleport.proof:unknown"] }
+    },
+    {
+      "id": "wrong-mode",
+      "title": "Offers of another mode do not count",
+      "status": { "mode": "x" },
+      "messages": [],
+      "expect": { "state": "unavailable", "missing": ["consumption.own:mode", "lifecycle:mode", "world.mass:mode"] }
+    }
+  ]
+}

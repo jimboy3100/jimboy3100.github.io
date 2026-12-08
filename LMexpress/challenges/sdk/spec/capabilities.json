@@ -1,0 +1,150 @@
+{
+  "$schema": "./schemas/capability-registry.schema.json",
+  "contract": "1.0.0",
+  "capabilities": [
+    {
+      "id": "source.agario.live",
+      "family": "eligibility",
+      "view": null,
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "The earning player plays a live game on an official Agar.io server in the offered mode; Practice, replays, private and other servers, spectating, autoplay and bots are excluded and reported as status eligible false." }]
+    },
+    {
+      "id": "source.agario.party",
+      "family": "eligibility",
+      "view": null,
+      "requires": ["source.agario.live", "party.ownership"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "Official Agar.io Party play with verified cooperative evidence: the party and its members are identified by the server, not by names." }]
+    },
+    {
+      "id": "lifecycle",
+      "family": "lifecycle",
+      "view": null,
+      "requires": [],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "life.start (spawnConfirmed only for a genuinely new spawn), life.end once per life after its last evidence, reset of world, server or connection." }]
+    },
+    {
+      "id": "ownership",
+      "family": "ownership",
+      "view": null,
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "owners.complete is true on every transaction: owners lists every locally controlled life, inactive units included, as incarnation tokens; observations seen through several local connections are delivered once." }]
+    },
+    {
+      "id": "world.mass",
+      "family": "world",
+      "view": "world",
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "world.mass and world.count of the earning life after every committed world update (mass from committed radii)." }]
+    },
+    {
+      "id": "world.cells",
+      "family": "world",
+      "view": "world",
+      "requires": ["world.mass", "ownership"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "world.births and world.cells: every own cell as a never-reused incarnation token with its mass and owner life." }]
+    },
+    {
+      "id": "world.interval",
+      "family": "world",
+      "view": "world",
+      "requires": ["world.mass"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "world.intervalMs: eligible monotonic ms since the previous world transaction of the same life and stream, 0 at the first and after any gap; an interval longer than the adapter's measured gap threshold is a gap, never credit." }]
+    },
+    {
+      "id": "consumption.own",
+      "family": "combat",
+      "view": "consumption",
+      "requires": ["world.mass"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "What the earning life's cells ate or lost, by category, with the pre-eat mass; own cells that appeared or left without an eat record (cause unknown). No remote identity." }]
+    },
+    {
+      "id": "combat.eats",
+      "family": "combat",
+      "view": "combat",
+      "requires": ["ownership"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "combat records with victim and eater incarnations and owners resolved before mutation: enemy, loss, merge, unknown-loss. Remote owners are independent identities proven by the protocol, never names." }]
+    },
+    {
+      "id": "combat.accounting",
+      "family": "combat",
+      "view": null,
+      "requires": ["combat.eats"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "combat.settled lifecycle messages: complete true certifies that every loss of the segment was delivered." }]
+    },
+    {
+      "id": "merge.natural",
+      "family": "combat",
+      "view": null,
+      "requires": ["combat.eats"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "every combat merge record is a natural recombination of two cells of the earning life." }]
+    },
+    {
+      "id": "rank.fresh",
+      "family": "rank",
+      "view": "rank",
+      "requires": ["ownership"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "rank view on every world transaction: owner, numeric rank or null (unknown), freshness, population and an epoch that changes at every transition." }]
+    },
+    {
+      "id": "rank.listed",
+      "family": "rank",
+      "view": "board",
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "board transactions: the own row of a committed leaderboard packet (0 = confirmed outside the listed rows) and the eligible interval between two listed observations." }]
+    },
+    {
+      "id": "split.confirmed",
+      "family": "split",
+      "view": "splitInteractions",
+      "requires": ["ownership"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "split records only for server-confirmed physical splits, with the action and child incarnations; losses and captures with owners and pre-eat masses." }]
+    },
+    {
+      "id": "virus.remote",
+      "family": "split",
+      "view": "splitInteractions",
+      "requires": ["split.confirmed"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "virus records: an independent player's cell consumed a pre-existing ordinary virus, with its owner and pre-eat mass." }]
+    },
+    {
+      "id": "interference",
+      "family": "negative",
+      "view": null,
+      "requires": [],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "negative and unknown events (hostile losses, unknown losses, other gains, uncertain motion) are always delivered, never filtered out of a requested view." }]
+    },
+    {
+      "id": "party.ownership",
+      "family": "cooperative",
+      "view": null,
+      "requires": ["ownership"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "party member lives as server-proven identities distinct from the local lives and from enemies." }]
+    },
+    {
+      "id": "split.lineage",
+      "family": "cooperative",
+      "view": null,
+      "requires": ["split.confirmed"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "donor-split parent and child incarnations and the donor's remaining fragments (donorLeaves)." }]
+    },
+    {
+      "id": "jump.motion",
+      "family": "cooperative",
+      "view": "cooperativeMotion",
+      "requires": ["split.lineage", "event.time-bounds"],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "cooperativeMotion view: ordered begin, donor-split, jump, transfer, kill and interference observations of one jumping cell incarnation, with alive owners." }]
+    },
+    {
+      "id": "event.time-bounds",
+      "family": "timing",
+      "view": null,
+      "requires": [],
+      "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "event [lo, hi] bounds of physical occurrence on the monotonic clock, conservative, chronologically ordered; never derived from packet arrival alone or nominal animation length." }]
+    }
+  ],
+  "api2": {
+    "summary": "Capability ids of the live API version 2 (core/live-api.d.ts). They are negotiated the same way; only version 2 days use them.",
+    "ids": ["evidence.cells", "evidence.eat", "evidence.life", "evidence.loss", "evidence.merge", "evidence.rank", "evidence.world", "source.agario.ffa"]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.legendmod.ml/LMexpress/challenges/sdk/spec/schemas/day-message.schema.json",
+  "title": "TrophyDayMessage (SDK to day machine), day message version 1",
+  "oneOf": [{ "$ref": "#/$defs/frame" }, { "$ref": "#/$defs/boundary" }],
+  "$defs": {
+    "token": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "ownedLives": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/token" } },
+    "frame": {
+      "type": "object",
+      "required": ["kind", "version", "stream", "life", "seq", "at", "localLife", "ownedLives", "eligible", "continuity", "spawnConfirmed"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "frame" }, "version": { "const": 1 },
+        "stream": { "$ref": "#/$defs/token" }, "life": { "$ref": "#/$defs/token" },
+        "seq": { "type": "integer", "minimum": 1 }, "at": { "type": "number", "minimum": 0 },
+        "localLife": { "$ref": "#/$defs/token" }, "ownedLives": { "$ref": "#/$defs/ownedLives" },
+        "eligible": { "type": "boolean" }, "continuity": { "type": "boolean" }, "spawnConfirmed": { "type": "boolean" },
+        "world": { "$ref": "evidence-message.schema.json#/$defs/world" },
+        "rank": { "$ref": "evidence-message.schema.json#/$defs/rank" },
+        "combat": { "type": "array", "items": { "$ref": "evidence-message.schema.json#/$defs/combatEat" } },
+        "splitInteractions": { "type": "array", "items": { "$ref": "evidence-message.schema.json#/$defs/splitInteraction" } },
+        "cooperativeMotion": { "type": "object" },
+        "consumption": { "type": "array", "items": { "$ref": "evidence-message.schema.json#/$defs/consumption" } },
+        "board": { "$ref": "evidence-message.schema.json#/$defs/board" }
+      }
+    },
+    "boundary": {
+      "type": "object",
+      "required": ["kind", "version", "stream", "life", "seq", "at", "localLife", "ownedLives", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "boundary" }, "version": { "const": 1 },
+        "stream": { "$ref": "#/$defs/token" }, "life": { "$ref": "#/$defs/token" },
+        "seq": { "type": "integer", "minimum": 1 }, "at": { "type": "number", "minimum": 0 },
+        "localLife": { "$ref": "#/$defs/token" }, "ownedLives": { "$ref": "#/$defs/ownedLives" },
+        "reason": { "enum": ["gap", "life-end", "reset", "ineligible", "combat-settled"] },
+        "complete": { "type": "boolean" }
+      }
+    }
+  }
+}
