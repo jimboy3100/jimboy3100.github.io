@@ -4606,6 +4606,23 @@ pending.push((async () => {
     H.tick();
     const hC = H.prefsLoad().hist['agario:arena-c.agar.io'];
     check('123 join superseded by a server picked since: dropped without a warning or a failure sample; the next pick is free', joinedC && warnings.length === 0 && !hC && B.join('arena-d.agar.io'), JSON.stringify([warnings, hC]));
+    /* bh17: the wall clock set back a minute while that join runs: its negative age never passed the 15 s
+     * timeout (no warning, and the join held the count refreshes back) until the clock caught up; the
+     * timeout now starts again from then and comes 15 s later */
+    {
+        const realDate = env.ctx.Date;
+        let wall = realDate.now() - 60000;
+        env.ctx.Date = class extends realDate {
+            static now() { return wall; }
+        };
+        const w0 = warnings.length;
+        H.tick();
+        const quietAtJump = warnings.length === w0;
+        wall += 16000;
+        H.tick();
+        env.ctx.Date = realDate;
+        check('bh17: a wall clock set back during a join restarts its 15 s timeout from then: no warning at the jump, the join-failed warning 16 s later', quietAtJump && warnings.length === w0 + 1 && warnings[w0].indexOf('game2.sbJoinFailed') === 0, JSON.stringify(warnings.slice(w0)));
+    }
     /* counts refresh only while seen */
     lm.ws = 'wss://arena-b.agar.io:443';
     master.connectionGeneration++;

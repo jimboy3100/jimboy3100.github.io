@@ -887,7 +887,7 @@
                     duplicates = seen.has(entry.host) ? duplicates + 1 : 0;
                     seen.add(entry.host);
                     /* Matchmaking repeats the same few arenas: count each one once per refresh period */
-                    if (!entry.lastAttempt || Date.now() - entry.lastAttempt >= SB.probeRefreshMs) sbQueueProbe(entry, false);
+                    if (!entry.lastAttempt || Date.now() - entry.lastAttempt >= SB.probeRefreshMs || Date.now() < entry.lastAttempt) sbQueueProbe(entry, false);
                 } else {
                     duplicates++;
                 }
@@ -962,7 +962,8 @@
     function sbQueueProbe(entry: LmSbEntry, force: boolean) {
         var ctx = sbContext();
         if (!sbProbeAllowed(ctx, entry) || entry.queued || entry.active) return;
-        if (!force && entry.lastAttempt && Date.now() - entry.lastAttempt < SB.probeRetryAfterMs) return;
+        /* an attempt after now (a wall clock set back since) holds nothing back */
+        if (!force && entry.lastAttempt && Date.now() >= entry.lastAttempt && Date.now() - entry.lastAttempt < SB.probeRetryAfterMs) return;
         entry.queued = true;
         sbProbe.queue.push(entry);
         sbPumpProbes();
@@ -1264,6 +1265,10 @@
         } else if (m && m.connectionGeneration !== sbJoin.generation && m._lmDirectGen === m.connectionGeneration) {
             /* a server the user picked since owns the connection (core.connect -> master._lmSupersede) */
             sbJoin = null;
+        } else if (Date.now() < sbJoin.startedAt) {
+            /* a wall clock set back since the join began: its timeout starts again from now (it never came,
+             * and the join held the count refreshes back, until the clock caught up) */
+            sbJoin.startedAt = Date.now();
         } else if (Date.now() - sbJoin.startedAt > SB.joinTimeoutMs) {
             sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]));
             sbRecordFailure(sbJoin, m && m.connectionGeneration !== sbJoin.generation ? 'fail' : 'timeout');
@@ -2061,7 +2066,7 @@
             var list = sbLists.get(ctx.key);
             if (ctx.connected && (!list || !list.autoScanned) && !sbScan.running) {
                 sbStartScan(false);
-            } else if ((sbMenuShown || sbView.root) && Date.now() - sbProbe.lastCycle >= SB.probeRefreshMs) {
+            } else if ((sbMenuShown || sbView.root) && (Date.now() - sbProbe.lastCycle >= SB.probeRefreshMs || Date.now() < sbProbe.lastCycle)) {
                 /* #123: the counts are refreshed only while they can be seen (the menu or the Browse
                  * servers window): no spectator sockets behind a hidden menu. Showing the menu again
                  * ticks at once and refreshes counts older than probeRefreshMs. The first scan of a
