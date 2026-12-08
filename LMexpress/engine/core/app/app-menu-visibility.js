@@ -96,26 +96,43 @@
         checkSkinURL: function (url) {
             if (!url || typeof url !== 'string')
                 return '';
+            /* the result of each string, kept (it depends on the string only): customSkinKey asks
+             * this for the own skin URL of every skinned cell in every frame (the PixiJS packers,
+             * Cell.draw, the teamboard), which ran the trim, the imgur page test and the https
+             * rewrite per cell per frame. Bounded as _lmUrlKeys: strings up to 2048 characters,
+             * emptied at 2000. */
+            var memo = application._lmSkinUrlMemo || (application._lmSkinUrlMemo = new Map());
+            var known = memo.get(url);
+            if (known !== undefined)
+                return known;
+            var raw = url, out;
             url = url.trim();
             if (!url)
-                return '';
-            /* imgur page link (imgur.com/<id>) is an HTML page, not the image */
-            var imgurPage = /^(?:https?:\/\/)?(?:www\.|m\.)?imgur\.com\/([a-zA-Z0-9]{5,8})\/?(?:[?#].*)?$/i.exec(url);
-            if (imgurPage)
-                return 'https://i.imgur.com/' + imgurPage[1] + '.png';
-            if (url.startsWith('http://'))
-                return url.replace('http://', 'https://');
-            if (url.startsWith('https://') || url.startsWith('data:'))
-                return url;
-            if (url.startsWith('//'))
-                return 'https:' + url;
-            if (url.includes('imgur.com') || url.includes('hizliresim.com'))
-                return 'https://' + url;
-            if (/^[a-zA-Z0-9]{5,12}(\.(png|jpg|jpeg|gif))?$/i.test(url)) {
-                var hash = url.split('.')[0];
-                return 'https://i.imgur.com/' + hash + '.png';
+                out = '';
+            else {
+                /* imgur page link (imgur.com/<id>) is an HTML page, not the image */
+                var imgurPage = /^(?:https?:\/\/)?(?:www\.|m\.)?imgur\.com\/([a-zA-Z0-9]{5,8})\/?(?:[?#].*)?$/i.exec(url);
+                if (imgurPage)
+                    out = 'https://i.imgur.com/' + imgurPage[1] + '.png';
+                else if (url.startsWith('http://'))
+                    out = url.replace('http://', 'https://');
+                else if (url.startsWith('https://') || url.startsWith('data:'))
+                    out = url;
+                else if (url.startsWith('//'))
+                    out = 'https:' + url;
+                else if (url.includes('imgur.com') || url.includes('hizliresim.com'))
+                    out = 'https://' + url;
+                else if (/^[a-zA-Z0-9]{5,12}(\.(png|jpg|jpeg|gif))?$/i.test(url))
+                    out = 'https://i.imgur.com/' + url.split('.')[0] + '.png';
+                else
+                    out = 'https://' + url;
             }
-            return 'https://' + url;
+            if (raw.length <= 2048) {
+                if (memo.size >= 2000)
+                    memo.clear();
+                memo.set(raw, out);
+            }
+            return out;
         },
     });
     /* EVT-5: the one menu-visibility detector. showMenu / hideMenu above are not the only writers:

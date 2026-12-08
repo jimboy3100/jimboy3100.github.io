@@ -658,6 +658,8 @@ interface LmApplication {
     _lmActKeysAt?: number;
     _lmSkinKeyMemo?: Map<string, LmSkinNickKeys>;
     _lmUrlKeyMemo?: Map<string, { c3: string; c: string }>;
+    /* checkSkinURL's result of each string (app-menu-visibility.js) */
+    _lmSkinUrlMemo?: Map<string, string>;
     _lmSkinTrimAt?: number;
     /* the timer of the deferred trim (_lmSkinTrimLater); true while that trim runs */
     _lmSkinTrimWake?: ReturnType<typeof setTimeout> | null;
