@@ -569,12 +569,15 @@
     function _lmIsHkField(t: Partial<HTMLElement> | null | undefined): boolean {
         return !!(t && t.className === hotkeysSetup.inputClassName && t.id);
     }
-    /* Chromium goes back / forward on buttons 4 and 5: not while they run a command, nor on a
-     * hotkey field that takes them */
-    /** @param {MouseEvent} event @returns {boolean | string | 0} truthy: no navigation */
-    function _lmNoNav(event: MouseEvent): boolean | string | 0 {
-        var w = event.button === 3 ? 4 : event.button === 4 ? 5 : 0;
-        return w && (_lmMouseCmd(w) || _lmIsHkField(event.target));
+    /* The browser goes back / forward on the side buttons (button 3 and 4, which 4 and 5): the game
+     * page never leaves by them, bound to a command or not (a slip of the thumb ended the game). A
+     * text field keeps its default, except a hotkey field, which takes them as a binding. */
+    /** @param {MouseEvent} event @returns {boolean} true: no navigation */
+    function _lmNoNav(event: MouseEvent): boolean {
+        if (event.button !== 3 && event.button !== 4) return false;
+        var t = /** @type {Partial<HTMLElement> | null} */ ((event.target || null) as Partial<HTMLElement> | null);
+        if (_lmIsHkField(t)) return true;
+        return !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true));
     }
 
     /** @type {'idle' | 'starting' | 'failed'} */
@@ -593,6 +596,7 @@
             if (_lmIsHkField(event.target)) event.preventDefault();
         }, true);
     window.onmousedown = function (event) {
+        if (event.preventDefault && _lmNoNav(event)) event.preventDefault();
         _lmMouseHeld[event.which] = true;
         _lmMousePressId[event.which] = ++_lmPressSeq;
         /* clicking into the chat input or a HUD button/select must not split or feed */
@@ -661,10 +665,8 @@
         delete _lmMousePressId[event.which];
         var _lmMouseCmdWas = _lmMouseCmdHeld[event.which];
         delete _lmMouseCmdHeld[event.which];
-        /* Chromium navigates back/forward on the mouseup of buttons 4/5 */
-        if (event.preventDefault && (event.which === 4 || event.which === 5) && (_lmMouseCmd(event.which) || _lmIsHkField(event.target))) {
-            event.preventDefault();
-        }
+        /* Chromium navigates back/forward on the mouseup of the side buttons */
+        if (event.preventDefault && _lmNoNav(event)) event.preventDefault();
         /* Always release the sticky-cell button flags */
         if (event.which === 1) {
             drawRender.LMB = false;
@@ -688,7 +690,8 @@
     }, true);
     window.onbeforeunload = function (_event) {
         if (window._lmSettingsReload) return;
-        if (ogario.play) {
+        /* any player of ours alive (P1 or a multibox unit: lmMbLiving, the one rule), not only P1 */
+        if (ogario.play || (typeof lmMbLiving === 'function' && lmMbLiving() > 0)) {
             return textLanguage.exit;
         } else {
             return;
