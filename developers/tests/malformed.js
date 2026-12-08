@@ -793,6 +793,26 @@ compressedLimits('');
     const oldGone = rec(row(1, 'Renamed'), 'srv', 6000).length === 0;
     const recentKept = rec(row(4990, 'Renamed'), 'srv', 6001).length === 1;
     check('fake detector: 5000 wire ids without a nick switch keep at most 600 + 64 entries (the oldest forgotten, a recent one kept)', oldGone && recentKept);
+    /* bh21: its IndexedDB store (lm_fake_detector/switches) kept every switched id of every session and was
+     * read whole at the first board; over 600 rows the ones the prune drops are deleted from it (the oldest) */
+    const deleted = [];
+    const stored = Array.from({ length: 1000 }, (_v, i) => ({ k: 'srv::' + (i + 1), server: 'srv', wireId: i + 1, lastNick: 'B' + i, switches: 1, updatedAt: i + 1, history: [] }));
+    const getAllReq = { result: stored, onsuccess: null };
+    const db = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => ({ getAll: () => getAllReq, put() { }, delete(k) { deleted.push(k); } }) }) };
+    const openReq = { result: db, onsuccess: null };
+    const ictx = { console: { log() { }, warn() { } }, setTimeout: () => 1, clearTimeout() { }, localStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+        addEventListener() { }, indexedDB: { open: () => openReq } };
+    ictx.window = ictx;
+    vm.createContext(ictx);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/ui/hud-logs.js')), ictx);
+    ictx.LM.ui.recordFakeLeaderboard([{ nick: 'X', id: 5000, wireId: 5000, hasWireId: true }], 'wss://other');
+    if (openReq.onsuccess)
+        openReq.onsuccess();
+    if (getAllReq.onsuccess)
+        getAllReq.onsuccess();
+    const oldest = deleted.slice().sort((a, b) => Number(a.split('::')[1]) - Number(b.split('::')[1]));
+    check('bh21: fake detector store over 600 rows: the 400 oldest switched rows are deleted from IndexedDB at its first read (deleted ' +
+        deleted.length + ': ' + oldest[0] + '..' + oldest[deleted.length - 1] + ')', deleted.length === 400 && oldest[0] === 'srv::1' && oldest[399] === 'srv::400');
 }
 /* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */
 {

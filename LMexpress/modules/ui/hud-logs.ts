@@ -231,6 +231,18 @@
                                 }
                             }
                             if (mergedLive) saveFakeLocal();
+                            /* the store kept every switched wire id of every session (read whole at the
+                             * first board): over FAKE_MAX_ENTRIES, the rows the prune drops go from it too */
+                            if (rows.length > FAKE_MAX_ENTRIES) {
+                                pruneFakeCache();
+                                try {
+                                    var store = req.result.transaction(FAKE_STORE, 'readwrite').objectStore(FAKE_STORE);
+                                    for (var di = 0; di < rows.length; di++) {
+                                        var dk = rows[di] && (rows[di] as LmUiFakeEntry).k;
+                                        if (dk && !_fakeCache[dk]) store.delete(dk);
+                                    }
+                                } catch (eDel) { }
+                            }
                             if (typeof _fakeModalRefresh === 'function') _fakeModalRefresh();
                         }
                     };
