@@ -557,6 +557,7 @@ interface OwnershipOwner {
     layer?: string;
     cite?: string;
     doc?: string;
+    outstanding?: string;
 }
 interface OwnershipRecord {
     glob?: string;
@@ -579,13 +580,16 @@ interface OwnershipEvidence {
     tsconfigs: ReadonlyMap<string, { strict: boolean; files: ReadonlySet<string> }>;
     generated: ReadonlyMap<string, (p: string) => unknown>;
     vendor: ReadonlySet<string>;
+    vendorNotices: ReadonlySet<string>;
     features: ReadonlyArray<(p: string) => unknown>;
     architecture: string;
+    docText: (p: string) => string | null;
 }
 interface OwnershipFile {
     path: string;
     record: number;
     class: string;
+    ownerKnown: boolean;
     gates: Record<string, string>;
 }
 interface OwnershipReport {
@@ -600,6 +604,7 @@ function ownershipEvidenceHolds(kind: string, p: string, exist: ReadonlySet<stri
     if (kind === 'ts-source') { const o = ev.tsSources.get(p); return o !== undefined && exist.has(o); }
     if (kind === 'ts-output') { const s = ev.tsOutputs.get(p); return s !== undefined && exist.has(s); }
     if (kind === 'vendor') return ev.vendor.has(p);
+    if (kind === 'vendor-notice') return ev.vendorNotices.has(p);
     if (kind === 'feature-tests') return ev.features.some((g) => !!g(p) || !!g(sibling));
     if (kind.startsWith('tsconfig:')) {
         const c = ev.tsconfigs.get(kind.slice(9));
@@ -638,12 +643,17 @@ function checkOwnership(files: readonly string[], ledger: OwnershipLedger, ev: O
         if (!r.path === !r.glob) problems.push(id + ': give a glob or a path');
         if (!(typeof r.why === 'string' && r.why.trim())) problems.push(id + ': needs a why');
         const o = r.owner || {};
-        if (!o.doc && !o.layer) problems.push(id + ': needs an owner (layer or doc)');
+        if (o.outstanding !== undefined) {
+            /* an owner not yet established: the reason is required, and no owner may be claimed with it */
+            if (!(typeof o.outstanding === 'string' && o.outstanding.trim()) || o.doc || o.layer) problems.push(id + ': an outstanding owner needs a why and no doc or layer');
+        } else if (!o.doc && !o.layer) problems.push(id + ': needs an owner (layer or doc, or outstanding with a why)');
         if (o.doc && !exist.has(o.doc)) problems.push(id + ': owner doc ' + o.doc + ' is not in the tree');
         if (o.layer) {
             const row = arch.find((l) => l.startsWith('| ' + o.layer + ' |'));
             if (!row) problems.push(id + ': ARCHITECTURE.md has no layer row ' + o.layer);
             else if (!o.cite || row.indexOf('`' + o.cite + '`') < 0) problems.push(id + ': the ARCHITECTURE.md ' + o.layer + ' row does not name `' + o.cite + '`');
+        } else if (o.cite && o.doc && exist.has(o.doc) && (ev.docText(o.doc) || '').indexOf('`' + o.cite + '`') < 0) {
+            problems.push(id + ': owner doc ' + o.doc + ' does not name `' + o.cite + '`');
         }
         for (const p of Object.values(r.profiles || {})) if (!ledger.profiles[p]) problems.push(id + ': unknown profile ' + p);
         for (const [g, gate] of Object.entries(r.gates || {})) {
@@ -681,7 +691,7 @@ function checkOwnership(files: readonly string[], ledger: OwnershipLedger, ev: O
             }
             gates[g] = status;
         }
-        out.push({ path: p, record: i, class: prof.class, gates });
+        out.push({ path: p, record: i, class: prof.class, ownerKnown: !(r.owner && r.owner.outstanding !== undefined), gates });
     }
     for (const [key, list] of failed) problems.push(key + ' does not hold for ' + list.length + ' file(s): ' + list.slice(0, 5).join(', ') + (list.length > 5 ? ', ...' : ''));
     ledger.records.forEach((r, i) => { if (!hits[i]) problems.push('record ' + (r.path || r.glob) + ' matches no file under scope (removed or moved: update developers/audit/ownership.json)'); });
@@ -703,21 +713,25 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
     }
     const gen = readJson<{ generators: { id: string; outputs?: string[] }[] }>(dev('tests/fixtures/generated.json')).generators;
     const feats = readJson<{ features: Record<string, { paths?: string[]; tests?: string[] }> }>(dev('tests/fixtures/features.json')).features;
+    const vendor = readJson<{ files: { path: string; notice?: string }[] }>(dev('audit/vendor.json')).files;
     const ev: OwnershipEvidence = {
         tsSources: new Map(ts.map((s) => [s.source, s.output])),
         tsOutputs: new Map(ts.map((s) => [s.output, s.source])),
         tsconfigs,
         generated: new Map(gen.map((g) => [g.id, globMatcher(g.outputs || [])])),
-        vendor: new Set(readJson<{ files: { path: string }[] }>(dev('audit/vendor.json')).files.map((f) => f.path)),
+        vendor: new Set(vendor.map((f) => f.path)),
+        vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
         features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
-        architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n')
+        architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n'),
+        docText: (p: string) => { try { return fs.readFileSync(path.join(repo, p), 'utf8'); } catch (e) { return null; } }
     };
     return { ledger, ev, files: files ? [...files] : inventory(repo, { sizes: false }).sorted };
 }
 
 function ownershipSummary(rep: OwnershipReport, ledger: OwnershipLedger): string {
     const lines = ['ownership ledger (developers/audit/ownership.json): ' + rep.files.length + ' files under scope classified, ' +
-        rep.outside + ' outside scope (not reviewed yet), ' + rep.problems.length + ' problem(s)'];
+        rep.outside + ' outside scope (not reviewed yet), ' + rep.files.filter((f) => !f.ownerKnown).length +
+        ' with the owner still outstanding, ' + rep.problems.length + ' problem(s)'];
     const count = (key: (f: OwnershipFile) => string): string[] => {
         const m = new Map<string, number>();
         for (const f of rep.files) m.set(key(f), (m.get(key(f)) || 0) + 1);

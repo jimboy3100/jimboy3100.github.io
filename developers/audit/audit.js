@@ -590,6 +590,8 @@ function ownershipEvidenceHolds(kind, p, exist, ev) {
     }
     if (kind === 'vendor')
         return ev.vendor.has(p);
+    if (kind === 'vendor-notice')
+        return ev.vendorNotices.has(p);
     if (kind === 'feature-tests')
         return ev.features.some((g) => !!g(p) || !!g(sibling));
     if (kind.startsWith('tsconfig:')) {
@@ -640,8 +642,13 @@ function checkOwnership(files, ledger, ev) {
         if (!(typeof r.why === 'string' && r.why.trim()))
             problems.push(id + ': needs a why');
         const o = r.owner || {};
-        if (!o.doc && !o.layer)
-            problems.push(id + ': needs an owner (layer or doc)');
+        if (o.outstanding !== undefined) {
+            /* an owner not yet established: the reason is required, and no owner may be claimed with it */
+            if (!(typeof o.outstanding === 'string' && o.outstanding.trim()) || o.doc || o.layer)
+                problems.push(id + ': an outstanding owner needs a why and no doc or layer');
+        }
+        else if (!o.doc && !o.layer)
+            problems.push(id + ': needs an owner (layer or doc, or outstanding with a why)');
         if (o.doc && !exist.has(o.doc))
             problems.push(id + ': owner doc ' + o.doc + ' is not in the tree');
         if (o.layer) {
@@ -650,6 +657,9 @@ function checkOwnership(files, ledger, ev) {
                 problems.push(id + ': ARCHITECTURE.md has no layer row ' + o.layer);
             else if (!o.cite || row.indexOf('`' + o.cite + '`') < 0)
                 problems.push(id + ': the ARCHITECTURE.md ' + o.layer + ' row does not name `' + o.cite + '`');
+        }
+        else if (o.cite && o.doc && exist.has(o.doc) && (ev.docText(o.doc) || '').indexOf('`' + o.cite + '`') < 0) {
+            problems.push(id + ': owner doc ' + o.doc + ' does not name `' + o.cite + '`');
         }
         for (const p of Object.values(r.profiles || {}))
             if (!ledger.profiles[p])
@@ -703,7 +713,7 @@ function checkOwnership(files, ledger, ev) {
             }
             gates[g] = status;
         }
-        out.push({ path: p, record: i, class: prof.class, gates });
+        out.push({ path: p, record: i, class: prof.class, ownerKnown: !(r.owner && r.owner.outstanding !== undefined), gates });
     }
     for (const [key, list] of failed)
         problems.push(key + ' does not hold for ' + list.length + ' file(s): ' + list.slice(0, 5).join(', ') + (list.length > 5 ? ', ...' : ''));
@@ -727,20 +737,29 @@ function loadOwnership(repo, files) {
     }
     const gen = readJson(dev('tests/fixtures/generated.json')).generators;
     const feats = readJson(dev('tests/fixtures/features.json')).features;
+    const vendor = readJson(dev('audit/vendor.json')).files;
     const ev = {
         tsSources: new Map(ts.map((s) => [s.source, s.output])),
         tsOutputs: new Map(ts.map((s) => [s.output, s.source])),
         tsconfigs,
         generated: new Map(gen.map((g) => [g.id, globMatcher(g.outputs || [])])),
-        vendor: new Set(readJson(dev('audit/vendor.json')).files.map((f) => f.path)),
+        vendor: new Set(vendor.map((f) => f.path)),
+        vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
         features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
-        architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n')
+        architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n'),
+        docText: (p) => { try {
+            return fs.readFileSync(path.join(repo, p), 'utf8');
+        }
+        catch (e) {
+            return null;
+        } }
     };
     return { ledger, ev, files: files ? [...files] : inventory(repo, { sizes: false }).sorted };
 }
 function ownershipSummary(rep, ledger) {
     const lines = ['ownership ledger (developers/audit/ownership.json): ' + rep.files.length + ' files under scope classified, ' +
-            rep.outside + ' outside scope (not reviewed yet), ' + rep.problems.length + ' problem(s)'];
+            rep.outside + ' outside scope (not reviewed yet), ' + rep.files.filter((f) => !f.ownerKnown).length +
+            ' with the owner still outstanding, ' + rep.problems.length + ' problem(s)'];
     const count = (key) => {
         const m = new Map();
         for (const f of rep.files)
