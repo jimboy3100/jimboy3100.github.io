@@ -188,8 +188,15 @@
          * units do not play (Spect._lmNoUnitServer: a private room, a replay, Practice, Sigmally, Senpa) or
          * a replay rebuilt; lost: 'keep'; next: '' for another game or account domain (nextType not
          * LM.serverType), Sigmally / Senpa, a private room, a replay or Practice, 'keep' for the same URL,
-         * 'move' for another server of the same game (multibox README "Main connection lost, server change"). */
+         * 'move' for another server of the same game (another arena, mode, region or party) and for the same
+         * URL after a version change made the units' handshake stale (_lmMbHandshakeChanged: read and
+         * cleared by every connect's decision) (multibox README "Main connection lost, server change"). */
         _lmMbCarryFor(next?: string, nextType?: LmServerType): LmMbCarry {
+            var hsStale = false;
+            if (next !== undefined && this === window.legendmod) {
+                hsStale = this._lmMbHsStale === true;
+                this._lmMbHsStale = false;
+            }
             if (this !== window.legendmod || window._lmReplayQuiet || typeof lmMbUnits !== 'function') return '';
             var units = lmMbUnits(), any = false;
             for (var i = 0; i < units.length && !any; i++) any = !!units[i] && !units[i]._lmRemoved;
@@ -199,38 +206,61 @@
             if (!next || nextType !== this.serverType || nextType === 'sigmally' || nextType === 'senpa') return '';
             if ((typeof window._lmIsRoomUrl === 'function' && window._lmIsRoomUrl(next)) || next.indexOf('lm-practice:') === 0 ||
                 (typeof _lmAddrParts === 'function' && _lmAddrParts(next).host === 'imsolo.pro.replay')) return '';
-            return next === this.ws ? 'keep' : 'move';
+            return next === this.ws && !hsStale ? 'keep' : 'move';
         },
-        /* #137 gap 1: P1's socket was lost while the units keep theirs ('keep') and P1's life ended
-         * (onClose). The focus on P1 goes to a living unit (lmMbFallbackUnit 'disconnect': automatic,
-         * never a spawn; one not placed yet takes it later, lmMbFocusLater). true while one of ours still
-         * lives (no death menu: lmMbDeathMenuDue). */
+        /* #137 gap 1: the handshake every unit opened its socket with changed (master: the client, x-support
+         * or protocol version, before its reconnect(true)): the next connect moves the units (they reopen
+         * with the new one) instead of keeping them on the same URL (_lmMbCarryFor) */
+        _lmMbHandshakeChanged() {
+            this._lmMbHsStale = true;
+        },
+        /* #137 gap 1: P1's life ended while the units keep their sockets ('keep': its socket lost, onClose,
+         * or a reconnect to the same server, _lmConnResetLink). The focus on P1 goes to a living unit
+         * (lmMbFallbackUnit 'disconnect': automatic, never a spawn; one not placed yet takes it later,
+         * lmMbFocusLater). P1's life input (Pause, permanent feed, the aim lock: application._lmLifeInputEnd)
+         * ends with its life unless you steer a living unit, as onPlayerDeath; a focus that moved ended it
+         * already (lmSetMbUnit). true while one of ours still lives (no death menu: lmMbDeathMenuDue). */
         _lmMbMainLost(): boolean {
-            if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers.selectPlayer || typeof lmMbFallbackUnit !== 'function') return false;
-            if (!(+/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0)) {
+            var before = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0;
+            var reg = typeof lmMbPlayers !== 'undefined' && typeof lmMbPlayers.selectPlayer === 'function' && typeof lmMbFallbackUnit === 'function';
+            if (reg && !before) {
                 var n = lmMbFallbackUnit(this, 'disconnect');
                 if (n) lmMbPlayers.selectPlayer(n, 'disconnect');
             }
-            return typeof lmMbDeathMenuDue === 'function' && !lmMbDeathMenuDue();
+            var f = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0;
+            var steer = f && typeof getActiveSpect === 'function' ? getActiveSpect(f) : null;
+            var app = window.application;
+            if (f === before && !(steer && typeof lmMbAlive === 'function' && lmMbAlive(steer)) && app && typeof app._lmLifeInputEnd === 'function') {
+                try { app._lmLifeInputEnd(true); } catch (e) { console.error('[LM] life input end of P1 failed:', e); }
+            }
+            return !!reg && typeof lmMbDeathMenuDue === 'function' && !lmMbDeathMenuDue();
         },
         /* #137 gap 1: the main connection's first border after the units were kept (LM.addSpect, before
          * the borders units kept pending): every kept unit with a fixed frame placed its cells against the
          * recorded anchor (_lmMbAnchor) and is reprojected to the new main centre and scale (affine:
          * exact). Its orientation state stays (multibox README "Main connection lost, server change").
+         * Every kept unit that had given up reconnecting meanwhile (FAILED) tries again here, once per
+         * such reconnect (Spect#_lmReviveGaveUp: its own reconnect, a new budget; _lmMbRevived counts them).
          * Returns how many units were reprojected; the anchor goes either way. */
         _lmMbReattach(): number {
-            var a = this._lmMbAnchor, n = 0;
+            var a = this._lmMbAnchor, n = 0, revived = 0;
             this._lmMbAnchor = null;
             if (!a || typeof lmMbUnits !== 'function') return 0;
             var units = lmMbUnits();
             for (var i = 0; i < units.length; i++) {
                 var u = units[i];
-                if (!u || u._lmRemoved || !u.mapOffsetFixed) continue;
+                if (!u || u._lmRemoved) continue;
+                if (typeof u._lmReviveGaveUp === 'function') {
+                    try { if (u._lmReviveGaveUp()) { revived++; continue; } } catch (e) { console.error('[SPECT] reconnect of unit ' + u.number + ' failed:', e); }
+                }
+                if (!u.mapOffsetFixed) continue;
                 var old = u._lmXf();
                 old.mx = a.cx; old.my = a.cy; old.mkx = a.kx; old.mky = a.ky;
                 try { u._lmReproject(old); n++; } catch (e) { console.error('[SPECT] re-anchoring of unit ' + u.number + ' failed:', e); }
             }
             if (n && typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
+            this._lmMbRevived = revived;
+            if (revived) console.log('[SPECT] ' + revived + ' multibox unit(s) that had given up reconnect with the main connection');
             return n;
         },
         /* The world reset: the one place that empties the world collections (indexedCells, cells,

@@ -102,7 +102,7 @@
                 }
                 self.localStorage.setItem("ogarioClientVersionString", serverVersion);
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setClientVersion called, reconnecting");
-                this.reconnect(true);
+                this._lmVersionReconnect();
             }
         },
         setxsupportprotoversion(serverVersion: string) {
@@ -111,7 +111,7 @@
                 this.xsupportprotoversion = serverVersion;
                 self.localStorage.setItem("ogarioXProtoVersion", serverVersion);
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setxsupportprotoversion called, reconnecting");
-                this.reconnect(true);
+                this._lmVersionReconnect();
             }
         },
         setProtocolVersion(serverVersion: string) {
@@ -121,8 +121,16 @@
                 this.protocolVersion = Number(serverVersion);
                 self.localStorage.setItem("ogarioProtocolVersion", serverVersion);
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " ProtocolVersion called, reconnecting");
-                this.reconnect(true);
+                this._lmVersionReconnect();
             }
+        },
+        /* the same-server reconnect of a client, x-support or protocol version change. The multibox units
+         * opened their sockets with the old handshake: they reopen with the new one (#137 gap 1,
+         * world-session.js LM._lmMbHandshakeChanged: the next connect moves them instead of keeping them) */
+        _lmVersionReconnect() {
+            var lm = self.legendmod;
+            if (lm && typeof lm._lmMbHandshakeChanged === 'function') lm._lmMbHandshakeChanged();
+            return this.reconnect(true);
         },
         parseClientVersion(styleValue: unknown) {
             var parts =

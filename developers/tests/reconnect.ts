@@ -2710,9 +2710,14 @@ pending.push((async () => {
     const w = world({}), L = w.LM, noop = (): void => { }, store = new Map<string, string>();
     const spv = block(msrc, '        setProtocolVersion(serverVersion) {');
     if (!spv) throw new Error('code not found: setProtocolVersion');
-    const master = Object.assign((new Function('self', 'consoleMsgLMMaster', 'console', 'return ({' + spv + '});') as (...a: unknown[]) => {
+    /* the version change's reconnect (#137 gap 1: the multibox units' handshake is stale too, LM._lmMbHandshakeChanged) */
+    const vrc = block(msrc, '        _lmVersionReconnect() {');
+    if (!vrc) throw new Error('code not found: _lmVersionReconnect');
+    let hsChanged = 0;
+    const master = Object.assign((new Function('self', 'consoleMsgLMMaster', 'console', 'return ({' + spv + ',\n' + vrc + '});') as (...a: unknown[]) => {
         setProtocolVersion(s: string): void;
-    })({ localStorage: { setItem: (k: string, v: string) => store.set(k, String(v)) } }, '', { log: noop }), { protocolVersion: 23, reconnects: 0, reconnect() { this.reconnects++; } });
+    })({ localStorage: { setItem: (k: string, v: string) => store.set(k, String(v)) }, legendmod: { _lmMbHandshakeChanged() { hsChanged++; } } }, '', { log: noop }),
+    { protocolVersion: 23, reconnects: 0, reconnect(same?: boolean) { if (same === true) this.reconnects++; return true; } });
     w.win.master = master as unknown as Record<string, unknown>; w.win.gameBots = {}; w.win.customProtol = 6; w.win.customClient = 1;
     const stub = mkStub();
     const base: Record<string, unknown> = { window: w.win, master, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0, clearTimeout: noop,
@@ -2730,8 +2735,8 @@ pending.push((async () => {
     const v1 = open(AG, true), b1 = w.win.gameBots.protocolVersion;
     master.setProtocolVersion('24');
     const v2 = open(AG, true), b2 = w.win.gameBots.protocolVersion;
-    check('BOT-09: after setProtocolVersion the player sends master\'s new version (no reload), the bots get the same one',
-        v1 === 23 && b1 === 23 && master.reconnects === 1 && master.protocolVersion === 24 && v2 === 24 && L.protocolVersion === 24 && b2 === v2 && store.get('ogarioProtocolVersion') === '24',
+    check('BOT-09: after setProtocolVersion the player sends master\'s new version (no reload), the bots get the same one; the same-server reconnect marks the multibox units\' handshake stale once (#137 gap 1)',
+        v1 === 23 && b1 === 23 && master.reconnects === 1 && hsChanged === 1 && master.protocolVersion === 24 && v2 === 24 && L.protocolVersion === 24 && b2 === v2 && store.get('ogarioProtocolVersion') === '24',
         JSON.stringify({ v1, b1, v2, b2, lm: L.protocolVersion, m: master.protocolVersion }));
     const v3 = open(EL, false), b3 = w.win.gameBots.protocolVersion;
     check('BOT-09: a server without integrity still sends window.customProtol, and the bots get it', v3 === 6 && b3 === 6, JSON.stringify({ v3, b3 }));
@@ -4537,6 +4542,39 @@ pending.push((async () => {
     const plainLink = log.join() + ' ' + lp._lmBorderCX + '/' + lp._lmBorderKY + ' ' + lp.mapOffsetFixed;
     check('#137 gap 1 _lmConnResetLink: keep flushes with the carry and keeps the border centre and scale (the units\' anchor); otherwise the plain flush clears them',
         keepLink === 'close,carry:keep 50/1.01 false' && plainLink === 'close,flush null/null false', keepLink + ' | ' + plainLink);
+    /* P1 alive on a reconnect to the same server beside kept units: its life ends there as on a lost socket
+     * (play false, _lmMbMainLost: the focus off P1, its life input); another carry or P1 dead: nothing */
+    interface LifeLm { play: boolean; _lmConnResetLink(seq: number, carry: string): void }
+    const lifeRun = (c: string, alive: boolean): string => {
+        const w: Record<string, unknown> = { legendmod: null, lmMbPlayers: null, _lmReplayQuiet: 0 };
+        const o = Object.assign((new Function('window', 'lmSetLegendWorld', 'LM', 'return ({' + srcAst.members('LM/_lmConnResetLink') + '});') as
+            (w: unknown, s: () => void, l: unknown) => Record<string, unknown>)(w, () => { }, {}), {
+            play: alive, closeConnection() { log.push('close'); }, _lmFlushConnection(cc: string) { log.push('carry:' + cc); }, flushCellsData() { log.push('flush'); },
+            _lmMbMainLost(this: LifeLm) { log.push('lost:' + this.play); return true; }
+        }) as unknown as LifeLm;
+        w.legendmod = o;
+        log.length = 0; o._lmConnResetLink(7, c);
+        return log.join() + ' ' + o.play;
+    };
+    const lifeKeep = lifeRun('keep', true), lifeDead = lifeRun('keep', false), lifeMove = lifeRun('move', true), lifePlain = lifeRun('', true);
+    check('#137 gap 1 _lmConnResetLink: P1 alive on a same-URL reconnect beside kept units: its life ends (play false, then _lmMbMainLost); dead, move or no units: no lost life here',
+        lifeKeep === 'close,carry:keep,lost:false false' && lifeDead === 'close,carry:keep false' && lifeMove === 'close,carry:move true' && lifePlain === 'close,flush true',
+        [lifeKeep, lifeDead, lifeMove, lifePlain].join(' | '));
+    /* _lmConnResetOrientation: kept units (carry 'keep') with Rotate Map on (vnr != 0) turn back through the
+     * orientation owner (application._applyAbsoluteVnr(0), called while vnr is still the old one); otherwise
+     * only the assignment */
+    const oriRun = (c: string, vnr: number): string => {
+        const calls: string[] = [];
+        const lmo: Record<string, unknown> = { vnr };
+        const w: Record<string, unknown> = { legendmod: lmo, application: { _applyAbsoluteVnr(v: number) { calls.push('abs:' + v + '@' + lmo.vnr); lmo.vnr = v; return true; } } };
+        const o = (new Function('window', 'console', 'return ({' + srcAst.members('LM/_lmConnResetOrientation') + '});') as
+            (w: unknown, c: unknown) => { _lmConnResetOrientation(c: string): void })(w, { error() { calls.push('err'); } });
+        o._lmConnResetOrientation(c);
+        return calls.join() + ' vnr ' + lmo.vnr;
+    };
+    const oriKeep = oriRun('keep', 2), oriKeep0 = oriRun('keep', 0), oriMove = oriRun('move', 3), oriPlain = oriRun('', 1);
+    check('#137 gap 1 _lmConnResetOrientation: kept units with vnr 2 turn through application._applyAbsoluteVnr(0) (cells, pellets, held boxes); vnr 0, move or no units: the bare reset',
+        oriKeep === 'abs:0@2 vnr 0' && oriKeep0 === ' vnr 0' && oriMove === ' vnr 0' && oriPlain === ' vnr 0', [oriKeep, oriKeep0, oriMove, oriPlain].join(' | '));
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {

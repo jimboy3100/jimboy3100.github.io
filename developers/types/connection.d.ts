@@ -145,7 +145,9 @@ interface LmConnection {
      * Spectate request stays) */
     _lmConnResolve(t: string): LmConnTarget;
     _lmConnAccountSwitch(t: string, r: LmConnTarget): boolean;
-    _lmConnResetOrientation(): void;
+    /* carry: the multibox units' part of this connect (#137 gap 1: 'keep' turns the kept units' cells through
+     * application._applyAbsoluteVnr) */
+    _lmConnResetOrientation(carry?: LmMbCarry): void;
     _lmConnResetLink(seq: ConnectionGeneration, carry?: LmMbCarry): void;
     _lmConnResetServer(t: string, r: LmConnTarget, keepWorldSpec: boolean): void;
     /* the one binding of a new game socket of connection seq: it becomes socket (_lmConnAdopt), and
@@ -886,13 +888,18 @@ interface LmConnection {
     /* #137 gap 1 (multibox README "Main connection lost, server change"): the units' part of the flush in
      * progress (only _lmFlushConnection sets it), the decision, the connection-level flush with it, P1's
      * lost life beside the kept units (true: one of ours lives), the kept units' anchor and its re-anchoring
-     * at the next connection's border (the number of units reprojected) */
+     * at the next connection's border (the number of units reprojected; the units that had given up
+     * reconnect there, _lmMbRevived their count), and the units' handshake made stale by a version change
+     * (_lmMbHandshakeChanged: the next connect moves them instead of keeping them) */
     _lmMbCarry?: LmMbCarry | undefined;
     _lmMbAnchor?: LmMbAnchor | null | undefined;
+    _lmMbRevived?: number | undefined;
+    _lmMbHsStale?: boolean | undefined;
     _lmMbCarryFor(next?: string, nextType?: LmServerType): LmMbCarry;
     _lmFlushConnection(carry: LmMbCarry): void;
     _lmMbMainLost(): boolean;
     _lmMbReattach(): number;
+    _lmMbHandshakeChanged(): void;
     /* LMexpress/engine/core/world/world-state.ts */
     SSCellsCache: LmThreatCache;
     STECellsCache: LmThreatCache;

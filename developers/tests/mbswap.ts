@@ -2663,16 +2663,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
 {
     interface CCell { id: number; spectator?: number; x: number; _cellsIdx?: number; _playerIdx?: number }
     interface CXf { mx: number; my: number; mkx: number; mky: number }
-    interface CUnit { number: number; player: boolean; _lmRemoved?: boolean; mapOffsetFixed: boolean; mapOffsetX: number; mapOffsetY: number; fixX: number; fixY: number; fix3x: number; fix3y: number; _lmKX: number; _lmKY: number; cell: CCell; _lmXf(): CXf; _lmReproject(o: CXf): void }
+    interface CUnit { number: number; player: boolean; _lmRemoved?: boolean; mapOffsetFixed: boolean; mapOffsetX: number; mapOffsetY: number; fixX: number; fixY: number; fix3x: number; fix3y: number; _lmKX: number; _lmKY: number; cell: CCell; _lmXf(): CXf; _lmReproject(o: CXf): void; _lmReviveGaveUp?(): boolean }
     interface CLM {
         ws: string; serverType: string; _lmBorderCX: number; _lmBorderCY: number; _lmBorderKX: number; _lmBorderKY: number; mapMinX: number; mapOffsetFixed: boolean;
         indexedCells: Record<number, CCell>; cells: CCell[]; cellcolors: object; _lmMbCarry?: string; _lmMbAnchor?: { cx: number; cy: number; kx: number; ky: number } | null;
         _lmWorldResetLast?: { scope: string }; _lmMbCarryFor(next?: string, type?: string): string; _lmFlushConnection(c: string): void; flushCellsData(): void; _lmMbReattach(): number; _lmMbMainLost(): boolean;
+        _lmMbHandshakeChanged(): void; _lmMbRevived?: number;
     }
     const cb = testHelpers.codeBlock;
     const need = (h: string, src: string): string => { const b = cb(src, h); if (!b) throw new Error('CARRY: ' + h.trim() + ' not found'); return b; };
     const members = ['        flushCellsData(preserveMapGeometry) {', '        _lmFlushConnection(carry) {', '        _lmMbCarryFor(next, nextType) {', '        _lmMbMainLost() {',
-        '        _lmMbReattach() {', '        _lmWorldReset(scope, why) {'].map((h) => need(h, v4));
+        '        _lmMbReattach() {', '        _lmMbHandshakeChanged() {', '        _lmWorldReset(scope, why) {'].map((h) => need(h, v4));
     const coords = ['function lmRawToWorld(', 'function lmWorldToRaw(', 'function lmMainCentre(', 'function lmMainScale(', 'function lmDisplayFlip(', 'function lmXfFwd(', 'function lmXfInv('].map((h) => need(h, sp));
     const HOST = hostHelpers.hostHelpers();
     const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { } }, _lmAddrParts: HOST._lmAddrParts };
@@ -2680,7 +2681,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     vm.createContext(ctx);
     vm.runInContext([coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
         'var calls = window.calls = [], drawRender = window.drawRender = { camX: 5, camY: 6 }, spects = window.spects = [], units = window.units = [];',
-        'var lmMbPlayers = window.lmMbPlayers = { selectPlayer: function (t, w) { calls.push("select:" + t + ":" + w); return true; } };',
+        'var lmMbPlayers = window.lmMbPlayers = { selectPlayer: function (t, w) { calls.push("select:" + t + ":" + w); window.multiboxPlayerEnabled = t || null; return true; } };',
+        /* P1's life input (_lmMbMainLost) and the unit in focus (alive: lmMbAlive) */
+        'var application = window.application = { _lmLifeInputEnd: function (l) { calls.push("lifeEnd:" + l); } };',
+        'function getActiveSpect(n) { return n ? window.activeSpect || null : null; } function lmMbAlive(s) { return !!s && !!s.alive; }',
         'function lmSetMbUnit(n) { calls.push("set:" + n); } function lmTimeAlive() { } function lmObsResetAll() { calls.push("obsReset"); } function lmFoodRebuild() { }',
         'function _isExpandingLandClient() { return false; } function lmMbUnits() { return units.slice(); }',
         'function lmMbFallbackUnit(p, why) { calls.push("fallback:" + why); return window.fallbackTo; } function lmMbDeathMenuDue() { return !window.anyAlive; }',
@@ -2718,6 +2722,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     ctx._lmReplayQuiet = 1; d.push(LM._lmMbCarryFor()); ctx._lmReplayQuiet = 0;
     check('CARRY (#137 gap 1) the decision: no unit / only a removed one: end; lost: keep; the same URL: keep; another arena: move; another game, Sigmally, a private room, a replay, a server without units, a replay rebuilt: end',
         d.join() === ',,keep,keep,move,,,,,,', d.join());
+    /* a version change (master._lmVersionReconnect -> _lmMbHandshakeChanged): the next connect to the same URL moves
+     * the units (they reopen with the new handshake), once; a lost socket does not use it up; no URL is no lost socket */
+    LM._lmMbHandshakeChanged();
+    const hs = [LM._lmMbCarryFor(), LM._lmMbCarryFor('wss://arena-1.agar.io:443', 'agario'), LM._lmMbCarryFor('wss://arena-1.agar.io:443', 'agario'), LM._lmMbCarryFor('', 'agario')];
+    check('CARRY a version change: the same URL moves the units once (keep after), a lost socket keeps them and does not use it up, an empty URL ends',
+        hs.join() === 'keep,move,keep,', hs.join());
     /* the flush with the units kept */
     const main: CCell = { id: 1, x: 0 }, uc: CCell = u2.cell, colours = { a: 1 };
     Object.assign(LM, { indexedCells: { 1: main, [uc.id]: uc }, cells: [main, uc], playerCells: [main], playerCellsMulti: [uc], food: [], viruses: [], removedCells: [], cellcolors: colours });
@@ -2735,6 +2745,16 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const n1 = LM._lmMbReattach(), n2 = LM._lmMbReattach();
     check('CARRY re-anchoring at the new main border: the unit with a fixed frame lands where a packet under the new border puts it (the unfixed and the removed one untouched), once',
         n1 === 1 && n2 === 0 && Math.abs(u2.cell.x - want) < 1e-6 && u3.cell.x === x3 && u4.cell.x === x4 && LM._lmMbAnchor === null, n1 + '/' + n2 + ' ' + u2.cell.x + ' vs ' + want);
+    /* the units that gave up while P1 was lost reconnect at that border, once (Spect#_lmReviveGaveUp); a removed one never */
+    const rv = { u2: 0, u3: 0, u4: 0 };
+    u2._lmReviveGaveUp = () => { rv.u2++; return false; };
+    u3._lmReviveGaveUp = () => { rv.u3++; return true; };
+    u4._lmReviveGaveUp = () => { rv.u4++; return true; };
+    LM._lmMbAnchor = { cx: 80, cy: 10, kx: 1.02, ky: 0.97 };
+    const ra1 = LM._lmMbReattach(), rev1 = LM._lmMbRevived, ra2 = LM._lmMbReattach();
+    check('CARRY at the new main border a unit that had given up reconnects (one try per reconnect), the placed one is reprojected, the removed one untouched; no anchor: nothing',
+        ra1 === 1 && rev1 === 1 && ra2 === 0 && rv.u2 === 1 && rv.u3 === 1 && rv.u4 === 0, JSON.stringify({ ra1, rev1, ra2, rv }));
+    delete u2._lmReviveGaveUp; delete u3._lmReviveGaveUp; delete u4._lmReviveGaveUp;
     /* the plain connection-level flush (the session ends) */
     calls.length = 0;
     LM._lmMbAnchor = { cx: 1, cy: 1, kx: 1, ky: 1 };
@@ -2745,19 +2765,29 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* P1's lost life */
     calls.length = 0; ctx.multiboxPlayerEnabled = 0; ctx.fallbackTo = 5; ctx.anyAlive = true;
     const lost1 = LM._lmMbMainLost(), c1 = calls.join();
-    calls.length = 0; ctx.multiboxPlayerEnabled = 3;
+    calls.length = 0; ctx.multiboxPlayerEnabled = 3; ctx.activeSpect = { alive: true };
     const lost2 = LM._lmMbMainLost(), c2 = calls.join();
     ctx.anyAlive = false;
     const lost3 = LM._lmMbMainLost();
     check('CARRY P1 lost beside a living unit: the focus on P1 goes to it (disconnect), a unit in focus keeps it, no menu while one lives',
         lost1 === true && c1 === 'fallback:disconnect,select:5:disconnect' && lost2 === true && c2 === '' && lost3 === false, [lost1, c1, lost2, c2, lost3].join(' | '));
+    /* P1's life input (Pause, permanent feed, aim lock) ends with its lost life unless the focus moved (the focus
+     * change ended it) or you steer a living unit */
+    calls.length = 0; ctx.multiboxPlayerEnabled = 0; ctx.fallbackTo = 0; ctx.anyAlive = true;
+    LM._lmMbMainLost(); const c4 = calls.join();
+    calls.length = 0; ctx.multiboxPlayerEnabled = 3; ctx.activeSpect = { alive: false };
+    LM._lmMbMainLost(); const c5 = calls.join();
+    ctx.activeSpect = null; ctx.multiboxPlayerEnabled = 0;
+    check('CARRY P1 lost with the focus on it and no unit to take it, or on a dead unit: its life input ends (lost); moved or steering a living unit: not here',
+        c4 === 'fallback:disconnect,lifeEnd:true' && c5 === 'lifeEnd:true' && c1.indexOf('lifeEnd') < 0 && c2 === '', c4 + ' | ' + c5);
     /* the real Spect#_lmServerMove (unit-socket.js): an open unit's socket is dropped as a lost one (its handlers
      * detached, closed, its own onclose with that socket and generation, a new reconnect budget); a unit without a
      * socket (given up) gets a 1 s reconnect that opens the new server; a spectator, a removed or a closed unit: nothing */
     interface MSock { onopen: unknown; onmessage: unknown; onerror: unknown; onclose: unknown; closed: number; close(): void }
-    interface MUnit { player: boolean; closedByUser: boolean; _lmRemoved: boolean; socket: MSock | null; connectionGeneration: number; _reconnectAttempts: number; _openedAt: number; reconnectTimer: unknown; log: string[]; _lmServerMove(): boolean }
+    interface MUnit { player: boolean; closedByUser: boolean; _lmRemoved: boolean; socket: MSock | null; connectionGeneration: number; _reconnectAttempts: number; _openedAt: number; reconnectTimer: unknown; log: string[]; _lmServerMove(): boolean; _lmReviveGaveUp(): boolean }
     const mt: Array<{ fn: () => void; ms: number }> = [];
-    const moveSrc = need('        _lmServerMove() {', sp);
+    /* with the shared 1 s reconnect (_lmReconnectSoon) and the revive at P1's same-server reconnect (_lmReviveGaveUp) */
+    const moveSrc = ['        _lmServerMove() {', '        _lmReviveGaveUp() {', '        _lmReconnectSoon() {'].map((h) => need(h, sp)).join(',\n');
     const mkMove = (o: Partial<MUnit>): MUnit => Object.assign((new Function('setTimeout', 'clearTimeout', 'return ({' + moveSrc + '});') as
         (st: (fn: () => void, ms: number) => number, ct: () => void) => object)((fn, ms) => { mt.push({ fn, ms }); return mt.length; }, () => { }), {
         player: true, closedByUser: false, _lmRemoved: false, socket: null, connectionGeneration: 4, _reconnectAttempts: 6, _openedAt: 9, reconnectTimer: null, log: [] as string[],
@@ -2775,6 +2805,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const none = [mkMove({ player: false, socket: sock }), mkMove({ _lmRemoved: true }), mkMove({ closedByUser: true })].map((u) => u._lmServerMove());
     check('CARRY Spect#_lmServerMove: an open unit drops its socket as a lost one (detached, closed, its onclose, a new budget); one that gave up reconnects in 1 s; a spectator, removed or closed unit: nothing',
         openOk && gaveUpOk && none.every((x) => x === false) && sock.closed === 1, JSON.stringify({ openOk, gaveUpOk, none, open: open.log, gaveUp: gaveUp.log }));
+    /* Spect#_lmReviveGaveUp (P1 back on the same server): only a unit that gave up (no socket, no retry timer)
+     * reconnects, in 1 s with a new budget, once (its armed timer makes a second call a no-op) */
+    mt.length = 0;
+    const failedU = mkMove({}), v1 = failedU._lmReviveGaveUp(), v1b = failedU._lmReviveGaveUp();
+    const reviveArmed = v1 && !v1b && mt.length === 1 && mt[0].ms === 1000 && failedU._reconnectAttempts === 0 && failedU._openedAt === 0 && failedU.log.join() === 'sync:socket close';
+    if (mt[0]) mt[0].fn();
+    const reviveOk = reviveArmed && failedU.log.join() === 'sync:socket close,connect';
+    const sock2: MSock = { onopen: 1, onmessage: 1, onerror: 1, onclose: 1, closed: 0, close() { this.closed++; } };
+    const noRevive = [mkMove({ socket: sock2 }), mkMove({ reconnectTimer: 7 }), mkMove({ player: false }), mkMove({ _lmRemoved: true }), mkMove({ closedByUser: true })].map((u) => u._lmReviveGaveUp());
+    check('CARRY Spect#_lmReviveGaveUp: a unit that gave up reconnects in 1 s with a new budget, once; open, retrying, spectator, removed or closed: nothing (its socket untouched)',
+        reviveOk && noRevive.every((x) => x === false) && sock2.closed === 0 && mt.length === 1, JSON.stringify({ reviveOk, noRevive, log: failedU.log, timers: mt.length }));
 }
 
 {

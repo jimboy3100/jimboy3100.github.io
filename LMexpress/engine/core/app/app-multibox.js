@@ -19,7 +19,7 @@
          * tiles stay open as they are (same sockets, same numbers). The focus goes to the unit addBox
          * returned: its number is whatever spects held before (16 or more while Full Map runs), it was always 1
          * only because every spectator socket was closed first (LM.flushSpecsData, which is the
-         * server change / lost connection shutdown, not this). No unit (addBox missing or the
+         * end of the main session: another game, a private room, a replay..., not this). No unit (addBox missing or the
          * connection could not be made): nothing changes, the main session goes on. */
         _lmMbStart() {
             var add = typeof window.addBox === "function" ? window.addBox : (typeof addBox === "function" ? addBox : null), unit = null;

@@ -98,7 +98,7 @@ var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lm
         this._rebuild();
         return true;
     },
-    /* every unit slot freed (all units closed: server change, lost main connection); returns them */
+    /* every unit slot freed (all units closed: the main session ended, LM.flushSpecsData without a carry); returns them */
     releaseAll: function () {
         var gone = this.ordered.slice();
         for (var i = 2; i <= LM_MB_MAX_PLAYERS; i++) {
@@ -1091,8 +1091,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * place on the map). Any other why is automatic and never spawns: 'death' / 'lost' (the switch
      * after a death), 'disconnect' / 'removed' (the camera fallback of a lost or removed unit),
      * 'later' (a focus due once the unit's place is known or its spawn came), 'stop' (multibox
-     * ends: LM._lmMbStop), 'session' (every unit closed with the connection: a server change, a lost
-     * main connection, LM.flushCellsData / flushSpecsData), 'play' (P1 plays: sendNick), 'practice'
+     * ends: LM._lmMbStop), 'session' (the main session ended and closed every unit, or a server change of
+     * the same game whose units reconnect there: LM.flushCellsData / flushSpecsData), 'play' (P1 plays: sendNick), 'practice'
      * (a Practice session starts), 'chosen' (the focus write that ends a user's choice, from
      * application._lmMbFocus: part of that selection, so selectWhy / selectCount keep the user's
      * why): lmSetMbUnit, which stays the only writer of window.multiboxPlayerEnabled, activeSlot and

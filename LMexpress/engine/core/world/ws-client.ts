@@ -34,7 +34,12 @@
                 clearTimeout(this._lmConnFxTimer);
                 this._lmConnFxTimer = null;
             }
-            this._lmConnResetOrientation();
+            /* #137 gap 1: what the multibox units do on this connect, asked once while the old ws and
+             * serverType are still set (world-session.js _lmMbCarryFor: keep on the same URL, move to another
+             * server of the same game, else the session ends) and before the orientation reset, which turns
+             * the cells of units kept back to the unmirrored frame; no URL is no lost socket ('') */
+            var _lmMbCarry: LmMbCarry = typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor(t || '', _earlyType) : '';
+            this._lmConnResetOrientation(_lmMbCarry);
 
             /* Cancel any pending automatic reconnect timer belonging to the previous connection before
              * beginning the new one. */
@@ -71,10 +76,7 @@
             var _connectSeq = this._connectSeq;
             if (window._lmHooks) window._lmHooks.emit('connectStarted', { conn: this, seq: _connectSeq, url: t });
             this._lmConnTo('connecting', 'connect');
-            /* #137 gap 1: what the multibox units do on this connect, asked while the old ws and serverType
-             * are still set (world-session.js _lmMbCarryFor: keep on the same URL, move to another server of
-             * the same game, else the session ends) */
-            this._lmConnResetLink(_connectSeq, typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor(t, _earlyType) : '');
+            this._lmConnResetLink(_connectSeq, _lmMbCarry);
             var _fxSeq = this._connectSeq;
             var _fxTarget = t;
             var fxTimer = setTimeout(function () {
@@ -343,8 +345,15 @@
          * coordinate system only: never carry vnr, bgpi, manualRotation or manualRotationLocked into another
          * connection. Different Agar.io arena connections can expose different mirrored coordinate
          * orientations, so the new arena must be detected independently. */
-        _lmConnResetOrientation() {
-            /* Start with canonical unmirrored local coordinates. */
+        _lmConnResetOrientation(carry) {
+            /* Start with canonical unmirrored local coordinates. #137 gap 1: the multibox units kept on a
+             * reconnect to the same server (carry 'keep') keep their cells, pellets and held camera boxes,
+             * drawn in the old orientation: they turn with the map through its owner
+             * (application._applyAbsoluteVnr, _retranslateAllOnFlip), not only by the assignment below */
+            var _lmApp = window.application;
+            if (carry === 'keep' && window.legendmod.vnr && _lmApp && typeof _lmApp._applyAbsoluteVnr === 'function') {
+                try { _lmApp._applyAbsoluteVnr(0); } catch (e) { console.error('[LM] orientation reset of the kept units failed:', e); }
+            }
             window.legendmod.vnr = 0;
             /* bgpi = 4: orientation/quadrant not yet safely known; calculatebgpi() replaces it after
              * receiving enough valid raw server-coordinate information. */
@@ -373,9 +382,16 @@
         _lmConnResetLink(seq, carry) {
             this._lmLastDisconnect = null;
             window._lmLastDisconnect = null;
+            /* #137 gap 1: P1 alive on a reconnect to the same server beside kept units: its life ends here
+             * (the new socket's setup clears play too), as on a lost socket (onClose, _lmMbMainLost) */
+            var _lmMainEnds = carry === 'keep' && this === window.legendmod && !!this.play && !window._lmReplayQuiet;
             this.closeConnection();
             if (carry) this._lmFlushConnection(carry);
             else this.flushCellsData();
+            if (_lmMainEnds) {
+                this.play = false;
+                if (typeof this._lmMbMainLost === 'function') this._lmMbMainLost();
+            }
             /* no replay plays on a new connection: playReplayLM sets it once the replay connection
              * has the joined recording (replay^<key> of a recording no longer in memory leaves it
              * null, so Replay Studio stops instead of driving the replay before into the emptied world) */

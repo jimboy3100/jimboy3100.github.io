@@ -222,8 +222,9 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
 | --- | --- | --- |
 | P1's socket lost (onClose / onError of the main socket, not a replay) | `ws-lifecycle.js` | `'keep'` |
 | P1 reconnects to the same URL (`next === LM.ws`: its retry, master's same-server reconnect, the same server picked) | `connect` (`ws-client.js`) | `'keep'` |
-| another server of the same game (`nextType === LM.serverType`: another agar.io arena or mode, another Expanding Land or private server) | `connect` | `'move'` |
-| another game or account domain, Sigmally / Senpa, a private room, a replay, Practice, no unit there, or the current server one where units do not play (`Spect._lmNoUnitServer`) | `connect`, Practice | `''` |
+| the same URL after a client, x-support or protocol version change (`master._lmVersionReconnect` -> `LM._lmMbHandshakeChanged`: the units' handshake is stale; read and cleared by the next connect's decision) | `connect` | `'move'` |
+| another server of the same game (`nextType === LM.serverType`): another agar.io arena, a mode, region or party change (master's `'mode-change'`, `'region-change'`, `'create-party'`, a party join), another Expanding Land or private server. The units follow P1 there, as Delta's do | `connect` | `'move'` |
+| another game or account domain, Sigmally / Senpa, a private room, a replay, Practice, a connect without a URL, no unit there, or the current server one where units do not play (`Spect._lmNoUnitServer`) | `connect`, Practice | `''` |
 
 - `'keep'`: `LM._lmFlushConnection('keep')` flushes only the main connection's world (`_lmWorldReset`
   scope `'main-lost'`: the units' cells, pellets, viruses and fading cells stay, the main cell identities
@@ -231,13 +232,21 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
   keeps them too, only `mapOffsetFixed` goes so that the new border is taken) and the camera, closes the
   Full Map tiles and the in-game spectator (`flushSpecsData('keep')`; `_lmSpecReconcile` opens them again
   from the new border) and does not select P1 (`'session'` is not used). The anchor (`LM._lmMbAnchor`, the
-  main centre and scale the units' transforms use) is recorded once. P1's life ends (onClose); while a
-  unit lives the focus on P1 goes to it (`LM._lmMbMainLost`: `lmMbFallbackUnit(LM, 'disconnect')`) and no
-  death menu opens (`lmMbDeathMenuDue`). The new connection's first border re-anchors the units
+  main centre and scale the units' transforms use) is recorded once. P1's life ends (onClose, or
+  `_lmConnResetLink` on a reconnect to the same URL while P1 played); while a unit lives the focus on P1
+  goes to it (`LM._lmMbMainLost`: `lmMbFallbackUnit(LM, 'disconnect')`) and no death menu opens
+  (`lmMbDeathMenuDue`, onClose). P1's life input (Pause, permanent feed, the aim lock:
+  `application._lmLifeInputEnd(true)`) ends with it unless the focus moved (the focus change ended it) or
+  you steer a living unit, as after P1's death. On the reconnect `connect` asks the decision before the
+  orientation reset: with Rotate Map on (`vnr` not 0) the kept units' cells, pellets and held camera boxes
+  turn back to the unmirrored frame through the orientation owner (`application._applyAbsoluteVnr(0)`,
+  `_retranslateAllOnFlip`; `_lmConnResetOrientation('keep')`). The new connection's first border re-anchors the units
   (`LM.addSpect` -> `LM._lmMbReattach`, at a border of the current connection, `_lmServerBorderNow`: not a
   spectator toggle while P1 is lost; before the borders units kept pending): every unit with a fixed
-  frame reprojects its cells from the recorded anchor to the new one (`Spect#_lmReproject`, affine: exact).
-  Its orientation state stays: a unit is steered through its own transform both ways (its cells and its
+  frame reprojects its cells from the recorded anchor to the new one (`Spect#_lmReproject`, affine: exact),
+  and a unit that gave up reconnecting while P1 was lost (FAILED: no socket, no retry timer) tries again
+  through its own reconnect with a new budget, once per such reconnect (`Spect#_lmReviveGaveUp`, the 1 s
+  reconnect `_lmReconnectSoon` it shares with `_lmServerMove`). Its orientation state stays: a unit is steered through its own transform both ways (its cells and its
   cursor), so a mirror between the old and the new main socket only misplaces it against P1's view, and
   the orientation check that runs on every new pair of top-player lists (`detectOrientation`, VERIFIED ->
   CONFLICTED -> verified again) corrects it at the first evidence. Making it PROVISIONAL instead hid its
@@ -255,8 +264,10 @@ main connection's world is flushed, gives the units' part (`LmMbCarry`):
 
 Bounded: the decision reads the unit list; the re-anchoring walks each unit's cells once; nothing waits
 on P1 (a unit keeps its own reconnect backoff) and P1's reconnect waits on no unit. Tests: `mbswap.js`
-"CARRY" (the decision, the re-anchoring, `flushSpecsData('keep' / 'move')` in the multibox scene with the
-lifecycle checks) and `reconnect.js` "#137" (onClose and `_lmConnResetLink` with the carry).
+"CARRY" (the decision with a version change, the re-anchoring and the revive, P1's lost life and its life
+input, `_lmServerMove` / `_lmReviveGaveUp`, `flushSpecsData('keep' / 'move')` in the multibox scene with the
+lifecycle checks) and `reconnect.js` "#137" (onClose, `_lmConnResetLink` with the carry and P1's life,
+`_lmConnResetOrientation` with `vnr` 2) and "BOT-09" (the version change marks the handshake stale).
 
 ## Lifecycle
 

@@ -504,6 +504,9 @@ interface LmMaster {
     setPartyState(value: string): void;
     connect(endpoint: unknown, generation?: number | null): void;
     reconnect(sameServer?: boolean, reason?: string): boolean;
+    /* the same-server reconnect of a version change; the multibox units reopen with the new handshake
+     * (LM._lmMbHandshakeChanged, #137 gap 1) */
+    _lmVersionReconnect(): boolean;
     _lmNextAuthGen(): number;
     _lmResetRealmRecovery(clearGiveUp?: boolean): void;
     _lmSupersede(url?: string): void;
