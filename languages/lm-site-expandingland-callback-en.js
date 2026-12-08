@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Connecting to Discord...",
 "site.expandingland.callback.discordLinked": "✅ Discord Linked!",
 "site.expandingland.callback.closingThisWindow": "Closing this window...",
-"site.expandingland.callback.ifThisWindowDoesn": "If this window doesn't close, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Close Window</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "If this window doesn't close, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Close Window</a>",
 "site.expandingland.callback.loginFailed": "Login Failed",
 "site.expandingland.callback.backToGame": "Back to Game"
 }]);

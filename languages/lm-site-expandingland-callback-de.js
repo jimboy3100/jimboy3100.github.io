@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Verbinde mit Discord...",
 "site.expandingland.callback.discordLinked": "✅ Discord verknüpft!",
 "site.expandingland.callback.closingThisWindow": "Dieses Fenster wird geschlossen...",
-"site.expandingland.callback.ifThisWindowDoesn": "Falls sich dieses Fenster nicht schließt: <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Fenster schließen</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Falls sich dieses Fenster nicht schließt: <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Fenster schließen</a>",
 "site.expandingland.callback.loginFailed": "Anmeldung fehlgeschlagen",
 "site.expandingland.callback.backToGame": "Zurück zum Spiel"
 }]);

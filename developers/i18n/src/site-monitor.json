@@ -1360,5 +1360,8 @@
   },
   "site.monitor.worldMap.countryOnlyLocations": {
     "en": "Country-only locations"
+  },
+  "site.monitor.offline": {
+    "en": "Offline"
   }
 }

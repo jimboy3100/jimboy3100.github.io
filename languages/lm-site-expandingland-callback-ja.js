@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Discord に接続中...",
 "site.expandingland.callback.discordLinked": "✅ Discord を連携しました！",
 "site.expandingland.callback.closingThisWindow": "このウィンドウを閉じています...",
-"site.expandingland.callback.ifThisWindowDoesn": "このウィンドウが閉じない場合は <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">ウィンドウを閉じる</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "このウィンドウが閉じない場合は <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">ウィンドウを閉じる</a>",
 "site.expandingland.callback.loginFailed": "ログインに失敗しました",
 "site.expandingland.callback.backToGame": "ゲームに戻る"
 }]);

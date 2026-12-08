@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "جارٍ الاتصال بـ Discord...",
 "site.expandingland.callback.discordLinked": "✅ تم ربط Discord!",
 "site.expandingland.callback.closingThisWindow": "جارٍ إغلاق هذه النافذة...",
-"site.expandingland.callback.ifThisWindowDoesn": "إذا لم تُغلق هذه النافذة، <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">أغلق النافذة</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "إذا لم تُغلق هذه النافذة، <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">أغلق النافذة</a>",
 "site.expandingland.callback.loginFailed": "فشل تسجيل الدخول",
 "site.expandingland.callback.backToGame": "العودة إلى اللعبة"
 }]);

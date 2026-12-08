@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Discord'a bağlanılıyor...",
 "site.expandingland.callback.discordLinked": "✅ Discord bağlandı!",
 "site.expandingland.callback.closingThisWindow": "Bu pencere kapanıyor...",
-"site.expandingland.callback.ifThisWindowDoesn": "Bu pencere kapanmazsa: <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Pencereyi kapat</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Bu pencere kapanmazsa: <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Pencereyi kapat</a>",
 "site.expandingland.callback.loginFailed": "Giriş başarısız",
 "site.expandingland.callback.backToGame": "Oyuna dön"
 }]);

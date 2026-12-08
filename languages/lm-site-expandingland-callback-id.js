@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Menghubungkan ke Discord...",
 "site.expandingland.callback.discordLinked": "✅ Discord tertaut!",
 "site.expandingland.callback.closingThisWindow": "Menutup jendela ini...",
-"site.expandingland.callback.ifThisWindowDoesn": "Jika jendela ini tidak tertutup, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Tutup jendela</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Jika jendela ini tidak tertutup, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Tutup jendela</a>",
 "site.expandingland.callback.loginFailed": "Gagal masuk",
 "site.expandingland.callback.backToGame": "Kembali ke game"
 }]);

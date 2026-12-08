@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Σύνδεση με το Discord...",
 "site.expandingland.callback.discordLinked": "✅ Το Discord συνδέθηκε!",
 "site.expandingland.callback.closingThisWindow": "Αυτό το παράθυρο κλείνει...",
-"site.expandingland.callback.ifThisWindowDoesn": "Αν αυτό το παράθυρο δεν κλείσει, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Κλείσιμο παραθύρου</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Αν αυτό το παράθυρο δεν κλείσει, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Κλείσιμο παραθύρου</a>",
 "site.expandingland.callback.loginFailed": "Η σύνδεση απέτυχε",
 "site.expandingland.callback.backToGame": "Πίσω στο παιχνίδι"
 }]);

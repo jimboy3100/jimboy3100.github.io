@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "正在連接 Discord……",
 "site.expandingland.callback.discordLinked": "✅ 已連結 Discord！",
 "site.expandingland.callback.closingThisWindow": "正在關閉此視窗……",
-"site.expandingland.callback.ifThisWindowDoesn": "如果此視窗沒有關閉，<a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">關閉視窗</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "如果此視窗沒有關閉，<a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">關閉視窗</a>",
 "site.expandingland.callback.loginFailed": "登入失敗",
 "site.expandingland.callback.backToGame": "返回遊戲"
 }]);

@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Подключение к Discord...",
 "site.expandingland.callback.discordLinked": "✅ Discord привязан!",
 "site.expandingland.callback.closingThisWindow": "Закрываем окно...",
-"site.expandingland.callback.ifThisWindowDoesn": "Если окно не закрылось, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Закрыть окно</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Если окно не закрылось, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Закрыть окно</a>",
 "site.expandingland.callback.loginFailed": "Не удалось войти",
 "site.expandingland.callback.backToGame": "Назад в игру"
 }]);

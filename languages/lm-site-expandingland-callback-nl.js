@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Verbinden met Discord...",
 "site.expandingland.callback.discordLinked": "✅ Discord gekoppeld!",
 "site.expandingland.callback.closingThisWindow": "Dit venster wordt gesloten...",
-"site.expandingland.callback.ifThisWindowDoesn": "Als dit venster niet sluit: <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Venster sluiten</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Als dit venster niet sluit: <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Venster sluiten</a>",
 "site.expandingland.callback.loginFailed": "Inloggen mislukt",
 "site.expandingland.callback.backToGame": "Terug naar het spel"
 }]);

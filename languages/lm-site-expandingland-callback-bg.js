@@ -6,7 +6,7 @@
 "site.expandingland.callback.connectingToDiscord": "Свързване с Discord...",
 "site.expandingland.callback.discordLinked": "✅ Discord е свързан!",
 "site.expandingland.callback.closingThisWindow": "Прозорецът се затваря...",
-"site.expandingland.callback.ifThisWindowDoesn": "Ако прозорецът не се затвори, <a href=\"javascript:window.close()\" class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Затвори прозореца</a>",
+"site.expandingland.callback.ifThisWindowDoesn": "Ако прозорецът не се затвори, <a href=\"#\" data-lm-close-window class=\"btn\" style=\"padding:8px 16px;font-size:0.9em\">Затвори прозореца</a>",
 "site.expandingland.callback.loginFailed": "Входът не успя",
 "site.expandingland.callback.backToGame": "Обратно към играта"
 }]);

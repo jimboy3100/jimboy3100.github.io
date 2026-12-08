@@ -214,7 +214,7 @@
             btn.type = 'button';
             btn.className = 'lm-rotator-retry';
             btn.style.marginLeft = '10px';
-            btn.textContent = lmT('site.skinrotator.retry') || 'Retry';
+            btn.textContent = lmT('site.skinrotator.retry') || 'Retry'; // i18n-ok: English fallback when language bundle not loaded
             btn.addEventListener('click', function () {
                 if (pendingUrl) {
                     runtime.urlVersion = pendingUrl;
