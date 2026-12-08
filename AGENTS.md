@@ -31,6 +31,45 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
 
 ## Working rules
 
+- **LM-R01: Critical-path independence and bounded execution (owner decision 2026-12-08).**
+  No gameplay-critical operation may wait for an independent subsystem unless that subsystem supplies
+  a strictly necessary prerequisite. Shared execution must have bounded processing costs, explicit
+  ownership and predictable failure recovery. Treat unnecessary cross-subsystem dependencies and
+  unbounded critical-path work as architectural defects. See [#136](https://github.com/jimboy3100/jimboy3100.github.io/issues/136)
+  and its complete discussion for the latency and dependency-isolation implementation handoff.
+  Apply this invariant to every new or changed path, not only performance work:
+  - **Dependency and failure isolation:** input, aim, split/eject, spawn, world application and rendering
+    must not wait for unrelated skins, audio, shop, analytics, team relay or passive Full Map work.
+    A relay failure must not change authoritative game life. P1-P6 and Full Map sources retain independent
+    connection, session, slot, life, readiness and recovery ownership; never reset healthy sources because
+    an unrelated source fails. Keep genuine shared account, protocol and authentication constraints.
+  - **Execution isolation:** separate sockets and promises do not imply CPU parallelism. Prioritize
+    eligible foreground gameplay over queued optional/passive work, preserving fairness, packet rates
+    and ordering. Use bounded cooperative work, measured hot-path optimizations and existing owners;
+    do not add competing schedulers, indiscriminate async conversions or Workers without evidence.
+    A cooperative time budget is not preemption: measure individual expensive callbacks as well as slices.
+  - **Bounded waiting and queues:** prefer verified readiness events with generation-checked, idempotent
+    continuations; retain necessary timeouts and protocol waits. Each request must settle, fail, cancel
+    or be explicitly superseded. Bound pending work by applicable age/count/bytes; discard obsolete work
+    only when semantics permit. Recompute the latest eligible periodic aim instead of accumulating stale
+    samples. No catch-up bursts after a stall. Never drop, merge or reorder incremental encrypted world
+    packets and then continue an invalid stream; preserve validated world transactions and existing
+    whole-source recovery. Do not bypass CAPTCHA, handshake, cipher or account authorization.
+  - **Review gate:** identify what the changed operation waits for, why each prerequisite is necessary,
+    which other operations wait for it, what happens if it is slow or never completes, whether it can
+    monopolize the main thread or accumulate obsolete work, and whether its failure can affect another
+    player or subsystem. Trace the actual call paths, including synchronous hooks and shared globals.
+    For relevant dependency changes, add focused deterministic checks to existing tests (slow/failed
+    dependency, cancellation, stale generation, concurrent players, and recovery as applicable).
+    Follow the existing Verification and measurement rules below: A/B only for speed changes on
+    per-frame/per-packet hot paths, once per batch; use existing profiler metrics and P95/P99/max
+    latency, frame time, queue age and sample counts where relevant, not average FPS alone. No new
+    full-suite or browser-test requirement per change. Preserve gameplay, all supported compatibility,
+    Full Map, Multibox, Rotate Map, Director, Practice, Replay and the Pixi fallback chain.
+  External server ticks, network propagation and browser/OS scheduling are not under LM's control;
+  do not promise zero lag spikes or claim unmeasured gains. This rule does not authorize unrelated
+  feature work, unsupported action-rate changes or removal of necessary safety gates.
+
 - **Repository-wide engineering modernisation (owner decision 2026-12-03).** Follow [developers/ENGINEERING-MODERNISATION.md](developers/ENGINEERING-MODERNISATION.md) for all eligible first-party sources: 100% applicable engineering compliance, reviewed inventory and evidence-backed exclusions. Start with the existing owners and checks; preserve classic public scripts and all gameplay/compatibility contracts. Do not claim completion from a file count or add duplicate tools.
 
 - **No second implementation.** Before adding or changing a feature, find what already exists for it:
