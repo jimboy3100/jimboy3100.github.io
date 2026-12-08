@@ -3114,12 +3114,47 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     assert.equal(LMPlugins.list()[3].status, 'error', 'R11: missing head marks failed script slot error cleanly');
     (ctx.document as unknown as { head?: unknown }).head = origHead;
     (ctx as unknown as { $: unknown }).$ = origDollar;
-    /* R11 follow-up: self-removing script (scriptEl.parentNode === null after execution) stays running */
+    /* R11 follow-up / S4: self-removing legacy script executes as injected (distinct from verified registered 'running'),
+     * and unrelated external error / securitypolicyviolation scopes behave safely */
     els['Userscripttexture4'].value = 'window.__x = 1;';
     (ctx.jQuery as (s: string) => { click(): void })('#userscriptBtn4').click();
-    assert.equal(LMPlugins.list()[3].status, 'running', 'R11: self-removing script executes and stays running');
+    assert.equal(LMPlugins.list()[3].status, 'injected', 'R11/S4: self-removing legacy script settles as injected (unverified)');
+    /* S1 & S2 (#133): throwing onDisable OR async Promise onDisable locks slot reloadRequired across retries */
+    const s1Code = '// ==LMPlugin==\n// @name S1\n// @id s1-pl\n// ==/LMPlugin==\n';
+    els['Userscripttexture2'].value = s1Code;
+    ls.set('Userscripttexture2', s1Code);
+    ls.set('UserscriptEnabled2', '1');
+    (ctx.window._lmUsRan as Record<number, string>)[2] = s1Code;
+    ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+        text: s1Code,
+        getAttribute(k: string) { return k === 'data-lm-slot' ? '2' : k === 'data-lm-gen' ? '74' : null; },
+    });
+    const s1Inst = LMPi.instance();
+    ctx.document.currentScript = null;
+    onSlotResult(2, true, 74);
+    assert.equal(s1Inst.ready({ onDisable() { throw new Error('boom disable'); } }).id, 's1-pl', 'S1 setup: registers on slot 2');
+    assert.equal((ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(2, repCode, false), false, 'S1: throwing onDisable refuses 1st replacement');
+    assert.equal(LMPlugins.list()[1].status, 'reloadOn', 'S1: throwing onDisable sets reloadOn');
+    assert.equal((ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(2, repCode, false), false, 'S1: durable reloadRequired blocks 2nd replacement attempt');
+    assert.equal(LMPlugins.setEnabled(2, true, true), false, 'S1: durable reloadRequired blocks re-enable until reload');
+    const s2Code = '// ==LMPlugin==\n// @name S2\n// @id s2-pl\n// ==/LMPlugin==\n';
+    els['Userscripttexture3'].value = s2Code;
+    ls.set('Userscripttexture3', s2Code);
+    ls.set('UserscriptEnabled3', '1');
+    (ctx.window._lmUsRan as Record<number, string>)[3] = s2Code;
+    ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+        text: s2Code,
+        getAttribute(k: string) { return k === 'data-lm-slot' ? '3' : k === 'data-lm-gen' ? '75' : null; },
+    });
+    const s2Inst = LMPi.instance();
+    ctx.document.currentScript = null;
+    onSlotResult(3, true, 75);
+    assert.equal(s2Inst.ready({ onDisable: () => new Promise<void>(() => { /* pending async teardown */ }) }).id, 's2-pl', 'S2 setup: registers on slot 3');
+    assert.equal((ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(3, repCode, false), false, 'S2: pending async onDisable refuses hot replacement');
+    assert.equal(LMPlugins.list()[2].status, 'reloadOn', 'S2: pending async onDisable locks slot to reloadOn');
+    assert.equal((ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(3, repCode, false), false, 'S2: reloadRequired stays enforced on retry');
     /* R1 follow-up: statusOf reports readFail before stStopped when stopped slot fetch fails while enabled */
-    assert.match(pluginsSrc, /if \(st === 'running'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1: enabled fetch error takes precedence over stopped state in statusOf');
+    assert.match(pluginsSrc, /if \(st === 'running' \|\| st === 'injected'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1: enabled fetch error takes precedence over stopped state in statusOf');
     void confirms; void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
 }
@@ -3765,7 +3800,41 @@ async function verifyUserscriptBatch3b(): Promise<void> {
         imgObj.onload?.();
         const metaFail = (skinCli as unknown as { _skinMeta: Record<string, { state: string }> })._skinMeta[failUrl];
         assert.equal(metaFail.state, 'failed', 'R5: null 2d context during cacheSkin transitions state to failed, not ready');
+        /* S5 (#133): converted Image onerror marks failed instead of ready; eviction cancels in-flight timer/handlers */
+        (libCtx.document as { createElement(t: string): unknown }).createElement = (t: string) => t === 'canvas' ? {
+            width: 512, height: 512,
+            getContext: () => ({ beginPath() {}, arc() {}, clip() {}, drawImage() {} }),
+            toDataURL: () => 'data:image/png;base64,BAD'
+        } : prevCreateEl(t);
+        const s5ConvErrUrl = 'https://i.imgur.com/convErr.png';
+        skinCli.loadSkin(skinCli.customSkinsCache, s5ConvErrUrl);
+        const rawConv = skinCli.customSkinsCache[s5ConvErrUrl] as { complete?: boolean; width?: number; height?: number; onload?: () => void };
+        rawConv.complete = true; rawConv.width = 64; rawConv.height = 64;
+        const OrigImg = libCtx.Image as new () => { complete?: boolean; width?: number; onerror?: () => void; onload?: () => void; src?: string };
+        let convImgOut: { onerror?: () => void } | null = null;
+        libCtx.Image = function (this: { onerror?: () => void; complete?: boolean; width?: number }) {
+            const inst = new OrigImg();
+            convImgOut = inst;
+            return inst;
+        } as unknown as typeof OrigImg;
+        rawConv.onload?.();
+        (convImgOut as { onerror?: () => void } | null)?.onerror?.();
+        const metaConvErr = (skinCli as unknown as { _skinMeta: Record<string, { state: string }> })._skinMeta[s5ConvErrUrl];
+        assert.equal(metaConvErr.state, 'failed', 'S5: failed converted image decode sets state failed, never ready');
+        assert.equal(skinCli.customSkinsCache[s5ConvErrUrl + '_cached'], undefined, 'S5: failed converted image removes _cached entry');
+        libCtx.Image = OrigImg;
         (libCtx.document as { createElement(t: string): unknown }).createElement = prevCreateEl;
+        /* S5 eviction cancels in-flight image handlers */
+        const evictUrl = 'https://i.imgur.com/evictInflight.png';
+        skinCli.loadSkin(skinCli.customSkinsCache, evictUrl);
+        const evictImg = skinCli.customSkinsCache[evictUrl] as { onload: unknown; onerror: unknown; src: string };
+        for (let k = 0; k < 305; k++) {
+            const fill = 'https://i.imgur.com/fillCancel' + k + '.png';
+            skinCli.loadSkin(skinCli.customSkinsCache, fill);
+        }
+        assert.equal(evictImg.onload, null, 'S5: evicted in-flight skin clears onload');
+        assert.equal(evictImg.onerror, null, 'S5: evicted in-flight skin clears onerror');
+        assert.equal(evictImg.src, '', 'S5: evicted in-flight skin clears src');
     }
 
     /* R7 (#133): Voicechat supersedes unnavigated about:blank placeholder without leaking windows */

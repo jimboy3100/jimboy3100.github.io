@@ -476,7 +476,7 @@ declare var module: { exports: unknown } | undefined;
     /** @typedef {{ opts: { [key: string]: unknown } | null, schema: PlSetting[], id: string, status: string, execGen?: number }} PlRt
      *  opts: what the plugin gave LMPlugins.ready() (any: plugin data) */
     /** @type {Record<number, PlRt>} */
-    type PlRt = { opts: { [key: string]: unknown } | null, schema: PlSetting[], id: string, status: string, execGen?: number, fetchStatus?: string, lifeGen?: number, hookGen?: Record<string, number> };
+    type PlRt = { opts: { [key: string]: unknown } | null, schema: PlSetting[], id: string, status: string, execGen?: number, fetchStatus?: string, lifeGen?: number, hookGen?: Record<string, number>, reloadRequired?: boolean };
     var rt: Record<number, PlRt> = {};        /* slot -> { opts, schema, id, status } for this page */
     /** @type {Record<number, { url: string, sum: string }>} */
     var confirmed: Record<number, { url: string, sum: string }> = {}; /* slot -> reviewed canonical URL + SHA-256 */
@@ -501,8 +501,8 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {number} n */
     function R(n: number) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
-    /** @param {number} n @param {string} name @param {unknown} [arg] @returns {'ok' | 'absent' | 'failed'} */
-    function callOpt(n: number, name: string, arg?: unknown): 'ok' | 'absent' | 'failed' {
+    /** @param {number} n @param {string} name @param {unknown} [arg] @returns {'ok' | 'pending' | 'absent' | 'failed'} */
+    function callOpt(n: number, name: string, arg?: unknown): 'ok' | 'pending' | 'absent' | 'failed' {
         var r = rt[n], o = r && r.opts;
         if (!o || typeof o[name] !== 'function') return 'absent';
         var hg = r.hookGen || (r.hookGen = {});
@@ -516,6 +516,7 @@ declare var module: { exports: unknown } | undefined;
                     try { console.warn('[LM plugins] slot ' + n + ' async ' + name + ' failed:', err); } catch (e2) { }
                     asyncHookFailed(n, name, o, lGen, hGen);
                 });
+                if (name === 'onDisable') return 'pending';
             }
             return 'ok';
         } catch (e) {
@@ -526,14 +527,19 @@ declare var module: { exports: unknown } | undefined;
     /** @param {number} n @param {string} name @param {unknown} o @param {number} lGen @param {number} hGen */
     function asyncHookFailed(n: number, name: string, o: unknown, lGen: number, hGen: number) {
         var r = rt[n];
-        if (!r || r.opts !== o || (r.lifeGen || 0) !== lGen || (r.hookGen && r.hookGen[name] !== hGen)) return;
+        if (!r || (r.lifeGen || 0) !== lGen || (r.hookGen && r.hookGen[name] !== hGen)) return;
+        if (name === 'onDisable') {
+            r.reloadRequired = true;
+            r.status = 'reloadOn';
+            refresh();
+            return;
+        }
+        if (r.opts !== o) return;
         if (name === 'onEnable' && r.status === 'running') {
             r.status = 'error';
             if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
             else lsSet('UserscriptEnabled' + n, '0');
             toast('error', tx('readFail'));
-        } else if (name === 'onDisable' && r.status === 'stopped') {
-            r.status = 'reloadOn';
         } else if (name === 'onSettingsChange') {
             toast('warning', tx('readFail'));
         } else return;
@@ -588,6 +594,14 @@ declare var module: { exports: unknown } | undefined;
         var raw = (lsGet('Userscript' + n) || '').trim();
         var pm = parseMeta(code), url = safeUrl(raw);
         var r = R(n);
+        /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
+        if (r.reloadRequired) {
+            r.status = 'reloadOn';
+            r.fetchStatus = '';
+            toast('error', tx('readFail'));
+            refresh();
+            return false;
+        }
         /* fail closed: a URL that is not a plain http(s) address (//host/x.js, \\host\x.js,
          * https:\\host/x.js, a tab in the scheme) can still be fetched by the browser from a third
          * party, so it is refused as a declined confirm is, never run unchecked ('null': an old
@@ -622,12 +636,14 @@ declare var module: { exports: unknown } | undefined;
         }
         confirmed[n] = { url: url, sum: sum };
         if (changed) setApprovedSum(n, url, sum);
-        /* Stop any currently running copy of this slot before running the replacement (#133 R1).
-         * Dispose at most once and refuse hot replacement if synchronous onDisable throws. */
-        if (r.opts && r.status === 'running') {
-            r.lifeGen = (r.lifeGen || 0) + 1;
+        /* Stop any currently running copy of this slot before running the replacement (#133 R1/S1/S2).
+         * Dispose at most once and refuse hot replacement (locking reloadRequired) if synchronous
+         * onDisable throws or returns a deferred Promise (async teardown cannot guarantee clean swap). */
+        if (r.opts && (r.status === 'running' || r.status === 'injected' || liveGen[n])) {
             var repDis = callOpt(n, 'onDisable');
-            if (repDis === 'failed') {
+            if (repDis === 'failed' || repDis === 'pending') {
+                r.reloadRequired = true;
+                r.lifeGen = (r.lifeGen || 0) + 1;
                 r.status = 'reloadOn';
                 r.fetchStatus = '';
                 r.opts = null;
@@ -655,6 +671,14 @@ declare var module: { exports: unknown } | undefined;
     window._lmUsOnSlotResult = function (n: number, ok: boolean, execGen?: number) {
         if (!validSlot(n)) return;
         var r = R(n);
+        /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
+        if (r.reloadRequired) {
+            r.status = 'reloadOn';
+            r.fetchStatus = '';
+            toast('error', tx('readFail'));
+            refresh();
+            return;
+        }
         r.fetchStatus = '';
         liveGen[n] = ok && typeof execGen === 'number' ? execGen : 0;
         if (!ok) {
@@ -663,13 +687,22 @@ declare var module: { exports: unknown } | undefined;
             return;
         }
         if (!r.status) {
-            r.status = 'running';
+            /* Distinguish legacy hookless injection ('injected') from verified ready() ('running', #133 S4). */
+            r.status = r.opts ? 'running' : 'injected';
             refresh();
         }
     };
     window._lmUsSetFetchState = function (n: number, state: 'loading' | 'error' | '') {
         if (!validSlot(n)) return;
         var r = R(n);
+        /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
+        if (r.reloadRequired) {
+            r.status = 'reloadOn';
+            r.fetchStatus = '';
+            toast('error', tx('readFail'));
+            refresh();
+            return;
+        }
         /* Keep pending fetch state separate from active runtime state so replacement fetches never hide r.status === 'running' (#133 R1). */
         r.fetchStatus = state;
         if (state === 'error') {
@@ -683,13 +716,18 @@ declare var module: { exports: unknown } | undefined;
         cancelFetch(n);
         var r = rt[n];
         if (!r) return;
-        var was = r.status === 'running';
+        var was = r.status === 'running' || r.status === 'injected';
+        var erDis = r.opts && was ? callOpt(n, 'onDisable') : 'absent';
         r.lifeGen = (r.lifeGen || 0) + 1;
-        if (r.opts && r.status === 'running') callOpt(n, 'onDisable');
         r.opts = null;
         r.schema = [];
         r.id = '';
-        r.status = '';
+        if (erDis === 'failed' || erDis === 'pending') {
+            r.reloadRequired = true;
+            r.status = 'reloadOn';
+        } else if (!r.reloadRequired) {
+            r.status = '';
+        }
         r.fetchStatus = '';
         liveGen[n] = 0;
         delete confirmed[n];
@@ -748,6 +786,14 @@ declare var module: { exports: unknown } | undefined;
             return { id: null, get: /** @param {string} k */ function (k: string) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
         }
         var r = R(n);
+        /* Durable per-slot reload barrier independent of r.opts (#133 S1). */
+        if (r.reloadRequired) {
+            r.status = 'reloadOn';
+            r.fetchStatus = '';
+            toast('error', tx('readFail'));
+            refresh();
+            return { id: null, get: /** @param {string} k */ function (k: string) { return cleanValues(schema, {})[k]; }, values: function () { return cleanValues(schema, {}); } };
+        }
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.execGen = execGen || r.execGen || 0;
         r.opts = opts as Record<string, unknown>;
@@ -843,10 +889,12 @@ declare var module: { exports: unknown } | undefined;
         var s = slot(n), r = R(n), desired = !!on;
         if (desired && s.empty) { refresh(); return false; }
         if (desired) {
+            /* a slot whose prior disposal failed or ran async cannot start cleanly without reload (#133 S1/S2) */
+            if (r.reloadRequired) { r.status = 'reloadOn'; toast('error', tx('readFail')); refresh(); return false; }
             /* a URL the start refuses (gate): not turned on, so no switch stays on with nothing run */
             if (s.badUrl) { refresh(); return false; }
             /* Idempotent enable: do not double-invoke onEnable or duplicate pending fetches (#133 M3). */
-            if (s.enabled && (r.status === 'running' || r.fetchStatus === 'loading') && (s.url || ranCode(n) === slotCode(n))) {
+            if (s.enabled && (r.status === 'running' || r.status === 'injected' || r.fetchStatus === 'loading') && (s.url || ranCode(n) === slotCode(n))) {
                 return true;
             }
             if (!s.url) {
@@ -885,12 +933,17 @@ declare var module: { exports: unknown } | undefined;
             r.fetchStatus = '';
             if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
             else lsSet('UserscriptEnabled' + n, '0');
-            if (r.status === 'running' || (r.opts && r.status !== 'stopped' && ranCode(n) !== null)) {
-                r.lifeGen = (r.lifeGen || 0) + 1;
+            if (r.status === 'running' || r.status === 'injected' || (r.opts && r.status !== 'stopped' && ranCode(n) !== null)) {
                 var disRes = callOpt(n, 'onDisable');
-                r.status = disRes === 'failed' ? 'reloadOn' : 'stopped';
+                r.lifeGen = (r.lifeGen || 0) + 1;
+                if (disRes === 'failed' || disRes === 'pending') {
+                    r.reloadRequired = true;
+                    r.status = 'reloadOn';
+                } else {
+                    r.status = 'stopped';
+                }
                 toast('info', tx('offToast', n));
-            } else if (r.status !== 'stopped') {
+            } else if (r.status !== 'stopped' && !r.reloadRequired) {
                 r.status = '';
             }
         }
@@ -983,8 +1036,9 @@ declare var module: { exports: unknown } | undefined;
             if (!c.ok) return { t: c.reason === 'old' ? tx('stOld', c.need) : tx('stNew', c.need), bad: true };
         }
         var st = r ? r.status : '', fst = r ? r.fetchStatus : '';
+        if (r && r.reloadRequired) return { t: tx('stReloadOn') };
         if (st === 'error') return { t: tx('readFail'), bad: true };
-        if (st === 'running') return { t: tx('stRunning'), good: true };
+        if (st === 'running' || st === 'injected') return { t: tx('stRunning'), good: true };
         if (fst === 'error' && s.enabled) return { t: tx('readFail'), bad: true };
         if (st === 'stopped') return { t: tx('stStopped') };
         if (fst === 'error') return { t: tx('readFail'), bad: true };

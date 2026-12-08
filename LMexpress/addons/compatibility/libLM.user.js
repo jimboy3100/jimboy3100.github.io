@@ -572,7 +572,20 @@ function _lmMarkSkinFailed(meta) {
     meta.attempts++;
     meta.nextRetryAt = Date.now() + 30000;
 }
-function _lmEvictSkinKey(skinsCache, metaMap, old) {
+function _lmEvictSkinKey(skinsCache, metaMap, old, queue) {
+    var oldMeta = Object.prototype.hasOwnProperty.call(metaMap, old) ? metaMap[old] : undefined;
+    if (oldMeta && typeof oldMeta._cancel === 'function') {
+        try {
+            oldMeta._cancel();
+        }
+        catch (_cErr) { }
+        oldMeta._cancel = undefined;
+    }
+    if (queue) {
+        var qIdx = queue.indexOf(old);
+        if (qIdx !== -1)
+            queue.splice(qIdx, 1);
+    }
     delete skinsCache[old];
     delete skinsCache[old + "_cached"];
     delete metaMap[old];
@@ -581,9 +594,15 @@ prot.loadSkin = function (skinsCache, skinURL) {
     var ogar = this;
     var connGen = ogar._connGen || 0;
     var metaMap = ogar._skinMeta || (ogar._skinMeta = Object.create(null));
-    var meta = Object.prototype.hasOwnProperty.call(metaMap, skinURL)
-        ? metaMap[skinURL]
-        : { state: 'loading', attempts: 0, nextRetryAt: 0 };
+    var prevMeta = Object.prototype.hasOwnProperty.call(metaMap, skinURL) ? metaMap[skinURL] : undefined;
+    if (prevMeta && typeof prevMeta._cancel === 'function') {
+        try {
+            prevMeta._cancel();
+        }
+        catch (_cPrev) { }
+        prevMeta._cancel = undefined;
+    }
+    var meta = prevMeta || { state: 'loading', attempts: 0, nextRetryAt: 0 };
     meta.state = 'loading';
     var attemptSeq = ++_lmSkinAttemptSeq;
     metaMap[skinURL] = meta;
@@ -601,7 +620,7 @@ prot.loadSkin = function (skinsCache, skinURL) {
             var old = order[oi];
             if (old === skinURL || inUse[old])
                 continue;
-            _lmEvictSkinKey(skinsCache, metaMap, old);
+            _lmEvictSkinKey(skinsCache, metaMap, old, ogar.cacheQueue);
             order.splice(oi, 1);
             oi--;
         }
@@ -611,7 +630,7 @@ prot.loadSkin = function (skinsCache, skinURL) {
                 o2++;
                 continue;
             }
-            _lmEvictSkinKey(skinsCache, metaMap, oldest);
+            _lmEvictSkinKey(skinsCache, metaMap, oldest, ogar.cacheQueue);
             order.splice(o2, 1);
         }
     }
@@ -623,11 +642,24 @@ prot.loadSkin = function (skinsCache, skinURL) {
     };
     meta._attempt = attemptSeq;
     var timer = setTimeout(function () {
+        timer = null;
         if (!isCurrent())
             return;
         if (meta.state === 'loading')
             _lmMarkSkinFailed(meta);
     }, 10000);
+    meta._cancel = function () {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+        img.onload = null;
+        img.onerror = null;
+        try {
+            img.src = '';
+        }
+        catch (_sErr) { }
+    };
     img.onerror = function () {
         if (timer) {
             clearTimeout(timer);
@@ -645,7 +677,7 @@ prot.loadSkin = function (skinsCache, skinURL) {
         if (!isCurrent())
             return;
         if (img.complete && img.width > 0 && img.height > 0 && img.width <= 0x7d0 && img.height <= 0x7d0) {
-            /* Hold 'converting' until cacheSkin finishes valid canvas conversion (#133 R5). */
+            /* Hold 'converting' until cacheSkin finishes valid canvas conversion (#133 R5/S5). */
             meta.state = 'converting';
             if (ogar.cacheQueue.indexOf(skinURL) === -1)
                 ogar.cacheQueue.push(skinURL);
@@ -664,6 +696,8 @@ prot.cacheSkin = function (skinsCache) {
     if (this._skinProcessing)
         return;
     this._skinProcessing = true;
+    var selfLib = this;
+    var connGen = this._connGen || 0;
     var targetCache = skinsCache || this.customSkinsCache;
     var metaMap = this._skinMeta;
     try {
@@ -673,6 +707,7 @@ prot.cacheSkin = function (skinsCache) {
                 continue;
             var meta = metaMap && Object.prototype.hasOwnProperty.call(metaMap, skinURL) ? metaMap[skinURL] : undefined;
             var rawImg = targetCache[skinURL];
+            var rawAttempt = meta ? meta._attempt : undefined;
             if (!rawImg || !rawImg.width || !rawImg.height) {
                 _lmMarkSkinFailed(meta);
                 continue;
@@ -691,10 +726,49 @@ prot.cacheSkin = function (skinsCache) {
                 skinCxt.clip();
                 skinCxt.drawImage(rawImg, 0x0, 0x0, 0x200, 0x200);
                 var cachedImg = new Image();
-                cachedImg.src = canvas.toDataURL();
-                targetCache[skinURL + "_cached"] = cachedImg;
-                if (meta && targetCache[skinURL] === rawImg)
-                    meta.state = 'ready';
+                var dataUrl = canvas.toDataURL();
+                (function (urlKey, m, raw, seq, outImg) {
+                    var settled = false;
+                    var finishConv = function (ok) {
+                        if (settled)
+                            return;
+                        settled = true;
+                        outImg.onload = null;
+                        outImg.onerror = null;
+                        var alive = (selfLib._connGen || 0) === connGen && targetCache[urlKey] === raw && (!m || (metaMap && metaMap[urlKey] === m && m._attempt === seq));
+                        if (!alive) {
+                            if (targetCache[urlKey + "_cached"] === outImg)
+                                delete targetCache[urlKey + "_cached"];
+                            return;
+                        }
+                        if (ok && outImg.width > 0) {
+                            targetCache[urlKey + "_cached"] = outImg;
+                            if (m)
+                                m.state = 'ready';
+                        }
+                        else {
+                            if (targetCache[urlKey + "_cached"] === outImg)
+                                delete targetCache[urlKey + "_cached"];
+                            _lmMarkSkinFailed(m);
+                        }
+                    };
+                    if (m) {
+                        m._cancel = function () {
+                            settled = true;
+                            outImg.onload = null;
+                            outImg.onerror = null;
+                            try {
+                                outImg.src = '';
+                            }
+                            catch (_c2) { }
+                        };
+                    }
+                    outImg.onload = function () { finishConv(true); };
+                    outImg.onerror = function () { finishConv(false); };
+                    outImg.src = dataUrl;
+                    if (outImg.complete && outImg.width > 0)
+                        finishConv(true);
+                })(skinURL, meta, rawImg, rawAttempt, cachedImg);
             }
             catch (_convErr) {
                 _lmMarkSkinFailed(meta);
@@ -716,6 +790,21 @@ prot.getCachedSkin = function (skinsCache, skinURL) {
 // =====  General-purpose communication processing  =====
 prot.flushData = function () {
     this._connGen = (this._connGen || 0) + 1;
+    var mm = this._skinMeta;
+    if (mm) {
+        for (var k in mm) {
+            var entry = mm[k];
+            if (entry && typeof entry._cancel === 'function') {
+                try {
+                    entry._cancel();
+                }
+                catch (_fc) { }
+                entry._cancel = undefined;
+            }
+        }
+    }
+    if (this.cacheQueue)
+        this.cacheQueue.length = 0;
     this.playerID = 0;
     this.teamPlayers = [];
     this.parties = [];

@@ -330,10 +330,19 @@
                 scriptEl.text = code;
                 window._lmUsExecSlot = { slot: slot, gen: execGen };
                 var ranOk = false, execErr = false;
-                var onExecErr = function () {
+                var onExecErr = function (ev: ErrorEvent) {
+                    if (!window._lmUsExecSlot || window._lmUsExecSlot.gen !== execGen) return;
+                    /* Ignore unrelated external <script src="..."> errors during inline insertion (#133 S4). */
+                    var fn = ev && ev.filename ? String(ev.filename).split('#')[0] : '';
+                    var pageUrl = typeof location !== 'undefined' && location.href ? String(location.href).split('#')[0] : '';
+                    if (fn && pageUrl && fn !== pageUrl) return;
+                    execErr = true;
+                };
+                var onCsp = function () {
                     if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen) execErr = true;
                 };
                 if (typeof window.addEventListener === 'function') window.addEventListener('error', onExecErr, true);
+                if (document && typeof document.addEventListener === 'function') document.addEventListener('securitypolicyviolation', onCsp, true);
                 try {
                     var headEl = $('head');
                     if (document.head && typeof document.head.appendChild === 'function') {
@@ -348,6 +357,7 @@
                     ranOk = false;
                 } finally {
                     if (typeof window.removeEventListener === 'function') window.removeEventListener('error', onExecErr, true);
+                    if (document && typeof document.removeEventListener === 'function') document.removeEventListener('securitypolicyviolation', onCsp, true);
                     if (!ranOk && window._lmUsRan) delete window._lmUsRan[slot];
                     if (window._lmUsExecSlot && window._lmUsExecSlot.gen === execGen) window._lmUsExecSlot = null;
                     if (typeof window._lmUsOnSlotResult === 'function') {

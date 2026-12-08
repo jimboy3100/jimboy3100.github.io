@@ -405,7 +405,7 @@ interface LmSpecCellRecord {
     /* Watch killer hard acquisition start timestamp & provisional ghost indicator (#134 LM-B02) */
     startedAt?: number | undefined; provisional?: boolean | undefined;
     /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01) */
-    cellIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; foreignIds?: Record<number, number> | undefined; accId?: number | undefined;
+    cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; foreignIds?: Record<number, number> | undefined; accId?: number | undefined;
     /* the tracked cells' mass by the server's sizes (targetSize) when last in view: the split test compares
      * it, since the drawn sizes (mass) shrink over the animation after the split packet */
     tm?: number | undefined;

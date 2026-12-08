@@ -613,10 +613,11 @@ function loadLegendPage(): void {
                     showLoadError(legendPage, 'cache-init-failed');
                     return;
                 }
-                /* Do not let a slow older response overwrite a newer cross-tab release (#133 N8 / R10),
-                 * including async-only storage managers lacking synchronous GM_getValue / change listeners. */
+                /* Persist immutable digest-addressed record + verify after pointer update (#133 N8 / R10 / S3)
+                 * so concurrent slow tabs neither clobber each other's immutable release nor leave stale CACHE_KEY unrecovered. */
                 if (fresh) {
                     var saveCandidate = fresh;
+                    var candKey = CACHE_KEY + ':r:' + saveCandidate.sum;
                     var commitRelease = function (curVal: unknown) {
                         if (fetchAborted) return;
                         var extRel = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
@@ -624,8 +625,18 @@ function loadLegendPage(): void {
                         var newerOther = (extRel && extRel.sum !== saveCandidate.sum && extRel.time > fetchStartedAt) ||
                             (curUsable && curUsable.sum !== saveCandidate.sum && curUsable.time > fetchStartedAt);
                         if (!newerOther && (!cached || saveCandidate.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
-                            store.set(CACHE_KEY, saveCandidate, function (savedOk) {
-                                if (savedOk) latestSaved = saveCandidate;
+                            store.set(candKey, saveCandidate, function () {
+                                if (fetchAborted) return;
+                                var extAfterCand = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
+                                if (extAfterCand && extAfterCand.sum !== saveCandidate.sum && extAfterCand.time > fetchStartedAt) return;
+                                store.set(CACHE_KEY, saveCandidate, function (savedOk) {
+                                    if (!savedOk) return;
+                                    latestSaved = saveCandidate;
+                                    var newerExt = externalSaved && lmxUsableRelease(externalSaved, legendPage) ? externalSaved : null;
+                                    if (newerExt && newerExt.sum !== saveCandidate.sum && newerExt.time > saveCandidate.time) {
+                                        store.set(CACHE_KEY, newerExt, function () { });
+                                    }
+                                });
                             });
                         }
                     };

@@ -5038,6 +5038,42 @@ pending.push((async () => {
         const pDone = L._lmSpecCellPos(), atDone = pDone ? [pDone.x, pDone.y] : null;
         check('134 LM-B01 a split seen while the followed cell still shrinks (drawn size 96, server size 70): the piece is followed with him', animX > 1000 && tracked && JSON.stringify(atDone) === '[1150,1000]', JSON.stringify([animX, tracked, atDone]));
     }
+    /* #134 LM-B36 & B01 residuals: reversed duplicate canonical copy order [id8/canon10, tracked id7/canon10]
+     * keeps follow alive; canonical twin handover preserves follow; foreignIds victim does not pass on eat;
+     * all-new unrelated cells when trackedCount=0 do not get certified without lineage. */
+    {
+        /* 1) LM-B36 reversed duplicate order */
+        const LB = mk();
+        const id7 = put(LB, { id: 7, _lmCanonId: 10, nick: 'D', color: '#f0f', x: 1000, y: 1000, size: 100 });
+        const id8 = put(LB, { id: 8, _lmCanonId: 10, nick: 'D', color: '#f0f', x: 1000, y: 1000, size: 100 });
+        LB._lmSpecCell = LB._lmSpecCellOf(id7);
+        id7.x = 1400;
+        id8.x = 1400;
+        LB.cells = [id8, id7]; // reversed: untracked duplicate comes first
+        const pRev = LB._lmSpecCellPos();
+        const revOk = !!pRev && pRev.x === 1400 && pRev.mass === 100;
+        /* Twin handover when raw id7 disappears */
+        id7.removed = true;
+        id8.x = 1550;
+        const pTwin = LB._lmSpecCellPos();
+        const twinOk = !!pTwin && pTwin.x === 1550 && pTwin.mass === 100;
+        /* 2) B01 residual 1 & 2: foreignIds victim cannot transfer eat when target missing; all-new IDs held */
+        const LF = mk();
+        const real1 = put(LF, { id: 1, nick: 'X', color: '#0ff', x: 1000, y: 1000, size: 100 });
+        const foreign2 = put(LF, { id: 2, nick: 'X', color: '#0ff', x: 1200, y: 1000, size: 100 });
+        const killer9 = put(LF, { id: 9, nick: 'Other', color: '#ff0', x: 1200, y: 1000, size: 300 });
+        LF._lmSpecCell = LF._lmSpecCellOf(real1);
+        LF._lmSpecCellPos(); // marks id=2 in foreignIds
+        real1.removed = true;
+        delete LF.indexedCells[1];
+        LF._lmSpecCellEaten(killer9.id, killer9, foreign2);
+        const noForeignPass = LF._lmSpecCell.next == null;
+        put(LF, { id: 8, nick: 'X', color: '#0ff', x: 1100, y: 1000, size: 70 });
+        put(LF, { id: 19, nick: 'X', color: '#0ff', x: 900, y: 1000, size: 70 });
+        const pHold = LF._lmSpecCellPos();
+        const holdNoLineage = !!pHold && pHold.x === 1000 && pHold.y === 1000 && pHold.mass === 100;
+        check('134 LM-B36 & B01 residuals: reversed canonical duplicate order + twin handover stay followed; foreign eat & unverified fresh pieces rejected', revOk && twinOk && noForeignPass && holdNoLineage, JSON.stringify([revOk, twinOk, noForeignPass, holdNoLineage]));
+    }
     /* #134 LM-B02: Watch killer waits up to 4 s for exact killer cell id; a fresh ghost steers provisionally
      * without refreshing t.at or outliving the hard 4 s acquisition deadline */
     {

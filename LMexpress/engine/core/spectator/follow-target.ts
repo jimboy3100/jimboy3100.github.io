@@ -148,10 +148,11 @@
                 if (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic.size > 0) {
                     var kAcc = (ic.accID || ic._garixAccountID || 0) | 0;
                     var kIds: Record<number, number> = {}; kIds[ic.id] = 1;
+                    var kCanon: Record<number, number> = {}; if (ic._lmCanonId) kCanon[ic._lmCanonId] = 1;
                     var ktsz = ic.targetSize > 0 ? ic.targetSize : ic.size;
                     var kMass: Record<number, number> = {}; kMass[ic.id] = ~~(ktsz * ktsz / 100);
                     t.nick = ic.nick || ''; t.color = ic.color; t.id = 0; t.anyColor = false; t.wait = 0;
-                    t.provisional = false; t.cellIds = kIds; t.cellMass = kMass; t.accId = kAcc || undefined;
+                    t.provisional = false; t.cellIds = kIds; t.canonIds = kCanon; t.cellMass = kMass; t.accId = kAcc || undefined;
                     t.x = ic.x; t.y = ic.y; t.mass = ~~(ic.size * ic.size / 100); t.tm = kMass[ic.id]; t.at = now;
                 } else {
                     var deadlineStart = t.startedAt || t.at;
@@ -169,18 +170,23 @@
                     return t;
                 }
             }
-            /* Exact cell/account tracking + conservative split/merge lineage (#134 LM-B01):
-             * deduplicate canonical/raw observations and never sum unrelated same-nick/same-color cells. */
+            /* Exact cell/account tracking + two-pass canonical-first deduplication (#134 LM-B01/B35/B36):
+             * authoritative/tracked cells claim canonical keys first regardless of cell-array order;
+             * untracked same-nick/color candidates never displace a live tracked twin or bypass lineage. */
             var tracked = t.cellIds || (t.cellIds = {});
+            var canonTracked = t.canonIds || (t.canonIds = {});
             var prevCellMass = t.cellMass || (t.cellMass = {});
             var curCellMass: Record<number, number> = {};
+            var liveIds: Record<number, number> = {};
+            var liveCanon: Record<number, number> = {};
             var seenForeign = t.foreignIds || (t.foreignIds = {});
             var seenObs: Record<string, number> = {};
             /* tws: the tracked cells' mass by the server's sizes (targetSize). The split test below uses
              * it: the split packet halves the parent's targetSize and adds the piece at once, while its
              * drawn size (c.size, cell-motion moveCell) shrinks over the animation, so by drawn sizes a
              * sample after the packet saw no split and the piece was taken for another player for good */
-            var cands: LmCell[] = [], trackedCount = 0, tws = 0, tsz = 0;
+            var cands: LmCell[] = [], twinCands: LmCell[] = [], trackedCount = 0, tws = 0, tsz = 0;
+            /* Pass 1A: authoritative (t.accId) and already-tracked (tracked[c.id]) observations claim obsKey first. */
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
@@ -190,32 +196,56 @@
                 if (t.accId) {
                     if (cAcc !== t.accId) continue;
                     seenObs[obsKey] = 1;
-                    tracked[c.id] = 1;
+                    tracked[c.id] = 1; liveIds[c.id] = 1;
+                    if (c._lmCanonId) { canonTracked[c._lmCanonId] = 1; liveCanon[c._lmCanonId] = 1; }
                     var wAcc = c.size * c.size;
                     ws += wAcc; wx += c.x * wAcc; wy += c.y * wAcc;
                     tsz = c.targetSize > 0 ? c.targetSize : c.size; curCellMass[c.id] = ~~(tsz * tsz / 100); tws += tsz * tsz;
                     trackedCount++;
                     continue;
                 }
-                if (cAcc && t.color && c.color === t.color && (c.nick || '') === t.nick && tracked[c.id]) {
-                    /* Tracked cell now carries a trusted account id */
-                    t.accId = cAcc;
-                }
                 if ((c.nick || '') !== t.nick || c.color !== t.color) continue;
                 if (tracked[c.id]) {
+                    if (cAcc && t.color) t.accId = cAcc;
                     seenObs[obsKey] = 1;
+                    liveIds[c.id] = 1;
+                    if (c._lmCanonId) { canonTracked[c._lmCanonId] = 1; liveCanon[c._lmCanonId] = 1; }
                     var wTr = c.size * c.size;
                     ws += wTr; wx += c.x * wTr; wy += c.y * wTr;
                     tsz = c.targetSize > 0 ? c.targetSize : c.size; curCellMass[c.id] = ~~(tsz * tsz / 100); tws += tsz * tsz;
                     trackedCount++;
-                } else if (!cAcc && !seenForeign[c.id] && this._lmSpecCellNear(t, c)) {
-                    seenObs[obsKey] = 1;
-                    cands.push(c);
+                } else if (!cAcc && !seenForeign[c.id]) {
+                    if (c._lmCanonId && canonTracked[c._lmCanonId]) twinCands.push(c);
+                    else if (this._lmSpecCellNear(t, c)) cands.push(c);
                 }
             }
-            if (!t.accId && cands.length) {
-                var prevMass = typeof t.tm === 'number' ? t.tm : (t.mass || 0);
-                if (trackedCount > 0) {
+            /* Pass 1B: if a tracked cell's raw ID swapped to another canonical copy of the same physical cell, promote it here. */
+            if (!t.accId && twinCands.length) {
+                for (var ti = 0; ti < twinCands.length; ti++) {
+                    var tc = twinCands[ti];
+                    var tObsKey = tc._lmCanonId ? ('c:' + tc._lmCanonId) : ('i:' + tc.id);
+                    if (seenObs[tObsKey]) continue;
+                    seenObs[tObsKey] = 1;
+                    tracked[tc.id] = 1; liveIds[tc.id] = 1;
+                    if (tc._lmCanonId) { canonTracked[tc._lmCanonId] = 1; liveCanon[tc._lmCanonId] = 1; }
+                    var wTw = tc.size * tc.size;
+                    ws += wTw; wx += tc.x * wTw; wy += tc.y * wTw;
+                    tsz = tc.targetSize > 0 ? tc.targetSize : tc.size; curCellMass[tc.id] = ~~(tsz * tsz / 100); tws += tsz * tsz;
+                    trackedCount++;
+                }
+            }
+            /* Pass 2: speculative split adoption only among observations not already claimed in Pass 1 (#134 LM-B36). */
+            if (!t.accId && cands.length && trackedCount > 0) {
+                var filteredCands: LmCell[] = [];
+                for (var si = 0; si < cands.length; si++) {
+                    var sc = cands[si];
+                    var sObsKey = sc._lmCanonId ? ('c:' + sc._lmCanonId) : ('i:' + sc.id);
+                    if (seenObs[sObsKey]) continue;
+                    seenObs[sObsKey] = 1;
+                    filteredCands.push(sc);
+                }
+                if (filteredCands.length) {
+                    var prevMass = typeof t.tm === 'number' ? t.tm : (t.mass || 0);
                     /* Per-cell split detection (using server targetSize mass): count mass lost by any tracked cell that shrank or vanished without an enemy eat. */
                     var splitDeltaMass = 0;
                     for (var cidStr in curCellMass) {
@@ -228,17 +258,18 @@
                     }
                     var rx = t.x, ry = t.y, addedMass = 0;
                     if (splitDeltaMass > 0 && prevMass > 0) {
-                        cands.sort(function (a, b) {
+                        filteredCands.sort(function (a, b) {
                             var da = (a.x - rx) * (a.x - rx) + (a.y - ry) * (a.y - ry);
                             var db = (b.x - rx) * (b.x - rx) + (b.y - ry) * (b.y - ry);
                             return da - db;
                         });
-                        for (var ci = 0; ci < cands.length; ci++) {
-                            var cc = cands[ci], cm = cc.size * cc.size;
+                        for (var ci = 0; ci < filteredCands.length; ci++) {
+                            var cc = filteredCands[ci], cm = cc.size * cc.size;
                             tsz = cc.targetSize > 0 ? cc.targetSize : cc.size;
                             var ccMass = ~~(tsz * tsz / 100);
                             if ((addedMass + ccMass) <= splitDeltaMass * 1.45 + 30 && (tws + tsz * tsz) / 100 <= prevMass * 1.35 + 30) {
-                                tracked[cc.id] = 1;
+                                tracked[cc.id] = 1; liveIds[cc.id] = 1;
+                                if (cc._lmCanonId) { canonTracked[cc._lmCanonId] = 1; liveCanon[cc._lmCanonId] = 1; }
                                 curCellMass[cc.id] = ccMass;
                                 addedMass += ccMass;
                                 ws += cm; wx += cc.x * cm; wy += cc.y * cm; tws += tsz * tsz;
@@ -248,28 +279,22 @@
                             }
                         }
                     } else {
-                        for (var fi = 0; fi < cands.length; fi++) seenForeign[cands[fi].id] = 1;
-                    }
-                } else if (cands.length >= 2) {
-                    /* Tracked cell(s) vanished while splitting into >= 2 brand-new IDs matching previous mass */
-                    var sumCandW = 0;
-                    for (var sj = 0; sj < cands.length; sj++) { tsz = cands[sj].targetSize > 0 ? cands[sj].targetSize : cands[sj].size; sumCandW += tsz * tsz; }
-                    var sumCandMass = ~~(sumCandW / 100);
-                    if (prevMass > 0 && sumCandMass >= prevMass * 0.5 && sumCandMass <= prevMass * 1.35 + 30) {
-                        for (var rj = 0; rj < cands.length; rj++) {
-                            var rc = cands[rj], rm = rc.size * rc.size;
-                            var rtsz = rc.targetSize > 0 ? rc.targetSize : rc.size;
-                            tracked[rc.id] = 1;
-                            curCellMass[rc.id] = ~~(rtsz * rtsz / 100);
-                            ws += rm; wx += rc.x * rm; wy += rc.y * rm;
-                        }
-                        tws += sumCandW;
+                        for (var fi = 0; fi < filteredCands.length; fi++) seenForeign[filteredCands[fi].id] = 1;
                     }
                 }
             }
             if (ws > 0) {
                 t.x = wx / ws; t.y = wy / ws; t.mass = ~~(ws / 100); t.tm = ~~(tws / 100); t.at = now; t.vd = null; t.provisional = false;
                 t.cellMass = curCellMass;
+                /* Bound identity maps against recycled/despawned raw IDs while retaining live & still-indexed IDs (#134 B01). */
+                var icMap = this.indexedCells;
+                t.cellIds = liveIds;
+                t.canonIds = liveCanon;
+                var fKeys = 0;
+                for (var fk in seenForeign) {
+                    if (!icMap || !icMap[fk as unknown as number] || icMap[fk as unknown as number]!.removed || fKeys >= 128) delete seenForeign[fk as unknown as number];
+                    else fKeys++;
+                }
                 /* still in view: an eat before was not of his last cell */
                 t.next = null;
             } else if (t.next && now - (t.eatAt || 0) < 2000 && (t.next.seq || 0) === (this._connectSeq || 0)) {
@@ -310,13 +335,15 @@
         /** @param {LmCell} c */
         _lmSpecCellOf(c: LmCell): LmSpecCellRecord {
             var ids: Record<number, number> = {};
+            var cn: Record<number, number> = {};
             var cm: Record<number, number> = {};
             var m0 = c ? ~~(c.size * c.size / 100) : 0;
             var tsz0 = c && c.targetSize > 0 ? c.targetSize : (c ? c.size : 0);
             var tm0 = ~~(tsz0 * tsz0 / 100);
             if (c && c.id != null) { ids[c.id] = 1; cm[c.id] = tm0; }
+            if (c && c._lmCanonId) cn[c._lmCanonId] = 1;
             var acc = c ? ((c.accID || c._garixAccountID || 0) | 0) : 0;
-            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: Date.now(), seq: this._connectSeq || 0, cellIds: ids, cellMass: cm, accId: acc || undefined };
+            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: Date.now(), seq: this._connectSeq || 0, cellIds: ids, canonIds: cn, cellMass: cm, accId: acc || undefined };
         },
         /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
          * follow's last centre, within three radii of his whole mass and at least 1000): his split
@@ -344,19 +371,25 @@
             var t = this._lmSpecCell;
             if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0)) return;
             var tracked = t.cellIds;
-            var isTrackedVictim = !!(tracked && tracked[victimID.id]);
+            var canonTracked = t.canonIds;
+            var seenForeign = t.foreignIds;
+            if (seenForeign && seenForeign[victimID.id]) return;
+            var isTrackedVictim = !!(tracked && tracked[victimID.id]) || !!(victimID._lmCanonId && canonTracked && canonTracked[victimID._lmCanonId]);
             var vAcc = (victimID.accID || victimID._garixAccountID || 0) | 0;
+            var hasTracked = false;
+            if (tracked) { for (var _hk in tracked) { hasTracked = true; break; } }
             if (!isTrackedVictim) {
                 if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== t.nick || victimID.color !== t.color || !this._lmSpecCellNear(t, victimID)) return;
-                if (t.accId && vAcc !== t.accId) return;
+                if (t.accId ? vAcc !== t.accId : hasTracked) return;
             }
             if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0)) return;
             var eAcc = (eaterID.accID || eaterID._garixAccountID || 0) | 0;
             var isSamePlayerMerge = t.accId
                 ? (eAcc === t.accId)
-                : (!eAcc && (eaterID.nick || '') === t.nick && eaterID.color === t.color);
+                : (!eAcc && !(seenForeign && seenForeign[eaterID.id]) && (eaterID.nick || '') === t.nick && eaterID.color === t.color);
             if (isSamePlayerMerge) {
                 if (tracked) { delete tracked[victimID.id]; tracked[eaterID.id] = 1; }
+                if (canonTracked && eaterID._lmCanonId) canonTracked[eaterID._lmCanonId] = 1;
                 if (t.cellMass) {
                     delete t.cellMass[victimID.id];
                     /* Keep merged eater mass inclusive so absorbing a same-player cell does not suppress future splits */
@@ -374,7 +407,7 @@
                 if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
                 var cAcc = (c.accID || c._garixAccountID || 0) | 0;
                 if (t.accId) { if (cAcc === t.accId) { t.next = null; return; } }
-                else if (tracked && tracked[c.id]) { t.next = null; return; }
+                else if ((tracked && tracked[c.id]) || (c._lmCanonId && canonTracked && canonTracked[c._lmCanonId])) { t.next = null; return; }
             }
             t.eater = eaterRawID;
             t.eatAt = Date.now();
