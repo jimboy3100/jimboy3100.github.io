@@ -413,11 +413,11 @@ if (!window.recovery) {
                     if (!so._lmV7 && !_lmClosed && self.sockets[i] === so && so.readyState === 1)
                         so.imAlive();
                 };
-                so.onclose = function () {
+                so.onclose = function (ev) {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
                     /* /delta7 closed before its registration: the session falls back to /ws */
-                    if (so._lmV7 && so._lmV7.onClose())
+                    if (so._lmV7 && so._lmV7.onClose(ev))
                         return;
                     //console.log('[Router]: disconnected', s);
                     so.playerID = 0;
@@ -454,7 +454,7 @@ if (!window.recovery) {
                     conn: -1, tab: Math.floor(Math.random() * 2147483647) + 1, pid: 0,
                     nick: '', skin: '', cColor: null, pColor: null, x: null, y: null, mass: 0, alive: false,
                     room: ['', '', '', 'FFA', ''], token16: false, roomSent: '',
-                    timer: null, roomTimer: null,
+                    timer: null, roomTimer: null, openedAt: 0, firstOp: -1,
                     stop: stop, onOpen: onOpen, onClose: onClose, onData: onData, fromApp: fromApp
                 };
                 /* no handshake and registration within 8 s: fall back */
@@ -498,15 +498,28 @@ if (!window.recovery) {
                     }
                     catch (e) { }
                 }
+                /* why it fell back, for the console line: the close (code, reason, wasClean), the stage
+                 * reached, how long the socket was open and the first server opcode */
+                function diag(ev) {
+                    var parts = [];
+                    if (ev && typeof ev.code === 'number') {
+                        parts.push('code ' + ev.code + (ev.reason ? ', reason "' + String(ev.reason).slice(0, 120) + '"' : ', no reason') + ', wasClean ' + !!ev.wasClean);
+                    }
+                    parts.push(st.pid ? 'after op 1 (player id ' + st.pid + ')' : st.conn >= 0 ? 'after op 0 (connection id ' + st.conn + ')' :
+                        st.firstOp < 0 ? 'before any server message' : 'before op 0');
+                    parts.push(st.openedAt ? 'open ' + Math.max(0, Date.now() - st.openedAt) + ' ms' : 'never opened');
+                    parts.push(st.firstOp < 0 ? 'no server opcode' : 'first server opcode ' + st.firstOp);
+                    return ' (' + parts.join('; ') + ')';
+                }
                 /* the session goes to /ws: one console line and one toast, then this socket's place gets a
                  * /ws socket at once (lmRelayV7Wanted is false from now on) */
-                function fallback(reason) {
+                function fallback(reason, ev) {
                     if (!live())
                         return;
                     var w = window;
                     if (!w._lmRelayV7Off) {
                         w._lmRelayV7Off = reason;
-                        console.log('[Relay] /delta7 fallback to /ws: ' + LM_RELAY_V7_REASONS[reason]);
+                        console.log('[Relay] /delta7 fallback to /ws: ' + LM_RELAY_V7_REASONS[reason] + diag(ev));
                         try {
                             if (typeof toastr !== 'undefined' && toastr && typeof lmT === 'function') {
                                 var why = reason === 'captcha' ? lmT('game1.relay.v7Reason.captcha') : reason === 'disconnect' ? lmT('game1.relay.v7Reason.disconnect') :
@@ -529,12 +542,13 @@ if (!window.recovery) {
                     socketCloseListener();
                 }
                 function onOpen() {
+                    st.openedAt = Date.now() || 1;
                     out(C.v7Handshake());
                 }
                 /* true: handled (the fallback); else the usual reconnect, again to /delta7 */
-                function onClose() {
+                function onClose(ev) {
                     if (!st.pid) {
-                        fallback('closed');
+                        fallback('closed', ev);
                         return true;
                     }
                     stop();
@@ -746,6 +760,8 @@ if (!window.recovery) {
                         return;
                     try {
                         var v = new DataView(buf), op = v.getUint8(0);
+                        if (st.firstOp < 0)
+                            st.firstOp = op;
                         switch (op) {
                             case 0: /* established: our connection id */
                                 if (v.byteLength < 3 || st.conn >= 0)

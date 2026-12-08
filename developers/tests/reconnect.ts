@@ -6113,7 +6113,7 @@ pending.push((async () => {
         void again;
         check('relayDeltaV7 fallback on ' + name + ': the /delta7 socket closes, /ws opens at once and gets LM\'s handshake; one console line and one toast; the session stays on /ws',
             s0.readyState === 3 && !!s1 && s1.url + ' ' + String(s1.protocols) === 'wss://chat.delt.io/ws?020 fp-test' && hex(s1.sent[0]!) === '009101' && p.win._lmRelayV7Off === reason &&
-            p.logs.indexOf('[Relay] /delta7 fallback to /ws: ' + text) >= 0 && p.toasts.length === 1 && p.toasts[0]!.indexOf('game1.relay.v7Reason.' + reason) > 0 &&
+            p.logs.filter((l) => l.indexOf('[Relay] /delta7 fallback to /ws: ' + text + ' (') === 0).length === 1 && p.toasts.length === 1 && p.toasts[0]!.indexOf('game1.relay.v7Reason.' + reason) > 0 &&
             p.made.slice(2).every((m) => m.url.indexOf('/ws?') > 0),
             JSON.stringify({ url: s1 && s1.url, off: p.win._lmRelayV7Off, logs: p.logs, toasts: p.toasts, urls: p.made.map((m) => m.url) }));
     };
@@ -6121,6 +6121,28 @@ pending.push((async () => {
     fallback('server disconnect (254)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, 'fe'); }, 'disconnect', 'server disconnect (opcode 254)');
     fallback('no handshake in 8 s', (p, s0) => { p.open(s0); p.fire(8000); }, 'timeout', 'no handshake and registration within 8 s');
     fallback('close before the registration', (p, s0) => { p.open(s0); p.recv(s0, '003412'); s0.readyState = 3; s0.onclose!(); }, 'closed', 'closed before registration');
+    /* the fallback's console line says why: the close (code, reason, wasClean), the stage reached, how long the
+     * socket was open and the first server opcode; the toast stays as it was */
+    {
+        const line = (p: ReturnType<typeof page>): string => p.logs.find((l) => l.indexOf('[Relay] /delta7 fallback to /ws: ') === 0) || '';
+        const fire = (s: FakeWs, ev: { code: number; reason: string; wasClean: boolean }): void => { s.readyState = 3; (s.onclose as unknown as (e: unknown) => void)(ev); };
+        const a = page(true), a0 = a.made[0]!;
+        a.open(a0); a.recv(a0, '003412'); fire(a0, { code: 1006, reason: '', wasClean: false });
+        const b = page(true), b0 = b.made[0]!;
+        b.open(b0); fire(b0, { code: 4003, reason: 'blocked', wasClean: true });
+        const c = page(true), c0 = c.made[0]!;
+        fire(c0, { code: 1006, reason: '', wasClean: false });
+        const d = page(true), d0 = d.made[0]!;
+        d.open(d0); d.recv(d0, 'f6efbeadde'); d.recv(d0, '003412'); d.recv(d0, '0f0100');
+        const la = line(a), lb = line(b), lc = line(c), ld = line(d);
+        check('relayDeltaV7 fallback diagnostics: the console line carries the close code, reason and wasClean, the stage (before any server message / after op 0 with the connection id), the open time in ms and the first server opcode; the toast text is unchanged',
+            /^\[Relay\] \/delta7 fallback to \/ws: closed before registration \(code 1006, no reason, wasClean false; after op 0 \(connection id 4660\); open \d+ ms; first server opcode 0\)$/.test(la) &&
+            /\(code 4003, reason "blocked", wasClean true; before any server message; open \d+ ms; no server opcode\)$/.test(lb) &&
+            /\(code 1006, no reason, wasClean false; before any server message; never opened; no server opcode\)$/.test(lc) &&
+            /^\[Relay\] \/delta7 fallback to \/ws: captcha requested \(opcode 15\) \(after op 0 \(connection id 4660\); open \d+ ms; first server opcode 246\)$/.test(ld) &&
+            a.toasts.length === 1 && a.toasts[0] === 'game1.relay.v7Fallback {"reason":"game1.relay.v7Reason.closed"}',
+            JSON.stringify({ la, lb, lc, ld, toasts: a.toasts }));
+    }
 })();
 
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
