@@ -56,6 +56,7 @@
 @media(prefers-reduced-motion:reduce) {.lm-ann-orbits i {animation:none}}
 /* The only selectors below are shared with the main website. */
 .lm-anniversary-banner {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;max-width:1160px;margin:16px auto;padding:18px 22px;border:1px solid #9a7a43;border-radius:12px;background:radial-gradient(ellipse at 0% 50%,#493347,transparent 65%),#181624;color:#f9f1dd;text-align:left;font-family:inherit}
+.lm-anniversary-banner[hidden] {display:none!important}
 .lm-anniversary-banner .lm-ann-banner-copy {flex:1;min-width:min(240px,100%)}
 .lm-anniversary-banner .lm-ann-banner-kicker {display:block;color:#edca84;font-size:.75rem;font-weight:800;letter-spacing:.15em}
 .lm-anniversary-banner strong {display:block;color:#fff4d8;font-size:clamp(20px,4vw,30px);line-height:1.25;margin:3px 0}
