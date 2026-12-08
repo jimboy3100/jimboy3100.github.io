@@ -367,7 +367,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     eatPulse: { owner: 'effects', consumers: ['map-settings', 'render-pixi-deathfx', 'agar-world-updates'] },
     animatedRainbowColor: { owner: 'cells', consumers: ['app-visual-controls', 'app-menu', 'app-menu-build', 'map-settings'] },
     autoZoom: { owner: 'camera', consumers: ['app-visibility', 'render-frame', 'world-state'] },
-    highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-scene-gate', 'map-settings'] },
+    highDPI: { owner: 'graphics', consumers: ['app-menu', 'app-minimap', 'render-scene-gate', 'map-settings'] },
     _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
     glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-pixi-init', 'map-settings', 'render-backend-pref'] },
     pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },

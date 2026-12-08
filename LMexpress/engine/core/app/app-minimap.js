@@ -89,8 +89,9 @@
             /* inverse of drawMiniMap's projection: px = 9.5 + (x + r) * n, py = miniMapTop + 9.5 + (y + l) * n
              * (r/l = mapOffsetX/Y on Expanding Land) */
             var n = (defaultSettings.miniMapWidth - 18) / LM.mapSize;
-            var px = (e.clientX - rect.left) * this.miniMap.width / rect.width;
-            var py = (e.clientY - rect.top) * this.miniMap.height / rect.height;
+            /* in the minimap's CSS px (drawMiniMap's units), not its backing store's (at the pixel ratio) */
+            var px = (e.clientX - rect.left) * defaultSettings.miniMapWidth / rect.width;
+            var py = (e.clientY - rect.top) * (defaultSettings.miniMapWidth + defaultSettings.miniMapTop) / rect.height;
             var wx = (px - 9.5) / n - ogario.mapOffsetX;
             var wy = (py - defaultSettings.miniMapTop - 9.5) / n - ogario.mapOffsetY;
             if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(LM.viewX) || !Number.isFinite(LM.viewY))
@@ -143,20 +144,21 @@
                     this.miniMap = /** @type {HTMLCanvasElement} */ (document.getElementById("minimap"));
                     this.miniMapCtx = /** @type {LmOgarioCtx} */ (this.miniMap.getContext("2d"));
                     this.miniMapCtx.ogarioCtx = true;
-                    this.miniMap.width = t;
-                    this.miniMap.height = s;
+                    this._lmMmCtxWatch(this.miniMap);
                 }
-                else if (this.miniMap.width !== t || this.miniMap.height !== s) {
-                    /* Resize clears the canvas already; the sector canvas depends on both dimensions. */
-                    if (this.miniMap.width !== t)
-                        this.miniMap.width = t;
-                    if (this.miniMap.height !== s)
-                        this.miniMap.height = s;
+                /* t x s CSS px, its backing store at the screen's pixel ratio (#141 item 4): everything
+                 * below draws in CSS px through the context's scale */
+                var _lmMmK = this._lmMmDpr();
+                var _lmMmSet = this._lmMmFit(this.miniMap, this.miniMapCtx, t, s, _lmMmK);
+                if (_lmMmSet || this._lmMmK !== _lmMmK) {
+                    /* the sector canvas depends on both dimensions and on the pixel ratio (a browser
+                     * zoom, another screen) */
+                    this._lmMmK = _lmMmK;
                     this.resetMiniMapSectors();
                 }
-                else {
+                /* Resize clears the canvas already */
+                if (!_lmMmSet)
                     this.miniMapCtx.clearRect(0, 0, t, s);
-                }
                 //var n = o / ogario.mapSize;
                 const n = (LM.mapSize > 0) ? (o / LM.mapSize) : 0;
                 /*
@@ -290,8 +292,9 @@
                         var mapRangeY = legendmod.mapMaxY - legendmod.mapMinY;
                         var miniax = (mapRangeX && legendmod.viewScale) ? legendmod.canvasWidth / mapRangeX / legendmod.viewScale : 0; //CORRECT — guarded
                         var miniay = (mapRangeY && legendmod.viewScale) ? legendmod.canvasHeight / mapRangeY / legendmod.viewScale : 0; //CORRECT — guarded
-                        var minidaxx = guideCanvas.width * miniax;
-                        var minidayy = guideCanvas.width * miniay;
+                        /* o: the sectors canvas's width in CSS px (its backing store is at the pixel ratio) */
+                        var minidaxx = o * miniax;
+                        var minidayy = o * miniay;
                         var fixminidaxx = u - (minidaxx / 2);
                         var fixminidayy = d - (minidayy / 2);
                         this.miniMapCtx.rect(fixminidaxx, fixminidayy, minidaxx, minidayy);
@@ -486,11 +489,12 @@
         },
         /* the sectors canvas is current: painted for these inputs (grid, map mode, colour and font
          * included), on this canvas, still in the page, its backing size untouched and no web font
-         * loaded since (window._lmFontRev). Explicit resets (resetMiniMapSectors) stay the contract;
-         * a same-size external clear and a lost context cannot be seen here. */
+         * loaded since (window._lmFontRev), at the minimap's pixel ratio. Explicit resets
+         * (resetMiniMapSectors) stay the contract; a same-size external clear cannot be seen here, a
+         * lost context resets it (_lmMmCtxWatch). */
         _lmMmSectorsCurrent(x, y, size, height, scale) {
             var m = this._lmMmSectorsMemo, c = this.miniMapSectors;
-            return !!(m && c && m.canvas === c && c.isConnected && c.width === m.pixelW && c.height === m.pixelH &&
+            return !!(m && c && m.canvas === c && c.isConnected && c.width === m.pixelW && c.height === m.pixelH && m.k === (this._lmMmK || 1) &&
                 m.rev === (window._lmFontRev || 0) && m.x === x && m.y === y && m.size === size && m.height === height &&
                 m.scale === scale && m.grid === !!defaultmapsettings.showMiniMapGrid && m.fixed === !!ogario.mapOffsetFixed &&
                 m.color === defaultSettings.miniMapSectorsColor && m.fontWeight === defaultSettings.miniMapFontWeight &&
@@ -508,13 +512,15 @@
             const ctx = /** @type {LmOgarioCtx | null} */ (cv.getContext('2d')); /* a 2d canvas */
             if (!ctx)
                 return;
-            var color = defaultSettings.miniMapSectorsColor, rev = window._lmFontRev || 0;
+            this._lmMmCtxWatch(cv);
+            var color = defaultSettings.miniMapSectorsColor, rev = window._lmFontRev || 0, k = this._lmMmK || 1;
             /* its family counts for the font revision (runtime-globals.js) */
             lmFontFamiliesUse(defaultSettings.miniMapFontFamily);
             try {
                 ctx.ogarioCtx = true;
-                cv.width = size;
-                cv.height = height;
+                /* size x height CSS px at the minimap's pixel ratio; set every paint (clears it and
+                 * resets the context, as the plain size assignment did) */
+                this._lmMmFit(cv, ctx, size, height, k, true);
                 ctx.fillStyle = '#FFFFFF';
                 this.dTok(ctx, size - 1);
                 drawRender.drawSectors(ctx, ogario.mapOffsetFixed, x, y, 0.5, scale, size - 0.5, height - 9.5, color, color, 1, false);
@@ -528,7 +534,7 @@
             this._lmMmSectorsErr = false;
             this.miniMapSectors = cv;
             this._lmMmSectorsMemo = {
-                canvas: cv, rev: rev, pixelW: cv.width, pixelH: cv.height, x: x, y: y, size: size, height: height, scale: scale,
+                canvas: cv, rev: rev, pixelW: cv.width, pixelH: cv.height, k: k, x: x, y: y, size: size, height: height, scale: scale,
                 grid: !!defaultmapsettings.showMiniMapGrid, fixed: !!ogario.mapOffsetFixed, color: color,
                 fontWeight: defaultSettings.miniMapFontWeight, fontFamily: defaultSettings.miniMapFontFamily
             };
@@ -536,6 +542,47 @@
         resetMiniMapSectors() {
             this.miniMapSectors = null;
             this._lmMmSectorsMemo = null;
+        },
+        /* the minimap's pixel ratio (#141 item 4), the game canvas's rule (drawRender.resizeCanvas):
+         * the screen's ratio, at most 2, with Graphics > High DPI on or on a phone; else 1 (CSS px) */
+        _lmMmDpr() {
+            return (defaultmapsettings.highDPI || window.LM_IS_MOBILE) ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+        },
+        /* a minimap canvas (#minimap, #minimap-sectors) of w x h CSS px with its backing store at the
+         * pixel ratio k: the CSS size is set inline (the attribute size gave it before), so the box
+         * keeps its size, and the context draws in CSS px (a scale, set again at every call: a
+         * resize resets it). The backing store is set only when it differs, or always with force
+         * (that clears it). true: it was set. */
+        _lmMmFit(cv, ctx, w, h, k, force) {
+            var pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k)), set = !!force;
+            if (force || cv.width !== pw) {
+                cv.width = pw;
+                set = true;
+            }
+            if (force || cv.height !== ph) {
+                cv.height = ph;
+                set = true;
+            }
+            var sw = w + 'px', sh = h + 'px';
+            if (cv.style.width !== sw)
+                cv.style.width = sw;
+            if (cv.style.height !== sh)
+                cv.style.height = sh;
+            ctx.setTransform(pw / w, 0, 0, ph / h, 0, 0);
+            return set;
+        },
+        /* a lost 2D context (#141 item 6: a GPU reset, memory pressure) empties the canvas without a
+         * size change, so the sectors memo still said "current" and the grid stayed blank: its
+         * contextlost and contextrestored events reset the sectors (the next minimap tick paints
+         * them again; the minimap itself is drawn every tick). Listened once per canvas, no polling. */
+        _lmMmCtxWatch(cv) {
+            var c = /** @type {HTMLCanvasElement & { _lmMmLostWatch?: boolean }} */ (cv);
+            if (!c || c._lmMmLostWatch || typeof c.addEventListener !== 'function')
+                return;
+            c._lmMmLostWatch = true;
+            var app = this, reset = function () { app.resetMiniMapSectors(); };
+            c.addEventListener('contextlost', reset);
+            c.addEventListener('contextrestored', reset);
         },
         drawSelectedCell(ctx) {
             if (ogario.play && ogario.playerSplitCells > 1 && (defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE)) {

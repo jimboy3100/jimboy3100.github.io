@@ -600,6 +600,13 @@ interface LmApplication {
     _lmMmSpecPE(): void;
     _lmMmSpecClick(e: MouseEvent): void;
     drawMiniMap(): void;
+    /* the minimap canvases' pixel ratio (the game canvas's highDPI rule) */
+    _lmMmDpr(): number;
+    /* a minimap canvas w x h CSS px with its backing store at ratio k (force: set it even when equal);
+     * true when the backing store was set (cleared) */
+    _lmMmFit(cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D, w: number, h: number, k: number, force?: boolean): boolean;
+    /* contextlost / contextrestored of a minimap canvas paint its sectors again (once per canvas) */
+    _lmMmCtxWatch(cv: HTMLCanvasElement): void;
     /* the sectors canvas is still painted for these inputs (see LmMiniMapSectorsMemo) */
     _lmMmSectorsCurrent(x: number, y: number, size: number, height: number, scale: number): boolean;
     drawMiniMapSectors(x: number, y: number, size: number, height: number, scale: number): void;
@@ -742,6 +749,8 @@ declare var LMHudHelpers: {
  * after a complete paint); _lmMmSectorsCurrent compares them each tick */
 interface LmMiniMapSectorsMemo {
     canvas: HTMLCanvasElement; rev: number; pixelW: number; pixelH: number;
+    /* k: the pixel ratio of its backing store */
+    k: number;
     x: number; y: number; size: number; height: number; scale: number; grid: boolean; fixed: boolean;
     color: string; fontWeight: number; fontFamily: string;
 }
@@ -775,6 +784,8 @@ interface LmApplication {
      * a sectors paint that threw (cleared by the next complete paint) */
     _lmMmSectorsMemo?: LmMiniMapSectorsMemo | null;
     _lmMmSectorsErr?: boolean;
+    /* the pixel ratio the minimap was last sized at (drawMiniMap; the sectors canvas follows it) */
+    _lmMmK?: number;
     currentSector: string;
     pi2: number;
     /* the camera position drawMiniMap and the teamboard last used */

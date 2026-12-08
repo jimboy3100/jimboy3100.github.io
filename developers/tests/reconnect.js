@@ -4582,6 +4582,38 @@ pending.push((async () => {
     check('137 gap 14 _lmMmViews: one faint fill of the current views (stale left out), clamped to the map area, at most 32, gathered at most every 250 ms and on a connection change', first === want && cached && again && onSeq && clamp && capped, JSON.stringify({ first, cached, again, onSeq, clamp, capped, gathers }));
     const mm = rd('LMexpress/engine/core/app/app-minimap.js');
     check('137 gap 14 drawMiniMap draws them only with Minimap > showMiniMapViews on', /if \(defaultmapsettings\.showMiniMapViews\)\s*this\._lmMmViews\(this\.miniMapCtx, r, l, n, o\)/.test(mm));
+    /* #141 items 4 and 6: the minimap's backing store at the pixel ratio (CSS size kept), and a lost
+     * 2D context paints the sectors again */
+    const dms = { highDPI: true }, mmWin = { devicePixelRatio: 1.5 };
+    const M = new Function('defaultmapsettings', 'window', 'return ({' + ['resetMiniMapSectors', '_lmMmDpr', '_lmMmFit', '_lmMmCtxWatch'].map((s) => appAst.symbol(s)).join(',\n') + '});')(dms, mmWin);
+    const k1 = M._lmMmDpr();
+    mmWin.devicePixelRatio = 3;
+    const k2 = M._lmMmDpr();
+    dms.highDPI = false;
+    const k3 = M._lmMmDpr();
+    mmWin.LM_IS_MOBILE = true;
+    const k4 = M._lmMmDpr();
+    check('141 item 4 minimap pixel ratio: the screen\'s (at most 2) with High DPI on or on a phone, else 1', k1 === 1.5 && k2 === 2 && k3 === 1 && k4 === 2, [k1, k2, k3, k4].join());
+    const cv = { width: 200, height: 220, style: { width: '', height: '' }, on: {}, addEventListener(t, f) { (this.on[t] || (this.on[t] = [])).push(f); } };
+    let tr = '';
+    const c2d = { setTransform(a, _b, _c, d) { tr = a + ',' + d; } };
+    const set1 = M._lmMmFit(cv, c2d, 200, 220, 1.5);
+    const fit1 = set1 && cv.width === 300 && cv.height === 330 && cv.style.width === '200px' && cv.style.height === '220px' && tr === '1.5,1.5';
+    tr = '';
+    const set2 = M._lmMmFit(cv, c2d, 200, 220, 1.5), forced = M._lmMmFit(cv, c2d, 200, 220, 1.5, true);
+    const back = M._lmMmFit(cv, c2d, 200, 220, 1) && cv.width === 200 && cv.style.width === '200px' && tr === '1,1';
+    check('141 item 4 minimap canvas: backing store at the ratio, CSS size unchanged, drawn in CSS px; set only on a change (or forced)', fit1 && !set2 && forced && back);
+    M._lmMmCtxWatch(cv);
+    M._lmMmCtxWatch(cv);
+    M.miniMapSectors = {};
+    M._lmMmSectorsMemo = {};
+    cv.on.contextlost.forEach((f) => f());
+    const lost = M.miniMapSectors === null && M._lmMmSectorsMemo === null;
+    M.miniMapSectors = {};
+    M._lmMmSectorsMemo = {};
+    cv.on.contextrestored.forEach((f) => f());
+    const restored = M.miniMapSectors === null && M._lmMmSectorsMemo === null;
+    check('141 item 6 minimap: contextlost and contextrestored reset the sectors (listened once per canvas)', lost && restored && cv.on.contextlost.length === 1 && cv.on.contextrestored.length === 1);
 })();
 /* Expanding Land down (2026-12-08): runtime-globals.js's external bot relay guard (loaded after
  * standby-server.js) kept the relay hook's wrapper as its constructor for good, so the hook could not give
