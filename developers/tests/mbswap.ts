@@ -2730,6 +2730,66 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
 }
 
+/* #146 LM-B02: the switch keys with no unit start multibox (application._lmMbStartResult, the real
+ * addBox of the scene). Only a unit opened hides the menu (true); P2's profile question keeps the menu
+ * it showed (true, nothing opened); a start refused (a server or room without units, no addBox, the
+ * socket thrown, no slot reserved) returns false and leaves menu, Play state, focus, the in-game
+ * spectator, Full Map tiles and the slots as they were. Both directions, Full Map off and on, P1
+ * dead with the death menu up. The old code hid the menu and returned true for every one of them. */
+{
+    interface B02Ctx {
+        application: { menuShown: number; menuHidden: number; mbSlots: Array<number | null>; _lmMbAskSlot?: number; _lmMbAsk?: (sl: number) => void;
+            showMenu(): void; multiboxchange(): boolean; multiboxback(): boolean };
+        legendmod: { play: boolean; calls: string[] };
+        lmMbPlayers: { count(): number; reserved: Record<number, unknown>; reserve(): unknown };
+        lmMbUnits(): unknown[];
+        spects: Array<{ player: boolean } | null>;
+        multiboxPlayerEnabled: number | null;
+        lmSpecMode?: string;
+        addBox?: unknown;
+        Spect: { _lmNoUnitServer?: () => string };
+        spectThrows?: boolean;
+        toastr: { warning?: () => void };
+    }
+    const modes = ['no-unit-server', 'no-addBox', 'socket-throws', 'no-slot', 'profile-pending', 'created'] as const;
+    const bad: string[] = [];
+    let cases = 0;
+    for (const fullMap of [false, true]) {
+        for (const key of ['multiboxchange', 'multiboxback'] as const) {
+            for (const mode of modes) {
+                const s = MB.scene({ players: 1, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+                const c = s.ctx as unknown as B02Ctx, app = c.application, R = c.lmMbPlayers;
+                c.toastr.warning = () => { };
+                c.legendmod.play = false; /* P1 dead, the death menu up */
+                c.lmSpecMode = 'ingame';
+                app.menuShown = 0; app.menuHidden = 0;
+                if (mode === 'no-unit-server') c.Spect._lmNoUnitServer = () => 'server';
+                if (mode === 'no-addBox') c.addBox = undefined;
+                if (mode === 'socket-throws') c.spectThrows = true;
+                if (mode === 'no-slot') R.reserve = () => null;
+                if (mode === 'profile-pending') {
+                    app.mbSlots = [0];
+                    app._lmMbAsk = function (sl: number) { this._lmMbAskSlot = sl; this.showMenu(); };
+                }
+                const tiles0 = c.spects.filter((u) => u && !u.player).length, focus0 = c.multiboxPlayerEnabled;
+                const ret = app[key]();
+                const units = c.lmMbUnits().length, tiles = c.spects.filter((u) => u && !u.player).length;
+                const reserved = [2, 3, 4, 5, 6].some((sl) => R.reserved[sl]);
+                const specOff = c.legendmod.calls.indexOf('specMode:off') >= 0;
+                const got = { ret, hidden: app.menuHidden, shown: app.menuShown, units, count: R.count(), reserved, play: c.legendmod.play, specOff, focus: c.multiboxPlayerEnabled, tiles, ask: app._lmMbAskSlot || 0 };
+                let ok: boolean;
+                if (mode === 'created') ok = ret === true && app.menuHidden === 1 && units === 1 && R.count() === 2 && c.legendmod.play && specOff && tiles === tiles0;
+                else if (mode === 'profile-pending') ok = ret === true && app.menuHidden === 0 && app.menuShown === 1 && got.ask === 2 && units === 0 && R.count() === 1 && !reserved && !c.legendmod.play && !specOff && tiles === tiles0;
+                else ok = ret === false && app.menuHidden === 0 && units === 0 && R.count() === 1 && !reserved && !c.legendmod.play && !specOff && c.multiboxPlayerEnabled === focus0 && tiles === tiles0;
+                cases++;
+                if (!ok) bad.push(key + '/' + mode + (fullMap ? '/fullmap' : '') + ' ' + JSON.stringify(got));
+            }
+        }
+    }
+    check('LM-B02 (#146): switch keys with no unit, ' + cases + ' cases (both directions, Full Map off/on, P1 dead): refused start keeps the menu and returns false, profile question pending keeps its menu, a unit opened hides it',
+        cases === 24 && !bad.length, bad.join('; '));
+}
+
 /* #120: the release of held keys and mouse buttons, with the real input-handlers.js (document.onkeydown /
  * onkeyup, window.onmousedown / onmouseup and the listeners _lmInitInputHandlers adds) and stand-in
  * commands: a held command gets one keyUp whatever ends it (focus lost, the tab hidden, Cmd let go, a

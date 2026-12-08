@@ -22,10 +22,17 @@
          * end of the main session: another game, a private room, a replay..., not this). No unit (addBox missing or the
          * connection could not be made): nothing changes, the main session goes on. */
         _lmMbStart() {
+            return this._lmMbStartResult().unit;
+        },
+        /* _lmMbStart with its outcome (#146 LM-B02): 'created' (the unit), 'pending' (P2 has no
+         * profile of its own: the profile question was asked and showed the menu, nothing opened
+         * yet) or 'refused' (no addBox, a server or room without units, capacity reached, the
+         * socket refused or thrown: nothing changed). */
+        _lmMbStartResult() {
             var add = typeof window.addBox === "function" ? window.addBox : (typeof addBox === "function" ? addBox : null), unit = null;
             /* P2 without a profile of its own: the user chooses it first (_lmMbAskFirst) */
             if (add && this._lmMbAskFirst())
-                return null;
+                return { outcome: 'pending', unit: null };
             try {
                 unit = add ? add() : null;
             }
@@ -33,7 +40,7 @@
                 console.error('[MULTIBOX] The multibox unit could not be opened:', e);
             }
             if (!unit || !unit.number)
-                return null;
+                return { outcome: 'refused', unit: null };
             /* MB-R29: the in-game spectator ends only once the unit is there; closed before addBox, a
              * start that opened nothing (capacity reached, a socket that failed) had already ended it */
             if (window.lmSpecMode === 'ingame' || window.ingameSpectator)
@@ -46,7 +53,7 @@
             if (!legendmod.play) {
                 play();
             }
-            return unit;
+            return { outcome: 'created', unit: unit };
         },
         /* Multibox players, one implementation for the switch keys, the roster and scripts:
          *   mbEnable()            multibox on with exactly one unit (P2), as the switch key starts
@@ -283,12 +290,17 @@
          * menu (nothing of ours alive) when the player chosen is dead and spawning again: a unit's
          * spawn hides it (the latch of beforecalculation), P1's Play does (onPlay), and when it
          * never spawns (a captcha, a refused Play) it stays. A no-op leaves focus and the
-         * death/roster menu intact. */
+         * death/roster menu intact. The start (#146 LM-B02, _lmMbStartResult) hides the menu only
+         * once a unit was opened (true); the profile question for P2 keeps the menu it opened for
+         * the choice (true: the key was taken); a start refused (a server or room without units,
+         * capacity, the socket) leaves menu, focus and spectators as they were (false), so a dead
+         * player keeps the Play menu. */
         multiboxchange() {
             if (!lmMbUnits().length) {
-                this.hideMenu();
-                this._lmMbStart();
-                return true;
+                var st = this._lmMbStartResult();
+                if (st.outcome === 'created')
+                    this.hideMenu();
+                return st.outcome !== 'refused';
             }
             var dead = !lmMbLiving();
             if (!this.mbSelectAdjacent(1))
@@ -302,9 +314,10 @@
         },
         multiboxback() {
             if (!lmMbUnits().length) {
-                this.hideMenu();
-                this._lmMbStart();
-                return true;
+                var st = this._lmMbStartResult();
+                if (st.outcome === 'created')
+                    this.hideMenu();
+                return st.outcome !== 'refused';
             }
             var dead = !lmMbLiving();
             if (!this.mbSelectAdjacent(-1))

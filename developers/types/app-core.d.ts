@@ -14,6 +14,11 @@ type LmSpawnDispatch =
     | { kind: 'auth-pending' }
     | { kind: 'sent' }
     | { kind: 'refused'; reason: string };
+/* application._lmMbStartResult (app-multibox.js): a unit opened, P2's profile question asked
+ * first (nothing opened, the question showed the menu), or no unit (nothing changed) */
+type LmMbStartResult =
+    | { outcome: 'created'; unit: LmMbUnit }
+    | { outcome: 'pending' | 'refused'; unit: null };
 type LmQuickPhase = 'waiting-connection' | 'waiting-ready' | 'auth-pending' | 'waiting-ack';
 type LmQuickResult = 'spawned' | 'cancelled' | 'failed';
 type LmQuickReason = 'solo-dead' | 'solo-connecting' | 'solo-alive-restart' | 'mb-p1-dead';
@@ -261,6 +266,8 @@ interface LmApplication {
     noSkins: boolean;
     /* multibox: the unit opened (null: none), the players (P1 the main one, slot numbers) */
     _lmMbStart(): LmMbUnit | null;
+    /* the same start with its outcome (#146 LM-B02): created, the profile question pending, or refused */
+    _lmMbStartResult(): LmMbStartResult;
     /* the menu opened by hand (Esc) is the player's: clears the multibox death menu latch (app-multibox.js) */
     _lmMbMenuByHand(): void;
     mbEnable(): LmMbUnit | null;
