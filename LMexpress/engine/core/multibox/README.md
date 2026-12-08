@@ -36,7 +36,9 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   localStorage `lmMbAccounts`, its list in Settings > MultiBox; each unit takes its own free account,
   never P1's; while its silent refresh runs, a respawn or auto-respawn of that socket waits for the login
   as under the popup (`Spect#_lmLoginWaits`), and a failed refresh says so in a notice before the unit goes
-  on without it), `factories.js` (`addBox` adds a player, `Spect#rejoin` opens it again, `addSpectator`,
+  on without it; on agar.io's own page (gapi.auth2, no silent Google refresh) an expired saved Google
+  account waits up to 60 s for a click on a notice that opens Google's popup (`lmMbAccAskClick`), never
+  while P1 plays with Google), `factories.js` (`addBox` adds a player, `Spect#rejoin` opens it again, `addSpectator`,
   `lmFullMapTilePlan`, `addFullSpectator`) and `fullmap-health.js` (`lmFullMapHealth`, `lmFullMapRetry`).
   The factories come after the class, so no unit or tile exists before Spect is complete. Tests read the
   whole unit as `readSource('ogario/spect.js')` (`developers/tests/lib/source-paths.js`). Against the

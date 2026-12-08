@@ -5236,5 +5236,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "game2.mbAcc.reloginClick": {
+    "en": "{0}: {1} cannot sign in again in the background on this page. Click here to sign in with Google; without a click {0} plays as a guest in 60 s.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

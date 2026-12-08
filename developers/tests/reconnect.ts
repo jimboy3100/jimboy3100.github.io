@@ -4523,6 +4523,98 @@ pending.push((async () => {
         refreshing === 'g:free' && onlyMain === 'none' && loggedIn === 'none' && loggedOut === 'g:main', JSON.stringify({ refreshing, onlyMain, loggedIn, loggedOut }));
 })();
 
+/* mbgis: a saved Google account past its 1 h token on agar.io's own page (gapi.auth2, no _lmGisRefresh: the
+ * silent refresh is GIS's, our sites only). The real spect/mb-login.js and spect/unit-spawn.js (the login
+ * wait). It was skipped (lmMbAccCanRefresh) and the unit went to the old flow, whose Google click without a
+ * user gesture the browser blocks: a guest. Now the hello waits for its login (_lmPendLogin, 60 s) with a
+ * notice whose click opens Google's popup for this unit; its answer logs the unit in with that account (P1,
+ * on Facebook, untouched), no click in 60 s: a guest, offered again only after 10 min. Never while P1 plays
+ * with Google (gapi keeps one user); on our sites the silent refresh runs as before. Fails on the old code. */
+(() => {
+    const rd = (f: string): string => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', f), 'utf8');
+    const mbSrc = rd('mb-login.js'), spawnSrc = rd('unit-spawn.js');
+    const nowS = Math.floor(Date.now() / 1000);
+    const scene = (o: { p1: 'facebook' | 'google'; gis?: boolean }) => {
+        const log: string[] = [];
+        const toasts: Array<{ msg: string; onclick?: () => void }> = [];
+        const timers = new Map<number, { fn: () => void; ms: number }>();
+        let tid = 0;
+        const master: Record<string, unknown> = o.p1 === 'google'
+            ? { context: 'google', accessToken: 'jwt.p1', accessTokenGPlus: null, accessTokenFB: null }
+            : { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
+        const store: Record<string, string> = { lmMbAccounts: JSON.stringify([
+            { id: 'g:unit', provider: 'google', name: 'Unit', email: 'unit@example.com', token: 'jwt.unit', exp: (nowS - 60) * 1000, used: 5 }]) };
+        const ctx: Record<string, unknown> = {
+            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
+            setInterval() { return 0; }, addEventListener() { },
+            setTimeout(fn: () => void, ms: number) { timers.set(++tid, { fn, ms }); return tid; }, clearTimeout(id: number) { timers.delete(id); },
+            localStorage: { getItem: (k: string) => store[k] || null, setItem(k: string, v: string) { store[k] = v; }, removeItem(k: string) { delete store[k]; } },
+            document: { getElementById: (id: string) => (id === 'gplusLogin' ? { click() { log.push('click'); } } : null), addEventListener() { } },
+            toastr: { warning(msg: string, _t?: string, opts?: { onclick?: () => void }) { toasts.push(opts && opts.onclick ? { msg, onclick: opts.onclick } : { msg }); }, info(msg: string) { toasts.push({ msg }); } },
+            lmT: (k: string, a?: string[]) => k + (a ? ':' + a.join('|') : ''), _lmG1e: (s: unknown) => String(s),
+            _lmGoogleLoginReady: () => true, MultiPending: null,
+            _lmDecodeJwtPayload: (t: unknown) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: nowS + 3600, email: t.slice(4) + '@example.com' } : null),
+            Spect: function Spect() { },
+            _lmMergeDescriptors: (obj: object, d: object) => Object.defineProperties(obj, Object.getOwnPropertyDescriptors(d))
+        };
+        if (o.gis) ctx._lmGisRefresh = (cb: (t: string | null) => void) => { log.push('gis'); cb(null); };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(spawnSrc + '\n' + mbSrc, ctx);
+        const unit = Object.assign(Object.create((ctx.Spect as { prototype: object }).prototype) as Record<string, unknown>, {
+            integrity: true, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0,
+            _lmSpawn(k: string) { log.push('spawn:' + k); return true; }, _lmUnitSync() { },
+            sendGplusToken(t: string) { log.push('gtoken:' + t); }, sendFbToken(t: string) { log.push('fbtoken:' + t); },
+            getTheOppositeSocialToken() { log.push('old flow'); }
+        });
+        const fn = <T>(n: string) => ctx[n] as T;
+        /* the hello (spect.js case 242: lmMbAccReady, then getTheOppositeSocialToken -> lmMbAccLogin) */
+        const hello = (): string => { const r = fn<(u: unknown) => boolean>('lmMbAccReady')(unit); return r + '/' + fn<(u: unknown) => boolean>('lmMbAccLogin')(unit); };
+        /* the 60 s login wait's timer */
+        const expire = (): void => { for (const [id, t] of [...timers]) if (t.ms === 60000) { timers.delete(id); t.fn(); } };
+        return { ctx, unit, log, toasts, timers, master, hello, expire, fn };
+    };
+
+    /* P1 on Facebook: the wait and the notice; its click opens the popup; the popup's answer logs P2 in */
+    const a = scene({ p1: 'facebook' });
+    const helloA = a.hello();
+    const offer = a.toasts.filter((t) => !!t.onclick);
+    const waiting = a.ctx.MultiPending === a.unit && a.log.length === 0 && offer.length === 1 && offer[0].msg.indexOf('game2.mbAcc.reloginClick:P2|Unit') >= 0 &&
+        [...a.timers.values()].some((t) => t.ms === 60000);
+    const waitsAuto = !!(a.unit._lmLoginWaits as () => boolean).call(a.unit);
+    if (offer[0] && offer[0].onclick) offer[0].onclick();
+    /* master-oauth.js (gapi transform, the multibox branch): the request of that click, the token saved, then lmMbLoginDone */
+    const req = a.fn<(p: string) => unknown>('lmMbLoginReq')('google');
+    a.master.accessTokenGPlus = 'jwt.unit';
+    a.fn<(p: string, t: string) => unknown>('lmMbAccSave')('google', 'jwt.unit');
+    const done = a.fn<(r: unknown) => boolean>('lmMbLoginDone')(req);
+    check('mbgis agar.io (no silent Google refresh), P1 on Facebook: an expired saved Google account waits for the login (60 s) with a notice, nothing sent or clicked before the player\'s click',
+        helloA === 'true/true' && waiting && waitsAuto, JSON.stringify({ helloA, log: a.log, toasts: a.toasts.map((t) => t.msg), timers: [...a.timers.values()].map((t) => t.ms) }));
+    check('    ... the notice\'s click opens Google\'s popup for P2, its answer logs P2 in with that account; P1\'s login untouched, no guest spawn, the wait\'s timer gone',
+        done && a.log.join() === 'click,gtoken:jwt.unit' && a.ctx.MultiPending === null && a.master.context === 'facebook' && a.master.accessToken === 'fb-p1' &&
+        ![...a.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ done, log: a.log, mp: a.ctx.MultiPending === null, master: a.master }));
+
+    /* no click: a guest after 60 s; the next hello within 10 min is not held again */
+    const b = scene({ p1: 'facebook' });
+    b.hello();
+    b.expire();
+    const guest = b.log.join() === 'spawn:hello' && b.ctx.MultiPending === null;
+    b.unit.connectionGeneration = 2;
+    const again = b.hello();
+    check('    ... no click: P2 plays as a guest when the 60 s wait ends; its next hello within 10 min is not held again (the old flow)',
+        guest && again === 'false/false' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again }));
+
+    /* P1 on Google: gapi.auth2's one user is P1's, so no unit popup; our sites: the silent refresh, no click */
+    const c = scene({ p1: 'google' });
+    const helloC = c.hello();
+    const d = scene({ p1: 'facebook', gis: true });
+    const helloD = d.hello();
+    check('    ... P1 on Google: no wait, notice or popup for the unit (the old flow); with GIS (our sites): the silent refresh instead of a click',
+        helloC === 'false/false' && c.ctx.MultiPending === null && c.toasts.length === 0 && c.log.length === 0 &&
+        helloD === 'true/true' && d.log[0] === 'gis' && !d.toasts.some((t) => !!t.onclick),
+        JSON.stringify({ helloC, c: c.log, helloD, d: d.log, dt: d.toasts.map((t) => t.msg) }));
+})();
+
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
  * (slotEpoch) it was taken in, a closed or removed unit takes none, the unit's closeConnection

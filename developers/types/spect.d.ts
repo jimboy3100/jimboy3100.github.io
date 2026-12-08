@@ -298,6 +298,9 @@ interface Spect {
      * (a silent refresh) runs, and the one that skips the saved accounts (their refresh failed) */
     _lmAccGen?: number;
     _lmAccSkip?: number;
+    /* the login request (_lmPendId) that waits for the click signing its saved Google account in again
+     * (spect/mb-login.js lmMbAccAskClick: agar.io's gapi.auth2 page has no silent refresh) */
+    _lmAccClick?: number;
     /* spawns: the last request (Date.now()), the life its recovery is for (undefined: none), the
      * kind of the armed timer ('manual' / 'auto', '': none), and selection provenance */
     _lmLastSpawnReq?: number;
