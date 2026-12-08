@@ -254,7 +254,11 @@
             this.connectionOpened = true;
             this._lmUnitSync('socket open');
             this._lmTileSync();
-
+            /* a spectator's tick (its stall renewal, _lmTileTick) started only at the hello (242):
+             * connect() stops it, so a socket the server opened but never greeted was shown stalled
+             * and kept for good. It runs from the open; the hello starts it again (nothing is sent
+             * before the border is known: _lmTileRaw) */
+            if (!this.player && this.staticX != null && this.staticY != null) this.startStaticPositionController();
         },
 
         /** @param {MessageEvent | DataView} message the socket event (then its bytes as a DataView) */

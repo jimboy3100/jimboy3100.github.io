@@ -1495,6 +1495,32 @@ interface FmCtx {
         check('bh16: a backward wall-clock jump of 60 s neither stalls a tile\'s food check (last check at ' + (t._lmCalibAt - w0) + ' ms, want -58900) nor its CONFLICTED orientation\'s 10 s reset (state ' + t._lmOri + ' 11 s later)',
             calibOk && t._lmOri === 'PROVISIONAL');
     }
+    /* bh16: a tile socket the server opens but never greets (no 241/242). The tile's tick (its stall
+     * renewal) started only at the hello and connect() stops the previous one, so the tile was shown
+     * stalled but its socket was kept for good: a hole in the Full Map. Now the tick runs from the
+     * open: renewed LM_TILE_STALE_MS + LM_TILE_RENEW_MS after it (and only that tile). */
+    {
+        const ctx = fmEnv();
+        let clock = 5e6;
+        Object.assign(ctx, { performance: { now: () => clock }, lmSendCipherSequence: () => true });
+        const ticks: { fn: () => void }[] = [];
+        const nt = vm.runInContext('lmNetTick', ctx) as { add(fn: () => void): number; remove(id: unknown): void };
+        nt.add = (fn: () => void) => ticks.push({ fn }); nt.remove = (id: unknown) => { if (typeof id === 'number' && ticks[id - 1]) ticks[id - 1]!.fn = () => { }; };
+        ctx.lmSpecMode = 'full';
+        const t = mk(ctx, { tile: 3 }) as FmTile & { _lmHello?: boolean };
+        t._openedAt = 0;
+        const s = t.socket! as FmSocket & { onopen?: () => void };
+        let err = '';
+        try { s.onopen!(); } catch (e) { err = String(e); }
+        let closedAt = 0;
+        for (let step = 1; step <= 300 && !closedAt; step++) {
+            clock += 100;
+            try { ticks.forEach((k) => k.fn()); } catch (e) { err = err || String(e); }
+            if (s.closed > 0) closedAt = step * 100;
+        }
+        check('bh16: a tile socket opened but never greeted (no hello) is renewed by its tick (' + (closedAt ? closedAt + ' ms after the open' : 'not within 30 s') + '; hello ' + !!t._lmHello + (err ? ' | ' + err : '') + ')',
+            !err && !t._lmHello && closedAt > 10000 && closedAt <= 14000);
+    }
 }
 
 /* ---- 9. #116 D2 / D3: the look provenance diagnostics and the share gate ----
