@@ -54,7 +54,9 @@
         { id: 'bell', sel: '#lm-notif-bell' },
         /* the Multibox players roster (app-core.js _lmMbRosterBox): under the stats line unless a
          * layout or its own handle (api.place) puts it elsewhere */
-        { id: 'mbRoster', sel: '#lm-mb-roster' }
+        { id: 'mbRoster', sel: '#lm-mb-roster' },
+        /* the daily quests box (economy/quests.js _lmQuestHudBox): made the first time a quest shows */
+        { id: 'quests', sel: '#quest-hud' }
     ];
     /** @type {Record<string, HeComp>} */
     var BY_ID = {};

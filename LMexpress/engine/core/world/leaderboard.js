@@ -24,6 +24,9 @@
                     _lmEvLb.push({ nick: String(this.leaderboard[_lmEvI].nick || '').slice(0, 60), pos: _lmEvI + 1 });
                 window.LMEvents.emit('leaderboard', { position: ~~this.playerPosition, entries: _lmEvLb });
             }
+            /* the quest box's best place of this game (economy/quests.js), only while it runs */
+            if (window._lmQuestHudOn && this === window.legendmod)
+                this._lmQuestHudLb(~~this.playerPosition);
             /*                for (var t = '', e = '', i = 0; i < this.leaderboard.length && defaultmapsettings.leaderboardlimit != i; i++) {
                                 var s = '<span>';
                                 'isPlayer' === this.leaderboard[i].id ? s = '<span class=\"me\">' : ogarcopythelb.clanTag.length && 0 == this.leaderboard[i].nick.indexOf(ogarcopythelb.clanTag) && (s = '<span class=\"teammate\">'), t += s + (i + 1) + '. ' + application.escapeHTML(this.leaderboard[i].nick) + '</span>';

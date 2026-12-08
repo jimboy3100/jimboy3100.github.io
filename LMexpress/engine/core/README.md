@@ -83,7 +83,8 @@ never creates them again. Tests: `loader-contract.js`, `reconnect.js`.
 - `economy/potions.js` (`LM`): potion slots from the server (`newPotion`, `updatePotions`), the brew-end timer
   and autobrew.
 - `economy/boosts.js` (`LM`): the active boosts list and its countdown (`displayActiveBoosts`).
-- `economy/quests.js` (`LM`): the active quests list and its repaint ticker (`displayActiveQuests`).
+- `economy/quests.js` (`LM`): the active quests list and its repaint ticker (`displayActiveQuests`), and the
+  in-game quest progress box `#quest-hud` (`_lmQuestHudSync`, setting `showQuestHud`).
 
 They load after `ui/match-results.js`, interleaved with `account/` (potions, user-settings, boosts,
 quests, user-info). The wallet and event packets stay in `world/economy-handlers.js`; the shop and

@@ -513,6 +513,12 @@
                 !victimID.isFood && !victimID.isEjected && !victimID.isVirus && !lmMbOwnUnitCell(victimID, victimRawID)) {
                 window.LMEvents.emit('kill', { time: Date.now(), nick: String(victimID.targetNick || '').slice(0, 60), mass: ~~(victimID.size * victimID.size / 100) });
             }
+            /* the quest box's counts of this game (economy/quests.js): an eat of the main player's
+             * own cell; one flag check while the box does not run */
+            if (window._lmQuestHudOn && eaterID && !_victimWasPlayer && this === window.legendmod && !victimID.isEjected &&
+                (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
+                this._lmQuestHudEat(victimID.isFood ? 'f' : victimID.isVirus ? 'v' : 'c');
+            }
             /* LMEvents 'merge': one of my cells ate another of mine (counted only while a script
              * listens; reported by calculatePlayerMassAndPosition) */
             if (_victimWasPlayer && eaterID && window.LMEvents._has('merge') && (eaterID.isPlayerCell ||

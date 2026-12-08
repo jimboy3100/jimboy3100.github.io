@@ -1116,6 +1116,11 @@
       "owner": "stats",
       "default": false
     },
+    "showQuestHud": {
+      "label": "Show daily quest progress while playing",
+      "owner": "hud",
+      "default": true
+    },
     "timeHudTemplate": {
       "label": "Clock format",
       "owner": "stats",

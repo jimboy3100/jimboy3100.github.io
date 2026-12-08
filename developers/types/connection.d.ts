@@ -576,6 +576,14 @@ interface LmConnection {
     user: LmAppUser;
     /* LMexpress/engine/core/economy/quests.ts */
     displayActiveQuests(items: ({ type?: string; goal?: string | number; progress?: string | number; expiresInSeconds?: string | number; _lmExpiresAt?: string | number; } | null | undefined)[] | null | undefined): void;
+    _lmQuestHudState(): LmQuestHud;
+    _lmQuestHudWanted(): boolean;
+    _lmQuestHudSync(): void;
+    _lmQuestHudStop(): void;
+    _lmQuestHudEat(kind: 'f' | 'v' | 'c'): void;
+    _lmQuestHudLb(position: number): void;
+    _lmQuestHudBox(): HTMLElement | null;
+    _lmQuestHudPaint(): void;
     /* LMexpress/engine/core/input/input-handlers.ts */
     innerH?: number | undefined;
     innerW?: number | undefined;

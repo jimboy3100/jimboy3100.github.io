@@ -204,6 +204,7 @@ var defaultmapsettings = {
     lbHideBots: false,
     lbPassToast: false, /* small toast "#3 (passed nick)" when you climb the leaderboard */
     showTime: false,
+    showQuestHud: true, /* daily quest progress box while playing (economy/quests.js; empty and hidden without a logged-in account's quests) */
     timeHudTemplate: '',
     showDevConsole: false, /* developer console: render time by the FPS, profiler box, packet log (Settings > Stats) */
     //normalLb: true,
@@ -505,6 +506,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     lbHideBots: { owner: 'hud', consumers: ['leaderboard'] },
     lbPassToast: { owner: 'hud', consumers: ['leaderboard'] },
     showTime: { owner: 'stats', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'app-skin-upload', 'hotkeysCommand', 'dom-setup'] },
+    showQuestHud: { owner: 'hud', consumers: ['quests', 'app-menu'] },
     timeHudTemplate: { owner: 'stats', choices: ['', '%H:%i:%s', '%Y-%m-%d %H:%i:%s', '%d.%m.%Y, %H:%i:%s', '%m/%d/%Y %h:%i:%s %A', '%d/%m/%Y %h:%i:%s %A'], consumers: ['app-hud', 'app-menu'] },
     showDevConsole: { owner: 'stats', consumers: ['app-hud', 'app-menu-build', 'proto-account', 'profiler'] },
     centeredLb: { owner: 'hud', consumers: ['app-visual-controls', 'app-menu'] },

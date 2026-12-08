@@ -492,5 +492,9 @@ interface Window {
     _lmBoostTicker: number | null;
     _lmActiveQuests: LmActiveQuest[];
     _lmQuestTicker: number | null;
+    /* quests.js: the in-game quest box (_lmQuestHudSync); _lmQuestHudOn: it runs (the counters
+     * of agar-world-updates.js and leaderboard.js check it) */
+    _lmQuestHud?: LmQuestHud | undefined;
+    _lmQuestHudOn?: boolean | undefined;
     autobrewTimer: number | null;
 }

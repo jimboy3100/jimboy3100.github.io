@@ -11386,5 +11386,23 @@
   },
   "modules.hudhelpers.pipNoSup": {
     "en": "Picture-in-Picture is not supported in this browser"
+  },
+  "modules.hudeditor.comp.quests": {
+    "en": "Daily quests",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

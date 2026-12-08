@@ -155,6 +155,7 @@ interface LmSettingsValues {
     lbHideBots: boolean; /* owner hud */
     lbPassToast: boolean; /* owner hud */
     showTime: boolean; /* owner stats */
+    showQuestHud: boolean; /* owner hud */
     timeHudTemplate: '' | '%H:%i:%s' | '%Y-%m-%d %H:%i:%s' | '%d.%m.%Y, %H:%i:%s' | '%m/%d/%Y %h:%i:%s %A' | '%d/%m/%Y %h:%i:%s %A'; /* owner stats */
     showDevConsole: boolean; /* owner stats */
     centeredLb: boolean; /* owner hud */

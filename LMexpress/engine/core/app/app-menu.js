@@ -1060,6 +1060,11 @@
                     case 'showTargeting':
                         this.setTargetingHUD();
                         break;
+                    case 'showQuestHud':
+                        /* the in-game quest box starts or stops at once (economy/quests.js) */
+                        if (window.legendmod && typeof window.legendmod._lmQuestHudSync === 'function')
+                            window.legendmod._lmQuestHudSync();
+                        break;
                     case 'showTime':
                         /* Show once when enabled from the settings checkbox (not on every
                          * 1 s tick, which would undo "Hide All"). */
