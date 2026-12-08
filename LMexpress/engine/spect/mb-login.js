@@ -2,7 +2,7 @@
 // @ts-check
 /* mb-login.js — the ownership of a multibox login popup (lmMbLoginReq, lmMbLoginOwns, lmMbLoginDone,
  * lmMbLoginCancelled) and the token a unit logs in with (MultiTokenReady), moved unchanged from
- * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right after spect.js and
+ * LMexpress/engine/spect.js (#80). play.html loads it right after spect.js and
  * before the unit factories (engine/spect/factories.js): no unit exists before these helpers do.
  * The saved multibox accounts (lmMbAcc*, below) are the one store of the accounts the units log in with.
  */

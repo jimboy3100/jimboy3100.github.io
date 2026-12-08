@@ -678,7 +678,9 @@ function lmSettingValue(key, value) {
             return undefined;
         if (rule && rule.choices)
             return rule.choices.indexOf(value) >= 0 ? value : undefined;
-        return value;
+        /* an old sound address (moved or deleted file, theme-presets.js lmAssetAddress, which loads
+         * first): where it is served now */
+        return typeof lmAssetAddress === 'function' ? lmAssetAddress(value) : value;
     }
     return typeof value === typeof def ? value : undefined;
 }
@@ -1002,7 +1004,7 @@ function lmHudAdoptOld(s, theme, strict, transaction) {
             var cen = s.statsAtCenter === true || s.statsAtCenter === 'true';
             pos = cen ? 'center' : top ? 'top' : 'bottom';
         }
-        /* 10 px from the left (or centred) and from the bottom (LMexpress/css/legend.css #stats-hud, .hud-bottom);
+        /* 10 px from the left (or centred) and from the bottom (as the old #stats-hud and .hud-bottom styles did);
          * a touch-only phone (LMmobile.js, loaded as play.html decides) draws the line 4 px from the
          * left at 0.75 */
         var ph = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
@@ -1280,7 +1282,7 @@ var LM_EXPORT_KEYS = [
     { key: 'lmSmallTools', type: 'o' },
     /* the muted notification categories (the read mark and the list filter stay on the device) */
     { key: 'lmNotificationPrefs', type: 'o', only: ['muted'] },
-    /* Settings > Voice (LMexpress/LMexpress.sniff3.js): the chat prefix and the speech language */
+    /* Settings > Voice (LMexpress/modules/voice/voice-chat.js): the chat prefix and the speech language */
     { key: 'prefix', type: 's', max: 32 },
     { key: 'lang', type: 's', max: 16, re: /^(?:default|[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)$/ },
     /* the Multibox players' profiles (P1..P6, lmMbSlotsPack): profile numbers only, never a
