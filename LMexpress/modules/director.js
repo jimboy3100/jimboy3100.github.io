@@ -625,18 +625,8 @@
     function nickText(n) { return n && n.trim() ? n : t('noName'); }
     /* ═══ Stored data ═══ */
     var KEY_CFG = 'lm-director', KEY_MARKS = 'lm-director-bookmarks', KEY_WATCH = 'lm-director-watch';
-    /** @param {string} k @returns {string | null} */
-    function read(k) { try {
-        return W.localStorage.getItem(k);
-    }
-    catch (e) {
-        return null;
-    } }
-    /** @param {string} k @param {unknown} v */
-    function write(k, v) { try {
-        W.localStorage.setItem(k, JSON.stringify(v));
-    }
-    catch (e) { } }
+    /* the shared storage read and JSON write (utils/_namespace.js): a blocked or full storage gives null / false */
+    var read = W.lmUtil.lsGet, write = W.lmUtil.lsSetJson;
     var cfg = parseConfig(read(KEY_CFG));
     var marks = parseBookmarks(read(KEY_MARKS));
     var watch = parseWatch(read(KEY_WATCH));
