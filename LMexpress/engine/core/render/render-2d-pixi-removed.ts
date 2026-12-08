@@ -41,7 +41,7 @@
             var dlVirus: (LmSkinPic & LmMarkSource) | null = null, dlVirusN = 0;
             function request(slot: number): LmRemovedRequest {
                 var r = req[slot] || (req[slot] = { index: 0, virus: false, polyFill: false, polyStroke: false, glow: null,
-                    physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false, large: false,
+                    physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false,
                     polygonFillShadow: null, polygonStrokeShadow: null });
                 r.polygonFillShadow = null;
                 r.polygonStrokeShadow = null;
@@ -251,12 +251,16 @@
                     typeof SpecialEffectPlayers[a.targetNick] === 'string' && !!SpecialEffectPlayers[a.targetNick];
                 if (special && (typeof a.drawSpecialSkin !== 'function' || physical > 512)) return null;
                 if (wantsSkin && (lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function')) return null;
-                if (wantsSkin || special || mark || (!ms.cellContours && physical > 128)) {
+                /* #142: the body itself is the analytical disc at every admitted radius (up to
+                 * 8192 physical pixels, above): one instance, its edge one physical pixel wide as
+                 * the live cell body's, no Canvas2D disc bitmap, texture or request for it. Only
+                 * the pictures drawn over it are prepared here. */
+                if (wantsSkin || special || mark) {
                     /* Bound additional sprite/texture preparation per frame. A dense mass-eat
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = request(n);
-                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.pictureGlow = mbGlow; r.radius = paintRadius; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
+                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.pictureGlow = mbGlow; r.radius = paintRadius; r.mark = mark; n++;
                 }
             }
             var tint: LmRemovedTint | null = tintCss && tintM ? { css: tintCss, m: tintM, filters: null } : null;
@@ -283,7 +287,7 @@
                 for (var j = 0; j < n; j++) {
                     var q = req[j], cell = list[q.index];
                     if (!cell) return null;
-                    var look: LmRemovedLook = { key: null, node: null, fallback: false, bodySprite: null, skinSprite: null, skinPrepared: q.skin, badge: null, badgeSprite: null, mark: null, markSprite: null };
+                    var look: LmRemovedLook = { key: null, node: null, fallback: false, skinSprite: null, skinPrepared: q.skin, badge: null, badgeSprite: null, mark: null, markSprite: null };
                     if (q.virus) {
                         look.virus = true; look.skinPrepared = false; look.glow = q.glow;
                         if (q.polyFill) {
@@ -390,22 +394,14 @@
                             if (!look.markGlow) return null;
                         }
                     }
-                    if (q.large) {
-                        /* Reuse the actual 256px Canvas2D disc for magnification, including its
-                         * rasterised edge, rather than approximating it with a hard GPU circle. */
-                        if (!this.cellsColored[q.color]) this.preDrawCellsColors(q.color);
-                        var body = this.cellsColored[q.color];
-                        if (!body || !this._lmMkClean(body)) return null;
-                        look.bodySprite = this._lmPixiRemovedReserve(Ly, body);
-                        if (!look.bodySprite) return null;
-                    }
                     /* O3: each picture under the replay filter is one filter pass over its area
-                     * (the effect pictures are counted by _lmPixiRemovedSpecial) */
+                     * (the effect pictures are counted by _lmPixiRemovedSpecial; the body disc takes
+                     * the filtered colour, _lmRemovedTintRgba, and no pass) */
                     if (tint) {
                         if (!specialBudget) specialBudget = { n: 0, pixels: polygonPixels };
                         var d2 = Math.ceil(2 * q.physical) + 2, d1 = Math.ceil(q.physical) + 2;
                         var mk = look.markSprite && marker ? (Math.ceil((marker.naturalWidth || marker.width) * px) + 2) * (Math.ceil((marker.naturalHeight || marker.height) * px) + 2) : 0;
-                        specialBudget.pixels += ((look.skinSprite || look.videoSprite ? 1 : 0) + (look.bodySprite ? 1 : 0)) * d2 * d2 + (look.badgeSprite ? d1 * d1 : 0) + mk;
+                        specialBudget.pixels += (look.skinSprite || look.videoSprite ? 1 : 0) * d2 * d2 + (look.badgeSprite ? d1 * d1 : 0) + mk;
                         if (!(specialBudget.pixels <= 4 * 1024 * 1024)) return null;
                     }
                     looks.set(cell, look);

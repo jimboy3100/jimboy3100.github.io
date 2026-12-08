@@ -6096,6 +6096,62 @@ function skinBudgetChecks(check) {
     const stale3 = R._lmSkinPlanStale();
     check('skin array budget, 4 GB, Graphics high -> medium: the array is stale once, made again at 256 px x 128 layers (the old 512 x 64 destroyed); medium -> low stale again', !stale0 && stale1 && !!old && old.destroyed && old.w === 512 && old.n === 64 && !!med && med.w === 256 && med.n === 128 && !stale2 && stale3, [stale0, stale1, stale2, stale3].join() + (med ? ' ' + med.w + ' px x ' + med.n : ' no array'));
 }
+function removedBodyChecks(check) {
+    const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
+    const defaults = new Function('return ' + NEW.defaults)();
+    const make = new Function('return ' + NEW.factory)();
+    const ms = Object.assign({}, defaults.defaultmapsettings, { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false,
+        multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, noColors: false, oneColoredSpectator: false });
+    const LM = { play: false, playerCellsMulti: [], gameMode: ':ffa', showCustomSkins: false };
+    const win = { legendmod: LM, navigator: {} };
+    const R = make({ window: win, LM: LM, application: {}, defaultSettings: defaults.defaultSettings, defaultmapsettings: ms, ogarcopythelb: {}, ogario: {} });
+    const discs = [], placed = [], made = [], reserved = [];
+    let ctx = null;
+    R._lmPixi = { canvas: { width: 1600, height: 900 }, frameN: 1 };
+    R.canvasWidth = 1600;
+    R.canvasHeight = 900;
+    R.scale = 1;
+    R.cellsColored = {};
+    R._lmPixiIdentityCtx = () => (ctx = { L: { spriteN: 0, virusGraphicN: 0 }, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 });
+    R._lmCellCullFrame = () => null;
+    R._lmPixiFxSprite = (_ly, img) => { reserved.push(img); return { src: img }; };
+    R._lmMkClean = () => true;
+    R.preDrawCellsColors = (color) => { made.push(color); R.cellsColored[color] = { width: 256, height: 256 }; };
+    R._lmPixiPublishRemovedEffectBudget = () => undefined;
+    /* the body painter of the stand-in prototype, on a context whose batch sinks are recorded */
+    const LP = {};
+    R._lmPixiInstallDraw(LP);
+    const body = LP['_lmRemovedBody'];
+    const cell = (r, color) => ({ x: 0, y: 0, size: r, startSize: r, targetSize: 0, removed: true, nick: '', targetNick: 'Big', color: color });
+    for (const r of [100, 600, 8000]) {
+        discs.length = 0;
+        placed.length = 0;
+        made.length = 0;
+        reserved.length = 0;
+        R.cellsColored = {};
+        const c = cell(r, '#ff3030');
+        const planned = R._lmPixiRemovedCtx([c]);
+        const looks = planned && planned._removedLooks;
+        const painter = {
+            _removedLooks: looks, _clip: null, globalCompositeOperation: 'source-over', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
+            globalAlpha: 0.5, _removedShadow: null, _removedTint: null,
+            _lmRemovedTintRgba: (v) => v, _lmRemovedTintOk: () => true, _lmRemovedTintSprite: () => undefined,
+            _tx: (x) => x, _ty: (_x, y) => y, _k: () => 1, _close: () => undefined,
+            _lmRemovedShadow: () => undefined,
+            _disc: (x, y, rr, col, a) => { discs.push([x, y, rr, a, col[0]]); },
+            _placeSprite: (...a) => { placed.push(a); }
+        };
+        const drawn = !!planned && body.call(painter, 0, 0, r, '#ff3030', false, c);
+        const ok = !!planned && planned === ctx && drawn && made.length === 0 && reserved.length === 0 && placed.length === 0 &&
+            Object.keys(R.cellsColored).length === 0 && !(looks && looks.has(c)) &&
+            discs.length === 1 && discs[0][2] === r && discs[0][3] === 0.5 && discs[0][4] === 1;
+        check('removed fade body of ' + r + ' physical px radius: one analytical disc, no Canvas2D disc bitmap made, no texture reserved (#142)', ok, JSON.stringify({ planned: !!planned, drawn, made, reserved: reserved.length, placed: placed.length, look: !!(looks && looks.has(c)), discs }));
+    }
+    made.length = 0;
+    reserved.length = 0;
+    const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
+    check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
+}
 async function selfTest() {
     let failed = 0;
     const check = (name, ok, info) => {
@@ -6108,6 +6164,12 @@ async function selfTest() {
     }
     catch (e) {
         check('skin array budget checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        removedBodyChecks(check);
+    }
+    catch (e) {
+        check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

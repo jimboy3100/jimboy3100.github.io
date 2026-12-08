@@ -743,25 +743,22 @@
                 /* No body raster or cell lookup: the old band is a direct circle fill. */
                 return this._lmRemovedBody(x, y, r, color, false);
             };
-            LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell): boolean {
+            LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean): boolean {
                 if (fallbackGradient || this._clip ||
                     this.globalCompositeOperation !== 'source-over') return false;
                 if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
                 var c = lmPxRgba(color);
                 if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0) return false;
                 c = this._lmRemovedTintRgba(c);
-                var look = cell && this._removedLooks && this._removedLooks.get(cell);
-                var body = look && look.bodySprite;
-                if (!c || (body && !this._lmRemovedTintOk())) return false;
+                if (!c) return false;
                 if (r === 0 || !(this.globalAlpha > 0)) return true;
                 var a = c[3] * this.globalAlpha, wx = this._tx(x, y), wy = this._ty(x, y), wr = r * this._k();
-                if (a > 0) this._lmRemovedShadow(wx, wy, wr, a);
-                if (body) {
-                    this._close();
-                    /* The cached Canvas2D disc already contains its colour/alpha. */
-                    this._placeSprite(body, wx - wr, wy - wr, wr * 2, wr * 2, this.globalAlpha);
-                    this._lmRemovedTintSprite(body);
-                } else if (a > 0) this._disc(wx, wy, wr, c, a);
+                /* #142: the analytical disc at every radius _lmPixiRemovedCtx admits (up to 8192
+                 * physical pixels): its edge one physical pixel wide (u_px), no disc bitmap */
+                if (a > 0) {
+                    this._lmRemovedShadow(wx, wy, wr, a);
+                    this._disc(wx, wy, wr, c, a);
+                }
                 return true;
             };
         },

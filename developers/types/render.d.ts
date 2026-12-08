@@ -304,7 +304,6 @@ interface LmRemovedRequest {
     pictureGlow: number[] | null;
     radius: number;
     mark: boolean;
-    large: boolean;
     polygonFillShadow?: LmPolygonShadowPlan | null;
     polygonStrokeShadow?: LmPolygonShadowPlan | null;
 }
@@ -344,7 +343,6 @@ interface LmRemovedLook {
     node: LmSkinPic | null;
     fallback: boolean;
     skinPrepared: boolean;
-    bodySprite: LmFxSprite | null;
     skinSprite: LmFxSprite | null;
     badge: LmSkinPic | null;
     badgeSprite: LmFxSprite | null;

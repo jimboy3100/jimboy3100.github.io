@@ -5886,6 +5886,81 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
         [stale0, stale1, stale2, stale3].join() + (med ? ' ' + med.w + ' px x ' + med.n : ' no array'));
 }
 
+/* #142: a removed (fading) cell body over 128 physical pixels of radius is the analytical disc of
+ * the stand-in context, as a smaller one: the real planner (_lmPixiRemovedCtx) and the real body
+ * painter (_lmRemovedBody, _lmPixiInstallDraw) in Node, PixiJS stubbed. No cached Canvas2D disc
+ * (preDrawCellsColors / cellsColored) is made and no texture reserved for it; one disc instance
+ * per body; over 8192 physical pixels the list still keeps Canvas2D. */
+interface RmCtx {
+    L: { spriteN: number; virusGraphicN: number };
+    shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
+    _removedLooks?: Map<object, object>;
+}
+interface RmR {
+    _lmPixi: { canvas: { width: number; height: number }; frameN: number } | null;
+    canvasWidth: number; canvasHeight: number; scale: number;
+    cellsColored: Record<string, object>;
+    _lmPixiIdentityCtx(n: number): RmCtx | null;
+    _lmCellCullFrame(): null;
+    _lmPixiFxSprite(ly: object, img: object): object;
+    _lmMkClean(img: object): boolean;
+    preDrawCellsColors(color: string): void;
+    _lmPixiPublishRemovedEffectBudget(): void;
+    _lmPixiRemovedCtx(list: object[]): RmCtx | null;
+    _lmPixiInstallDraw(LP: Record<string, unknown>): void;
+}
+function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
+    const defaults = (new Function('return ' + NEW.defaults) as () => { defaultSettings: object; defaultmapsettings: object })();
+    const make = (new Function('return ' + NEW.factory) as () => (env: object) => unknown)();
+    const ms = Object.assign({}, defaults.defaultmapsettings, { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false,
+        multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, noColors: false, oneColoredSpectator: false });
+    const LM = { play: false, playerCellsMulti: [], gameMode: ':ffa', showCustomSkins: false };
+    const win = { legendmod: LM, navigator: {} };
+    const R = make({ window: win, LM: LM, application: {}, defaultSettings: defaults.defaultSettings, defaultmapsettings: ms, ogarcopythelb: {}, ogario: {} }) as RmR;
+    const discs: number[][] = [], placed: unknown[] = [], made: string[] = [], reserved: object[] = [];
+    let ctx: RmCtx | null = null;
+    R._lmPixi = { canvas: { width: 1600, height: 900 }, frameN: 1 };
+    R.canvasWidth = 1600; R.canvasHeight = 900; R.scale = 1;
+    R.cellsColored = {};
+    R._lmPixiIdentityCtx = () => (ctx = { L: { spriteN: 0, virusGraphicN: 0 }, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 });
+    R._lmCellCullFrame = () => null;
+    R._lmPixiFxSprite = (_ly, img) => { reserved.push(img); return { src: img }; };
+    R._lmMkClean = () => true;
+    R.preDrawCellsColors = (color) => { made.push(color); R.cellsColored[color] = { width: 256, height: 256 }; };
+    R._lmPixiPublishRemovedEffectBudget = () => undefined;
+    /* the body painter of the stand-in prototype, on a context whose batch sinks are recorded */
+    const LP: Record<string, unknown> = {};
+    R._lmPixiInstallDraw(LP);
+    const body = LP['_lmRemovedBody'] as (this: object, x: number, y: number, r: number, color: string, fb: boolean, cell?: object) => boolean;
+    const cell = (r: number, color: string): object => ({ x: 0, y: 0, size: r, startSize: r, targetSize: 0, removed: true, nick: '', targetNick: 'Big', color: color });
+    for (const r of [100, 600, 8000]) {
+        discs.length = 0; placed.length = 0; made.length = 0; reserved.length = 0; R.cellsColored = {};
+        const c = cell(r, '#ff3030');
+        const planned = R._lmPixiRemovedCtx([c]);
+        const looks = planned && planned._removedLooks;
+        const painter = {
+            _removedLooks: looks, _clip: null, globalCompositeOperation: 'source-over', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
+            globalAlpha: 0.5, _removedShadow: null, _removedTint: null,
+            _lmRemovedTintRgba: (v: number[]) => v, _lmRemovedTintOk: () => true, _lmRemovedTintSprite: () => undefined,
+            _tx: (x: number) => x, _ty: (_x: number, y: number) => y, _k: () => 1, _close: () => undefined,
+            _lmRemovedShadow: () => undefined,
+            _disc: (x: number, y: number, rr: number, col: number[], a: number) => { discs.push([x, y, rr, a, col[0]!]); },
+            _placeSprite: (...a: unknown[]) => { placed.push(a); }
+        };
+        const drawn = !!planned && body.call(painter, 0, 0, r, '#ff3030', false, c);
+        const ok = !!planned && planned === ctx && drawn && made.length === 0 && reserved.length === 0 && placed.length === 0 &&
+            Object.keys(R.cellsColored).length === 0 && !(looks && looks.has(c)) &&
+            discs.length === 1 && discs[0]![2] === r && discs[0]![3] === 0.5 && discs[0]![4] === 1;
+        check('removed fade body of ' + r + ' physical px radius: one analytical disc, no Canvas2D disc bitmap made, no texture reserved (#142)', ok,
+            JSON.stringify({ planned: !!planned, drawn, made, reserved: reserved.length, placed: placed.length, look: !!(looks && looks.has(c)), discs }));
+    }
+    made.length = 0; reserved.length = 0;
+    const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
+    check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)',
+        huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
+}
+
 async function selfTest(): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean, info?: string): void => {
@@ -5893,6 +5968,7 @@ async function selfTest(): Promise<number> {
         if (!ok) failed++;
     };
     try { skinBudgetChecks(check); } catch (e: unknown) { check('skin array budget checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { removedBodyChecks(check); } catch (e: unknown) { check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

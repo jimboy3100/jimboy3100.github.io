@@ -336,9 +336,11 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   and a polyline the strips cannot take, retain the original Canvas2D path in the map layer (`_lmPxRasterIn`). Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
   pass on Canvas2D, preserving skin and label order. Removed fades share the original
-  Cell.moveCell/draw/tick/paint path. Simple bodies are analytical discs through 128 physical
-  pixels of radius; larger bodies (up to 8192 physical pixels) reuse the original cached
-  Canvas2D disc bitmap as a Pixi sprite.
+  Cell.moveCell/draw/tick/paint path. Bodies are analytical discs at every admitted radius (up to
+  8192 physical pixels), their edge one physical pixel wide as the live cell body's (#142): no
+  cached Canvas2D disc bitmap is made, uploaded or reserved for them (before, bodies over 128
+  physical pixels magnified the 256 px `cellsColored` disc as a sprite, its edge blurred by
+  radius / 128 pixels).
   Cached circular skins reserve the same bitmap before painting; body opacity and skin opacity
   remain independent, and each cell's shadow/body/skin precedes the next cell's draw. Ordinary
   cell shadows support the normal blur 0..100 range and offsets up to 32 physical pixels.
