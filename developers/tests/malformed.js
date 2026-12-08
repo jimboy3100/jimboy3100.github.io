@@ -1834,6 +1834,27 @@ function timeIt(LL) {
     const exact = said.every((s) => !s.startsWith('kept') || s === 'kept:0') && said.filter((s) => s === 'kept:0').length >= 2 && said[3] === 'step:1w' && H2.color === '#dddddd' &&
         lx.lmFmFaultSnapshot().length === 1;
     check('#116 D3 / C-share: a pair the skip passes takes no _lmMbShareClear and no write in the whole step (' + said.join() + '); a pair to share is not passed and is gated; no look-converged with the developer mode off', exact);
+    /* a colourless copy (its connection never got a colour for that id: an add record cut or
+     * refused) was passed over, so a main copy "anonym #0" with no colour stayed grey while a tile's
+     * copy of it had the colour. Not proven (no twin link): it keeps none; proven: it takes the
+     * other copy's colour, for the copies only (no look stored); two colourless copies get none. */
+    const H3 = cell({ id: 9, spectator: 2, _lmGen: 1, _lmRawId: 9, x: 12000, y: 12000, color: '#3c9a1e', _lmRawColor: '#43ab22', _lmSrvName: 'anonym #0', _lmMbLookT: 6 });
+    const D3 = cell({ id: 10, x: 12000, y: 12000, _lmSrvName: 'anonym #0' });
+    const E3 = cell({ id: 11, spectator: 2, _lmGen: 1, _lmRawId: 11, x: 15000, y: 15000, _lmSrvName: 'anonym #1' });
+    const F3 = cell({ id: 12, x: 15000, y: 15000, _lmSrvName: 'anonym #1' });
+    lx.legendmod.cells = [H, D, H2, D2, H3, D3, E3, F3];
+    lx.legendmod.time++;
+    vm.runInContext('_lmMbFrame++; _lmMbIdViewF[0] = _lmMbIdViewF[2] = _lmMbFrame;', lx);
+    lx._lmMbGridFor(lx.legendmod);
+    lx.lmMbShareLook(H3, D3);
+    const unproven = D3.color;
+    H3._lmMbTwin = D3;
+    E3._lmMbTwin = F3;
+    lx.lmMbShareLook(H3, D3);
+    lx.lmMbShareLook(E3, F3);
+    const took = !unproven && D3.color === '#3c9a1e' && H3.color === '#3c9a1e' && !D3._lmMbLookE && !E3.color && !F3.color;
+    check('a colourless copy takes the colour of the copy proven to be its cell (none without the proof, none from another colourless copy; no look stored): "anonym #0" ' +
+        JSON.stringify([unproven, D3.color, F3.color]), took);
 }
 {
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
