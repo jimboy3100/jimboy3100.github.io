@@ -981,6 +981,9 @@
         restoreSkins();
         dlEnd();
         overlayClear();
+        window._lmReplayCineCam = null;
+        window._lmReplayCinePrivacy = null;
+        if (RS.cine && typeof RS.cine.onDispose === 'function') RS.cine.onDispose(reason);
         if (window._lmEvReplayOn && !inReplay()) evReplay(false, reason === 'left' ? 'left' : 'stopped');
         if (RS.ui && typeof RS.ui.onDispose === 'function') RS.ui.onDispose(reason);
         ui();
@@ -2004,7 +2007,7 @@
     var tab = 'player';
     var VIEWS: Record<string, number> = { games: 1, dash: 1, heat: 1, coach: 1, goals: 1 };
     function setTab(t: string) {
-        if (t !== 'player' && t !== 'library' && !VIEWS[t]) t = 'player';
+        if (t !== 'player' && t !== 'library' && t !== 'cine' && !VIEWS[t]) t = 'player';
         if (tab === 'library' && t !== tab) cancelPendingSelection();
         var was = tab;
         tab = t;

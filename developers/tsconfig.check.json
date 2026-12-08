@@ -295,6 +295,7 @@
     "../LMexpress/modules/profile/promo-banner.ts",
     "../LMexpress/modules/replaystudio.ts",
     "../LMexpress/modules/replaystudio/replaystudio-ui.ts",
+    "../LMexpress/modules/replaystudio/replaystudio-cine.ts",
     "../LMexpress/modules/server/agar-versions.ts",
     "../LMexpress/modules/server/auto-join.ts",
     "../LMexpress/modules/server/server-search.ts",

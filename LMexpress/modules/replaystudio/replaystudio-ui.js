@@ -418,17 +418,19 @@
         var tabs = el('div', 'display:flex;flex:1 1 auto;min-width:0;', null, { 'class': 'lm-rs-scroll' });
         W.tabP = btn(K('player'), '', function () { setTab('player'); });
         W.tabL = btn(K('library'), '', function () { setTab('library'); });
+        W.tabCin = btn(K('cineTab'), '', function () { setTab('cine'); });
         W.tabG = btn(function () { return TF('matchHistory'); }, '', function () { setTab('games'); });
         W.tabD = btn(function () { return TF('modules.analytics.tabDash'); }, '', function () { setTab('dash'); });
         W.tabH = btn(function () { return TF('modules.analytics.tabHeat'); }, '', function () { setTab('heat'); });
         W.tabC = btn(function () { return TF('modules.analytics.tabCoach'); }, '', function () { setTab('coach'); });
         W.tabO = btn(function () { return TF('modules.analytics.tabGoals'); }, '', function () { setTab('goals'); });
+        W.tabCin.id = 'lm-rs-tab-cine';
         W.tabG.id = 'lm-rs-tab-games';
         W.tabD.id = 'lm-rs-tab-dash';
         W.tabH.id = 'lm-rs-tab-heat';
         W.tabC.id = 'lm-rs-tab-coach';
         W.tabO.id = 'lm-rs-tab-goals';
-        [W.tabP, W.tabL, W.tabG, W.tabD, W.tabH, W.tabC, W.tabO].forEach(function (b) { tabs.appendChild(b); });
+        [W.tabP, W.tabL, W.tabCin, W.tabG, W.tabD, W.tabH, W.tabC, W.tabO].forEach(function (b) { tabs.appendChild(b); });
         head.appendChild(tabs);
         head.appendChild(btn('\u2715', K('close'), close, 'min-width:38px;font-size:15px;color:var(--lm-tc2,#eee);'));
         W.appendChild(head);
@@ -584,6 +586,8 @@
         W.appendChild(pv);
         /* library */
         var lv = W.lv = el('div', 'display:none;flex-direction:column;min-height:0;flex:1 1 auto;');
+        var cv = W.cv = el('div', 'display:none;flex-direction:column;min-height:0;flex:1 1 auto;overflow:auto;-webkit-overflow-scrolling:touch;padding:4px 8px 8px;');
+        cv.id = 'lm-rs-cine';
         var l1 = el('div', '', null, { 'class': 'lm-rs-row' });
         W.q = el('input', 'flex:1 1 auto;min-width:60px;', null, { type: 'search' });
         L(function () { rsNeed(W).q.setAttribute('placeholder', T('search')); });
@@ -611,6 +615,7 @@
         W.usage = el('div', 'padding:3px 8px 5px;', '', { 'class': 'lm-rs-dim' });
         lv.appendChild(W.usage);
         W.appendChild(lv);
+        W.appendChild(cv);
         /* the recorded games: Match history, Dashboard, Heatmaps (see drawView) */
         W.av = el('div', 'display:none;min-height:0;flex:1 1 auto;overflow:auto;-webkit-overflow-scrolling:touch;padding:4px 8px 8px;');
         W.av.id = 'lm-rs-games';
@@ -624,15 +629,22 @@
             libraryGeneration++;
             clearDeleteArm();
         }
+        var rsH = window.LMReplayStudio;
+        if (was === 'cine' && t !== was && rsH && rsH.cine && rsH.cine.onHide)
+            rsH.cine.onHide();
         if (VIEWS[was] && t !== was)
             deactivateView();
         if (!W)
             return;
         W.pv.style.display = t === 'player' ? 'flex' : 'none';
         W.lv.style.display = t === 'library' ? 'flex' : 'none';
+        if (W.cv)
+            W.cv.style.display = t === 'cine' ? 'flex' : 'none';
         W.av.style.display = VIEWS[t] ? 'block' : 'none';
         W.tabP.classList.toggle('on', t === 'player');
         W.tabL.classList.toggle('on', t === 'library');
+        if (W.tabCin)
+            W.tabCin.classList.toggle('on', t === 'cine');
         W.tabG.classList.toggle('on', t === 'games');
         W.tabD.classList.toggle('on', t === 'dash');
         W.tabH.classList.toggle('on', t === 'heat');
@@ -640,10 +652,32 @@
         W.tabO.classList.toggle('on', t === 'goals');
         if (t === 'library')
             refreshLibrary();
+        if (t === 'cine' && W.cv) {
+            var rsC = window.LMReplayStudio;
+            if (rsC && rsC.cine)
+                rsC.cine.mount(W.cv);
+            else if (!cineLoading) {
+                cineLoading = true;
+                W.cv.textContent = TF('mhLoading');
+                var Ldr = window._lmLoader;
+                var url = 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-cine.js?v=' + (window.OgVer || '');
+                (Ldr && Ldr.load ? Ldr.load('replayStudioCine', url) : Promise.reject(new Error('no loader'))).then(function () {
+                    cineLoading = false;
+                    var rsAfter = window.LMReplayStudio;
+                    if (W && W.cv && C.tab === 'cine' && rsAfter && rsAfter.cine)
+                        rsAfter.cine.mount(W.cv);
+                }, function () {
+                    cineLoading = false;
+                    if (W && W.cv)
+                        W.cv.textContent = TF('pkg.rpm.loadFailed');
+                });
+            }
+        }
         /* a view chosen again starts fresh (the Coach at the newest game) */
         if (VIEWS[t])
             drawView(true);
     }
+    var cineLoading = false;
     /* the shown games view: the match history list (each life: mass, time alive, killer, server,
      * mode) or the Dashboard / Heatmaps made from the same games. The stats file loads with the
      * game; while it is not there yet the view says so, asks for it again after a failed download
@@ -719,6 +753,9 @@
     }
     /* the core's close(): its pending library work is dropped with the window */
     function hide() {
+        var rsHi = typeof window !== 'undefined' ? window.LMReplayStudio : null;
+        if (rsHi && rsHi.cine && rsHi.cine.onHide)
+            rsHi.cine.onHide();
         deactivateView();
         libraryGeneration++;
         clearDeleteArm();
@@ -806,6 +843,9 @@
     function paint() {
         if (!W || W.style.display === 'none')
             return;
+        var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
+        if (C.tab === 'cine' && rsP && rsP.cine)
+            rsP.cine.paint();
         /* recordings list */
         var keys = recKeys(), sig = keys.join('\n') + '|' + liveKey();
         if (W.selSig !== sig) {

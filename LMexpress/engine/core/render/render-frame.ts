@@ -215,6 +215,12 @@
                 this.camX += (targetCamX - this.camX) * _lmKSpec;
                 this.camY += (targetCamY - this.camY) * _lmKSpec;
             }
+            var _lmRc = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
+            if (_lmRc && !LM.play && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
+                Number.isFinite(_lmRc.x) && Number.isFinite(_lmRc.y)) {
+                this.camX = _lmRc.x;
+                this.camY = _lmRc.y;
+            }
             LM.playerX = this.camX;
             LM.playerY = this.camY;
         },
@@ -272,6 +278,13 @@
             var next = prev + (target - prev) * k;
             this.scale = next > 0 && next <= maxScale ? next : prev;
             LM.viewScale = this.scale;
+            var _lmRcS = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
+            if (_lmRcS && !LM.play && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
+                _lmRcS.zoom > 0 && _lmRcS.zoom <= maxScale) {
+                this.scale = _lmRcS.zoom;
+                LM.viewScale = _lmRcS.zoom;
+                return;
+            }
             /* #116 B4: in the developer mode a sudden valid change is noted (_lmCamJumpNote) */
             if (typeof lmFmDevOn === 'function' && lmFmDevOn()) this._lmCamJumpNote(size, target, fit, prev);
             else if (this._lmCamJ) this._lmCamJ = null;

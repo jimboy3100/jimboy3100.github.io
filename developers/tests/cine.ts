@@ -1,0 +1,373 @@
+/* Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled
+ * replaystudio-cine.js pure model, math, compositor, guard & MediaRecorder lifecycle checks.
+ * node developers/tests/cine.js */
+'use strict';
+import fs = require('fs');
+import path = require('path');
+import vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+let failed = 0;
+
+function check(name: string, ok: unknown, detail?: unknown): void {
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || detail === undefined ? '' : '  [' + String(detail) + ']'));
+    if (!ok) failed++;
+}
+
+interface CinePure {
+    PRESETS: Record<string, { w: number; h: number; label: string }>;
+    MAX_EXPORT_MS: number;
+    sanitizeText(raw: unknown, maxLen: number): string;
+    makeDefaultProject(recId: string, recDurMs: number): Record<string, unknown>;
+    evaluateCameraAt(keys: unknown[], ms: number, fb: { x: number; y: number; zoom: number }, b?: { minX: number; maxX: number; minY: number; maxY: number } | null): { x: number; y: number; zoom: number; active: boolean; cut: boolean; clamped: boolean };
+    evaluateSpeedAt(keys: unknown[], ms: number): number;
+    sourceToOutputMs(keys: unknown[], inMs: number, outMs: number, sMs: number): number;
+    outputToSourceMs(keys: unknown[], inMs: number, outMs: number, outTarget: number): number;
+    computeOutputDurationMs(keys: unknown[], inMs: number, outMs: number): number;
+    computeOutputViewport(sw: number, sh: number, ow: number, oh: number, fit: string, fx: number, fy: number): { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number };
+    generateAutoCutKeys(marks: unknown[], side: unknown, durMs: number): Array<{ sourceMs: number; cut?: boolean }>;
+    generateAutoSpeedKeys(marks: unknown[], durMs: number): Array<{ sourceMs: number; speed: number }>;
+    validateCineProject(raw: unknown, maxDur: number): Record<string, unknown> | null;
+    canEnterCinematic(): { ok: boolean; reason: string };
+}
+
+function loadCineVm(withDom?: boolean) {
+    const coreObj: Record<string, unknown> = {
+        REC: { key: 'wss://eu.arena:1', n: 50, endT: 20000, marks: [], side: { s: [] } },
+        P: { driving: true, playing: false, pos: 0, speed: 1, dir: 1, inMs: 0, outMs: 20000, ff: null },
+        T: (k: string) => k,
+        toast: () => { },
+        inReplay: () => true,
+        tAt: (pos: number) => pos * 40,
+        shownPos: () => 0,
+        seekTime: () => { },
+        setSpeed: (v: number) => { (coreObj.P as { speed: number }).speed = v; },
+        pause: () => { (coreObj.P as { playing: boolean }).playing = false; },
+        fmtTime: (ms: number) => Math.round(ms) + 'ms'
+    };
+    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, bgThrows: true, activeCanvasTag: 'none' };
+    coreObj.toast = (kind: string) => { if (kind === 'warning') tracked.warnCalls++; };
+
+    let bgCv: Record<string, unknown> | null = null;
+    let gameCv: Record<string, unknown> | null = null;
+    let pixiCv: Record<string, unknown> | null = null;
+    const listeners: Record<string, Array<() => void>> = {};
+
+    function FakeHTMLCanvasElement() { }
+    function makeCanvas(tag: string, w: number, h: number) {
+        const ctxOps = { filter: 'none', fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left', textBaseline: 'alphabetic', globalAlpha: 1 };
+        const fakeCtx = Object.assign(ctxOps, {
+            save() { }, restore() { }, fillRect() { }, strokeRect() { }, setLineDash() { }, fillText() { },
+            drawImage(img: { _tag?: string }) {
+                if (img && img._tag === 'bg' && tracked.bgThrows) throw new Error('SecurityError: tainted');
+                if (img && (img._tag === 'pixi' || img._tag === 'canvas')) tracked.activeCanvasTag = String(img._tag);
+            }
+        });
+        const obj = Object.create(FakeHTMLCanvasElement.prototype) as Record<string, unknown>;
+        return Object.assign(obj, {
+            _tag: tag,
+            width: w,
+            height: h,
+            style: { cssText: '' },
+            className: '',
+            getContext() { return fakeCtx; },
+            captureStream() {
+                return {
+                    getTracks: () => [{ stop() { tracked.tracksStopped++; } }],
+                    getAudioTracks: () => [],
+                    addTrack() { }
+                };
+            }
+        });
+    }
+
+    class FakeMediaRecorder {
+        state = 'inactive';
+        ondataavailable: ((e: unknown) => void) | null = null;
+        onstop: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        static isTypeSupported(m: string) { return m.includes('webm'); }
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; tracked.recStopped++; if (this.onstop) this.onstop(); }
+    }
+
+    let rafId = 1;
+    const rafQueue = new Map<number, () => void>();
+
+    const ctx: Record<string, unknown> = {
+        console, Math, Date, JSON, Number, String, Object, Array, RegExp, Error, Promise,
+        performance: { now: () => 1000 },
+        setTimeout, clearTimeout,
+        lmUtil: { lsGetJson: () => null, lsSetJson: () => { } },
+        lmSessionType: () => 'replay',
+        legendmod: { play: false, mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000, viewX: 0, viewY: 0 },
+        drawRender: { camX: 0, camY: 0, scale: 1, _lmPixi: null as unknown },
+        spects: [],
+        multiboxPlayerEnabled: 0,
+        LMPractice: { on: false },
+        defaultmapsettings: { noNames: false, hideChat: false },
+        LMReplayStudio: { core: coreObj },
+        addEventListener(ev: string, fn: () => void) { (listeners[ev] = listeners[ev] || []).push(fn); }
+    };
+
+    if (withDom) {
+        bgCv = makeCanvas('bg', 1920, 1080);
+        gameCv = makeCanvas('canvas', 1920, 1080);
+        pixiCv = makeCanvas('pixi', 1920, 1080);
+        ctx.HTMLCanvasElement = FakeHTMLCanvasElement;
+        ctx.document = {
+            hidden: false,
+            activeElement: null as unknown,
+            head: { appendChild() { } },
+            body: { appendChild() { } },
+            getElementById(id: string) {
+                if (id === 'canvas') return gameCv;
+                if (id === 'backgroundCanvas') return bgCv;
+                return null;
+            },
+            createElement(tag: string) {
+                if (tag === 'canvas') return makeCanvas('out', 1280, 720);
+                return {
+                    style: {}, children: [] as unknown[], type: '', className: '', textContent: '', title: '', value: '',
+                    appendChild(c: unknown) { this.children.push(c); return c; },
+                    addEventListener() { },
+                    click() { tracked.downloads++; },
+                    remove() { }
+                };
+            },
+            createTextNode: (t: string) => ({ textContent: t })
+        };
+        ctx.MediaRecorder = FakeMediaRecorder;
+        ctx.Blob = Blob;
+        ctx.URL = { createObjectURL: () => 'blob:mock', revokeObjectURL: () => { } };
+        ctx.requestAnimationFrame = (fn: () => void) => { const id = rafId++; rafQueue.set(id, fn); return id; };
+        ctx.cancelAnimationFrame = (id: number) => { rafQueue.delete(id); };
+        ctx.AudioContext = class {
+            currentTime = 0;
+            createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
+            createGain() { return { gain: { setValueAtTime() { }, linearRampToValueAtTime() { } }, connect() { } }; }
+            createBufferSource() { return { buffer: null, connect() { }, start() { }, stop() { }, disconnect() { } }; }
+            resume() { return Promise.resolve(); }
+            close() { tracked.ctxClosed++; return Promise.resolve(); }
+        };
+    }
+
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    const code = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
+    vm.runInContext(code, ctx);
+    const rs = ctx.LMReplayStudio as { cine: { _pure: CinePure; mount(h: unknown): void; paint(): void; onDispose(r: string): void; onHide(): void; isBusy(): boolean; cancel(r?: string): void } };
+    return { ctx, rs, cine: rs.cine, pure: rs.cine._pure, coreObj, tracked, bgCv, gameCv, pixiCv, rafQueue, makeCanvas };
+}
+
+/* 1. Camera track interpolation, cuts, clamping & determinism */
+{
+    const { pure } = loadCineVm(false);
+    const fb = { x: 10, y: 20, zoom: 1 };
+    const keys = [
+        { sourceMs: 0, x: 0, y: 0, zoom: 1, easing: 'linear' },
+        { sourceMs: 1000, x: 1000, y: -500, zoom: 2, easing: 'smoothstep' },
+        { sourceMs: 2000, x: 5000, y: 5000, zoom: 0.5, easing: 'hold', cut: true }
+    ];
+    const mid1 = pure.evaluateCameraAt(keys, 500, fb, { minX: -4000, maxX: 4000, minY: -4000, maxY: 4000 });
+    const mid2 = pure.evaluateCameraAt(keys, 500, fb, { minX: -4000, maxX: 4000, minY: -4000, maxY: 4000 });
+    const beforeCut = pure.evaluateCameraAt(keys, 1500, fb);
+    const atCutClamped = pure.evaluateCameraAt(keys, 2500, fb, { minX: -4000, maxX: 4000, minY: -4000, maxY: 4000 });
+    const empty = pure.evaluateCameraAt([], 500, fb);
+    check('camera track: deterministic linear interpolation, cut holds prior frame until cut timestamp, bounds clamp safely without fabricating, empty returns fallback',
+        mid1.x === 500 && mid1.y === -250 && mid1.zoom === 1.5 && mid1.x === mid2.x &&
+        beforeCut.x === 1000 && beforeCut.y === -500 &&
+        atCutClamped.x === 4000 && atCutClamped.y === 4000 && atCutClamped.clamped === true &&
+        !empty.active && empty.x === 10);
+}
+
+/* 2. Bijective continuous speed-ramp time mapping */
+{
+    const { pure } = loadCineVm(false);
+    const fast2x = [{ sourceMs: 0, speed: 2 }, { sourceMs: 4000, speed: 2 }];
+    const d2x = pure.computeOutputDurationMs(fast2x, 0, 4000);
+    const ramp = [{ sourceMs: 0, speed: 0.5 }, { sourceMs: 4000, speed: 2.0 }];
+    let maxErr = 0;
+    for (let s = 0; s <= 4000; s += 250) {
+        const out = pure.sourceToOutputMs(ramp, 0, 4000, s);
+        const back = pure.outputToSourceMs(ramp, 0, 4000, out);
+        maxErr = Math.max(maxErr, Math.abs(back - s));
+    }
+    check('speed ramp: 2x halves duration cleanly and linear ramp source<->output mapping is bijective within < 0.05 ms',
+        Math.abs(d2x - 2000) < 0.1 && maxErr < 0.05);
+}
+
+/* 3. Compositor uniform aspect viewport across 16:9, 9:16 & 1:1 */
+{
+    const { pure } = loadCineVm(false);
+    const cShorts = pure.computeOutputViewport(1920, 1080, 1080, 1920, 'contain', 0.5, 0.5);
+    const kShorts = pure.computeOutputViewport(1920, 1080, 1080, 1920, 'crop', 0.25, 0.5);
+    const cSquare = pure.computeOutputViewport(1920, 1080, 1080, 1080, 'contain', 0.5, 0.5);
+    const noStretchContain = Math.abs((cShorts.dw / cShorts.sw) - (cShorts.dh / cShorts.sh)) < 0.002;
+    const noStretchCrop = Math.abs((kShorts.sw / kShorts.sh) - (1080 / 1920)) < 0.01;
+    check('compositor viewport: contain and crop never stretch cells across 9:16 portrait and 1:1 square formats',
+        noStretchContain && cShorts.dy > 0 && noStretchCrop && kShorts.dw === 1080 && kShorts.dh === 1920 &&
+        kShorts.sx > 0 && cSquare.dw === 1080 && cSquare.dy > 0);
+}
+
+/* 4. Auto-shot and auto-speed dwell/ranking from bookmarks */
+{
+    const { pure } = loadCineVm(false);
+    const marks = [
+        { t: 1000, k: 'kill', v: 400, n: 1 },
+        { t: 1400, k: 'virus', v: 100, n: 1 }, /* within 1600ms dwell -> skipped */
+        { t: 9000, k: 'top1', v: 2000, n: 1 }
+    ];
+    const autoCam = pure.generateAutoCutKeys(marks, { s: [1000, 500, 1, 0, 9000, 2200, 1, 0] }, 15000);
+    const autoSpd = pure.generateAutoSpeedKeys(marks, 15000);
+    check('auto-shots & auto-ramp: respects 1600 ms minimum dwell, cuts across large gaps, generates 1x/4x speed segments',
+        autoCam.length === 2 && autoCam[0].sourceMs === 1000 && autoCam[1].sourceMs === 9000 && autoCam[1].cut === true &&
+        autoSpd.some((k) => k.speed === 1) && autoSpd.some((k) => k.speed === 4));
+}
+
+/* 5. Security, sanitization & malformed project rejection */
+{
+    const { pure } = loadCineVm(false);
+    const badProto = pure.validateCineProject({ v: 2 }, 10000);
+    const polluted = {
+        v: 1,
+        recId: '<b>evil</b>\u0007',
+        outMs: 999999999,
+        cameraTrack: [{ sourceMs: 100, x: NaN, y: 1, zoom: 1 }, { sourceMs: 200, x: 5, y: 6, zoom: 99, easing: 'bad' }],
+        overlays: [{ startMs: 0, endMs: 1000, kind: 'title', text: '<script>alert(1)</script>HI', fadeMs: 500 }],
+        output: { preset: 'shorts', fps: 144 }
+    };
+    const clean = pure.validateCineProject(polluted, 12000) as {
+        recId: string; outMs: number;
+        cameraTrack: Array<{ zoom: number; easing: string }>;
+        overlays: Array<{ text: string }>;
+        output: { preset: string; fps: number };
+    } | null;
+    check('validation & sanitization: rejects invalid version, strips markup/control chars, drops NaN keys, clamps zoom/fps/duration',
+        badProto === null && !!clean &&
+        !clean.recId.includes('<') && clean.outMs === 12000 &&
+        clean.cameraTrack.length === 1 && clean.cameraTrack[0].zoom === 4 && clean.cameraTrack[0].easing === 'smoothstep' &&
+        clean.overlays[0].text === 'script alert(1) /script HI' &&
+        clean.output.preset === 'shorts' && clean.output.fps === 30);
+}
+
+/* 6. Authoritative live-play guard */
+{
+    const { ctx, pure } = loadCineVm(false);
+    const okReplay = pure.canEnterCinematic();
+    ctx.lmSessionType = () => 'live';
+    const blkSession = pure.canEnterCinematic();
+    ctx.lmSessionType = () => 'replay';
+    (ctx.legendmod as Record<string, unknown>).play = true;
+    ctx.LMReplayStudio && ((ctx.LMReplayStudio as { core: { inReplay: () => boolean } }).core.inReplay = () => false);
+    const blkMain = pure.canEnterCinematic();
+    (ctx.legendmod as Record<string, unknown>).play = false;
+    (ctx.spects as unknown[]).push({ player: true, playerCellIDs: [1] });
+    const blkUnit = pure.canEnterCinematic();
+    (ctx.spects as unknown[]).length = 0;
+    (ctx.LMPractice as Record<string, unknown>).on = true;
+    const blkPrac = pure.canEnterCinematic();
+    check('mode guards: permits pure replay, blocks live session, P1 alive, active multibox unit alive, and Practice arena',
+        okReplay.ok && !blkSession.ok && !blkMain.ok && !blkUnit.ok && !blkPrac.ok);
+}
+
+/* 7. Compositor source selection (PixiJS vs Canvas2D), CORS taint safety, export cancellation & cleanup */
+{
+    const env = loadCineVm(true);
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns = new Map<string, { click(): void }>();
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            const origSet = Object.getOwnPropertyDescriptor(node, 'textContent');
+            void origSet;
+            btns.set(String(btns.size), node);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    const dr = env.ctx.drawRender as { _lmPixi?: unknown };
+    dr._lmPixi = { state: 'ready', lost: false, canvas: env.pixiCv };
+    (env.coreObj.P as { speed: number; inMs: number; outMs: number; playing: boolean }).speed = 1.75;
+    (env.coreObj.P as { inMs: number }).inMs = 1500;
+    (env.coreObj.P as { outMs: number }).outMs = 9500;
+    env.cine.mount(host);
+    const firstChildRef = (host as { children: unknown[] }).children[1];
+    env.cine.paint();
+    const preservedDomOnRepaint = (host as { children: unknown[] }).children[1] === firstChildRef;
+    const pickedPixiAfterMount = env.tracked.activeCanvasTag === 'pixi';
+    const warnedOnTaint = env.tracked.warnCalls === 1;
+    let exportBtn: { click(): void; textContent?: string } | null = null;
+    for (const b of btns.values()) {
+        if (String((b as { textContent?: string }).textContent || '').includes('Export Video')) exportBtn = b;
+    }
+    if (exportBtn) exportBtn.click();
+    const busyDuringExport = env.cine.isBusy();
+    const firstRaf = env.rafQueue.values().next().value as (() => void) | undefined;
+    if (firstRaf) firstRaf();
+    (env.coreObj.P as { speed: number }).speed = 3.5;
+    env.cine.cancel('stopped');
+    const busyAfterCancel = env.cine.isBusy();
+    const pAfter = env.coreObj.P as { speed: number; inMs: number; outMs: number; playing: boolean };
+    const dsAfter = env.ctx.defaultmapsettings as { noNames: boolean; hideChat: boolean };
+    const restoredTransport = pAfter.speed === 1.75 && pAfter.inMs === 1500 && pAfter.outMs === 9500 &&
+        !pAfter.playing && !dsAfter.noNames && !dsAfter.hideChat && env.ctx._lmReplayCineCam === null;
+    env.cine.onDispose('left');
+    check('compositor & cleanup: PixiJS selected over #canvas, CORS background skipped safely, MediaRecorder export starts/cancels cleanly',
+        pickedPixiAfterMount && warnedOnTaint && busyDuringExport && !busyAfterCancel &&
+        env.tracked.tracksStopped >= 1 && env.tracked.recStopped >= 1 && env.tracked.downloads === 0);
+    check('UI repaint & runtime restore: repeated 250ms paint preserves DOM nodes, cancel restores replay speed/inMs/outMs/privacy flags',
+        preservedDomOnRepaint && restoredTransport);
+}
+
+/* 8. Stalled seek timeout aborts export instead of recording torn state */
+{
+    const env = loadCineVm(true);
+    let nowMs = 1000;
+    (env.ctx.performance as { now: () => number }).now = () => nowMs;
+    (env.coreObj.P as { ff: unknown }).ff = { pending: true };
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    if (expBtn) expBtn.click();
+    const busyAtStart = env.cine.isBusy();
+    const seekRaf = env.rafQueue.values().next().value as (() => void) | undefined;
+    nowMs = 8000; /* > 6000 ms timeout while P.ff is still active */
+    if (seekRaf) seekRaf();
+    check('seek stall guard: unfinished seek > 6s aborts export with warning and zero downloads',
+        busyAtStart && !env.cine.isBusy() && env.tracked.downloads === 0 && env.tracked.warnCalls >= 1);
+}
+
+/* 8. Live-play boundary contracts in render-frame.js and replaystudio.js */
+{
+    const rfJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8');
+    const rsJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio.js'), 'utf8');
+    const ruiJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-ui.js'), 'utf8');
+    check('boundary contracts: _lmReplayCineCam strictly replay-gated in render-frame.js, replaystudio dispose clears state, cine module lazy-loaded only on tab click',
+        rfJs.includes('_lmReplayCineCam') && rfJs.includes('!LM.play') && rfJs.includes('window._lmEvReplayOn') &&
+        rsJs.includes('RS.cine.onDispose') && rsJs.includes('_lmReplayCineCam = null') &&
+        ruiJs.includes("Ldr.load('replayStudioCine'"));
+}
+
+if (failed > 0) {
+    console.log('\n' + failed + ' FAILED');
+    process.exit(1);
+}
+console.log('\nALL PASSED');

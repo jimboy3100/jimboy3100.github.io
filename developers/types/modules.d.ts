@@ -879,6 +879,25 @@ interface LmReplayStudioApi {
     /* the window's part (modules/replaystudio/replaystudio-ui.js) and what the core gives it */
     ui?: RsUi;
     core?: RsCore;
+    cine?: RsCineApi;
+}
+type RsCineEasing = 'hold' | 'linear' | 'smoothstep' | 'cubic';
+type RsCinePreset = '1080p' | 'shorts' | 'square' | '720p' | '720pPortrait';
+type RsCineGrade = 'none' | 'bw' | 'sepia' | 'vibrant' | 'cinematic';
+interface RsCineCameraKey { sourceMs: number; x: number; y: number; zoom: number; easing: RsCineEasing; cut?: boolean; }
+interface RsCineSpeedKey { sourceMs: number; speed: number; }
+interface RsCineOverlayItem { id: string; startMs: number; endMs: number; kind: 'title' | 'intro' | 'subtitle'; text: string; subtext?: string; fadeMs: number; }
+interface RsCineOutputConfig { preset: RsCinePreset; fps: 30 | 60; fit: 'contain' | 'crop'; letterbox: number; grade: RsCineGrade; hideHud: boolean; hideChat: boolean; hideNames: boolean; safeArea: boolean; cropFocusX: number; cropFocusY: number; }
+interface RsCineAudioConfig { enabled: boolean; fileName: string; trimMs: number; fadeInMs: number; fadeOutMs: number; gain: number; mute: boolean; mixReplaySfx: boolean; }
+interface RsCineProject { v: 1; recId: string; recDurMs: number; inMs: number; outMs: number; cameraTrack: RsCineCameraKey[]; speedTrack: RsCineSpeedKey[]; overlays: RsCineOverlayItem[]; output: RsCineOutputConfig; audio: RsCineAudioConfig; }
+interface RsCineApi {
+    _pure: object;
+    mount(host: HTMLElement): void;
+    paint(): void;
+    onDispose(reason: string): void;
+    onHide(): void;
+    isBusy(): boolean;
+    cancel(reason?: string): void;
 }
 /* Replay Studio (modules/replaystudio.js and its window modules/replaystudio/replaystudio-ui.js, ARCH-A19).
  * RsFlat: flat tuples whose element type depends on the position (events [ms, type letter, value],
@@ -921,7 +940,7 @@ type RsPlay = { driving: boolean, playing: boolean, pos: number, speed: number, 
 /* the window's options (localStorage lmReplayStudio) */
 type RsOpt = { cur: boolean, spl: boolean, compact: boolean, speed: number, sort: string, fx: string };
 type RsHost = HTMLDivElement & { _lmAnView?: string | null };
-type RsWin = HTMLDivElement & { tabP: HTMLButtonElement, tabL: HTMLButtonElement, tabG: HTMLButtonElement, tabD: HTMLButtonElement, tabH: HTMLButtonElement, tabC: HTMLButtonElement, tabO: HTMLButtonElement, pv: HTMLDivElement, sel: HTMLSelectElement, info: HTMLSpanElement, track: HTMLDivElement, io: HTMLDivElement, fill: HTMLDivElement, marks: HTMLDivElement, headEl: HTMLDivElement, isDragging: () => boolean, time: HTMLSpanElement, revB: HTMLButtonElement, playB: HTMLButtonElement, nextHlB: HTMLButtonElement, spd: HTMLSelectElement, rampB: HTMLButtonElement, recClipB: HTMLButtonElement, saveB: HTMLButtonElement, backB: HTMLButtonElement, fx: HTMLSelectElement, proto: HTMLSelectElement, chips: HTMLDivElement, lv: HTMLDivElement, q: HTMLInputElement, sort: HTMLSelectElement, mem: HTMLDivElement, list: HTMLDivElement, usage: HTMLDivElement, av: RsHost, selSig?: string, marksSig?: string, protoSig?: string };
+type RsWin = HTMLDivElement & { tabP: HTMLButtonElement, tabL: HTMLButtonElement, tabCin?: HTMLButtonElement, tabG: HTMLButtonElement, tabD: HTMLButtonElement, tabH: HTMLButtonElement, tabC: HTMLButtonElement, tabO: HTMLButtonElement, pv: HTMLDivElement, sel: HTMLSelectElement, info: HTMLSpanElement, track: HTMLDivElement, io: HTMLDivElement, fill: HTMLDivElement, marks: HTMLDivElement, headEl: HTMLDivElement, isDragging: () => boolean, time: HTMLSpanElement, revB: HTMLButtonElement, playB: HTMLButtonElement, nextHlB: HTMLButtonElement, spd: HTMLSelectElement, rampB: HTMLButtonElement, recClipB: HTMLButtonElement, saveB: HTMLButtonElement, backB: HTMLButtonElement, fx: HTMLSelectElement, proto: HTMLSelectElement, chips: HTMLDivElement, lv: HTMLDivElement, cv?: HTMLDivElement, q: HTMLInputElement, sort: HTMLSelectElement, mem: HTMLDivElement, list: HTMLDivElement, usage: HTMLDivElement, av: RsHost, selSig?: string, marksSig?: string, protoSig?: string };
 /* a clip [In, Out] of the shown recording (makeClip) */
 type RsClip = { packets: DataView[], spec: RsSpec, side: RsStored, name: string };
 /* window.LMReplayStudio as replaystudio.js fills it (the args of run and command come from ogario.v4.js
@@ -1489,6 +1508,8 @@ interface Window {
     /* modules/replaystudio.js */
     _lmReplayStudioLoaded?: boolean;
     LMReplayStudio?: LmReplayStudioApi;
+    _lmReplayCineCam?: { x: number; y: number; zoom: number } | null;
+    _lmReplayCinePrivacy?: { hideNames?: boolean; hideChat?: boolean; hideHud?: boolean } | null;
     _lmRpAt: number;
     _lmRpSess: number;
     /* modules/server/agar-versions.js */

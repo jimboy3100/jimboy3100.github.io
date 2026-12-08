@@ -94,6 +94,7 @@
     "tests/lib/test-budgets.ts",
     "tests/incremental-build.ts",
     "tests/lib/run-report.ts",
-    "tests/audio.ts"
+    "tests/audio.ts",
+    "tests/cine.ts"
   ]
 }
