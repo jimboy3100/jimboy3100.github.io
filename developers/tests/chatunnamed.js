@@ -1080,6 +1080,49 @@ async function translatedTypedLine() {
     const moved = JSON.stringify({ game99, relay, agarTool, warned });
     check('"/fr text": a line whose connection changed while it waited is sent nowhere, with a warning', game99.indexOf('bonjour 2') < 0 && relay.indexOf('bonjour 2') < 0 && agarTool.indexOf('bonjour 2') < 0 && warned.length === 1, moved);
 }
+/* Unnamed players on the leaderboard (the real handleLeaderboard of leaderboard.js with findOcc of
+ * replay-runtime.js): agar.io sends '' for every unnamed player, and a top 10 often has several.
+ * They were counted like a repeated bot name (3 rows: "Bots: 3", one fewer "Players" each) and
+ * "Hide bots" folded them into one "×3" row. An empty nick is a bot group only above 10 rows;
+ * a named nick on 3 rows stays a bot group. */
+function unnamedLeaderboard() {
+    const replaySrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'replay', 'replay-runtime.js'), 'utf8').replace(/\r\n/g, '\n');
+    const run = (rows) => {
+        let shown = '';
+        const lm = {
+            leaderboard: rows, playerPosition: 0, gameMode: ':ffa', ws: 'wss://x', integrity: true, botNicks: [],
+            multiBoxPlayerExists: false, isLegendWorld: false, _lmSpecLb: null,
+            _lmFullMapCrowdCheck() { }, _lmRefreshPredictedGhosts() { }
+        };
+        const env = {
+            performance: { now: () => 0 }, Date, Set, Object, Array, Map, JSON, String,
+            legendmod: lm, LM: lm, ogario: {}, LMEvents: { _has: () => false },
+            application: { top5: [], escapeHTML: (s) => s, checkSkinURL: (s) => s, displayLeaderboard: (t) => { shown = t; } },
+            defaultmapsettings: { lbHideBots: true, leaderboardlimit: 10, showLbTotal: true, showLbBots: true },
+            ogarcopythelb: { clanTag: '' }, lmTeamSkinMap: () => ({}), lmMbLeaderboardRows() { },
+            lmT: (k) => (k === 'game2.bots' ? 'Bots' : k), Languageletter313: 'Players', Premadeletter130: 'Total'
+        };
+        env['window'] = env;
+        const ctx = vm.createContext(env);
+        vm.runInContext(fnFrom(replaySrc, 'function findOcc(') + '\nlegendmod.handleLeaderboard = ({' + mainAst.members('handleLeaderboard') + '}).handleLeaderboard;', ctx);
+        lm.handleLeaderboard();
+        const names = shown.split('<span class="me">')[0];
+        const foot = (shown.split('<span class="me">')[1] || '').replace(/<[^>]+>/g, '');
+        return { names, foot, bots: JSON.stringify(lm.botNicks.map((b) => [b.nick, b.occurrence])) };
+    };
+    const row = (nick) => ({ nick, id: 1 });
+    const unnamed = run([row('A'), row(''), row('B'), row(''), row(''), row('C'), row(''), row('D')]);
+    check('leaderboard: 4 unnamed players are players, not bots (footer and the "Hide bots" fold)', unnamed.foot === 'Total: 8' && unnamed.bots === '[]' && (unnamed.names.match(/<bdi><\/bdi>/g) || []).length === 4 && unnamed.names.indexOf('×') < 0, JSON.stringify(unnamed));
+    const many = [];
+    for (let i = 0; i < 11; i++)
+        many.push(row(''));
+    many.push(row('A'));
+    const flood = run(many);
+    check('leaderboard: 11 unnamed rows are still a bot group (Bots: 11)', flood.foot === 'Players: 1 Bots: 11' && flood.bots === '[["",11]]', JSON.stringify(flood));
+    const named = run([row('bot'), row('A'), row('bot'), row('bot'), row('B')]);
+    check('leaderboard: a name on 3 rows is still a bot group, folded to one "×3" row by "Hide bots"', named.foot === 'Players: 2 Bots: 3' && named.names.indexOf('×3') >= 0 && (named.names.match(/<bdi>bot<\/bdi>/g) || []).length === 1, JSON.stringify(named));
+}
+unnamedLeaderboard();
 outgoingTranslation().then(translatedTypedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);

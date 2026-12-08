@@ -45,6 +45,10 @@
             let teamText = '';
 
             this.playerPositionMulti = null;
+            /* the one bot rule of the fold and the footer counter: a nick on more than 2 rows is a bot
+             * group; rows without a nick (agar.io sends '' for unnamed players, often several real
+             * players at once) only above 10 rows */
+            var _lmLbBotGroup = function (nick: unknown, rows: number): boolean { return rows > (nick === '' ? 10 : 2); };
             /* optional: a nick seen 3+ times (bots, same rule as the bot counter) is listed once
              * as "name x N"; own, teammate and friend rows are never collapsed */
             /* rows of our multibox units, from each unit's own leaderboard (lmMbLeaderboardRows; was
@@ -86,7 +90,7 @@
                 var _lmBotSuffix = '';
                 if (_lmBotCnt && html === '<span>') {
                     var _lmBk2 = '#' + this.leaderboard[temp].nick;
-                    if (_lmBotCnt[_lmBk2] > 2) {
+                    if (_lmLbBotGroup(this.leaderboard[temp].nick, _lmBotCnt[_lmBk2])) {
                         if (_lmBotSeen![_lmBk2]) { _lmLbHidden![temp] = 1; continue; }
                         _lmBotSeen![_lmBk2] = 1;
                         var _lmBotN = _lmBotCnt[_lmBk2] - (_lmBotOwn![_lmBk2] || 0); /* LB-R16 */
@@ -150,7 +154,7 @@
                     ArrayLeaderboardCount.forEach((element) => {
 
                         botcounter = element.occurrence;
-                        if (botcounter > 2) {
+                        if (_lmLbBotGroup(element.nick, botcounter)) {
                             counterNicks += botcounter;
                             howmanytypesofbots++;
                             legendmod.botNicks[counter] = element;
