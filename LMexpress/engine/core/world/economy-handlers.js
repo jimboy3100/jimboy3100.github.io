@@ -245,6 +245,127 @@
                 }
             }
         },
+        /* #141 item 14: a multibox unit's own account economy, read only. msg: one decoded 102 of the
+         * unit's socket (spect.js _lmOnProto102); gen: that socket's generation. The login answer (11)
+         * starts it (its wallet, running boosts and active quests); later answers of the same socket
+         * change it through the wallet items of their product updates (coins, DNA and the boost
+         * inventory, the wallet types updateWalletInfo reads as 1 and 2), the boost (userBoostItem) and
+         * the quest (userQuest) they carry. Nothing is sent, no page or account state of the main
+         * player changes; a socket that never logged in (a guest) has none. The lists are bounded. */
+        lmEconomyRead(snap, msg, gen, now) {
+            if (!msg || typeof msg.type !== 'number')
+                return snap;
+            var LIMIT = 8;
+            var walletItem = function (s, w) {
+                if (!w || typeof w.productId !== 'string')
+                    return;
+                var amount = Math.max(0, Number(w.amount) || 0);
+                if (w.type === 1 && w.productId === 'coin')
+                    s.coins = amount;
+                else if (w.type === 1 && w.productId === 'dna')
+                    s.dna = amount;
+                else if (w.type === 2 && (Object.prototype.hasOwnProperty.call(s.boosts, w.productId) || Object.keys(s.boosts).length < LIMIT))
+                    s.boosts[w.productId] = amount;
+            };
+            var boost = function (s, b) {
+                var secs = b ? Number(b.expiresInSeconds) || 0 : 0;
+                if (!b || !b.productId || secs <= 0)
+                    return;
+                var pid = String(b.productId);
+                for (var i = 0; i < s.active.length; i++)
+                    if (s.active[i].productId === pid) {
+                        s.active[i].until = now + secs * 1000;
+                        return;
+                    }
+                if (s.active.length < LIMIT)
+                    s.active.push({ productId: pid, until: now + secs * 1000 });
+            };
+            var quest = function (s, q) {
+                var secs = q ? Number(q.expiresInSeconds) || 0 : 0;
+                if (!q || !q.type || !(Number(q.goal) > 0) || secs <= 0 || s.quests.length >= LIMIT)
+                    return;
+                s.quests.push({ type: String(q.type), goal: Number(q.goal), until: now + secs * 1000 });
+            };
+            var i, s;
+            if (msg.type === 11) {
+                var login = msg.loginResponseField;
+                if (!login)
+                    return snap;
+                s = { gen: gen, coins: null, dna: null, boosts: {}, active: [], quests: [] };
+                var wallet = Array.isArray(login.userWallet) ? login.userWallet : [];
+                for (i = 0; i < wallet.length; i++)
+                    walletItem(s, wallet[i]);
+                var boosts = Array.isArray(login.userBoosts) ? login.userBoosts : [];
+                for (i = 0; i < boosts.length; i++)
+                    boost(s, boosts[i]);
+                var quests = Array.isArray(login.userActiveQuests) ? login.userActiveQuests : [];
+                for (i = 0; i < quests.length; i++)
+                    quest(s, quests[i]);
+                return s;
+            }
+            if (!snap || snap.gen !== gen)
+                return snap;
+            s = snap;
+            /* the message's own answer field (activateBoostResponseField, walletUpdatesField, ...) */
+            for (var key in msg) {
+                if (!/Field$/.test(key) || !Object.prototype.hasOwnProperty.call(msg, key))
+                    continue;
+                var f = msg[key];
+                if (!f || typeof f !== 'object')
+                    continue;
+                var lists = [f.productUpdates, f.walletUpdates ? f.walletUpdates.productUpdates : null];
+                for (var l = 0; l < lists.length; l++) {
+                    var pu = lists[l];
+                    if (!Array.isArray(pu))
+                        continue;
+                    for (i = 0; i < pu.length; i++)
+                        if (pu[i])
+                            walletItem(s, pu[i].userWalletItem || pu[i].walletItem);
+                }
+                if (f.userBoostItem)
+                    boost(s, f.userBoostItem);
+                /* an activated quest replaces the list, as the main player's (a refused one, goal 0: kept) */
+                if (f.userQuest && Number(f.userQuest.goal) > 0) {
+                    s.quests = [];
+                    quest(s, f.userQuest);
+                }
+            }
+            return s;
+        },
+        /* One line of a unit's economy for its roster chip (plain text): coins, DNA, the running boosts
+         * and the active quests with the time they have left (whole minutes, so the chip changes at most
+         * once a minute), then the boost inventory; '' when there is none. The product and quest texts
+         * are the main player's (formatAgarProduct, lmQuestDescribe, formatAgarDurationSeconds). */
+        lmEconomySummary(snap, now) {
+            if (!snap)
+                return '';
+            var product = function (pid, n) {
+                return typeof window.formatAgarProduct === 'function' ? String(window.formatAgarProduct(pid, n)) : pid + ' x' + n;
+            };
+            var left = function (until) {
+                var secs = Math.max(60, Math.ceil((until - now) / 60000) * 60);
+                return typeof window.formatAgarDurationSeconds === 'function' ? String(window.formatAgarDurationSeconds(secs, true)) : Math.round(secs / 60) + 'm';
+            };
+            var parts = [], i;
+            if (snap.coins !== null)
+                parts.push(product('coin', snap.coins));
+            if (snap.dna !== null)
+                parts.push(product('dna', snap.dna));
+            for (i = 0; i < snap.active.length; i++) {
+                if (snap.active[i].until > now)
+                    parts.push(product(snap.active[i].productId, 1) + ' — ' + left(snap.active[i].until));
+            }
+            for (i = 0; i < snap.quests.length; i++) {
+                var q = snap.quests[i];
+                if (q.until > now)
+                    parts.push(this.lmQuestDescribe(q.type, q.goal).description + ' — ' + left(q.until));
+            }
+            for (var pid in snap.boosts) {
+                if (Object.prototype.hasOwnProperty.call(snap.boosts, pid) && snap.boosts[pid] > 0)
+                    parts.push(product(pid, snap.boosts[pid]));
+            }
+            return parts.join(' · ');
+        },
         /** @param {Array<{ eventId?: string, nextAvailableInSeconds?: number | string } | null | undefined> | null | undefined} event */
         updateEvents(event) {
             /*

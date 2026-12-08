@@ -330,6 +330,8 @@ interface Spect {
     /* compressed 102s being inflated for the protocol inventory (at most 4; undefined before the
      * first, read as `| 0`) */
     _lm102Audits: number;
+    /* #141 item 14: this unit's account economy from its own 102 answers (lmEconomyRead), read only */
+    _lmEconomy?: LmUnitEconomy | null;
     /* the members spect/unit-transform.js merges into Spect.prototype (ARCH-A11): orientation,
      * calibration and the raw / world transform
      */

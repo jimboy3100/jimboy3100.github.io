@@ -30,6 +30,14 @@
                 st = lmMbStatus(p, true);
                 mass = st === 'alive' ? Math.round(+p.playerMass || 0) : 0;
                 var col = lmMbSlotColor(slot) || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
+                /* #141 item 14: a logged-in unit's own coins, DNA, boosts and quests (read only, from its
+                 * socket's answers: spect.js _lmEconomyFrom); none for a guest or before its login */
+                var eco = i >= 0 ? units[i]._lmEconomy : null;
+                if (eco && eco.gen === units[i].connectionGeneration && typeof legendmod.lmEconomySummary === 'function') {
+                    var ecoLine = legendmod.lmEconomySummary(eco, Date.now());
+                    if (ecoLine)
+                        tip += '\n' + ecoLine;
+                }
                 var sigHtml = _lmMbSignalHtml(_lmMbSignalBars(p, st));
                 h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +
                     '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') + sigHtml +

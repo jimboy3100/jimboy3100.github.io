@@ -214,6 +214,22 @@ type LmProtoLoginResponse = LmProtoFields & {
     userInfo: LmProtoUserInfo | null; userWallet: LmProtoWalletItem[]; userSettings: LmProtoUserSetting[];
     userActiveQuests: LmProtoUserQuest[]; userSessionId: string;
 };
+/* #141 item 14: a multibox unit's own account economy as its socket's 102 answers gave it, read only
+ * (world/economy-handlers.js lmEconomyRead, shown in the roster by lmEconomySummary). gen: the socket
+ * generation of the login it came with (another socket of the unit shows none until its own login);
+ * coins / dna: null until a wallet item said; boosts: the boost inventory by product id; active: the
+ * running boosts; quests: the active quests (until: Date.now() ms of their end) */
+interface LmUnitEconomy {
+    gen: number;
+    coins: number | null;
+    dna: number | null;
+    boosts: Record<string, number>;
+    active: { productId: string; until: number }[];
+    quests: { type: string; goal: number; until: number }[];
+}
+/* economy/quests.js lmQuestDescribe: a quest's 'Visual - Quests' row, its goal as the server sent it and
+ * converted by the row's divisor, and the description with that goal */
+interface LmQuestDescription { visual: LmAgarConfigRow | null; divisor: number; rawGoal: number; displayGoal: number; description: string }
 /* claimGiftsResponseField and facebookInvitationRewardUpdatesField: one product update, not a list */
 type LmProtoSingleUpdate = Omit<LmProtoFields, 'productUpdates'> & {
     productUpdates?: LmProtoFields | null;

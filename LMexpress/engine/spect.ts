@@ -1299,7 +1299,7 @@ class Spect {
                 if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                 if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit); window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit); }
                 /* still the unit it was (a spectator's 102 never plays) */
-                if (this.player === true) this._lm102(u ? u.type : -1, _lm102At);
+                if (this.player === true) { this._lm102(u ? u.type : -1, _lm102At); this._lmEconomyFrom(u); }
             }, () => { });
         } else {
             /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
@@ -1322,6 +1322,7 @@ class Spect {
                 }
             }
             this._lm102(_lm102Type);
+            if (_lm102 && _lm102.uncompressedData) this._lmEconomyFrom(_lm102.uncompressedData);
         }
         lmSpectTrace('[SPECT] case 102');
         //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
@@ -1329,6 +1330,14 @@ class Spect {
             this.annoucementTold = true
             toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + lmT('game2.spSlowStart'));
         }
+    }
+
+    /* #141 item 14: a player unit's own account economy (coins, DNA, boosts, quests) from a decoded 102
+     * of its socket, read only (world/economy-handlers.js lmEconomyRead), after its spawn decision; a
+     * failure there is caught and changes nothing of the unit. Spectators and Full Map tiles: none. */
+    _lmEconomyFrom(u: LmProtoMessage | null | undefined) {
+        if (this.player !== true || !u || typeof legendmod === 'undefined' || !legendmod || typeof legendmod.lmEconomyRead !== 'function') return;
+        try { this._lmEconomy = legendmod.lmEconomyRead(this._lmEconomy || null, u, this.connectionGeneration, Date.now()); } catch (eEco) { }
     }
 
     /* opcode 242, the hello: the server time (ms, lmOpcodeReaders.clock242), then the login or spawn */

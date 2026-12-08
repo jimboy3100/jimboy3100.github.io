@@ -7,6 +7,162 @@
 
     window._lmMergeDescriptors(LM, {
 
+        /* A quest's configured text: its 'Visual - Quests' row, the goal converted by its
+         * serverConversionDivisor and the description with that goal (the generic text without a row).
+         * Pure: displayActiveQuests and the multibox roster's per-unit quests (lmEconomySummary) use it. */
+        lmQuestDescribe(type: string, goal: unknown): LmQuestDescription {
+            var item = { goal: goal as number | string | undefined };
+            /* a 'Visual - Quests' row (config-events.js; LmGcField on Window, config.d.ts) */
+            var visual: LmAgarConfigRow | null =
+                typeof window
+                    .getAgarVisualQuest ===
+                    'function'
+                    ? window
+                        .getAgarVisualQuest(
+                            type
+                        )
+                    : null;
+
+
+            /*
+             * GameConfiguration owns conversion.
+             */
+            var divisor =
+                visual
+                    ? Number(
+                        visual
+                            .serverConversionDivisor
+                    )
+                    : 1;
+
+
+            if (
+                !Number.isFinite(
+                    divisor
+                ) ||
+                divisor <= 0
+            ) {
+                divisor =
+                    1;
+            }
+
+
+            var rawGoal =
+                Number(
+                    item.goal
+                );
+
+
+            if (
+                !Number.isFinite(
+                    rawGoal
+                )
+            ) {
+                rawGoal =
+                    0;
+            }
+
+
+            var displayGoal =
+                rawGoal /
+                divisor;
+
+
+            /*
+             * Keep valid fractional conversions while removing
+             * floating-point garbage.
+             */
+            var nearestInteger =
+                Math.round(
+                    displayGoal
+                );
+
+
+            if (
+                Math.abs(
+                    displayGoal -
+                    nearestInteger
+                ) <
+                0.000001
+            ) {
+                displayGoal =
+                    nearestInteger;
+            } else {
+                displayGoal =
+                    Math.round(
+                        displayGoal *
+                        100
+                    ) /
+                    100;
+            }
+
+
+            var description =
+                '';
+
+
+            /*
+             * Prefer the exact configured user-facing description.
+             */
+            if (
+                visual &&
+                visual.description
+            ) {
+                description =
+                    String(
+                        visual.description
+                    );
+
+
+                if (
+                    description.indexOf(
+                        '{0}'
+                    ) !== -1
+                ) {
+                    description =
+                        description.replace(
+                            /\{0\}/g,
+                            String(
+                                displayGoal
+                            )
+                        );
+                } else {
+                    description +=
+                        ' ' +
+                        displayGoal;
+                }
+
+            } else {
+                /*
+                 * Generic fallback only.
+                 *
+                 * Do not duplicate a second hardcoded quest catalogue.
+                 */
+                var readableType =
+                    type
+                        .replace(
+                            /_/g,
+                            ' '
+                        )
+                        .replace(
+                            /\b\w/g,
+                            function (
+                                character
+                            ) {
+                                return character
+                                    .toUpperCase();
+                            }
+                        );
+
+
+                description =
+                    readableType +
+                    ': ' +
+                    displayGoal;
+            }
+            return { visual: visual, divisor: divisor, rawGoal: rawGoal, displayGoal: displayGoal, description: description };
+        },
+
 
         /*
          * ═══════════════════════════════════════════════════════════════
@@ -111,90 +267,10 @@
                     );
 
 
-                /* a 'Visual - Quests' row (config-events.js; LmGcField on Window, config.d.ts) */
-                var visual: LmAgarConfigRow | null =
-                    typeof window
-                        .getAgarVisualQuest ===
-                        'function'
-                        ? window
-                            .getAgarVisualQuest(
-                                type
-                            )
-                        : null;
-
-
-                /*
-                 * GameConfiguration owns conversion.
-                 */
-                var divisor =
-                    visual
-                        ? Number(
-                            visual
-                                .serverConversionDivisor
-                        )
-                        : 1;
-
-
-                if (
-                    !Number.isFinite(
-                        divisor
-                    ) ||
-                    divisor <= 0
-                ) {
-                    divisor =
-                        1;
-                }
-
-
-                var rawGoal =
-                    Number(
-                        item.goal
-                    );
-
-
-                if (
-                    !Number.isFinite(
-                        rawGoal
-                    )
-                ) {
-                    rawGoal =
-                        0;
-                }
-
-
-                var displayGoal =
-                    rawGoal /
-                    divisor;
-
-
-                /*
-                 * Keep valid fractional conversions while removing
-                 * floating-point garbage.
-                 */
-                var nearestInteger =
-                    Math.round(
-                        displayGoal
-                    );
-
-
-                if (
-                    Math.abs(
-                        displayGoal -
-                        nearestInteger
-                    ) <
-                    0.000001
-                ) {
-                    displayGoal =
-                        nearestInteger;
-                } else {
-                    displayGoal =
-                        Math.round(
-                            displayGoal *
-                            100
-                        ) /
-                        100;
-                }
-
+                /* the configured text and the converted goal (lmQuestDescribe) */
+                var described = this.lmQuestDescribe(type, item.goal);
+                var visual: LmAgarConfigRow | null = described.visual, divisor = described.divisor,
+                    rawGoal = described.rawGoal, displayGoal = described.displayGoal;
 
                 var secondsRemaining =
                     Math.max(
@@ -232,69 +308,7 @@
                         );
 
 
-                var description =
-                    '';
-
-
-                /*
-                 * Prefer the exact configured user-facing description.
-                 */
-                if (
-                    visual &&
-                    visual.description
-                ) {
-                    description =
-                        String(
-                            visual.description
-                        );
-
-
-                    if (
-                        description.indexOf(
-                            '{0}'
-                        ) !== -1
-                    ) {
-                        description =
-                            description.replace(
-                                /\{0\}/g,
-                                String(
-                                    displayGoal
-                                )
-                            );
-                    } else {
-                        description +=
-                            ' ' +
-                            displayGoal;
-                    }
-
-                } else {
-                    /*
-                     * Generic fallback only.
-                     *
-                     * Do not duplicate a second hardcoded quest catalogue.
-                     */
-                    var readableType =
-                        type
-                            .replace(
-                                /_/g,
-                                ' '
-                            )
-                            .replace(
-                                /\b\w/g,
-                                function (
-                                    character
-                                ) {
-                                    return character
-                                        .toUpperCase();
-                                }
-                            );
-
-
-                    description =
-                        readableType +
-                        ': ' +
-                        displayGoal;
-                }
+                var description = described.description;
 
 
                 var fullText =

@@ -590,6 +590,7 @@ interface LmConnection {
     user: LmAppUser;
     /* LMexpress/engine/core/economy/quests.ts */
     displayActiveQuests(items: ({ type?: string; goal?: string | number; progress?: string | number; expiresInSeconds?: string | number; _lmExpiresAt?: string | number; } | null | undefined)[] | null | undefined): void;
+    lmQuestDescribe(type: string, goal: unknown): LmQuestDescription;
     _lmQuestHudState(): LmQuestHud;
     _lmQuestHudWanted(): boolean;
     _lmQuestHudSync(): void;
@@ -752,6 +753,8 @@ interface LmConnection {
     freeCoinTimeLeft(): number;
     updateEvents(event: ({ eventId?: string; nextAvailableInSeconds?: string | number; } | null | undefined)[] | null | undefined): void;
     updateWalletInfo(items: { type?: number; productId: string; amount: number; }[]): void;
+    lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
+    lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;
     /* LMexpress/engine/core/world/leaderboard.ts */
     _lmBuildLbGhostData(_lmLbHidden: Record<number, boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined): string;
     _lmLbExpFn?: (() => void) | undefined;

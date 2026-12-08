@@ -2863,6 +2863,36 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         reviveOk && noRevive.every((x) => x === false) && sock2.closed === 0 && mt.length === 1, JSON.stringify({ reviveOk, noRevive, log: failedU.log, timers: mt.length }));
 }
 
+// #141 item 14: a unit's own account economy, read only from its socket's 102 answers (world/economy-handlers.js)
+{
+    const readFn = testHelpers.needBlock(v4, 'lmEconomyRead(snap', 'ogario.v4.js');
+    const sumFn = testHelpers.needBlock(v4, 'lmEconomySummary(snap', 'ogario.v4.js');
+    const ectx = vm.createContext({
+        window: { formatAgarProduct: (p: string, n: number) => p + ':' + n, formatAgarDurationSeconds: (s: number) => (s / 60) + 'm' },
+        Object, Array, Math, Number, String
+    });
+    type Eco = { coins: number | null; dna: number | null; boosts: Record<string, number>; active: unknown[]; quests: unknown[] } | null;
+    const eco = vm.runInContext('({' + readFn + ',\n' + sumFn + ',\nlmQuestDescribe: function (t, g) { return { description: t + " " + g }; } })', ectx) as {
+        lmEconomyRead(s: Eco, m: unknown, gen: number, now: number): Eco; lmEconomySummary(s: Eco, now: number): string;
+    };
+    const now = 1000000;
+    const coinUpd = (n: number) => ({ type: 75, walletUpdatesField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: n } }] } });
+    const guest = eco.lmEconomyRead(null, coinUpd(9), 3, now);
+    let s = eco.lmEconomyRead(null, { type: 11, loginResponseField: {
+        userWallet: [{ type: 1, productId: 'coin', amount: 120 }, { type: 1, productId: 'dna', amount: 5 }, { type: 2, productId: 'mass_2x_1h', amount: 3 }, { type: 3, productId: 'skin_x', amount: 1 }],
+        userBoosts: [{ productId: 'xp_2x_1h', expiresInSeconds: 600 }],
+        userActiveQuests: [{ type: 'eat_food', goal: 50, expiresInSeconds: 3600 }]
+    } }, 3, now);
+    s = eco.lmEconomyRead(s, coinUpd(150), 3, now);
+    const otherSocket = eco.lmEconomyRead(s, coinUpd(1), 4, now);
+    s = eco.lmEconomyRead(s, { type: 113, activateBoostResponseField: { userBoostItem: { productId: 'mass_2x_1h', expiresInSeconds: 3600 }, productUpdates: [{ userWalletItem: { type: 2, productId: 'mass_2x_1h', amount: 2 } }] } }, 3, now);
+    const line = eco.lmEconomySummary(s, now);
+    const want = ['coin:150', 'dna:5', 'xp_2x_1h:1 — 10m', 'mass_2x_1h:1 — 60m', 'eat_food 50 — 60m', 'mass_2x_1h:2'];
+    check('#141: a unit\'s coins, DNA, boosts and quests from its own login and later answers; none for a guest, another socket\'s answers change nothing',
+        guest === null && otherSocket === s && !!s && s.coins === 150 && line === want.join(' · ') && eco.lmEconomySummary(null, now) === '',
+        JSON.stringify({ guest, s, line }));
+}
+
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
