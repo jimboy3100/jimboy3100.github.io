@@ -898,10 +898,14 @@
                         var wasB = app._lmBatchSave;
                         app._lmBatchSave = true;
                         try {
-                            var sKeys = Object.keys(liveG);
+                            /* the pulled values, taken before any is applied: applying one can rewrite
+                             * another (the old switch virMassShots writes the choice virMassType), which
+                             * must still end as pulled */
+                            var nextG = Object.assign({}, liveG) as LmSettingsByName;
+                            var sKeys = Object.keys(nextG);
                             for (var si = 0; si < sKeys.length; si++) {
                                 var sk = sKeys[si];
-                                var nextVal = liveG[sk];
+                                var nextVal = nextG[sk];
                                 if (!sameHistVal(prevG[sk], nextVal)) {
                                     liveG[sk] = prevG[sk];
                                     if (typeof app.setSettings === 'function') app.setSettings(sk, nextVal);

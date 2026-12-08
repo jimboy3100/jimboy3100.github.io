@@ -2315,6 +2315,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     events.length = 0;
     io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, S, { macroFeeding: mf, showGrid: grid })) }, now, 'https://jimboy3100.github.io');
     check('sync pull: the changed settings are in effect and each is announced once (settingsChange), nothing else', S.macroFeeding === mf && S.showGrid === grid && J(events.map((e) => e[1]).sort()) === J(['macroFeeding', 'showGrid']), J(events));
+    /* a pulled choice whose old switch comes first (virMassShots before virMassType): applying the
+     * switch rewrote the choice, which must still end as pulled (Simple), not as the switch gives (Full) */
+    S.virMassType = 2;
+    S.virMassShots = true;
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(S));
+    syncApp.loadSettings();
+    io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, S, { virMassType: 3, virMassShots: false })) }, now + 1, 'https://jimboy3100.github.io');
+    const pulledVm = JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
+    check('sync pull: a pulled choice and its old switch end as pulled (virus mass Simple stays Simple, live and saved)', S.virMassType === 3 && S.virMassShots === false && pulledVm.virMassType === 3 && pulledVm.virMassShots === false, J([S.virMassType, S.virMassShots, pulledVm.virMassType]));
 }
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
 //    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
