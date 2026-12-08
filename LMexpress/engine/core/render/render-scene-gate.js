@@ -746,6 +746,14 @@
             var _glShadows = !!defaultmapsettings.showCellShadows && this._lmShadowSeen();
             var _glVirShift = !!defaultmapsettings.showCellShadows && !!defaultmapsettings.virusGlow && this._lmShadowSeen(true);
             var _glShadowVir = !_glShadows && _glVirShift;
+            /* the two boxes _isCellInsideFrame tests the cells below against (pads 200 and 250 and
+             * the deformation's, around the screen), made once per call with its formula, not two
+             * divisions and the camera reads per cell (once or twice each, every frame) */
+            var _glVs = this.scale || 1;
+            var _glHwA = this.canvasWidth / _glVs / 2 + ((200 + _glCullPad) || 250), _glHhA = this.canvasHeight / _glVs / 2 + ((200 + _glCullPad) || 250);
+            var _glHwB = this.canvasWidth / _glVs / 2 + ((250 + _glCullPad) || 250), _glHhB = this.canvasHeight / _glVs / 2 + ((250 + _glCullPad) || 250);
+            var _glAx0 = this.camX - _glHwA, _glAx1 = this.camX + _glHwA, _glAy0 = this.camY - _glHhA, _glAy1 = this.camY + _glHhA;
+            var _glBx0 = this.camX - _glHwB, _glBx1 = this.camX + _glHwB, _glBy0 = this.camY - _glHhB, _glBy1 = this.camY + _glHhB;
             for (var i = 0; i <
                 cellsArray.length; i++) {
                 var cell = cellsArray[i];
@@ -778,7 +786,9 @@
                 }
                 /* outside the view the GL batch draws (200 around the screen): cell.draw draws
                  * this cell in its Canvas2D branch, on this.ctx under the GL layer */
-                var _glOut = !this._isCellInsideFrame(cell, 200 + _glCullPad);
+                /* (_isCellInsideFrame(cell, 200 + _glCullPad) with its box made above) */
+                var _glR = cell.size || 10;
+                var _glOut = cell.x + _glR < _glAx0 || cell.x - _glR > _glAx1 || cell.y + _glR < _glAy0 || cell.y - _glR > _glAy1;
                 /* badges / effects of cells off screen too: an effect can reach in */
                 if (_glFgCheck) {
                     _glFxN = this._lmCellFg(cell, _glFxN, _glSpFx, _glOut);
@@ -798,8 +808,9 @@
                             return false;
                         }
                     }
-                    if (!this
-                        ._isCellInsideFrame(cell, 250 + _glCullPad)) {
+                    /* (_isCellInsideFrame(cell, 250 + _glCullPad) with its box made above) */
+                    _glR = cell.size || 10;
+                    if (cell.x + _glR < _glBx0 || cell.x - _glR > _glBx1 || cell.y + _glR < _glBy0 || cell.y - _glR > _glBy1) {
                         continue;
                     }
                 }
