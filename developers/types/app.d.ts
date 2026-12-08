@@ -593,6 +593,8 @@ interface LmApplication {
     _lmSkinShown(url: string): LmSkinPic | null;
     clearOwnCustomSkin(nick: string, color?: string | null): void;
     teamSkinUrl(nick: string, loose?: boolean): string | null;
+    /* a skin URL another player sent, checked, when loadSkin can fetch it (http(s), host with a dot, not blank); else '' */
+    _lmTeamSkinUrl(url: unknown): string;
     cacheCustomSkin(nick: string, color: string | null | undefined, skinUrl: string, vanilla?: boolean): void;
     _lmSkinSet(key: string, url: string, vanilla: boolean | undefined): void;
     _lmSkinAt(key: string, custom: boolean, vanilla: boolean): string | null;

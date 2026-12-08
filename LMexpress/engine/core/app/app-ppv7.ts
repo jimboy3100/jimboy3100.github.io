@@ -437,9 +437,16 @@
                             : ""
                     );
 
+                /* the custom skin (flag 4) is the skin URL; the skin of flag 16 is the sender's agar.io
+                 * skin id from the game protocol (Delta reads it as skinID, not as a URL: RootSocket
+                 * opcode 16), so it counts only when it is itself a URL (Delta's test: http(s) or //).
+                 * As a URL "%doge" became https://%doge in the nick's skin entry, which loads nothing
+                 * and took the place of the teammate's real agar.io skin (its cells drew no skin). A
+                 * value that is no loadable URL (_lmTeamSkinUrl: malformed, cut, data:) is dropped;
+                 * the teammate keeps the last good one. */
                 var activeSkin =
-                    customSkin ||
-                    pSkin ||
+                    this._lmTeamSkinUrl(customSkin) ||
+                    (pSkin && /^(https?:)?\/\//i.test(pSkin) ? this._lmTeamSkinUrl(pSkin) : '') ||
                     (
                         existingIdx !== null
                             ? this.teamPlayers[
@@ -1298,8 +1305,9 @@
             }
             var id = d.id, nick = d.nick, rawSkinUrl = d.skinURL, customColor = d.customColor, defaultColor = d.defaultColor;
 
+            /* '' for a value that is no loadable skin URL (malformed, cut, data:): no skin */
             var skinUrl =
-                this.checkSkinURL(
+                this._lmTeamSkinUrl(
                     rawSkinUrl
                 );
 

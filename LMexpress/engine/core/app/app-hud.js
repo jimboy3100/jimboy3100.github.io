@@ -580,20 +580,15 @@
                             var p = this.top5[o];
                             /* top5 entries carry the teammate's own skin as .skin (updateTeamPlayers);
                              * the nick lookups picked another player's skin when nicks repeat. */
-                            var skinUrl = p.skinURL || p.skin || application.customSkinsMap[p.nick] || application.customSkinsMap[p.nick + "#000000"] || (p.color ? application.customSkinsMap[p.nick + p.color] : null);
-                            /* a blank (transparent or black) skin shows the Legend icon instead */
-                            var isValidSkinUrl = skinUrl && typeof skinUrl === 'string' && (/^(https?:\/\/|data:image\/)/i.test(skinUrl)) && !window._lmBlankSkins[skinUrl];
-                            /* the image is kept under the resolved key (another spelling of the same file) */
-                            /* isValidSkinUrl: skinUrl is a string and tbKey its key */
-                            var tbKey = isValidSkinUrl ? application._lmSkinCacheKey(/** @type {string} */ (skinUrl)) : null;
-                            if (isValidSkinUrl) {
-                                if (!p.skinURL)
-                                    p.skinURL = /** @type {string} */ (skinUrl);
-                                if (!this.customSkinsCache[ /** @type {string} */(tbKey)]) {
-                                    application.loadSkin(this.customSkinsCache, /** @type {string} */ (skinUrl));
-                                }
-                            }
-                            var teamboardImgSrc = isValidSkinUrl ? this._lmTeamboardSkinSrc(/** @type {string} */ (skinUrl), /** @type {string} */ (tbKey)) : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
+                            /* the first value that is a loadable skin URL (_lmTeamSkinUrl): a malformed one
+                             * (a corrupt or cut relay text) no longer hides a good one after it */
+                            var skinUrl = application._lmTeamSkinUrl(p.skinURL) || application._lmTeamSkinUrl(p.skin) ||
+                                application._lmTeamSkinUrl(application.customSkinsMap[p.nick] || application.customSkinsMap[p.nick + "#000000"] || (p.color ? application.customSkinsMap[p.nick + p.color] : null));
+                            if (skinUrl && !p.skinURL)
+                                p.skinURL = skinUrl;
+                            /* no skin, a blank one, one still loading or one that failed: the Legend icon,
+                             * as for a player without a skin (_lmTeamboardSkinSrc) */
+                            var teamboardImgSrc = (skinUrl ? this._lmTeamboardSkinSrc(skinUrl) : '') || "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
                             var rowColor = typeof p.color === 'string' && LM_THEME_COLOR.test(p.color) ? p.color : 'transparent';
                             t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
@@ -671,16 +666,31 @@
             }
         },
         /*
-         * The URL the teamboard <img> of a skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a picture
-         * or canvas of it is ready (_lmSkinShown: it makes no thumbnail, 3), the picture's own http(s)
-         * or data: URL, else the canonical key; a canvas has no complete or src, and a picture read from
-         * a Blob has a revoked blob: URL. Before that, the URL as given.
+         * The URL the teamboard <img> of a teammate's skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a
+         * picture or canvas of it is ready (_lmSkinShown: it makes no thumbnail, 3), the picture's own
+         * http(s) or data: URL, else the canonical key; a canvas has no complete or src, and a picture
+         * read from a Blob has a revoked blob: URL. '' (the caller shows the Legend icon, as for a player
+         * without a skin) for a value that is no loadable skin URL (_lmTeamSkinUrl), while the picture
+         * loads and after its load failed. The download is loadSkin's (one request per URL, its negative
+         * cache with the growing cooldown); the target panel does the same. Before, the URL as given went
+         * into the <img> until the picture was ready: a value that never loads (a corrupt or cut relay
+         * text, a 404) showed the browser's broken image, and every rewrite of the list (each mass
+         * change) made a new <img> that asked the failed URL again outside that queue and cooldown.
          */
-        _lmTeamboardSkinSrc(skinUrl, key) {
+        _lmTeamboardSkinSrc(skinUrl) {
+            var url = this._lmTeamSkinUrl(skinUrl);
+            if (!url)
+                return '';
             var c = this.customSkinsCache;
+            /* the image is kept under the resolved key (another spelling of the same file) */
+            var key = this._lmSkinCacheKey(url);
+            if (!c[key]) {
+                this.loadSkin(c, url);
+                key = this._lmSkinCacheKey(url);
+            }
             var pic = this._lmSkinShown(key);
             if (!pic || pic._failed || pic.complete === false || !((pic.naturalWidth || pic.width || 0) > 0))
-                return skinUrl;
+                return '';
             var src = c[key], own = src && typeof src.src === 'string' ? src.src : '';
             return /^(https?:\/\/|data:image\/)/i.test(own) ? own : key;
         },

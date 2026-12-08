@@ -332,8 +332,9 @@ interface LmApplication {
     /* the teamboard list's element when _lastTop5Html was written (_lmTop5Write: stored only after the write) */
     _lastTop5El?: HTMLElement;
     _lmTop5Write(html: string, mass: number, players: number): void;
-    /* the URL the teamboard shows for a skin (its picture's own URL or the canonical key once ready) */
-    _lmTeamboardSkinSrc(skinUrl: string, key: string): string;
+    /* the URL the teamboard shows for a teammate's skin (its picture's own URL or the canonical key once
+     * ready); '' for no loadable skin URL, while it loads and after it failed (the Legend icon) */
+    _lmTeamboardSkinSrc(skinUrl: unknown): string;
     displayChatHistory(on: boolean): void;
     clearChatHistory(on: boolean): void;
     setHideChat(): void;

@@ -222,6 +222,16 @@
         teamSkinUrl(nick, loose) {
             return lmTeamSkinFor(window._lmTeamSkins, nick, loose, this._lmLooseNickMemo || (this._lmLooseNickMemo = new Map()));
         },
+        /* A skin URL another player sent (the team relay, the team list): the checked URL
+         * (checkSkinURL) when loadSkin can fetch it (http(s) with a host that has a dot: loadSkin's own
+         * test, and Delta's: Texture.cacheKey takes only http(s) URLs), not a picture found blank; else
+         * ''. A data: URL is no skin here: loadSkin never loads one, and a relay text cut at its length
+         * is a corrupt picture (the teamboard showed the browser's broken image). */
+        _lmTeamSkinUrl(url) {
+            if (!url || typeof url !== 'string') return '';
+            var u = this.checkSkinURL(url);
+            return u && u.length <= 2048 && /^https?:\/\/[^/]+\.[^/]+/i.test(u) && !window._lmBlankSkins[u] ? u : '';
+        },
         /* vanilla: an agar.io skin (vanillaskins: skin ids, flag and free name skins), which the
          * "Vanilla skins" option shows; else a custom one ("Custom skins"). */
         cacheCustomSkin(nick, color, skinUrl, vanilla) {

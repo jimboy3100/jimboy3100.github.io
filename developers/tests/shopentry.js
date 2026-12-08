@@ -2217,6 +2217,66 @@ async function runRest() {
             if (pend.has('https://skins.example/d' + i + '.png'))
                 pendingLeft++;
         check('skin loader: a server change drops every waiting skin download, also those a draw asked for (no longer pending: asked again by their next draw); started ones go on', waitingBefore === 4 && !!q && q.queue.length === 0 && pendingLeft === 6, { waitingBefore, waitingAfter: q ? q.queue.length : -1, pendingLeft });
+        sCtx.minimapCell = function (id, nick, _skinID, skinURL) {
+            this.id = id;
+            this.nick = nick;
+            this.skinURL = skinURL;
+        };
+        sCtx.minimapCell.prototype = { setPosition() { }, setColor() { } };
+        for (const f of ['LMexpress/engine/core/protocols/ppv7', 'LMexpress/engine/core/app/app-skin-lookup', 'LMexpress/engine/core/app/app-hud'])
+            vm.runInContext(rd(f + '.js'), sCtx, { filename: f + '.js' });
+        vm.runInContext('application.checkSkinURL = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-menu-visibility.js'), 'checkSkinURL: function (url) {', 'app-menu-visibility.js') + '}).checkSkinURL;', sCtx);
+        const readPpv7 = vm.runInContext('({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-ppv7.js'), 'readPpv7(view) {', 'app-ppv7.js') + '}).readPpv7', sCtx);
+        const tApp = app;
+        const cachedSkins = [];
+        const team = {
+            teamPlayers: [], gameMode: ':ffa', targeting: false,
+            checkPlayerID(id) { for (let i = 0; i < this.teamPlayers.length; i++)
+                if (this.teamPlayers[i].id === id)
+                    return i; return null; },
+            _lmTeamRoom: () => true,
+            cacheCustomSkin(nick, _color, url) { cachedSkins.push(nick + '=' + url); },
+            _lmTeamSkinUrl: (u) => tApp._lmTeamSkinUrl(u)
+        };
+        /* one opcode-16 record: nick, custom skin (flag 4), agar.io skin (flag 16), position, alive */
+        const rec16 = (id, nick, custom, pSkin) => {
+            const b = [16, id & 255, id >> 8, 1 | 2 | 4, 1 | 2 | (custom !== null ? 4 : 0) | (pSkin !== null ? 16 : 0), 0, 0];
+            const str = (s) => { b.push(s.length); for (let i = 0; i < s.length; i++)
+                b.push(s.charCodeAt(i) & 255, s.charCodeAt(i) >> 8); };
+            str(nick);
+            if (custom !== null)
+                str(custom);
+            if (pSkin !== null)
+                str(pSkin);
+            b.push(0, 0, 0, 0, 100, 0, 0, 0, 1, 0, 0);
+            return new DataView(new Uint8Array(b).buffer);
+        };
+        const good = 'https://i.imgur.com/goodSkin.png';
+        readPpv7.call(team, rec16(7, '.', null, '%doge'));
+        readPpv7.call(team, rec16(8, '.', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA', null));
+        readPpv7.call(team, rec16(9, 'G', good, '%doge'));
+        readPpv7.call(team, rec16(9, 'G', 'https://%corrupt', null));
+        const skinOf = (id) => { const i = team.checkPlayerID(id); return i === null ? '?' : team.teamPlayers[i].skinURL; };
+        const relayOk = skinOf(7) === '' && skinOf(8) === '' && skinOf(9) === good &&
+            cachedSkins.length === 2 && cachedSkins.every((s) => s === 'G=' + good);
+        check('team relay: an agar.io skin id (opcode 16 flag 16, read by Delta as skinID) and a cut data: URL are no skin URL; a malformed later value keeps the good one', relayOk, { s7: skinOf(7), s8: skinOf(8), s9: skinOf(9), cachedSkins });
+        /* the teamboard: a failed URL (in loadSkin's cooldown), a malformed value and one still loading show the
+         * Legend icon (''), a ready picture its own URL; 50 rewrites of the list ask the failed URL nothing */
+        const failed = 'https://skins.example/broken.png', loading = 'https://skins.example/slow.png', ready = 'https://skins.example/ready.png';
+        tApp._failedSkinURLs = tApp._failedSkinURLs || {};
+        tApp._failedSkinURLs[failed] = now;
+        app.customSkinsCache[loading] = { width: 0, height: 0, naturalWidth: 0, naturalHeight: 0, complete: false };
+        app.customSkinsCache[ready] = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, complete: true };
+        const tb = {};
+        for (let i = 0; i < 50; i++) {
+            tb.failed = tApp._lmTeamboardSkinSrc(failed);
+            tb.cut = tApp._lmTeamboardSkinSrc('data:image/png;base64,iVBORw0KGgo');
+            tb.bad = tApp._lmTeamboardSkinSrc('%doge');
+        }
+        tb.loading = tApp._lmTeamboardSkinSrc(loading);
+        tb.ready = tApp._lmTeamboardSkinSrc(ready);
+        const failedAsked = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(failed));
+        check('teamboard: a teammate skin that failed, is malformed or still loads shows the Legend icon (no broken image), a ready one its picture; a failed URL is not asked again during its cooldown', tb.failed === '' && tb.cut === '' && tb.bad === '' && tb.loading === '' && tb.ready === ready && !failedAsked, { tb, failedAsked });
     }
     envConfigParseChecks();
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
