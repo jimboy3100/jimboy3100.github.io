@@ -4510,14 +4510,16 @@ function verifyBlockedStorage(): void {
         'Error', 'TypeError', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Symbol', 'parseInt', 'parseFloat', 'isFinite', 'isNaN',
         'encodeURIComponent', 'decodeURIComponent', 'Reflect', 'Uint8Array', 'ArrayBuffer', 'DataView']);
     type Scope = Record<string | symbol, unknown>;
-    const scopeFor = (blocked: boolean, extra: Record<string, unknown>): Scope => {
+    const scopeFor = (blocked: boolean, ns: boolean, extra: Record<string, unknown>): Scope => {
         const store = new Map<string, string>();
         const st = { getItem: (k: string) => (store.has(k) ? store.get(k)! : null), setItem: (k: string, v: unknown) => { store.set(k, String(v)); }, removeItem: (k: string) => { store.delete(k); } };
         const own: Scope = { console: { log() { }, warn() { }, error() { }, debug() { }, info() { } }, setTimeout: () => 0, setInterval: () => 0,
             clearTimeout() { }, clearInterval() { }, LM: {} };
         for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(own, k, { get: () => { if (blocked) throw secErr(); return st; }, enumerable: true });
-        /* window.lmUtil of the real utils/_namespace.js over the same storage */
-        testHelpers.loadNamespace(vm.createContext({ window: own }));
+        /* window.lmUtil of the real utils/_namespace.js over the same storage, or none: a loader that can run the
+         * file before utils/_namespace.js (engine/ogario.v4.js, ogario.v4.master.js, LMexpress.sniff3.js) */
+        if (ns) testHelpers.loadNamespace(vm.createContext({ window: own }));
+        else own.lmUtil = undefined;
         Object.assign(own, extra);
         const scope = new Proxy(own, {
             has: () => true,
@@ -4532,50 +4534,59 @@ function verifyBlockedStorage(): void {
     /* a script run in the scope (its `this` too), then the step on what it defined */
     const run = (scope: Scope, code: string) => (new Function('scope', 'with (scope) {\n' + code + '\n}') as (this: Scope, s: Scope) => unknown).call(scope, scope);
     const method = (rel: string, head: string) => '({' + testHelpers.needBlock(js(rel), head, rel).trim() + '})';
-    const steps: Array<[string, (s: Scope) => void, Record<string, unknown>?]> = [
+    /* [name, step, extra globals, alone: the files can run before utils/_namespace.js, so also without window.lmUtil] */
+    const steps: Array<[string, (s: Scope) => void, Record<string, unknown>, boolean]> = [
         ['standby-server.js at load', (s) => { run(s, js('LMexpress/standby-server.js')); assert.equal(s.recovery, true); },
-            { recovery: undefined, wsinjected: undefined, WebSocket: function WebSocket() { }, FingerprintJS: { sources: {}, load: () => Promise.resolve({ get: () => Promise.resolve({ visitorId: 'fp-1' }) }) } }],
-        ['master-config.js at load', (s) => { run(s, js('LMexpress/engine/master/master-config.js')); assert.equal((s.EnvConfig as Record<string, unknown>).master_url, null); }],
-        ['agar-actions.js at load', (s) => { run(s, js('LMexpress/engine/core/agar-config/agar-actions.js')); assert.equal(s.agarversion, 'v15/10935/'); }, { XMLHttpRequest: undefined }],
-        ['cell-model.js at load', (s) => { run(s, js('LMexpress/engine/core/world/cell-model.js')); assert.equal(s._lmCore_cell_model, true); }],
-        ['premium.js at load', (s) => { run(s, js('LMexpress/modules/boot/premium.js')); assert.equal(s.proLicenceUID, null); }],
+            { recovery: undefined, wsinjected: undefined, WebSocket: function WebSocket() { }, FingerprintJS: { sources: {}, load: () => Promise.resolve({ get: () => Promise.resolve({ visitorId: 'fp-1' }) }) } }, true],
+        ['master-config.js at load', (s) => { run(s, js('LMexpress/engine/master/master-config.js')); assert.equal((s.EnvConfig as Record<string, unknown>).master_url, null); }, {}, true],
+        ['agar-actions.js at load', (s) => { run(s, js('LMexpress/engine/core/agar-config/agar-actions.js')); assert.equal(s.agarversion, 'v15/10935/'); }, { XMLHttpRequest: undefined }, true],
+        ['cell-model.js at load', (s) => { run(s, js('LMexpress/engine/core/world/cell-model.js')); assert.equal(s._lmCore_cell_model, true); }, {}, true],
+        ['premium.js at load', (s) => { run(s, js('LMexpress/modules/boot/premium.js')); assert.equal(s.proLicenceUID, null); }, {}, false],
         ['master getClientVersion, getRegionCode, checkRegion', (s) => {
             for (const m of ['getClientVersion', 'getRegionCode', 'checkRegion']) {
                 const o = run(s, 'return ' + method('LMexpress/engine/master/master-client.js', '        ' + m + '() {')) as Record<string, () => void>;
                 o[m]!.call(any);
             }
-        }],
-        ['application.getDefaultSettings', (s) => { (run(s, 'return ' + method('LMexpress/engine/core/app/app-menu-panels.js', '        getDefaultSettings() {')) as { getDefaultSettings(): void }).getDefaultSettings.call(any); }],
+        }, {}, true],
+        ['application.getDefaultSettings', (s) => { (run(s, 'return ' + method('LMexpress/engine/core/app/app-menu-panels.js', '        getDefaultSettings() {')) as { getDefaultSettings(): void }).getDefaultSettings.call(any); }, {}, true],
         ['first connect: _lmConnAfterSocket', (s) => {
             const t: Record<string, unknown> = { replayfunctions() { } };
             (run(s, 'return ' + method('LMexpress/engine/core/world/ws-client.js', '        _lmConnAfterSocket(masterNow) {')) as { _lmConnAfterSocket(m: boolean): void })._lmConnAfterSocket.call(t, false);
             assert.equal(t.totalPlayerMass, 0);
-        }],
+        }, {}, true],
         ['setGUIEvents, repeatSendingSpecialSkins', (s) => {
             run(s, testHelpers.needBlock(js('LMexpress/engine/core/ui/gui-context-chat.js'), 'function setGUIEvents() {', 'gui-context-chat.js') + '\nsetGUIEvents();');
             run(s, testHelpers.needBlock(js('LMexpress/engine/core/ui/team-panels.js'), 'function repeatSendingSpecialSkins() {', 'team-panels.js') + '\nrepeatSendingSpecialSkins();');
-        }, { bots: {}, _lmBotsClampAmount: (v: unknown) => v }],
+        }, { bots: {}, _lmBotsClampAmount: (v: unknown) => v }, true],
         ['Expanding Land login: updateUserInfo, updateUserSettings', (s) => {
             const u = run(s, 'return ' + method('LMexpress/engine/core/account/user-info.js', '        updateUserInfo(i) {')) as { updateUserInfo(i: unknown): void };
             u.updateUserInfo.call(any, { level: 3, xp: 10, displayName: 'Jim Boy', userId: 'discord$abc' });
             const us = run(s, 'return ' + method('LMexpress/engine/core/account/user-settings.js', '        updateUserSettings(s) {')) as { updateUserSettings(a: unknown): void };
             us.updateUserSettings.call(any, [{ key: 1, valueString: 'skin_empty' }]);
-        }, { agarioProfileName: 'Jim Boy', _lmSkinEquipId: null, _lmSkinEquipTime: 0 }],
-        ['startLM: adminstuff, initializeLM (buildDom, bindEvents, triggerLMbtns), voice chat', (s) => {
-            for (const f of ['admin/admin.js', 'boot/dom-setup.js', 'boot/event-bindings.js', 'boot/init.js', 'voice/voice-chat.js']) run(s, js('LMexpress/modules/' + f));
+        }, { agarioProfileName: 'Jim Boy', _lmSkinEquipId: null, _lmSkinEquipTime: 0 }, true],
+        ['startLM: adminstuff, initializeLM (buildDom, bindEvents, triggerLMbtns)', (s) => {
+            for (const f of ['admin/admin.js', 'boot/dom-setup.js', 'boot/event-bindings.js', 'boot/init.js']) run(s, js('LMexpress/modules/' + f));
             (s.adminstuff as () => void)();
             ((s.LM as { boot: { initializeLM(v: string): void } }).boot.initializeLM)('3.7');
+        }, {}, false],
+        ['voice chat (LMexpress.sniff3.js loads it without utils/_namespace.js)', (s) => {
+            run(s, js('LMexpress/modules/voice/voice-chat.js'));
             ((s.LM as { voice: { init(): void } }).voice.init)();
-        }, { document: new Proxy({}, { get: (_t, k) => k === 'getElementById' ? (id: string) => (id === 'voice-prefix' ? null : any) : any }) }]
+        }, { document: new Proxy({}, { get: (_t, k) => k === 'getElementById' ? (id: string) => (id === 'voice-prefix' ? null : any) : any }) }, true]
     ];
-    for (const [name, step, extra] of steps) {
-        for (const blocked of [false, true]) {
-            try { step(scopeFor(blocked, extra || {})); }
-            catch (e) { assert.fail('blocked storage: ' + name + ' with ' + (blocked ? 'the storage blocked' : 'an empty storage') + ': ' + String((e as Error).stack || e)); }
+    let runs = 0;
+    for (const [name, step, extra, alone] of steps) {
+        for (const ns of alone ? [true, false] : [true]) {
+            for (const blocked of [false, true]) {
+                runs++;
+                try { step(scopeFor(blocked, ns, extra)); }
+                catch (e) { assert.fail('blocked storage: ' + name + ' with ' + (blocked ? 'the storage blocked' : 'an empty storage') + (ns ? '' : ', no window.lmUtil') + ': ' + String((e as Error).stack || e)); }
+            }
         }
     }
     console.log('ok blocked storage (SecurityError): ' + scripts.size + ' page scripts read no storage at load outside a try block; ' + steps.length +
-        ' load and boot steps up to the first connect run with the storage blocked as with an empty one');
+        ' load and boot steps up to the first connect run with the storage blocked as with an empty one (' + runs +
+        ' runs; the files that can load before utils/_namespace.js also without window.lmUtil)');
 }
 
 async function verifyServiceWorkerRetirement(): Promise<void> {
