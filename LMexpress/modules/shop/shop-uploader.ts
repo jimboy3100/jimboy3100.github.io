@@ -315,7 +315,7 @@
         if (!_lmPNG8WorkerUrl) _lmPNG8WorkerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
         var worker = _lmPNG8Worker = new Worker(_lmPNG8WorkerUrl);
 
-        worker.onmessage = function (e) {
+        worker.onmessage = function (e: MessageEvent<LmPng8WorkerReply>) {
             if (_lmPNG8Worker !== worker) return;
             var job = _lmPNG8Pending[e.data && e.data.id];
             if (!job) return;
@@ -341,7 +341,7 @@
                 }
                 job.reject(jobErr);
             } else {
-                job.resolve(e.data.png);
+                job.resolve(e.data.png as Uint8Array); /* a reply without error carries the bytes */
             }
         };
 
@@ -458,7 +458,7 @@
             }
         }
 
-        return workerPromise.catch(function (workerErr) {
+        return workerPromise.catch(function (workerErr: LmPng8Error | null | undefined) { /* the encoder's errors, or what getImageData threw */
             if (workerErr && workerErr._lmPNG8Fatal && !_lmPNG8WorkerBroken) {
                 _lmPNG8WorkerBroken = true;
                 console.warn('[LM SKIN] Worker encode failed, falling back to main thread:', workerErr);
@@ -633,7 +633,7 @@
                     if (!result) return;
                     handleEncodedPNG8(result.png, encodeJobId, result);
                 })
-                .catch(function (error) {
+                .catch(function (error: Error | null | undefined) {
                     if (encodeJobId !== window._lmSkinEncodeJobId) return;
                     _setProcessed(null);
                     console.error('[LM SKIN] Agar.io PNG8 preparation failed:', error);
@@ -748,7 +748,7 @@
             if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('load custom skin URL')) {
                 return;
             }
-            var url = $('#legendSkinUrlInput').val().trim();
+            var url = ($('#legendSkinUrlInput').val() as string).trim(); /* a text <input> */
             if (!url) {
                 if (window.toastr) toastr.warning(_msg('upload', 'lmx.sd.pasteUrl'));
                 return;

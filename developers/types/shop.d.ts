@@ -154,6 +154,8 @@ interface LmAgarWebpackRequire {
     m: Record<string, unknown>;
 }
 interface LmPng8Job { resolve: (png: Uint8Array) => void; reject: (error: Error) => void; timeout: number; }
+/* what the encode worker posts back for job id: the PNG8 bytes, or the error text */
+interface LmPng8WorkerReply { id: number; png?: Uint8Array; error?: string; }
 /* _lmPNG8Fatal: the worker cannot work here (encode on the page from now on) */
 type LmPng8Error = Error & { _lmPNG8Fatal?: boolean };
 interface LmSkinEncodeResult { png: Uint8Array; colors: number; detail: number; reduced: boolean; }

@@ -361,7 +361,7 @@
                 start: /** @this {HTMLElement} @param {Event} _event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (_event, ui) {
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
-                        var rect = el[0].getBoundingClientRect();
+                        var rect = el[0].getBoundingClientRect(); /* el is $(this), the dialog */
                         el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
                         ui.position.top = rect.top;
                         ui.position.left = rect.left;
@@ -379,7 +379,7 @@
                 start: function () {
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
-                        var rect = el[0].getBoundingClientRect();
+                        var rect = el[0].getBoundingClientRect(); /* el is $(this), the dialog */
                         el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
                     }
                 }
@@ -435,7 +435,7 @@
             if (tab === 'upload') {
                 if (typeof window.updateUploadBalance === 'function')
                     window.updateUploadBalance();
-                var mainSkinUrl = $('#skin').val();
+                var mainSkinUrl = $('#skin').val(); /* #skin is a text <input> */
                 if (mainSkinUrl && mainSkinUrl.length > 5 && !$('#legendSkinUrlInput').val()) {
                     $('#legendSkinUrlInput').val(mainSkinUrl);
                 }
@@ -540,7 +540,7 @@
             window.open(typeof window.lmThemeUrl === 'function' ? window.lmThemeUrl('https://www.legendmod.ml/LMexpress/olddeals.html') : 'https://www.legendmod.ml/LMexpress/olddeals.html', '_blank');
         });
         $('#agario_uid_input').blur(function () {
-            if ($('#agario_uid_input').val().length > 50) {
+            if ($('#agario_uid_input').val().length > 50) { /* a text <input> */
                 /** @type {HTMLInputElement} */ (document.getElementById('checkBoxLockUID')).checked = true; /* the shop markup has it */
                 toastr['info'](Premadeletter92).css('width', '250px');
                 $('#exp-uid').text($('#agario_uid_input').val());
@@ -582,7 +582,7 @@
                 $('.xpmt-money-stack').text(optText.substr(0, optText.indexOf('_')) + ' C');
             }
             $('#dealcost').text(optText.split('=').pop());
-            var textcropped1 = optText.split('1_skin_').pop();
+            var textcropped1 = optText.split('1_skin_').pop(); /* split() gives at least one part */
             var textcropped2 = optText;
             if (textcropped2.split('1_skin_', 2)[1]) {
                 textcropped2 = 'skin_' + textcropped2.split('1_skin_', 2)[1].slice(0, -1);

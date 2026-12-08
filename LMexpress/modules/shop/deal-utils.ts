@@ -231,11 +231,11 @@
         for (var ii = 0; ii < iapsRaw.length; ii++) {
             var deal = iapsRaw[ii];
             if (!deal || !deal.id) continue;
-            var bInfo = (deal.bundleId && bundleLookup[deal.bundleId]) || {};
+            var bInfo: LmGcVisualBundleRow = (deal.bundleId && bundleLookup[deal.bundleId]) || {};
             var desc = (bInfo.description && bInfo.description !== 'na')
                 ? String(bInfo.description).replace(/_/g, ' ').replace(' name', '')
                 : String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
-            var contents = (deal.bundleId && productLookup[deal.bundleId]) || [];
+            var contents: LmGcBundleProductRow[] = (deal.bundleId && productLookup[deal.bundleId]) || [];
             var dealSkins: { name: string; image: string }[] = [];
             var seenSkinPid: Record<string, boolean> = Object.create(null);
             var sumParts: string[] = [];
@@ -277,7 +277,7 @@
         for (var sj = 0; sj < softRaw.length; sj++) {
             var sp = softRaw[sj];
             if (!sp) continue;
-            var spId = sp.purchaseId || sp.id;
+            var spId: string = sp.purchaseId || sp.id; /* a config id: text (the test below keeps word characters only) */
             if (!spId || !/^[\w.+\-]+$/.test(spId)) continue;
             if (spId.indexOf('skin_') !== -1 || spId.indexOf('potion') !== -1) continue;
             var spDesc = spId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');

@@ -320,7 +320,7 @@
                 job.reject(jobErr);
             }
             else {
-                job.resolve(e.data.png);
+                job.resolve(e.data.png); /* a reply without error carries the bytes */
             }
         };
         worker.onerror = function (err) {
@@ -696,7 +696,7 @@
             if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('load custom skin URL')) {
                 return;
             }
-            var url = $('#legendSkinUrlInput').val().trim();
+            var url = $('#legendSkinUrlInput').val().trim(); /* a text <input> */
             if (!url) {
                 if (window.toastr)
                     toastr.warning(_msg('upload', 'lmx.sd.pasteUrl'));

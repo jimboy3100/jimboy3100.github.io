@@ -304,7 +304,7 @@
             var sp = softRaw[sj];
             if (!sp)
                 continue;
-            var spId = sp.purchaseId || sp.id;
+            var spId = sp.purchaseId || sp.id; /* a config id: text (the test below keeps word characters only) */
             if (!spId || !/^[\w.+\-]+$/.test(spId))
                 continue;
             if (spId.indexOf('skin_') !== -1 || spId.indexOf('potion') !== -1)

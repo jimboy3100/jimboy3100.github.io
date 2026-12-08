@@ -643,7 +643,8 @@
 
                         var data = xhr.responseText;
                         try {
-                                var response =
+                                /* the endpoint's JSON */
+                                var response: { iframe_url?: unknown } | null =
                                     typeof data ===
                                         'string'
                                         ? JSON.parse(
@@ -675,7 +676,7 @@
                                             '#modal-payment-link'
                                         )) as HTMLAnchorElement | null);
 
-                                var xsollaContainer =
+                                var xsollaContainer: LmJQuery | null =
                                     window.jQuery
                                         ? window
                                             .jQuery(
@@ -729,15 +730,15 @@
                                 /* Secondary Magnific Popup path */
                                 if (
                                     window.jQuery &&
-                                    window.jQuery
+                                    (window.jQuery as LmJQueryStatic)
                                         .magnificPopup &&
-                                    typeof window
-                                        .jQuery
+                                    typeof (window
+                                        .jQuery as LmJQueryStatic)
                                         .magnificPopup
                                         .open ===
                                         'function'
                                 ) {
-                                    window.jQuery
+                                    (window.jQuery as LmJQueryStatic)
                                         .magnificPopup
                                         .open({
                                             items: {

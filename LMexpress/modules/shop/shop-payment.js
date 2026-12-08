@@ -436,6 +436,7 @@
                     }
                     var data = xhr.responseText;
                     try {
+                        /* the endpoint's JSON */
                         var response = typeof data ===
                             'string'
                             ? JSON.parse(data)

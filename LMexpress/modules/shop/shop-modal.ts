@@ -349,7 +349,7 @@
                 start: /** @this {HTMLElement} @param {Event} _event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (this: HTMLElement, _event: Event, ui: { position: { top: number, left: number } }) {
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
-                        var rect = el[0].getBoundingClientRect();
+                        var rect = (el[0] as HTMLElement).getBoundingClientRect(); /* el is $(this), the dialog */
                         el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
                         ui.position.top = rect.top;
                         ui.position.left = rect.left;
@@ -367,7 +367,7 @@
                 start: function () {
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
-                        var rect = el[0].getBoundingClientRect();
+                        var rect = (el[0] as HTMLElement).getBoundingClientRect(); /* el is $(this), the dialog */
                         el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
                     }
                 }
@@ -419,7 +419,7 @@
             }
             if (tab === 'upload') {
                 if (typeof window.updateUploadBalance === 'function') window.updateUploadBalance();
-                var mainSkinUrl = $('#skin').val();
+                var mainSkinUrl = $('#skin').val() as string; /* #skin is a text <input> */
                 if (mainSkinUrl && mainSkinUrl.length > 5 && !$('#legendSkinUrlInput').val()) {
                     $('#legendSkinUrlInput').val(mainSkinUrl);
                 }
@@ -526,7 +526,7 @@
         });
 
         $('#agario_uid_input').blur(function () {
-            if ($('#agario_uid_input').val().length > 50) {
+            if (($('#agario_uid_input').val() as string).length > 50) { /* a text <input> */
                 /** @type {HTMLInputElement} */ ((document.getElementById('checkBoxLockUID')) as HTMLInputElement).checked = true; /* the shop markup has it */
                 toastr['info'](Premadeletter92).css('width', '250px');
                 $('#exp-uid').text($('#agario_uid_input').val());
@@ -558,7 +558,7 @@
             $('.xpmt-skins').css('background-image', '');
             console.log(this.value);
             if (typeof window.findSDescription === 'function') window.findSDescription();
-            var optText = $('#ss-select-purchases option:selected').text();
+            var optText: string = $('#ss-select-purchases option:selected').text();
             if (optText.includes('dna') && !optText.includes('coins')) {
                 $('.xpmt-money-stack').text(optText.substr(0, optText.indexOf('_')) + ' DNA');
             } else {
@@ -566,7 +566,7 @@
             }
             $('#dealcost').text(optText.split('=').pop());
 
-            var textcropped1 = optText.split('1_skin_').pop();
+            var textcropped1 = optText.split('1_skin_').pop() as string; /* split() gives at least one part */
             var textcropped2 = optText;
             if (textcropped2.split('1_skin_', 2)[1]) {
                 textcropped2 = 'skin_' + textcropped2.split('1_skin_', 2)[1].slice(0, -1);
