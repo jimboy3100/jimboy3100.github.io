@@ -175,8 +175,9 @@ interface LmHookMap {
     /* worldFlush: world/world-session.js flushCellsData, the world collections were reset;
      * connectionLevel: a connection-level flush (it drops the multibox and spectator cells too) */
     worldFlush: { readonly conn: LmConnection; readonly connectionLevel: boolean };
-    /* connectionClosed: world/ws-lifecycle.js onClose, after its flushCellsData, before the menu and
-     * the reconnect logic */
+    /* connectionClosed: world/ws-lifecycle.js onClose, after its flushCellsData and the closed socket's
+     * cleanup (timers, keepalives, border, server state: a connect() inside a listener keeps its own,
+     * #146 LM-B01), before the menu and the reconnect logic */
     connectionClosed: { readonly conn: LmConnection };
     /* lifeEnded: app/app-life-events.js, the main player's death; conn is window.legendmod */
     lifeEnded: { readonly conn: LmConnection };

@@ -3679,6 +3679,110 @@ pending.push((async () => {
     check('onClose clears the server Hz copy of the connection too (no Expanding Land Hz on the HUD of the next server)', lm.serverHz === 0, String(lm.serverHz));
 })();
 
+/* #146 LM-B01: a synchronous connect() inside an internal hook of onClose (connectionClosed, or worldFlush of
+ * its flush) owns the connection from then on: the closed socket's cleanup must not clear the replacement's
+ * watchdog, effects and login timers, keepalives, border, Expanding Land flag or server counts, and the closed
+ * one schedules no reconnect. A normal close still clears its own. */
+(() => {
+    type B01LM = WorldLM & { pingInterval: number; elPlayerCount: number | null; _lmServerBorder: unknown };
+    const run = (mode: 'none' | 'connectionClosed' | 'worldFlush') => {
+        const clearedT: number[] = [];
+        const clearedI: number[] = [];
+        let nextTimer = 100;
+        const border = Object.freeze({ minX: -1, minY: -1, maxX: 1, maxY: 1, epoch: 2 });
+        class WS implements WorldSocket {
+            static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+            url: string; readyState = 0;
+            constructor(u: string) { this.url = u; }
+            send() { } close() { this.readyState = 3; }
+        }
+        const ogario = { elPlayerCount: 11, elBotCount: 22, serverHz: 25 };
+        let lm!: B01LM;
+        const replace = (): void => {
+            lm.connect('wss://replacement.legendmod.ml:8080');
+            /* what the replacement owns once it runs (its own timers, keepalive, border, server state) */
+            lm._lmConnWatchTimer = 21; lm._lmConnFxTimer = 22; lm._lmLoginTimer = 23; lm._reconnStabilityTimer = 24;
+            lm.pingInterval = 901;
+            lm._lmServerBorder = border;
+            lm.isLegendWorld = true; winRaw.LM.isLegendWorld = true;
+            lm.elPlayerCount = 42; ogario.elPlayerCount = 42;
+        };
+        const hooks: string[] = [];
+        const winRaw: Record<string, unknown> & { LM: { isLegendWorld: boolean } } = {
+            legendmod: null,
+            LMEvents: { _has: () => false, emit() { } },
+            LM: { isLegendWorld: true },
+            master: null,
+            _lmReplayQuiet: false,
+            toastr: { warning() { } },
+            _lmHooks: { emit(n: string) { hooks.push(n); if (n === mode && hooks.filter((h) => h === n).length === 1) replace(); } },
+            _lmHostOnly: (u: string) => String(u || '').replace(/^wss?:\/\//, '')
+        };
+        const win = new Proxy(winRaw, {
+            get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub),
+            set: (t, k, v) => { if (typeof k === 'string') t[k] = v; return true; }
+        });
+        const stub = mkStub();
+        const base: Record<string, unknown> = {
+            window: win, WebSocket: WS, ogario, LM: winRaw.LM,
+            application: new Proxy({}, { get: () => stub }),
+            setTimeout: () => ++nextTimer,
+            clearTimeout: (id: number) => { clearedT.push(id); },
+            setInterval: () => ++nextTimer,
+            clearInterval: (id: number) => { clearedI.push(id); },
+            console: { log() { }, warn() { }, error() { } },
+            Date: { now: () => 50000 }, Math, Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams,
+            consoleMsgLM: '[LM]',
+            _lmAddrParts: HOST._lmAddrParts,
+            _lmAddrHostIs: HOST._lmAddrHostIs,
+            _lmHostOnly: (u: string) => String(u || '').replace(/^wss?:\/\//, ''),
+            _lmConnIs: () => false,
+            lmT: (k: string) => k,
+            /* world-state.js's writer of the flag: the connection named, else window.legendmod */
+            lmSetLegendWorld: (on: boolean, _why: string, conn?: { isLegendWorld?: boolean }) => { (conn || lm).isLegendWorld = on; }
+        };
+        const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+        win.lmProtocolAdapters = undefined;
+        installAdapters(scope);
+        const noop = (): void => { };
+        lm = Object.assign((new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
+            ws: 'wss://old.legendmod.ml:8080', serverType: 'expandingland', _connectSeq: 1, play: false, isLegendWorld: true,
+            elPlayerCount: 11, elBotCount: 22, serverHz: 25,
+            socket: new WS('wss://old.legendmod.ml:8080'),
+            pingInterval: 101,
+            _lmConnWatchTimer: 11, _lmConnFxTimer: 12, _lmLoginTimer: 13, _reconnStabilityTimer: 14,
+            _lmServerBorder: Object.freeze({ minX: -9, minY: -9, maxX: 9, maxY: 9, epoch: 1 }),
+            _lmReconnWs: null,
+            _lmConnTo: noop, _lmConnCloseStart: noop, _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop,
+            /* the flush's worldFlush hook (world-session.js), the one hook it raises on the way */
+            flushCellsData() { if (winRaw._lmHooks) (winRaw._lmHooks as { emit(n: string): void }).emit('worldFlush'); },
+            replayfunctions: noop, flushMegaFFAscore: noop, _lmConnWatch: noop
+        }) as unknown as B01LM;
+        winRaw.legendmod = lm;
+        lm.onClose({ code: 1006, wasClean: false });
+        return { lm, clearedT, clearedI, ogario, border, winRaw, hooks };
+    };
+    const n = run('none');
+    check('#146 B01: a normal close clears its own watchdog, effects, login and stability timers, keepalive, border and Expanding Land state and schedules the retry',
+        [11, 12, 13, 14].every((id) => n.clearedT.includes(id)) && n.clearedI.includes(101) &&
+        n.lm._lmConnWatchTimer === null && n.lm._lmConnFxTimer === null && n.lm._lmLoginTimer === null &&
+        n.lm._lmServerBorder === null && n.lm.isLegendWorld === false && n.lm.elPlayerCount === null &&
+        n.lm._lmReconnWs === 'wss://old.legendmod.ml:8080' && n.hooks.indexOf('connectionClosed') !== -1,
+        JSON.stringify({ t: n.clearedT, i: n.clearedI, b: n.lm._lmServerBorder, lw: n.lm.isLegendWorld, r: n.lm._lmReconnWs, h: n.hooks }));
+    for (const mode of ['connectionClosed', 'worldFlush'] as const) {
+        const r = run(mode);
+        check('#146 B01: a synchronous connect() inside ' + mode + ' keeps the replacement\'s timers, keepalive, border, Expanding Land flag and counts; no retry for the closed socket',
+            r.lm._connectSeq === 2 && r.lm._lmConnWatchTimer === 21 && r.lm._lmConnFxTimer === 22 && r.lm._lmLoginTimer === 23 &&
+            r.lm._reconnStabilityTimer === 24 && r.lm.pingInterval === 901 &&
+            ![21, 22, 23, 24].some((id) => r.clearedT.includes(id)) && !r.clearedI.includes(901) &&
+            r.lm._lmServerBorder === r.border && r.lm.isLegendWorld === true &&
+            r.lm.elPlayerCount === 42 && r.ogario.elPlayerCount === 42 &&
+            [11, 13, 14].every((id) => r.clearedT.includes(id)) && r.clearedI.includes(101) &&
+            !r.lm._lmReconnWs && !r.lm._reconnTimer,
+            JSON.stringify({ seq: r.lm._connectSeq, t: r.clearedT, i: r.clearedI, w: r.lm._lmConnWatchTimer, fx: r.lm._lmConnFxTimer, lg: r.lm._lmLoginTimer, st: r.lm._reconnStabilityTimer, ping: r.lm.pingInterval, b: r.lm._lmServerBorder, lw: r.lm.isLegendWorld, n: r.lm.elPlayerCount, rw: r.lm._lmReconnWs, rt: r.lm._reconnTimer }));
+    }
+})();
+
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
 (() => {
     const { block } = differential;

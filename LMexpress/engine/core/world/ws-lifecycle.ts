@@ -147,15 +147,32 @@
             this._lmConnCloseStart();
             if (this === window.legendmod) this._lmResetFreezeDetector();
             if (this === window.legendmod && this._lmND) this._lmNetDiagEnd();
+            /* #146 LM-B01: the hooks below (worldFlush of the flush, connectionClosed, LMEvents
+             * 'disconnect') may run a synchronous connect(), which owns the connection from then on.
+             * The closing socket's keepalives and its delayed UI, login and stability work stop
+             * first (#78 C08), before any of them; a queued callback also checks its own timer identity.
+             * Its metadata is cleared after the flush (which still reads it) only while no connect()
+             * has replaced it. */
+            this._clearKeepalives();
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
+            if (this._lmConnFxTimer) { clearTimeout(this._lmConnFxTimer); this._lmConnFxTimer = null; }
+            if (this._lmLoginTimer) { clearTimeout(this._lmLoginTimer); this._lmLoginTimer = null; }
+            /* Cancel the stability timer — connection wasn't stable */
+            if (this._reconnStabilityTimer) { clearTimeout(this._reconnStabilityTimer); this._reconnStabilityTimer = null; }
             /* #137 gap 1: the multibox units keep their own sockets, slots and lives, and their anchor
              * (world-session.js _lmMbCarryFor 'keep'); without units the session ends as before */
             var _lmCarry = this === window.legendmod && typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor() : '';
             if (_lmCarry) this._lmFlushConnection(_lmCarry);
             else this.flushCellsData();
+            if ((this._connectSeq || 0) === (closeSeq || 0)) {
+                /* the closed socket's border must not outlive it (beacon / tab-return restore) */
+                this._lmServerBorder = null;
+                lmSetLegendWorld(false, 'close', this);
+                lmSetLegendWorld(false, 'close');
+                this._lmClearServerCounts();
+            }
             /* the merge timer and the cell timer stop with it (mergetimer.js, anti.js) */
             if (window._lmHooks) window._lmHooks.emit('connectionClosed', { conn: this });
-            /* the closed socket's border must not outlive it (beacon / tab-return restore) */
-            this._lmServerBorder = null;
             /* A dropped connection ends the life (the server forgets the player): the menu comes
              * back with Play, as after a death. It stayed hidden over the reconnected world, with
              * the player no longer in the game, until Esc. Multibox units kept above (#137 gap 1) play
@@ -167,20 +184,6 @@
                 var _lmUnitsPlay = _lmCarry === 'keep' && this._lmMbMainLost();
                 if (!_lmUnitsPlay && window.application && typeof application.showMenu === 'function') application.showMenu(300);
             }
-            /* C08: clear the closing socket's metadata, keepalives and stability timer BEFORE
-             * LMEvents 'disconnect' so a synchronous connect() inside a subscriber never has its
-             * replacement timers or metadata cleared afterwards. */
-            lmSetLegendWorld(false, 'close', this);
-            lmSetLegendWorld(false, 'close');
-            this._lmClearServerCounts();
-            this._clearKeepalives();
-            /* Stop the closing socket's delayed UI and login work before subscribers
-             * can replace it; a queued callback also checks its own timer identity. */
-            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
-            if (this._lmConnFxTimer) { clearTimeout(this._lmConnFxTimer); this._lmConnFxTimer = null; }
-            if (this._lmLoginTimer) { clearTimeout(this._lmLoginTimer); this._lmLoginTimer = null; }
-            /* Cancel the stability timer — connection wasn't stable */
-            if (this._reconnStabilityTimer) { clearTimeout(this._reconnStabilityTimer); this._reconnStabilityTimer = null; }
             /* LMEvents 'disconnect': the game server closed the main connection (or it failed to
              * open). Not sent for a server switch or a closed replay: those drop onclose first */
             if (this === window.legendmod && window.LMEvents._has('disconnect')) {
