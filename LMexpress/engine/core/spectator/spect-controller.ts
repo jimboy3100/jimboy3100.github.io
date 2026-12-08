@@ -299,7 +299,9 @@
             var want = new Map<string, number>();
             if (per > 0 && this._lmFollowWhere()) {
                 var left = typeof LM_FOLLOW_MAX === 'number' ? LM_FOLLOW_MAX : 8;
-                left -= _lmFollowNote(want, seen, 'p1', this.play && this.playerCells && this.playerCells.length > 0, this.playerX, this.playerY, per, left, now);
+                /* P1's own centre (viewXTrue / viewYTrue, as lmPlayerPoint's main player): playerX / playerY is
+                 * the camera, which follows the player you control or the middle of the players */
+                left -= _lmFollowNote(want, seen, 'p1', this.play && this.playerCells && this.playerCells.length > 0, this.viewXTrue, this.viewYTrue, per, left, now);
                 for (var slot = 2; slot <= 6; slot++) {
                     for (i = 0; i < list.length; i++) {
                         var u = list[i];
