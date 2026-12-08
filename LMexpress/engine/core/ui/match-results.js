@@ -416,9 +416,29 @@
                     }
                 });
             /* ═══ MATCH CARD RENDERER ═══ */
-            /* Generates a branded 1200×630 canvas image with player stats */
+            /* Generates a branded 1200×630 canvas image with player stats. callback runs once, null when
+             * there is no card: Share and the camera button wait busy for it, so a canvas the browser
+             * refuses (getContext null once its canvas memory is used up, as on iOS) or a draw that
+             * throws left both dead until the card was closed */
             /** @param {(blob: Blob | null, canvas?: HTMLCanvasElement) => void} callback */
             function _lmRenderMatchCard(callback) {
+                var called = false;
+                var once = function (blob, canvas) {
+                    if (called)
+                        return;
+                    called = true;
+                    callback(blob, canvas);
+                };
+                try {
+                    _lmDrawMatchCard(once);
+                }
+                catch (err) {
+                    console.warn('[LM] Match card not drawn:', err);
+                    once(null);
+                }
+            }
+            /** @param {(blob: Blob | null, canvas?: HTMLCanvasElement) => void} callback */
+            function _lmDrawMatchCard(callback) {
                 var W = 1200, H = 630;
                 var c = document.createElement('canvas');
                 c.width = W;

@@ -5371,6 +5371,38 @@ pending.push((async () => {
         JSON.stringify({ threw, left: waves.map((w) => w.color), arcs, stats }));
 })();
 
+/* the Game Over match card (ui/match-results.js _lmRenderMatchCard, the real code): Share and the camera button
+ * stay busy until its callback runs, so a canvas the browser refuses (getContext null, as on iOS once its canvas
+ * memory is used up) or a draw that throws must still answer once with no card (null); a drawn card answers once
+ * with its image, and toBlob throwing still answers null once */
+(function matchCardFailure(): void {
+    const mr = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'ui', 'match-results.js'), 'utf8').replace(/\r\n/g, '\n');
+    const code = ['function _lmRenderMatchCard(callback) {', 'function _lmDrawMatchCard(callback) {', 'function _lmRoundRect(ctx, x, y, w, h, r) {']
+        .map((h) => testHelpers.codeBlock(mr, h) || '').join('\n');
+    const noop = (): void => { };
+    const gradient = { addColorStop: noop };
+    const goodCtx = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (t, k) => k in t ? t[k] : (k === 'createLinearGradient' ? () => gradient : noop),
+        set: (t, k, v) => { t[k] = v; return true; }
+    });
+    type Card = (cb: (blob: unknown) => void) => void;
+    const make = (canvas: Record<string, unknown>): Card => (new Function('document', 'window', 'console', 'lmT', 'u', 'mc', 'fmtMass', 'fmtTime',
+        code + '\nreturn _lmRenderMatchCard;') as (...a: unknown[]) => Card)(
+        { createElement: () => canvas }, { lmT: (k: string) => k }, { warn: noop }, (k: string) => k, { highestMass: 10 }, '#01d9cc', String, String);
+    const run = (canvas: Record<string, unknown>): { threw: string, calls: unknown[] } => {
+        const calls: unknown[] = [];
+        let threw = '';
+        try { make(canvas)(function (blob) { calls.push(blob); }); } catch (e) { threw = String(e); }
+        return { threw, calls };
+    };
+    const refused = run({ getContext: () => null });
+    const drawn = run({ getContext: () => goodCtx, toBlob: (f: (b: unknown) => void) => f('png') });
+    const blobFails = run({ getContext: () => goodCtx, toBlob: () => { throw new Error('tainted'); } });
+    check('_lmRenderMatchCard: a canvas the browser refuses answers once with no card (Share and the camera button come back); a drawn card answers once with its image; toBlob throwing answers null once',
+        !refused.threw && refused.calls.length === 1 && refused.calls[0] === null && !drawn.threw && drawn.calls.join() === 'png' &&
+        !blobFails.threw && blobFails.calls.length === 1 && blobFails.calls[0] === null, JSON.stringify({ refused, drawn, blobFails }));
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
