@@ -3959,7 +3959,8 @@ pending.push((async () => {
  * current arena pinned, ties by key), the favourites / recent store (bounded, cleaned, unreadable data starts
  * again, public keys only), recent arenas on connectionReady only, Party never scanned, the join confirmation
  * while P2 lives with P1 dead, a join ended by connectionReady of its arena and dropped by a server picked
- * since, count refreshes only while the menu shows, and no timer or listener of the closed window. */
+ * since, count refreshes only while the menu shows, open counts closed when the menu hides, favourites saved by
+ * another tab read again, and no timer or listener of the closed window. */
 (function serverBrowser(): void {
     interface SbMetric { value: number; observedAt: number; source: string; kind: string }
     interface SbView { key: string; status: string; name: string; label: string; region: string; mode: string; recent: number; population: SbMetric | null; rtt: SbMetric | null }
@@ -3983,6 +3984,7 @@ pending.push((async () => {
     const living = { n: 0 }, confirms: string[] = [], warnings: string[] = [], requests: string[] = [], connects: string[] = [];
     let confirmAnswer = false;
     const hooks: Record<string, (d: { visible: boolean }) => void> = {};
+    const winLs: Record<string, (e: { key: string | null }) => void> = {};
     const master = {
         region: 'EU-London', gameMode: ':ffa', connectionGeneration: 1, curValidFindServer: 0, findServerTimer: null, serverIP: 'arena-a.agar.io',
         _lmDirectGen: null as number | null, backoffPeriod: 0, _lmFindGaveUp: false,
@@ -4002,7 +4004,8 @@ pending.push((async () => {
         lmMbLiving: (): number => living.n,
         confirm: (t: string): boolean => { confirms.push(t); return confirmAnswer; },
         toastr: { warning(t: string): void { warnings.push(t); }, info(): void { } },
-        _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void): void { hooks[n] = f; } }
+        _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void): void { hooks[n] = f; } },
+        addEventListener(n: string, f: (e: { key: string | null }) => void): void { winLs[n] = f; }
     });
     env.run(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'ui', 'server-browser.js'), 'utf8'));
     const B = env.ctx.LMServerBrowser as SbApi, H = B.helpers;
@@ -4106,6 +4109,30 @@ pending.push((async () => {
     hooks.menuVisibility({ visible: true });
     check('123 count refresh: none while the menu (and the Browse window) is hidden; showing the menu refreshes at once',
         !!entryC && !!vis && hiddenAttempt === 0 && entryC.lastAttempt > 0, hiddenAttempt + ' ' + (entryC ? entryC.lastAttempt : ''));
+    /* a count in progress when the menu hides (Spectate): its spectator socket closes; probes run in a fake realm */
+    const sockets: { url: string; readyState: number }[] = [];
+    class FakeWs { url: string; readyState = 0; binaryType = ''; constructor(url: string) { this.url = url; sockets.push(this); } send(): void { } close(): void { this.readyState = 3; } }
+    /* the fake element has no isConnected: each earlier count made another frame, the newest is the realm */
+    const frames = (env.doc.documentElement.children as unknown as { id: string; isConnected?: boolean; contentWindow?: unknown }[]).filter((c) => c.id === 'lm-server-probe-frame');
+    frames.forEach((f) => { f.isConnected = true; f.contentWindow = { WebSocket: FakeWs }; });
+    const frame = frames.length ? frames[0] : null;
+    Object.assign(master, { clientVersion: 31000, protocolVersion: 23 });
+    if (list) list.servers.forEach((e) => { e.lastAttempt = 0; });
+    (B as unknown as { refresh(): void }).refresh();
+    const opened = sockets.length;
+    hooks.menuVisibility({ visible: false });
+    check('123 menu hidden while counts run: every open spectator socket of the finder is closed',
+        !!frame && opened > 0 && sockets.every((s) => s.readyState === 3), opened + ' ' + JSON.stringify(sockets));
+    hooks.menuVisibility({ visible: true });
+
+    /* another tab stars an arena: this tab reads it again instead of saving its older copy over it */
+    H.prefsLoad();
+    const other = H.prefsSanitize({ v: 1, favs: [fav('other-tab.agar.io')], recent: [], hist: {} });
+    store.setItem('lmServerBrowser', JSON.stringify(other));
+    if (winLs.storage) winLs.storage({ key: 'lmServerBrowser' });
+    check('123 favourites saved by another tab: read again (storage event), not overwritten by this tab\'s copy',
+        !!winLs.storage && H.prefsLoad().favs.some((f) => f.k === 'agario:other-tab.agar.io'));
+
     check('123 closed Browse window: no element, timer or listener of its own (one 1 s tick, the load-time document listeners)',
         env.doc.getElementById('lm-sbv') === null && env.intervals.size === 1 && env.doc.listenerCount() === listenersAtLoad && listenersAtLoad === 2,
         env.intervals.size + ' ' + env.doc.listenerCount());

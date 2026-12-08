@@ -2003,6 +2003,9 @@
         if (sbView.scanFromView && sbScan.running)
             sbCancelScan();
         sbView.scanFromView = false;
+        /* the counts it asked for end with it when the menu is hidden (no spectator sockets behind it) */
+        if (!sbMenuShown)
+            sbStopProbes();
         sbView.details.clear();
         sbViewRows.clear();
         var select = document.getElementById('lm-server-list');
@@ -2232,7 +2235,17 @@
                 sbMenuShown = d.visible;
                 if (d.visible)
                     sbTick();
+                /* hidden (Spectate, Esc): the refresh it started stops with it; the queued and open counts
+                 * kept opening spectator sockets behind the hidden menu for up to a minute */
+                else if (!sbView.root)
+                    sbStopProbes();
             });
+        /* another tab saved favourites or recent arenas: read them again, or this tab's next save
+         * (a visit, a star) wrote its older copy over them */
+        window.addEventListener('storage', function (e) {
+            if (!e.key || e.key === SB_PREFS_KEY)
+                sbPrefs = null;
+        });
         sbTick();
     }
     window.LMServerBrowser = {
