@@ -1374,10 +1374,20 @@ function liquidChecks(J, check) {
         const live = rt ? rt.live.slice() : [];
         const mainCell = live.map((x) => x.cell).find((c) => !!c && !c.spectator && !c.isVirus);
         const food = cells.find((c) => c.isFood);
-        if (mainCell && food)
-            LM.liquidEat(mainCell, food, mainCell.x + mainCell.size, mainCell.y, 12, false);
         const oldMain = mainCell ? mainCell._lmLq : null;
+        /* a main update's eat shows only when the update commits: none while held or after a fault */
+        const eat = () => { if (mainCell && food)
+            LM.liquidEatStage(mainCell, food, mainCell.x + mainCell.size, mainCell.y, 12, false); };
+        const i0 = oldMain ? oldMain.impulseCount : -1;
+        eat();
+        const held = oldMain ? oldMain.impulseCount : -1;
+        LM.liquidEatsDrop();
+        LM.liquidEatsCommit();
+        const faulted = oldMain ? oldMain.impulseCount : -1;
+        eat();
+        LM.liquidEatsCommit();
         const hadImpulse = oldMain ? oldMain.impulseCount : 0;
+        check('liquid eats: a main update\'s eat is held until it commits; a failed update (dropped) shows none', i0 === 0 && held === 0 && faulted === 0 && hadImpulse === 1);
         /* pieces waiting for cells not drawn yet: one of each source */
         const pm = new J.Cell(), ps = new J.Cell();
         pm.removed = ps.removed = false;

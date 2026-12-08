@@ -55,10 +55,13 @@
             if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
             this._lmWuStep = 0;
             /* Liquid physics: the new ejected cells of this update only (liquidFeeds) */
-            if (this._lmLqRt) this._lmLqRt.feed.length = 0;
+            /* and its eats, shown only when it commits (liquidEatStage) */
+            if (this._lmLqRt) { this._lmLqRt.feed.length = 0; this.liquidEatsDrop(); }
             try {
                 this._lmUpdateCellsRun(view, offset);
             } catch (e) {
+                /* a failed update shows none of its eats (#126 A24, A28 §7) */
+                if (this._lmLqRt) this.liquidEatsDrop();
                 this._lmWuFault(view, offset, rem);
                 throw e;
             }
@@ -222,7 +225,9 @@
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
-            /* Liquid physics: an own feed of this committed update (a look only, never thrown) */
+            /* Liquid physics: the eats and an own feed of this committed update (a look only, never
+             * thrown; the eats before the merge timing reads their pop evidence at worldCommitted) */
+            if (this._lmLqRt && this._lmLqRt.en) { try { this.liquidEatsCommit(); } catch (eLqE) { } }
             if (this._lmLqRt && this._lmLqRt.feed.length) { try { this.liquidFeeds(this.playerCells); } catch (eLq) { } }
             if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: _lmMtPop }); /* an accepted update: the merge timing follows it (mergetimer.js) */
@@ -416,9 +421,10 @@
             }
 
             this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartSize);
-            /* Liquid physics: the eater's membrane takes the eat (only while it runs); a look
-             * only, so it never throws into the packet (#119 would take the packet as failed) */
-            if (this._lmLqRt && eaterID) { try { this.liquidEat(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer); } catch (eLq) { } }
+            /* Liquid physics: the eater's membrane takes the eat (only while it runs) when the update
+             * commits (liquidEatStage); a look only, so it never throws into the packet (#119 would
+             * take the packet as failed) */
+            if (this._lmLqRt && eaterID) { try { this.liquidEatStage(eaterID, victimID, _victimStartX, _victimStartY, _victimStartSize, !!_victimWasPlayer); } catch (eLq) { } }
             /*
              * ========================================================
              * EXPANDING LAND CINEMATIC EAT EFFECTS

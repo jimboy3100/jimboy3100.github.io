@@ -416,10 +416,17 @@ interface LmLiquidConstants {
     /* virus and pop events (#126 A26 §4-§6): windows and waits in ms, amplitudes, lives in s, pushes */
     popWindow: number; popAmp: number; popLife: number; popKick: number; popSplitWindow: number; popSplitAmp: number; popSplitKick: number;
     pieceWait: number; pieceCap: number; shotAmp: number; shotLife: number; shotRecoil: number; shotKick: number;
+    /* the most eats of one main world update held until it commits (#126 A24, A28 §7) */
+    eatCap: number;
 }
 /* a queued piece of a confirmed pop, popsplit or virus shot (liquidPiece, liquidShot): its cell (null:
  * free), source and socket generation, launch direction, bulge, push, the parent's phase (NaN: none)
  * and the frame clock time it waits until */
+/* an eat of the main world update being applied, held until it commits (liquidEatStage): eater
+ * (null: free), victim, where the victim was, its size before the eat, whether it was a player's */
+interface LmLiquidEat {
+    eater: LmCell | null; victim: LmCell | null; sx: number; sy: number; size: number; player: boolean;
+}
 interface LmLiquidPiece {
     cell: LmCell | null; src: number; gen: ConnectionGeneration | 0 | undefined;
     x: number; y: number; amp: number; kick: number; ph: number; until: number;
@@ -480,6 +487,8 @@ interface LmLiquidRuntime {
     wpk: number; wep: number; wat: number; wg: Float64Array;
     /* the queued pieces (pieceCap made at the start) and how many wait (pn) */
     pieces: LmLiquidPiece[]; pn: number;
+    /* the held eats of the main world update being applied (eatCap made at the start) and how many (en) */
+    eats: LmLiquidEat[]; en: number;
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
@@ -861,6 +870,9 @@ interface LmConnection {
     liquidCaps(rt: LmLiquidRuntime, cell: LmCell, n: number, C: Float64Array, S: Float64Array, base: number): number;
     liquidCapFit(rt: LmLiquidRuntime, buf: number[], n: number, scale: number, k: number, St: number): number;
     liquidEat(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidEatStage(eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidEatsCommit(): void;
+    liquidEatsDrop(): void;
     liquidReact(s: LmLiquidSlot, x: number, y: number, amp: number, life: number): void;
     liquidSplit(cell: object, dx: number, dy: number): void;
     liquidFind(rt: LmLiquidRuntime, cell: object): LmLiquidSlot | null;

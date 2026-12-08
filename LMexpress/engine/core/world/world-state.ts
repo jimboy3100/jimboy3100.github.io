@@ -806,6 +806,8 @@
             feedLife: 0.16,
             reactMinDiameter: 48,
             feedCap: 16,
+            /* the eats of one main world update held until it commits (#126 A24, A28 §7: liquidEatStage) */
+            eatCap: 64,
             /* The map wall (#126 A26 §3, A28 §2): the side of a cell facing a proven wall flattens
              * from wallBand (the gap to it in radii, gap = distance / R - 1) and fully wallRange
              * further in, at most wallMax of the radius (one wall; an approach at speed adds up to
@@ -862,9 +864,10 @@
                 frame: 0, clock: NaN, acc: 0, alpha: 1, stamp: 0, calm: mm, dom: 0,
                 wk: 0, wl: 0, wt: 0, wr: 0, wb: 0, wcx: 0, wcy: 0, wa: 0,
                 wpk: 0, wep: -1, wat: NaN, wg: new Float64Array(8),
-                cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0
+                cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0, eats: [], en: 0
             };
             for (var pi = 0; pi < this._lmLqK.pieceCap; pi++) rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
+            for (var ei = 0; ei < this._lmLqK.eatCap; ei++) rt.eats.push({ eater: null, victim: null, sx: 0, sy: 0, size: 0, player: false });
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook) this.hookJellyIndexHidden();
             return rt;
@@ -1490,9 +1493,10 @@
                 if (!(k > 0) || !isFinite(k)) return NaN;
             }
         },
-        /* An eat of the main connection (agar-world-updates.js _lmWuEat, only while Liquid runs):
-         * the eater's membrane bulges toward where the victim was (sx, sy; vSize its size before
-         * the eat), by kind and mass ratio. Only an eater holding a slot; nothing is queued. */
+        /* An eat (the main connection's at its update's commit, liquidEatsCommit; a multibox unit's or
+         * Full Map's from spect.js; only while Liquid runs): the eater's membrane bulges toward where
+         * the victim was (sx, sy; vSize its size before the eat), by kind and mass ratio. Only an
+         * eater holding a slot (and not removed since); nothing is queued here. */
         /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
         liquidEat: function (eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean) {
             var s = eater._lmLq;
@@ -1549,6 +1553,38 @@
             cross = cross > 1 ? 1 : cross < -1 ? -1 : cross;
             var max = this._lmLqK.maxSpin, spin = s.spin + cross * amp * 0.55;
             s.spin = spin > max ? max : spin < -max ? -max : spin;
+        },
+        /* An eat of a main world update being applied (agar-world-updates.js _lmWuEat, only while
+         * Liquid runs; #126 A24, A28 §7): held (at most eatCap, the rest dropped) and given to
+         * liquidEat only when the update commits (liquidEatsCommit, before the merge timing reads the
+         * pop evidence); an update that fails (#119 _lmWuFault) or a world reset shows none of them
+         * (liquidEatsDrop: the next update's start, the fault, clearLiquid). */
+        /** @param {LmCell} eater @param {LmCell} victim @param {number} sx @param {number} sy @param {number} vSize @param {boolean} wasPlayer */
+        liquidEatStage: function (eater: LmCell, victim: LmCell, sx: number, sy: number, vSize: number, wasPlayer: boolean) {
+            var rt = this._lmLqRt;
+            if (!rt || rt.en >= rt.eats.length) return;
+            var e = rt.eats[rt.en++] as LmLiquidEat;
+            e.eater = eater; e.victim = victim; e.sx = sx; e.sy = sy; e.size = vSize; e.player = wasPlayer;
+        },
+        liquidEatsCommit: function () {
+            var rt = this._lmLqRt;
+            if (!rt) return;
+            var n = rt.en, i = 0;
+            rt.en = 0;
+            try {
+                for (; i < n && this._lmLqRt === rt; i++) {
+                    var e = rt.eats[i] as LmLiquidEat, a = e.eater, v = e.victim;
+                    e.eater = e.victim = null;
+                    if (a && v) this.liquidEat(a, v, e.sx, e.sy, e.size, e.player);
+                }
+            }
+            finally { for (; i < n; i++) { var d = rt.eats[i] as LmLiquidEat; d.eater = d.victim = null; } }
+        },
+        liquidEatsDrop: function () {
+            var rt = this._lmLqRt;
+            if (!rt) return;
+            for (var i = 0; i < rt.en; i++) { var e = rt.eats[i] as LmLiquidEat; e.eater = e.victim = null; }
+            rt.en = 0;
         },
         /* The very slight reaction of an own split or feed (_lmLqK splitAmp / feedAmp): a membrane
          * bulge toward (x, y) (a direction), nothing else; only a slot of a cell big enough on the
@@ -2081,7 +2117,7 @@
                     w++;
                 }
                 rt.pn = w;
-                if (src === 0) { rt.feed.length = 0; rt.wpk = 0; }
+                if (src === 0) { rt.feed.length = 0; rt.wpk = 0; this.liquidEatsDrop(); }
             }
             else if (rt) {
                 for (k = 0; k < rt.slots.length; k++) {

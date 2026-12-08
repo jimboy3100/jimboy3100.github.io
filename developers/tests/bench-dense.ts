@@ -115,6 +115,9 @@ interface JellyLm {
     prepareLiquidCells(cells: JellyCell[], out: JellyCell[], now: number, pad: number): JellyCell[];
     clearLiquid(cells: JellyCell[], src?: number): void;
     liquidEat(eater: JellyCell, victim: JellyCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidEatStage(eater: JellyCell, victim: JellyCell, sx: number, sy: number, vSize: number, wasPlayer: boolean): void;
+    liquidEatsCommit(): void;
+    liquidEatsDrop(): void;
     liquidSplit(cell: object, dx: number, dy: number): void;
     liquidStep(s: LiquidSlotView, dt: number): void;
     liquidFeedSeen(cell: object): void;
@@ -1245,9 +1248,18 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         const live = rt ? rt.live.slice() : [];
         const mainCell = live.map((x) => x.cell).find((c) => !!c && !c.spectator && !c.isVirus) as RCell | undefined;
         const food = cells.find((c) => c.isFood);
-        if (mainCell && food) LM.liquidEat(mainCell, food, mainCell.x + mainCell.size, mainCell.y, 12, false);
         const oldMain = mainCell ? mainCell._lmLq as RSlot : null;
+        /* a main update's eat shows only when the update commits: none while held or after a fault */
+        const eat = (): void => { if (mainCell && food) LM.liquidEatStage(mainCell, food, mainCell.x + mainCell.size, mainCell.y, 12, false); };
+        const i0 = oldMain ? oldMain.impulseCount : -1;
+        eat();
+        const held = oldMain ? oldMain.impulseCount : -1;
+        LM.liquidEatsDrop(); LM.liquidEatsCommit();
+        const faulted = oldMain ? oldMain.impulseCount : -1;
+        eat(); LM.liquidEatsCommit();
         const hadImpulse = oldMain ? oldMain.impulseCount : 0;
+        check('liquid eats: a main update\'s eat is held until it commits; a failed update (dropped) shows none',
+            i0 === 0 && held === 0 && faulted === 0 && hadImpulse === 1);
         /* pieces waiting for cells not drawn yet: one of each source */
         const pm = new J.Cell() as RCell, ps = new J.Cell() as RCell;
         pm.removed = ps.removed = false; ps.spectator = 2;
