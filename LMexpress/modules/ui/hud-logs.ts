@@ -97,6 +97,8 @@
     var FAKE_LS_KEY = 'lmFakeDetectorCache';
     var FAKE_MAX_ENTRIES = 600;
     var FAKE_MAX_HISTORY = 16;
+    var FAKE_PRUNE_EVERY = 64;
+    var _fakeAdded = 0;
     var _fakeCache: Record<string, LmUiFakeEntry> = Object.create(null);
     var _fakeLoaded = false;
     var _fakeDb: IDBDatabase | null = null;
@@ -254,7 +256,7 @@
         loadFakeLocal();
         var ts = typeof now === 'number' && now > 0 ? now : Date.now();
         var changes: LmUiFakeChange[] = [];
-        var dirty = false;
+        var dirty = false, added = 0;
         for (var i = 0; i < entries.length; i++) {
             var row = entries[i];
             if (!row || !row.hasWireId || row.id === 'isPlayer') continue;
@@ -269,6 +271,7 @@
                     lastNick: nick, switches: 0, updatedAt: ts,
                     history: nick ? [{ nick: nick, at: ts }] : []
                 };
+                added++;
                 continue;
             }
             if (rec.lastNick !== nick && (rec.lastNick || nick)) {
@@ -288,6 +291,13 @@
             }
         }
         if (dirty) scheduleFakeSave();
+        /* every new wire id of the board added an entry and only a save (a nick switch) pruned
+         * them, so a session without switches kept every id of every server: pruned to
+         * FAKE_MAX_ENTRIES after each FAKE_PRUNE_EVERY new ones */
+        else if (added && (_fakeAdded += added) >= FAKE_PRUNE_EVERY) {
+            _fakeAdded = 0;
+            pruneFakeCache();
+        }
         return changes;
     }
 

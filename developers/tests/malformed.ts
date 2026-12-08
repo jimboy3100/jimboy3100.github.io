@@ -782,6 +782,25 @@ compressedLimits('');
     check('opcode 252: every truncation keeps the previous ghost cells and owner names' + (cut252.length ? ' (not at ' + cut252.slice(0, 6).join(', ') + ')' : ''), cut252.length === 0);
 }
 
+/* ---- 5b2. the fake detector of the opcode 53 board (modules/ui/hud-logs.js): one entry per wire id
+ * seen; only a save (a nick switch) pruned them, so a session without switches kept every id ---- */
+{
+    type FakeRec = (rows: Array<{ nick: string; id: number; wireId: number; hasWireId: boolean }>, server: string, now: number) => unknown[];
+    const fctx = { console: { log() { }, warn() { } }, setTimeout: () => 1, clearTimeout() { }, localStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+        addEventListener() { } } as unknown as vm.Context & { window: unknown; LM: { ui: { _fakeHelpers: { recordEntries: FakeRec } } } };
+    fctx.window = fctx;
+    vm.createContext(fctx);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/ui/hud-logs.js')), fctx);
+    const rec = fctx.LM.ui._fakeHelpers.recordEntries;
+    const row = (id: number, nick: string) => [{ nick: nick, id: id, wireId: id, hasWireId: true }];
+    rec(row(1, 'First'), 'srv', 1);
+    for (let i = 2; i <= 5000; i++) rec(row(i, 'P' + i), 'srv', i);
+    /* the oldest id with no switch is forgotten (its new nick starts a new entry), a recent one is kept */
+    const oldGone = rec(row(1, 'Renamed'), 'srv', 6000).length === 0;
+    const recentKept = rec(row(4990, 'Renamed'), 'srv', 6001).length === 1;
+    check('fake detector: 5000 wire ids without a nick switch keep at most 600 + 64 entries (the oldest forgotten, a recent one kept)', oldGone && recentKept);
+}
+
 /* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */
 {
     /* A2: sub-view DataView passes exact (buffer, byteOffset, byteLength) to both updateCells and _lmCellIdentityScan */
