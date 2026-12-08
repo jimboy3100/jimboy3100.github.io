@@ -154,6 +154,13 @@ a crash loses at most that, never an award that was shown (an award is shown onl
 A failed write shows "not saved yet" and retries (2 s, 4 s, ... up to 60 s); a corrupt record stops
 tracking without touching it. Nothing is sent over the network.
 
+The Profile shows these totals: opening the profile stats (the profile picture) adds one read-only
+line below the badges (`engine/core/stats/history-badges.ts`, `LMLiveGame.profile`) with the
+current scope's trophies today (of 15), this UTC year and all time. Only then are `core/live-game.js`
+and `core/live.js` loaded and the ledger read; nothing is written. Without the runtime or IndexedDB
+the line says "Not available" and the next open tries again. It is separate from the official
+trophy wallet.
+
 ## Activation and cost
 
 `engine/core/loader/feature-loaders.ts` loads `core/live-game.js` at the main player's first spawn on

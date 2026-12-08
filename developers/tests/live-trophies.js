@@ -617,6 +617,78 @@ async function collectorTests() {
     check('C18 a reconnect of the same account keeps tracking; another account ends it, scopes never merge', keptOn && !q.hooks() &&
         q.sink.some(e => e['kind'] === 'life.end' && e['cause'] === 'ineligible') && keys.join() === 'agario:u1|2027|06-15', keys);
 }
+function line() { const l = { id: '', textContent: '', style: {}, kids: [], setAttribute() { return undefined; }, appendChild(c) { l.kids.push(c); } }; return l; }
+function award(scope, year, date, slot) { return { id: scope + '|' + year + '|' + date + '|' + slot, scope, year, date, slot, trophies: slot, revision: 1, at: 0 }; }
+const totalsText = (today, yearTotal, all) => 'modules.live.profile\nmodules.live.profileTotals ' + JSON.stringify({ today, max: 15, year: 2027, yearTotal, all });
+function profilePage() {
+    const p = page([], 'free');
+    p.ctx['lmT'] = (k, v) => v === undefined ? k : k + ' ' + JSON.stringify(v);
+    return p;
+}
+async function profileTests() {
+    /* a fake ledger: two scopes, today 06-15 2027, another day of 2027 and one of 2026 */
+    const p = profilePage();
+    p.ctx['loggedIn'] = true;
+    p.ctx['agarioUID'] = 'u1';
+    const stored = new Map();
+    for (const a of [award('agario:u1', 2027, '06-15', 1), award('agario:u1', 2027, '06-15', 3), award('agario:u1', 2027, '03-02', 5), award('agario:u1', 2026, '12-31', 2), award('local', 2027, '06-15', 4)])
+        stored.set(a.id, { ...a });
+    p.idb.data.set('days', new Map());
+    p.idb.data.set('awards', stored);
+    const el = line();
+    await p.game().profile(el);
+    check('P1 the Profile line: today (of 15), this year and all time of the current scope only', el.textContent === totalsText(4, 9, 11), el.textContent);
+    check('P2 reading it loads the runtime only: no manifest read, no collector, no write', p.loads.join() === 'liveTrophies' && !p.fetches.length && !p.hooks() && (p.idb.data.get('days') || new Map()).size === 0, [p.loads, p.fetches]);
+    const older = line(), newer = line();
+    await Promise.all([p.game().profile(older), p.game().profile(newer)]);
+    check('P3 only the latest request writes the line', older.textContent === '' && newer.textContent === totalsText(4, 9, 11), [older.textContent, newer.textContent]);
+    /* an empty ledger */
+    const e = profilePage(), empty = line();
+    await e.game().profile(empty);
+    check('P4 an empty ledger shows zeros', empty.textContent === totalsText(0, 0, 0), empty.textContent);
+    /* the ledger fails: no IndexedDB, then the runtime does not load; a later open tries again */
+    const f = profilePage(), bad = line();
+    f.ctx['indexedDB'] = undefined;
+    await f.game().profile(bad);
+    const noDb = bad.textContent;
+    const loader = f.ctx['_lmLoader'];
+    f.ctx['indexedDB'] = f.idb;
+    f.ctx['_lmLoader'] = { load: () => Promise.reject(new Error('offline')) };
+    await f.game().profile(bad);
+    const noRuntime = bad.textContent;
+    f.ctx['_lmLoader'] = loader;
+    await f.game().profile(bad);
+    check('P5 a ledger or runtime failure says not available (fails closed), the next open reads again', noDb === 'modules.live.profile\nmodules.live.profileOff' &&
+        noRuntime === noDb && bad.textContent === totalsText(0, 0, 0) && !f.hooks(), [noDb, noRuntime, bad.textContent]);
+    /* the Profile owner: history-badges.js _lmLiveTrophiesProfile, cut out of the built file */
+    const hb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8');
+    const from = hb.indexOf('function _lmLiveTrophiesProfile()'), to = hb.indexOf('window._lmLiveTrophiesProfile = _lmLiveTrophiesProfile;', from);
+    const o = profilePage(), host = line(), urls = [];
+    const made = { el: null };
+    o.ctx['document'] = {
+        getElementById: (id) => id === 'user-stats' ? host : id === 'lm-live-trophies-profile' ? made.el : null,
+        createElement: () => (made.el = line())
+    };
+    const base = o.ctx['_lmLoader'];
+    o.ctx['_lmLoader'] = { load(id, url) { urls.push(id + ' ' + url); return base.load(id, url); } };
+    o.ctx['LMLiveGame'] = undefined;
+    vm.runInContext(hb.slice(from, to), o.ctx, { filename: 'history-badges.js (cut)' });
+    const open = () => { vm.runInContext('_lmLiveTrophiesProfile()', o.ctx); };
+    const text = () => made.el ? made.el.textContent : '';
+    open();
+    await until(() => text() !== '');
+    const first = made.el;
+    open();
+    await settle();
+    await new Promise(r => setTimeout(r, 5));
+    check('P6 the profile stats get one read-only section, filled through live-game.js (its spawn loader\'s id and address)', from > 0 && to > from &&
+        host.kids.length === 1 && !!first && host.kids[0] === first && made.el === first && first.id === 'lm-live-trophies-profile' && text() === totalsText(0, 0, 0) &&
+        urls[0] === 'liveGame https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=1' && !o.fetches.length && !o.hooks(), [host.kids.length, urls, text()]);
+    o.ctx['LMLiveGame'] = undefined;
+    o.ctx['_lmLoader'] = undefined;
+    open();
+    check('P7 without the loader the section says not available', text() === 'modules.live.profile\nmodules.live.profileOff', text());
+}
 function sourceTests() {
     const wu = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/agar-world-updates.ts'), 'utf8');
     const run0 = wu.indexOf('_lmUpdateCellsRun(view: LmWuBuffer');
@@ -629,6 +701,11 @@ function sourceTests() {
     const pd = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/packet-dispatcher.ts'), 'latin1');
     const lb = pd.indexOf('window._lmLive.board(this)');
     check('S4 the board is read after the whole 53/54 board replaced the old one', lb > pd.indexOf('lmGhostRowsBoard(this);') && lb < pd.indexOf('//leaderboard for specific private servers'));
+    const fl = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.ts'), 'utf8');
+    const ui = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-ui-bindings.ts'), 'utf8');
+    const show = ui.indexOf("$('#user-stats').show();"), call = ui.indexOf('window._lmLiveTrophiesProfile();', show);
+    check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
+        show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
     check('S5 the publication manifest stays empty', Array.isArray(manifest.days) && manifest.days.length === 0);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
@@ -672,6 +749,7 @@ async function harness(args) {
     }
     await runtimeTests();
     await collectorTests();
+    await profileTests();
     sourceTests();
     console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
     process.exitCode = fail ? 1 : 0;

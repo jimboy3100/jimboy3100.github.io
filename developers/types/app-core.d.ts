@@ -501,8 +501,10 @@ interface Window {
      * day is tracked (undefined otherwise: the world update and leaderboard sites check it once) */
     _lmLive?: LmLiveHooks | undefined;
     /* challenges/core/live-game.js: the activation and UI of live daily trophies (loaded by
-     * feature-loaders.js at the first eligible spawn) */
+     * feature-loaders.js at the first eligible spawn, or by the Profile's trophy line) */
     LMLiveGame?: LmLiveGameApi | undefined;
+    /* stats/history-badges.js (#140): fills the Profile's daily trophy line (the profile stats opened) */
+    _lmLiveTrophiesProfile?: (() => void) | undefined;
 }
 /* The collector's entry points in the world update (agar-world-updates.js) and the leaderboard
  * (packet-dispatcher.js). Each is called for the main connection only, never throws into the parser
@@ -524,4 +526,6 @@ interface LmLiveGameApi {
     reason(): string;
     /* ends tracking (saves what was observed); the next eligible spawn activates again */
     stop(): Promise<void>;
+    /* writes the Profile's read-only trophy line (today, this year, all time) into el; never rejects */
+    profile(el: HTMLElement): Promise<void>;
 }

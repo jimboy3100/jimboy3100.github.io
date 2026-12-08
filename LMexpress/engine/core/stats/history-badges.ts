@@ -763,6 +763,36 @@ function _lmBadgesOpen() {
     if (typeof window.lmPromoChrome === 'function') window.lmPromoChrome('#lm-badges-modal');
 }
 window._lmBadgesOpen = _lmBadgesOpen;
+/* Legend Mod daily trophies (#140) in the profile stats (#user-stats), below the badges: one read-only
+ * line with this browser's trophies of the current account, today (of 15), this year and all time.
+ * Separate from the official trophy wallet (#trophy). Filled each time the stats open (the profile
+ * picture, app-ui-bindings.js), never at boot or in a game: challenges/core/live-game.js reads the
+ * ledger (LMLiveGame.profile) and is loaded here the first time, with the same id and address as its
+ * spawn loader in feature-loaders.js. Without the loader or that file the line says 'not available'. */
+function _lmLiveTrophiesProfile() {
+    var host = document.getElementById('user-stats');
+    if (!host) return;
+    var el = document.getElementById('lm-live-trophies-profile');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'lm-live-trophies-profile';
+        el.setAttribute('role', 'status');
+        el.style.cssText = 'clear:both;font-size:12px;margin-top:6px;white-space:pre-line;';
+        host.appendChild(el);
+    }
+    var box: HTMLElement = el;
+    var off = function () { box.textContent = lmT('modules.live.profile') + '\n' + lmT('modules.live.profileOff'); };
+    var G = window.LMLiveGame, L = window._lmLoader;
+    if (G) { void G.profile(box); return; }
+    if (!L || !L.load) { off(); return; }
+    L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + (window.OgVer || '')).then(function () {
+        var g = window.LMLiveGame;
+        if (g) return g.profile(box);
+        off();
+        return undefined;
+    }).catch(off);
+}
+window._lmLiveTrophiesProfile = _lmLiveTrophiesProfile;
 /* The profile's vanilla skin preview (.vanilla-skin-preview) showed the guest picture even when logged
  * in: nothing set it since the profile panel was rebuilt. It now shows the account's equipped skin: the
  * skin read at login (UserVanillaSkin), else the one the server confirmed (userSettings key 1), else the

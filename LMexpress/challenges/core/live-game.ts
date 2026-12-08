@@ -1,6 +1,7 @@
 /* Live daily trophies: the game adapter (#140). Loaded by feature-loaders.js (L.load 'liveGame') at the
  * main player's first spawn on an Agar.io server; window.LMLiveGame.spawn(conn) is then called at
- * every spawn of the main connection.
+ * every spawn of the main connection. The Profile's trophy line (history-badges.js) loads it too, with
+ * the same id and address, when the profile stats open; loading it starts nothing (profile, below).
  *
  * Activation (once per UTC day and page): LMChallengeSDK reads manifest.json and today's
  * description.json (metadata transport, 64 KiB, cancelled after 15 s). Unpublished day, a version 1
@@ -437,5 +438,34 @@
         el.style.whiteSpace = 'pre-line';
         el.style.display = life ? 'block' : 'none';
     }
-    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); } });
+    /* The Profile's line (history-badges.js _lmLiveTrophiesProfile, each time the profile stats open):
+     * the trophies of this browser's ledger for the current scope, today (of the 15 a day can give),
+     * this UTC year and all time, each derived from the unique awards (LMLiveTrophies.totals). Read
+     * only and on request: it loads the runtime and opens the ledger then, never at boot or on a
+     * gameplay path, and writes nothing. Without the runtime or IndexedDB it says 'not available'; a
+     * later open tries again. Only the latest request writes the line. */
+    const DAY_MAX = 15;
+    let profileStore: Promise<LmLiveStore> | null = null, profileGen = 0;
+    async function profile(el: HTMLElement): Promise<void> {
+        const g = ++profileGen, scope = scopeOf(), today = utc(Date.now());
+        let line: string;
+        try {
+            await load('liveTrophies', 'LMexpress/challenges/core/live.js');
+            if (typeof LMLiveTrophies === 'undefined') throw new Error('Runtime missing');
+            const L = LMLiveTrophies;
+            if (!profileStore) profileStore = L.indexedDbStore();
+            const list = await (await profileStore).awards(scope);
+            const year = list.filter(a => a && a.year === today.year);
+            line = text('modules.live.profileTotals', {
+                today: L.totals(year.filter(a => a.date === today.date)).trophies, max: DAY_MAX,
+                year: today.year, yearTotal: L.totals(year).trophies, all: L.totals(list).trophies
+            });
+        } catch (e) {
+            profileStore = null;
+            line = text('modules.live.profileOff');
+        }
+        if (g !== profileGen) return;
+        el.textContent = text('modules.live.profile') + '\n' + line;
+    }
+    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile });
 })();

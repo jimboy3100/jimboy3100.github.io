@@ -189,6 +189,9 @@
                 }
                 else {
                     $('#user-stats').show();
+                    /* the Legend Mod daily trophy line (history-badges.js, #140): read as the stats open */
+                    if (typeof window._lmLiveTrophiesProfile === 'function')
+                        window._lmLiveTrophiesProfile();
                 }
             });
             $(document).on(`click`, `#close-stats`, () => {
