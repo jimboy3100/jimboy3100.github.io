@@ -778,7 +778,7 @@
     }
     /* The server a recording comes from decides how its packets are read (the core's setProto) */
     /** @type {Record<string, string>} */
-    var PROTO_NAMES = { agario: 'Agar.io', expandingland: 'Expanding Land', imsolo: 'Imsolo', agar2: 'Agar2', garix: 'Garix', sigmally: 'Sigmally', senpa: 'Senpa', deltio: 'Delt.io' };
+    var PROTO_NAMES = { agario: 'Agar.io', expandingland: 'Expanding Land', imsolo: 'Imsolo', agar2: 'Agar2', garix: 'Garix', sigmally: 'Sigmally', senpa: 'Senpa', deltio: 'Delt.io', raga: 'Raga.pw' };
     /** @param {string} p */
     function protoName(p) { return p === 'private' ? T('protoPriv') : PROTO_NAMES[p] || p; }
     function protoUi() {

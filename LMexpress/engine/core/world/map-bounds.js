@@ -182,8 +182,9 @@
                 }
                 LM.mapTier = derivedTier;
             }
-            else if ((this.connectionIntegrity && this.serverType !== 'deltio') || temp2) {
-                /* agar.io standard server: hardcoded 14142 */
+            else if ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga') || temp2) {
+                /* agar.io standard server: hardcoded 14142 (delt.io and Raga.pw have the agar.io keys
+                 * but send their own border, read as the generic private servers' below) */
                 this.mapSize = 14142;
                 this.mapOffset = this.mapSize / 2;
                 LM.mapOffset = this.mapOffset;
@@ -213,7 +214,7 @@
              * authoritative map-border packet.
              */
             var isGenericPrivate = !LM.isLegendWorld &&
-                (!this.connectionIntegrity || this.serverType === 'deltio') &&
+                (!this.connectionIntegrity || this.serverType === 'deltio' || this.serverType === 'raga') &&
                 !temp2;
             /*
              * Official agar.io (as in Delta): only a border larger than
@@ -222,7 +223,7 @@
              * ones during play, which shifted the offset).
              */
             var isFullPacket = LM.isLegendWorld ||
-                ((this.connectionIntegrity && this.serverType !== 'deltio')
+                ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga')
                     ? (!this.mapOffsetFixed && pWidth > 14000 && pHeight > 14000)
                     : (isGenericPrivate ||
                         (pWidth > 6000 && pHeight > 6000) ||
@@ -243,7 +244,7 @@
                     /* spect.js: Expanding Land units share this frame (no centre or scale needed) */
                     this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
                 }
-                else if ((this.connectionIntegrity && this.serverType !== 'deltio') || temp2) {
+                else if ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga') || temp2) {
                     var _lmFull = isFullPacket ? null : this._lmFullBorderNow();
                     if (isFullPacket) {
                         this._lmApplyFullBorder(left, top, right, bottom);

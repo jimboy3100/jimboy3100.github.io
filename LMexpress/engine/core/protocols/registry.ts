@@ -11,9 +11,9 @@
  * timer or user state (those stay on the connection) and allocate nothing per message.
  * lmProtocolAdapterFor(conn) picks one from the connection's own serverType and connectionIntegrity
  * at each call, as the if-chains it replaces did: Sigmally, Senpa, Garix, else the agar.io family
- * (agario.js): `agario` with the agar.io keys (connectionIntegrity: official servers, delt.io, an
- * Expanding Land socket that says so), `legacy` without (protocol 5-10 servers: Imsolo, Agar2,
- * MultiOgar, private). Only decoding that is the same code stays shared (lmProtocolStreamMessage).
+ * (agario.js): `raga` for Raga.pw, `agario` with the agar.io keys (connectionIntegrity: official
+ * servers, delt.io, an Expanding Land socket that says so), `legacy` without (protocol 5-10 servers:
+ * Imsolo, Agar2, MultiOgar, private). Only decoding that is the same code stays shared (lmProtocolStreamMessage).
  * Spect units (spect.js) have their own connection and parser.
  */
 (function () {
@@ -37,6 +37,8 @@
         if (type === 'sigmally') return adapters.sigmally;
         if (type === 'senpa') return adapters.senpa;
         if (type === 'garix') return adapters.garix;
+        /* Raga.pw: the agar.io family with its own hello and key text (agario.js) */
+        if (type === 'raga') return adapters.raga;
         return conn.connectionIntegrity ? adapters.agario : adapters.legacy;
     };
     window._lmCore_protocol_registry = true;

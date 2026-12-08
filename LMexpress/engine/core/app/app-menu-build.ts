@@ -667,7 +667,7 @@
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
                 /** @type {Record<string, string>} */
-                var SRV_NAMES: Record<string, string> = { agario: 'agar.io', expandingland: 'Expanding Land', senpa: 'Senpa', garix: 'Garix', sigmally: 'Sigmally', imsolo: 'Imsolo', agar2: 'Agar2', deltio: 'delt.io', private: '' };
+                var SRV_NAMES: Record<string, string> = { agario: 'agar.io', expandingland: 'Expanding Land', senpa: 'Senpa', garix: 'Garix', sigmally: 'Sigmally', imsolo: 'Imsolo', agar2: 'Agar2', deltio: 'delt.io', raga: 'Raga.pw', private: '' };
                 /** @type {Record<string, string>} */
                 var parentOf: Record<string, string> = {}, /** @type {Record<string, string>} */ onParentOf: Record<string, string> = {}, /** @type {string[]} */ keys: string[] = [];
                 Object.keys(DEPS).forEach(function (p) {

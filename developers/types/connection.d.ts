@@ -10,7 +10,7 @@ interface LmCipherBuffer {
     readUInt8(offset: number): number;
     writeUInt8(value: number, offset: number): unknown;
 }
-type LmServerType = 'agario' | 'imsolo' | 'agar2' | 'garix' | 'sigmally' | 'senpa' | 'deltio' | 'expandingland' | 'private';
+type LmServerType = 'agario' | 'imsolo' | 'agar2' | 'garix' | 'sigmally' | 'senpa' | 'deltio' | 'raga' | 'expandingland' | 'private';
 /* the servers whose games are not recorded: their protocol adapters (onMessage, engine/core/protocols/)
  * read their packets, never handleMessage, which
  * records (packet-dispatcher.js) and plays back (Replay Studio) every packet */
@@ -71,7 +71,7 @@ interface LmConnection {
  * only): opens the family's socket for LM.connect after its resets (seq: that connect's _connectSeq),
  * opening and binding it through conn._lmConnBind (Senpa's WASM socket: _lmConnAdopt) and ending with
  * conn._lmConnAfterSocket(true). */
-type LmProtocolFamily = 'agario' | 'legacy' | 'garix' | 'sigmally' | 'senpa';
+type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 'senpa';
 interface LmProtocolAdapter {
     readonly name: LmProtocolFamily;
     connect?(conn: LmConnection, url: string, seq: ConnectionGeneration): void;
@@ -246,7 +246,7 @@ interface LmConnection {
     sendRecaptcha(token: string): void;
     setClientVersion(version: number, string: string): void;
     /* the client key from the server URL and the opcode 241 bytes (null: none; a null ip throws) */
-    generateClientKey(ip: string | null, options: Uint8Array): number | null;
+    generateClientKey(ip: string | null, options: Uint8Array, keyText?: string): number | null;
     /* the packet cipher (runtime-globals.js lmShiftKey / lmShiftMessage) */
     shiftKey(key: number): number;
     shiftMessage<T extends DataView | LmCipherBuffer>(view: T, key: number, write?: boolean): T;
@@ -307,6 +307,9 @@ interface LmConnection {
     _deltioConnTimeout?: number | null;
     /* the client version sent to delt.io (a real one: version 0 turns its cipher off) */
     _deltioClientVersion?: number;
+    /* Raga.pw: the host name its hello (102, 1) sent on this socket, the text its client key is made
+     * from (agario.js adapters.raga, packet-dispatcher.js opcode 241; LMexpress/protocols/Raga.md) */
+    _lmRagaHost?: string;
     /* Sigmally: the outgoing opcode map and its inverse (from the hello answer, null before it), the
      * ping id; this and the Senpa state below are reset by every connect() */
     sigOpcodeMap: Uint8Array | null;

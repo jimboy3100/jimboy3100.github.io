@@ -1450,6 +1450,10 @@
             if (data.byteLength < 2) {
                 return;
             }
+            /* Raga.pw's 102 is its own channel (account, minions, its settings), not agar.io's protobuf
+             * envelope: nothing of it is read (LMexpress/protocols/Raga.md) */
+            if (this.serverType === 'raga')
+                return;
             //console.log('[LW 102 DBG] case 102 ENTERED, byteLength:', data.byteLength, 'buffer.byteLength:', data.buffer.byteLength);
             var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
             try {
@@ -2479,7 +2483,8 @@
              * out. Close it so the normal unexpected-disconnect reconnect runs. */
             var _lmKeyFailed = false;
             try {
-                this.clientKey = this.generateClientKey(this.ws, key);
+                /* Raga.pw: from the host name of this socket's hello, not the URL (protocols/agario.js) */
+                this.clientKey = this.serverType === 'raga' && this._lmRagaHost ? this.generateClientKey(this.ws, key, this._lmRagaHost) : this.generateClientKey(this.ws, key);
             }
             catch (eKey) {
                 _lmKeyFailed = true;

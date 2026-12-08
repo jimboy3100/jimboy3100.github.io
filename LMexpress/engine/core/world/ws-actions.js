@@ -22,10 +22,13 @@
         sendMessage(message) {
             /* delt.io (Delta's legacy protocol): send only the opcodes it reads
              * (spawn, spectate, mouse, split, Q, eject, ping/pong, handshake);
-             * never chat 99, agar.io 102 tokens or LM/Expanding Land opcodes. */
-            if (this.serverType === 'deltio' && message && message.buffer) {
+             * never chat 99, agar.io 102 tokens or LM/Expanding Land opcodes. Raga.pw (the agar.io
+             * protocol with its own 102 channel) the same, and its 102 hello before the 255
+             * (protocols/agario.js adapters.raga, the connection not opened yet). */
+            if ((this.serverType === 'deltio' || this.serverType === 'raga') && message && message.buffer) {
                 var _dlOp = new Uint8Array(message.buffer, message.byteOffset || 0, 1)[0];
-                if ([0, 1, 16, 17, 18, 19, 21, 22, 226, 227, 254, 255].indexOf(_dlOp) === -1)
+                if ([0, 1, 16, 17, 18, 19, 21, 22, 226, 227, 254, 255].indexOf(_dlOp) === -1 &&
+                    !(_dlOp === 102 && this.serverType === 'raga' && !this.connectionOpened))
                     return false;
             }
             /* The client key steps once per message that went out (as the server's does): only

@@ -161,11 +161,11 @@ window._lmEvReplay = _lmEvReplay;
  * records them (packet-dispatcher.js) and plays them back (Replay Studio), so replayfunctions opens
  * no recording there (LmUnrecordedServerType). */
 /** @type {readonly LmReplayProtocol[]} */
-var LM_REPLAY_PROTOCOLS = Object.freeze(['agario', 'imsolo', 'agar2', 'garix', 'deltio', 'expandingland', 'private']);
+var LM_REPLAY_PROTOCOLS = Object.freeze(['agario', 'imsolo', 'agar2', 'garix', 'deltio', 'raga', 'expandingland', 'private']);
 window.LM_REPLAY_PROTOCOLS = LM_REPLAY_PROTOCOLS;
 /** @type {[LmReplayProtocol, string[]][]} */
 var LM_REPLAY_HOSTS = [['agario', ['agario', 'agar.io']], ['imsolo', ['imsolo.pro']], ['agar2', ['agar2.com']], ['garix', ['garix.io']],
-    ['deltio', ['delt.io']], ['expandingland', ['legendmod.ml', 'expanding.land']]];
+    ['deltio', ['delt.io']], ['raga', ['raga.pw']], ['expandingland', ['legendmod.ml', 'expanding.land']]];
 /* info.unsure: the key names none of the servers (the type is only the default) */
 /**
  * @param {unknown} key
@@ -201,7 +201,7 @@ function lmReplaySourceType(key, arr, info) {
 function lmReplayApplyType(key) {
     var info = /** @type {{ unsure?: boolean }} */ ({}), t = lmReplaySourceType(key, window.RecordedProtocol && window.RecordedProtocol[key], info);
     legendmod.serverType = t;
-    legendmod.connectionIntegrity = t === 'agario' || t === 'deltio';
+    legendmod.connectionIntegrity = t === 'agario' || t === 'deltio' || t === 'raga';
     if (info.unsure && typeof console.info === 'function')
         console.info('[Replays] The server is not saved in this replay and its name does not show it: read as ' + t + ' (Replay Studio can change it)');
     return t;

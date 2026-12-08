@@ -99,14 +99,20 @@ function lmShiftKey(key: number, plain?: boolean): number {
     return key >>> 15 ^ key;
 }
 /* C16: pure agar.io initial client-key hash shared by LM.generateClientKey (ws-client.js) and
- * Spect.generateClientKey (spect.js); callers own URL null/empty validation and key storage. */
-/** @param {string} ip @param {Uint8Array} options @returns {number} */
-function lmGenerateClientKey(ip: string, options: Uint8Array): number {
+ * Spect.generateClientKey (spect.js); callers own URL null/empty validation and key storage.
+ * keyText: the key's text when the server does not take it from the URL (Raga.pw: the host name its
+ * client sent in the hello, as it was sent, LMexpress/protocols/Raga.md); else host + path of ip. */
+/** @param {string} ip @param {Uint8Array} options @param {string} [keyText] @returns {number} */
+function lmGenerateClientKey(ip: string, options: Uint8Array, keyText?: string): number {
     var x = null;
     var suggestedValue = 1540483477;
     /* key input: host + path (no trailing slash) of the server URL */
-    var parsedUrl = new URL(ip);
-    var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
+    var ipCheck: string;
+    if (typeof keyText === 'string' && keyText) ipCheck = keyText;
+    else {
+        var parsedUrl = new URL(ip);
+        ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
+    }
 
     var newLength = ipCheck.length + options.byteLength;
     var uint8Arr = new Uint8Array(newLength);
@@ -732,6 +738,111 @@ function _lmPrivateGameMode(val: unknown): ':party' | ':ffa' {
     return v === 10020 || v === 10021 || v === 10024 ? ':party' : ':ffa';
 }
 
+/* Raga.pw (LMexpress/protocols/Raga.md): its game modes and skins from its config (one request,
+ * kept for the page; after a failed one the next use asks again, at most every 30 s) and the game
+ * server of a mode (findServer). Each mode is the Private list entry LM_RAGA_LIST_BASE + its id.
+ * Nothing on a gameplay path waits for them: the list gets the modes when they are there, and a skin
+ * id not known yet stays as it is (lmRagaSkinUrl). Both requests end after 8 s at the latest. */
+var LM_RAGA_API = 'https://minions.raga.pw/ragamode/';
+var LM_RAGA_LIST_BASE = 11000;
+interface LmRagaMode { readonly id: number; readonly type: string; readonly label: string }
+interface LmRagaConfig { readonly modes: readonly LmRagaMode[]; readonly skins: Readonly<Record<string, string>> }
+var _lmRagaCfg: LmRagaConfig | null = null;
+var _lmRagaCfgReq: Promise<LmRagaConfig | null> | null = null;
+var _lmRagaCfgFailAt = 0;
+/* The config's JSON as Legend Mod uses it, or null: modes with an id 0-999 and a type of letters,
+ * digits, - and _ (label: its full or short name, else the type, at most 40 characters), skins with
+ * such an ident and an https address. Anything else in it is left out. */
+/** @param {unknown} raw @returns {LmRagaConfig | null} */
+function lmRagaParseConfig(raw: unknown): LmRagaConfig | null {
+    if (!raw || typeof raw !== 'object') return null;
+    var o = raw as { gameModes?: unknown, skins?: unknown };
+    var modes: LmRagaMode[] = [], skins: Record<string, string> = Object.create(null), seen: Record<string, boolean> = Object.create(null);
+    var name = function (v: unknown): string { return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : ''; };
+    if (Array.isArray(o.gameModes)) o.gameModes.forEach(function (m: unknown) {
+        if (!m || typeof m !== 'object') return;
+        var r = m as { id?: unknown, type?: unknown, fullName?: unknown, shortName?: unknown };
+        var id = r.id, type = typeof r.type === 'string' ? r.type : '';
+        if (typeof id !== 'number' || !(id >= 0 && id < 1000) || id % 1 !== 0 || !/^[a-z0-9_-]{1,40}$/i.test(type) || seen[id]) return;
+        seen[id] = true;
+        modes.push({ id: id, type: type, label: name(r.fullName) || name(r.shortName) || type });
+    });
+    if (Array.isArray(o.skins)) o.skins.forEach(function (s: unknown) {
+        if (!s || typeof s !== 'object') return;
+        var r = s as { ident?: unknown, url?: unknown };
+        if (typeof r.ident === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(r.ident) && typeof r.url === 'string' && /^https:\/\/[^\s"'<>]{1,300}$/i.test(r.url)) skins[r.ident] = r.url;
+    });
+    return modes.length || Object.keys(skins).length ? { modes: modes, skins: skins } : null;
+}
+/* fetch with an 8 s deadline (the abort ends it; without AbortController the request runs on) */
+/** @param {string} url @param {RequestInit} init @returns {Promise<Response>} */
+function _lmRagaFetch(url: string, init: RequestInit): Promise<Response> {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ctl) init.signal = ctl.signal;
+    var tm = ctl ? setTimeout(function () { (ctl as AbortController).abort(); }, 8000) : null;
+    var done = function () { if (tm) clearTimeout(tm); };
+    return fetch(url, init).then(function (r) { done(); return r; }, function (e) { done(); throw e; });
+}
+/** @returns {Promise<LmRagaConfig | null>} */
+function lmRagaConfig(): Promise<LmRagaConfig | null> {
+    if (_lmRagaCfg) return Promise.resolve(_lmRagaCfg);
+    if (_lmRagaCfgReq) return _lmRagaCfgReq;
+    if (Date.now() - _lmRagaCfgFailAt < 30000) return Promise.resolve(null);
+    var failed = function (): null { _lmRagaCfgReq = null; _lmRagaCfgFailAt = Date.now(); return null; };
+    _lmRagaCfgReq = _lmRagaFetch(LM_RAGA_API + 'config', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j: unknown) {
+            var cfg = lmRagaParseConfig(j);
+            if (!cfg) return failed();
+            _lmRagaCfgReq = null;
+            return (_lmRagaCfg = cfg);
+        }, failed);
+    return _lmRagaCfgReq;
+}
+/* The game server address of a Raga mode (findServer); rejects unless it is a ws(s) address on a
+ * raga.pw host, the servers Legend Mod speaks Raga's protocol with (ws-client.js _lmConnResolve). */
+/** @param {string} type @returns {Promise<string>} */
+function lmRagaFindServer(type: string): Promise<string> {
+    return _lmRagaFetch(LM_RAGA_API + 'findServer', {
+        cache: 'no-store', method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'gameMode=' + encodeURIComponent(type)
+    }).then(function (r) {
+        return r.text().then(function (t) {
+            var ws = String(t || '').trim();
+            if (!r.ok || !/^wss?:\/\/[^\s]+$/i.test(ws) || !_lmAddrHostIs(ws, 'raga.pw')) throw new Error('Raga.pw: no server for ' + type);
+            return ws;
+        });
+    });
+}
+/* The Raga mode type of a Private list value, or '' (not a Raga entry, or its config is not loaded) */
+/** @param {unknown} val @returns {string} */
+function lmRagaListMode(val: unknown): string {
+    var v = parseInt(String(val), 10) - LM_RAGA_LIST_BASE;
+    if (!_lmRagaCfg || !(v >= 0 && v < 1000)) return '';
+    for (var i = 0; i < _lmRagaCfg.modes.length; i++) if (_lmRagaCfg.modes[i].id === v) return _lmRagaCfg.modes[i].type;
+    return '';
+}
+/* The Raga modes in the Private list (#gamemode while the region is Private), each once */
+function _lmRagaListAdd() {
+    if (!_lmRagaCfg || typeof $ !== 'function' || $('#region').val() !== 'Private') return;
+    _lmRagaCfg.modes.forEach(function (m) {
+        var v = String(LM_RAGA_LIST_BASE + m.id);
+        if (!$('#gamemode option[value="' + v + '"]').length) $('#gamemode').append(new Option('Raga.pw ' + m.label, v));
+    });
+}
+/* A skin id of a Raga cell as the address to draw: %rm_<name> its uploaded skins, another %<ident> the
+ * config's skin of that ident; anything else as it is (also while the config is not loaded: asked for
+ * here, the next records get the address). One string test for most records. */
+/** @param {string} skin @returns {string} */
+function lmRagaSkinUrl(skin: string): string {
+    if (skin.charAt(0) !== '%') return skin;
+    var id = skin.slice(1);
+    if (id.indexOf('rm_') === 0) return /^[a-z0-9_.-]{1,80}$/i.test(id) ? LM_RAGA_API + 'skins/normal/' + id : skin;
+    if (!_lmRagaCfg) { lmRagaConfig(); return skin; }
+    return Object.prototype.hasOwnProperty.call(_lmRagaCfg.skins, id) ? _lmRagaCfg.skins[id] : skin;
+}
+
 /* restoreLast: only from the region picker (changeregion). Replays keep 5001 exactly as before;
  * ?sip= links (joinSIPonstart) select their m= afterwards and join their own server. */
 /** @param {boolean} [temp] @param {boolean} [restoreLast] */
@@ -806,6 +917,9 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         if (el.disabled) opt.disabled = true;
         $('#gamemode').append(opt);
     });
+    /* Raga.pw's modes after them: now when its config is there, else when it comes (asked for here) */
+    if (_lmRagaCfg) _lmRagaListAdd();
+    else lmRagaConfig().then(function () { _lmRagaListAdd(); });
     /* the saved server must still be in the list and enabled, otherwise 5001 as before */
     var _lmStartPs = (_lmSavedPs && $('#gamemode option[value="' + _lmSavedPs + '"]:not(:disabled)').length) ? _lmSavedPs : '5001';
     $('#gamemode').val(_lmStartPs);
@@ -904,6 +1018,19 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         else if (parseInt($('#gamemode').val()) >= 10020 && parseInt($('#gamemode').val()) <= 10028) {
             var deltioMap = _lmPrivateListUrls;
             core.connect(deltioMap[parseInt($('#gamemode').val())]);
+        }
+        // Raga.pw modes (LM_RAGA_LIST_BASE + its mode id): the mode's server from Raga's findServer
+        else if (lmRagaListMode($('#gamemode').val())) {
+            (/** @param {number} val */ function connectRaga(val: number) {
+                lmRagaFindServer(lmRagaListMode(val)).then(function (ws) {
+                    if (_lmGmStale(val)) return;
+                    core.connect(ws);
+                }, /** @param {unknown} err */ function (err: unknown) {
+                    if (_lmGmStale(val)) return;
+                    console.warn('[Raga.pw] ' + (err instanceof Error ? err.message : String(err)));
+                    if (window.toastr) toastr.warning(lmT('game2.ragaNoServer'));
+                });
+            })(parseInt($('#gamemode').val()));
         } else {
             if (typeof LM !== 'undefined' && LM) lmSetLegendWorld(false, 'mode pick', LM);
             if (typeof ogario !== 'undefined' && ogario) lmSetLegendWorld(false, 'mode pick', ogario);

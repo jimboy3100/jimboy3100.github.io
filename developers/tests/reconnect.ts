@@ -2132,7 +2132,13 @@ pending.push((async () => {
             'wss://attacker.tld/expanding.land': ['private', false, false],
             'wss://evilagar.io': ['private', false, false],
             'wss://imsolo.pro.replay:2000': ['imsolo', false, false],
-            'wss://eu.delt.io/ffa': ['deltio', false, false]
+            'wss://eu.delt.io/ffa': ['deltio', false, false],
+            /* #141 item 15: Raga.pw by its host only */
+            'wss://eu1.raga.pw:8443': ['raga', false, false],
+            'wss://raga.pw/ws': ['raga', false, false],
+            'wss://raga.pw.attacker.tld': ['private', false, false],
+            'wss://attacker.tld/?raga.pw': ['private', false, false],
+            'wss://evilraga.pw': ['private', false, false]
         };
         const bad = Object.keys(want).filter((u) => { const r = classify(u); return JSON.stringify([r.type, r.official, r.el]) !== JSON.stringify(want[u]); });
         check('SEC-1: connect() classifies agar.io / Expanding Land by exact host or dot-suffix (look-alike hosts are private)', bad.length === 0, bad.join(' '));
@@ -2683,12 +2689,18 @@ pending.push((async () => {
     {
         /* opcode 241 closes the socket on a throw: a null server URL must throw, an empty one or key keeps its null */
         const gk = block(src, '\nfunction lmGenerateClientKey(');
-        const kb = block(src, '        generateClientKey(ip, options) {');
+        const kb = block(src, '        generateClientKey(ip, options, keyText) {');
         const lm = (new Function('window', gk + '\nreturn ({' + kb + '});') as (w2: unknown) => SpawnLmObj)({});
         const k = new Uint8Array([1, 2, 3, 4, 5]);
         check('generateClientKey: no server URL (ws null) throws for the opcode 241 close; "" or no key bytes give null; a URL gives a number',
             tries(() => lm.generateClientKey(null, k)) !== 'ok' && lm.generateClientKey('', k) === null && lm.generateClientKey('wss://a.b', new Uint8Array(0)) === null &&
             typeof lm.generateClientKey('wss://live-arena-x.agar.io:443', k) === 'number');
+        /* #141 item 15: Raga.pw's key text (its hello host, as sent: case kept) takes the URL's place */
+        const rk = lm as unknown as { generateClientKey(ip: string, options: Uint8Array, keyText?: string): number | null };
+        check('generateClientKey with a key text: the same key as a URL with that host; its case counts (no URL lowercasing)',
+            rk.generateClientKey('wss://eu1.raga.pw:8443', k, 'live-arena-x.agar.io') === rk.generateClientKey('wss://live-arena-x.agar.io:443', k) &&
+            rk.generateClientKey('wss://eu1.raga.pw:8443', k, 'live-arena-xWVdk') !== rk.generateClientKey('wss://live-arena-xwvdk', k) &&
+            rk.generateClientKey('wss://eu1.raga.pw:8443', k) !== rk.generateClientKey('wss://eu1.raga.pw:8443', k, 'live-arena-x.agar.io'));
     }
 })();
 
@@ -3096,7 +3108,7 @@ pending.push((async () => {
     const aj = _lmReadSource('LMexpress/modules/server/auto-join.js').replace(/\r\n/g, '\n');
     const run = (link: string) => {
         const dom: { region: string; gm: string; opts: Array<{ text: string; value: string }>; handlers: Array<(e: { isTrigger: number }) => void>; token: string } = { region: '', gm: '', opts: [], handlers: [], token: '' };
-        const connects: string[] = [], timers: Array<() => void> = [];
+        const connects: string[] = [], timers: Array<() => void> = [], fetched: string[] = [];
         const LMo: { ws: string | null; _connectSeq: number; gameMode?: string } = { ws: null, _connectSeq: 0 };
         const ctx: {
             document: { documentElement: Record<string, unknown> };
@@ -3146,7 +3158,8 @@ pending.push((async () => {
             LM: { server: {}, launch: Object.freeze({ url: link, searchSip: q.get('sip'), realmodePS: q.get('m') }) },
             localStorage: { getItem: () => null, setItem() { } },
             Option: function (this: { text: string; value: string }, t: string, v: string) { this.text = t; this.value = String(v); },
-            setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, fetch: () => new Promise(() => { }), console: { log() { } },
+            setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, Date,
+            fetch: (u: string) => { fetched.push(u); return new Promise(() => { }); }, console: { log() { } },
             getParameterByName: (n: string) => q.get(n), region: q.get('r'), realmode: q.get('m'),
             /* master-client.js (below): the owner of #region and #server-token (STATE-8) */
             _lmMaster_config: true, LMagarioheaders: {}
@@ -3156,9 +3169,12 @@ pending.push((async () => {
         vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
         const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';
-        vm.runInContext(sourcePaths.readWorldSetters() + gmHelper + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
+        /* #141 item 15: Raga.pw's modes join the list (their config request, never answered here) */
+        const ragaFrom = rg.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), ragaTo = rg.indexOf('/* restoreLast: only from the region picker');
+        const ragaBlock = ragaFrom >= 0 && ragaTo > ragaFrom ? rg.slice(ragaFrom, ragaTo) : '';
+        vm.runInContext(sourcePaths.readWorldSetters() + gmHelper + ragaBlock + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
             + aj + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
-        return { ctx, dom, connects, timers, LMo };
+        return { ctx, dom, connects, timers, LMo, fetched };
     };
     const a = run('https://www.legendmod.ml/play.html?sip=wss://party.delt.io&r=Private&m=10020');
     a.ctx.joinSIPonstart!();
@@ -3177,6 +3193,8 @@ pending.push((async () => {
     b.timers.splice(0).forEach((f) => f());
     check('EN-1: deleteGamemode() with no connect within 100 ms still connects Expanding Land FFA (5001)',
         b.connects.length === 1 && b.connects[0] === 'wss://ffa.legendmod.ml:8080' && b.dom.gm === '5001', JSON.stringify(b.connects) + ' ' + b.dom.gm);
+    check('#141 item 15: the Private list asks for Raga.pw\'s modes once and waits for nothing (no answer here: the list and its connect stay as before)',
+        b.fetched.length === 1 && b.fetched[0] === 'https://minions.raga.pw/ragamode/config' && !b.dom.opts.some((o) => Number(o.value) >= 11000), JSON.stringify(b.fetched));
 })();
 
 /* #78 C08: keepalive cleanup consolidation & onClose disconnect-subscriber reentrancy */
@@ -3392,6 +3410,42 @@ pending.push((async () => {
         phKeyFail === 'key-generation-failed' && phPreWorld === 'pre-world' && phActive === 'active' &&
         silentNotReset && wuDeferredReset && closeLogOk,
         JSON.stringify({ phConnecting, phHandshakeFail, phPre241, phKeyFail, phPreWorld, phActive, silentNotReset, wuDeferredReset, closeLogOk }));
+})();
+
+/* #141 item 15: the Raga.pw adapter (protocols/agario.js, LMexpress/protocols/Raga.md), no socket: its
+ * hello (102, 1, the host name, 0) goes out first and plain, then agar.io's 254 + protocol version and
+ * 255 + client version; the host name is kept for the 241 key; each open sends a new one. The registry
+ * gives `raga` only to Raga servers: every other type keeps its adapter. */
+(() => {
+    const win: Record<string, unknown> = { master: { protocolVersion: 23 }, gameBots: {}, lmProtocolAdapters: undefined };
+    const stub = mkStub();
+    const base: Record<string, unknown> = { window: win, Math, String, DataView, ArrayBuffer, setInterval: () => 77, clearInterval() { }, ReqPing() { } };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    installAdapters(scope);
+    type Ad = { name: string; onOpen(c: unknown): void };
+    const ads = win.lmProtocolAdapters as Record<string, Ad>;
+    const pick = win.lmProtocolAdapterFor as (c: { serverType: string; connectionIntegrity: boolean }) => Ad;
+    const sent: number[][] = [];
+    const conn: Record<string, unknown> = {
+        serverType: 'raga', protocolVersion: 0, clientVersion: 31415, connectionOpened: false, pingInterval: null,
+        createView: (n: number) => new DataView(new ArrayBuffer(n)),
+        sendMessage(v: DataView) { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))); return true; }
+    };
+    ads.raga.onOpen(conn);
+    const host = String(conn._lmRagaHost || '');
+    const hello = sent[0] || [];
+    const helloOk = hello[0] === 102 && hello[1] === 1 && hello[hello.length - 1] === 0 &&
+        String.fromCharCode(...hello.slice(2, -1)) === host && /^live-arena-[a-z0-9]{1,6}WVdkaGNpNXBidz09$/.test(host);
+    const u32 = (b: number[]) => new DataView(new Uint8Array(b).buffer).getUint32(1, true);
+    const versionsOk = sent.length === 3 && sent[1][0] === 254 && u32(sent[1]) === 23 && sent[2][0] === 255 && u32(sent[2]) === 31415 &&
+        conn.connectionOpened === true && conn.pingInterval === null;
+    ads.raga.onOpen(conn);
+    const newHost = typeof conn._lmRagaHost === 'string' && conn._lmRagaHost !== '' && sent.length === 6;
+    const picks = [['raga', true], ['raga', false], ['agario', true], ['deltio', true], ['private', false], ['garix', false], ['sigmally', false], ['senpa', false]]
+        .map(([t, i]) => pick({ serverType: t as string, connectionIntegrity: i as boolean }).name).join();
+    check('#141 item 15: the Raga.pw hello (102, 1, host, 0) goes first, then 254 / 255 with the agar.io versions; its host is kept per open; only Raga servers get its adapter',
+        helloOk && versionsOk && newHost && picks === 'raga,raga,agario,agario,legacy,garix,sigmally,senpa',
+        JSON.stringify({ hello, host, sent: sent.length, picks }));
 })();
 
 /* Auth timer ownership: no real tokens, sockets, providers or network requests. */

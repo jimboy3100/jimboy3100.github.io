@@ -768,6 +768,9 @@
                 }
                 if (4 & flags) {
                     skin = encode();
+                    /* Raga.pw's skin ids as their addresses (runtime-globals.js lmRagaSkinUrl) */
+                    if (skin && this.serverType === 'raga')
+                        skin = lmRagaSkinUrl(skin);
                 }
                 if (8 & flags) {
                     name = encode() || '';

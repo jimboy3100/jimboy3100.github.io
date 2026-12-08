@@ -33,7 +33,10 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
 - `agario.js`: the agar.io family. `agario` (with the agar.io keys: official servers, delt.io, an Expanding
   Land socket that says so) sends 254 + `master.protocolVersion` and 255 + the client version and starts the
   `ReqPing` timer; `legacy` (no keys: protocol 5-10, Imsolo, Agar2, MultiOgar, private servers) sends 254 +
-  `window.customProtol` and 255 + `window.customClient` (cellz.io: also as 80).
+  `window.customProtol` and 255 + `window.customClient` (cellz.io: also as 80); `raga` (Raga.pw, the agar.io
+  protocol with the agar.io keys and its own hello, [LMexpress/protocols/Raga.md](../../../protocols/Raga.md))
+  sends 102, 1 + a new host name (`conn._lmRagaHost`), then the 254 / 255 of `agario`, no `ReqPing`; the
+  241 key is made from that host name (`../world/packet-dispatcher.js`, `lmGenerateClientKey`'s key text).
 - `garix.js`: the opcode-171 handshake and the keepalive started from it (`LM._startGarixPing`,
   `../world/ws-close.js`).
 - `sigmally.js`: the `SIG 0.0.1` hello, the opcode map the server answers with, the 5 s ping and the
@@ -67,8 +70,8 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
   and its `onClose` stops every keepalive the family has, also those started elsewhere on the connection
   (the Garix ping `LM._startGarixPing` in `../world/ws-close.js`, also restarted from DualInfo 161; the
   delt.io and Imsolo / Agar2 0xFE heartbeats of `LM._finishConnect`). `lmProtocolAdapterFor(conn)` decides from the connection's own
-  `serverType` and `connectionIntegrity` at every call: Sigmally, Senpa, Garix by `serverType`, else
-  `agario` with integrity and `legacy` without. Both are set in `../world/ws-client.js` (`serverType` by
+  `serverType` and `connectionIntegrity` at every call: Sigmally, Senpa, Garix and Raga.pw by `serverType`,
+  else `agario` with integrity and `legacy` without. Both are set in `../world/ws-client.js` (`serverType` by
   `connect()` from the host name, `connectionIntegrity` by `_finishConnect`), not here. Families share
   only code that is the same: `lmProtocolStreamMessage`, `lmWalkWorldLayout` and `lmOpcodeReaders`. A new family adds an adapter and,
   for opcode 16, a layout in `LM._lmWuLay`, never a second walker (Senpa's counted records, with
@@ -100,7 +103,7 @@ order, the same in `play.html`, `LMexpress/LMexpress.html` and the `lm-core-modu
   always sends a real client version (version 0 turns off Delta's cipher, and `sendMessage` waits for its
   241 key), the `ReqPing` timer uses Delta's 3 s cadence, and the Garix keepalive and the Senpa reader
   follow Delta's Garix and Senpa protocol classes. On delt.io, `sendMessage` (`../world/ws-actions.js`)
-  sends only the opcodes Delta's server reads.
+  sends only the opcodes Delta's server reads; on Raga.pw the same opcodes, and its hello before the 255.
 - The LegendWorld (Expanding Land) protocol changes only backward compatibly: Delta and Agar2 clients use
   it too. An Expanding Land connection uses the `agario` adapter only when its socket reports the agar.io
   keys (`socket._lwIntegrity`, read by `LM._finishConnect`), else `legacy`; its world records are read in

@@ -2318,6 +2318,67 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         gsA && gsB && gsNoLoop && gsC);
 }
 
+/* ---- #141 item 15: Raga.pw (LMexpress/protocols/Raga.md), synthetic packets, no request answered ----
+ * a: its world update is read in the agar.io layout (extended flags, account id) and a %rm_ skin id
+ *    becomes its address; another %id stays as it is while the config is not loaded (asked for once,
+ *    never waited for);
+ * b: its 102 (its own channel) reaches neither the protobuf decoder nor the raw login parse (agar.io's does);
+ * c: its 241 key is made from the hello host, not from the URL (agar.io's from the URL);
+ * d: the config parser keeps only well-formed modes and https skins; the Private list value of a
+ *    mode, and a skin of the config, once it is loaded. */
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), to = src.indexOf('/* restoreLast: only from the region picker');
+    const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
+    const fetched: string[] = [];
+    g.fetch = (u: string) => { fetched.push(u); return new Promise(() => { }); };
+    if (from < 0 || to < from) check('#141 item 15: the Raga.pw block of runtime-globals.js is found', false);
+    else vm.runInContext(src.slice(from, to), g);
+    type RagaCfg = { modes: { id: number; type: string; label: string }[]; skins: Record<string, string> } | null;
+    const fn = <T>(name: string): T => g[name] as T;
+    reset(P, 'raga'); P.connectionIntegrity = true;
+    P.handleMessage(view(world([], [
+        { id: 71, x: 10, y: 10, size: 100, color: [9, 1, 1], skin: '%rm_lmtest', name: 'R', acc: 5 },
+        { id: 72, x: 30, y: 30, size: 100, color: [1, 9, 1], skin: '%skin_b', name: 'S' }], [])));
+    P.handleMessage(view(world([], [{ id: 73, x: 50, y: 50, size: 100, color: [1, 1, 9], skin: '%skin_c', name: 'T' }], [])));
+    const c71 = P.indexedCells[71], c72 = P.indexedCells[72];
+    const worldOk = !!c71 && c71.skin === 'https://minions.raga.pw/ragamode/skins/normal/rm_lmtest' && c71.accID === 5 &&
+        !!c72 && c72.skin === '%skin_b' && fetched.length === 1 && fetched[0] === 'https://minions.raga.pw/ragamode/config';
+    /* b */
+    let mobile = 0;
+    Object.assign(P, { onMobileData() { mobile++; }, _lmOp102Raw() { mobile++; }, _lmOp102Node() { mobile++; } });
+    P.handleMessage(view([102, 8, 1, 18, 3, 1, 2, 3]));
+    const ragaMobile = mobile;
+    reset(P, 'agario');
+    P.handleMessage(view([102, 8, 1, 18, 3, 1, 2, 3]));
+    const op102Ok = ragaMobile === 0 && mobile === 3;
+    /* c */
+    const keyArgs: unknown[][] = [];
+    const lmK = P as unknown as Record<string, unknown>;
+    Object.assign(P, { generateClientKey(...a: unknown[]) { keyArgs.push(a); return 1234; }, ws: 'wss://eu1.raga.pw:8443', _lmRagaHost: 'live-arena-ab12WVdkaGNpNXBidz09' });
+    const k241 = [241, 7, 0, 0, 0, 49, 46, 48, 0];
+    reset(P, 'raga'); P.handleMessage(view(k241));
+    reset(P, 'agario'); P.handleMessage(view(k241));
+    const keyOk = keyArgs.length === 2 && keyArgs[0][0] === 'wss://eu1.raga.pw:8443' && keyArgs[0][2] === 'live-arena-ab12WVdkaGNpNXBidz09' &&
+        keyArgs[1].length === 2 && lmK.clientKey === 1234 && lmK.protocolKey === 7;
+    /* d */
+    const parse = fn<(raw: unknown) => RagaCfg>('lmRagaParseConfig');
+    const cfg = parse({
+        gameModes: [{ id: 1, type: 'ffa-16x', fullName: 'FFA 16x' }, { id: 1, type: 'dup' }, { id: 2, type: 'bad type!' }, { id: 1000, type: 'big' },
+            { id: 2.5, type: 'half' }, { id: 3, type: 'party', shortName: 'PTY' }, null, 'x'],
+        skins: [{ ident: 'a', url: 'https://i.example/a.png' }, { ident: 'b', url: 'http://i.example/b.png' }, { ident: 'c d', url: 'https://i.example/c.png' }]
+    });
+    const parseOk = !!cfg && JSON.stringify(cfg.modes) === '[{"id":1,"type":"ffa-16x","label":"FFA 16x"},{"id":3,"type":"party","label":"PTY"}]' &&
+        JSON.stringify(Object.keys(cfg.skins)) === '["a"]' && parse(null) === null && parse({}) === null && parse({ gameModes: 'x' }) === null;
+    g._lmRagaCfg = cfg;
+    const listMode = fn<(v: unknown) => string>('lmRagaListMode'), skinUrl = fn<(s: string) => string>('lmRagaSkinUrl');
+    const loadedOk = listMode('11003') === 'party' && listMode(11001) === 'ffa-16x' && listMode(11002) === '' && listMode(10022) === '' &&
+        skinUrl('%a') === 'https://i.example/a.png' && skinUrl('%zz') === '%zz' && skinUrl('plain') === 'plain' && skinUrl('%rm_a b') === '%rm_a b' && fetched.length === 1;
+    const ragaOk = worldOk && op102Ok && keyOk && parseOk && loadedOk;
+    if (!ragaOk) console.log(JSON.stringify({ worldOk, op102Ok, keyOk, parseOk, loadedOk, s71: c71 && c71.skin, s72: c72 && c72.skin, fetched, ragaMobile, mobile, keyArgs }));
+    check('#141 item 15: Raga.pw world update (agar.io layout, %rm_ skin address, config asked once), its 102 not read as agar.io\'s, its 241 key from the hello host, its config parsed strictly', ragaOk);
+}
+
 /* ---- #136 LAT-06: the LZ4 WASM decoder (ws-codec.js _lmLz4WasmInit, the real module, now started when a
  * connection opens) decodes as the JS fallback: the compressed golden worlds are the same, the malformed
  * packets of section 4 are dropped the same; Node's WebAssembly, a few ms ---- */

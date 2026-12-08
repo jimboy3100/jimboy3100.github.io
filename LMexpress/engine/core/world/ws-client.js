@@ -161,15 +161,17 @@
                         : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
                             /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
                             : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
-                                : el ? 'expandingland'
-                                    /* older/proxied official URLs: integrity is already true for these,
-                                     * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
-                                    : official ? 'agario'
-                                        : _lmAddrHostIs(t, 'garix.io') ? 'garix'
-                                            : _lmAddrHostIs(t, ['senpa.io', 'mi.com']) ? 'senpa'
-                                                : /(?:^|[^a-z0-9.-])garix\.io(?:$|[^a-z0-9.-])/i.test(proxyTail) ? 'garix'
-                                                    : /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com)(?:$|[^a-z0-9.-])/i.test(proxyTail) ? 'senpa'
-                                                        : 'private';
+                                /* Raga.pw game servers (the agar.io protocol with its own hello: protocols/agario.js) */
+                                : _lmAddrHostIs(t, 'raga.pw') ? 'raga'
+                                    : el ? 'expandingland'
+                                        /* older/proxied official URLs: integrity is already true for these,
+                                         * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
+                                        : official ? 'agario'
+                                            : _lmAddrHostIs(t, 'garix.io') ? 'garix'
+                                                : _lmAddrHostIs(t, ['senpa.io', 'mi.com']) ? 'senpa'
+                                                    : /(?:^|[^a-z0-9.-])garix\.io(?:$|[^a-z0-9.-])/i.test(proxyTail) ? 'garix'
+                                                        : /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com)(?:$|[^a-z0-9.-])/i.test(proxyTail) ? 'senpa'
+                                                            : 'private';
             /** @type {LmAccountDomain | null} */
             var domain = type === 'agario' ? 'official' : type === 'expandingland' ? 'expandingland' : null;
             return { host: host, official: official, el: el, type: type, domain: domain };
@@ -657,8 +659,9 @@
             }))
                 return;
             var _lmSock = /** @type {WebSocket} */ (this.socket);
-            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
-            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
+            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys);
+             * delt.io and Raga.pw use the agar.io keys without being official servers */
+            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio' || this.serverType === 'raga');
             if (_lmReplaySock)
                 this._lmConnTo('replay', 'replay url');
             // Imsolo/Agar2 heartbeat: send 0xFE every 2 seconds to keep connection alive

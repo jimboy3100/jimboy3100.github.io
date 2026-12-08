@@ -23,7 +23,7 @@
                 console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Client version:', version, string); //
             } //
         },
-        generateClientKey(ip, options) {
+        generateClientKey(ip, options, keyText) {
             /* no server URL (ws null: closed meanwhile) is a failed key, not a missing one: the opcode
              * 241 caller closes the socket on a throw (its reconnect runs), a null key would leave it
              * silent (sendMessage sends nothing without a key) until the server times it out */
@@ -31,7 +31,8 @@
             if (!ip.length || !options.byteLength) {
                 return null;
             }
-            var x = lmGenerateClientKey(ip, options);
+            /* keyText: Raga.pw's hello host instead of the URL's (lmGenerateClientKey) */
+            var x = lmGenerateClientKey(ip, options, keyText);
             window.generatedClientKey = x;
             return x;
         },

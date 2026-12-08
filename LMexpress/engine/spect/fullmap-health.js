@@ -106,7 +106,7 @@ window.lmFullMapRetry = function () {
     if (!LM || (mode !== 'full' && mode !== 'ingame'))
         return 0;
     if (LM._lmSpecLocal() || LM.serverType === 'sigmally' ||
-        LM.serverType === 'senpa' ||
+        LM.serverType === 'senpa' || LM.serverType === 'raga' ||
         (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)) ||
         !LM.isSocketOpen() || !LM._lmConnIs('live'))
         return 0;

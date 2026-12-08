@@ -135,7 +135,8 @@ class Spect {
     /* A player unit opens legendmod.ws as it is. In an Expanding Land private room that URL holds the
      * main connection's single-use ticket (private-rooms.js: spent once, refused again, every retry
      * only ran the backoff); a replay or Practice has no game server (LM._lmSpecLocal): 'room'.
-     * Sigmally / Senpa (LM.serverType): a unit speaks only the agar.io handshake (254/255), it never
+     * Sigmally / Senpa / Raga.pw (LM.serverType): a unit speaks only the agar.io handshake (254/255;
+     * not Raga's hello and key text, protocols/agario.js), it never
      * spawned there and ran its 9 reconnects to FAILED on every Tab; their spectators are refused
      * the same way (LM._lmSpecReconcile): 'server'. No unit is opened (addBox) or reconnected
      * (connect) there; '' (falsy) where a unit can play. */
@@ -146,7 +147,7 @@ class Spect {
         if ((typeof window._lmIsRoomUrl === 'function' && window._lmIsRoomUrl(lm.ws)) ||
             (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()))
             return 'room';
-        return lm.serverType === 'sigmally' || lm.serverType === 'senpa' ? 'server' : '';
+        return lm.serverType === 'sigmally' || lm.serverType === 'senpa' || lm.serverType === 'raga' ? 'server' : '';
     }
     /** @returns {ConnectionId} */
     /* REVISED 2026-11-30 (GP-11): a new connection's number (its source number: cell.spectator, the

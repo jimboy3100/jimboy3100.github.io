@@ -142,7 +142,7 @@
             /* agar.io sends its full border only at the handshake: a ClearAll on the same socket
              * keeps it (the view rects that follow used to become the map) */
             var _lmKeepFull = !preserveMapGeometry && !_connectionLevelFlush && !LM.isLegendWorld && this.connectionIntegrity &&
-                this.serverType !== 'deltio' && this._lmFullBorderNow();
+                this.serverType !== 'deltio' && this.serverType !== 'raga' && this._lmFullBorderNow();
             if (_lmKeepFull) {
                 this._lmApplyFullBorder(_lmKeepFull.minX, _lmKeepFull.minY, _lmKeepFull.maxX, _lmKeepFull.maxY);
                 this.mapOffsetFixed = true;

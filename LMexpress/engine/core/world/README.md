@@ -92,7 +92,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   Sigmally, Senpa, Garix by `serverType`, else `agario` with `connectionIntegrity`, `legacy` without; the
   stream step `lmProtocolStreamMessage`: cipher, then `handleMessage`), `agario.js` (`agario`: 254 /
   255 with the keys and the ReqPing timer; `legacy`: protocol 5-10, `customProtol` / `customClient`,
-  cellz.io 80), `garix.js` (opcode 171), `sigmally.js` (hello, opcode map, its parsers), `senpa.js` (its
+  cellz.io 80; `raga`: Raga.pw's hello, then 254 / 255 with the keys, `../../../protocols/Raga.md`), `garix.js` (opcode 171), `sigmally.js` (hello, opcode map, its parsers), `senpa.js` (its
   reader and opcodes). One stable object per family, `window.lmProtocolAdapters`: `onOpen(conn)` the
   handshake and keepalive (from `LM.onOpen`), `onMessage(conn, message)` one socket message (from
   `LM.onMessage`), `onClose(conn)` stops its keepalives (from `_clearKeepalives`, every family's). They
@@ -137,7 +137,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 ## Responsibilities
 
 - Open, replace and close the one main socket for every server family (agar.io, Expanding Land /
-  LegendWorld, delt.io, Imsolo / Agar2, Garix, Senpa, Sigmally, MultiOgar, private servers).
+  LegendWorld, delt.io, Raga.pw, Imsolo / Agar2, Garix, Senpa, Sigmally, MultiOgar, private servers).
 - Parse each incoming packet once and apply it to `LM` state; send input and login packets.
 
 ## Invariants
@@ -191,7 +191,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (ws-close.js), `sendMessage`, `sendBuffer`, `sendSpectate` (ws-actions.js), `sendNick` (ws-spawn.js),
   `handleMessage`, `_lmBadPacket` (ws-packet-guard.js).
 - `../protocols/registry.js`: `lmProtocolAdapterFor(conn)`, `lmProtocolStreamMessage(conn, message)`;
-  `window.lmProtocolAdapters.<agario | legacy | garix | sigmally | senpa>`: `onOpen(conn)`,
+  `window.lmProtocolAdapters.<agario | legacy | raga | garix | sigmally | senpa>`: `onOpen(conn)`,
   `onMessage(conn, message)`, `onClose(conn)`.
 - `packet-dispatcher.js`: `_lmHandlePacket(data)`; `proto-account.js`: `onMobileData(msg)`, `unpackageMessage(r)`.
 - Connection state (<a id="connection-state"></a>): `LM._lmConnState`, one writer `_lmConnTo(next, why,

@@ -77,6 +77,9 @@
                 }
                 if (r.skin >= 0)
                     skin = str(r.skin);
+                /* as updateCells keeps it (Raga.pw: runtime-globals.js lmRagaSkinUrl) */
+                if (skin && self.serverType === 'raga')
+                    skin = lmRagaSkinUrl(skin);
                 if (named) {
                     name = str(r.name) || '';
                     if (!LM.integrity && name && name.includes('}'))

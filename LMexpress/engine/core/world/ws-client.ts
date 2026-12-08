@@ -160,6 +160,8 @@
                         : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
                             /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
                             : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
+                                /* Raga.pw game servers (the agar.io protocol with its own hello: protocols/agario.js) */
+                                : _lmAddrHostIs(t, 'raga.pw') ? 'raga'
                                 : el ? 'expandingland'
                                     /* older/proxied official URLs: integrity is already true for these,
                                      * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
@@ -626,8 +628,9 @@
                 }
             })) return;
             var _lmSock = /** @type {WebSocket} */ ((this.socket) as WebSocket);
-            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
-            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
+            /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys);
+             * delt.io and Raga.pw use the agar.io keys without being official servers */
+            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio' || this.serverType === 'raga');
             if (_lmReplaySock) this._lmConnTo('replay', 'replay url');
             // Imsolo/Agar2 heartbeat: send 0xFE every 2 seconds to keep connection alive
             if (this.imsoloHeartbeatInterval) clearInterval(this.imsoloHeartbeatInterval);

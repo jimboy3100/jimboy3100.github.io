@@ -211,7 +211,7 @@
                 ? String(lastWs || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') : '';
             /* serverType: an Expanding Land server reached through another host name (the beacon) */
             var _isPrivateServer = Boolean(lastWs && (this.serverType === 'expandingland' ||
-                _lmAddrHostIs(lastWs, ['legendmod.ml', 'expanding.land', 'agar2.com', 'imsolo.pro', 'sigmally.com', 'delt.io', 'senpa.io', 'mi.com', 'garix.io']) ||
+                _lmAddrHostIs(lastWs, ['legendmod.ml', 'expanding.land', 'agar2.com', 'imsolo.pro', 'sigmally.com', 'delt.io', 'raga.pw', 'senpa.io', 'mi.com', 'garix.io']) ||
                 /* Legacy text-addressed Senpa/Garix proxies: bounded tokens in non-official tail only */
                 /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com|garix\.io)(?:$|[^a-z0-9.-])/i.test(_lmCloseProxyTail)) &&
                 /* the replay URL never connects: reconnecting to it only wiped the replayed cells */
