@@ -781,8 +781,12 @@
             if (u.latestConfiguration && this.serverType === 'agario' && !LM.isLegendWorld) {
                 var freshVersion = "v" + (window.getLatestconfigVersion || "15") + "/" + u.latestConfiguration + "/";
                 window.agarversion = freshVersion;
-                window.localStorage.setItem("getLatestID", String(u.latestConfiguration));
-                window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
+                /* saved for the next page load only: a full or blocked storage must not stop the rest of the login */
+                try {
+                    window.localStorage.setItem("getLatestID", String(u.latestConfiguration));
+                    window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
+                }
+                catch (e) { }
                 if (typeof window._lmAddAgarVersion === 'function')
                     window._lmAddAgarVersion(freshVersion);
                 /* the login brings the current configuration id: build the skin map again */

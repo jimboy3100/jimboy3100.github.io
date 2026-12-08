@@ -3282,6 +3282,38 @@ pending.push((async () => {
         same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
 })());
 
+/* A full (QuotaExceededError) or blocked storage on agar.io's login (102 type 11) and Game Over (102 type 62):
+ * the saved config id and LegendModDeath's total mass threw out of the packet before the rest of the login
+ * (skin map, wallet, stats, user info) and before the death screen (application.onPlayerDeath). The real
+ * _lmProtoLogin (proto-account.js), _lmOp102GameOver (packet-dispatcher.js) and LegendModDeath (agar-actions.js). */
+(() => {
+    const quota = (): never => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
+    const storage = { getItem: () => null, setItem: quota, removeItem() { } };
+    const login = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/world/proto-account.js').replace(/\r\n/g, '\n'), 'proto-account.js').members('_lmProtoLogin');
+    const gameOver = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/world/packet-dispatcher.js').replace(/\r\n/g, '\n'), 'packet-dispatcher.js').members('_lmOp102GameOver');
+    const death = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/agar-config/agar-actions.js').replace(/\r\n/g, '\n'), 'agar-actions.js').symbol('LegendModDeath');
+    const calls: string[] = [];
+    const win: Record<string, unknown> = {
+        localStorage: storage, getLatestconfigVersion: '15',
+        lmIdentitySet() { }, _lmNoteLeaguesReset() { }, _lmNormalizeOfficialUID: () => '',
+        application: { onPlayerDeath() { calls.push('death screen'); } }
+    };
+    const noop = (): void => { };
+    const make = new Function('window', 'LM', 'legendmod', 'application', 'localStorage', '_lmBuildVanillaSkinUrlMap', '_isExpandingLandClient', 'lmT', 'console', 'setTimeout', 'clearTimeout',
+        death + '\nreturn { serverType: \'agario\', user: null, updateWalletInfo() { this._wallet(); }, ' + login + ', ' + gameOver + ' };') as (...a: unknown[]) => {
+            _wallet(): void; _lmProtoLogin(u: unknown): void; _lmOp102GameOver(node: unknown): void;
+        };
+    const pd = make(win, {}, { totalPlayerMass: 1234 }, win.application, storage, () => { calls.push('skin map'); }, () => false, (k: string) => k,
+        { log: noop, warn: noop, error: noop }, () => 0, noop);
+    pd._wallet = () => { calls.push('wallet'); };
+    const thrown: string[] = [];
+    try { pd._lmProtoLogin({ latestConfiguration: 12345, userInfo: { userId: 'facebook$1' } }); } catch (e) { thrown.push('login: ' + (e as Error).name); }
+    try { pd._lmOp102GameOver({}); } catch (e) { thrown.push('game over: ' + (e as Error).name); }
+    check('a full storage on the agar.io login and Game Over: the login goes on (config id in effect, skin map, wallet) and the death screen shows',
+        !thrown.length && calls.join() === 'skin map,wallet,death screen' && win.agarversion === 'v15/12345/',
+        JSON.stringify({ thrown, calls, agarversion: win.agarversion }));
+})();
+
 /* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
  * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the
