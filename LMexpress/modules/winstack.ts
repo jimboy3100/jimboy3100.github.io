@@ -248,6 +248,17 @@
      * with two of them open one Esc closed both, or only the one underneath. A window asks here
      * whether the Esc (e) is its own: yes when no newer open window that closes on Esc is in front
      * of it (or it is not tracked here), and only one window takes the same key press. */
+    /* An .lm-modal-overlay closes on Esc too: modal-chrome.js closes every one of them, also those built
+     * without its createModalOverlay (Leaderboards, the weekly results, shop-modal-factory.js), which
+     * carry no _lmEsc: with such an overlay in front, Esc closed a window hidden under it instead. */
+    /** @param {WsEl} el */
+    function escOverlay(el: WsEl) { return !!el.classList && el.classList.contains('lm-modal-overlay'); }
+    /** @param {WsEl} el */
+    function closesOnEsc(el: WsEl) { return !!el._lmEsc || escOverlay(el); }
+    /* above the windows' tier: its flag, or such an overlay with a z-index over it (createModalOverlay
+     * sets _lmEscTop from the same limit) */
+    /** @param {WsEl} el */
+    function escAbove(el: WsEl) { return !!el._lmEscTop || (escOverlay(el) && baseZ(el) > MAX); }
     /** @param {HTMLElement | null} el its window @param {Event & { _lmEscTaken?: boolean }} [e] the Esc keydown @returns {boolean} */
     function escFor(el: HTMLElement | null, e?: Event & { _lmEscTaken?: boolean }): boolean {
         if (e && e._lmEscTaken) return false;
@@ -260,15 +271,15 @@
         for (var k = 0; k < kids.length; k++) {
             var top = kids[k];
             if (top === r) { seenR = true; continue; }
-            if (!top._lmEscTop || !visible(top)) continue;
-            if (r && r._lmEscTop && (baseZ(top) < baseZ(r) || (!seenR && baseZ(top) === baseZ(r)))) continue;
+            if (!escAbove(top) || !visible(top)) continue;
+            if (r && escAbove(r) && (baseZ(top) < baseZ(r) || (!seenR && baseZ(top) === baseZ(r)))) continue;
             return false;
         }
         if (r && r._lmWs) {
             for (var i = stack.length - 1; i >= 0; i--) {
                 var o = stack[i];
                 if (o === r) break;
-                if (o._lmEsc && o.isConnected && visible(o)) { mine = false; break; }
+                if (closesOnEsc(o) && o.isConnected && visible(o)) { mine = false; break; }
             }
         }
         if (mine && e) e._lmEscTaken = true;

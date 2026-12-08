@@ -63,7 +63,11 @@
         return function () {
             var val = $(inputSel).val();
             window.lmWinSet(globalVar, val);
-            localStorage.setItem(storageKey, val);
+            /* a full or blocked storage throws: the value still applies for this session */
+            try {
+                localStorage.setItem(storageKey, val);
+            }
+            catch (e) { }
             if (opts && opts.isCanvas) {
                 var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none';
                 $(targetSel).css({ 'background-image': css === 'none' ? '' : css, opacity: css === 'none' ? '' : 1,
@@ -85,7 +89,11 @@
         return function () {
             var val = $(inputSel).val();
             window.lmWinSet(globalVar, val);
-            localStorage.setItem(storageKey, val);
+            /* a full or blocked storage throws: the value still applies for this session */
+            try {
+                localStorage.setItem(storageKey, val);
+            }
+            catch (e) { }
             $(targetSel).text(val);
         };
     }

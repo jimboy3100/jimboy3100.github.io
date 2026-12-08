@@ -307,6 +307,17 @@
      * with two of them open one Esc closed both, or only the one underneath. A window asks here
      * whether the Esc (e) is its own: yes when no newer open window that closes on Esc is in front
      * of it (or it is not tracked here), and only one window takes the same key press. */
+    /* An .lm-modal-overlay closes on Esc too: modal-chrome.js closes every one of them, also those built
+     * without its createModalOverlay (Leaderboards, the weekly results, shop-modal-factory.js), which
+     * carry no _lmEsc: with such an overlay in front, Esc closed a window hidden under it instead. */
+    /** @param {WsEl} el */
+    function escOverlay(el) { return !!el.classList && el.classList.contains('lm-modal-overlay'); }
+    /** @param {WsEl} el */
+    function closesOnEsc(el) { return !!el._lmEsc || escOverlay(el); }
+    /* above the windows' tier: its flag, or such an overlay with a z-index over it (createModalOverlay
+     * sets _lmEscTop from the same limit) */
+    /** @param {WsEl} el */
+    function escAbove(el) { return !!el._lmEscTop || (escOverlay(el) && baseZ(el) > MAX); }
     /** @param {HTMLElement | null} el its window @param {Event & { _lmEscTaken?: boolean }} [e] the Esc keydown @returns {boolean} */
     function escFor(el, e) {
         if (e && e._lmEscTaken)
@@ -323,9 +334,9 @@
                 seenR = true;
                 continue;
             }
-            if (!top._lmEscTop || !visible(top))
+            if (!escAbove(top) || !visible(top))
                 continue;
-            if (r && r._lmEscTop && (baseZ(top) < baseZ(r) || (!seenR && baseZ(top) === baseZ(r))))
+            if (r && escAbove(r) && (baseZ(top) < baseZ(r) || (!seenR && baseZ(top) === baseZ(r))))
                 continue;
             return false;
         }
@@ -334,7 +345,7 @@
                 var o = stack[i];
                 if (o === r)
                     break;
-                if (o._lmEsc && o.isConnected && visible(o)) {
+                if (closesOnEsc(o) && o.isConnected && visible(o)) {
                     mine = false;
                     break;
                 }
