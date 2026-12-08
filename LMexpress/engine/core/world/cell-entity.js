@@ -50,6 +50,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmJellyCX = NaN;
     this._lmJellyCY = NaN;
     this._lmJellyHeld = false;
+    /* jelly level of detail: at rest, too small on the screen (LM.prepareJellyCells) */
+    this._lmJellyRest = false;
     /* Multibox: the copy it was last hidden behind (LM.prepareJellyCells) */
     /** @type {LmCell | null} */
     this._lmJellyFrom = null;
@@ -350,6 +352,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
             /* a recycled object is another cell: its Liquid slot is released on the next frame */
             this._lmLq = null;
             this._lmJellyHeld = false;
+            this._lmJellyRest = false;
             this._lmJellyFrom = null;
             /* a reused object starts outside every indexed list */
             this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;

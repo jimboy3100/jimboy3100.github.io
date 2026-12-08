@@ -1,6 +1,7 @@
 // @ts-check
 /* cell-jelly.js — Jelly physics of a cell: the packed point arrays, the point count, movePoints and
- * the collision grid use (updateNumPoints .. jellyClear on the prototype).
+ * the collision grid use, the at-rest perimeter of a tiny cell (updateNumPoints .. jellyClear on the
+ * prototype).
  * One of the cell files split unchanged out of world/cell-model.js (#80 A7), loaded in this order:
  * cell-index.js, cell-pool.js, cell-entity.js, cell-jelly.js, cell-motion.js, cell-labels.js and
  * cell-model.js last (the drawing, the window aliases, window.legendmod1 and window.lmCellIdx). The
@@ -595,6 +596,34 @@
                 jp[o] = cx + _lmTrig.c[i] * renderRadius;
                 jp[o + 1] = cy + _lmTrig.s[i] * renderRadius;
             }
+        };
+
+        /* Jelly level of detail (LM.prepareJellyCells): a cell only a few pixels across on the
+         * screen takes no jelly step and is no collider. Its perimeter stays this frame's: the
+         * point count updateNumPoints gives it (the same on both sides of the threshold), every
+         * radius its size and every velocity 0, laid out round around its centre. Every drawer
+         * reads it as a current perimeter (the PixiJS jelly packer needs one for every drawn
+         * cell, or the frame goes to Canvas2D). Grown past the threshold, the jelly steps on
+         * from this rest, with no burst. */
+        /** @this {LmCell} */
+        this.jellyRest = function (this: LmCell) {
+            this.updateNumPoints();
+            var len = this.jellySync();
+            var vel = this.pointsVel;
+            if (len === 0 || !vel) return;
+            if (vel.length > len) vel.length = len;
+            var jp = /** @type {number[]} */ (this._lmJp!); /* packed by jellySync (len > 0) */
+            var size = this.size;
+            for (var i = 0; i < len; i++) {
+                jp[i * 3 + 2] = size;
+                vel[i] = 0;
+            }
+            this.placeJellyPoints(this.x, this.y);
+            this.maxPointRad = this.isVirus ? size + (defaultSettings.virusSpikesSize || 6) : size;
+            this._jellyFrameId = drawRender._jellyFrameId;
+            this._lmJellyTouching = false;
+            this._lmJellyHeld = false;
+            this._lmJellyCX = this._lmJellyCY = NaN;
         };
 
         /*

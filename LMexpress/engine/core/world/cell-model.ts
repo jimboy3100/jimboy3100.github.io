@@ -28,6 +28,7 @@ interface LmJellyCellMethods {
     movePoints(): void;
     jellyTrig(len: number): LmJellyTrigTable;
     placeJellyPoints(cx: number, cy: number): void;
+    jellyRest(): void;
     jellySync(): number;
     jellyAdopt(): number;
     jellyCap(n: number): number[];
@@ -87,6 +88,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmJellyCX: number;
     _lmJellyCY: number;
     _lmJellyHeld: boolean;
+    /* jelly level of detail: drawn at rest this frame, too small on the screen (LM.prepareJellyCells) */
+    _lmJellyRest: boolean;
     _lmJellyFrom: LmCell | null;
     oldAlpha: number;
     id: CellId;

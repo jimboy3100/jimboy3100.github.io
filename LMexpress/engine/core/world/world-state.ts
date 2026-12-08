@@ -55,6 +55,22 @@
             var hideSmall =
                 !!this.hideSmallBots;
 
+            /*
+             * Level of detail: a cell whose radius on the screen is under 3.5 px
+             * (cell.size * scale: a tiny cell, or any cell far zoomed out) gets no
+             * jelly step and is no collider: its wobble and dents are under a pixel
+             * there. It keeps a round perimeter at rest of this frame (jellyRest),
+             * which every drawer draws like a jelly one; the PixiJS jelly packer
+             * needs a perimeter for every drawn cell. It steps again from 4 px
+             * (hysteresis: a cell at the threshold does not switch every frame).
+             * An unusable scale leaves every cell to the jelly.
+             */
+            var lodScale =
+                Number(drawRender.scale);
+            var lod =
+                lodScale > 0 &&
+                isFinite(lodScale);
+
             for (
                 var i = 0;
                 i < cells.length;
@@ -129,6 +145,32 @@
                     !this.jellyInView(cell, pad)
                 ) {
                     continue;
+                }
+
+                if (lod && typeof cell.jellyRest === "function") {
+                    var screenRadius =
+                        cell.size * lodScale;
+                    cell._lmJellyRest =
+                        cell._lmJellyRest
+                            ? screenRadius < 4
+                            : screenRadius < 3.5;
+                    if (cell._lmJellyRest) {
+                        /* round anyway: no shape is taken from a hidden copy */
+                        cell._lmJellyFrom = null;
+                        try {
+                            cell.jellyRest();
+                        }
+                        catch (
+                            jellyRestError
+                        ) {
+                            console.error(
+                                "[JELLY PHYSICS] jellyRest failed:",
+                                cell.id,
+                                jellyRestError
+                            );
+                        }
+                        continue;
+                    }
                 }
 
 
