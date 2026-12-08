@@ -2837,6 +2837,12 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     // Search still talks to lm-server unchanged: the SEARCH path sends { type: "search" } over LM_MASTER's socket.
     assert.match(js, /win\.LM_MASTER\.socket\.send\(JSON\.stringify\(\{ type: "search", data: "" \}\)\)/,
         'the search request to lm-server is unchanged');
+    // The webhook guide is an overlay the "?" button opens and "Got it!" closes: its element carries the
+    // class of its hidden-by-default style (it had another class and so always showed under the results).
+    const panelClass = /<div id="lm-h-panel" class="([\w-]+)">/.exec(js);
+    assert(panelClass, 'the webhook guide element is found');
+    const panelRule = js.split('\n').find(line => line.trim().startsWith('.' + panelClass[1] + ' {'));
+    assert(panelRule && panelRule.includes('display: none;'), 'the webhook guide starts hidden');
 });
 
 check('LMTiny\'s ad loader runs without googletag (an ad blocker) after its tries', () => {

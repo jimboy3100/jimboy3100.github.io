@@ -1147,7 +1147,7 @@
                         <div id="lm-log" class="lm-log">
                             <div style="text-align:center; color:#333; padding-top:140px;">Network active. Start typing.</div>
                         </div>
-                        <div id="lm-h-panel" class="lm-help-panel">
+                        <div id="lm-h-panel" class="lm-h-panel">
                             <h4 style="color:${lmEsc(THEME.gold)}; margin-top:0;">Discord Webhook Guide</h4>
                             <p><b>1.</b> Open Discord, go to <b>Server Settings</b>.</p>
                             <p><b>2.</b> Click <b>Integrations</b> then <b>Webhooks</b>.</p>
