@@ -440,20 +440,58 @@ function lmMbAccAskClick(unit: Spect): boolean {
         else unit.getTheOppositeSocialToken();
         return true;
     }
-    unit._lmPendLogin('google');
-    var id = unit._lmPendId || 0;
+    var id = lmMbLoginClickWait(unit, 'google', lmT('game2.mbAcc.reloginClick', ['P' + (unit.slotId || unit.number), a.name || a.email || lmT('game2.mbAcc.unnamed', ['Google'])]));
     unit._lmAccClick = id;
-    var text = lmT('game2.mbAcc.reloginClick', ['P' + (unit.slotId || unit.number), a.name || a.email || lmT('game2.mbAcc.unnamed', ['Google'])]);
-    if (typeof toastr !== 'undefined' && toastr) {
-        toastr.warning('<b>[' + _lmG1e(lmT('game2.tag.multibox')) + ']:</b> ' + _lmG1e(text), '',
-            { timeOut: 60000, extendedTimeOut: 5000, onclick: function () { lmMbAccClick(unit, id); } });
-    }
     return true;
 }
-/** @param {Spect} unit @param {number} id @returns {boolean} the notice's click: Google's popup opens for unit (true) */
-function lmMbAccClick(unit: Spect, id: number): boolean {
+/** @returns {boolean} a sign-in popup opened now would be blocked: the page has no user activation */
+/* The old flow (spect.js getTheOppositeSocialToken) opened the other provider's popup from the unit's
+ * hello, a socket message: the browser opens a popup only within a few seconds of a click or key
+ * (transient user activation), so on agar.io's page Google's (gapi.auth2) failed as
+ * popup_blocked_by_browser and Facebook's FB.login often never answered: the unit waited 60 s ("taking
+ * a long time to start") and then played as a guest under the profile nick (owner report 2026-12-08).
+ * navigator.userActivation tells; a browser without it: false (the popup is tried as before). */
+function lmMbLoginNeedsClick(): boolean {
+    var ua = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : undefined;
+    return !!ua && ua.isActive === false;
+}
+/** @param {Spect} unit @param {'google' | 'facebook'} provider @param {string} text the notice @returns {number} its login request (_lmPendId) */
+/* unit waits for its login popup as under one (_lmPendLogin: the 60 s bound, then _lmLoginEnd) with a
+ * notice whose click opens provider's popup for it inside that click (lmMbAccClick); nothing is opened
+ * or clicked before the player's click */
+function lmMbLoginClickWait(unit: Spect, provider: 'google' | 'facebook', text: string): number {
+    unit._lmPendLogin(provider);
+    var id = unit._lmPendId || 0;
+    unit._lmLoginClick = id;
+    if (typeof toastr !== 'undefined' && toastr) {
+        toastr.warning('<b>[' + _lmG1e(lmT('game2.tag.multibox')) + ']:</b> ' + _lmG1e(text), '',
+            { timeOut: 60000, extendedTimeOut: 5000, onclick: function () { lmMbAccClick(unit, id, provider); } });
+    }
+    return id;
+}
+/** @param {Spect} unit @param {'google' | 'facebook'} provider @returns {boolean} true: unit waits for the click (spect.js
+ * getTheOppositeSocialToken, the old flow); false: a popup may open now (the page has user activation) */
+function lmMbLoginAskClick(unit: Spect, provider: 'google' | 'facebook'): boolean {
+    if (!lmMbLoginNeedsClick()) return false;
+    lmMbLoginClickWait(unit, provider, lmT('game2.mbAcc.loginClick', ['P' + (unit.slotId || unit.number), provider === 'google' ? 'Google' : 'Facebook']));
+    return true;
+}
+/** @param {Spect} unit @param {number} id @param {'google' | 'facebook'} [provider] @returns {boolean} the notice's click: the
+ * provider's popup opens for unit (true) */
+function lmMbAccClick(unit: Spect, id: number, provider?: 'google' | 'facebook'): boolean {
     /* its wait ended (60 s, a cancel, a removal, another login) or is another request's: nothing */
-    if (window.MultiPending !== unit || unit._lmPendId !== id || unit._lmAccClick !== id || !unit._lmPendBound()) return false;
+    if (window.MultiPending !== unit || unit._lmPendId !== id || unit._lmLoginClick !== id || !unit._lmPendBound()) return false;
+    if (provider === 'facebook') {
+        if (!(window.FB && typeof window.FB.login === 'function' && typeof window.facebookRelogin === 'function')) {
+            lmMbAccToast('warning', lmT('game2.mbAcc.unavailable', ['Facebook']));
+            unit._lmLoginEnd(true);
+            return false;
+        }
+        /* inside the player's click: FB.login may open its popup (master-oauth.js takes it for this
+         * unit's request, lmMbLoginReq; its answer: lmMbLoginDone -> MultiTokenReady) */
+        master.facebookLogin('multibox');
+        return true;
+    }
     var gBtn = document.getElementById('gplusLogin');
     if (!gBtn || typeof window._lmGoogleLoginReady !== 'function' || !window._lmGoogleLoginReady()) {
         lmMbAccToast('warning', lmT('game2.mbAcc.unavailable', ['Google']));

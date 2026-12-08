@@ -13,7 +13,8 @@
         /*
          * If the multibox login popup is cancelled or blocked, window.MultiPending
          * stayed set and hijacked the next MAIN login. Release it after 60 s and let
-         * this unit play as guest.
+         * this unit play as guest (_lmLoginEnd: a unit nobody asked for meanwhile waits for the
+         * player's choice instead of spawning by itself).
          */
         _armMultiPendingTimeout(releaseOnly?: boolean) {
             var spect = this;
@@ -22,7 +23,7 @@
                 spect._multiPendingTimer = null;
                 if (window.MultiPending === spect) console.warn('[SPECT] Multibox login not completed; continuing as guest');
                 /* only on the socket that waited (a later one sent its nick itself) */
-                spect._lmLoginEnd(!releaseOnly);
+                spect._lmLoginEnd(!releaseOnly, true);
             }, 60000);
         },
 
@@ -54,20 +55,43 @@
                 (!this.slotId || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
         },
 
-        /** @param {boolean} guest @returns {boolean} */
+        /** @param {boolean} guest @param {boolean} [timedOut] @returns {boolean} */
         /* The login popup of this unit ended without a token (cancelled, blocked, 60 s): the login is
          * free for the main player again, the timer goes, and with guest the socket that asked plays
-         * as guest (a later socket of it, a removed unit: nothing sent). */
-        _lmLoginEnd(guest: boolean): boolean {
+         * as guest (a later socket of it, a removed unit: nothing sent). timedOut: the 60 s bound ran
+         * out with no answer and no click (_armMultiPendingTimeout). A unit that never lived then
+         * spawned as a guest by itself up to a minute after it was added (owner report 2026-12-08:
+         * "P2 spawned by itself" as a guest under the profile nick): now it waits connected
+         * (_lmHoldGuest, chip "dead") until the player chooses it (the switch key or its roster chip:
+         * respawn), unless he chose it during the wait (_lmRespAuth) or Background auto-respawn is
+         * on. A cancel (the player closed the popup, or the browser refused it at once) is an answer:
+         * the guest spawn goes now, as before. */
+        _lmLoginEnd(guest: boolean, timedOut?: boolean): boolean {
             if (window.MultiPending !== this) return false;
             window.MultiPending = null;
             if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null; }
             var bound = this._lmPendBound();
             /* a token that still comes for this popup is not sent (MultiTokenReady): it plays as guest */
             this._lmPendGen = -1;
+            var hold = !!(guest && bound && timedOut && this._lmGuestHolds());
+            if (hold) this._lmHoldGuest = true;
             this._lmUnitSync('login end');
-            if (guest && bound) this._lmSpawn('hello');
+            if (hold) {
+                if (typeof toastr !== 'undefined' && toastr && typeof toastr.warning === 'function') {
+                    toastr.warning('<b>[' + _lmG1e(lmT('game2.tag.multibox')) + ']:</b> ' + _lmG1e(lmT('game2.mbAcc.loginHold', ['P' + (this.slotId || this.number)])));
+                }
+            } else if (guest && bound) this._lmSpawn('hello');
             return true;
+        },
+
+        /** @returns {boolean} */
+        /* a guest spawn at the end of this unit's login wait would come without the player asking:
+         * a unit that never lived (a unit that lived keeps _lmSpawn's dead wait), not chosen during
+         * the wait (respawn: _lmRespAuth of this slot), Background auto-respawn off */
+        _lmGuestHolds(): boolean {
+            var /** @type {Partial<LmSettingsValues>} */ ms: Partial<LmSettingsValues> = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
+            if (ms.mbAutoRespawn === true || this._lmHasSpawned || this.active) return false;
+            return !(this._lmRespAuth && this._lmRespAuth.slotEpoch === this.slotEpoch);
         },
 
         /** @returns {boolean} */
@@ -200,6 +224,10 @@
                 this._lmUnitSync(why);
             }
             if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn !== true) return false;
+            /* a unit that never lived, held after its login wait ran out (_lmLoginEnd): a later hello
+             * or login answer (a reconnect) spawns it only for the connection attempt the player's
+             * respawn asked for (_lmIdleReq) */
+            if ((kind === 'hello' || kind === 'login') && this._lmHoldGuest && ms.mbAutoRespawn !== true && this._lmIdleReq !== this.connectionGeneration) return false;
             if (!this._lmSpawnOk(kind)) return false;
             /* only the socket's first spawn skips the 2 s limit: a 'hello' after a spawn that went
              * out on this socket (_lmSpawnGen: a repeated hello, a later guest fallback) waits for it.
@@ -212,6 +240,7 @@
             this._lmElSpawnNotice = null;
             this._lmLastSpawnReq = now;
             this._lmDeadIdle = false;
+            this._lmHoldGuest = false;
             this._lmIdleReq = 0;
             this._lmRespAuth = null;
             /* a spawn went out: the death's fallback (or a respawn waiting for the limit) has nothing

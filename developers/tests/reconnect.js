@@ -4443,14 +4443,57 @@ pending.push((async () => {
     check('mbgis agar.io (no silent Google refresh), P1 on Facebook: an expired saved Google account waits for the login (60 s) with a notice, nothing sent or clicked before the player\'s click', helloA === 'true/true' && waiting && waitsAuto, JSON.stringify({ helloA, log: a.log, toasts: a.toasts.map((t) => t.msg), timers: [...a.timers.values()].map((t) => t.ms) }));
     check('    ... the notice\'s click opens Google\'s popup for P2, its answer logs P2 in with that account; P1\'s login untouched, no guest spawn, the wait\'s timer gone', done && a.log.join() === 'click,gtoken:jwt.unit' && a.ctx.MultiPending === null && a.master.context === 'facebook' && a.master.accessToken === 'fb-p1' &&
         ![...a.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ done, log: a.log, mp: a.ctx.MultiPending === null, master: a.master }));
-    /* no click: a guest after 60 s; the next hello within 10 min is not held again */
+    /* no click: after 60 s the wait ends without a spawn (owner report 2026-12-08: P2 spawned by itself as a
+     * guest); P2, which never lived, waits for the player (_lmHoldGuest) with a notice saying so; the next hello
+     * within 10 min is not held again (the old flow). Fails on the old code (spawn:hello at the 60 s). */
     const b = scene({ p1: 'facebook' });
     b.hello();
     b.expire();
-    const guest = b.log.join() === 'spawn:hello' && b.ctx.MultiPending === null;
+    const held = b.log.join() === '' && b.ctx.MultiPending === null && b.unit._lmHoldGuest === true &&
+        b.toasts.some((t) => t.msg.indexOf('game2.mbAcc.loginHold:P2') >= 0);
     b.unit.connectionGeneration = 2;
     const again = b.hello();
-    check('    ... no click: P2 plays as a guest when the 60 s wait ends; its next hello within 10 min is not held again (the old flow)', guest && again === 'false/false' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again }));
+    check('    ... no click: when the 60 s wait ends P2 (never lived) spawns nothing and waits for the player, a notice says so; its next hello within 10 min is not held again (the old flow)', held && again === 'false/false' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again, hold: b.unit._lmHoldGuest, toasts: b.toasts.map((t) => t.msg) }));
+    /* chosen during the wait (the roster chip: respawn's _lmRespAuth of this slot) or Background auto-respawn on:
+     * the guest spawn at the end of the wait is the player's, as before */
+    const bc = scene({ p1: 'facebook' });
+    bc.hello();
+    bc.unit._lmRespAuth = { origin: 'selection', slotEpoch: 1, connectionGeneration: 1, life: 0 };
+    bc.expire();
+    const ba = scene({ p1: 'facebook' });
+    ba.ctx.defaultmapsettings = { mbAutoRespawn: true };
+    ba.hello();
+    ba.expire();
+    check('    ... chosen during the wait, or Background auto-respawn on: the guest spawn goes at the end of the wait', bc.log.join() === 'spawn:hello' && !bc.unit._lmHoldGuest && ba.log.join() === 'spawn:hello' && !ba.unit._lmHoldGuest, JSON.stringify({ chosen: bc.log, auto: ba.log }));
+    /* the old flow (no saved account): its popup opened from the hello, a socket message, which the browser
+     * blocks without a click or key just now (gapi.auth2: popup_blocked_by_browser; FB.login: often no answer,
+     * the 60 s wait and the "taking a long time to start" notice, then a guest). Without user activation
+     * (navigator.userActivation.isActive false) the unit waits with a notice whose click opens the popup for it
+     * (Google: the button inside the click; Facebook: master.facebookLogin('multibox')); with activation (or
+     * a browser without the API) the popup opens at once as before. Fails on the old code (no lmMbLoginAskClick). */
+    const oldFlow = (provider, active) => {
+        const s = scene({ p1: provider === 'google' ? 'facebook' : 'google' });
+        if (active !== null)
+            s.ctx.navigator = { userActivation: { isActive: active } };
+        s.ctx.FB = { login() { } };
+        s.ctx.facebookRelogin = () => { };
+        s.master.facebookLogin = (w) => { s.log.push('fb:' + w); };
+        const ask = s.fn('lmMbLoginAskClick');
+        const asked = typeof ask === 'function' ? ask(s.unit, provider) : 'missing';
+        const notice = s.toasts.filter((t) => !!t.onclick);
+        const before = s.log.join();
+        const waits = s.ctx.MultiPending === s.unit && [...s.timers.values()].some((t) => t.ms === 60000);
+        if (notice[0] && notice[0].onclick)
+            notice[0].onclick();
+        return { asked, notice: notice.map((t) => t.msg), before, waits, after: s.log.join(), s };
+    };
+    const g = oldFlow('google', false), f = oldFlow('facebook', false), live = oldFlow('google', true), noApi = oldFlow('facebook', null);
+    check('mbclick old flow without user activation: P2 waits for its login (60 s) with a notice, nothing opened before the click; the click opens Google\'s button / Facebook\'s login for P2', g.asked === true && g.waits && g.before === '' && g.notice.length === 1 && g.notice[0].indexOf('game2.mbAcc.loginClick:P2|Google') >= 0 && g.after === 'click' &&
+        f.asked === true && f.waits && f.before === '' && f.notice[0].indexOf('game2.mbAcc.loginClick:P2|Facebook') >= 0 && f.after === 'fb:multibox', JSON.stringify({ g: [g.asked, g.waits, g.before, g.notice, g.after], f: [f.asked, f.waits, f.before, f.notice, f.after] }));
+    /* the popup's answer goes to P2 through the old flow (lmMbLoginDone -> MultiTokenReady), not the saved-account path */
+    const gReq = g.s.fn('lmMbLoginReq')('google');
+    const ownsG = !!gReq && gReq.unit === g.s.unit && g.s.unit._lmAccClick !== gReq.id;
+    check('    ... with user activation (a click or key just now) or a browser without navigator.userActivation: no notice, the popup opens at once as before; the click\'s request is P2\'s (old flow answer)', live.asked === false && live.notice.length === 0 && live.s.ctx.MultiPending === null && noApi.asked === false && noApi.notice.length === 0 && ownsG, JSON.stringify({ live: [live.asked, live.notice], noApi: [noApi.asked, noApi.notice], ownsG }));
     /* P1 on Google: gapi.auth2's one user is P1's, so no unit popup; our sites: the silent refresh, no click */
     const c = scene({ p1: 'google' });
     const helloC = c.hello();

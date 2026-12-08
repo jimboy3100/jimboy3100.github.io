@@ -526,6 +526,9 @@ class Spect {
                     this._lmSpawn('hello')
                     return
                 }
+                /* no click or key just now: the browser blocks the popup (gapi.auth2 on agar.io), so
+                 * the login waits for the player's click on a notice (spect/mb-login.js) */
+                if (typeof lmMbLoginAskClick === "function" && lmMbLoginAskClick(this, "google")) return
                 this._lmPendLogin("google")
                 gBtn.click()
                 //this.handleSendNick()
@@ -543,6 +546,8 @@ class Spect {
                 }
                 this._lmSpawn('hello')
             } else {
+                /* FB.login opens a popup too: without a click or key just now, a notice's click */
+                if (typeof lmMbLoginAskClick === "function" && lmMbLoginAskClick(this, "facebook")) return
                 this._lmPendLogin("facebook")
                 master.facebookLogin("multibox")
                 console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook')
@@ -1357,7 +1362,13 @@ class Spect {
         }
         lmSpectTrace('[SPECT] case 102');
         //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
-        if (this._lmServerType !== 'expandingland' && Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
+        /* "taking a long time to start": only a first spawn that went out on this socket 4 s ago and
+         * brought no life yet. Every 102 (the 3 s pong too) of a unit not alive 4 s after its socket
+         * opened said it: one waiting for its login (the popup, its click notice, a saved account's
+         * refresh), held after that wait (_lmHoldGuest) or dead and waiting for the player
+         * (_lmDeadIdle), where "Please wait..." was wrong: those wait for the player. */
+        if (this._lmServerType !== 'expandingland' && Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold &&
+            !(this._lmLife > 0) && this._lmSpawnGen === this.connectionGeneration && Date.now() - (this._lmLastSpawnReq || 0) > 4000) {
             this.annoucementTold = true
             toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + lmT('game2.spSlowStart'));
         }
@@ -1618,7 +1629,7 @@ class Spect {
          * off; that connection attempt only (_lmIdleReq, by connection generation: the one being
          * made, or the one connect() below opens). A request that goes nowhere (_lmFocusDrop) or
          * another socket's hello (_lmSpawn) sets the dead wait back */
-        if (this._lmDeadIdle || this._lmIdleReq) this._lmIdleReq = this.connectionGeneration || -1;
+        if (this._lmDeadIdle || this._lmIdleReq || this._lmHoldGuest) this._lmIdleReq = this.connectionGeneration || -1;
         this._lmDeadIdle = false;
         /* lifecycle: asked for (its request, refusal or new socket below write their own steps) */
         this._lmUnitSync('respawn');

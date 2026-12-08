@@ -301,6 +301,9 @@ interface Spect {
     /* the login request (_lmPendId) that waits for the click signing its saved Google account in again
      * (spect/mb-login.js lmMbAccAskClick: agar.io's gapi.auth2 page has no silent refresh) */
     _lmAccClick?: number;
+    /* the login request (_lmPendId) whose popup only the click on its notice opens (spect/mb-login.js
+     * lmMbLoginClickWait: no user activation for a popup, or the saved Google account above) */
+    _lmLoginClick?: number;
     /* spawns: the last request (Date.now()), the life its recovery is for (undefined: none), the
      * kind of the armed timer ('manual' / 'auto', '': none), and selection provenance */
     _lmLastSpawnReq?: number;
@@ -420,7 +423,8 @@ interface Spect {
     _armMultiPendingTimeout(releaseOnly?: boolean): void;
     _lmPendLogin(provider: string): void;
     _lmPendBound(): boolean;
-    _lmLoginEnd(guest: boolean): boolean;
+    _lmLoginEnd(guest: boolean, timedOut?: boolean): boolean;
+    _lmGuestHolds(): boolean;
     _lmElStartupStage(): LmElStartupStage;
     _lmElInitialPending(now: number): boolean;
     _lmClearElStartupTimer(): void;

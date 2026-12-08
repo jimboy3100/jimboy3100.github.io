@@ -1994,6 +1994,8 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     const names = ['onclose(socket, generation) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
         '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
     const real = names.map((m) => block(sp, '    ' + m));
+    /* MB-HOLD (below): the end of a login wait (spect/unit-spawn.js); its check fails when they are missing */
+    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m): m is string => !!m);
     const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
     if (real.some((m) => !m) || !gap) check('MB-WAIT: Spect#onclose, respawn and _lmSpawn found', false, names.filter((_n, i) => !real[i]).join());
     else {
@@ -2006,7 +2008,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             vm.runInContext(gap + '\nvar defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: ' + String(o.auto) + ', mbSwitchAfterDeath: true };\n' +
                 'var Spect = { _lmNoUnitServer() { return false; }, _lmOffline() { return false; } }, WebSocket = { CONNECTING: 0, OPEN: 1 }, __gen = 1, __t = 0;\n' +
                 'var setTimeout = function () { return ++__t; }, clearTimeout = function () { };\n' +
-                'var _lmR = (class { ' + real.join('\n') + ' }).prototype;\n' +
+                'var _lmR = (class { ' + real.concat(holdReal).join('\n') + ' }).prototype;\n' +
                 'Object.getOwnPropertyNames(_lmR).forEach(function (k) { if (k !== "constructor") Unit.prototype[k] = _lmR[k]; });\n' +
                 'Object.assign(Unit.prototype, { isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, integrity: false, closedByUser: false, sends: 0, connects: 0,\n' +
                 ' handleSendNick() { this.sends++; return true; }, flushCellsData() { }, _lmDropLooks() { }, resetConnectionState() { }, _lmTileSync() { },\n' +
@@ -2046,6 +2048,33 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         const addSent = e.hello();
         check('    ... a unit that never lived (its Add not answered yet) still spawns at the next socket\'s hello', addSent && e.p2.sends === 1 && e.p2._lmDeadIdle !== true,
             [addSent, e.p2.sends, e.p2._lmDeadIdle].join(' / '));
+
+        /* MB-HOLD (owner report 2026-12-08, live on agar.io: P2 spawned by itself as a guest under the profile
+         * nick after "Multibox is taking a long time to start"): P2, added and never alive, waits for its login
+         * (window.MultiPending, its 60 s bound); the bound runs out with no answer and no click (the real
+         * _lmLoginEnd(true, true) of _armMultiPendingTimeout). It spawned a guest at once; now it sends nothing
+         * and waits connected (_lmHoldGuest, chip "dead"), a reconnect's hello spawns nothing either, and the
+         * switch key (#118 'switch-respawn') spawns it. Fails on the old code (one guest spawn at the end). */
+        const holdOk = holdReal.length === 2;
+        e = scene({ auto: false, lived: false });
+        type HoldUnit = SwapUnit & { _lmLoginEnd?(guest: boolean, timedOut?: boolean): boolean; _lmHoldGuest?: boolean; _lmPendGen?: number | undefined; _lmPendEpoch?: number | undefined };
+        const hp = e.p2 as HoldUnit;
+        if (hp.socket) hp.socket.readyState = 1;
+        hp.connectionOpened = true; hp._lmUnitSync('socket open');
+        e.c.MultiPending = hp; hp._lmPendGen = hp.connectionGeneration; hp._lmPendEpoch = hp.slotEpoch; hp._lmUnitSync('hello');
+        const waitState = e.c.lmMbPlayers.stateName(hp);
+        if (typeof hp._lmLoginEnd === 'function') hp._lmLoginEnd(true, true);
+        const heldOk = hp.sends === 0 && hp._lmHoldGuest === true && e.c.MultiPending === null && e.c.lmMbPlayers.stateName(hp) === 'LOBBY' && e.c.lmMbStatus(hp, true) === 'dead';
+        check('MB-HOLD: P2 never alive, its login wait runs out (60 s, no answer, no click): no guest spawn by itself, it waits connected for the player (chip "dead")',
+            holdOk && waitState === 'LOGIN_WAIT' && heldOk, [holdOk, waitState, hp.sends, hp._lmHoldGuest, e.c.lmMbPlayers.stateName(hp), e.c.lmMbStatus(hp, true)].join(' / '));
+        e.drop(); e.connect();
+        const holdHello = e.hello();
+        const tabH = e.c.application.mbSelectAdjacent(1) as unknown, tabHWhy = e.c.lmMbPlayers.selectWhy;
+        const sentOnTab = hp.sends;
+        e.spawn();
+        check('    ... its reconnect\'s hello spawns nothing; the switch key spawns it (switch-respawn, one request) and it lives',
+            !holdHello && tabH === true && tabHWhy === 'switch-respawn' && sentOnTab === 1 && hp._lmHoldGuest === false && hp.active === true,
+            [holdHello, tabH, tabHWhy, sentOnTab, hp._lmHoldGuest, hp.active].join(' / '));
     }
 }
 

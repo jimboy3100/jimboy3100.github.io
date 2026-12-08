@@ -133,6 +133,9 @@ interface Spect {
     _lmResetGen?: number;
     _lmResetAt?: number;
     _lmDeadIdle?: boolean;
+    /* never lived, its login wait ran out with nobody asking for it: waits for the player's choice
+     * (spect/unit-spawn.js _lmLoginEnd; the switch key or its roster chip spawns it) */
+    _lmHoldGuest?: boolean;
     _lmIdleReq?: number;
     _lmSpawnGen?: ConnectionGeneration;
     _lmAutoRespGen?: ConnectionGeneration;

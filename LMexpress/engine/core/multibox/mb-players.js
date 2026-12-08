@@ -583,7 +583,8 @@ function lmMbStatus(p, written) {
     var w = written ? /** @type {LmMbUnit} */ (p)._lmUnitState : undefined;
     if (w !== undefined ? w === lmMbPlayers.ST.FAILED || w === lmMbPlayers.ST.REMOVED : !p.socket && !p.reconnectTimer)
         return 'offline';
-    if (!p.connectionOpened || (p.active == null && !p._lmSpawnedOnce))
+    /* a unit held after its login wait (spect/unit-spawn.js _lmHoldGuest) waits for the player as a dead one */
+    if (!p.connectionOpened || (p.active == null && !p._lmSpawnedOnce && p._lmHoldGuest !== true))
         return 'connecting';
     return 'dead';
 }
@@ -1071,7 +1072,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         }
         if (p.player !== true || !lmMbUnitValid(p))
             return false;
-        if (st === ST.DEAD_IDLE || (st === ST.LOBBY && (+p._lmLife || 0) > 0))
+        /* a unit that never lived, waiting for the player after its login wait ran out (spect/unit-spawn.js
+         * _lmLoginEnd, _lmHoldGuest) */
+        if (st === ST.DEAD_IDLE || (st === ST.LOBBY && ((+p._lmLife || 0) > 0 || p._lmHoldGuest === true)))
             return true;
         /* a spawn request older than 15 s, or made before a wall clock set back (a negative age) */
         var reqAge = Date.now() - (p._lmLastSpawnReq || 0);
