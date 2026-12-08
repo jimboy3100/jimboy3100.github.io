@@ -810,6 +810,43 @@ if (!ctx.document)
         ctx.performance = keepPerf;
         check('#126: a confirmed own split bulges the parent toward its piece (LM.liquidSplit); a refused split request none; none while Liquid does not run', on.refused === 0 && on.split === 1 && hit[0] === on.a && hit[1] > 0 && hit[2] === 0 && off.split === 0, [on.refused, on.split, off.split]);
     }
+    /* #126 A26 §5: a confirmed own pop (an own cell ate a virus in the update of the parent's loss and
+     * the set adds up with the virus gained) goes to LM.liquidPop, not liquidSplit, and its piece to
+     * LM.liquidPiece with the one parent, its launch from the parent's place before and its mass share;
+     * an ordinary split's piece goes to liquidPiece as a split (pop false: it reacts only after a pop) */
+    {
+        const MT = real;
+        const keepLm = ctx.legendmod, keepRules = ctx.lmPhysicsRules, keepPerf = ctx.performance;
+        const split = [], pops = [], pieces = [];
+        let tNow = 50000;
+        ctx.performance = { now: () => (tNow += 50) };
+        ctx.lmPhysicsRules = keepRules || { singleSplitReach: (r) => r + 760 };
+        ctx.legendmod = {
+            _lmLqRt: {}, liquidSplit: (...a) => { split.push(a); },
+            liquidPop: (...a) => { pops.push(a); }, liquidPiece: (...a) => { pieces.push(a); }
+        };
+        const owner = { _connectSeq: 7 };
+        const a = { id: 1, targetSize: 200, targetX: 0, targetY: 0 };
+        MT.onWorldCommit(owner, [a]);
+        a.targetSize = 141.4;
+        const piece = { id: 2, targetSize: 141.4, targetX: -405, targetY: 0 };
+        MT.onWorldCommit(owner, [a, piece], true);
+        const pop = pops[0] || [], pc = pieces[0] || [];
+        const popOk = pops.length === 1 && split.length === 0 && pop[0] === a && pop[1] < 0 && pieces.length === 1 &&
+            pc[0] === piece && pc[1] === a && pc[2] < 0 && Math.abs(pc[4] - 1) < 1e-9 && pc[5] === true;
+        pieces.length = 0;
+        const owner2 = { _connectSeq: 8 };
+        const b = { id: 1, targetSize: 200, targetX: 0, targetY: 0 };
+        MT.onWorldCommit(owner2, [b]);
+        MT.onSplitRequest(owner2);
+        b.targetSize = 141.4;
+        MT.onWorldCommit(owner2, [b, { id: 2, targetSize: 141.4, targetX: 405, targetY: 0 }]);
+        const splitOk = split.length === 1 && pieces.length === 1 && pieces[0][5] === false;
+        ctx.legendmod = keepLm;
+        ctx.lmPhysicsRules = keepRules;
+        ctx.performance = keepPerf;
+        check('#126 A26: a confirmed own pop goes to LM.liquidPop and its piece to LM.liquidPiece (one parent, launch, mass share); a split\'s piece as a split', popOk && splitOk, [pops.length, split.length, pieces.length]);
+    }
     check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
 }
 events.length = 0;
