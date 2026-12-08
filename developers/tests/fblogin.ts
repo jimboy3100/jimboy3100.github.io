@@ -559,6 +559,7 @@ function banPage(stored: Record<string, string>, uid: string) {
         get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' && k in t ? t[k] : Reflect.get(globalThis, k))
     });
     const run = (src: string): void => { Reflect.apply(new Function('scope', 'with (scope) {\n' + src + '\n}'), undefined, [scope]); };
+    run(banSrc('LMexpress/modules/utils/_namespace.js'));
     run(banSrc('LMexpress/modules/server/snez-api.js'));
     run(banSrc('LMexpress/modules/admin/ban-system.js'));
     const admin = (): BanAdmin => {

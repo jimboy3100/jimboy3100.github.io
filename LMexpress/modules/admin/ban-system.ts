@@ -86,10 +86,8 @@
     /* what the admin gives with an add (reason, duration) or a remove (reason) */
     interface BanChangeOptions { reason?: unknown; durationMs?: unknown }
 
-    /** @param {string} key */
-    function storageGet(key: string): string | null { try { return localStorage.getItem(key); } catch (e) { return null; } }
-    /** @param {string} key @param {string} value */
-    function storageSet(key: string, value: string) { try { localStorage.setItem(key, value); } catch (e) { } }
+    /* the shared storage reads and writes (utils/_namespace.js, first on every page): a blocked storage gives null / false */
+    var storageGet = window.lmUtil.lsGet, storageSet = window.lmUtil.lsSet;
     /** @param {string} key */
     function storageDel(key: string) { try { localStorage.removeItem(key); } catch (e) { } }
 
