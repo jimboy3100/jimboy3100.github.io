@@ -61,6 +61,8 @@ const rcm = mainAst.members('readChatMessage');
 const nickMuted = mainAst.members('isChatNickMuted');
 /* knows the echo of a line this socket just sent (Expanding Land own lines) */
 const scm = mainAst.members('sendChatMessage');
+/* the "/fr text" sender every chat sender (enterChatMessage, sendChatMessage, LMEvents sendChat) goes through */
+const sendTr = 'application._lmSendTranslated = function ' + mainAst.members('_lmSendTranslated').replace(/^_lmSendTranslated/, '') + ';\n';
 /* the relay socket can send (the standby-server wrapper only while one of its sockets is open) */
 const relayOpenSrc = mainAst.members('_lmRelayOpen');
 /* the application's relay socket as open (readyState 1) or closed (3) while open() says so */
@@ -192,6 +194,7 @@ function boot(lang?: string) {
     const ctx = vm.createContext(ctxObj) as vm.Context & ChatCtx;
     i18n(ctx, lang);
     vm.runInContext(fancy + '\n' + helpers, ctx);
+    vm.runInContext(sendTr, ctx);
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
     vm.runInContext('application._lmChatRepeat = function ' + repeat + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
@@ -566,7 +569,7 @@ const msgText = (html: string): string | null => {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
     const key = (kc: number) => {
         const ev = { keyCode: kc, target: box, preventDefault() { } };
         capture.forEach((f) => f(ev));
@@ -1068,7 +1071,7 @@ const msgText = (html: string): string | null => {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
     appObj.enterChatMessage!();
     check('chat 99 not sent: text kept, "not connected" shown, no 2 s window, no echo kept',
@@ -1120,7 +1123,7 @@ const msgText = (html: string): string | null => {
     };
     mctx.window = mctx;
     const mvm = vm.createContext(mctx);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         fnFrom(mob, 'function mmAsType(') + '\n' + mob.slice(from, to), mvm);
     const run = (ms: number) => { now += ms; for (const t of timers) if (t.at <= now) { const f = t.fn; t.fn = () => { }; f(); } };
     const tap = () => chatBtn!({ preventDefault() { }, stopPropagation() { } });
@@ -1605,7 +1608,7 @@ async function translatedTypedLine(): Promise<void> {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
     box.value = '/fr hello';
     appObj.enterChatMessage!();
@@ -1639,6 +1642,73 @@ async function translatedTypedLine(): Promise<void> {
     const moved = JSON.stringify({ game99, relay, agarTool, warned });
     check('"/fr text": a line whose connection changed while it waited is sent nowhere, with a warning',
         game99.indexOf('bonjour 2') < 0 && relay.indexOf('bonjour 2') < 0 && agarTool.indexOf('bonjour 2') < 0 && warned.length === 1, moved);
+}
+
+/* "/fr text" sent by a script (the real sendChatMessage and LMEvents.api.sendChat of lib-guard.js): a translation
+ * that settled inside the 500 ms window of a line sent meanwhile was dropped without a word (the chat box's line
+ * waits for it), and LMEvents sendChat sent the typed "/fr text" untranslated as chat 99 */
+async function scriptTranslatedLine(): Promise<void> {
+    let fakeNow = 10000;
+    const realDate = Date;
+    const timers: Array<{ fn: () => void, at: number }> = [];
+    const warned: string[] = [], game99: string[] = [], relay: string[] = [];
+    let resolveTr: (s: string) => void = () => { };
+    const decode = (v: DataView, from: number) => { let s = ''; for (let i = from; i + 1 < v.byteLength; i += 2) { const c = v.getUint16(i, true); if (!c) break; s += String.fromCharCode(c); } return s; };
+    const conn: Record<string, unknown> = {
+        integrity: false, serverType: 'imsolo', isLegendWorld: false, socket: {}, _connectSeq: 3, isSocketOpen: () => true,
+        sendMessage: (v: DataView) => { game99.push(decode(v, 2)); return true; },
+        i18n: {
+            parseOutgoing: (t: string) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; },
+            translateOutgoing: () => new Promise<string>((r) => { resolveTr = r; })
+        }
+    };
+    const appObj: Record<string, unknown> & { sendChatMessage?: (t: number, m: string) => boolean } = {
+        lastMessageSentTime: 0, playerID: 5, lmLegendChatTooSoon: () => false, _lmRelayOpen: () => true, socket: { readyState: 1 },
+        createView: (n: number) => new DataView(new ArrayBuffer(n)),
+        sendBuffer: (v: DataView) => { relay.push(decode(v, 10)); }
+    };
+    const sObj: Record<string, unknown> = {
+        console, Object, String, Math, WeakSet, DataView, ArrayBuffer, TextEncoder, Promise,
+        Date: class extends realDate { static override now() { return fakeNow; } },
+        setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, at: fakeNow + (ms || 0) }); return timers.length; },
+        $: () => ({ val: () => '' }), _lmElTeamChat: () => false, ogarcopythelb: { nick: 'Me' },
+        toastr: { warning: (t: string) => { warned.push(t); } }, _lmG1tag: (_a: unknown, t: string) => t,
+        LM: conn, legendmod: conn, application: appObj
+    };
+    sObj.window = sObj;
+    const sctx = vm.createContext(sObj);
+    const lg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+    vm.runInContext(sendTr + 'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';\n' +
+        'application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';', sctx);
+    vm.runInContext(lg.slice(lg.indexOf('/* LMEvents: hooks for user scripts'), lg.indexOf('/* _lmHooks:')), sctx);
+    const run = async (ms: number) => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        fakeNow += ms;
+        for (const t of timers) if (t.at <= fakeNow) { const f = t.fn; t.fn = () => { }; f(); }
+    };
+    /* sendChatMessage: a line, then "/fr good game" whose translation comes 200 ms after that line */
+    appObj.sendChatMessage!(101, 'hello');
+    fakeNow += 100;
+    const accepted = appObj.sendChatMessage!(101, '/fr good game');
+    fakeNow += 100;
+    resolveTr('bien joué');
+    await run(0);
+    await run(400);
+    const scmState = JSON.stringify({ accepted, relay, warned });
+    check('"/fr text" by sendChatMessage: a translation inside the 500 ms window of another line waits for it (not dropped)',
+        accepted === true && relay.join() === 'Me: hello,Me: bien joué' && warned.length === 0, scmState);
+    /* LMEvents sendChat: the chat 99 copy is the translation too, never the typed "/fr text" */
+    relay.length = 0;
+    fakeNow += 5000;
+    const api = (sObj.LMEvents as { api: { sendChat(t: string): boolean } }).api;
+    const apiOk = api.sendChat('/fr see you');
+    const before = game99.slice();
+    resolveTr('à plus');
+    await run(0);
+    await run(600);
+    const apiState = JSON.stringify({ apiOk, before, game99, relay, warned });
+    check('"/fr text" by LMEvents sendChat: nothing untranslated goes out; chat 99 and the relay get the translation',
+        apiOk === true && before.length === 0 && game99.join() === 'à plus' && relay.join() === 'Me: à plus' && warned.length === 0, apiState);
 }
 
 /* Unnamed players on the leaderboard (the real handleLeaderboard of leaderboard.js with findOcc of
@@ -1782,7 +1852,7 @@ unnamedLeaderboard();
         hasTabindex && typeof kd === 'function' && prevented === 2 && jToasts.length === 2, JSON.stringify({ joinHtml, prevented, toasts: jToasts.length }));
 }
 
-outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(() => {
+outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, (e: unknown) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });

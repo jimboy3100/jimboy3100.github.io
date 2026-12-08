@@ -90,35 +90,14 @@
         },
         sendChatMessage(type, message) {
             if (!this._lmSendingTranslated && type === 101 && typeof message === 'string') {
-                var _lmI18n = window.LM && window.LM.i18n;
-                var _lmTrMatch = _lmI18n && typeof _lmI18n.parseOutgoing === 'function' ? _lmI18n.parseOutgoing(message) : null;
-                if (_lmTrMatch && _lmI18n && typeof _lmI18n.translateOutgoing === 'function') {
-                    var _chatApp = this, _trLang = _lmTrMatch.lang, _trBody = _lmTrMatch.body;
-                    if (!_trBody)
-                        return false;
-                    /* no chat path (the checks of the send below): not sent, so the caller keeps the
-                     * text and warns instead of a line lost after the translation */
-                    if (!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this._lmRelayOpen(this.socket)))
-                        return false;
-                    /* the line belongs to the connection it was sent on (as enterChatMessage's "/fr text"):
-                     * one that connected elsewhere or reconnected during the translation (up to 8 s)
-                     * sends it nowhere; it went to the new server's team chat and relay */
-                    var _trSeq = legendmod._connectSeq || 0;
-                    _lmI18n.translateOutgoing(_trLang, _trBody).then(function (translated) {
-                        if ((legendmod._connectSeq || 0) !== _trSeq) {
-                            toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
-                            return;
-                        }
-                        _chatApp._lmSendingTranslated = true;
-                        try {
-                            _chatApp.sendChatMessage(type, translated || _trBody);
-                        }
-                        finally {
-                            _chatApp._lmSendingTranslated = false;
-                        }
-                    });
-                    return true;
-                }
+                /* "/fr text" (_lmSendTranslated): no chat path (the checks of the send below) is not sent,
+                 * so the caller keeps the text and warns instead of a line lost after the translation */
+                var _chatApp = this;
+                var _lmTrSent = this._lmSendTranslated(message, function () {
+                    return !!((_lmElTeamChat(LM) && legendmod.isSocketOpen()) || _chatApp._lmRelayOpen(_chatApp.socket));
+                }, function (line) { return !!_chatApp.sendChatMessage(type, line); });
+                if (_lmTrSent !== null)
+                    return _lmTrSent;
             }
             /* the 500 ms window; a wall clock set back since the last line does not block chat until it caught up */
             var _lmSince = Date.now() - this.lastMessageSentTime;

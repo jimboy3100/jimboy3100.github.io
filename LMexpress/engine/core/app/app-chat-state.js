@@ -156,6 +156,49 @@
             if (this._lmSentHist && window.lmUtil && typeof window.lmUtil.lsSetJson === 'function')
                 window.lmUtil.lsSetJson('lmChatSentHist', this._lmSentHist);
         },
+        /* "/fr text" (i18n/chat-translation.js parseOutgoing), for every sender of chat lines (the chat box's
+         * enterChatMessage, sendChatMessage, LMEvents sendChat): every copy of the line is the translation,
+         * given to send (with _lmSendingTranslated set: sendChatMessage does not translate it again) once it
+         * settles (within 8 s), on the connection it was sent on only: one that connected elsewhere or
+         * reconnected meanwhile sends it nowhere. A line sent meanwhile started the 500 ms or Expanding Land's
+         * 2 s window, which dropped the translation without a word: it waits for them (once, at most 2.1 s).
+         * A translation not sent then warns "not connected".
+         * null: not a translated line; false: nothing to send or no chat path (open()): not sent; true: on its way */
+        _lmSendTranslated(value, open, send) {
+            var i18n = window.LM && window.LM.i18n;
+            var tr = i18n && typeof i18n.parseOutgoing === 'function' && typeof i18n.translateOutgoing === 'function' ? i18n.parseOutgoing(value) : null;
+            if (!tr || !i18n || !i18n.translateOutgoing)
+                return null;
+            if (!tr.body || !open())
+                return false;
+            var app = this, body = tr.body, seq = legendmod._connectSeq || 0;
+            i18n.translateOutgoing(tr.lang, body).then(function (translated) {
+                var line = translated || body;
+                var go = function () {
+                    var ok = false;
+                    if ((legendmod._connectSeq || 0) === seq) {
+                        app._lmSendingTranslated = true;
+                        try {
+                            ok = send(line);
+                        }
+                        finally {
+                            app._lmSendingTranslated = false;
+                        }
+                    }
+                    if (!ok)
+                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                };
+                var now = Date.now();
+                /* the rest of a window; none after a wall clock set back (it waited the whole jump) */
+                var left = function (at, win) { var since = now - at; return since >= 0 && since < win ? win - since : 0; };
+                var wait = Math.max(left(app.lastMessageSentTime || 0, 500), LM.isLegendWorld && app._lmLegendChatLast ? left(app._lmLegendChatLast, 2100) : 0);
+                if (wait > 0)
+                    setTimeout(go, wait + 1);
+                else
+                    go();
+            });
+            return true;
+        },
         enterChatMessage() {
             var messageBox = $('#message-box');
             var message = $('#message');
@@ -208,54 +251,17 @@
                         var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(text, sentRelay || sent99));
                         return !!(sentRelay || sent99 || sentAT);
                     };
-                    /* "/fr text" (i18n/chat-translation.js): every copy is the translation, sent once it
-                     * settles (within 8 s), on the connection it was typed on only; the game server's chat 99
-                     * and AgarTool got the typed "/fr text".
-                     * A line meanwhile started the 500 ms or Expanding Land's 2 s window, which dropped the
-                     * translation without a word: it waits for them (once, at most 2.1 s) */
-                    var _lmI18n = window.LM && window.LM.i18n;
-                    var _lmTr = _lmI18n && typeof _lmI18n.parseOutgoing === 'function' && typeof _lmI18n.translateOutgoing === 'function' ? _lmI18n.parseOutgoing(value) : null;
-                    if (_lmTr && _lmI18n && _lmI18n.translateOutgoing) {
+                    /* "/fr text" (_lmSendTranslated): every copy is the translation; the game server's chat 99
+                     * and AgarTool got the typed "/fr text". No chat path open: the text stays */
+                    var _lmTrSent = this._lmSendTranslated(value, function () {
                         var _lmAt = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
-                        /* no chat path open: the text stays (as an untranslated line) */
-                        if (!_lmTr.body || !((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || this._lmRelayOpen(this.socket) || (_lmAt && _lmAt.ready && _lmAt.room))) {
-                            toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
-                            return;
-                        }
-                        var _lmTrBody = _lmTr.body;
-                        /* the line belongs to the connection it was typed on: one that connected
-                         * elsewhere (another server, a reconnect) or disconnected while it waited (the
-                         * translation up to 8 s, the windows up to 2.1 s) sends it nowhere */
-                        var _lmTrSeq = legendmod._connectSeq || 0;
-                        _lmI18n.translateOutgoing(_lmTr.lang, _lmTrBody).then(function (translated) {
-                            var line = translated || _lmTrBody;
-                            var go = function () {
-                                if ((legendmod._connectSeq || 0) !== _lmTrSeq) {
-                                    toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
-                                    return;
-                                }
-                                app._lmSendingTranslated = true;
-                                var ok = false;
-                                try {
-                                    ok = sendLine(line);
-                                }
-                                finally {
-                                    app._lmSendingTranslated = false;
-                                }
-                                if (!ok)
-                                    toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
-                            };
-                            var now = Date.now();
-                            /* the rest of a window; none after a wall clock set back (it waited the whole jump) */
-                            var left = function (at, win) { var since = now - at; return since >= 0 && since < win ? win - since : 0; };
-                            var wait = Math.max(left(app.lastMessageSentTime || 0, 500), LM.isLegendWorld && app._lmLegendChatLast ? left(app._lmLegendChatLast, 2100) : 0);
-                            if (wait > 0)
-                                setTimeout(go, wait + 1);
-                            else
-                                go();
-                        });
+                        return !!((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || app._lmRelayOpen(app.socket) || (_lmAt && _lmAt.ready && _lmAt.room));
+                    }, sendLine);
+                    if (_lmTrSent === false) {
+                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                        return;
                     }
-                    else if (!sendLine(value)) {
+                    if (_lmTrSent === null && !sendLine(value)) {
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                         return;
                     }

@@ -367,6 +367,9 @@ interface LmApplication {
     /* app-chat-state.js: the sent chat lines (loaded once from localStorage lmChatSentHist) and their save */
     _lmSentHistory(): string[];
     _lmSentHistSave(): void;
+    /* app-chat-state.js: sends a "/fr text" line translated through send once the translation settles
+     * (null: not a translated line; false: not sent; true: on its way) */
+    _lmSendTranslated(value: string, open: () => boolean, send: (line: string) => boolean): boolean | null;
     /* app-menu.js: Date.now() of this life's start (0: not playing) */
     _lmLifeStartAt?: number;
     /* agar-auth.js clears it on logout when it is there; never set on application (the account's

@@ -64,6 +64,8 @@ const rcm = mainAst.members('readChatMessage');
 const nickMuted = mainAst.members('isChatNickMuted');
 /* knows the echo of a line this socket just sent (Expanding Land own lines) */
 const scm = mainAst.members('sendChatMessage');
+/* the "/fr text" sender every chat sender (enterChatMessage, sendChatMessage, LMEvents sendChat) goes through */
+const sendTr = 'application._lmSendTranslated = function ' + mainAst.members('_lmSendTranslated').replace(/^_lmSendTranslated/, '') + ';\n';
 /* the relay socket can send (the standby-server wrapper only while one of its sockets is open) */
 const relayOpenSrc = mainAst.members('_lmRelayOpen');
 /* the application's relay socket as open (readyState 1) or closed (3) while open() says so */
@@ -108,6 +110,7 @@ function boot(lang) {
     const ctx = vm.createContext(ctxObj);
     i18n(ctx, lang);
     vm.runInContext(fancy + '\n' + helpers, ctx);
+    vm.runInContext(sendTr, ctx);
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
     vm.runInContext('application._lmChatRepeat = function ' + repeat + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
@@ -468,7 +471,7 @@ const msgText = (html) => {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
     const key = (kc) => {
         const ev = { keyCode: kc, target: box, preventDefault() { } };
         capture.forEach((f) => f(ev));
@@ -960,13 +963,159 @@ const msgText = (html) => {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
     appObj.enterChatMessage();
     check('chat 99 not sent: text kept, "not connected" shown, no 2 s window, no echo kept', box.value === 'hello' && warned.join() === 'game1.chat.notConnected' && !appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 0, JSON.stringify({ box: box.value, warned, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
     gameOk = true;
     appObj.enterChatMessage();
     check('chat 99 sent: text cleared, 2 s window started, echo kept', box.value === '' && !!appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 1, JSON.stringify({ box: box.value, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
+}
+/* the phone's chat (LMmobile.js chatOpen / chatClose with the real enterChatMessage): Enter in the chat box
+ * runs the game's chat command (input-handlers.js document.onkeydown: preventDefault, then hk-chatMessage),
+ * and the phone's own Enter listener closes the phone's chat 50 ms later. A line the game refused (too soon,
+ * not connected) keeps its box and text: the phone ran the chat command again (a second identical
+ * warning) and set its chat closed over the open box. It now stays open with the text, Enter armed again;
+ * a line that went out closes it, sent once */
+{
+    const mob = fs.readFileSync(path.join(_root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
+    const from = mob.indexOf('var chatOn = false;'), to = mob.indexOf('/* Tap canvas while chatting');
+    if (from < 0 || to < from)
+        throw new Error('LMmobile.js chat section not found');
+    const ecm = mainAst.members('enterChatMessage');
+    class FakeInput {
+        constructor() {
+            this.value = '';
+            this.focused = false;
+            this.ls = [];
+        }
+        addEventListener(_t, f) { this.ls.push(f); }
+        removeEventListener(_t, f) { this.ls = this.ls.filter((x) => x !== f); }
+        focus() { this.focused = true; }
+        blur() { this.focused = false; }
+    }
+    const inp = new FakeInput();
+    let shown = false, now = 10000;
+    const timers = [];
+    const warned = [], relay = [];
+    let chatBtn = null;
+    const jq = (sel) => {
+        if (sel === '#message-box')
+            return { is: () => shown, hide() { shown = false; }, show() { shown = true; } };
+        if (sel === '#message')
+            return { val: (v) => v === undefined ? inp.value : (inp.value = String(v)), blur() { inp.blur(); }, focus() { inp.focus(); } };
+        return { val: () => '' };
+    };
+    const appObj = {
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, _lmSentHist: [],
+        sendChatMessage: (_t, text) => { relay.push(text); appObj.lastMessageSentTime = now; return true; }
+    };
+    const conn = { integrity: true, serverType: 'agario', isLegendWorld: false };
+    const mctx = {
+        console, Math, JSON, String, Array, Object, $: jq, Date: { now: () => now },
+        setTimeout: (fn, ms) => { timers.push({ at: now + (ms || 0), fn }); return timers.length; },
+        clearTimeout: (id) => { if (timers[id - 1])
+            timers[id - 1].fn = () => { }; },
+        toastr: { warning: (t) => { warned.push(t); } }, _lmG1tag: (_a, t) => t, _lmElTeamChat: () => false,
+        LM: conn, legendmod: conn, application: appObj, HTMLInputElement: FakeInput,
+        document: { getElementById: (id) => (id === 'message' ? inp : id === 'message-box' ? { getClientRects: () => (shown ? [1] : []) } : null) },
+        bChat: { addEventListener: (_t, f) => { chatBtn = f; } },
+        setSettingsOpen() { }, releaseActions() { }
+    };
+    mctx.window = mctx;
+    const mvm = vm.createContext(mctx);
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+        fnFrom(mob, 'function mmAsType(') + '\n' + mob.slice(from, to), mvm);
+    const run = (ms) => { now += ms; for (const t of timers)
+        if (t.at <= now) {
+            const f = t.fn;
+            t.fn = () => { };
+            f();
+        } };
+    const tap = () => chatBtn({ preventDefault() { }, stopPropagation() { } });
+    /* Enter on the phone keyboard: the input's listeners, then the game's document keydown */
+    const enter = () => {
+        const ev = { keyCode: 13, key: 'Enter', isComposing: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+        inp.ls.slice().forEach((f) => f(ev));
+        ev.preventDefault();
+        appObj.enterChatMessage();
+    };
+    tap();
+    run(200);
+    inp.value = 'one';
+    enter();
+    run(100);
+    const first = { relay: relay.join(), shown, warned: warned.length };
+    /* a second line within the 500 ms window: refused, the text kept */
+    tap();
+    run(200);
+    inp.value = 'two';
+    enter();
+    run(100);
+    const refused = { warned: warned.slice(), shown, text: inp.value, listening: inp.ls.length };
+    /* Enter again once the window is over: it goes out, the phone's chat closes; the 💬 button then opens it */
+    run(400);
+    enter();
+    run(100);
+    const later = { relay: relay.join(), shown, warned: warned.length };
+    const all = JSON.stringify({ first, refused, later });
+    check('phone chat: a line that went out is sent once and closes the chat box', first.relay === 'one' && !first.shown && first.warned === 0, all);
+    check('phone chat: a refused line (too soon) warns once, keeps its box, text and the phone\'s Enter; the next Enter sends it', refused.warned.join() === 'game1.chat.slowDown' && refused.shown && refused.text === 'two' && refused.listening === 1 &&
+        later.relay === 'one,two' && !later.shown && later.warned === 1, all);
+}
+/* a mouse button bound to a command (MOUSE LEFT: split) in the chat (the real input-handlers.js window.onmousedown):
+ * a click on chat box text (a nick, the scrollbar rail) or on a chat popup split while playing, as only links
+ * and buttons were left out; a click on the game (the canvas) still splits */
+{
+    const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
+    /* closest() for the selectors input-handlers uses: tag, #id, .class and "A > B" */
+    const one = (e, s) => s[0] === '#' ? e.id === s.slice(1) : s[0] === '.' ? (' ' + (e.className || '') + ' ').indexOf(' ' + s.slice(1) + ' ') >= 0 : e.tagName.toLowerCase() === s.toLowerCase();
+    const matches = (e, sel) => {
+        const parts = sel.split('>').map((p) => p.trim());
+        return parts.length === 2 ? one(e, parts[1]) && !!e.parent && one(e.parent, parts[0]) : one(e, parts[0]);
+    };
+    const el = (tagName, o, parent) => {
+        const e = Object.assign({ tagName, parent }, o);
+        e.closest = (sel) => { for (let c = e; c; c = c.parent)
+            if (sel.split(',').some((s) => matches(c, s.trim())))
+                return c; return null; };
+        return e;
+    };
+    const log = [];
+    const c = {
+        console, Object, Number, String, Math, isFinite, parseFloat, performance: { now: () => 1000 },
+        setTimeout: () => 0, document: { hidden: false, addEventListener() { }, activeElement: null, getElementById: () => null },
+        addEventListener() { }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+        keyBlind: {}, hotkeys: { 'MOUSE LEFT': 'hk-split' },
+        hotkeysCommand: { 'hk-split': { keyDown() { log.push('split'); }, keyUp: null } },
+        hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: () => '', mouseKey: (w) => (w === 1 ? 'MOUSE LEFT' : '') },
+        legendmod: { play: true, _lmSpecClickAt() { } }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
+        $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
+    };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(ihSrc, c);
+    c._lmInitInputHandlers();
+    const down = c.onmousedown, up = c.onmouseup;
+    const body = el('BODY', {});
+    const chatBox = el('DIV', { id: 'chat-box' }, body);
+    const row = el('DIV', { className: 'message' }, chatBox);
+    const toasts = el('DIV', { id: 'toast-container' }, body);
+    const popup = el('DIV', { className: 'toast toast-success' }, toasts);
+    const targets = [
+        ['nick', el('SPAN', { className: 'message-nick' }, row)],
+        ['rail', el('DIV', { className: 'ps-scrollbar-y-rail' }, chatBox)],
+        ['popup', el('SPAN', { className: 'message-text' }, popup)],
+        ['canvas', el('CANVAS', { id: 'canvas' }, body)]
+    ];
+    const got = [];
+    for (const [name, target] of targets) {
+        log.length = 0;
+        down({ which: 1, button: 0, target, preventDefault() { } });
+        up({ which: 1, button: 0, target, preventDefault() { } });
+        got.push(name + ':' + (log.join() || 'none'));
+    }
+    check('mouse hotkey: a click on chat box text, its scrollbar or a chat popup runs no MOUSE LEFT command; a click on the game does', got.join(' ') === 'nick:none rail:none popup:none canvas:split', got.join(' '));
 }
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
  * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
@@ -1190,6 +1339,23 @@ const msgText = (html) => {
     const cmdLine = b.bubbles().get('Cid');
     check('chat link command: the bubble of a command with a link is its raw text, not the link markup', !!cmdLine && cmdLine.message === 'party at agar.io/#XYZ789 go' && (b.box[b.box.length - 1] || '').indexOf('data-lm-join="1"') > 0, JSON.stringify({ cmdLine, box: b.box[b.box.length - 1] }));
 }
+/* a team command (102) with an emoticon (chatEmoticons, on by default): the command history keeps its
+ * HTML (the emoticon <img>), and the command bubble lookup took it with no markup check, so the bubble
+ * over the sender's cell showed the <img ...> markup as text. A chat line with an emoticon has no bubble;
+ * a command with one has none either, a plain command keeps its bubble */
+{
+    const b = boot();
+    const ms = b.ctx.defaultmapsettings;
+    ms.showChatImages = false;
+    ms.chatEmoticons = true;
+    const themeSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'settings', 'theme-presets.js'), 'utf8').replace(/\r\n/g, '\n');
+    vm.runInContext(fnFrom(themeSrc, 'var emoticonicons = {') + ';\n(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + ',\n' + mainAst.members('parseEmoticons') + '});\n' +
+        ' application.parseMessage = m.parseMessage; application._lmChatText = m._lmChatText; application.parseEmoticons = m.parseEmoticons; })();', b.ctx);
+    b.app.displayChatMessage('12:00', 102, 9, 'Cid: help me :)');
+    b.app.displayChatMessage('12:00', 102, 10, 'Dan: go left');
+    const map = b.bubbles();
+    check('emoticon command: no bubble with the <img> markup over the sender (a plain command keeps its bubble)', (b.box[0] || '').indexOf('class="emoticon"') > 0 && !map.has('Cid') && !!map.get('Dan') && map.get('Dan').message === 'go left', JSON.stringify({ cid: map.get('Cid'), dan: map.get('Dan'), box: b.box }));
+}
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
  * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after
  * the wait, instead of never; an answer in time sends the translation */
@@ -1356,7 +1522,7 @@ async function translatedTypedLine() {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
     box.value = '/fr hello';
     appObj.enterChatMessage();
@@ -1390,6 +1556,83 @@ async function translatedTypedLine() {
     timers.forEach((t) => t.fn());
     const moved = JSON.stringify({ game99, relay, agarTool, warned });
     check('"/fr text": a line whose connection changed while it waited is sent nowhere, with a warning', game99.indexOf('bonjour 2') < 0 && relay.indexOf('bonjour 2') < 0 && agarTool.indexOf('bonjour 2') < 0 && warned.length === 1, moved);
+}
+/* "/fr text" sent by a script (the real sendChatMessage and LMEvents.api.sendChat of lib-guard.js): a translation
+ * that settled inside the 500 ms window of a line sent meanwhile was dropped without a word (the chat box's line
+ * waits for it), and LMEvents sendChat sent the typed "/fr text" untranslated as chat 99 */
+async function scriptTranslatedLine() {
+    let fakeNow = 10000;
+    const realDate = Date;
+    const timers = [];
+    const warned = [], game99 = [], relay = [];
+    let resolveTr = () => { };
+    const decode = (v, from) => { let s = ''; for (let i = from; i + 1 < v.byteLength; i += 2) {
+        const c = v.getUint16(i, true);
+        if (!c)
+            break;
+        s += String.fromCharCode(c);
+    } return s; };
+    const conn = {
+        integrity: false, serverType: 'imsolo', isLegendWorld: false, socket: {}, _connectSeq: 3, isSocketOpen: () => true,
+        sendMessage: (v) => { game99.push(decode(v, 2)); return true; },
+        i18n: {
+            parseOutgoing: (t) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; },
+            translateOutgoing: () => new Promise((r) => { resolveTr = r; })
+        }
+    };
+    const appObj = {
+        lastMessageSentTime: 0, playerID: 5, lmLegendChatTooSoon: () => false, _lmRelayOpen: () => true, socket: { readyState: 1 },
+        createView: (n) => new DataView(new ArrayBuffer(n)),
+        sendBuffer: (v) => { relay.push(decode(v, 10)); }
+    };
+    const sObj = {
+        console, Object, String, Math, WeakSet, DataView, ArrayBuffer, TextEncoder, Promise,
+        Date: class extends realDate {
+            static now() { return fakeNow; }
+        },
+        setTimeout: (fn, ms) => { timers.push({ fn, at: fakeNow + (ms || 0) }); return timers.length; },
+        $: () => ({ val: () => '' }), _lmElTeamChat: () => false, ogarcopythelb: { nick: 'Me' },
+        toastr: { warning: (t) => { warned.push(t); } }, _lmG1tag: (_a, t) => t,
+        LM: conn, legendmod: conn, application: appObj
+    };
+    sObj.window = sObj;
+    const sctx = vm.createContext(sObj);
+    const lg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+    vm.runInContext(sendTr + 'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';\n' +
+        'application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';', sctx);
+    vm.runInContext(lg.slice(lg.indexOf('/* LMEvents: hooks for user scripts'), lg.indexOf('/* _lmHooks:')), sctx);
+    const run = async (ms) => {
+        for (let i = 0; i < 5; i++)
+            await Promise.resolve();
+        fakeNow += ms;
+        for (const t of timers)
+            if (t.at <= fakeNow) {
+                const f = t.fn;
+                t.fn = () => { };
+                f();
+            }
+    };
+    /* sendChatMessage: a line, then "/fr good game" whose translation comes 200 ms after that line */
+    appObj.sendChatMessage(101, 'hello');
+    fakeNow += 100;
+    const accepted = appObj.sendChatMessage(101, '/fr good game');
+    fakeNow += 100;
+    resolveTr('bien joué');
+    await run(0);
+    await run(400);
+    const scmState = JSON.stringify({ accepted, relay, warned });
+    check('"/fr text" by sendChatMessage: a translation inside the 500 ms window of another line waits for it (not dropped)', accepted === true && relay.join() === 'Me: hello,Me: bien joué' && warned.length === 0, scmState);
+    /* LMEvents sendChat: the chat 99 copy is the translation too, never the typed "/fr text" */
+    relay.length = 0;
+    fakeNow += 5000;
+    const api = sObj.LMEvents.api;
+    const apiOk = api.sendChat('/fr see you');
+    const before = game99.slice();
+    resolveTr('à plus');
+    await run(0);
+    await run(600);
+    const apiState = JSON.stringify({ apiOk, before, game99, relay, warned });
+    check('"/fr text" by LMEvents sendChat: nothing untranslated goes out; chat 99 and the relay get the translation', apiOk === true && before.length === 0 && game99.join() === 'à plus' && relay.join() === 'Me: à plus' && warned.length === 0, apiState);
 }
 /* Unnamed players on the leaderboard (the real handleLeaderboard of leaderboard.js with findOcc of
  * replay-runtime.js): agar.io sends '' for every unnamed player, and a top 10 often has several.
@@ -1516,7 +1759,7 @@ unnamedLeaderboard();
     }
     check('chat links LM-B15: join anchor has tabindex="0" and keyboard Enter/Space opens prompt once per key press', hasTabindex && typeof kd === 'function' && prevented === 2 && jToasts.length === 2, JSON.stringify({ joinHtml, prevented, toasts: jToasts.length }));
 }
-outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(() => {
+outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, (e) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });
