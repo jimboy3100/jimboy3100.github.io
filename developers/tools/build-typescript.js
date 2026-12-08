@@ -447,10 +447,6 @@ const CORE_COMPOSED_OUTPUTS = [
     'LMexpress/engine/ogario.v4.master.js',
     'LMexpress/LMexpress.js',
     'LMexpress/engine/ogario.v4.js',
-    'LMexpress/LMexpress.sniff.js',
-    'LMexpress/LMexpress.sniff2.js',
-    'LMexpress/LMexpress.sniff3.js',
-    'LMexpress/legend.sniff2.js',
     'LMexpress/lm_extended_ui.js'
 ];
 function composeCoreLoaderArtifacts(ts, rows, products) {

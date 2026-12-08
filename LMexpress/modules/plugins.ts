@@ -449,7 +449,7 @@ declare var module: { exports: unknown } | undefined;
     function jq(): LmJQueryStatic | null { return window.jQuery || null; }
 
 
-    /* ---------- the slots (LMexpress/LMexpress.sniff2.js) ---------- */
+    /* ---------- the slots (LMexpress/modules/userscripts/userscripts.js) ---------- */
 
     /** @param {number} n */
     function validSlot(n: number) { return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= SLOTS; }

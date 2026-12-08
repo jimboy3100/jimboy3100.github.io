@@ -1430,22 +1430,6 @@
       "output": "LMexpress/engine/ogario.v4.js"
     },
     {
-      "source": "LMexpress/LMexpress.sniff.ts",
-      "output": "LMexpress/LMexpress.sniff.js"
-    },
-    {
-      "source": "LMexpress/LMexpress.sniff2.ts",
-      "output": "LMexpress/LMexpress.sniff2.js"
-    },
-    {
-      "source": "LMexpress/LMexpress.sniff3.ts",
-      "output": "LMexpress/LMexpress.sniff3.js"
-    },
-    {
-      "source": "LMexpress/legend.sniff2.ts",
-      "output": "LMexpress/legend.sniff2.js"
-    },
-    {
       "source": "LMexpress/lm_extended_ui.ts",
       "output": "LMexpress/lm_extended_ui.js"
     },
@@ -1616,10 +1600,6 @@
     {
       "source": "skins/skinrotator-year.ts",
       "output": "skins/skinrotator-year.js"
-    },
-    {
-      "source": "skins/skins.ts",
-      "output": "skins/skins.js"
     },
     {
       "source": "LMexpress/addons/BleedingMod.user.ts",

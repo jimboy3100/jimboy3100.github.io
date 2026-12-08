@@ -20,7 +20,9 @@ pages is `lib/lm-public-utilities.ts` (see [lib/README.md](../lib/README.md#firs
 | `skins/skinchecker-page.ts` | The skin checker | region `lm-skinchecker` in `skins/skinchecker.html` | `developers/tests/public-url-contract.js` |
 | `skins/skinrotator-page.ts` | The Skin Rotator page controller and its export strings | region `lm-skinrotator` in `skinrotator.html` | `developers/tests/public-url-contract.js` |
 | `skins/skinrotator-year.ts` | Footer year of the Skin Rotator | region `lm-skinrotator-year` in `skinrotator.html` | `developers/tests/public-url-contract.js` |
-| `skins/skins.ts` | jQuery Lazy Load and copy-the-URL handlers of the old skin gallery | no page of this repository loads `skins/skins.js`; it stays at its public address | none |
+
+`skins/skins.js`, the jQuery Lazy Load and copy-the-URL handlers of the old skin gallery, is loaded by no page
+since fa9a2ee481: it was retired on 2026-12-08 to a comment-only stub at its public address (no source).
 
 The third-party `skins/jquery.lazyload.min.js` is listed in [lib/README.md](../lib/README.md) and
 `developers/audit/vendor.json`.

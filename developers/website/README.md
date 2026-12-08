@@ -51,9 +51,10 @@ node --test developers/tests/public-media.test.cjs developers/tests/public-theme
 ## Homepage navigation
 
 The homepage uses native JavaScript for its seven panels. Do not reload
-`jquery-3.7.1.min.js`, `jquery.lazyload.min.js` or `skins/skins.js` on this
+`jquery-3.7.1.min.js` or `jquery.lazyload.min.js` on this
 page: those dependencies remain available for the independent gallery and
-other legacy consumers. The active panel is selected by the native tab
+other legacy consumers (`skins/skins.js` is a comment-only stub since
+2026-12-08). The active panel is selected by the native tab
 handler, a recognized URL hash (including FAQ aliases), or the `nav` query
 parameter. A valid hash takes precedence over the query parameter. Keep
 `.skins-wrapper` visibility and `aria-current` synchronized: News and the

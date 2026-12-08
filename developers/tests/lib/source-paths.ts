@@ -348,13 +348,19 @@ function readModulesBundle(root: string = ROOT): string {
     const lmDir = path.join(root, 'LMexpress');
     const seen = new Set<string>();
     const list: string[] = [];
-    for (const ldr of ['LMexpress.js', 'lm_extended_ui.js', 'skinsAndDeals.js', 'LMexpress.sniff.js', 'LMexpress.sniff2.js', 'LMexpress.sniff3.js', 'legend.sniff2.js']) {
+    for (const ldr of ['LMexpress.js', 'lm_extended_ui.js', 'skinsAndDeals.js']) {
         const p = path.join(lmDir, ldr);
         if (!fs.existsSync(p)) continue;
         for (const m of parseBootModules(p, 'modules')) {
             if (!seen.has(m) && fs.existsSync(m)) { seen.add(m); list.push(m); }
         }
         list.push(p);
+    }
+    /* the modules of the retired LMexpress.sniff*.js and legend.sniff2.js (comment-only stubs since
+     * 2026-12-08): play.html loads them directly */
+    for (const rel of ['boot/launch-params.js', 'skins/animated-skins.js', 'userscripts/userscripts.js', 'ui/hud-fixes.js', 'voice/voice-chat.js', 'boot/post-boot.js']) {
+        const m = path.join(lmDir, 'modules', rel);
+        if (!seen.has(m) && fs.existsSync(m)) { seen.add(m); list.push(m); }
     }
     return list.map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).join('\n');
 }

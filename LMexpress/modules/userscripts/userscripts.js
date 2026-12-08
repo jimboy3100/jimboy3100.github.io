@@ -20,7 +20,7 @@
         return window.lmT ? window.lmT(k, v) : String(k);
     }
     /* the text escaped by the one escaper, LM.utils.escapeHtml (utils/html-escape.js), looked up when
-     * used: this file can run before it (LMexpress.sniff2.js / legend.sniff2.js), then the owner's output from the fallback */
+     * used: this file can run before it (an old page or saved copy), then the owner's output from the fallback */
     /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmsnE(k, v) {
         var e = LM.utils && LM.utils.escapeHtml, s = _lmsnT(k, v);

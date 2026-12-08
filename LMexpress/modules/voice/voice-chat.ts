@@ -18,7 +18,7 @@
     }
 
     /* the text escaped by the one escaper, LM.utils.escapeHtml (utils/html-escape.js), looked up when
-     * used: this file can run before it (LMexpress.sniff3.js), then the owner's output from the fallback */
+     * used: this file can run before it (an old page or saved copy), then the owner's output from the fallback */
     /** @param {unknown} s */
     function escHtml(s: unknown): string {
         var e = LM.utils && LM.utils.escapeHtml;
@@ -59,8 +59,8 @@
             while (cs.join('').length > 32) cs.pop();
             return cs.join('');
         };
-        /* a blocked storage throws: as nothing stored. Inline: LMexpress.sniff3.js loads this file without
-         * utils/_namespace.js (window.lmUtil) */
+        /* a blocked storage throws: as nothing stored. Inline: an old page or saved copy can load this file
+         * without utils/_namespace.js (window.lmUtil) */
         try { cfg.prefix = localStorage.getItem('prefix'); cfg.lang = localStorage.getItem('lang'); } catch (e) { }
         if (cfg.prefix != null && cfg.prefix !== fitPrefix(cfg.prefix)) {
             cfg.prefix = fitPrefix(cfg.prefix);

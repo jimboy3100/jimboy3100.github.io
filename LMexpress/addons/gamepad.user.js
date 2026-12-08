@@ -12,7 +12,7 @@
 // © 2019 neosoft
 /* Wrapped so it defines no globals: a global init() here replaced LMexpress's init(modVersion) when sniff3 loaded this file. */
 (function () {
-    /* Two loaders run this file: LMexpress.sniff3.js (opt-in, page script) and the agar.io/mobile
+    /* Two loaders run this file: modules/boot/post-boot.js (opt-in, page script) and the agar.io/mobile
      * mode of LMexpress.user.js (inside the userscript sandbox, so window flags are not shared).
      * Both share the page's DOM, so the checks below use it:
      * - LMmobile.js (play.html adds its tag on touch-only devices) has the newer touch controls;

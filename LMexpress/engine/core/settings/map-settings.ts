@@ -1181,7 +1181,7 @@ var LM_EXPORT_KEYS: LmExportKey[] = [
     { key: 'lmSmallTools', type: 'o' },
     /* the muted notification categories (the read mark and the list filter stay on the device) */
     { key: 'lmNotificationPrefs', type: 'o', only: ['muted'] },
-    /* Settings > Voice (LMexpress/LMexpress.sniff3.js): the chat prefix and the speech language */
+    /* Settings > Voice (LMexpress/modules/voice/voice-chat.js): the chat prefix and the speech language */
     { key: 'prefix', type: 's', max: 32 },
     { key: 'lang', type: 's', max: 16, re: /^(?:default|[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)$/ },
     /* the Multibox players' profiles (P1..P6, lmMbSlotsPack): profile numbers only, never a

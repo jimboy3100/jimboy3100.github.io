@@ -82,8 +82,8 @@
     }
 
     /* lm-loader bootstrap (begin): generated region, edit it only in engine/core/loader/feature-loaders.ts;
-     * node developers/loader/build.js --core copies it into every public loader (LMexpress, LMexpress.sniff*,
-     * legend.sniff2, lm_extended_ui, engine/ogario.v4) and loader-contract.js fails on a hand-edited copy.
+     * node developers/loader/build.js --core copies it into every public loader (LMexpress,
+     * lm_extended_ui, engine/ogario.v4) and loader-contract.js fails on a hand-edited copy.
      * Each of them can be the first Legend Mod file a page, userscript or extension loads, so none can
      * wait for a shared file: the first one to run installs window._lmLoader, the others use it. */
     var L = window._lmLoader || (window._lmLoader = {

@@ -8,8 +8,9 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 - `feature-loaders.js`: the `L.load` feature path and the list of features started at boot; also the
   Expanding Land link rewriter.
 - The `lm-loader bootstrap` block (`window._lmLoader`: `self`, `script`, `add`) is copied identically
-  into every public loader that can run first: `LMexpress/LMexpress.js`, `LMexpress/LMexpress.sniff*.js`,
-  `LMexpress/legend.sniff2.js`, `LMexpress/lm_extended_ui.js`, `LMexpress/engine/ogario.v4.js` and this file.
+  into every public loader that can run first: `LMexpress/LMexpress.js`, `LMexpress/lm_extended_ui.js`,
+  `LMexpress/engine/ogario.v4.js` and this file (the retired `LMexpress.sniff*.js` and `legend.sniff2.js`
+  are comment-only stubs since 2026-12-08).
   The first one to run installs it, the others use it.
 
 ## Responsibilities

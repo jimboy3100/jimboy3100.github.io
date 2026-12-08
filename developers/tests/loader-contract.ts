@@ -194,7 +194,7 @@ interface LoaderWinCtx extends vm.Context {
 /* The script-loader bootstrap is one block, copied unchanged into every public loader (each can be
  * the first Legend Mod file a page loads); the feature loader loads each feature file once. */
 function verifyLoaders(): Promise<void> {
-    const files = ['LMexpress.js', 'LMexpress.sniff.js', 'LMexpress.sniff2.js', 'LMexpress.sniff3.js', 'legend.sniff2.js', 'lm_extended_ui.js', 'engine/ogario.v4.js', 'engine/core/loader/feature-loaders.js'];
+    const files = ['LMexpress.js', 'lm_extended_ui.js', 'engine/ogario.v4.js', 'engine/core/loader/feature-loaders.js'];
     const read = (f: string): string => fs.readFileSync(path.join(root, 'LMexpress', f), 'utf8').replace(/\r\n/g, '\n');
     const block = (f: string): string => {
         const m = /\n {4}\/\* lm-loader bootstrap \(begin\)[\s\S]*?lm-loader bootstrap \(end\) \*\/\n/.exec(read(f));
@@ -211,12 +211,12 @@ function verifyLoaders(): Promise<void> {
     const win = { OgVer: '9.1', location: { href: 'https://example.test/play.html' }, URL, Promise } as unknown as LoaderWinCtx;
     win.window = win;
     win.document = {
-        currentScript: el('https://mirror.test/LMexpress/LMexpress.sniff2.js'),
+        currentScript: el('https://mirror.test/LMexpress/lm_extended_ui.js'),
         scripts: [],
         createElement: () => el(''),
         head: { appendChild: (s) => added.push(s) }
     };
-    vm.runInNewContext('(function(){' + first + 'window.me = L.self(/\\/LMexpress\\.sniff2\\.js(?:[?#]|$)/i, "https://www.legendmod.ml/LMexpress/LMexpress.sniff2.js"); window.skip = 1; L.add(me.dir + "modules/", [["a.js", "skip"], "b.js"], me.ver);})()', win);
+    vm.runInNewContext('(function(){' + first + 'window.me = L.self(/\\/lm_extended_ui\\.js(?:[?#]|$)/i, "https://www.legendmod.ml/LMexpress/lm_extended_ui.js"); window.skip = 1; L.add(me.dir + "modules/", [["a.js", "skip"], "b.js"], me.ver);})()', win);
     assert.equal(win.me!.dir, 'https://mirror.test/LMexpress/');
     assert.equal(win.me!.ver, '?v=9.1');
     assert.deepEqual(added.map(s => s.src + ':' + s.async), ['https://mirror.test/LMexpress/modules/b.js?v=9.1:false'], 'flagged module skipped, ordered');
@@ -281,7 +281,7 @@ function verifyLoaderSources(): void {
         return text.replace(from, to);
     };
     const cases: [string, string, string][] = [
-        ['LMexpress/LMexpress.sniff.ts', '/* one <script>;', '/* one  <script>;'],
+        ['LMexpress/lm_extended_ui.ts', '/* one <script>;', '/* one  <script>;'],
         ['LMexpress/engine/ogario.v4.master.ts', "boot.initState = 'failed';", 'boot.initState = "failed";']
     ];
     for (const [file, from, to] of cases)
@@ -4639,7 +4639,7 @@ function verifyBlockedStorage(): void {
             clearTimeout() { }, clearInterval() { }, LM: {} };
         for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(own, k, { get: () => { if (blocked) throw secErr(); return st; }, enumerable: true });
         /* window.lmUtil of the real utils/_namespace.js over the same storage, or none: a loader that can run the
-         * file before utils/_namespace.js (engine/ogario.v4.js, ogario.v4.master.js, LMexpress.sniff3.js) */
+         * file before utils/_namespace.js (engine/ogario.v4.js, ogario.v4.master.js; the retired LMexpress.sniff3.js did too) */
         if (ns) testHelpers.loadNamespace(vm.createContext({ window: own }));
         else own.lmUtil = undefined;
         Object.assign(own, extra);
@@ -4691,7 +4691,7 @@ function verifyBlockedStorage(): void {
             (s.adminstuff as () => void)();
             ((s.LM as { boot: { initializeLM(v: string): void } }).boot.initializeLM)('3.7');
         }, {}, false],
-        ['voice chat (LMexpress.sniff3.js loads it without utils/_namespace.js)', (s) => {
+        ['voice chat (run without utils/_namespace.js)', (s) => {
             run(s, js('LMexpress/modules/voice/voice-chat.js'));
             ((s.LM as { voice: { init(): void } }).voice.init)();
         }, { document: new Proxy({}, { get: (_t, k) => k === 'getElementById' ? (id: string) => (id === 'voice-prefix' ? null : any) : any }) }, true]

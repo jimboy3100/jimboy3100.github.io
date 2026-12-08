@@ -163,14 +163,16 @@ public-url-contract.js checks the redirect, loader-contract.js the script order 
 ### Extracted modules (`LMexpress/modules/`)
 
 The `LMexpress/modules/` directory contains extracted, deduplicated domain modules that power
-`LMexpress.js`, `lm_extended_ui.js`, `skinsAndDeals.js`, and `LMexpress.sniff*.js`. Each module is a plain IIFE with a
+`LMexpress.js`, `lm_extended_ui.js` and `skinsAndDeals.js`, or that `play.html` loads directly. Each module is a plain IIFE with a
 load guard, registers its exports on the shared `window.LM` namespace, and sets backward-compatible
 `window` globals. Registered modules in `developers/typescript.sources.json` are authored in classic `.ts` and compiled locally to their sibling `.js` scripts via `node developers/tools/build-typescript.js --write`; there is no on-site build or bundler. On `play.html` (a few early modules,
 such as `utils/_namespace.js`, have their own tags) the thin loaders queue their lists in strict order
 through `window._lmLoader`: `LMexpress.js` (its tag on the page), `lm_extended_ui.js` (started at boot by
 `engine/core/loader/feature-loaders.js`) and `skinsAndDeals.js` (loaded on demand by `shop/shop-loader.js`);
-`LMexpress.sniff*.js` and `legend.sniff2.js` are compatibility loaders that no page of this repository loads;
-they keep their URLs for older installations (ARCHITECTURE.md, compatibility layer).
+`LMexpress.sniff*.js` and `legend.sniff2.js`, the old loaders that no page of this repository loads, were
+retired on 2026-12-08 (owner decision) to comment-only stubs: their URLs stay for older installations and
+saved pages, which now get a script that does nothing (`developers/audit/public-urls.json`; ARCHITECTURE.md,
+compatibility layer). `skins/skins.js` went the same way.
 
 | Subdirectory | Modules | Purpose |
 | --- | --- | --- |

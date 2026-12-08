@@ -384,7 +384,7 @@ window.lmApplyLanguagePack = function () {
         $("#userscriptBtn1").text(Externalletter7);
         $("#userscriptpages").text(Externalletter8);
         $("#EraseScripter").text(Externalletter9);
-        /* the user script name and URL fields have their own data-i18n texts (LMexpress.sniff2.js: lmx.sn.scriptNameN,
+        /* the user script name and URL fields have their own data-i18n texts (modules/userscripts/userscripts.js: lmx.sn.scriptNameN,
          * lmx.sn.scriptUrlN, lmx.sn.scriptUrlTip), with the script number in every language */
     }, 4000);
     setTimeout(function () {

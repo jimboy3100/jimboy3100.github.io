@@ -121,7 +121,6 @@ const FILES = [...new Set(['LMexpress/engine/skinresolver.js', 'LMexpress/engine
   'LMexpress/engine/ogario.v4.master.js', 'LMexpress/engine/ogario.v4.static.js', 'LMexpress/engine/hotkeysCommand.js',
   'LMexpress/engine/spect.js', 'LMexpress/engine/gamepad.js', 'LMexpress/modules/deathrecap.js',
   'LMexpress/LMexpress.js', 'LMexpress/lm_extended_ui.js', 'LMexpress/skinsAndDeals.js',
-  'LMexpress/LMexpress.sniff.js', 'LMexpress/LMexpress.sniff2.js', 'LMexpress/LMexpress.sniff3.js',
   'LMmobile/LMmobile.js', 'LMmobile/LMmobile-editor.js', 'LMmobile/LMmobile-mb.js'])];
 const OPTIONAL = new Set(['LMexpress/engine/gamepad.js']);
 /* modular engine, master and feature scripts, whichever exist */

@@ -114,11 +114,8 @@ type LoaderReader = (rel: string) => string;
 const CORE_MASTER = 'LMexpress/engine/ogario.v4.master.js';
 const CORE_MAIN = 'LMexpress/LMexpress.js';
 const CORE_ENGINE = 'LMexpress/engine/ogario.v4.js';
+/* the retired LMexpress.sniff*.js and legend.sniff2.js (2026-12-08) are comment-only stubs, not loaders */
 const CORE_PUBLIC_ADAPTERS = [
-    'LMexpress/LMexpress.sniff.js',
-    'LMexpress/LMexpress.sniff2.js',
-    'LMexpress/LMexpress.sniff3.js',
-    'LMexpress/legend.sniff2.js',
     'LMexpress/lm_extended_ui.js'
 ];
 const CORE_NATIVE_OUTPUTS = [CORE_OWNER, CORE_MASTER, CORE_MAIN, CORE_ENGINE, ...CORE_PUBLIC_ADAPTERS];
@@ -151,9 +148,7 @@ function nativeCoreOutputs(read: LoaderReader = readRepo): string[] {
 }
 
 const CORE_TARGETS = [
-    'LMexpress/LMexpress.js', 'LMexpress/LMexpress.sniff.js',
-    'LMexpress/LMexpress.sniff2.js', 'LMexpress/LMexpress.sniff3.js',
-    'LMexpress/legend.sniff2.js', 'LMexpress/lm_extended_ui.js',
+    'LMexpress/LMexpress.js', 'LMexpress/lm_extended_ui.js',
     'LMexpress/engine/ogario.v4.js'
 ];
 
