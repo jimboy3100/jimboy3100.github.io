@@ -664,8 +664,9 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
     L.g.mainPlayerDeadMbActive = false;
 }
 
-/* ---- 4. compressed packets: the decoder's limits stay, a bad one changes nothing ---- */
-{
+/* ---- 4. compressed packets: the decoder's limits stay, a bad one changes nothing (tag: '' the JS
+ * fallback, here; 'WASM ' the LZ4 WASM decoder, run again at the end once it is ready, #136 LAT-06) ---- */
+function compressedLimits(tag: string): void {
     const inner = AG[1];
     const good = compressed(inner);
     const bad: [string, number[]][] = [];
@@ -680,10 +681,11 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
     const off = good.slice(); off.push(0x0f, 0xff, 0xff); bad.push(['match offset beyond the decoded data', off]);
     const empty64 = [255].concat(Array.from(Buffer.from([inner.length & 255, inner.length >> 8, 0, 0]))).concat([0x10, 7]);
     bad.push(['literals beyond the declared size', empty64]);
-    for (const [name, b] of bad) check('compressed: ' + name + ': dropped, the world unchanged', same('agario', [AG[0]], b));
+    for (const [name, b] of bad) check(tag + 'compressed: ' + name + ': dropped, the world unchanged', same('agario', [AG[0]], b));
     reset(L, 'agario'); feed(AG[0]); feed(good);
-    check('compressed: the valid packet is applied', L.indexedCells[11].targetX === 104 && L.pps === 2);
+    check(tag + 'compressed: the valid packet is applied', L.indexedCells[11].targetX === 104 && L.pps === 2);
 }
+compressedLimits('');
 
 /* ---- 5. opcode 49 (Expanding Land / private leaderboard): a board cut short keeps the previous one ---- */
 {
@@ -2291,5 +2293,22 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         gsA && gsB && gsNoLoop && gsC);
 }
 
-console.log(fail ? fail + ' FAILED' : 'all passed');
-process.exit(fail ? 1 : 0);
+/* ---- #136 LAT-06: the LZ4 WASM decoder (ws-codec.js _lmLz4WasmInit, the real module, now started when a
+ * connection opens) decodes as the JS fallback: the compressed golden worlds are the same, the malformed
+ * packets of section 4 are dropped the same; Node's WebAssembly, a few ms ---- */
+async function lz4WasmSame(): Promise<void> {
+    const g = L.g as MalformedGlobal & { _lz4wasm?: unknown; _lz4wasmLoading?: boolean };
+    const init = (L as { _lmLz4WasmInit?: () => void })._lmLz4WasmInit;
+    if (!g._lz4wasm && !g._lz4wasmLoading && typeof init === 'function') init.call(L);
+    for (let i = 0; i < 400 && !g._lz4wasm; i++) await new Promise((r) => setTimeout(r, 5));
+    if (!g._lz4wasm) { check('LAT-06: the LZ4 WASM decoder is ready in Node', false); return; }
+    for (const [kind, pkts] of SETS) {
+        check('WASM ' + kind + ': the LZ4 compressed packets build the same world as the plain ones',
+            run(kind, pkts.map(compressed)).join('\n') === run(kind, pkts).join('\n'));
+    }
+    compressedLimits('WASM ');
+}
+lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false)).then(() => {
+    console.log(fail ? fail + ' FAILED' : 'all passed');
+    process.exit(fail ? 1 : 0);
+});
