@@ -553,6 +553,9 @@ function _lmMatchHistoryServerReply(msg: { games?: unknown } | null | undefined)
             killerVirus: !!g.killerVirus, killerBot: !!g.killerBot, killerKnown: !!g.killerKnown };
     });
     var prev = window._lmServerMatchHistory;
+    /* no request of this account: the answer to one sent before a logout or an account switch
+     * (agar-auth.js cleared the state); kept, it gave the next account those games and its badges */
+    if (!prev) return;
     window._lmServerMatchHistory = { state: 'done', askedAt: prev && prev.askedAt || 0, at: Date.now(), games: games };
     var m = /* list this file makes */ ((document.getElementById('lm-mh-view')) as LmMhView | null);
     if (m && m._lmServerRefresh) m._lmServerRefresh();

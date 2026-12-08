@@ -3174,7 +3174,14 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     vm.createContext(hb);
     vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
     const metrics = (): { top: number | null, hunt: number | null } => (hb._lmBadgesMetrics as (u: null) => { m: { top: number | null, hunt: number | null } })(null).m;
-    (hb._lmMatchHistoryServerReply as (m: unknown) => void)({ games: [{ topPosition: 1, playersEaten: 6 }] });
+    const reply = hb._lmMatchHistoryServerReply as (m: unknown) => void;
+    /* an answer with no request of this account (sent before a logout): not taken */
+    reply({ games: [{ topPosition: 1, playersEaten: 9 }] });
+    check('match history: an answer with no request of this account is not kept', hb._lmServerMatchHistory === undefined && metrics().top === null);
+    hb.Date = { now: () => Date.now() - 5000 };
+    (hb._lmMatchHistoryServerRequest as () => boolean)();
+    hb.Date = Date;
+    reply({ games: [{ topPosition: 1, playersEaten: 6 }] });
     const sent = (hb._lmMatchHistoryServerRequest as () => boolean)();
     const m = metrics();
     check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')',
