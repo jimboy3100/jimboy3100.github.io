@@ -50,9 +50,9 @@
         };
 
         var cfg: { prefix?: string | null; lang?: string | null } = {};
-        cfg.prefix = localStorage.getItem('prefix');
+        cfg.prefix = window.lmUtil.lsGet('prefix'); /* null when the storage is blocked */
         if (cfg.prefix == null) cfg.prefix = '🎤';
-        cfg.lang = localStorage.getItem('lang');
+        cfg.lang = window.lmUtil.lsGet('lang');
         if (cfg.lang == null) cfg.lang = 'en-US';
 
         $('#message-box').mousedown(/** @param {{ target: EventTarget | null, stopPropagation(): void, preventDefault(): void }} e */ function (e: { target: EventTarget | null, stopPropagation(): void, preventDefault(): void }) {
@@ -165,9 +165,9 @@
 
         function fnConfigSave() {
             cfg.prefix = /** @type {string} */ (($('#voice-prefix').val()) as string);
-            localStorage.setItem('prefix', cfg.prefix);
+            window.lmUtil.lsSet('prefix', cfg.prefix);
             cfg.lang = /** @type {string} */ (($('#voice-lang').val()) as string);
-            localStorage.setItem('lang', cfg.lang);
+            window.lmUtil.lsSet('lang', cfg.lang);
             if (recognition) {
                 recognition.lang = cfg.lang !== 'default' ? cfg.lang : '';
             }
