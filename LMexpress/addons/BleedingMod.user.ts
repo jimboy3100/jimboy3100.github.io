@@ -43,9 +43,20 @@ inject('javascript', '(' + (function init(_w: Window): void {
    var cachedWidth = -1;
    var cachedGrad: CanvasGradient | null = null;
    var s: HTMLAudioElement | null = null;
+   /* only the game's own canvas (#canvas) is drawn bleeding: other canvases of the page (menus,
+    * other add-ons, skin previews) keep their drawing (#133 L9) */
+   var gameCanvas: HTMLCanvasElement | null = null;
+   var isGameCanvas = function(c: HTMLCanvasElement | OffscreenCanvas | null | undefined): boolean {
+      if (!c) return false;
+      if (!gameCanvas || !gameCanvas.isConnected) gameCanvas = document.getElementById('canvas') as HTMLCanvasElement | null;
+      return !!gameCanvas && c === gameCanvas;
+   };
+   /* the music no longer starts by itself: only with localStorage lmBleedingModAudio = "1" (#133 L9) */
+   var audioOptIn = false;
+   try { audioOptIn = _w.localStorage.getItem('lmBleedingModAudio') === '1'; } catch (_e) { }
    var tcm = {
       active: false,
-      audioEnabled: true,
+      audioEnabled: audioOptIn,
       prototypes: {
          canvas: CanvasRenderingContext2D.prototype as unknown as Record<string, (...args: unknown[]) => unknown>,
          old: {} as Record<string, ((...args: unknown[]) => unknown) | undefined>,
@@ -68,7 +79,7 @@ inject('javascript', '(' + (function init(_w: Window): void {
          if (typeof orig !== 'function') return;
          tcm.prototypes.old[name] = orig;
          var wrapper = function(this: CanvasRenderingContext2D): unknown {
-            if (!tcm.active) return orig.apply(this, arguments as unknown as unknown[]);
+            if (!tcm.active || !isGameCanvas(this.canvas)) return orig.apply(this, arguments as unknown as unknown[]);
             var prevStyle = useStroke ? this.strokeStyle : this.fillStyle;
             var restored = false;
             try {

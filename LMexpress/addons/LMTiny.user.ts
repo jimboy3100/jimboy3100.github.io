@@ -55,9 +55,27 @@
 	if(window.top != window.self || (window.iAgar && window.iAgar.enabled)) { if(window.iAgar && Array.isArray(iAgar?.versions)) iAgar!.versions.push('script-local'); return; }
 	if(!window.iAgar) window.iAgar = { enabled: true, versions: ['script-local'] };
 
-	var _tinyVisWrapped = false;
-	var _tinyOrigShow: ((...args: unknown[]) => unknown) | null = null;
-	var _tinyOrigHide: ((...args: unknown[]) => unknown) | null = null;
+	/* fn runs when one of the elements of selector (those there now, as jQuery .on bound them)
+	 * goes from hidden to shown ('show') or shown to hidden ('hide'): its style/class changes are
+	 * watched, so nothing of jQuery is replaced (#133 K10) */
+	var _tinyVisObservers: MutationObserver[] = [];
+	function _tinyOnVisibility(selector: string, which: 'show' | 'hide', fn: () => void): void {
+		var els = document.querySelectorAll(selector);
+		for (var i = 0; i < els.length; i++) {
+			(function(el: HTMLElement) {
+				var shown = function(): boolean { return el.style.display !== 'none' && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); };
+				var was = shown();
+				var obs = new MutationObserver(function() {
+					var now = shown();
+					if (now === was) return;
+					was = now;
+					if (now === (which === 'show')) { try { fn(); } catch (e) { console.warn('[LMTiny] visibility handler failed', e); } }
+				});
+				obs.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+				_tinyVisObservers.push(obs);
+			})(els[i] as HTMLElement);
+		}
+	}
 	var _tinyBeforeUnload = function(ev: BeforeUnloadEvent): string | undefined {
 		if (!overlaysOpened) {
 			ev.preventDefault();
@@ -85,12 +103,16 @@
 			return null;
 		}
 	}
+	/* the R / T macros still running (setIntervalX): stopped with the held keys (#133 D1) */
+	var _tinyMacroTimers = new Set<number>();
 	function _tinyReleaseHeldKeys(): void {
 		keysHold = {};
 		if (ejectorLoop) {
 			clearInterval(ejectorLoop);
 			ejectorLoop = null;
 		}
+		_tinyMacroTimers.forEach(function(id) { window.clearInterval(id); });
+		_tinyMacroTimers.clear();
 	}
 	function _tinyGetCanvas(): HTMLElement | null {
 		return document.getElementById('canvas');
@@ -110,7 +132,7 @@
 	var _tinyIsHydrating = false;
 
 	$(document).ready(function() {
-		$('#blocker').on('hide', function() {
+		_tinyOnVisibility('#blocker', 'hide', function() {
 			if(gameLoaded) setTimeout(onRoomLoad, 800);
 			else setTimeout(onGameLoad, 1800);
 			gameLoaded = true;
@@ -130,12 +152,8 @@
 			if (!ev.persisted) {
 				if (_tinyLogicTimer) { clearInterval(_tinyLogicTimer); _tinyLogicTimer = null; }
 				window.removeEventListener('beforeunload', _tinyBeforeUnload);
-				if (_tinyVisWrapped) {
-					var fnMap = $.fn as Record<string, unknown>;
-					if (_tinyOrigShow) fnMap.show = _tinyOrigShow;
-					if (_tinyOrigHide) fnMap.hide = _tinyOrigHide;
-					_tinyVisWrapped = false;
-				}
+				_tinyVisObservers.forEach(function(o) { o.disconnect(); });
+				_tinyVisObservers = [];
 			}
 		});
 		$('#yt-subscribe').remove();
@@ -260,30 +278,15 @@
 		$('#profiles button').on('mouseout', function() { $('#toolTip').css({ 'display': 'none' }); });
 		$('.modInfo-toggler').on('click', function(e: TinyClickEv) { $('#modInfo').fadeToggle(); e.preventDefault(); });
 		$('.modInfoChangelog-toggler').on('click', function(this: HTMLElement, e: TinyClickEv) { $(this).next().slideToggle(); e.preventDefault(); });
-		if (!_tinyVisWrapped) {
-			_tinyVisWrapped = true;
-			var fnMap = $.fn as Record<string, (...args: unknown[]) => unknown>;
-			_tinyOrigShow = fnMap['show'];
-			_tinyOrigHide = fnMap['hide'];
-			var wrapVis = function(ev: string, orig: (...args: unknown[]) => unknown): (...args: unknown[]) => unknown {
-				return function(this: Record<string, (...args: unknown[]) => unknown> & { _tinyVisDepth?: number }): unknown {
-					if (!this._tinyVisDepth) {
-						this._tinyVisDepth = 1;
-						try { this.trigger(ev); } finally { this._tinyVisDepth = 0; }
-					}
-					return orig.apply(this, arguments as unknown as unknown[]);
-				};
-			};
-			if (typeof _tinyOrigShow === 'function') fnMap['show'] = wrapVis('show', _tinyOrigShow);
-			if (typeof _tinyOrigHide === 'function') fnMap['hide'] = wrapVis('hide', _tinyOrigHide);
-		}
-		$('#openfl-content').on('hide', function() {
+		/* the elements' own style/class changes tell when they were shown or hidden (after any
+		 * animation), instead of a wrapper on every jQuery .show()/.hide() of the page (#133 K10) */
+		_tinyOnVisibility('#openfl-content', 'hide', function() {
 			setTimeout(function() {
 				$('#openfl-content').css({ 'opacity': '1' });
 				$('#openfl-overlay').css({ 'pointer-events': '' });
 			}, 10);
 		});
-		$('#advertisement, #agario-web-incentive, .agario-promo, .diep-cross, .us-elections, .agario-promo-container, #mcbanners-container').on('show', function() {
+		_tinyOnVisibility('#advertisement, #agario-web-incentive, .agario-promo, .diep-cross, .us-elections, .agario-promo-container, #mcbanners-container', 'show', function() {
 			setTimeout(function() { $('#advertisement, #agario-web-incentive, .agario-promo, .diep-cross, .us-elections, .agario-promo-container, #mcbanners-container').hide(); }, 50);
 		});
 		$('#rightPanel').css({ 'left': '300px' });
@@ -348,6 +351,8 @@
 		updateProfileTitle();
 	}
 	function onRoomLoad(): void {
+		/* a new room (server switch): nothing held or queued from the old one goes on (#133 D1) */
+		_tinyReleaseHeldKeys();
 		if(!window.MC || !window.MC._server || window.MC._server.status.indexOf('CONNECTED') == -1) return;
 		if(profileOptions.optnOnJoin == 'spawn') $('button[data-itr="page_play"]').click();
 		else if(profileOptions.optnOnJoin == 'spec') $('button[data-itr="page_spectate"]').click();
@@ -728,8 +733,9 @@
 		var x = 0;
 		var intervalID = window.setInterval(function () {
 			callback();
-			if(++x === repetitions) window.clearInterval(intervalID);
+			if(++x === repetitions) { window.clearInterval(intervalID); _tinyMacroTimers.delete(intervalID); }
 		}, delay);
+		_tinyMacroTimers.add(intervalID);
 	}
 
 	function timeSince(date: number): string {

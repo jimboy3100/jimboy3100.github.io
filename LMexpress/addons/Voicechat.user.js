@@ -119,16 +119,26 @@ SOFTWARE.
     }
     if (location.host !== 'agar.io')
         return;
-    var lastWs = '';
+    /* the game socket that sent last: its address counts only while it is still open, so a closed
+     * server's token is never used for the room (#133 C5) */
+    var lastSock = null;
+    function liveGameWs() {
+        try {
+            if (lastSock && lastSock.readyState === 1)
+                return String(lastSock.url || '');
+        }
+        catch (_e) { }
+        lastSock = null;
+        return '';
+    }
     var voiceWrapSym = Symbol.for('lmVoiceChatWsSendWrapped');
     if (!WebSocket.prototype.send[voiceWrapSym]) {
         var origSend = WebSocket.prototype.send;
         var wrappedSend = function (_data) {
             var res = origSend.apply(this, arguments);
             try {
-                var u = this && this.url;
-                if (u && u !== lastWs && isGameSocketUrl(u))
-                    lastWs = u;
+                if (this && this !== lastSock && isGameSocketUrl(this.url))
+                    lastSock = this;
             }
             catch (_e) { }
             return res;
@@ -137,26 +147,43 @@ SOFTWARE.
         WebSocket.prototype.send = wrappedSend;
     }
     function legendModPage() { return !!(window.legendmod || document.getElementById('server-token')); }
+    /* told to the player, not only to the console (#133 C5) */
+    function tellPlayer(msg) {
+        console.warn('[Voice Chat] ' + msg);
+        try {
+            window.alert('Voice Chat: ' + msg);
+        }
+        catch (_e) { }
+    }
     var _openGen = 0;
     function openRoom() {
         var gen = ++_openGen;
         var tagEl = document.getElementById('clantag');
-        var activeWs = (window.legendmod && window.legendmod.ws) ? String(window.legendmod.ws) : lastWs;
+        var activeWs = (window.legendmod && window.legendmod.ws) ? String(window.legendmod.ws) : liveGameWs();
         var token = serverToken(activeWs), tag = tagEl ? String(tagEl.value || '') : '';
         if (!token) {
-            console.warn('[Voice Chat] No active game server token found yet.');
+            tellPlayer('No game server connection yet. Join a server, then click again.');
             return;
         }
         if (tag === '' && /^[A-Za-z0-9._-]+$/.test(token)) {
-            var direct = window.open('https://talky.io/' + encodeURIComponent(token), '_blank', 'noopener,noreferrer');
-            if (!direct)
-                console.warn('[Voice Chat] Popup was blocked by the browser.');
+            /* with "noopener" window.open returns null even when it opened, so a blocked popup could
+             * not be told: the blank window loses its opener before it goes to the room */
+            var direct = window.open('about:blank', '_blank');
+            if (!direct) {
+                tellPlayer('The browser blocked the popup. Allow popups for agar.io and click again.');
+                return;
+            }
+            try {
+                direct.opener = null;
+            }
+            catch (_e) { }
+            direct.location.href = 'https://talky.io/' + encodeURIComponent(token);
             return;
         }
         /* opened now, in the click: a window opened after the hash would be a blocked popup */
         var win = window.open('about:blank', '_blank');
         if (!win) {
-            console.warn('[Voice Chat] Popup was blocked — allow popups for agar.io and click again.');
+            tellPlayer('The browser blocked the popup. Allow popups for agar.io and click again.');
             return;
         }
         var popup = win;

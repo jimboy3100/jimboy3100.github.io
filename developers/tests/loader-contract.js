@@ -2941,19 +2941,24 @@ function verifyUserscriptBatch3a() {
     /* D3, L9: BleedingMod serializes valid page JS and restores Canvas2D fillStyle/prototypes on disable */
     const bleedSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/BleedingMod.user.js'), 'utf8');
     let injectedJs = '';
+    const bleedDrawStyles = [];
     const mockCtxProto = {
-        fillText(..._a) { }, fill(..._a) { }, fillRect(..._a) { }, stroke(..._a) { }, strokeText(..._a) { }, strokeRect(..._a) { }
+        fillText(..._a) { bleedDrawStyles.push(this.fillStyle); }, fill(..._a) { }, fillRect(..._a) { }, stroke(..._a) { }, strokeText(..._a) { }, strokeRect(..._a) { }
     };
     const origFillText = mockCtxProto.fillText;
+    const bleedGameCanvas = { width: 800, isConnected: true };
+    let bleedAudioMade = 0;
     const bleedCtx = {
         document: {
+            getElementById: (id) => id === 'canvas' ? bleedGameCanvas : null,
             head: { appendChild(el) { injectedJs = el.firstChild ? el.firstChild.nodeValue : ''; } },
             documentElement: { appendChild(el) { injectedJs = el.firstChild ? el.firstChild.nodeValue : ''; } },
             createElement: () => ({ type: '', firstChild: null, appendChild(t) { this.firstChild = t; } }),
             createTextNode: (s) => ({ nodeValue: s })
         },
         CanvasRenderingContext2D: { prototype: mockCtxProto },
-        Math, Object, Audio: function () { return { volume: 1, currentTime: 0, loop: false, play: () => Promise.resolve(), pause() { }, src: '' }; },
+        Math, Object, Audio: function () { bleedAudioMade++; return { volume: 1, currentTime: 0, loop: false, play: () => Promise.resolve(), pause() { }, src: '' }; },
+        localStorage: { getItem: () => null },
         addEventListener: () => { },
         window: null
     };
@@ -2961,16 +2966,29 @@ function verifyUserscriptBatch3a() {
     vm.runInNewContext(bleedSrc, bleedCtx);
     assert.ok(injectedJs && injectedJs !== 'undefined' && injectedJs.includes('(window);'), 'D3: BleedingMod injects valid JS instead of undefined');
     vm.runInNewContext(injectedJs, bleedCtx);
+    const bleedGrad = { addColorStop() { } };
     const drawTarget = {
         fillStyle: '#112233',
         strokeStyle: '#445566',
-        canvas: { width: 800 },
-        createLinearGradient: () => ({ addColorStop() { } })
+        canvas: bleedGameCanvas,
+        createLinearGradient: () => bleedGrad
     };
     mockCtxProto.fillText.call(drawTarget, 'test', 0, 0);
     assert.equal(drawTarget.fillStyle, '#112233', 'L9: fillStyle restored after canvas draw');
+    assert.equal(bleedDrawStyles[0], bleedGrad, 'L9: the game canvas is drawn with the effect');
+    const otherTarget = Object.assign({}, drawTarget, { canvas: { width: 300 } });
+    mockCtxProto.fillText.call(otherTarget, 'menu', 0, 0);
+    assert.equal(bleedDrawStyles[1], '#112233', 'L9: another canvas of the page keeps its own style');
+    assert.equal(bleedAudioMade, 0, 'L9: no music without the opt-in');
     bleedCtx.__lmBleedingModState.disable();
     assert.equal(mockCtxProto.fillText, origFillText, 'D3: disable restores original Canvas2D prototype method');
+    /* K10, D1, D2: source guards (LMTiny and the gamepad need the agar.io / Legend Mod page to run) */
+    const tinySrc = fs.readFileSync(path.join(root, 'LMexpress/addons/LMTiny.user.js'), 'utf8');
+    assert.doesNotMatch(tinySrc, /fnMap(\.|\[['"])(show|hide)|\$\.fn\.(show|hide)\s*=/, 'K10: LMTiny does not replace jQuery .show/.hide');
+    assert.match(tinySrc, /_tinyMacroTimers\.forEach/, 'D1: releasing held keys stops the running R/T macros');
+    const padSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/gamepad.user.js'), 'utf8');
+    assert.doesNotMatch(padSrc, /window\.key(Down|Up)\s*=/, 'D2: the gamepad sets no window.keyDown / keyUp');
+    assert.match(padSrc, /destroyJoystick\(\)/, 'D2: the joystick is destroyed on teardown');
     /* D4: VidMod injects serialized JS rather than boolean 'true' */
     const vidSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8');
     let vidInjectedJs = '';

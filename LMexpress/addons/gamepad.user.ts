@@ -268,6 +268,7 @@ resizes();
 window.addEventListener('resize', resizes);
 window.addEventListener('orientationchange', resizes);
 var manager = nipplejs!.create(options);
+gpManager = manager;
 
 var start={x:0,y:0}
 manager.on('start', function (_evt, data) {
@@ -325,10 +326,12 @@ function releaseAllGamepadKeys(): void {
   }
 }
 
-window.keyDown = function(this: string | number | null): void {
+/* the buttons' own handlers, not window.keyDown / window.keyUp any more: page globals another
+ * script could replace or call (#133 D2) */
+function keyDown(this: string | number | null): void {
   dispatchKey('keydown', ~~(this as unknown as number));
 }
-window.keyUp = function(this: string | number | null): void {
+function keyUp(this: string | number | null): void {
   dispatchKey('keyup', ~~(this as unknown as number));
 }
 
@@ -336,8 +339,8 @@ var ownedButtons = buttons.querySelectorAll('[key]');
 for(var i=0;ownedButtons.length>i;i++){
     var kAttr = ownedButtons[i].getAttribute('key');
     if (!kAttr) continue;
-    var downFn = window.keyDown.bind(kAttr);
-    var upFn = window.keyUp.bind(kAttr);
+    var downFn = keyDown.bind(kAttr);
+    var upFn = keyUp.bind(kAttr);
     ownedButtons[i].addEventListener("touchstart", downFn, false);
     ownedButtons[i].addEventListener("touchend", upFn, false);
     ownedButtons[i].addEventListener("touchcancel", upFn, false);
@@ -353,6 +356,7 @@ window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
     window.removeEventListener('resize', resizes);
     window.removeEventListener('orientationchange', resizes);
     window.removeEventListener('blur', releaseAllGamepadKeys);
+    destroyJoystick();
   }
 });
 
@@ -405,6 +409,14 @@ document.documentElement.setAttribute('data-lm-neo-gamepad', '1');
 initDone = true;
 }
 
+/* the nipplejs joystick of init(): destroyed when init fails half way or the page goes away (#133 D2) */
+var gpManager: LmNippleManager | null = null;
+function destroyJoystick(): void {
+    var m = gpManager;
+    gpManager = null;
+    if (m && typeof m.destroy === 'function') { try { m.destroy(); } catch (e) { } }
+}
+
 //* LOADER *///
 var timeStep = 300; // 15s bounded poll at 50ms
 var t123: ReturnType<typeof setInterval> | null = setInterval(function() {
@@ -419,6 +431,7 @@ var t123: ReturnType<typeof setInterval> | null = setInterval(function() {
             init();
         } catch (err) {
             console.warn('[Gamepad] Init failed, cleaning up partial DOM:', err);
+            destroyJoystick();
             ['cur', 'zone'].forEach(function(id) { var n = document.getElementById(id); if (n) n.remove(); });
             document.documentElement.removeAttribute('data-lm-neo-gamepad');
         }

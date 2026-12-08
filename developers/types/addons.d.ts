@@ -64,6 +64,7 @@ declare var googletag: LmGoogleTagApi | undefined;
 
 interface LmNippleManager {
     on(evt: string, cb: (evt: unknown, data: { position: { x: number; y: number }; force: number }) => void): void;
+    destroy?(): void;
 }
 interface LmNippleJs {
     create(options: { zone: HTMLElement; color: string }): LmNippleManager;
@@ -357,8 +358,6 @@ interface Window {
     iAgar?: LmIAgarState;
     holdOffSpawn?: boolean;
     prevBg?: string;
-    keyDown?: (this: string | number | null, code?: unknown) => void;
-    keyUp?: (this: string | number | null, code?: unknown) => void;
     nipplejs?: LmNippleJs;
     drawApp?: LmAddonDrawApp;
     unsafeWindow?: LmDeltaAddonWindow;

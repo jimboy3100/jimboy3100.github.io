@@ -42,9 +42,25 @@
         var cachedWidth = -1;
         var cachedGrad = null;
         var s = null;
+        /* only the game's own canvas (#canvas) is drawn bleeding: other canvases of the page (menus,
+         * other add-ons, skin previews) keep their drawing (#133 L9) */
+        var gameCanvas = null;
+        var isGameCanvas = function (c) {
+            if (!c)
+                return false;
+            if (!gameCanvas || !gameCanvas.isConnected)
+                gameCanvas = document.getElementById('canvas');
+            return !!gameCanvas && c === gameCanvas;
+        };
+        /* the music no longer starts by itself: only with localStorage lmBleedingModAudio = "1" (#133 L9) */
+        var audioOptIn = false;
+        try {
+            audioOptIn = _w.localStorage.getItem('lmBleedingModAudio') === '1';
+        }
+        catch (_e) { }
         var tcm = {
             active: false,
-            audioEnabled: true,
+            audioEnabled: audioOptIn,
             prototypes: {
                 canvas: CanvasRenderingContext2D.prototype,
                 old: {},
@@ -68,7 +84,7 @@
                     return;
                 tcm.prototypes.old[name] = orig;
                 var wrapper = function () {
-                    if (!tcm.active)
+                    if (!tcm.active || !isGameCanvas(this.canvas))
                         return orig.apply(this, arguments);
                     var prevStyle = useStroke ? this.strokeStyle : this.fillStyle;
                     var restored = false;
