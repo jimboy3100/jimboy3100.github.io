@@ -103,6 +103,91 @@ interface TrophyGameEvidenceAdapter {
     subscribe(request: TrophyEvidenceRequest, sink: TrophyEvidenceSink): TrophySubscription;
 }
 
+/* ---------------------------------------------------------------- raw observations: adapter -> evidence builder (spec/observations.md) */
+
+/** The authoritative status an adapter observes (the status message without its header). */
+interface TrophyObservedStatus {
+    readonly scope: string;
+    readonly mode: string;
+    readonly eligible: boolean;
+    readonly reason: TrophyIneligibleReason | '';
+}
+
+/** What an adapter declares when it lets the SDK build its evidence (observation contract version 1).
+ * The game-specific values are the adapter's: the SDK assumes none of them. */
+interface TrophyEvidenceBuilderOptions {
+    /** the observation contract version the adapter writes (1) */
+    readonly version: 1;
+    readonly descriptor: TrophyAdapterDescriptor;
+    /** random id of the page's observation session; prefix of every token the builder makes */
+    readonly session: TrophyToken;
+    /** the monotonic clock of the observations (status changes are stamped with it) */
+    mono(): number;
+    /** the current authoritative status, read at subscribe and at statusChanged() */
+    status(): TrophyObservedStatus;
+    /** the most own cells one cells observation may hold (1..limits.ownCellsMax; default
+     * limits.ownCellsMax); more is an overflow */
+    readonly cellsMax?: number;
+    /** split.confirmed and virus.remote: the new own cells of a split request arrive within splitMs of
+     * it; new own cells within popMs of an own virus eat may be the pop's. Without both, a request for
+     * those capabilities is refused */
+    readonly splitMs?: number;
+    readonly popMs?: number;
+    /** rank.fresh: a board observation is fresh for rankFreshMs. Without it, a request for rank.fresh is
+     * refused */
+    readonly rankFreshMs?: number;
+}
+
+/** The header of an observation of the game's committed state: commit time (monotonic ms), the
+ * connection generation and world epoch (a change of either is a reset), the earning life number
+ * (0: none) and the committed world update's ordinal (0: not from a world update). */
+interface TrophyObservationHeader {
+    readonly t: number;
+    readonly connection: number;
+    readonly epoch: number;
+    readonly life: number;
+    readonly packet: number;
+}
+
+/** The observations an adapter reports, in the order the game committed them (spec/observations.md).
+ * Records of a world update (consumption kinds, eat.detail, cells) come before its 'world'. */
+type TrophyObservation =
+    | TrophyObservationHeader & Readonly<{ kind: 'life.start'; joined: boolean }>
+    | TrophyObservationHeader & Readonly<{ kind: 'life.end'; cause: TrophyLifeEndMessage['cause'] }>
+    | TrophyObservationHeader & Readonly<{ kind: 'gap'; reason: 'stall' | 'fault' | 'overflow' | 'invalid' | 'clock' }>
+    | TrophyObservationHeader & Readonly<{ kind: 'eat'; target: 'food' | 'virus' | 'ejected' | 'cell' | 'ownUnit'; mass: number }>
+    | TrophyObservationHeader & Readonly<{ kind: 'loss'; by: 'cell' | 'virus' | 'ownUnit' | 'unknown'; mass: number }>
+    | TrophyObservationHeader & Readonly<{ kind: 'merge' | 'own.added' | 'own.removed'; mass: number }>
+    | TrophyObservationHeader & Readonly<{ kind: 'world'; mass: number; count: number; intervalMs: number }>
+    | TrophyObservationHeader & Readonly<{ kind: 'board'; rank: number; listed: number }>
+    | TrophyObservationHeader & Readonly<{ kind: 'board.interval'; intervalMs: number; worst: number }>
+    /** detail (only while wants() is true): one eat with a local cell or a virus involved. victim and
+     * eater are cell incarnation numbers (never reused in the session; eater 0: not in view); roles: own
+     * (a cell of the earning life), player (another player's cell), virus, unknown (the eater is not in
+     * view), other (anything else that ate an own cell); masses before the update (eaterMass -1:
+     * unknown); ordinary: a virus victim that did not move at its last committed update */
+    | Readonly<{ kind: 'eat.detail'; packet: number; victim: number; eater: number; victimRole: 'own' | 'player' | 'virus'; eaterRole: 'own' | 'player' | 'unknown' | 'other'; mass: number; eaterMass: number; ordinary: boolean }>
+    /** detail: the own cells after the commit (flat: incarnation, mass, ...), one key per other local
+     * life (unit), remoteUnproven: a remote cell may be a local unit's (independence not proven),
+     * unexplained: an own cell left without an eat record */
+    | Readonly<{ kind: 'cells'; packet: number; cells: readonly number[]; units: readonly string[]; remoteUnproven: boolean; unexplained: boolean }>
+    /** detail: the earning life's split request went out at t (an intent, not a split) */
+    | Readonly<{ kind: 'split.sent'; t: number }>;
+
+/** The SDK's evidence builder (DailyTrophies.evidenceBuilder): a complete TrophyGameEvidenceAdapter
+ * built from raw observations. Every call is synchronous, bounded by the observations of one update,
+ * never throws to the caller for an observation and publishes nothing without a subscription. */
+interface TrophyEvidenceBuilder {
+    readonly adapter: TrophyGameEvidenceAdapter;
+    observe(observation: TrophyObservation): void;
+    /** the current subscription needs the detail observations */
+    wants(): boolean;
+    /** the board observation of the update ended: a held board is published without an interval */
+    flush(): void;
+    /** the status may have changed: a changed status is published */
+    statusChanged(): void;
+}
+
 /* ---------------------------------------------------------------- evidence messages: adapter -> SDK (spec/evidence.md) */
 
 interface TrophyMessageHeader {
@@ -699,6 +784,9 @@ interface TrophySdkGlobal {
      * <id>' when a requirement is not met */
     dispatcher(day: TrophyGroupedDay, offers: readonly Pick<TrophyCapabilityOffer, 'id' | 'revision'>[], checkpoint?: TrophyGroupCheckpoint): TrophyDispatcher;
     create(platform: TrophyPlatform): TrophySdk;
+    /** contract 1.2.0: the evidence builder for adapters that report raw observations
+     * (spec/observations.md); throws for invalid options */
+    evidenceBuilder(options: TrophyEvidenceBuilderOptions): TrophyEvidenceBuilder;
     isDate(date: string): boolean;
     utcDay(wall: number): Readonly<{ year: number; date: string; start: number; end: number; annual: boolean }>;
     key(scope: string, year: number, date: string): string;

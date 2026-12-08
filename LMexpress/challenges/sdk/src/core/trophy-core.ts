@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.1.0 (#140): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.2.0 (#143): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -17,7 +17,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 1, version: '1.1.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 2, version: '1.2.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -405,6 +405,408 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const v = obj(raw), listed = count(v.listed), rank = count(v.rank);
         if (listed < 1 || listed > 1000 || rank > listed) throw bad();
         return Object.freeze({ rank, listed, intervalMs: time(v.intervalMs), worst: count(v.worst) });
+    }
+
+    /* ---------------------------------------------------------------- the evidence builder (observations.md) */
+
+    /* records of one update (consumption: limits.consumptionMax; combat and split interactions
+     * together: RECORDS_MAX) and the split requests held */
+    const RECORDS_MAX = 512, SPLIT_PENDING_MAX = 8;
+    /* the requests that need the detail observations */
+    const DETAIL: readonly string[] = ['ownership', 'world.cells', 'combat.eats', 'combat.accounting', 'merge.natural', 'rank.fresh', 'split.confirmed', 'virus.remote', 'interference'];
+    const NO_UNITS: readonly string[] = Object.freeze([]);
+    type Body = TrophyEvidenceMessage extends infer E ? E extends TrophyEvidenceMessage ? Omit<E, 'generation' | 'seq' | 'at'> : never : never;
+    type Obs<K extends TrophyObservation['kind']> = Extract<TrophyObservation, { kind: K }>;
+    const span = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+    /* One adapter's evidence from its raw observations: the subscription and its generation, status,
+     * streams, lives and resets, the transaction of each update (staging, bounds, completeness),
+     * own-cell incarnations and births, combat records and their accounting, the rank view, and the
+     * correlation of split requests, births and virus pops. Game-specific values are the adapter's
+     * options; the tokens are <session>.l<life>, .c<connection>.e<epoch>.s<segment> (stream),
+     * .c<connection> (server), .i<n> (own or remote cell incarnation), .p<n> (the owner of remote
+     * incarnation n), .x<k> (an eater out of view), .a<k> (a split action), .<unit key> (a unit). */
+    function evidenceBuilder(o: TrophyEvidenceBuilderOptions): TrophyEvidenceBuilder {
+        const cellsMax = o && o.cellsMax !== undefined ? o.cellsMax : limits.ownCellsMax;
+        if (!o || o.version !== 1 || !o.descriptor || !identity(o.session) || typeof o.mono !== 'function' || typeof o.status !== 'function' || !posInt(cellsMax) || cellsMax > limits.ownCellsMax ||
+            (o.splitMs !== undefined && !span(o.splitMs)) || (o.popMs !== undefined && !span(o.popMs)) || (o.rankFreshMs !== undefined && !span(o.rankFreshMs))) throw new Error('Invalid evidence builder options');
+        const descriptor = o.descriptor, splitMs = o.splitMs, popMs = o.popMs, rankFreshMs = o.rankFreshMs;
+        interface Sub {
+            readonly generation: string;
+            readonly sink: TrophyEvidenceSink;
+            seq: number;
+            /* the families requested: world (world.mass, world.cells, world.interval), its cells and
+             * interval, consumption, combat, split interactions, rank (rank.fresh), board (rank.listed) */
+            readonly world: boolean;
+            readonly cells: boolean;
+            readonly interval: boolean;
+            readonly consumption: boolean;
+            readonly combat: boolean;
+            readonly accounting: boolean;
+            readonly split: boolean;
+            readonly rank: boolean;
+            readonly board: boolean;
+            /* any world family: a world update becomes a transaction */
+            readonly tx: boolean;
+            /* the detail is needed; owners are then complete */
+            readonly detail: boolean;
+            closed: boolean;
+        }
+        let sub: Sub | null = null, lastAt = 0, lastStatus = '', scope = '';
+        /* the observation header: connection generation, world epoch, life; segment: the stream */
+        let conn = 0, epoch = 0, life = 0, segment = 0, packet = 0, spawn = false;
+        /* the records of the open update; overflow or an invalid update: no transaction */
+        const buffer: TrophyConsumption[] = [];
+        const combatBuf: TrophyCombatEat[] = [];
+        const splitBuf: TrophySplitInteraction[] = [];
+        let bufPacket = -1, bufBad = false, incomplete = false;
+        /* the open update: a record no requested kind describes (flaw), records with another player's
+         * cell (foreign), an own virus eat (pop) */
+        let flaw = false, foreign = 0, popHere = false;
+        /* the cells observation of the open update (copied) */
+        let wx: { packet: number; cells: number[]; unexplained: boolean } | null = null;
+        /* the local lives other than the earning one, and whether a remote cell may be a unit's */
+        let units: readonly string[] = NO_UNITS, unitsKey = '', multibox = false;
+        /* own incarnations of the last world transaction of this life (two sets in turn); seed: the next
+         * one starts the comparison (its cells are not births) */
+        let prevCells = new Set<number>(), nextCells = new Set<number>(), seed = true;
+        /* the last world transaction of this life: own mass and count (-1: none since the seed) */
+        let lastMass = -1, lastCount = -1, popAt = -Infinity, actionSeq = 0, unknownSeq = 0;
+        /* split requests not yet matched (their times) */
+        const pending: number[] = [];
+        /* the last board of this life (rank.fresh) and the rank epoch */
+        let lastBoard: Readonly<{ rank: number; listed: number; t: number; stream: string }> | null = null;
+        let rankEpoch = 0, rankFresh = false, rankValue: number | null = null, rankPop = -1, rankStream = '', rankOutside = false;
+        /* combat.accounting: world transactions of the current stream and whether all were complete */
+        let segTx = 0, segClean = true;
+        let held: Readonly<{ rank: number; listed: number; t: number }> | null = null;
+        const lifeToken = (): string => o.session + '.l' + life;
+        const streamToken = (): string => o.session + '.c' + conn + '.e' + epoch + '.s' + segment;
+        /* a cell incarnation; the owner of a remote one (one per incarnation: no remote cell is linked to
+         * a player); an eater out of view; a split request */
+        const cellToken = (n: number): string => o.session + '.i' + n;
+        const remoteOwner = (n: number): string => o.session + '.p' + n;
+
+        function send(body: Body, t: number): void {
+            const s = sub;
+            if (!s || s.closed) return;
+            const at = Math.max(lastAt, t);
+            lastAt = at;
+            try { s.sink.publish(Object.freeze({ ...body, generation: s.generation, seq: ++s.seq, at })); } catch (e) { /* the sink never throws; the game never sees it */ }
+        }
+        /* combat.accounting: the end of the current stream's accounting segment; complete only when the
+         * caller's end loses nothing (a death after its last update, a stall) and every world
+         * transaction of the segment was complete */
+        function settle(ok: boolean, t: number): void {
+            const s = sub, n = segTx, clean = segClean;
+            segTx = 0; segClean = true;
+            if (!s || s.closed || !s.accounting || !n) return;
+            send({ kind: 'lifecycle', transition: 'combat.settled', stream: streamToken(), life: lifeToken(), complete: ok && clean }, t);
+        }
+        /* evidence of the coming updates may not continue the last one: births and splits restart */
+        function forget(): void { seed = true; pending.length = 0; lastMass = -1; lastCount = -1; }
+        function statusChanged(): void {
+            if (!sub) return;
+            const st = o.status();
+            const k = st.scope + '|' + st.mode + '|' + st.eligible + '|' + st.reason;
+            if (k === lastStatus) return;
+            /* an eligibility, scope or mode change starts a new stream */
+            if (lastStatus) { settle(false, o.mono()); segment++; }
+            lastStatus = k;
+            scope = st.scope;
+            send({ kind: 'status', session: o.session, scope: st.scope, mode: st.mode, eligible: st.eligible, reason: st.reason }, o.mono());
+        }
+        function clear(): void {
+            buffer.length = 0; combatBuf.length = 0; splitBuf.length = 0;
+            bufPacket = -1; bufBad = false; flaw = false; foreign = 0; popHere = false;
+        }
+        function open(p: number): void { if (p !== bufPacket) { clear(); bufPacket = p; } }
+        function header(h: TrophyObservationHeader): void {
+            if (h.connection === conn && h.epoch === epoch) return;
+            const first = conn === 0 && epoch === 0, why = h.connection !== conn ? 'connection' as const : 'world' as const;
+            if (!first) settle(false, h.t);
+            conn = h.connection; epoch = h.epoch;
+            segment++;
+            clear();
+            forget();
+            lastBoard = null;
+            if (!first) send({ kind: 'lifecycle', transition: 'reset', reason: why }, h.t);
+        }
+        function base() {
+            const s = sub, full = !!s && s.detail;
+            return {
+                kind: 'transaction' as const, session: o.session, scope, server: o.session + '.c' + conn, connection: conn, epoch, packet,
+                stream: streamToken(), life: lifeToken(), owners: Object.freeze({ local: lifeToken(), units: full ? units : NO_UNITS, complete: full }),
+                spawnConfirmed: spawn, time: null
+            };
+        }
+        /* the rank view of a world transaction (rank.fresh): the own row of the last board of this
+         * stream, fresh while at most rankFreshMs old; rank null when not fresh or not listed (an exact
+         * rank outside the listed rows is never known); population: the players the board proves (its
+         * rows, plus the player when not among them); the epoch changes at every change of rank,
+         * freshness, population, the outside marker or stream.
+         * Revision 2: listed, the rows of the fresh board (0: not fresh), and outside, the board lists
+         * them and none is the player's while he is alive (alive: own cells in this transaction). The
+         * board is of this life only (lastBoard is cleared at every life start and reset; the adapter
+         * reports a board only while the earning life plays), so a spawn, a death or the time between
+         * lives is never "outside" */
+        function rankView(t: number, alive: boolean): TrophyRankView {
+            const b = lastBoard, stream = streamToken();
+            const fresh = !!b && b.stream === stream && t >= b.t && t - b.t <= (rankFreshMs as number);
+            const rank = fresh && b && b.rank > 0 ? b.rank : null;
+            const population = fresh && b ? (b.rank > 0 ? b.listed : b.listed + 1) : 0;
+            const listed = fresh && b ? b.listed : 0, outside = fresh && !!b && b.rank === 0 && alive;
+            if (fresh !== rankFresh || rank !== rankValue || population !== rankPop || stream !== rankStream || outside !== rankOutside) {
+                rankEpoch++; rankFresh = fresh; rankValue = rank; rankPop = population; rankStream = stream; rankOutside = outside;
+            }
+            return Object.freeze({ owner: rank !== null ? lifeToken() : null, rank, fresh, population, epoch: rankEpoch, listed, outside });
+        }
+        /* one world transaction (death: the losses of the update that ended the life) */
+        function world(mass: number, count: number, dt: number, t: number, death: boolean): void {
+            const s = sub;
+            /* the death's losses belong to the life that was eligible: the status the death changed
+             * follows its end */
+            if (!death) statusChanged();
+            const x = wx && wx.packet === packet ? wx : null;
+            wx = null;
+            if (popHere) popAt = t;
+            if (!s || s.closed || !s.tx) { clear(); spawn = false; return; }
+            if (bufBad || incomplete || (s.detail && !death && !x)) {
+                /* never a partial transaction: a gap instead (a missing cells observation: the
+                 * subscription changed inside the update) */
+                if (bufBad || (s.detail && !death && !x && !incomplete)) send({ kind: 'gap', reason: bufBad ? 'overflow' : 'capability' }, t);
+                settle(false, t);
+                clear(); incomplete = false; spawn = false; segment++;
+                forget();
+                return;
+            }
+            let complete = true, births = 0, cells: TrophyOwnedCell[] | null = null, split: TrophySplitInteraction | null = null;
+            if (s.detail) {
+                /* while a remote cell may be a unit's, it is not proven independent */
+                if (flaw || (foreign && multibox) || (x && x.unexplained && (s.combat || s.split))) complete = false;
+                const L = lifeToken(), list = x ? x.cells : [];
+                cells = [];
+                const born: string[] = [];
+                nextCells.clear();
+                for (let i = 0; i + 1 < list.length; i += 2) {
+                    const n = list[i] as number, m = list[i + 1] as number;
+                    nextCells.add(n);
+                    const id = cellToken(n);
+                    cells.push(Object.freeze({ id, mass: m, owner: L }));
+                    if (!seed && !prevCells.has(n)) born.push(id);
+                }
+                const swap = prevCells; prevCells = nextCells; nextCells = swap;
+                births = born.length;
+                if (s.split && !death) {
+                    while (pending.length && t - (pending[0] as number) > (splitMs as number)) pending.shift();
+                    /* new own cells come from a split request or a pop (an own cell ate a virus), or
+                     * are the spawn's (the first world transaction of a life); exactly one request and
+                     * no pop near: that request's split, else nothing is said and the update is
+                     * incomplete when a request or nothing explains them */
+                    if (born.length && lastCount > 0) {
+                        const popNear = t - popAt <= (popMs as number);
+                        if (!popNear && pending.length === 1 && born.length <= lastCount) {
+                            split = Object.freeze({ kind: 'split' as const, owner: L, action: o.session + '.a' + (++actionSeq), children: Object.freeze(born), beforeMass: lastMass, beforeCount: lastCount });
+                        } else if (pending.length || !popNear) complete = false;
+                        pending.length = 0;
+                    }
+                }
+                seed = false;
+                lastMass = mass; lastCount = count;
+            }
+            segTx++;
+            if (!complete) segClean = false;
+            const head = base();
+            send({
+                ...head, source: 'world', complete,
+                ...(s.world ? { world: Object.freeze({ mass, count, ...(s.cells && cells ? { births, cells: Object.freeze(cells) } : {}), ...(s.interval ? { intervalMs: dt } : {}) }) } : {}),
+                ...(s.rank ? { rank: rankView(t, !death && count > 0) } : {}),
+                ...(s.combat ? { combat: Object.freeze(combatBuf.slice()) } : {}),
+                /* a split comes first: its request preceded the update */
+                ...(s.split ? { splitInteractions: Object.freeze(split ? [split as TrophySplitInteraction, ...splitBuf] : splitBuf.slice()) } : {}),
+                ...(s.consumption ? { consumption: Object.freeze(buffer.slice()) } : {})
+            }, t);
+            clear();
+            spawn = false;
+        }
+        function flush(): void {
+            const h = held, s = sub;
+            held = null;
+            if (!h || !s || s.closed || !s.board) return;
+            statusChanged();
+            const head = base();
+            send({ ...head, source: 'board', complete: true, board: Object.freeze({ rank: h.rank, listed: h.listed, intervalMs: 0, worst: 0 }) }, h.t);
+        }
+        function record(ev: Exclude<TrophyObservation, Obs<'eat.detail' | 'cells' | 'split.sent'>>): void {
+            if (!sub) return;
+            if (held && ev.kind !== 'board.interval') flush();
+            if (ev.kind === 'life.end') {
+                /* the losses of the update that ended the life come first, then the settled
+                 * accounting, then the end (mass 0) */
+                if (ev.cause === 'death' && (buffer.length || combatBuf.length || splitBuf.length || flaw) && bufPacket > packet) { packet = bufPacket; world(0, 0, 0, ev.t, true); }
+                clear();
+                settle(ev.cause === 'death', ev.t);
+                send({ kind: 'lifecycle', transition: 'life.end', stream: streamToken(), life: lifeToken(), cause: ev.cause }, ev.t);
+                header(ev);
+                return;
+            }
+            header(ev);
+            switch (ev.kind) {
+                case 'life.start':
+                    settle(false, ev.t);
+                    life = ev.life; segment++; spawn = !ev.joined; incomplete = false;
+                    clear();
+                    forget();
+                    /* a life already running when observation began: its cells are not births */
+                    prevCells.clear();
+                    seed = ev.joined;
+                    lastBoard = null; popAt = -Infinity;
+                    statusChanged();
+                    send({ kind: 'lifecycle', transition: 'life.start', stream: streamToken(), life: lifeToken(), spawnConfirmed: !ev.joined }, ev.t);
+                    return;
+                case 'eat': case 'loss': case 'merge': case 'own.added': case 'own.removed': {
+                    if (ev.life !== life) return;
+                    open(ev.packet);
+                    if (buffer.length >= limits.consumptionMax) { bufBad = true; return; }
+                    buffer.push(ev.kind === 'eat' ? Object.freeze({ kind: 'eat' as const, target: ev.target, mass: ev.mass }) :
+                        ev.kind === 'loss' ? Object.freeze({ kind: 'loss' as const, by: ev.by, mass: ev.mass }) :
+                            ev.kind === 'merge' ? Object.freeze({ kind: 'merge' as const, mass: ev.mass }) : Object.freeze({ kind: ev.kind, mass: ev.mass }));
+                    return;
+                }
+                case 'world':
+                    if (ev.life !== life) return;
+                    if (bufPacket !== ev.packet) clear();
+                    packet = ev.packet;
+                    world(ev.mass, ev.count, ev.intervalMs, ev.t, false);
+                    return;
+                case 'gap':
+                    /* the stream changes; an update that lost evidence (overflow, invalid) publishes no
+                     * transaction. A stall loses no update: its segment settles complete; any other gap
+                     * may have lost one: births and splits restart */
+                    if (ev.reason === 'overflow' || ev.reason === 'invalid') incomplete = true;
+                    settle(ev.reason === 'stall', ev.t);
+                    if (ev.reason !== 'stall') forget();
+                    segment++;
+                    send({ kind: 'gap', reason: ev.reason }, ev.t);
+                    return;
+                case 'board':
+                    if (ev.life !== life) return;
+                    held = Object.freeze({ rank: ev.rank, listed: ev.listed, t: ev.t });
+                    lastBoard = Object.freeze({ rank: ev.rank, listed: ev.listed, t: ev.t, stream: streamToken() });
+                    return;
+                case 'board.interval': {
+                    const h = held, s = sub;
+                    held = null;
+                    if (!h || !s || s.closed || !s.board || ev.life !== life) return;
+                    statusChanged();
+                    const head = base();
+                    send({ ...head, source: 'board', complete: true, board: Object.freeze({ rank: h.rank, listed: h.listed, intervalMs: ev.intervalMs, worst: ev.worst }) }, ev.t);
+                    return;
+                }
+            }
+        }
+        /* one eat with a local cell or a virus involved, as combat and split interaction records. A local
+         * cell eating a local cell is the contract's merge (merge.natural, the adapter's offer, certifies
+         * that it is a natural one) */
+        function eatDetail(x: Obs<'eat.detail'>): void {
+            const s = sub;
+            open(x.packet);
+            if (!s || !s.detail || bufBad) return;
+            if (combatBuf.length + splitBuf.length >= RECORDS_MAX - 2) { bufBad = true; return; }
+            const L = lifeToken();
+            if (x.victimRole === 'virus') {
+                /* an own cell ate a virus: a pop (its new cells are no split) */
+                if (x.eaterRole === 'own') { popHere = true; return; }
+                if (x.eaterRole !== 'player' || !s.split) return;
+                foreign++;
+                if (!(x.eaterMass > 0)) { flaw = true; return; }
+                splitBuf.push(Object.freeze({ kind: 'virus' as const, eaterOwner: remoteOwner(x.eater), eater: cellToken(x.eater), virus: cellToken(x.victim), beforeMass: x.eaterMass, ordinaryNearby: x.ordinary }));
+                return;
+            }
+            if (x.victimRole === 'own') {
+                switch (x.eaterRole) {
+                    case 'own':
+                        if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: L, kind: 'merge' as const, mass: x.mass }));
+                        return;
+                    case 'player':
+                        foreign++;
+                        if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: remoteOwner(x.eater), kind: 'loss' as const, mass: x.mass }));
+                        if (s.split) {
+                            if (x.eaterMass > 0) splitBuf.push(Object.freeze({ kind: 'loss' as const, victimOwner: L, eaterOwner: remoteOwner(x.eater), victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass, eaterMass: x.eaterMass }));
+                            else flaw = true;
+                        }
+                        return;
+                    case 'unknown':
+                        if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: o.session + '.x' + (++unknownSeq), victimOwner: L, eaterOwner: null, kind: 'unknown-loss' as const, mass: x.mass }));
+                        if (s.split) splitBuf.push(Object.freeze({ kind: 'unknown-loss' as const }));
+                        return;
+                    default:
+                        /* no kind of the contract describes it */
+                        flaw = true;
+                        return;
+                }
+            }
+            if (x.eaterRole !== 'own') return;
+            foreign++;
+            if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: remoteOwner(x.victim), eaterOwner: L, kind: 'enemy' as const, mass: x.mass }));
+            if (s.split) splitBuf.push(Object.freeze({ kind: 'capture' as const, victimOwner: remoteOwner(x.victim), eaterOwner: L, victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass }));
+        }
+        function detail(x: Obs<'eat.detail' | 'cells' | 'split.sent'>): void {
+            const s = sub;
+            if (!s || s.closed || !s.detail) return;
+            if (held) flush();
+            switch (x.kind) {
+                case 'eat.detail': eatDetail(x); return;
+                case 'cells': {
+                    open(x.packet);
+                    if (x.cells.length > 2 * cellsMax || x.cells.length % 2) { bufBad = true; return; }
+                    wx = { packet: x.packet, cells: x.cells.slice(), unexplained: x.unexplained };
+                    multibox = x.remoteUnproven;
+                    const k = x.units.join(',');
+                    if (k !== unitsKey) { unitsKey = k; units = Object.freeze(x.units.map(u => o.session + '.' + u)); }
+                    return;
+                }
+                case 'split.sent':
+                    if (!s.split) return;
+                    if (pending.length >= SPLIT_PENDING_MAX) pending.shift();
+                    pending.push(x.t);
+                    return;
+            }
+        }
+        function observe(x: TrophyObservation): void {
+            switch (x.kind) {
+                case 'eat.detail': case 'cells': case 'split.sent': detail(x); return;
+                default: record(x);
+            }
+        }
+        const adapter: TrophyGameEvidenceAdapter = Object.freeze({
+            descriptor,
+            subscribe(request: TrophyEvidenceRequest, sink: TrophyEvidenceSink): TrophySubscription {
+                const wanted: readonly TrophyCapabilityRequirement[] | null = request && Array.isArray(request.capabilities) ? request.capabilities : null;
+                if (!request || request.contractMajor !== 1 || typeof request.generation !== 'string' || !wanted) throw new Error('Unsupported request');
+                const ids = new Set(wanted.map(c => c.id));
+                const has = (id: string): boolean => ids.has(id);
+                const world = has('world.mass') || has('world.interval') || has('world.cells'), consumption = has('consumption.own');
+                const combat = has('combat.eats') || has('combat.accounting') || has('merge.natural');
+                const split = has('split.confirmed') || has('virus.remote'), rank = has('rank.fresh');
+                /* a timing the adapter did not declare is never assumed */
+                if ((split && (splitMs === undefined || popMs === undefined)) || (rank && rankFreshMs === undefined)) throw new Error('Unsupported request');
+                const s: Sub = {
+                    generation: request.generation, sink, seq: 0, closed: false,
+                    world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
+                    board: has('rank.listed'), tx: world || consumption || combat || split || rank, detail: DETAIL.some(has)
+                };
+                sub = s;
+                lastStatus = '';
+                held = null;
+                segTx = 0; segClean = true;
+                wx = null;
+                forget();
+                statusChanged();
+                return Object.freeze({ close(): void { s.closed = true; if (sub === s) sub = null; } });
+            }
+        });
+        const wants = (): boolean => !!sub && !sub.closed && sub.detail;
+        return Object.freeze({ adapter, observe, wants, flush, statusChanged });
     }
 
     /* ---------------------------------------------------------------- the attachment runtime (lifecycle-and-clocks.md) */
@@ -968,5 +1370,5 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             }
         });
     }
-    return Object.freeze({ contract, limits, authoring, registerDay, loadDay, negotiate, dispatcher, create, isDate, utcDay, key, totals });
+    return Object.freeze({ contract, limits, authoring, registerDay, loadDay, negotiate, dispatcher, create, evidenceBuilder, isDate, utcDay, key, totals });
 })();
