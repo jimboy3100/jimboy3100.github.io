@@ -329,6 +329,35 @@ function verifyPhoneLoader(): Promise<void> {
                 'play.html: LMmobile.js through _lmLoader, ' + fails + ' failure(s): ' + JSON.stringify([calls, told]));
         }
         console.log('ok play.html: LMmobile.js through the feature loader, one more try, then the player is told');
+        /* Touch controls (touchControls, #137): a mouse and a touchscreen (a touch laptop) loads LMmobile only
+         * with the setting on (read from the stored settings before they load, or switched on later), and
+         * marks it a hybrid (_lmTouchHybrid: phone-only parts stay off); a mouse without a touchscreen never */
+        const laptop = (q: string) => ({ matches: q === '(any-pointer: fine)' || q === '(pointer: fine)' });
+        for (const c of [
+            { touch: 10, stored: '{"touchControls":"on"}', later: false, want: true },
+            { touch: 10, stored: '{"touchControls":"auto"}', later: false, want: false },
+            { touch: 10, stored: null, later: false, want: false },
+            { touch: 10, stored: '{broken', later: false, want: false },
+            { touch: 0, stored: '{"touchControls":"on"}', later: false, want: false },
+            { touch: 10, stored: null, later: true, want: true },
+            { touch: 0, stored: null, later: true, want: false }
+        ]) {
+            const calls: string[] = [];
+            const on: Array<(d: { key: string; value: unknown }) => void> = [];
+            const win: Record<string, unknown> = {
+                matchMedia: laptop, toastr: { error() { } },
+                _lmLoader: { load: (id: string) => { calls.push(id); return Promise.resolve(); }, retry: () => Promise.resolve() },
+                _lmHooks: { on: (n: string, fn: (d: { key: string; value: unknown }) => void) => { if (n === 'settingApplied') on.push(fn); } }
+            };
+            vm.runInNewContext(loader.code, {
+                document: doc, window: win, matchMedia: laptop, toastr: win.toastr, lmT: (k: string) => k,
+                navigator: { maxTouchPoints: c.touch }, localStorage: { getItem: (k: string) => (k === 'ogarioSettings' ? c.stored : null) }
+            });
+            if (c.later) for (const v2 of ['auto', 'on', 'on']) on.forEach((fn) => fn({ key: 'touchControls', value: v2 }));
+            assert(calls.join() === (c.want ? 'mobile' : '') && !!win._lmTouchHybrid === c.want,
+                'play.html: touch laptop ' + JSON.stringify(c) + ': ' + JSON.stringify([calls, win._lmTouchHybrid]));
+        }
+        console.log('ok play.html: Touch controls on a touch laptop: LMmobile only with the setting on (stored or switched on, once), never without a touchscreen');
     })();
 }
 

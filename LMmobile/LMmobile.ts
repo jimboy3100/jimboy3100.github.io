@@ -28,12 +28,18 @@
     }
     /* Touch-only devices: Windows touch laptops (mouse + touchscreen) keep the desktop UI.
      * (an old WebView may have no matchMedia: the cast says it can be missing) */
-    if (!(/** @type {{ matchMedia?: Window['matchMedia'] }} */ ((window) as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches)) return;
+    var _lmmTouchOnly = !!(/** @type {{ matchMedia?: Window['matchMedia'] }} */ ((window) as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+    /* A touch laptop with the Touch controls setting on (play.html's mobile-loader sets _lmTouchHybrid):
+     * the controls appear at the first touch and mouse and keyboard play stays as it is; the phone-only
+     * parts (forced fullscreen landscape, the portrait overlay, the phone menu layout, LM_IS_MOBILE)
+     * stay on touch-only devices. */
+    if (!_lmmTouchOnly && !window._lmTouchHybrid) return;
 
-    /* ── Global flag for other scripts to detect mobile mode ── */
+    /* ── Global flags for other scripts: touch controls on this page, and phone mode ── */
     /* loaded twice: two sets of buttons, every tap split twice */
-    if (window.LM_IS_MOBILE) return;
-    window.LM_IS_MOBILE = true;
+    if (window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) return;
+    window.LM_TOUCH_CONTROLS = true;
+    if (_lmmTouchOnly) window.LM_IS_MOBILE = true;
     /* The browser's emulated (compatibility) mouse events after a tap are trusted like a real mouse.
      * The one test of the mouse listeners (world-cell-updates.js, render-scene-gate.js,
      * input-handlers.js): a trusted event whose source fires touch events, or, where the browser has
@@ -54,8 +60,9 @@
     };
     /* drawRender.resizeCanvas gives phones their 2x backing store from this flag, but the canvas
      * was sized before the flag existed and stayed 1x until the first rotation, fullscreen or menu
-     * resize. Apply it once as soon as the renderer is there (at most 15 s of polling). */
-    (function () {
+     * resize. Apply it once as soon as the renderer is there (at most 15 s of polling). Phones only
+     * (LM_IS_MOBILE): a touch laptop keeps its canvas. */
+    if (_lmmTouchOnly) (function () {
         var tries = 0;
         var t = setInterval(function () {
             tries++;
@@ -85,6 +92,36 @@
     /* ═══════════════════════════════════════════════════════════
      *  CSS
      * ═══════════════════════════════════════════════════════════ */
+    /* Phones only (touch-only devices): the menu, its windows and the dialogs laid out for a small
+     * screen. A touch laptop's menu stays as it is (LM_IS_MOBILE: the core's menu bounds too). */
+    var phoneCss =
+        /* ── helloContainer: fit wider #skins-panel (370-550 px) without clipping or horizontal scrollbar ── */
+        '#helloContainer{width:max-content!important;min-width:920px!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
+        '.right-container{width:auto!important;min-width:280px!important}' +
+        '#overlays{overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
+        '#menu-footer{display:none!important}' +
+        '#LMPromoLegendFFA,#LMPromo,.modal-backdrop,#leaderboard-menu{display:none!important}' +
+        /* windows fit short landscape screens; close crosses big enough for a thumb */
+        /* (the dialogs only: module windows with this class scroll inside their own body) */
+        /* not the Game Over card: it scrolls inside itself, and a scrolling box around it cut off
+         * the death recap shown beside it */
+        '.lm-modal-overlay .lm-modal-container{max-height:96vh!important;overflow-y:auto!important}#lm-room-modal{max-height:94vh!important}' +
+        /* ── Export/Import & Hotkeys modals: stack cleanly and stay inside any phone viewport ── */
+        '#exp-imp{top:8px!important;bottom:8px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;-webkit-transform:translateX(-50%)!important;width:min(700px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
+        '#exp-imp-menu,#exp-imp-settings{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
+        '#exp-imp-menu{display:flex!important;flex-wrap:wrap!important;gap:6px!important;align-items:center!important}' +
+        '#exp-imp-settings{padding-bottom:16px!important}' +
+        '#exp-imp-settings textarea,#export-settings-btn,#import-settings-btn,#import-settings-btn2{width:calc(100% - 24px)!important;max-width:calc(100% - 24px)!important;box-sizing:border-box!important}' +
+        '#hotkeys{left:8px!important;right:8px!important;top:8px!important;bottom:8px!important;width:auto!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
+        '#hotkeys-menu,#hotkeys-cfg,#hotkeys-inst{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
+        '#hotkeys-menu{display:flex!important;flex-wrap:wrap!important;gap:6px!important;padding:10px!important}' +
+        '#hotkeys-menu .btn{margin:0!important}' +
+        '#hotkeys-cfg{min-height:140px!important;max-height:55vh!important;overflow-y:auto!important}' +
+        '#lm-room-close,.lm-modal-close,#lm-challenges-modal .lm-modal-header>button{min-width:44px!important;min-height:44px!important}' +
+        /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
+         * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */
+        'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}';
+
     var css = document.createElement('style');
     css.id = 'lm-mobile-css';
     css.textContent =
@@ -298,10 +335,6 @@
         '#lm-portrait-ov .icon{font-size:60px;animation:lm-rotate 2s ease-in-out infinite}' +
         '@keyframes lm-rotate{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}' +
 
-        /* ── helloContainer: fit wider #skins-panel (370-550 px) without clipping or horizontal scrollbar ── */
-        '#helloContainer{width:max-content!important;min-width:920px!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
-        '.right-container{width:auto!important;min-width:280px!important}' +
-        '#overlays{overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
 
         /* ── Lock HUD elements into fixed positions (prevent displacement) ── */
         '#minimap-hud{position:fixed!important;bottom:4px!important;right:4px!important;' +
@@ -316,27 +349,8 @@
         '#stats-hud{position:fixed!important;left:4px!important;' +
         'transform:scale(0.75)!important;transform-origin:bottom left!important;' +
         'display:none!important}' +
-        '#menu-footer{display:none!important}' +
-        '#LMPromoLegendFFA,#LMPromo,.modal-backdrop,#leaderboard-menu{display:none!important}' +
         /* replay bar: taller for a thumb and above the buttons (!important beats its inline bottom) */
         '#lm-replay-bar{height:26px!important;bottom:64px!important}' +
-        /* windows fit short landscape screens; close crosses big enough for a thumb */
-        /* (the dialogs only: module windows with this class scroll inside their own body) */
-        /* not the Game Over card: it scrolls inside itself, and a scrolling box around it cut off
-         * the death recap shown beside it */
-        '.lm-modal-overlay .lm-modal-container{max-height:96vh!important;overflow-y:auto!important}#lm-room-modal{max-height:94vh!important}' +
-        /* ── Export/Import & Hotkeys modals: stack cleanly and stay inside any phone viewport ── */
-        '#exp-imp{top:8px!important;bottom:8px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;-webkit-transform:translateX(-50%)!important;width:min(700px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
-        '#exp-imp-menu,#exp-imp-settings{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
-        '#exp-imp-menu{display:flex!important;flex-wrap:wrap!important;gap:6px!important;align-items:center!important}' +
-        '#exp-imp-settings{padding-bottom:16px!important}' +
-        '#exp-imp-settings textarea,#export-settings-btn,#import-settings-btn,#import-settings-btn2{width:calc(100% - 24px)!important;max-width:calc(100% - 24px)!important;box-sizing:border-box!important}' +
-        '#hotkeys{left:8px!important;right:8px!important;top:8px!important;bottom:8px!important;width:auto!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
-        '#hotkeys-menu,#hotkeys-cfg,#hotkeys-inst{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
-        '#hotkeys-menu{display:flex!important;flex-wrap:wrap!important;gap:6px!important;padding:10px!important}' +
-        '#hotkeys-menu .btn{margin:0!important}' +
-        '#hotkeys-cfg{min-height:140px!important;max-height:55vh!important;overflow-y:auto!important}' +
-        '#lm-room-close,.lm-modal-close,#lm-challenges-modal .lm-modal-header>button{min-width:44px!important;min-height:44px!important}' +
 
         /* ── Compact mobile stats overlay ── */
         '#lm-stats{position:fixed;top:4px;left:4px;z-index:100001;' +
@@ -368,9 +382,6 @@
          * drops the rule and keeps the old behaviour.) */
         '#toast-container>.toast:has(.message-nick,.command-nick){pointer-events:none!important}' +
         '#toast-container>.toast:has(.message-nick,.command-nick) :is(a,button){pointer-events:auto!important}' +
-        /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
-         * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */
-        'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}' +
         /* Compact adaptive Multibox switcher & direct selector */
         '#lm-mb-mobile{position:fixed;z-index:100000;width:48px;height:48px;padding:0;display:grid;place-items:center;box-sizing:border-box;border:0;background:none;cursor:pointer;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transform-origin:center center;font-family:var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif)}' +
         '#lm-mb-mobile[hidden],#lm-mb-mobile-picker[hidden],#lm-mb-mobile-picker>button[hidden]{display:none!important}' +
@@ -397,7 +408,11 @@
         '#lm-mb-roster .lm-mb-add{min-width:44px;justify-content:center}' +
         '#lm-mb-roster .lm-mb-grip{padding:4px 8px 4px 2px;font-size:16px}';
 
-    document.head.appendChild(css);
+    /* a touch laptop: the controls' styles with the controls, at its first touch (boot below) */
+    if (_lmmTouchOnly) {
+        css.textContent += phoneCss;
+        document.head.appendChild(css);
+    }
 
     /* ═══════════════════════════════════════════════════════════
      *  INIT
@@ -405,7 +420,16 @@
     var readyTimer = setInterval(function () {
         if (!document.getElementById('canvas')) return;
         clearInterval(readyTimer);
-        boot(); /* Boot immediately — canvas is ready */
+        if (_lmmTouchOnly) { boot(); return; } /* Boot immediately — canvas is ready */
+        /* a touch laptop: the controls at its first touch (Delta shows them at the first finger too);
+         * until then nothing changes, and a mouse alone never shows them. The touch that starts them
+         * already reaches their listeners (added while it is on its way to its target). */
+        var firstTouch = function () {
+            window.removeEventListener('touchstart', firstTouch, true);
+            document.head.appendChild(css);
+            boot();
+        };
+        window.addEventListener('touchstart', firstTouch, { capture: true, passive: true });
     }, 250);
 
     function boot() {
@@ -414,7 +438,8 @@
 
         /* ── Lock down browser zoom ── */
         // Force viewport meta (iOS 10+ ignores user-scalable=no, so we also use gesturestart)
-        var vp = document.querySelector('meta[name="viewport"]');
+        /* (phones: a touch laptop's page keeps its own zoom) */
+        var vp = _lmmTouchOnly ? document.querySelector('meta[name="viewport"]') : null;
         if (vp) {
             vp.setAttribute('content',
                 'width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no');
@@ -432,8 +457,9 @@
          * window._lmPhoneVis(true) right before it draws a frame and (false) right after it, so the
          * theme keeps the player's own values: this wrote the reduced ones into the theme itself, so a
          * save or a Theme Workshop preview / Revert kept them (and each load reduced
-         * them again), and the player's "Sectors background" setting was turned off. ── */
-        (function phoneVisuals() {
+         * them again), and the player's "Sectors background" setting was turned off. Phones only:
+         * a touch laptop draws the theme as it is. ── */
+        if (_lmmTouchOnly) (function phoneVisuals() {
             /* inGrid / grid: the theme's gridColor (a colour text); outGrid: its fainter colour */
             var inGrid: string | null = null, outGrid = '', keep = false, grid = '', food = 0;
             /** the player's grid colour at 0.3 of its opacity (a hex colour: 0.15, as before)
@@ -470,9 +496,9 @@
          *  MOBILE INPUT FIX — disable autocomplete on ALL inputs/textareas
          *  Prevents browser from suggesting passwords/cards/GPS on mobile.
          *  Does NOT set readonly — inputs stay fully clickable and pasteable.
-         *  Only runs on mobile (this file is gated by touch check).
+         *  Only runs on mobile (touch-only devices: a touch laptop's fields keep their autofill).
          * ═══════════════════════════════════════════════════════ */
-        (function mobileInputFix() {
+        if (_lmmTouchOnly) (function mobileInputFix() {
             function fixInput(el: Element & { _lmFixed?: boolean }) {
                 if (!el || el._lmFixed) return;
                 el._lmFixed = true;
@@ -517,8 +543,10 @@
 
         /* ── Fullscreen + Landscape helper ──
          * Works in browser; gracefully degrades in Google Play WebView/TWA
-         * where fullscreen/orientation are handled by AndroidManifest instead */
+         * where fullscreen/orientation are handled by AndroidManifest instead.
+         * Phones only: a touch laptop is never forced into fullscreen or landscape. */
         function goFullscreenLandscape() {
+            if (!_lmmTouchOnly) return;
             try {
                 /* the prefixed calls of older WebKit and IE */
                 var el: HTMLElement & { webkitRequestFullscreen?: () => Promise<void>, msRequestFullscreen?: () => Promise<void> } = document.documentElement;
@@ -532,8 +560,8 @@
             } catch (e) { }
         }
 
-        /* ── Auto-fullscreen on Play button tap ── */
-        (function hookPlayButtons() {
+        /* ── Auto-fullscreen on Play button tap (phones) ── */
+        if (_lmmTouchOnly) (function hookPlayButtons() {
             function hook(btn: Element & { _lmHooked?: boolean }) {
                 if (!btn || btn._lmHooked) return;
                 btn._lmHooked = true;
@@ -576,7 +604,8 @@
             var isPlaying = !isMenuVisible();
             /* tablets (short side 768 px or more) can play in portrait: no "rotate" overlay */
             var isTablet = Math.min(window.innerWidth, window.innerHeight) >= 768;
-            var on = isPortrait && isPlaying && !isTablet;
+            /* phones only: a touch laptop (or a tablet-laptop turned upright) plays in any orientation */
+            var on = _lmmTouchOnly && isPortrait && isPlaying && !isTablet;
             portOv.classList.toggle('on', on);
             document.body.classList.toggle('lm-portrait-on', on);
         }
@@ -2535,8 +2564,12 @@
         }
         function jHide() { jO.style.display = 'none'; jI.style.display = 'none'; }
 
-        /* inputs keep their long-press menu (paste a party code / nick); the target is an element */
-        document.addEventListener('contextmenu', function (e) { var t = mmAsType(e.target, window.Element); if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName)) e.preventDefault(); });
+        /* inputs keep their long-press menu (paste a party code / nick); the target is an element.
+         * A touch laptop: only a finger's long press, the mouse's right button keeps its menu. */
+        document.addEventListener('contextmenu', function (e) {
+            if (!_lmmTouchOnly && !(window.lmIsEmulatedMouse && window.lmIsEmulatedMouse(e))) return;
+            var t = mmAsType(e.target, window.Element); if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName)) e.preventDefault();
+        });
         document.body.addEventListener('touchmove', function (e) {
             if (e.target === canvas || e.target === document.body) e.preventDefault();
         }, { passive: false });
@@ -3094,6 +3127,8 @@
         function shouldUsePowerSaver(): boolean {
             if (prefs.powerSaver === 'on') return true;
             if (prefs.powerSaver === 'off') return false;
+            /* automatic: phones (a touch laptop's battery does not lower its canvas) */
+            if (!_lmmTouchOnly) return false;
             var dev = window.lmxNative && typeof window.lmxNative.getDeviceState === 'function'
                 ? window.lmxNative.getDeviceState()
                 : window.__lmxDeviceState;

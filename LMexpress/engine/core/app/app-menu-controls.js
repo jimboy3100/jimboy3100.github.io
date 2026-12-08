@@ -71,7 +71,13 @@
                     toastr.info(lmT('game1.set.gamepadLoading'));
             });
             box.append(gpRow);
+            /* Touch controls (touchControls): LMmobile on touch-only devices, or also on a touch laptop,
+             * where they appear at the first touch (play.html's mobile-loader; switched on here they load
+             * at once) */
+            box.append(head('settings.touchControlsHead', 'lmHkTouch'));
+            box.append($('<div class="row lm-hk-ctl lm-hk-btnrow lm-hk-touch"></div>'));
             cfg.prepend(box);
+            this.addChoiceBox('#lm-hk-controls .lm-hk-touch', 'touchControls', 'settings.touchControls', [['auto', 'settings.touchControlsAuto'], ['on', 'settings.touchControlsOn']]);
             box.after(head('pkg.hk.keyboard', 'lmHkKeyboard'));
             if (!document.getElementById('lm-hk-controls-style')) {
                 var st = document.createElement('style');

@@ -82,11 +82,11 @@
                  * angle calculations update cleanly regardless of active UI focus.
                  */
                 window.addEventListener('mousemove', function (e) {
-                    /* phones (LMmobile.js, touch-only): the browser's emulated mousemove after a
+                    /* touch controls (LMmobile.js: phones, a touch laptop with them on): the browser's emulated mousemove after a
                      * tap turned the cell toward the tapped minimap, leaderboard or button; the
                      * joystick steers with its own (untrusted) mouseAt events; a real mouse still
                      * moves it (LMmobile.js lmIsEmulatedMouse) */
-                    if (window.LM_IS_MOBILE && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted))
+                    if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted))
                         return;
                     /* the role timing of an accepted move (profiler-net.js: dispatch, handler, the
                      * committed aim; off: this one check) */

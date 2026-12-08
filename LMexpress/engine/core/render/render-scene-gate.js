@@ -48,9 +48,9 @@
             this.resetDeathScreen();
             this.canvas.onmousemove =
                 function (event) {
-                    /* phones: the browser's emulated mousemove after a tap does not move the
+                    /* touch controls (phones, touch laptops): the browser's emulated mousemove after a tap does not move the
                      * cursor (LMmobile.js lmIsEmulatedMouse); a real mouse and the joystick do */
-                    if (window.LM_IS_MOBILE && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(event) : event.isTrusted))
+                    if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(event) : event.isTrusted))
                         return;
                     LM.clientX =
                         event.clientX;

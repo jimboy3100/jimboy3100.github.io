@@ -758,9 +758,9 @@
                         }
                     }
                     else if (_lmCmd) {
-                        /* phones (LMmobile.js, touch-only): the browser's emulated mousedown after a tap
+                        /* touch controls (LMmobile.js: phones, a touch laptop with them on): the browser's emulated mousedown after a tap
                          * ran the MOUSE LEFT hotkey (split, feed...) wherever the finger tapped */
-                        if (1 === event.which && window.LM_IS_MOBILE && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(event) : event.isTrusted))
+                        if (1 === event.which && (window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(event) : event.isTrusted))
                             return;
                         event.preventDefault();
                         if (application) {

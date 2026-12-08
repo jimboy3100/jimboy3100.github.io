@@ -806,6 +806,15 @@
         0.01
       ]
     },
+    "touchControls": {
+      "label": "Touch controls",
+      "owner": "touch controls (LMmobile, play.html mobile-loader)",
+      "default": "auto",
+      "choices": [
+        "auto",
+        "on"
+      ]
+    },
     "showMiniMap": {
       "label": "Show minimap",
       "owner": "minimap",
