@@ -2383,5 +2383,51 @@ function timeIt(LL) {
     onku({ keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } });
     check('#134 LM-B30/B31: stale keyup fallback does not release newer press and held check tracks press-time command', b30Ok && b31Ok && feedUpCalls === 2 && otherUpCalls === 0);
 }
+/* Animated skins (modules/skins/gif-skins.js) past their byte budget: two big animations drawn at the same
+ * time; the second one stays static instead of freeing the playing first one, which then decoded again and
+ * freed the second (a decode without end). An animation not drawn for a while still makes room. */
+{
+    let gsClock = 1000;
+    const gsPosted = [];
+    let gsWorker = null;
+    class GsWorker {
+        constructor() {
+            this.onmessage = null;
+            this.onerror = null;
+            gsWorker = this;
+        }
+        postMessage(m) { gsPosted.push(m); }
+        terminate() { }
+    }
+    const gsCtx = {
+        performance: { now: () => gsClock },
+        setTimeout: (f) => { f(); return 1; }, setInterval: () => 1, clearInterval: () => { },
+        Worker: GsWorker, Blob: class {
+        }, URL: { createObjectURL: () => 'blob:gif' }, ImageData: class {
+        },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
+    };
+    gsCtx.window = gsCtx;
+    vm.createContext(gsCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), gsCtx);
+    const gs = gsCtx.LM.skins.gifSkins, gsSrc = {};
+    /* 3000 px x 2 frames: 72 MB each, two of them past the 96 MB budget */
+    const gsReply = (m) => gsWorker.onmessage({ data: { id: m.id, r: { ok: true, why: '', size: 3000, frames: [new ArrayBuffer(4), new ArrayBuffer(4)], ms: [100, 100] } } });
+    gs.frame('a.gif', gsSrc, null);
+    gs.frame('b.gif', gsSrc, null);
+    gsPosted.slice().forEach(gsReply);
+    gsClock += 50;
+    const gsA = !!gs.frame('a.gif', gsSrc, null), gsB = gs.frame('b.gif', gsSrc, null) === null;
+    gsClock += 50;
+    gs.frame('a.gif', gsSrc, null);
+    gs.frame('b.gif', gsSrc, null);
+    const gsNoLoop = gsPosted.length === 2;
+    /* a is not drawn for 2 s: a new animation c takes its room */
+    gsClock += 2000;
+    gs.frame('c.gif', gsSrc, null);
+    gsReply(gsPosted[gsPosted.length - 1]);
+    const gsC = !!gs.frame('c.gif', gsSrc, null) && gsPosted.length === 3;
+    check('gif-skins: past the byte budget a playing animation is not freed for a new one (no decode loop); an idle one is', gsA && gsB && gsNoLoop && gsC);
+}
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

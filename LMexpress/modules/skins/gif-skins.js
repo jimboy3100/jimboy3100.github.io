@@ -19,7 +19,7 @@
  * layers cache each frame once and a frame change only picks another layer (no upload per frame). A
  * frame whose layer is not up yet shows the last frame that is; the next frame is uploaded ahead. All
  * cells with the same URL play in step (one clock). A skin not drawn for 30 s is freed; past the byte
- * budget the least recently drawn animation is freed first.
+ * budget the least recently drawn animation is freed first; when all of them play, the new one stays static.
  */
 (function () {
     'use strict';
@@ -418,7 +418,7 @@
     }
     /* ---- the main thread side ---- */
     var MAX_FRAMES = 64, BYTE_BUDGET = 96 * 1048576, IDLE_FREE = 30000, RETRY_FAILED = 120000, SWEEP = 2000;
-    var MAX_JOBS = 2, WORKER_IDLE = 30000, CONVERT_SLICE = 4;
+    var MAX_JOBS = 2, WORKER_IDLE = 30000, CONVERT_SLICE = 4, ON_SCREEN = 1000;
     /* state: 0 decoding, 1 ready, 2 not animated or failed (until retryAt) */
     /** @type {Map<string, LmGifEntry>} */
     var entries = new Map();
@@ -612,17 +612,30 @@
         e.keys = [];
         stats.freed++;
     }
-    /* past the byte budget: the least recently drawn animations go first (never keep) */
+    /* past the byte budget: the least recently drawn animations go first (never keep). One drawn within
+     * ON_SCREEN ms is playing: then keep waits as its static picture instead (parked, tried again after
+     * RETRY_FAILED). Freeing a playing one made it decode again at its next draw, and that one then freed
+     * this one: two big animations on the screen decoded each other out without end. */
     /** @param {LmGifEntry} keep */
     function trim(keep) {
+        var t = nowMs();
         while (bytesHeld > BYTE_BUDGET) {
             var old = null;
             for (var e of entries.values()) {
                 if (e !== keep && e.state === 1 && (!old || e.lastDraw < old.lastDraw))
                     old = e;
             }
-            if (!old)
+            if (!old || t - old.lastDraw < ON_SCREEN) {
+                if (keep.state === 1) {
+                    bytesHeld -= keep.bytes;
+                    keep.state = 2;
+                    keep.frames = [];
+                    keep.keys = [];
+                    keep.retryAt = t + RETRY_FAILED;
+                    stats.freed++;
+                }
                 return;
+            }
             free(old);
         }
     }
