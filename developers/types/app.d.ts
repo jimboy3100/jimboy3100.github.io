@@ -622,6 +622,8 @@ interface LmApplication {
     leaveParty(): void;
     closeParty(): void;
     flushData(keepSkins?: boolean): void;
+    /* the team relay's own data (#136 DEP-03): party, chat users, targeting; never ogario.play */
+    _lmRelayFlush(): void;
     _lmResetSentPartyData(): void;
     flushPartyData(): void;
     flushCells(): void;

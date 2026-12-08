@@ -13,7 +13,10 @@
             /* A socket to the same relay is still connecting: keep it (closing it lost the
              * join state); its onopen sends the current party data. A relay reconnect (the 60 s
              * slow poll finding its previous attempt still connecting) keeps the game state, as
-             * below: flushData() ended play, emptied the skins map and its onopen sent no spawn. */
+             * below: flushData() ended play, emptied the skins map and its onopen sent no spawn.
+             * Any other relay connect (Play or Spectate while the relay is down, the first one)
+             * resets the relay's own data only (_lmRelayFlush): the relay is never the game's life,
+             * and its onopen tells it a living player's spawn (#136 DEP-03, LM-R01). */
             var _lmTarget = this.publicIP;
             if (this.socket && this.socket.readyState === WebSocket.CONNECTING && this._lmRelayTarget === _lmTarget) {
                 if (this._lmRelayReconnecting) {
@@ -27,7 +30,7 @@
                         clearInterval(this._lmRelaySlowPoll);
                     this._lmRelayRetryTimer = this._lmRelaySlowPoll = null;
                     this._lmRelayRetries = 0;
-                    this.flushData();
+                    this._lmRelayFlush();
                 }
                 this.setParty();
                 return;
@@ -41,7 +44,7 @@
                 this.flushPartyData();
             }
             else {
-                this.flushData();
+                this._lmRelayFlush();
             }
             this.setParty();
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Connecting to ogario socket'),

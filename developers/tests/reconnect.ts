@@ -3700,6 +3700,53 @@ pending.push((async () => {
     }
 })();
 
+/* #136 DEP-03 (LM-R01): the team relay connect (app-ppv7.js connect, the real code, with app-party-state.js's
+ * flushes) resets the relay's own data only: Play with the relay down, a same-relay socket still connecting
+ * and the first connect keep a living P1's life (ogario.play), colour and the server's skins map; the relay's
+ * onopen then tells the relay that spawn once. flushData (a real server change, a replay reset) still ends play. */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const party = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
+    interface FakeWs { url: string; readyState: number; OPEN: number; onopen?: () => void; onclose?: (e: unknown) => void }
+    const made: FakeWs[] = [];
+    const FakeWsCtor = function (this: FakeWs, url: string) { this.url = url; this.readyState = 0; this.OPEN = 1; made.push(this); } as unknown as { new(url: string): FakeWs; CONNECTING: number; OPEN: number };
+    FakeWsCtor.CONNECTING = 0; FakeWsCtor.OPEN = 1;
+    const ogario = { play: true, playerColor: '#ff0000' as string | null };
+    const log: string[] = [];
+    const body = ['connect'].map((n) => ppv7.symbol('application/' + n))
+        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
+    interface RelayApp {
+        publicIP: string; socket: FakeWs | null; customSkinsMap: Record<string, string>; chatUsers: Record<string, string>; teamPlayers: unknown[]; parties: unknown[];
+        connect(): void; flushData(keep?: boolean): void;
+    }
+    const app = Object.assign((new Function('window', 'ogario', 'WebSocket', 'RecordedArenasSpecifications', 'consoleMsgLM', 'return ({' + body + '});') as
+        (w: unknown, o: unknown, ws: unknown, r: unknown, c: string) => object)({}, ogario, FakeWsCtor, {}, '[LM]'), {
+        publicIP: 'wss://relay.example/ws', socket: null, _lmRelayTarget: undefined,
+        customSkinsMap: { Nick: 'https://skin.example/a.png' }, chatUsers: { 7: 'mate' }, teamPlayers: [{ id: 7 }], parties: [1],
+        closeConnection() { log.push('close'); }, setParty() { }, cancelTargeting() { log.push('untarget'); },
+        createView: (n: number) => new DataView(new ArrayBuffer(n)), sendBuffer() { }, handleMessage() { },
+        sendPartyData() { log.push('party'); }, sendPlayerSpawn() { log.push('spawn'); }
+    }) as unknown as RelayApp;
+    /* Play while the relay is down (closed, no retry pending): a new relay socket */
+    app.connect();
+    const lifeKept = ogario.play === true && ogario.playerColor === '#ff0000' && app.customSkinsMap.Nick === 'https://skin.example/a.png';
+    const relayReset = app.teamPlayers.length === 0 && app.parties.length === 0 && Object.keys(app.chatUsers).length === 0 && log.includes('untarget') && made.length === 1;
+    /* Play again while that socket still connects: kept, still no game reset */
+    app.connect();
+    const connectingKept = made.length === 1 && ogario.play === true && ogario.playerColor === '#ff0000';
+    /* the relay opens: the party data, and the living player's spawn once */
+    log.length = 0;
+    made[0]!.readyState = 1;
+    made[0]!.onopen!();
+    const openOk = log.filter((x) => x === 'spawn').length === 1 && log.includes('party');
+    /* a real game reset (server change, createServerToken) still ends play and empties the skins map */
+    app.flushData();
+    const gameReset = ogario.play === false && ogario.playerColor === null && !app.customSkinsMap.Nick;
+    check('#136 DEP-03 relay connect: Play/Spectate with the relay down or still connecting keeps P1\'s life, colour and skins (relay roster, chat users and target reset); its onopen sends the spawn once; flushData still ends play',
+        lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
+})();
+
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
  * (slotEpoch) it was taken in, a closed or removed unit takes none, the unit's closeConnection

@@ -72,6 +72,15 @@
             ogario.play = false;
             ogario.playerColor = null;
         },
+        /* LM-R01 (#136 DEP-03): what the team relay alone gave: its roster and parties, the sent-data
+         * cache, the chat users by relay id and a teammate target. A relay connect resets only this;
+         * the game's life (ogario.play), the player colour and the server's skins map stay the game
+         * connection's (a relay down when Play resumed a living P1 made it look dead). */
+        _lmRelayFlush() {
+            this.flushPartyData();
+            this.flushChatData();
+            this.cancelTargeting();
+        },
         /* Forget what was sent on the previous relay connection, so the next
          * sendPartyData() sends nick, tag, skin, colour and tokens again. */
         _lmResetSentPartyData() {
