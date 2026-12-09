@@ -394,7 +394,8 @@
                         _lmKept32[_lmK32] = this.indexedCells[_lmK32];
                 }
                 this.indexedCells = _lmKept32;
-                this.removedCells = lmIdxClear(this.removedCells, '_removedIdx');
+                /* and their fades (#146 LM-B44, as the world reset's packet flush) */
+                this.removedCells = lmIdxFilter(this.removedCells || [], '_removedIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                 this.food = lmIdxClear(this.food, '_foodIdx');
                 if (typeof lmFoodRebuild === 'function')
                     lmFoodRebuild();

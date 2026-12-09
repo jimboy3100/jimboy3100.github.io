@@ -3299,6 +3299,36 @@ pending.push((async () => {
     };
     const same = await run(false), moved = await run(true);
     check('102 queue overflow: the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it', same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
+    /* #146 LM-B55 (pass 14a): a message the shared inflate queue refused (full: native-proto.js lmOverload) is not
+     * skipped like a broken one: the session's queue ends there (the later messages of it are not applied over
+     * the one lost) and the live socket goes the same way; a broken message is skipped as before */
+    const runQ = async (failKind) => {
+        const log = [];
+        const noop = () => { };
+        const sock = { readyState: 1, OPEN: 1, onopen: noop, onmessage: noop, onerror: noop, onclose: noop, close() { sock.readyState = 2; log.push('close'); } };
+        const LMq = {
+            ws: 'wss://arena.example', socket: sock, _connectSeq: 5, _lmProtoEpoch: 0,
+            isSocketOpen() { return LMq.socket === sock && sock.readyState === 1; },
+            onClose(t) { log.push('onClose ' + t.code); }
+        };
+        let n = 0;
+        const fail = () => { const e = new Error(failKind === 'overload' ? 'Global inflate queue full' : 'bad data'); if (failKind === 'overload')
+            e.lmOverload = true; return e; };
+        const win = {
+            legendmod: LMq, decodeMobileData: () => ({ compressedData: [1] }),
+            decodeCompressedMobileData: () => { n++; const id = n; return id === 3 ? Promise.reject(fail()) : Promise.resolve({ type: 20, id }); },
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+        };
+        vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        LMq._lmAccountResponseContext = () => () => true;
+        LMq.unpackageMessage = (r) => { log.push('apply ' + r.uncompressedData.id); };
+        for (let i = 0; i < 4; i++)
+            LMq.onMobileData(new Uint8Array([8]));
+        await new Promise((r) => setTimeout(r, 30));
+        return log.join();
+    };
+    const overload = await runQ('overload'), broken = await runQ('broken');
+    check('102 LM-B55 (pass 14a): a message refused by the full shared inflate queue ends the session\'s queue (the later one not applied over it) and drops the live socket as lost; a broken message is skipped as before', overload === 'apply 1,apply 2,close,onClose 4413' && broken === 'apply 1,apply 2,apply 4', JSON.stringify({ overload, broken }));
 })());
 /* A full (QuotaExceededError) or blocked storage on agar.io's login (102 type 11) and Game Over (102 type 62):
  * the saved config id and LegendModDeath's total mass threw out of the packet before the rest of the login
@@ -4189,6 +4219,26 @@ pending.push((async () => {
     const unitLoginSeqOk = lm._sent.length === 1;
     delete mp.MultiPending;
     check('#136 DEP-02 ws-client: a unit\'s pending login does not suppress P1\'s eligible 1800 ms retry (sent once); a newer spawn request still cancels it', unitLoginOk && unitLoginSeqOk, JSON.stringify({ unitLoginOk, unitLoginSeqOk }));
+    /* #146 LM-B51 (pass 13): an ordinary Play (no Quick Respawn subscriber, _lmCaptchaDone null) under a v2
+     * challenge (opcode 85: _lmV2CaptchaReq of this socket, not settled) gets no second spawn at 1800 ms; a
+     * settled challenge or one of an older socket holds nothing */
+    {
+        const lv = lm;
+        const run1800 = (req) => {
+            timers.length = 0;
+            lm._sent.length = 0;
+            lm.sendNick('NickV2');
+            lv._lmV2CaptchaReq = req;
+            timers[0].fn();
+            lv._lmV2CaptchaReq = null;
+            return lm._sent.length;
+        };
+        const seq = lv._connectSeq || 0;
+        const pending = run1800({ seq, sock: lv.socket, settled: false });
+        const settled = run1800({ seq, sock: lv.socket, settled: true });
+        const oldSock = run1800({ seq, sock: { readyState: 3 }, settled: false });
+        check('#146 LM-B51 (pass 13) ws-spawn: a pending v2 challenge of this socket holds the 1800 ms retry of an ordinary Play; a settled one or an older socket\'s does not', pending === 1 && settled === 2 && oldSock === 2, JSON.stringify({ pending, settled, oldSock }));
+    }
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
     ctx.multiboxPlayerEnabled = 1;
@@ -7415,10 +7465,12 @@ pending.push((async () => {
         uCtx.window = uCtx;
         vm.createContext(uCtx);
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
-        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze']
+        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
+            '_lmAimForAct', '_lmAimLined', '_lmAimHeld']
             .map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n');
         const unit = vm.runInContext('({' + protoMethods + '})', uCtx);
-        unit._lmAimSend = () => { };
+        /* the aim went out (#146 LM-B50: a split or feed goes only with its aim) */
+        unit._lmAimSend = () => true;
         unit._lmEmitSplit = () => { uEmits++; };
         unit.sendAction = () => uWire;
         const uf1 = unit.sendSplit(), uf2 = unit.sendDoubleSplit(), uf3 = unit.sendEject();
@@ -8048,6 +8100,231 @@ pending.push((async () => {
         flush();
         const after = sent.join() + '|' + t3;
         check('world LM-B54 (pass 14a): Sigmally free spectate sends 18 then 19; a spawn in the 100 ms cancels the 19; a second toggle before it is refused, the next after it works', r1 && normal === '18,19' && spawned === '18' && rapid === '18,19|true,false' && after === '18,19|true', JSON.stringify({ normal, spawned, rapid, after }));
+    }
+    /* pass 13 LM-B49: the death menu auto-respawn put off (showMenu within 1 s of autoResp, shown 3 s later if
+     * still dead) is dropped by a hideMenu since (a replay, Practice, Spectate or a Play started) and by a
+     * session of another kind; a still-dead solo player gets it (the real app-menu-visibility.js) */
+    {
+        let now = 10000, sess = '';
+        const timers = new Map();
+        let tid = 0;
+        const shown = [];
+        const jq = (sel) => ({
+            fadeIn: () => { shown.push('fadeIn:' + sel); }, show: () => { shown.push('show:' + sel); },
+            fadeOut() { }, hide() { }, is: () => false
+        });
+        const app = { _lmAutoRespAt: 0 };
+        const og = { play: false };
+        const mCtx = {
+            console: quiet, Date: { now: () => now }, Math, Object, Number, String, Map,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            application: app, ogario: og, defaultmapsettings: { autoResp: true }, $: jq,
+            setTimeout: (f) => { timers.set(++tid, f); return tid; }, clearTimeout: (id) => { timers.delete(id); },
+            lmSessionType: () => sess,
+            document: { getElementById: () => null, addEventListener() { } }
+        };
+        mCtx.window = mCtx;
+        vm.createContext(mCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-menu-visibility.js'), mCtx);
+        const A = app;
+        const fire = () => { const fs2 = Array.from(timers.values()); timers.clear(); fs2.forEach((f) => f()); };
+        const death = (between) => {
+            shown.length = 0;
+            now += 10000;
+            A._lmAutoRespAt = now;
+            sess = '';
+            A.showMenu(300);
+            const deferred = shown.length === 0;
+            now += 500;
+            between();
+            now += 2500;
+            fire();
+            return (deferred ? 'deferred' : 'shown-at-once') + ':' + shown.join('+');
+        };
+        const solo = death(() => { });
+        const hidden = death(() => { sess = 'replay'; A.hideMenu(); });
+        const replay = death(() => { sess = 'replay'; });
+        check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind', solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:', JSON.stringify({ solo, hidden, replay }));
+    }
+    /* pass 13 LM-B50: a unit's split, feed and atomic double split go only with their aim (the real unit-send.js
+     * methods; sendPosition and sendAction record): normal, a centre of another life, a refused aim, and the
+     * crazy split's intentional hold (no new aim packet, the action goes) */
+    {
+        const usSrc = rd('LMexpress/engine/spect/unit-send.js');
+        const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
+        const uCtx = { console: quiet, Date, Math, Object, Array, Number, legendmod: { serverType: 'imsolo', pause: false, dance: false } };
+        uCtx.window = uCtx;
+        vm.createContext(uCtx);
+        const mkUnit = (posOk, centreLife, out) => {
+            const u = vm.runInContext('({' + names.map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n') + '})', uCtx);
+            Object.assign(u, {
+                player: true, active: true, number: 2, playerX: 0, playerY: 0, _lmLife: 2, _lmCentreLife: centreLife,
+                _lmAimTarget: () => [1000, 200], convertX: (v) => v, convertY: (v) => v, transformReady: () => true,
+                _lmKeepAim() { }, _lmEmitSplit() { },
+                sendPosition: (x) => { out.push((posOk ? '16:' : 'refused16:') + x); return posOk; },
+                sendAction: (op) => { out.push(String(op)); return true; }
+            });
+            return u;
+        };
+        const runAll = (posOk, centreLife, hold) => {
+            uCtx.lockPosition = hold;
+            const out = [];
+            const u = mkUnit(posOk, centreLife, out);
+            uCtx._lmLockBy = hold ? { to: u } : null;
+            const r = [u.sendSplit(), u.sendEject(), u.sendDoubleSplit()].join();
+            uCtx.lockPosition = false;
+            uCtx._lmLockBy = null;
+            return r + '|' + out.join();
+        };
+        const normal = runAll(true, 2, false), stale = runAll(true, 1, false), refused = runAll(false, 2, false), held = runAll(true, 2, true);
+        check('multibox LM-B50 (pass 13): a unit\'s split, feed and double split go with their aim; a centre of another life or a refused aim sends no action; the crazy split hold sends the action without an aim', normal === 'true,true,true|16:1000,17,16:1000,21,16:1000,28' && stale === 'false,false,false|' &&
+            refused === 'false,false,false|refused16:1000,refused16:1000,refused16:1000' && held === 'true,true,true|17,21,28', JSON.stringify({ normal, stale, refused, held }));
+    }
+    /* pass 11 LM-B44: the real _lmWorldReset (world-session.js) with cell-index.js: a packet flush of the main
+     * socket keeps the other connections' fades (P2's) with their slots and marks the main one absent; a
+     * connection change marks every dropped fade absent (no stale _removedIdx) */
+    {
+        const wCtx = {
+            console: quiet, Object, Array, Math, Date, Map,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            _isExpandingLandClient: () => false
+        };
+        const lmW = {};
+        wCtx.legendmod = lmW;
+        wCtx.window = wCtx;
+        vm.createContext(wCtx);
+        vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), wCtx);
+        const reset = (scope) => {
+            const main = { id: 1, spectator: 0, _removedIdx: 0 }, p2 = { id: 99, spectator: 2, _removedIdx: 1 };
+            Object.assign(lmW, { indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], removedCells: [main, p2] });
+            lmW._lmWorldReset(scope, 'test');
+            return { list: lmW.removedCells.map((c) => c.id + ':' + c._removedIdx).join(), main: main._removedIdx, p2: p2._removedIdx };
+        };
+        const packet = reset('connection-keep-spect'), conn = reset('connection');
+        check('world LM-B44 (pass 11): a packet flush of the main socket keeps P2\'s fade (slot 0) and marks the main one absent; a connection change marks every dropped fade absent', packet.list === '99:0' && packet.main === -1 && conn.list === '' && conn.main === -1 && conn.p2 === -1, JSON.stringify({ packet, conn }));
+        /* pass 11 LM-B45 (a): the real flushSpecsData: a server move ends Add Player's pending profile question
+         * (as the end of the session), the same server's socket opening again ('keep') leaves it */
+        const ends = [];
+        const askApp = { _lmMbAskSlot: 0, _lmMbAskToast: null, _lmMbAskEnd(open) { ends.push(String(open)); this._lmMbAskSlot = 0; } };
+        Object.assign(wCtx, {
+            application: askApp, spects: [], lmSetFreeSpectate() { }, lmSetMbUnit() { }, lmMbSyncExists() { },
+            lmSpects: { retain() { }, clear() { } }, lmMbPlayers: { selectPlayer() { }, releaseAll() { } }
+        });
+        const askAfter = (carry) => {
+            ends.length = 0;
+            askApp._lmMbAskSlot = 3;
+            lmW.flushSpecsData(carry);
+            return carry + ':' + (ends.join() || 'kept') + ':' + askApp._lmMbAskSlot;
+        };
+        const askRes = [askAfter('move'), askAfter('keep'), askAfter('')].join('|');
+        check('multibox LM-B45 (pass 11) a: a server move ends the pending Add Player profile question, a same-server reopen keeps it, the end of the session ends it', askRes === 'move:false:0|keep:kept:3|:false:0', askRes);
+    }
+    /* pass 11 LM-B45 (b): the real _lmMbAskEnd(true): the menu the question opened during play closes only when
+     * a player opened and the main player still plays */
+    {
+        const apSrc = rd('LMexpress/engine/core/app/app-profiles.js');
+        const og = { play: true };
+        const aCtx = { console: quiet, ogario: og, document: {}, $: () => ({ off() { return this; } }) };
+        aCtx.window = aCtx;
+        vm.createContext(aCtx);
+        const endObj = vm.runInContext('({' + sourceAst.symbols(apSrc, 'app-profiles.js').members('_lmMbAskEnd') + '})', aCtx);
+        const askEnd = (unit, playing) => {
+            let hid = 0;
+            og.play = playing;
+            Object.assign(endObj, { _lmMbAskMenu: true, _lmMbAskSlot: 3, _lmMbAskToast: null, mbAddPlayer: () => unit, hideMenu: () => { hid++; } });
+            endObj._lmMbAskEnd(true);
+            return hid ? 'hidden' : 'menu';
+        };
+        const okAdd = askEnd({ number: 3 }, true), refusedAdd = askEnd(null, true), diedSince = askEnd({ number: 3 }, false);
+        check('multibox LM-B45 (pass 11) b: the profile picked opens the player and closes the menu the question opened; a refused add or a death since keeps the menu', okAdd === 'hidden' && refusedAdd === 'menu' && diedSince === 'menu', JSON.stringify({ okAdd, refusedAdd, diedSince }));
+    }
+    /* pass 11 LM-B43: a packet flush of P1 while the multibox frame owns the camera leaves the camera where it is
+     * (the real flushCellsData of world-session.js); without units it goes to the origin as before. Tab resume
+     * (the real _lmResumeCam of render-2d-overlays.js) snaps to the multibox frame, not a stale main view */
+    {
+        const camAfter = (frame) => {
+            const dr = { camX: 900, camY: 600, getMultiboxFrame: () => frame };
+            const lmC = {};
+            const cCtx = {
+                console: quiet, Object, Array, Math, Date, Map, drawRender: dr, legendmod: lmC,
+                _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                _isExpandingLandClient: () => false
+            };
+            cCtx.window = cCtx;
+            vm.createContext(cCtx);
+            vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), cCtx);
+            Object.assign(lmC, { indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], removedCells: [], playerSize: 100 });
+            lmC.flushCellsData(true);
+            return dr.camX + ',' + dr.camY;
+        };
+        const withUnits = camAfter({ x: 900, y: 600 }), alone = camAfter(null);
+        const dr2 = { getMultiboxFrame: () => ({ x: 100, y: 100 }), camX: 0, camY: 0 };
+        const lm2 = { viewX: -400, viewY: -300, playerSize: 100 };
+        const rCtx = {
+            console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, application: {},
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        rCtx.window = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-2d-overlays.js'), rCtx);
+        dr2._lmResumeCam();
+        const resumed = dr2.camX + ',' + dr2.camY + '|' + lm2.viewX + ',' + lm2.viewY;
+        dr2.getMultiboxFrame = () => null;
+        lm2.viewX = 50;
+        lm2.viewY = 60;
+        dr2._lmResumeCam();
+        const resumedAlone = dr2.camX + ',' + dr2.camY;
+        check('render LM-B43 (pass 11): a P1 packet flush keeps the multibox camera (origin without units); tab resume snaps to the multibox frame and the view centre follows (the main view without units)', withUnits === '900,600' && alone === '0,0' && resumed === '100,100|100,100' && resumedAlone === '50,60', JSON.stringify({ withUnits, alone, resumed, resumedAlone }));
+    }
+    /* pass 12 LM-B48: the real Spect _lmReproject (unit-transform.js) moves a cell's jelly perimeter and the
+     * centre of its last step with the cell (a mirrored source: x -> -x), so the next step does not lay it out
+     * around the old place (the transform functions are a plain per-axis sign here) */
+    {
+        const uxSrc = rd('LMexpress/engine/spect/unit-transform.js');
+        const xCtx = {
+            console: quiet, Math, Number, Object,
+            lmXfFwd: (v, axis, T) => v * T.s[axis],
+            lmXfInv: (v, axis, T) => v * T.s[axis]
+        };
+        xCtx.window = xCtx;
+        vm.createContext(xCtx);
+        const rp = vm.runInContext('({' + sourceAst.symbols(uxSrc, 'unit-transform.js').members('_lmReproject') + '})', xCtx);
+        const cell = { x: 1000, y: 0, targetX: 1000, targetY: 0, _lmGen: 1, removed: false, points: [{ x: 1100, y: 0 }, { x: 1000, y: 100 }], _lmJellyCX: 1000, _lmJellyCY: 0 };
+        const unit = Object.assign(Object.create(rp), {
+            connectionGeneration: 1, number: 2, player: false,
+            _lmXf: () => ({ s: [-1, 1] }),
+            _lmForEachUnitCell(fn) { fn(cell); }
+        });
+        unit._lmReproject({ s: [1, 1] });
+        const got = [cell.x, cell._lmJellyCX, cell.points[0].x, cell.points[1].x].join();
+        check('multibox LM-B48 (pass 12): a source reprojection (mirror) moves the jelly points and the centre of the last step with the cell', got === '-1000,-1000,-1100,-1000', got);
+    }
+    /* pass 12 LM-B47: the real _lmMbReattach (world-session.js): the main centre moves 0 -> 600 while a unit is
+     * kept; the cursor, the view centre and the camera move with the reprojected unit in the same step (the
+     * transform functions: drawn = world + main centre here), so the cursor loop aims at the same place */
+    {
+        const dr = { camX: 1000, camY: 0 };
+        const lmR = {};
+        let reproj = 0;
+        const unitR = {
+            number: 2, mapOffsetFixed: true, _lmRemoved: false,
+            _lmXf: () => ({ mx: 600, my: 0 }),
+            _lmReproject() { reproj++; }
+        };
+        const rCtx2 = {
+            console: quiet, Object, Array, Math, Date, Map, Number, drawRender: dr, legendmod: lmR,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmMbUnits: () => [unitR],
+            lmXfFwd: (v, axis, T) => v + (axis ? T.my : T.mx),
+            lmXfInv: (v, axis, T) => v - (axis ? T.my : T.mx)
+        };
+        rCtx2.window = rCtx2;
+        vm.createContext(rCtx2);
+        vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), rCtx2);
+        Object.assign(lmR, { _lmMbAnchor: { cx: 0, cy: 0, kx: 1, ky: 1 }, cursorX: 1200, cursorY: 200, viewX: 1000, viewY: 0 });
+        const n = lmR._lmMbReattach();
+        const got = [n, reproj, lmR.cursorX, lmR.cursorY, lmR.viewX, dr.camX].join();
+        check('multibox LM-B47 (pass 12): re-anchoring the kept units moves the cursor, the view centre and the camera with them (a cursor send before the next frame aims at the same place)', got === '1,1,1800,200,1600,1600', got);
     }
 })();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {

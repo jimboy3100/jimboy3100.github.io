@@ -584,6 +584,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 g.setTimeout(() => connect(token), 5); },
             hide() { }, text: () => ''
         });
+        /* the world reset marks the fades it drops absent (#146 LM-B44: cell-index.js lmIdxClear) */
+        g.lmIdxClear = () => [];
         vm.createContext(g);
         /* the game mode's writer a rebuild puts the carried mode back through (world-state.js, EV-10a) */
         vm.runInContext(sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), g);

@@ -467,7 +467,8 @@ check('determinism: every exercise runs and repeats exactly', allEx);
                 const queued = fade._removedIdx === 0 && unitFade._removedIdx === 1;
                 L._spawnTransitGate = true;
                 L.handleMessage(new DataView(new Uint8Array([32, 0x99, 0x99, 0x0f, 0]).buffer));
-                check('game handler: the opcode 32 spawn gate empties removedCells and clears every slot (_removedIdx -1)', queued && Array.isArray(L.removedCells) && L.removedCells.length === 0 && fade._removedIdx === -1 && unitFade._removedIdx === -1, 'queued ' + queued + ', left ' + (L.removedCells && L.removedCells.length) + ', slots ' + fade._removedIdx + '/' + unitFade._removedIdx);
+                /* a unit's fade (another connection's) stays with its new slot (#146 LM-B44) */
+                check('game handler: the opcode 32 spawn gate drops the main socket\'s fading cells and clears their slots (_removedIdx -1); a unit\'s fade stays (slot 0)', queued && Array.isArray(L.removedCells) && L.removedCells.length === 1 && L.removedCells[0] === unitFade && fade._removedIdx === -1 && unitFade._removedIdx === 0, 'queued ' + queued + ', left ' + (L.removedCells && L.removedCells.length) + ', slots ' + fade._removedIdx + '/' + unitFade._removedIdx);
             }
         }
         catch (e) {
