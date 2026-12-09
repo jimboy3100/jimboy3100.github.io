@@ -2906,6 +2906,34 @@ function verifyHudToggles() {
     assert(allHidden && back && rowBack, '#146 LM-SOFT-HUD-02: Hide All gives back only what its row button still shows (' + JSON.stringify({ allHidden, back, rowBack, row: el('shortcuts-hud').display }) + ')');
     console.log('ok #146 LM-SOFT-HUD-01/02 shortcuts button and Hide All: a full storage stops no press; a row turned off during Hide All stays off');
 }
+/* the menu background on #legend (init.js triggerLMbtns) goes through the theme's _lmCssUrl (theme-presets.js)
+ * as the menu panels' copy: it was set as an unquoted url(...), so a path with a space, a parenthesis or a quote
+ * showed on the menu panels but not on #legend; a value _lmCssUrl refuses sets nothing */
+function verifyMenuBackground() {
+    const set = [];
+    let menuBg = '';
+    const ctx = {
+        console: { log() { }, warn() { } },
+        document: { getElementById: () => null },
+        $: (sel) => ({
+            val: () => (sel === '#menuBg' ? menuBg : ''),
+            css: (p, v) => { if (sel === '#legend' && p === 'background-image')
+                set.push(v); },
+            blur: () => undefined
+        })
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    vm.runInContext(testHelpers.needBlock(read('LMexpress/engine/core/settings/theme-presets.js'), 'function _lmCssUrl(u) {', 'theme-presets.js'), ctx);
+    vm.runInContext(testHelpers.needBlock(read('LMexpress/modules/boot/init.js'), 'function triggerLMbtns() {', 'init.js') + '\nwindow.triggerLMbtns = triggerLMbtns;', ctx);
+    const apply = (v) => { menuBg = v; set.length = 0; ctx.triggerLMbtns(); return set.slice(); };
+    const spaced = apply('https://i.example/my bg (1)\'s.png');
+    const plain = apply('https://i.example/bg.png');
+    const refused = apply('javascript:alert(1)');
+    assert.deepEqual([spaced, plain, refused], [['url("https://i.example/my bg (1)\'s.png")'], ['url("https://i.example/bg.png")'], []], 'bhsmall: the #legend menu background is the quoted _lmCssUrl value (' + JSON.stringify({ spaced, plain, refused }) + ')');
+    console.log('ok bhsmall menu background: #legend takes the quoted _lmCssUrl value (a path with a space, a parenthesis or a quote shows; a refused one sets nothing)');
+}
 function verifyOrderedRunnerPreload() {
     const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
     const sharedCtx = vm.createContext({ performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} });
@@ -5281,6 +5309,7 @@ if (require.main === module) {
     verifyServerKey();
     verifyServerSearch();
     verifyHudToggles();
+    verifyMenuBackground();
     verifyRegistrations();
     verifyLoaderSources();
     verifyUserscriptConnect();

@@ -107,7 +107,11 @@
             if (window.PanelImageSrc !== '' &&
                 window.PanelImageSrc !== 'https://cdn.ogario.ovh/static/img/pattern.png' &&
                 window.PanelImageSrc !== 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png') {
-                $('#legend').css('background-image', 'url(' + window.PanelImageSrc + ')');
+                /* quoted as the menu panels' copy (app-theme-apply.js): a path with a space, a
+                 * parenthesis or a quote showed there but not here */
+                var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(window.PanelImageSrc) : 'none';
+                if (css !== 'none')
+                    $('#legend').css('background-image', css);
             }
         };
         applyBg();
