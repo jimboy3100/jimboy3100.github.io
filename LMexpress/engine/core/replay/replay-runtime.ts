@@ -314,8 +314,10 @@ function lmReplayBarTick() {
         bar.title = lmT('game2.replaySeekTip');
         bar.setAttribute('data-i18n-title', 'game2.replaySeekTip');
         bar.style.cssText = 'position:fixed;left:30%;width:40%;bottom:14px;height:10px;z-index:200;cursor:pointer;' +
-            'background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.25);border-radius:var(--lm-radius,6px);overflow:hidden;pointer-events:auto;';
-        bar.innerHTML = '<div class="lm-rb-fill" style="height:100%;width:0;background:var(--lm-mc,' + ((window.defaultSettings && defaultSettings.menuMainColor) || '#01d9cc') + ');"></div>' +
+            'background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.25);border-radius:var(--lm-radius,6px);pointer-events:auto;';
+        /* #146 LM-C15: no overflow:hidden on the bar, which clipped its own count shown above it (top:-16px);
+         * the fill keeps the round ends itself */
+        bar.innerHTML = '<div class="lm-rb-fill" style="height:100%;width:0;border-radius:inherit;background:var(--lm-mc,' + ((window.defaultSettings && defaultSettings.menuMainColor) || '#01d9cc') + ');"></div>' +
             '<span class="lm-rb-txt" style="position:absolute;right:6px;top:-16px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;"></span>';
         bar.addEventListener('mousedown', function (e) {
             e.preventDefault();

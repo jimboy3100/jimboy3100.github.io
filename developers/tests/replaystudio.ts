@@ -3010,6 +3010,33 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             tagOk && written === '[["meta",{"id":"r1","store":"meta","tags":["t"]}]]' && !gone.ok && tx.writes.length === 0);
     })());
 }
+/* #146 LM-C14, LM-C15: the Studio window above the replay bar as drawn (the phone draws it at 64px, 26px
+ * high: x192..448, y270..296 on 640x360), its count above the bar not clipped by the bar */
+{
+    const uiSrc = _lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n');
+    const uiAst = sourceAst.symbols(uiSrc, 'replaystudio-ui.js');
+    let fn = '';
+    try { fn = uiAst.symbol('barClearBottom'); } catch (_e) { fn = ''; }
+    class Element { getBoundingClientRect() { return { top: 255, height: 11, width: 40, left: 400, right: 440, bottom: 266 }; } }
+    const bar = { style: { display: '', bottom: '14px' }, lastChild: new Element(), getBoundingClientRect: () => ({ left: 192, top: 270, right: 448, bottom: 296, width: 256, height: 26 }) };
+    const c: Record<string, unknown> = { Math, Element, innerHeight: 360, W: { style: { top: '' }, offsetHeight: 180 }, document: { getElementById: (id: string) => (id === 'lm-replay-bar' ? bar : null) } };
+    vm.createContext(c);
+    let phone = '', tall = '';
+    if (fn) {
+        vm.runInContext(fn, c);
+        phone = vm.runInContext('barClearBottom()', c) as string;
+        (c.W as { offsetHeight: number }).offsetHeight = 300;
+        tall = vm.runInContext('barClearBottom()', c) as string;
+    }
+    check('#146 LM-C14: the Studio window ends above the drawn replay bar and its count (bottom 109px on 640x360, it was 30px over the whole bar); a window too tall for that keeps its stylesheet place; a window moved by hand gets no bottom (' + phone + ', ' + (tall || "''") + ')',
+        phone === '109px' && tall === '' && /if \(!W\.style\.top\)\s*W\.style\.bottom = barClearBottom\(\);/.test(uiSrc));
+    const rt = _lmReadSource('LMexpress/engine/core/replay/replay-runtime.js').replace(/\r\n/g, '\n');
+    const tickAt = rt.indexOf('function lmReplayBarTick()');
+    const tick = tickAt < 0 ? '' : rt.slice(tickAt, rt.indexOf('lmReplayBarTick.id = 0;', tickAt));
+    const head = (/bar\.style\.cssText = [\s\S]*?';\n/.exec(tick) || [''])[0];
+    check('#146 LM-C15: the replay bar does not clip its own count (no overflow:hidden; the count sits at top:-16px), the fill keeps the round ends',
+        tick.length > 0 && /bar\.style\.cssText = 'position:fixed/.test(head) && !/overflow:hidden/.test(head) && /lm-rb-fill" style="[^"]*border-radius:inherit/.test(tick) && /lm-rb-txt" style="[^"]*top:-16px/.test(tick));
+}
 /* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)
  * keeps the selection and the tab, its window (replaystudio/replaystudio-ui.js) the library list */
 {
