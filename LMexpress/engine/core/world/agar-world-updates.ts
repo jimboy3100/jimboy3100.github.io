@@ -60,8 +60,8 @@
             /* and its eats, shown only when it commits (liquidEatStage) */
             /* and its accepted motion, published only when it commits (#126 A10, A25: liquidMotionOpen;
              * the receive time on the performance.now() clock of every source) */
-            var lqMt = 0;
-            if (this._lmLqRt) {
+            var lqMt = 0, lqRt = this._lmLqRt;
+            if (lqRt) {
                 try { lqMt = this.liquidMotionOpen(0, this._connectSeq || 0, performance.now(), null); } catch (eLqM) { lqMt = 0; }
                 if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return false;
                 if (lqMt) {
@@ -74,7 +74,8 @@
                 return this._lmUpdateCellsRun(view, offset, lqMt);
             } catch (e) {
                 /* a failed update shows none of its eats (#126 A24, A28 §7), feeds, nor its motion (A10) */
-                if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && this._lmLqRt) {
+                if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && lqRt && this._lmLqRt === lqRt &&
+                    (lqRt.mtk === lqMt || (!lqRt.mtk && (lqRt.mok === lqMt || typeof lqRt.mok !== 'number')))) {
                     if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
                     if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
                     this.liquidMotionDrop(lqMt);
@@ -86,8 +87,10 @@
                 if (this._lmWuSame(_txSock, _txSeq, _txWorld)) this._lmWuFault(view, offset, rem);
                 throw e;
             } finally {
-                /* an update that did not reach its commit publishes nothing; never clear a newer world's staging */
-                if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && this._lmLqRt) {
+                /* #146 Tab 01: a commit listener may open another Liquid transaction in this same world.
+                 * Only clean our runtime and token, including our accepted post-commit staging. */
+                if (this._lmWuSame(_txSock, _txSeq, _txWorld) && lqMt && lqRt && this._lmLqRt === lqRt &&
+                    (lqRt.mtk === lqMt || (!lqRt.mtk && (lqRt.mok === lqMt || typeof lqRt.mok !== 'number')))) {
                     if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
                     if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
                     this.liquidMotionDrop(lqMt);

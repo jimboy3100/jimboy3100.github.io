@@ -2774,6 +2774,43 @@ interface PoolCtx {
     check('#126 A10: a main world update stages a slot\'s accepted position and publishes it only at its commit; a faulted one drops it; without Liquid nothing (' + log.join(' ') + ')',
         faulted && log.length === n && log.join() === want.join());
 }
+/* #146 Tab 01: the completed packet's finally must not clear a newer Liquid transaction
+ * opened by a synchronous commit callback in the same socket, generation and cell index. */
+{
+    reset(L, 'agario');
+    const oldHooks = L.g._lmHooks;
+    const keys = ['_lmLqRt', 'liquidMotionOpen', 'liquidMotionCommit', 'liquidMotionDrop',
+        'liquidEatsDrop', 'liquidEatsCommit', 'liquidFeeds'] as const;
+    const saved = keys.map(k => L[k]);
+    const rt = { mtk: 0, mok: 0, en: 0, feed: [] as string[] };
+    let seq = 0;
+    Object.assign(L, {
+        _lmLqRt: rt,
+        liquidMotionOpen() { if (rt.mtk) return 0; rt.mok = 0; return rt.mtk = ++seq; },
+        liquidMotionCommit() { rt.mok = rt.mtk; rt.mtk = 0; return 0; },
+        liquidMotionDrop(tok: number) { if (rt.mtk === tok) rt.mtk = 0; },
+        liquidEatsDrop() { rt.en = 0; rt.mok = 0; },
+        liquidEatsCommit() { rt.en = 0; },
+        liquidFeeds() { rt.feed.length = 0; }
+    });
+    try {
+        L.g._lmHooks = { has: (n: string) => n === 'worldCommitted', emit() { } };
+        feed(world([], [], []));
+        const healthy = rt.mtk === 0 && rt.en === 0 && rt.feed.length === 0;
+        L.g._lmHooks = { has: (n: string) => n === 'worldCommitted', emit(n: string) {
+            if (n !== 'worldCommitted') return;
+            (L.liquidMotionOpen as () => number)();
+            rt.feed.push('replacement'); rt.en = 1;
+        } };
+        feed(world([], [], []));
+        check('#146 final audit: old Liquid cleanup preserves a newer same-world token and its staging',
+            healthy && Number(rt.mtk) === 3 && Number(rt.en) === 1 && rt.feed.join() === 'replacement');
+    } finally {
+        L.g._lmHooks = oldHooks;
+        keys.forEach((k, i) => { L[k] = saved[i]; });
+        reset(L, 'agario');
+    }
+}
 /* #119 F1: the same on Sigmally (its own layout: i16 position, 3 bytes and a string after the flags;
  * an eater 0 ends its eats): a fault while a walked update is applied still applies its eats and
  * removals, commits nothing and throws */
