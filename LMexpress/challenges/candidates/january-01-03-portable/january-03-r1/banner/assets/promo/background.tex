@@ -1,0 +1,17 @@
+% A single attacking jump passes through a moving donor fragment train and reaches the target.
+\fill[base] (0,0) rectangle (24,8);
+\shade[inner color=violet!35!base,outer color=base] (19.8,4.0) circle (8.5);
+\draw[mint,step=.56,opacity=.055] (0,0) grid (24,8);
+\foreach \i in {1,...,65}{\pgfmathsetmacro\xx{mod(\i*3.397,24)}\pgfmathsetmacro\yy{mod(\i*1.711,8)}\fill[soft,opacity={.08+.07*mod(\i,4)}] (\xx,\yy) circle ({.02+.012*mod(\i,3)});}
+\foreach \r in {1.8,2.4,3.0,3.6}{\draw[violet,opacity=.24,line width=.6pt] (21.5,4.2) circle (\r);}
+\draw[blue,opacity=.23,line width=10pt,line cap=round] (12.9,2.1).. controls (16,2.5) and (18.7,3.45)..(21.3,4.2);
+\draw[mint,opacity=.8,line width=1.1pt,-{Stealth[length=2.7mm]}] (13.7,1.23)..controls (17,1.55) and (20,2.8)..(22,3.1);
+\orb{13.7}{2.4}{1.05}{blue}
+\orb{15.24}{3.13}{.63}{blue}
+% Fifteen donor fragments in the attack corridor; one separate retained piece.
+\foreach \i in {0,...,14}{\pgfmathsetmacro\xx{16.05+.28*\i}\pgfmathsetmacro\yy{3.65+.065*\i+.40*sin(\i*138)}\orb{\xx}{\yy}{.17}{mint}}
+\orb{16.7}{6.05}{.25}{mint}
+\draw[mint,opacity=.45,dashed] (16.7,5.75)--(17.2,4.7);
+\orb{21.55}{4.25}{1.62}{red}
+\draw[gold,opacity=.45,line width=.9pt] (21.55,4.25) circle (1.84);
+\foreach \a in {-65,-28,18,57,100}{\draw[gold,opacity=.55,line width=.7pt] ($(21.55,4.25)+(\a:1.88)$)--($(21.55,4.25)+(\a:2.14)$);}

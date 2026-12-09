@@ -1,0 +1,37 @@
+{
+  "node": "v22.16.0",
+  "sink": 0,
+  "workload": "canonical idle frame dispatch including validation and projection; no game collector, renderer or storage",
+  "results": [
+    {
+      "day": "01",
+      "frames": 100000,
+      "runs": 5,
+      "medianMicroseconds": 0.18410145999999997,
+      "rangeMicroseconds": [
+        0.1559425300000001,
+        0.4011841
+      ]
+    },
+    {
+      "day": "02",
+      "frames": 100000,
+      "runs": 5,
+      "medianMicroseconds": 0.1165997299999998,
+      "rangeMicroseconds": [
+        0.10788559000000021,
+        0.17641790000000016
+      ]
+    },
+    {
+      "day": "03",
+      "frames": 100000,
+      "runs": 5,
+      "medianMicroseconds": 0.11509566000000006,
+      "rangeMicroseconds": [
+        0.10587163000000033,
+        0.15877340000000004
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "date": "01-03",
+  "revision": 1,
+  "apiVersion": 2,
+  "title": "The Art of the Tricksplit",
+  "introduction": "Perform rapid, coordinated tricksplits in live Agar.io. The donor splits from one cell toward 16, retaining at least one piece. You must be the attacker; watching or donating alone does not count. The attacker absorbs donor fragments and captures a larger independent enemy in the same original split jump. The enemy must have at least 2,000 mass and more mass than the attacker had before the maneuver. Both participants survive and no friendly fragments may be eaten by enemies. Progress is cumulative across eligible lives and servers within the UTC day.",
+  "capabilities": [
+    "evidence.ownership",
+    "evidence.tricksplit-complete",
+    "evidence.tricksplit-lineage",
+    "evidence.tricksplit-motion",
+    "evidence.tricksplit-ownership",
+    "evidence.tricksplit-time",
+    "source.agario.party"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Perfect Coordination",
+      "instructions": "Complete 10 qualifying tricksplits.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Lightning Execution",
+      "instructions": "Complete 15 qualifying tricksplits with at most 750 ms from the first confirmed donor split to the enemy capture, including timing uncertainty.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Giant Slayer",
+      "instructions": "Complete 10 qualifying tricksplits against enemy cells of at least 5,000 mass and at least twice the attacker’s starting total mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Flawless Partnership",
+      "instructions": "Complete 25 qualifying tricksplits. Both participants must survive, with at least one donor fragment retained and no friendly fragments captured by enemies.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Tricksplit Legend",
+      "instructions": "Complete 60 qualifying tricksplits, including 15 against enemy cells with at least triple the attacker’s starting total mass and 10 against enemy cells of at least 10,000 mass.",
+      "trophies": 5
+    }
+  ],
+  "candidateContractVersion": 1,
+  "publicationStatus": "inactive-candidate",
+  "candidateCapabilities": [
+    "combat.eats",
+    "event.time-bounds",
+    "interference",
+    "jump.motion",
+    "lifecycle",
+    "ownership",
+    "party.ownership",
+    "source.agario.live",
+    "source.agario.party",
+    "split.confirmed",
+    "split.lineage"
+  ]
+}
