@@ -947,15 +947,30 @@ function checkVideos3(o) {
         }
     }
 }
+/* P1's death: a second later, the videos of then that nothing draws any more are paused. #146 LM-COMB-MEDIA-01:
+ * only the elements there at the death, and not one drawn since (DRAWN_MS: a surviving Multibox unit, another
+ * player or a quick respawn with the same video): the old callback paused every video of that moment, a new
+ * life's and a living unit's too. The registry tick pauses and frees the rest as they go idle. */
 function pauseVideos() {
+    var DRAWN_MS = 250;
+    /** @type {Array<[string, HTMLVideoElement]>} */
+    var atDeath = [];
+    Object.getOwnPropertyNames(window.videoSkinPlayer).forEach(function (url) {
+        var v = window.videoSkinPlayer[url];
+        if (v)
+            atDeath.push([url, v]);
+    });
     setTimeout(function () {
-        Object.getOwnPropertyNames(window.videoSkinPlayer).forEach(function (element) {
+        var now = Date.now();
+        atDeath.forEach(function (e) {
+            var url = e[0], v = e[1];
             /* !paused: "playing" was false for a video still buffering, which then went on */
-            var v = window.videoSkinPlayer[element];
-            if (v && !v.paused) {
-                v.pause();
-            }
-            //console.log(element);
+            if (window.videoSkinPlayer[url] !== v || v.paused)
+                return;
+            var st = _lmVideoSkins.state(url);
+            if (st && st.video === v && now - st.lastDraw < DRAWN_MS)
+                return;
+            v.pause();
         });
     }, 1000);
 }

@@ -3599,6 +3599,57 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             Math.abs(before - LEVEL) < EPS && Math.abs(low - LEVEL) < EPS && !v.paused && v.pauses === 0 && !r.freed.length && !!st && !st.closing,
             JSON.stringify({ before, low, paused: v.paused, freed: r.freed.length, closing: st && st.closing }));
     }
+    /* #146 LM-COMB-MEDIA-01: P1 dies while P2 plays on (the real pauseVideos): a second later only P1's video, drawn
+     * by nothing since, is paused; P2's video and one made after the death (a quick respawn) play on */
+    {
+        const r = vsRig({});
+        r.own = ownOf(1, 'u1', 'u2');
+        r.draws = [['u1', 'A', 1], ['u2', 'B', 2]];
+        r.run(1200);
+        const v1 = r.videos.get('u1') as VsVideo, v2 = r.videos.get('u2') as VsVideo;
+        const players: Record<string, VsVideo> = { u1: v1, u2: v2 };
+        const pctx = vm.createContext({
+            window: { videoSkinPlayer: players }, _lmVideoSkins: r.reg, Date: { now: () => r.clock.now },
+            setTimeout: (f: () => void, ms: number) => { r.clock.timers.push({ f, at: r.clock.now + ms }); return 1; }
+        });
+        vm.runInContext(testHelpers.needBlock(v4, 'function pauseVideos(', 'ogario.v4.js'), pctx);
+        (vm.runInContext('pauseVideos', pctx) as () => void)();
+        r.draws = [['u2', 'B', 2]];
+        r.run(300);
+        r.draws = [['u2', 'B', 2], ['u3', 'A', 1]];
+        r.run(100);
+        const v3 = r.videos.get('u3') as VsVideo;
+        players.u3 = v3;
+        r.run(800);
+        check('video skins: P1\'s death pauses a second later only its own video no longer drawn; a surviving unit\'s video and one made after the death play on (#146 LM-COMB-MEDIA-01)',
+            v1.pauses === 1 && v2.pauses === 0 && !v2.paused && !!v3 && v3.pauses === 0 && !v3.paused,
+            JSON.stringify({ p1: v1.pauses, p2: v2.pauses, p3: v3 && v3.pauses }));
+    }
+    /* #146 LM-COMB-SPAWN-01: P1's spawn burst (onPlayerSpawn, the real block) waits 150 ms when the centre is still
+     * (0,0); a death and a new life in between drew it at the new life's place and colour. The same life still gets it. */
+    {
+        const burstSrc = testHelpers.needBlock(v4, "if (typeof drawRender !== 'undefined' && drawRender.triggerSpawnEffect) {", 'ogario.v4.js');
+        const burst = (die: boolean): Array<[number, number, string]> => {
+            const bursts: Array<[number, number, string]> = [], later: Array<() => void> = [];
+            const pt = { x: 0, y: 0 };
+            const og = { play: true, playerColor: '#ff0000', mapOffsetX: 0, mapOffsetY: 0 };
+            const app = { _lmSpawnGen: 4, _lmLifeStartAt: 1000 };
+            const bctx = vm.createContext({
+                Number, ogario: og, setTimeout: (f: () => void) => { later.push(f); return 1; },
+                drawRender: { triggerSpawnEffect: (x: number, y: number, c: string) => { bursts.push([x, y, c]); } },
+                lmPlayerPoint: () => ({ x: pt.x, y: pt.y, mass: 10 })
+            });
+            (vm.runInContext('(function () {' + burstSrc + '})', bctx) as () => void).call(app);
+            if (die) { app._lmSpawnGen = 5; app._lmLifeStartAt = 2000; og.playerColor = '#0000ff'; pt.x = 700; pt.y = 800; }
+            else { pt.x = 7; pt.y = 8; }
+            later.forEach((f) => f());
+            return bursts;
+        };
+        const stale = burst(true), same = burst(false);
+        check('spawn burst: the 150 ms retry of a (0,0) centre draws nothing for a life that ended meanwhile; the same life gets its one burst (#146 LM-COMB-SPAWN-01)',
+            stale.length === 0 && same.length === 1 && same[0]![0] === 7 && same[0]![1] === 8 && same[0]![2] === '#ff0000',
+            JSON.stringify({ stale, same }));
+    }
 }
 
 {

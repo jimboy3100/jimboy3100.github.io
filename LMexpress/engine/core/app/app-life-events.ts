@@ -194,9 +194,13 @@
                     return { x: _app.getPlayerX ? _app.getPlayerX() : 0, y: _app.getPlayerY ? _app.getPlayerY() : 0 };
                 };
                 var _spawnAt = _lmSpawnPt();
-                /* Position may be 0 on first frame — retry after a short delay */
+                /* Position may be 0 on first frame — retry after a short delay, for this life only: a
+                 * death, another life or a stop of play since (a reconnect, replay, practice) drew the
+                 * burst at the next life's place and colour (#146 LM-COMB-SPAWN-01) */
                 if (_spawnAt.x === 0 && _spawnAt.y === 0) {
+                    var _burstGen = _app._lmSpawnGen || 0, _burstLife = _app._lmLifeStartAt;
                     setTimeout(function () {
+                        if ((_app._lmSpawnGen || 0) !== _burstGen || _app._lmLifeStartAt !== _burstLife || !ogario.play) return;
                         var at = _lmSpawnPt();
                         drawRender.triggerSpawnEffect(at.x, at.y, ogario.playerColor || '#00ccff');
                     }, 150);
