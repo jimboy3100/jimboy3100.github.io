@@ -148,6 +148,18 @@
         if (W && W.recClipB)
             ui();
     }
+    function presentedClipCanvas() {
+        var c = document.getElementById('canvas'), dr = window.drawRender, px = dr && dr._lmPixi;
+        var usable = function (cv) {
+            return cv instanceof HTMLCanvasElement && cv.isConnected &&
+                cv.width > 0 && cv.height > 0 &&
+                cv.style.display !== 'none' && cv.style.visibility !== 'hidden' &&
+                cv.style.visibility !== 'collapse';
+        };
+        if (c && c.style.filter === 'opacity(0)')
+            return px && px.state === 'ready' && !px.lost && usable(px.canvas) ? px.canvas : null;
+        return usable(c) ? c : null;
+    }
     function toggleVideoClip() {
         if (clipCap) {
             stopVideoClip(false);
@@ -158,7 +170,7 @@
             toast('warning', T('recNoSup'));
             return;
         }
-        var cv = /** @type {(HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null} */ (document.getElementById('canvas'));
+        var cv = presentedClipCanvas();
         if (!cv || typeof cv.captureStream !== 'function' || typeof MediaRecorder !== 'function') {
             toast('warning', T('recNoSup'));
             return;
@@ -244,8 +256,17 @@
             deadline: Date.now() + CLIP_MAX_MS,
             timer: window.setTimeout(function () { if (owns())
                 stopVideoClip(false); }, CLIP_MAX_MS),
-            tickTimer: window.setInterval(function () { if (W && W.recClipB && clipCap)
-                paint(); }, 500)
+            tickTimer: window.setInterval(function () {
+                if (!owns())
+                    return;
+                if (presentedClipCanvas() !== cv ||
+                    stream.getTracks().some(function (tr) { return tr.readyState === 'ended'; })) {
+                    stopVideoClip(false);
+                    return;
+                }
+                if (W && W.recClipB)
+                    paint();
+            }, 500)
         };
         try {
             rec.start(250);

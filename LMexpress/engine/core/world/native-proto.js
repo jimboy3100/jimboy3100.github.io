@@ -57,14 +57,20 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
 var LM_MAX_INFLATE_BYTES = 16 * 1024 * 1024;
 var LM_MAX_CONCURRENT_INFLATE = 4;
 var LM_MAX_INFLATE_WAITERS = 64;
+var LM_MAX_OPTIONAL_CONCURRENT_INFLATE = 1;
+var LM_MAX_OPTIONAL_INFLATE_WAITERS = 8;
 var _lmActiveInflates = 0;
+var _lmActiveOptionalInflates = 0;
 var _lmInflateWaiters = [];
-async function _lmWithInflateSlot(fn, stillValid) {
+async function _lmWithInflateSlot(fn, stillValid, options) {
     if (stillValid && !stillValid())
         throw new Error('Obsolete inflate cancelled');
+    var isOptional = !!(options && options.optional);
     var acquire;
-    if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE) {
+    if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE && (!isOptional || _lmActiveOptionalInflates < LM_MAX_OPTIONAL_CONCURRENT_INFLATE)) {
         _lmActiveInflates++;
+        if (isOptional)
+            _lmActiveOptionalInflates++;
         acquire = Promise.resolve();
     }
     else {
@@ -84,7 +90,31 @@ async function _lmWithInflateSlot(fn, stillValid) {
             _lmInflateWaiters.splice(wi, 1);
             w.cancel(new Error('Obsolete inflate evicted'));
         }
-        if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+        /* Mandatory work may shed a queued optional waiter when the shared queue is full, never active work. */
+        if (!isOptional && _lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+            for (var oi = _lmInflateWaiters.length - 1; oi >= 0; oi--) {
+                if (_lmInflateWaiters[oi].optional) {
+                    var shed = _lmInflateWaiters.splice(oi, 1)[0];
+                    var shedErr = new Error('Optional inflate shed for mandatory work');
+                    shedErr.lmOptionalDropped = true;
+                    shed.cancel(shedErr);
+                    break;
+                }
+            }
+        }
+        if (isOptional) {
+            var optWaiting = 0;
+            for (var owi = 0; owi < _lmInflateWaiters.length; owi++) {
+                if (_lmInflateWaiters[owi].optional)
+                    optWaiting++;
+            }
+            if (optWaiting >= LM_MAX_OPTIONAL_CONCURRENT_INFLATE * LM_MAX_OPTIONAL_INFLATE_WAITERS || _lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+                var optFull = new Error('Optional inflate queue full');
+                optFull.lmOptionalDropped = true;
+                throw optFull;
+            }
+        }
+        else if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
             /* lmOverload: refused for capacity, not a broken or an obsolete message (proto-account.js
              * onMobileData ends that session's queue rather than skip it: #146 LM-B55) */
             var full = new Error('Global inflate queue full');
@@ -92,26 +122,43 @@ async function _lmWithInflateSlot(fn, stillValid) {
             throw full;
         }
         acquire = new Promise(function (resolve, reject) {
-            _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid });
+            _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid, optional: isOptional });
         });
     }
     var release = function () {
-        while (_lmInflateWaiters.length > 0) {
-            var next = _lmInflateWaiters.shift();
-            try {
-                if (next.valid && !next.valid()) {
-                    next.cancel(new Error('Obsolete inflate skipped'));
+        if (isOptional && _lmActiveOptionalInflates > 0)
+            _lmActiveOptionalInflates--;
+        var wakeFirst = function (wantOptional) {
+            for (var wi = 0; wi < _lmInflateWaiters.length;) {
+                var next = _lmInflateWaiters[wi];
+                if (!!next.optional !== wantOptional) {
+                    wi++;
                     continue;
                 }
+                _lmInflateWaiters.splice(wi, 1);
+                try {
+                    if (next.valid && !next.valid()) {
+                        next.cancel(new Error('Obsolete inflate skipped'));
+                        continue;
+                    }
+                }
+                catch (err) {
+                    /* No permit has been granted to this waiter. Keep handing off the owner's permit. */
+                    next.cancel(err);
+                    continue;
+                }
+                if (wantOptional)
+                    _lmActiveOptionalInflates++;
+                next.run();
+                return true;
             }
-            catch (err) {
-                /* No permit has been granted to this waiter. Keep handing off the owner's permit. */
-                next.cancel(err);
-                continue;
-            }
-            next.run();
+            return false;
+        };
+        /* Mandatory FIFO always precedes eligible optional work. */
+        if (wakeFirst(false))
             return;
-        }
+        if (_lmActiveOptionalInflates < LM_MAX_OPTIONAL_CONCURRENT_INFLATE && wakeFirst(true))
+            return;
         if (_lmActiveInflates > 0)
             _lmActiveInflates--;
     };
@@ -127,12 +174,13 @@ async function _lmWithInflateSlot(fn, stillValid) {
         release();
     }
 }
-function _lmReadBoundedStream(stream) {
+async function _lmReadBoundedStream(stream) {
     var reader = stream.getReader();
     var chunks = [];
     var total = 0;
-    function pump() {
-        return reader.read().then(function (step) {
+    try {
+        while (true) {
+            var step = await reader.read();
             if (step.done) {
                 var out = new Uint8Array(total), off = 0;
                 for (var ci = 0; ci < chunks.length; ci++) {
@@ -144,19 +192,31 @@ function _lmReadBoundedStream(stream) {
             var chunk = step.value;
             if (chunk && chunk.byteLength) {
                 if (total + chunk.byteLength > LM_MAX_INFLATE_BYTES) {
-                    reader.cancel().catch(function () { });
-                    throw new RangeError('Decompressed protobuf payload exceeds ' + LM_MAX_INFLATE_BYTES + ' bytes');
+                    var limitErr = new RangeError('Decompressed protobuf payload exceeds ' + LM_MAX_INFLATE_BYTES + ' bytes');
+                    if (typeof reader.cancel === 'function') {
+                        try {
+                            await reader.cancel(limitErr);
+                        }
+                        catch (_cancelErr) { }
+                    }
+                    throw limitErr;
                 }
                 chunks.push(chunk);
                 total += chunk.byteLength;
             }
-            return pump();
-        });
+        }
     }
-    return pump();
+    finally {
+        if (typeof reader.releaseLock === 'function') {
+            try {
+                reader.releaseLock();
+            }
+            catch (_lockErr) { }
+        }
+    }
 }
-/** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
-window.decodeCompressedMobileData = function (bytes, stillValid) {
+/** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @param {{ optional?: boolean }} [options] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
+window.decodeCompressedMobileData = function (bytes, stillValid, options) {
     try {
         if (stillValid && !stillValid())
             return Promise.reject(new Error('Obsolete inflate skipped'));
@@ -174,21 +234,66 @@ window.decodeCompressedMobileData = function (bytes, stillValid) {
     /** @type {CompressionFormat[]} */
     var formats = ['deflate', 'deflate-raw', 'gzip'];
     /** @param {number} i @returns {Promise<LmProtoMessage>} */
-    var attempt = function (i) {
-        var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
-        return _lmReadBoundedStream(stream).then(function (out) {
-            return compressed.decode(out);
-        }).catch(function (err) {
-            if (err && err.name === 'RangeError')
-                throw err;
+    var attempt = async function (i) {
+        var ds = new DecompressionStream(formats[i]);
+        var inputStream = new Blob([bytes]).stream();
+        var pipePromise = null;
+        var readPromise;
+        try {
+            if (typeof inputStream.pipeTo === 'function' && ds && ds.writable && ds.readable) {
+                try {
+                    pipePromise = inputStream.pipeTo(ds.writable);
+                }
+                catch (pipeSyncErr) {
+                    pipePromise = Promise.reject(pipeSyncErr);
+                }
+                readPromise = _lmReadBoundedStream(ds.readable);
+            }
+            else {
+                readPromise = _lmReadBoundedStream(inputStream.pipeThrough(ds));
+            }
+        }
+        catch (setupErr) {
+            if (pipePromise) {
+                await Promise.allSettled([pipePromise]);
+            }
+            throw setupErr;
+        }
+        var results = pipePromise
+            ? await Promise.allSettled([readPromise, pipePromise])
+            : await Promise.allSettled([readPromise]);
+        var readRes = results[0];
+        var pipeRes = results.length > 1 ? results[1] : null;
+        if (readRes.status === 'rejected') {
+            var readErr = readRes.reason;
+            if (readErr && readErr.name === 'RangeError')
+                throw readErr;
             if (stillValid && !stillValid())
-                throw err;
+                throw readErr;
             if (i + 1 < formats.length)
                 return attempt(i + 1);
-            throw err;
-        });
+            throw readErr;
+        }
+        if (pipeRes && pipeRes.status === 'rejected') {
+            var pipeErr = pipeRes.reason;
+            if (stillValid && !stillValid())
+                throw pipeErr;
+            if (i + 1 < formats.length)
+                return attempt(i + 1);
+            throw pipeErr;
+        }
+        try {
+            return compressed.decode(readRes.value);
+        }
+        catch (decodeErr) {
+            if (stillValid && !stillValid())
+                throw decodeErr;
+            if (i + 1 < formats.length)
+                return attempt(i + 1);
+            throw decodeErr;
+        }
     };
-    return _lmWithInflateSlot(function () { return attempt(0); }, stillValid);
+    return _lmWithInflateSlot(function () { return attempt(0); }, stillValid, options);
 };
 /** @param {number} value @returns {number[]} */
 function encodeProtoVarint(value) {

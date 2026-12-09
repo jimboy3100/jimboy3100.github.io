@@ -2752,13 +2752,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const push = (at, payload) => { if (onMsgF)
         onMsgF({ origin: 'https://www.legendmod.ml', source: { postMessage(m) { acks.push(m.updatedAt); } }, data: { ns: 'lm-sync', type: 'push', updatedAt: at, payload } }); };
     const fRev = () => { const m = st.getItem('_lmSyncMeta'); return m ? JSON.parse(m).updatedAt : 0; };
-    const body = { ogarioSettings: 'new-settings', ogarioHotkeys: 'new-keys', ogarioHotkeysKnown: '["hk-split"]' };
+    const body = { ogarioSettings: '{"theme":"dark"}', ogarioHotkeys: '{"hk-split":"SPACE"}', ogarioHotkeysKnown: '["hk-split"]' };
     refuse.add('ogarioHotkeys');
     push(10, body);
     const partial = fRev() === 0 && st.getItem('ogarioHotkeys') === null;
     refuse.clear();
     push(10, body);
-    check('#146 LM-ORG-02/04 sync frame: a refused key keeps the revision (ack 0), the same push again completes (ack 10); the command list is written with the bindings', partial && fRev() === 10 && st.getItem('ogarioHotkeys') === 'new-keys' && st.getItem('ogarioHotkeysKnown') === '["hk-split"]' && J(acks) === J([0, 10]), J([partial, fRev(), acks]));
+    check('#146 LM-ORG-02/04 sync frame: a refused key keeps the revision (ack 0), the same push again completes (ack 10); the command list is written with the bindings', partial && fRev() === 10 && st.getItem('ogarioHotkeys') === '{"hk-split":"SPACE"}' && st.getItem('ogarioHotkeysKnown') === '["hk-split"]' && J(acks) === J([0, 10]), J([partial, fRev(), acks]));
 }
 /* #146 LM-ORG-01: the real cloud-settings.js: of two cloud downloads of the same login, only the later
  * one is imported; the earlier one's answer, arriving after it, imports nothing */

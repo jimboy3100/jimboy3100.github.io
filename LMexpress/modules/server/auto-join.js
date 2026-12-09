@@ -499,34 +499,31 @@
                 cancelInfo();
                 if (!valid || !results || results.length === 0)
                     return;
-                var regionCounts = Object.create(null), modeCounts = Object.create(null);
                 var nicknameToIgnore = $('#nick').val() || '';
-                /* only the players on this server vote: the relay also lists a nickname or a longer
-                 * token that contains it, whose region and mode were applied here (#146 LM-SEARCH-09); the
-                 * host case and root slash aliases are equivalent, but routing path/query bytes are not */
+                /* only the players on this server vote, and each complete record votes for its own
+                 * (region, mode) pair (#146 LM-SEARCH-09 / RA-14-04): independent tallies could mix
+                 * a top region from one source with a top mode from another or combine partial records */
+                var votes = new Map();
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
                     if (record.nickname === nicknameToIgnore || _lmServerKey(record.token) !== wanted)
                         continue;
-                    if (record.region && record.region !== 'null' && window._lmSelectHasValue('#region', record.region)) {
-                        regionCounts[record.region] = (regionCounts[record.region] || 0) + 1;
-                    }
-                    if (record.mode && record.mode !== 'null' && window._lmSelectHasValue('#gamemode', record.mode)) {
-                        modeCounts[record.mode] = (modeCounts[record.mode] || 0) + 1;
-                    }
+                    if (!record.region || record.region === 'null' || !window._lmSelectHasValue('#region', record.region) ||
+                        !record.mode || record.mode === 'null' || !window._lmSelectHasValue('#gamemode', record.mode))
+                        continue;
+                    var key = JSON.stringify([record.region, record.mode]);
+                    var vote = votes.get(key);
+                    if (vote)
+                        vote.count++;
+                    else
+                        votes.set(key, { region: record.region, mode: record.mode, count: 1 });
                 }
-                var maxRegion = null, maxRegionCount = 0;
-                for (var r in regionCounts) {
-                    if (regionCounts[r] > maxRegionCount) {
-                        maxRegionCount = regionCounts[r];
-                        maxRegion = r;
-                    }
-                }
-                var maxMode = null, maxModeCount = 0;
-                for (var m in modeCounts) {
-                    if (modeCounts[m] > maxModeCount) {
-                        maxModeCount = modeCounts[m];
-                        maxMode = m;
+                var maxRegion = null, maxMode = null, maxCount = 0;
+                for (var pair of votes.values()) {
+                    if (pair.count > maxCount) {
+                        maxCount = pair.count;
+                        maxRegion = pair.region;
+                        maxMode = pair.mode;
                     }
                 }
                 if (!maxRegion || !maxMode)

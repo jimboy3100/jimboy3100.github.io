@@ -12,10 +12,40 @@
     var application = window.application;
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(LM, {
-        onMobileData: function (msg) {
+        onMobileData: function (msg, onSettle) {
+            var selfLM = this;
+            var protoState = selfLM;
+            var curSeq = this._connectSeq || 0;
+            var curEpoch = this._lmProtoEpoch || 0;
+            var settle = function (status, isAsync, type, err) {
+                var outcome = {
+                    status: status,
+                    seq: curSeq,
+                    epoch: curEpoch,
+                    async: isAsync
+                };
+                if (type !== undefined)
+                    outcome.type = type;
+                if (err !== undefined)
+                    outcome.error = err;
+                protoState._lmProtoLastOutcome = outcome;
+                if (typeof onSettle === 'function') {
+                    try {
+                        onSettle(outcome);
+                    }
+                    catch (_cbErr) { }
+                }
+                if (typeof protoState._lmOnProto102Settle === 'function') {
+                    try {
+                        protoState._lmOnProto102Settle(outcome);
+                    }
+                    catch (_hookErr) { }
+                }
+            };
             if (msg == null) {
                 if (typeof this._lmRejectPkt === 'function')
                     this._lmRejectPkt();
+                settle('failed', false, undefined, 'null message');
                 return;
             }
             /* DEBUG: hex dump before decode to catch broken packets */
@@ -32,6 +62,7 @@
                     var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(' ');
                     console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex, decodeErr);
                 }
+                settle('failed', false, undefined, decodeErr);
                 return;
             }
             /* Compressed and queued uncompressed 102 messages share a per-session FIFO chain so
@@ -41,9 +72,9 @@
             if (!compData && (!response || !response.uncompressedData)) {
                 if (typeof this._lmRejectPkt === 'function')
                     this._lmRejectPkt();
+                settle('failed', false, undefined, 'empty envelope');
                 return;
             }
-            var selfLM = this;
             /* Mixed gameplay/connection messages: they belong to the live socket, not to an account */
             var gameplayType = function (t) { return t === 20 || t === 31 || t === 33 || t === 62 || t === 66 || t === 68 || t === 196; };
             /* a 102 of a recording played back (Replay Studio, a replay file) is not this page's account: only
@@ -51,8 +82,6 @@
              * challenges, products), as one whose account changed (LM-B27). The recorded login, wallet, gifts,
              * leagues, quests, ... replaced the live account's (logged in, its user, coins and level) */
             var fromReplay = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1;
-            var curSeq = this._connectSeq || 0;
-            var curEpoch = this._lmProtoEpoch || 0;
             var curKey = curSeq + ':' + curEpoch;
             if (selfLM._lmProtoTailKey !== curKey) {
                 selfLM._lmProtoTail = null;
@@ -69,8 +98,10 @@
                 var inflateRpSess = typeof window !== 'undefined' && typeof window._lmRpSess === 'number' ? window._lmRpSess : 0;
                 var accountStillCurrent = this._lmAccountResponseContext();
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
+                var queuedType = response && response.uncompressedData ? response.uncompressedData.type : undefined;
                 if ((selfLM._lmProtoTailLen || 0) >= 256) {
                     selfLM._lmProtoOverflow(curSeq, curEpoch, 'session queue', selfLM._lmProtoTailLen || 0);
+                    settle('refused', false, queuedType, 'session queue full');
                     return;
                 }
                 var rawDec;
@@ -89,28 +120,38 @@
                 }
                 var decPromise = Promise.resolve(rawDec).then(function (req) { return { ok: true, req: req }; }, function (inflateErr) { return { ok: false, err: inflateErr }; });
                 selfLM._lmProtoTailLen = (selfLM._lmProtoTailLen || 0) + 1;
+                var queuedOutcome = { status: 'queued', seq: curSeq, epoch: curEpoch, async: true };
+                if (queuedType !== undefined)
+                    queuedOutcome.type = queuedType;
+                protoState._lmProtoLastOutcome = queuedOutcome;
                 var prevTail = selfLM._lmProtoTail || Promise.resolve();
                 var nextTail = prevTail.catch(function () { }).then(function () { return decPromise; }).then(function (res) {
                     if (selfLM._lmProtoTailKey === curKey && selfLM._lmProtoTailLen)
                         selfLM._lmProtoTailLen--;
                     if (selfLM._lmProtoTail === nextTail)
                         selfLM._lmProtoTail = null;
-                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch))
+                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) {
+                        settle('obsolete', true, queuedType);
                         return;
+                    }
                     if (!res.ok) {
                         /* refused by the shared inflate queue (full: native-proto.js), not a broken message: the
                          * later ones would apply over the one lost, so the session's queue ends as when its own is
                          * full (#146 LM-B55); still current here, so once per epoch */
                         if (res.err && res.err.lmOverload === true) {
                             selfLM._lmProtoOverflow(inflateSeq, inflateEpoch, 'shared inflate queue', 1);
+                            settle('refused', true, queuedType, res.err);
                             return;
                         }
                         console.warn('[LM] Could not inflate compressed 102 message:', res.err);
+                        settle('failed', true, queuedType, res.err);
                         return;
                     }
                     var req = res.req;
-                    if (!req)
+                    if (!req) {
+                        settle('failed', true, queuedType, 'empty decoded message');
                         return;
+                    }
                     /* Mixed gameplay/connection packets still belong to the live socket. Every other
                      * response (accounts, login, wallet, inventory, friends, leagues, party 145)
                      * requires matching account context whether originally compressed or deferred. */
@@ -119,11 +160,14 @@
                     if (!isGameplayType && !accountOk) {
                         if (!fromReplay)
                             window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        settle(fromReplay ? 'ignored' : 'obsolete', true, req.type);
                         return;
                     }
                     var prevQuiet = window._lmReplayQuiet ?? 0, prevAt = window._lmRpAt, prevSess = window._lmRpSess;
+                    var committed = false;
+                    var commitErr;
                     try {
-                        if (inflateQuiet) {
+                        if (fromReplay || inflateQuiet) {
                             window._lmReplayQuiet = inflateQuiet;
                             window._lmRpAt = inflateRpAt;
                             window._lmRpSess = inflateRpSess;
@@ -131,29 +175,54 @@
                         if (LM.isLegendWorld && !isCompressed)
                             console.log('[LW 102 TRACE] onMobileData decoded, type=' + req.type);
                         selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit, _lmFromLife: inflateLife, _lmAccountOk: accountOk });
+                        committed = true;
                     }
                     catch (unpErr) {
+                        commitErr = unpErr;
                         console.error('[LM] Error handling protobuf 102 message:', unpErr);
                     }
                     finally {
-                        if (inflateQuiet) {
+                        if (fromReplay || inflateQuiet) {
                             window._lmReplayQuiet = prevQuiet;
                             window._lmRpAt = prevAt;
                             window._lmRpSess = prevSess;
                         }
                     }
+                    if (committed)
+                        settle('committed', true, req.type);
+                    else
+                        settle('failed', true, req.type, commitErr);
                 });
                 selfLM._lmProtoTail = nextTail;
                 return;
             }
+            var syncType = response.uncompressedData.type;
             if (LM.isLegendWorld)
-                console.log('[LW 102 TRACE] onMobileData decoded, type=' + response.uncompressedData.type);
+                console.log('[LW 102 TRACE] onMobileData decoded, type=' + syncType);
             if (fromReplay) {
-                if (gameplayType(response.uncompressedData.type))
-                    this.unpackageMessage({ contentType: 1, uncompressedData: response.uncompressedData, _lmAccountOk: false });
+                if (gameplayType(syncType)) {
+                    try {
+                        this.unpackageMessage({ contentType: 1, uncompressedData: response.uncompressedData, _lmAccountOk: false });
+                        settle('committed', false, syncType);
+                    }
+                    catch (syncReplayErr) {
+                        settle('failed', false, syncType, syncReplayErr);
+                        throw syncReplayErr;
+                    }
+                }
+                else {
+                    settle('ignored', false, syncType);
+                }
                 return;
             }
-            this.unpackageMessage(response);
+            try {
+                this.unpackageMessage(response);
+                settle('committed', false, syncType);
+            }
+            catch (syncErr) {
+                settle('failed', false, syncType, syncErr);
+                throw syncErr;
+            }
         },
         /* The 102 queue of connection seq and queue epoch could not keep a message (its 256 waiting, or the
          * shared inflate queue full: #146 LM-B55): the epoch ends (its later messages are dropped, never

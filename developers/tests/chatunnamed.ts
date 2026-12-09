@@ -2289,6 +2289,7 @@ unnamedLeaderboard();
         _lmBrowserKeys: {} as Record<string, boolean>,
         _lmHeldByCode: {} as Record<number, string>,
         _lmKeyPressId: {} as Record<string, number>,
+        _lmKeyFeedEpoch: {} as Record<string, number>,
         /* the focus a key was pressed at (6134f78af7): the player you control never changes here */
         _lmKeyFocus: {} as Record<string, number>,
         _lmFocusNow: () => 0,

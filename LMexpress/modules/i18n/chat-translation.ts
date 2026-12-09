@@ -48,9 +48,11 @@
     function _lmTrGet(src: string, dst: string): Promise<ChatTranslationInstance | null> {
         var k = src + '>' + dst;
         if (!_lmTrCache[k]) {
-            _lmTrCache[k] = (self.Translator as ChatTranslationFactory).create({
-                sourceLanguage: src,
-                targetLanguage: dst
+            _lmTrCache[k] = Promise.resolve().then(function () {
+                return (self.Translator as ChatTranslationFactory).create({
+                    sourceLanguage: src,
+                    targetLanguage: dst
+                });
             }).catch(function () {
                 delete _lmTrCache[k];
                 return null;
@@ -69,7 +71,9 @@
         var dst = String(window.userLanguage || '').split('-')[0];
         if (!dst || !bb || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector) return;
         if (!_lmDetector) {
-            _lmDetector = (self.LanguageDetector as ChatDetectionFactory).create().catch(function () {
+            _lmDetector = Promise.resolve().then(function () {
+                return (self.LanguageDetector as ChatDetectionFactory).create();
+            }).catch(function () {
                 _lmDetector = null;
                 return null;
             });
@@ -214,7 +218,9 @@
                 resolve(out);
             };
             var timer = setTimeout(function () { finish(body); }, OUT_WAIT_MS);
-            translateOutgoingNow(dst, body, op).then(finish, function () { finish(body); });
+            Promise.resolve().then(function () {
+                return translateOutgoingNow(dst, body, op);
+            }).then(finish, function () { finish(body); });
         });
     }
     /* The local translator first. A confident detection of the target language itself, or the local
@@ -227,7 +233,9 @@
             var srcGuess = String(window.userLanguage || 'en').split('-')[0].toLowerCase() || 'en';
             var guess = { lang: srcGuess, sure: false };
             var detectSrc: Promise<{ lang: string, sure: boolean }> = self.LanguageDetector
-                ? (self.LanguageDetector as ChatDetectionFactory).create().then(function (det) {
+                ? Promise.resolve().then(function () {
+                    return (self.LanguageDetector as ChatDetectionFactory).create();
+                }).then(function (det) {
                     return det.detect(body);
                 }).then(function (res) {
                     var best = res && res[0];

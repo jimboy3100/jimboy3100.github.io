@@ -427,7 +427,7 @@
         /* a newer Practice run, a new connection (its generation) or another socket on the client */
         var superseded = function () { return !!ses || !!(l && (l._connectSeq !== gen || (l.socket && l.socket !== s.sock))); };
         /* superseded: this session's HUD and overlay go unless a newer Practice run has them now */
-        var yieldTo = function () { if (!ses && !again) { hud(false); overlayRemove(); } ui(); return false; };
+        var yieldTo = function () { if (!ses) { hud(false); overlayRemove(); } ui(); return false; };
         if (l) {
             if (s.sock && l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; if (!byClose && typeof l._lmConnTo === 'function') l._lmConnTo('idle', 'practice end'); }
             if (!byClose && !s.initializing) {

@@ -483,54 +483,92 @@
             toastr.error(esc(window.Premadeletter32) + '!').css('width', '210px');
         }
     }
-    /* the names the search looks for: P1's leaderboard as the server sent it (every row, one per
-     * line "N. nick"), not the shown column, which the row limit, the bot fold and Battle Royale cut
-     * (a player in a row past the limit was "not here" and the search hopped to another server, #146
-     * LM-SEARCH-13); the shown column only when no board came (none yet, or a page without it) */
-    function boardText() {
+    /* the names the search looks for: P1's leaderboard rows as the server sent them (array of
+     * distinct nicknames), not the shown column, which the row limit, the bot fold and Battle Royale
+     * cut (#146 LM-SEARCH-13); the shown column only when no board came, parsed into rows without
+     * joining distinct players into one string (RA-14-01) */
+    function rankedRows(text, compact) {
+        var value = text.trim();
+        if (!value)
+            return [];
+        var lines = value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (lines.length > 1 && lines.every(function (line, i) { return new RegExp('^' + (i + 1) + '\\.\\s+').test(line); })) {
+            return lines.map(function (line) { return line.replace(/^\d+\.\s+/, '').trim(); }).filter(Boolean);
+        }
+        if (!/^1\.\s+/.test(value))
+            return [value];
+        var re = compact ? /(\d+)\.\s+/g : /(?:^|\s)(\d+)\.\s+/g;
+        var markers = [];
+        var expected = 1;
+        var m;
+        while ((m = re.exec(value)) !== null) {
+            if (Number(m[1]) !== expected)
+                continue;
+            markers.push({ start: m.index, end: re.lastIndex });
+            expected++;
+        }
+        return markers.map(function (marker, i) {
+            return value.slice(marker.end, i + 1 < markers.length ? markers[i + 1].start : value.length).trim();
+        }).filter(Boolean);
+    }
+    function boardRows() {
         var lb = window.legendmod && window.legendmod.leaderboard;
-        if (!lb || !lb.length)
-            return String($('#leaderboard-positions').text() || '');
-        var out = '';
-        for (var i = 0; i < lb.length; i++)
-            out += (i + 1) + '. ' + String(lb[i] && lb[i].nick || '') + '\n';
-        return out;
+        if (lb && lb.length)
+            return lb.map(function (row) { return String(row && row.nick || ''); });
+        return rankedRows(String($('#leaderboard-positions').text() || ''), true);
+    }
+    /** Distinct-row bipartite match with augmenting reassignment so one row cannot satisfy multiple
+     * queried nicknames and greedy order cannot hide a valid pairing (RA-14-01). */
+    function matchingRows(rows, names, minNamesFound) {
+        var unique = Array.from(new Set(names.filter(function (name) { return name.length > 0; })));
+        if (minNamesFound <= 0)
+            return true;
+        if (unique.length < minNamesFound || rows.length < minNamesFound)
+            return false;
+        var owners = new Array(rows.length).fill(-1);
+        function assign(n, seen) {
+            for (var j = 0; j < rows.length; j++) {
+                if (seen.has(j) || !rows[j].includes(unique[n]))
+                    continue;
+                seen.add(j);
+                if (owners[j] < 0 || assign(owners[j], seen)) {
+                    owners[j] = n;
+                    return true;
+                }
+            }
+            return false;
+        }
+        var count = 0;
+        for (var i = 0; i < unique.length; i++) {
+            if (assign(i, new Set()) && ++count >= minNamesFound)
+                return true;
+        }
+        return false;
     }
     /** @param {string} leaderboard @param {string} name */
     function foundName(leaderboard, name) {
-        return leaderboard.includes(name);
+        return matchingRows(rankedRows(leaderboard, true), [name], 1);
     }
     /** @param {string} leaderboard @param {string[]} names @param {number} minNamesFound */
     function foundNames(leaderboard, names, minNamesFound) {
-        var countFound = 0;
-        for (var i = 0; i < names.length; i++) {
-            if (foundName(leaderboard, names[i]))
-                countFound++;
-        }
-        return countFound >= minNamesFound;
+        return matchingRows(rankedRows(leaderboard, true), names, minNamesFound);
+    }
+    function searchMatches(searchString, rows) {
+        var names = Array.from(new Set(rankedRows(searchString, false)));
+        return names.length > 0 && matchingRows(rows, names, Math.min(3, names.length));
     }
     /** @param {string} searchString */
     function searchPlayer(searchString) {
         if (!window.searching) {
             if ($.trim(searchString) !== '') {
                 window.searching = true;
-                var interval = 1800, maxTries = 8, numTries = 0, minNamesFound = 3, numAttempts = 0, maxAttempts = 2;
+                var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
                 toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...").css('width', '210px');
-                var leaderboard = boardText();
-                var numNames = searchString.split(/[1-9]\.\s|10\.\s/g).filter(function (el) { return el.length !== 0; }).length;
-                /* a copied leaderboard: its names trimmed, each name once; the quorum (3) is at most the
-                 * names given: two names never matched, one name three times made three (#146
-                 * LM-SEARCH-04, LM-DEEP-SEARCH-02) */
-                var names = searchString.split(/[1-9]\.\s|10\.\s/g).map(function (el) { return el.trim(); })
-                    .filter(function (el, i, all) { return el.length !== 0 && all.indexOf(el) === i; });
-                minNamesFound = Math.max(1, Math.min(minNamesFound, names.length));
+                var leaderboard = boardRows();
                 var found = false;
                 numTries++;
                 toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
-                if (numNames === 1)
-                    found = foundName(leaderboard, searchString);
-                else if (numNames > 1)
-                    found = foundNames(leaderboard, names, minNamesFound);
+                found = searchMatches(searchString, leaderboard);
                 if (found) {
                     $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
                     window.searching = false;
@@ -543,11 +581,8 @@
                     window.timerId = setInterval(function () {
                         if (numAttempts === maxAttempts) {
                             numAttempts = 0;
-                            leaderboard = boardText();
-                            if (numNames === 1)
-                                found = foundName(leaderboard, searchString);
-                            else if (numNames > 1)
-                                found = foundNames(leaderboard, names, minNamesFound);
+                            leaderboard = boardRows();
+                            found = searchMatches(searchString, leaderboard);
                             numTries++;
                             toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
                             if (found) {

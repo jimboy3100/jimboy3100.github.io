@@ -588,6 +588,17 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (window.legendmod) {
             window.legendmod._lmAccountResponseEpoch = (window.legendmod._lmAccountResponseEpoch || 0) + 1;
         }
+        window.serverEquippedSkinId = undefined;
+        window._lmSkinEquipId = null;
+        window._lmSkinEquipTime = 0;
+        window._lmLastSkinMismatchLogAt = 0;
+        window.UserVanillaSkin = null;
+        ['equippedSkinId', 'equippedSkinImage'].forEach(function (cacheKey) {
+            try {
+                localStorage.removeItem(cacheKey);
+            }
+            catch (e) { }
+        });
         if (Array.isArray(window._lmPendingLeagueRequests))
             window._lmPendingLeagueRequests.length = 0;
         window.lastLeaguesPassUpdate = null;
@@ -830,6 +841,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'account reset');
         try {
             localStorage.removeItem("agarioUID");
+        }
+        catch (e) { }
+        try {
             localStorage.removeItem("agarioEncodedUID");
         }
         catch (e) { }
@@ -1004,6 +1018,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             /* (agar-identity's removeIdentityValue is private to that file: never called from here) */
             try {
                 localStorage.removeItem('agarioUID');
+            }
+            catch (e) { }
+            try {
                 localStorage.removeItem('agarioEncodedUID');
             }
             catch (e) { }

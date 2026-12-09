@@ -119,11 +119,23 @@
         }
         if (W && W.recClipB) ui();
     }
+    function presentedClipCanvas(): (HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null {
+        var c = document.getElementById('canvas'), dr = window.drawRender, px = dr && dr._lmPixi;
+        var usable = function (cv: unknown): cv is HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream } {
+            return cv instanceof HTMLCanvasElement && cv.isConnected &&
+                cv.width > 0 && cv.height > 0 &&
+                cv.style.display !== 'none' && cv.style.visibility !== 'hidden' &&
+                cv.style.visibility !== 'collapse';
+        };
+        if (c && c.style.filter === 'opacity(0)')
+            return px && px.state === 'ready' && !px.lost && usable(px.canvas) ? px.canvas : null;
+        return usable(c) ? c : null;
+    }
     function toggleVideoClip() {
         if (clipCap) { stopVideoClip(false); return; }
         var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
         if (rsP && rsP.cine && rsP.cine.isBusy()) { toast('warning', T('recNoSup')); return; }
-        var cv = /** @type {(HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null} */ ((document.getElementById('canvas')) as (HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }) | null);
+        var cv = presentedClipCanvas();
         if (!cv || typeof cv.captureStream !== 'function' || typeof MediaRecorder !== 'function') {
             toast('warning', T('recNoSup'));
             return;
@@ -176,7 +188,15 @@
             mime: mime,
             deadline: Date.now() + CLIP_MAX_MS,
             timer: window.setTimeout(function () { if (owns()) stopVideoClip(false); }, CLIP_MAX_MS),
-            tickTimer: window.setInterval(function () { if (W && W.recClipB && clipCap) paint(); }, 500)
+            tickTimer: window.setInterval(function () {
+                if (!owns()) return;
+                if (presentedClipCanvas() !== cv ||
+                    stream.getTracks().some(function (tr) { return tr.readyState === 'ended'; })) {
+                    stopVideoClip(false);
+                    return;
+                }
+                if (W && W.recClipB) paint();
+            }, 500)
         };
         try { rec.start(250); } catch (e) {
             stopVideoClip(true);

@@ -2023,8 +2023,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const eTok = mkSkinsEnv();
             eTok.app.ws = 'wss://old.example:443'; eTok.app.createServerToken();
             const hadOld = eTok.app.serverToken === 'old.example:443';
-            eTok.app.ws = 'wss://weird.agario.unknown/path'; eTok.app.createServerToken();
+            eTok.app.ws = 'wss://weird.agar.io/path'; eTok.app.createServerToken();
             const clearedOnNoMatch = eTok.app.serverToken === '';
+            eTok.app.ws = 'wss://private.example/agario'; eTok.app.createServerToken();
+            const privatePathOk = eTok.app.serverToken === 'private.example/agario';
 
             // 2. Rapid A -> B within 500ms: plays [B] once, writes replay^B once, clears replayToken
             const eAB = mkSkinsEnv();
@@ -2070,8 +2072,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             eDef.advance(600);
             const plainOk = eDef.lastPlayed.length === 3 && eDef.lastPlayed[2].key === undefined && eDef.getTokenBox() === 'replay';
 
-            check('#46: app-skins recreateWS/getWS/createServerToken race & ownership ' + JSON.stringify({ hadOld, clearedOnNoMatch, abOk, liveOk, discAbortOk, deferredOk, repeatOk, bypassAbortOk, plainOk }),
-                hadOld && clearedOnNoMatch && abOk && liveOk && discAbortOk && deferredOk && repeatOk && bypassAbortOk && plainOk);
+            check('#46: app-skins recreateWS/getWS/createServerToken race & ownership ' + JSON.stringify({ hadOld, clearedOnNoMatch, privatePathOk, abOk, liveOk, discAbortOk, deferredOk, repeatOk, bypassAbortOk, plainOk }),
+                hadOld && clearedOnNoMatch && privatePathOk && abOk && liveOk && discAbortOk && deferredOk && repeatOk && bypassAbortOk && plainOk);
             /* #74 gate 7: deleteGamemode(true) of a replay join connects the selected Private server at once
              * (its #gamemode change handler, runtime-globals.js: 5001 by default) before the replay URL; that
              * connect's getWS counted as a newer join and the 500 ms timer never started the playback */
@@ -3846,17 +3848,26 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const recs: Rec[] = [];
     const live = new Set<number>();
     let tid = 0, downloads = 0, toasts = 0;
+    class MockCanvasElement {
+        isConnected = true;
+        width = 100;
+        height = 100;
+        style: Record<string, string> = {};
+        captureStream() { const tr: Trk = { stopped: 0, stop() { tr.stopped++; } }; return { tracks: [tr], getTracks: () => [tr] }; }
+    }
+    const mockCanvas = new MockCanvasElement();
     const cx: Record<string, unknown> = {
         console, Date, Array, Object, String,
+        HTMLCanvasElement: MockCanvasElement,
         MediaRecorder: Object.assign(function (this: Rec, s: { tracks: Trk[] }) {
             this.state = 'inactive'; this.ondataavailable = null; this.onstop = null; this.onerror = null; this.tracks = s.tracks;
             this.start = () => { this.state = 'recording'; };
             this.stop = () => { this.state = 'inactive'; };            /* onstop is delivered later by the test */
             recs.push(this);
         }, { isTypeSupported: () => true }),
-        Blob: function () { }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
+        Blob: function () { return { size: 5 }; }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
         document: {
-            getElementById: () => ({ captureStream: () => { const tr: Trk = { stopped: 0, stop() { tr.stopped++; } }; return { tracks: [tr], getTracks: () => [tr] }; } }),
+            getElementById: (id: string) => (id === 'canvas' ? mockCanvas : null),
             createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }), body: { appendChild() { } }
         },
         /* the clip's timers come from window.setTimeout / setInterval and are cleared by the globals */
@@ -3866,7 +3877,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     cx.window = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
     vm.createContext(cx);
     vm.runInContext('var W = null, clipCap = null, CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
-        uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
+        uiAst.symbol('presentedClipCanvas') + '\n' + uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
     const toggle = cx.toggleVideoClip as () => void, busy = cx.busy as () => boolean;
     toggle();                                             /* A records */
     const A = recs[0]!;

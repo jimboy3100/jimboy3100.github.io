@@ -955,7 +955,7 @@ type RsJob = { target: number, resume: boolean, timer: number, from: number, rev
 type RsPending = { key: string, arr: RsRecording, pos: number, autoplay: boolean, at: number };
 /* RP-ORIGIN: the replay connection a session's packet-zero state (P.base) belongs to */
 type RsOrigin = { lm: LmConnection, socket: WebSocket | null, seq: number };
-type RsPlay = { driving: boolean, playing: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number, resumeT: number | null, origin: RsOrigin | null };
+type RsPlay = { driving: boolean, playing: boolean, seekFailed?: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number, resumeT: number | null, origin: RsOrigin | null };
 /* the window's options (localStorage lmReplayStudio) */
 type RsOpt = { cur: boolean, spl: boolean, compact: boolean, speed: number, sort: string, fx: string };
 type RsHost = HTMLDivElement & { _lmAnView?: string | null };
@@ -1052,6 +1052,7 @@ interface RsCore {
     paintGames(host: HTMLElement): void;
     analyticsFailed(): boolean;
     analyticsRetry(): void;
+    hasPendingProto?(): boolean;
 }
 /* window.LMDirector (modules/director.js): the spectator director. The camera code reads it every
  * frame (render/render-frame.js, world/ws-aim-auth.js): enabled, and the point its camera looks at

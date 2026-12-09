@@ -53,6 +53,34 @@ var _lmSvSize = [0, 0], _lmSvWorld = [0, 0, 0, 0];
 /* LM-R01: a unit's compressed 102s in the shared inflate queue at once (Spect#_lmOnProto102): five units
  * hold at most 40 of its 64 waiting places, so the main connection's next one is never refused for them */
 var LM_SPECT_INFLATE_MAX = 8;
+var LM_SPECT_AUDIT_MAX = 4;
+var LM_SPECT_QUEUE_MAX = 64;
+var _lm102Owners = new WeakMap();
+function _lm102OwnerFor(sp) {
+    var existing = _lm102Owners.get(sp);
+    if (!existing || existing.sock !== sp.socket || existing.gen !== sp.connectionGeneration || existing.epoch !== sp.slotEpoch) {
+        if (existing)
+            existing.sealed = true;
+        existing = {
+            sock: sp.socket,
+            gen: sp.connectionGeneration,
+            epoch: sp.slotEpoch,
+            inflates: 0,
+            auditSub: null,
+            queue: [],
+            draining: false,
+            failed: false,
+            sealed: false,
+            failureSignaled: false
+        };
+        _lm102Owners.set(sp, existing);
+    }
+    return existing;
+}
+function _lm102OwnerValid(sp, owner) {
+    return !owner.failed && sp.socket === owner.sock && sp.connectionGeneration === owner.gen &&
+        sp.slotEpoch === owner.epoch && !sp.closedByUser;
+}
 /* Full Map only on a server with at most 180 players, again at 170 or fewer (LM._lmFullMapCrowdCheck) */
 var LM_FULLMAP_MAX_PLAYERS = 180, LM_FULLMAP_REOPEN_PLAYERS = 170;
 /* a tile camera within 4 of its target has arrived (live: they settle within 0.5). At most half
@@ -1526,85 +1554,134 @@ class Spect {
         }
         var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
             typeof window.decodeCompressedMobileData === 'function');
-        if (this.player && _lm102Z && (this._lm102Inflates | 0) >= LM_SPECT_INFLATE_MAX) {
-            /* LM-R01: at most LM_SPECT_INFLATE_MAX of this unit's compressed 102s wait in or run through the
-             * shared inflate queue (native-proto.js, 4 at a time and 64 waiting, the main connection's too).
-             * A burst of one unit filled it, and the main connection's next compressed 102 was refused there
-             * (lmOverload: its socket dropped, proto-account.js _lmProtoOverflow), another unit's lost. One
-             * more is this unit's own loss: counted, not inflated (no order chain: nothing applies over it). */
-            window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
-        }
-        else if (this.player && _lm102Z) {
-            /* a compressed envelope (the main client inflates it too): decided once inflated,
-             * only for the socket and slot it came on, a game over only for the unit's life
-             * as it was when it came (_lm102: not one read while it lived, nor before a life
-             * that began since; the login answer whatever the life) */
-            var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
-            var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
-            var _lm102At = { life: this._lmLife || 0, active: this.active === true };
-            /* still the socket and slot it came on: also given to the shared inflate queue (native-proto.js
-             * _lmWithInflateSlot), so the inflate of a unit removed or reconnected while it waits is
-             * skipped or evicted there, never run ahead of a live connection's (P1's) */
-            var _lm102Ok = () => this.socket === _lm102Sock && this.connectionGeneration === _lm102Gen && this.slotEpoch === _lm102Epoch && !this.closedByUser;
-            this._lm102Inflates = (this._lm102Inflates | 0) + 1;
-            var _lm102P;
-            try {
-                _lm102P = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102Ok);
+        var _lmDecodeZ = window.decodeCompressedMobileData;
+        var owner = _lm102OwnerFor(this);
+        if (this.player) {
+            if (owner.failed || owner.sealed) {
+                if (_lm102Z)
+                    window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
+                return;
             }
-            catch (eZ) {
-                _lm102P = Promise.reject(eZ);
+            if (_lm102Z && (owner.inflates | 0) >= LM_SPECT_INFLATE_MAX) {
+                /* LM-R01 / INT-GAME-01: at most LM_SPECT_INFLATE_MAX of this unit's compressed 102s wait in or run
+                 * through the shared inflate queue. Seal the owner so later packets cannot apply over the gap. */
+                owner.sealed = true;
+                window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
             }
-            _lm102P.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
-                this._lm102Inflates--;
-                /* AP-01: counted as the main connection's stale inflate (no replay here: these
-                 * sockets never open for a replay, so no protocol epoch to compare) */
-                if (!_lm102Ok()) {
-                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
-                    return;
+            else if (owner.queue.length >= LM_SPECT_QUEUE_MAX) {
+                owner.sealed = true;
+                window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
+            }
+            else if (_lm102Z) {
+                var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
+                var _lm102At = { life: this._lmLife || 0, active: this.active === true };
+                var _lm102Ok = () => _lm102OwnerValid(this, owner);
+                var entry = {
+                    kind: 'compressed',
+                    ready: false,
+                    failed: false,
+                    type: -1,
+                    msg: null,
+                    at: _lm102At,
+                    auditEpoch: _lm102Audit
+                };
+                owner.queue.push(entry);
+                owner.inflates = (owner.inflates | 0) + 1;
+                var _lm102P;
+                try {
+                    _lm102P = _lmDecodeZ(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102Ok);
                 }
-                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
-                    window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit);
-                    window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit);
+                catch (eZ) {
+                    _lm102P = Promise.reject(eZ);
                 }
-                /* still the unit it was (a spectator's 102 never plays) */
-                if (this.player === true) {
-                    this._lm102(u ? u.type : -1, _lm102At);
-                    this._lmEconomyFrom(u);
-                }
-            }, () => { this._lm102Inflates--; if (!_lm102Ok())
-                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); });
+                _lm102P.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
+                    owner.inflates--;
+                    /* AP-01: counted as the main connection's stale inflate (no replay here: these
+                     * sockets never open for a replay, so no protocol epoch to compare) */
+                    if (!_lm102Ok()) {
+                        var idx = owner.queue.indexOf(entry);
+                        if (idx >= 0)
+                            owner.queue.splice(idx, 1);
+                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        this._lm102Drain(owner);
+                        return;
+                    }
+                    entry.ready = true;
+                    entry.type = u ? u.type : -1;
+                    entry.msg = u;
+                    this._lm102Drain(owner);
+                }, () => {
+                    owner.inflates--;
+                    if (!_lm102Ok()) {
+                        var idxR = owner.queue.indexOf(entry);
+                        if (idxR >= 0)
+                            owner.queue.splice(idxR, 1);
+                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        this._lm102Drain(owner);
+                        return;
+                    }
+                    entry.failed = true;
+                    entry.ready = true;
+                    owner.failed = true;
+                    owner.sealed = true;
+                    this._lm102Drain(owner);
+                });
+            }
+            else {
+                owner.queue.push({
+                    kind: 'raw',
+                    ready: true,
+                    failed: false,
+                    type: _lm102Type,
+                    msg: _lm102 && _lm102.uncompressedData ? _lm102.uncompressedData : null,
+                    at: null,
+                    auditEpoch: undefined
+                });
+                this._lm102Drain(owner);
+            }
         }
         else {
-            /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
-             * inventory while it is on (its inner type and field presence; nothing of it
-             * plays: it goes on as an unreadable 102, below, as with the inventory off), at
-             * most 4 at a time per spectator, one more dropped and counted as a stale inflate */
-            if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
-                if ((this._lm102Audits | 0) >= 4) {
+            /* AP-23 / RA-05-01 / RA-05-02: a passive spectator's compressed envelope, inflated as
+             * optional work only for the protocol inventory while it is on, keyed by the
+             * generation-owned sub-quota (at most LM_SPECT_AUDIT_MAX per spectator generation) */
+            if (_lm102Z && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
+                var auditInst = window.lmProtocolAudit;
+                var auditEpoch = auditInst.epoch;
+                if (!owner.auditSub || owner.auditSub.audit !== auditInst || owner.auditSub.epoch !== auditEpoch) {
+                    owner.auditSub = { audit: auditInst, epoch: auditEpoch, count: 0 };
+                }
+                var auditSub = owner.auditSub;
+                if ((auditSub.count | 0) >= LM_SPECT_AUDIT_MAX) {
                     window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                 }
                 else {
-                    var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
-                    var _lm102AOk = () => this.socket === _lm102ASock && this.connectionGeneration === _lm102AGen && this.slotEpoch === _lm102AEpoch && !this.closedByUser;
+                    var _lm102AOk = () => _lm102OwnerValid(this, owner) && !this.player &&
+                        !!window._lmProtocolAuditEnabled && window.lmProtocolAudit === auditInst &&
+                        auditInst.epoch === auditEpoch;
+                    var _lm102AP = null;
+                    auditSub.count++;
                     try {
-                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102AOk);
+                        _lm102AP = _lmDecodeZ(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102AOk, { optional: true });
                     }
                     catch (eZ) {
+                        auditSub.count--;
                         _lm102AP = null;
                     }
                     if (_lm102AP && typeof _lm102AP.then === 'function') {
-                        this._lm102Audits = (this._lm102Audits | 0) + 1;
                         _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
-                            this._lm102Audits--;
+                            auditSub.count--;
                             if (!_lm102AOk()) {
                                 window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                                 return;
                             }
-                            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
-                                window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102AAudit);
-                                window.lmProtocolAudit.protoFields(this, u.type, u, _lm102AAudit);
+                            if (u && Number.isInteger(u.type)) {
+                                auditInst.add(this, 'proto', u.type, 0, auditEpoch);
+                                auditInst.protoFields(this, u.type, u, auditEpoch);
                             }
-                        }, () => { this._lm102Audits--; });
+                        }, () => { auditSub.count--; });
+                    }
+                    else if (_lm102AP !== null) {
+                        auditSub.count--;
                     }
                 }
             }
@@ -1623,6 +1700,59 @@ class Spect {
             !(this._lmLife > 0) && this._lmSpawnGen === this.connectionGeneration && Date.now() - (this._lmLastSpawnReq || 0) > 4000) {
             this.annoucementTold = true;
             toastr.warning("<b>[" + _lmG1e(Premadeletter123) + "]:</b> " + lmT('game2.spSlowStart'));
+        }
+    }
+    _lm102Drain(owner) {
+        if (owner.draining)
+            return;
+        owner.draining = true;
+        try {
+            while (owner.queue.length > 0) {
+                var head = owner.queue[0];
+                if (!head.ready)
+                    break;
+                if (head.failed) {
+                    owner.failed = true;
+                    owner.sealed = true;
+                    owner.queue.length = 0;
+                    if (!owner.failureSignaled) {
+                        owner.failureSignaled = true;
+                        window.lmCounters && window.lmCounters.inc('invalidPackets');
+                        console.warn('[SPECT] Unit ' + this.number + ': compressed 102 decode failed, closing queue');
+                    }
+                    break;
+                }
+                if (!_lm102OwnerValid(this, owner) || this.player !== true) {
+                    owner.queue.length = 0;
+                    break;
+                }
+                owner.queue.shift();
+                if (head.kind === 'compressed') {
+                    if (head.auditEpoch !== undefined && window._lmProtocolAuditEnabled && window.lmProtocolAudit &&
+                        window.lmProtocolAudit.epoch === head.auditEpoch && head.msg && Number.isInteger(head.type)) {
+                        window.lmProtocolAudit.add(this, 'proto', head.type, 0, head.auditEpoch);
+                        window.lmProtocolAudit.protoFields(this, head.type, head.msg, head.auditEpoch);
+                    }
+                    this._lm102(head.type, head.at);
+                    if (!_lm102OwnerValid(this, owner) || this.player !== true) {
+                        owner.queue.length = 0;
+                        break;
+                    }
+                    this._lmEconomyFrom(head.msg);
+                }
+                else {
+                    this._lm102(head.type);
+                    if (!_lm102OwnerValid(this, owner) || this.player !== true) {
+                        owner.queue.length = 0;
+                        break;
+                    }
+                    if (head.msg)
+                        this._lmEconomyFrom(head.msg);
+                }
+            }
+        }
+        finally {
+            owner.draining = false;
         }
     }
     /* #141 item 14: a player unit's own account economy (coins, DNA, boosts, quests) from a decoded 102
