@@ -4538,12 +4538,12 @@ async function ragaFetchDeadline() {
     const imsolo = src.slice(src.indexOf('function connectImsolo('), src.indexOf('function connectRaga('));
     check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)', imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
 }
-lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
+testHelpers.finishPromise(lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
     .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
     .then(() => gifFetchDeadline()).catch((e) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
     .then(() => themeGalleryDeadline()).catch((e) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
     .then(() => botsCoreDeadline()).catch((e) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
-    .then(() => fmInflateProbe()).catch((e) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)).then(() => {
+    .then(() => fmInflateProbe()).catch((e) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)), () => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
-});
+}, 'malformed pending');

@@ -9,6 +9,7 @@ import hostHelpersMod = require('./lib/host-helpers');
 import mbplayers = require('./lib/mbplayers');
 import fakedom = require('./lib/fakedom');
 import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 
 interface RsTimeResult {
     idx: number[];
@@ -3882,7 +3883,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again',
         ownerOk && endOk && restartOk);
 }
-Promise.all(pending).catch((e: Error) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
-    console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
-    process.exit(fail ? 1 : 0);
-});
+testHelpers.finishPromise(
+    Promise.all(pending).catch((e: Error) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }),
+    () => {
+        console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
+        process.exit(fail ? 1 : 0);
+    },
+    'replaystudio pending'
+);

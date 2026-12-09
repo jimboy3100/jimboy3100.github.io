@@ -17,6 +17,7 @@ import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
 import i18n = require('./lib/i18n-env');
 import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const _root = path.join(__dirname, '..', '..');
@@ -2437,7 +2438,11 @@ unnamedLeaderboard();
         live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
 }
 
-outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
-    console.log(failed ? failed + ' FAILED' : 'all ok');
-    process.exit(failed ? 1 : 0);
-}, (e: unknown) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });
+testHelpers.finishPromise(
+    outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine),
+    () => {
+        console.log(failed ? failed + ' FAILED' : 'all ok');
+        process.exit(failed ? 1 : 0);
+    },
+    'chatunnamed translation'
+);

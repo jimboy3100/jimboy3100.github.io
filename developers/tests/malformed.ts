@@ -4146,12 +4146,16 @@ async function ragaFetchDeadline(): Promise<void> {
     check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)',
         imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
 }
-lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
-    .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
-    .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
-    .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
-    .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
-    .then(() => fmInflateProbe()).catch((e: unknown) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)).then(() => {
-    console.log(fail ? fail + ' FAILED' : 'all passed');
-    process.exit(fail ? 1 : 0);
-});
+testHelpers.finishPromise(
+    lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
+        .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
+        .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
+        .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
+        .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
+        .then(() => fmInflateProbe()).catch((e: unknown) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)),
+    () => {
+        console.log(fail ? fail + ' FAILED' : 'all passed');
+        process.exit(fail ? 1 : 0);
+    },
+    'malformed pending'
+);

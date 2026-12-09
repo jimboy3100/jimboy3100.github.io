@@ -19,6 +19,7 @@ const vm = require("vm");
 const sourcePaths = require("./lib/source-paths");
 const i18n = require("./lib/i18n-env");
 const sourceAst = require("./lib/source-ast");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const _root = path.join(__dirname, '..', '..');
 void _root;
@@ -2378,7 +2379,7 @@ unnamedLeaderboard();
     const live = opened('live'), practice = opened('practice'), replay = opened('replay');
     check('team command menu (Attack, Fight, Run): opens in a live game, not in Practice or a replay', live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
 }
-outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
+testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
-}, (e) => { console.log('FAIL outgoing translation check threw: ' + String(e)); process.exit(1); });
+}, 'chatunnamed translation');

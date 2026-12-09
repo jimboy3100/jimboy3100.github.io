@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const sourcePaths = require("./lib/source-paths");
+const testHelpers = require("./lib/test-helpers");
 const ROOT = path.resolve(__dirname, '..', '..');
 let failed = 0;
 function check(name, ok, detail) {
@@ -892,10 +893,10 @@ void sourcePaths;
     const pUserClassic = packFn.call(e.app);
     check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack (including explicit classic under director), restores classic when off', pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic' && pUserClassic === 'classic', JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff, pUserClassic }));
 }
-void Promise.all([pipRun, audioReadRun]).then(() => {
+testHelpers.finishPromise(Promise.all([pipRun, audioReadRun]), () => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);
     }
     console.log('\nALL PASSED');
-});
+}, 'audio pending');

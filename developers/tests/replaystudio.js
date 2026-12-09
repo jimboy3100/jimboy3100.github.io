@@ -17,6 +17,7 @@ const hostHelpersMod = require("./lib/host-helpers");
 const mbplayers = require("./lib/mbplayers");
 const fakedom = require("./lib/fakedom");
 const sourceAst = require("./lib/source-ast");
+const testHelpers = require("./lib/test-helpers");
 const _lmReadSource = sourcePaths.readSource;
 const _lmResolvePath = sourcePaths.resolvePath;
 const HOST = hostHelpersMod.hostHelpers();
@@ -3815,7 +3816,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const restartOk = recs.length === 3 && busy();
     check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again', ownerOk && endOk && restartOk);
 }
-Promise.all(pending).catch((e) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
+testHelpers.finishPromise(Promise.all(pending).catch((e) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }), () => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
     process.exit(fail ? 1 : 0);
-});
+}, 'replaystudio pending');

@@ -180,7 +180,7 @@ async function runNodeTests(n) {
         if (overNote)
             over.push(testEntries.testId(f));
         console.log('node ' + f + ': ' + j.verdict + ' (' + seconds + ' s)' + (j.note ? ' ' + j.note : '') + (overNote ? ' ' + overNote : '') +
-            (j.verdict === 'FAIL' && r.status !== 0 ? '\n' + tail : ''));
+            (j.verdict === 'FAIL' ? '\n' + tail : ''));
     });
     console.log('\n== node tests: ' + (list.length - bad.length - knownHit.length) + ' of ' + list.length + ' ok' +
         (knownHit.length ? ', ' + knownHit.length + ' KNOWN (' + knownHit.join(', ') + ')' : '') +

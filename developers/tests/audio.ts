@@ -6,6 +6,7 @@ import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 let failed = 0;
@@ -965,10 +966,10 @@ void sourcePaths;
         JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff, pUserClassic }));
 }
 
-void Promise.all([pipRun, audioReadRun]).then(() => {
+testHelpers.finishPromise(Promise.all([pipRun, audioReadRun]), () => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);
     }
     console.log('\nALL PASSED');
-});
+}, 'audio pending');

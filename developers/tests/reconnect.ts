@@ -4107,15 +4107,17 @@ pending.push((async () => {
         let thrown = '';
         try { (lm.onMessage as (this: unknown, m: {data: ArrayBuffer}) => void).call(lm, { data: packet.buffer as ArrayBuffer }); }
         catch (err) { thrown = err instanceof Error ? err.message : String(err); }
+        const expectReplaced = ['new-socket-eat', 'new-socket-commit', 'range-after-new-socket', 'error-after-new-socket'].includes(scenario);
         const replaced = lm.socket !== origin;
         const valid = ['normal', 'own-death-index', 'held-good', 'valid-border'].includes(scenario);
-        const expectedLast = replaced ? 777 : valid ? 20000 : 123;
-        const expectedTimer = replaced ? 88 : valid ? null : 77;
+        const expectedLast = expectReplaced ? 777 : valid ? 20000 : 123;
+        const expectedTimer = expectReplaced ? 88 : valid ? null : 77;
         const expectedApplied = ['normal', 'own-death-index', 'held-good'].includes(scenario);
         const applied = (lm._lmND as {worldApplied: boolean}).worldApplied;
-        const pass = lm.lastValidPacket === expectedLast && lm._lmConnWatchTimer === expectedTimer && applied === expectedApplied &&
+        const pass = replaced === expectReplaced && lm._connectSeq === (expectReplaced ? 2 : 1) &&
+            lm.lastValidPacket === expectedLast && lm._lmConnWatchTimer === expectedTimer && applied === expectedApplied &&
             lm._reconnAttempts === (expectedApplied ? 0 : 6) && marks.length === (expectedApplied ? 1 : 0) &&
-            (!replaced || lm._lmBadPktN === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
+            (!expectReplaced || lm._lmBadPktN === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
             (scenario !== 'counted-false' || (lm._lmWuBadN === 1 && lm._lmIgnPktN === 0));
         check('#146 foundation packet ' + mode + ' ' + scenario, pass, JSON.stringify({ last: lm.lastValidPacket,
             watchdog: lm._lmConnWatchTimer, worldApplied: applied, attempts: lm._reconnAttempts, marks, counts: [lm._lmWuBadN, lm._lmBadPktN, lm._lmIgnPktN], thrown, timerClears }));
@@ -9500,7 +9502,11 @@ pending.push((async () => {
     }
 })();
 
-Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
-    console.log(fail ? 'FAILED ' + fail : 'all ok');
-    process.exit(fail ? 1 : 0);
-});
+testHelpers.finishPromise(
+    Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))),
+    () => {
+        console.log(fail ? 'FAILED ' + fail : 'all ok');
+        process.exit(fail ? 1 : 0);
+    },
+    'reconnect pending'
+);
