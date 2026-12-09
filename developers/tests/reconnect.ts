@@ -8329,6 +8329,35 @@ pending.push((async () => {
         check('multibox LM-B48 (pass 12): a source reprojection (mirror) moves the jelly points and the centre of the last step with the cell',
             got === '-1000,-1000,-1100,-1000', got);
     }
+
+    /* pass 12 LM-B47: the real _lmMbReattach (world-session.js): the main centre moves 0 -> 600 while a unit is
+     * kept; the cursor, the view centre and the camera move with the reprojected unit in the same step (the
+     * transform functions: drawn = world + main centre here), so the cursor loop aims at the same place */
+    {
+        const dr = { camX: 1000, camY: 0 };
+        const lmR: Record<string, unknown> = {};
+        let reproj = 0;
+        const unitR = {
+            number: 2, mapOffsetFixed: true, _lmRemoved: false,
+            _lmXf: () => ({ mx: 600, my: 0 }),
+            _lmReproject() { reproj++; }
+        };
+        const rCtx2: Record<string, unknown> = {
+            console: quiet, Object, Array, Math, Date, Map, Number, drawRender: dr, legendmod: lmR,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmMbUnits: () => [unitR],
+            lmXfFwd: (v: number, axis: number, T: { mx: number; my: number }) => v + (axis ? T.my : T.mx),
+            lmXfInv: (v: number, axis: number, T: { mx: number; my: number }) => v - (axis ? T.my : T.mx)
+        };
+        rCtx2.window = rCtx2;
+        vm.createContext(rCtx2);
+        vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), rCtx2);
+        Object.assign(lmR, { _lmMbAnchor: { cx: 0, cy: 0, kx: 1, ky: 1 }, cursorX: 1200, cursorY: 200, viewX: 1000, viewY: 0 });
+        const n = (lmR as { _lmMbReattach(): number })._lmMbReattach();
+        const got = [n, reproj, lmR.cursorX, lmR.cursorY, lmR.viewX, dr.camX].join();
+        check('multibox LM-B47 (pass 12): re-anchoring the kept units moves the cursor, the view centre and the camera with them (a cursor send before the next frame aims at the same place)',
+            got === '1,1,1800,200,1600,1600', got);
+    }
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {

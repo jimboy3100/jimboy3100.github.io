@@ -292,6 +292,8 @@
          * Returns how many units were reprojected; the anchor goes either way. */
         _lmMbReattach() {
             var a = this._lmMbAnchor, n = 0, revived = 0;
+            /** @type {{ u: LmMbUnit, old: LmSpectXf } | null} */
+            var moved = null;
             this._lmMbAnchor = null;
             if (!a || typeof lmMbUnits !== 'function')
                 return 0;
@@ -321,9 +323,32 @@
                 try {
                     u._lmReproject(old);
                     n++;
+                    if (!moved)
+                        moved = { u: u, old: old };
                 }
                 catch (e) {
                     console.error('[SPECT] re-anchoring of unit ' + u.number + ' failed:', e);
+                }
+            }
+            /* the drawn place of everything else of the display moves with them in the same step (#146 LM-B47):
+             * the cursor (a unit's cursor loop can send before the next frame recomputes it: the same mouse
+             * place aimed elsewhere), the camera and the view centre. The main frame's change is the same
+             * for every unit (their own raw frame cancels out), so the first one reprojected gives it. */
+            if (moved) {
+                var nT = moved.u._lmXf(), oT = moved.old;
+                var mvX = function (v) { return lmXfFwd(lmXfInv(v, 0, oT), 0, nT); };
+                var mvY = function (v) { return lmXfFwd(lmXfInv(v, 1, oT), 1, nT); };
+                if (Number.isFinite(this.cursorX) && Number.isFinite(this.cursorY)) {
+                    this.cursorX = mvX(this.cursorX);
+                    this.cursorY = mvY(this.cursorY);
+                }
+                if (Number.isFinite(this.viewX) && Number.isFinite(this.viewY)) {
+                    this.viewX = mvX(this.viewX);
+                    this.viewY = mvY(this.viewY);
+                }
+                if (typeof drawRender !== 'undefined' && drawRender && Number.isFinite(drawRender.camX) && Number.isFinite(drawRender.camY)) {
+                    drawRender.camX = mvX(drawRender.camX);
+                    drawRender.camY = mvY(drawRender.camY);
                 }
             }
             if (n && typeof lmFoodRefInvalidate === 'function')
