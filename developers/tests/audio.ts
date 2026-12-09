@@ -614,6 +614,49 @@ function createAudioEnv(opts?: {
         a15Bounded && monoPlayingAndTracked && monoResetClean && a17Clean && a18Identity);
 }
 
+/* 12. Split cue across a Multibox focus change (the real player-metrics.js): pieces the main player
+ * gained while a unit was controlled (a virus pop) are no split when the focus comes back; a real
+ * split afterwards still sounds. The slot reset sat behind the main-player gate, so it never ran. */
+{
+    let now = 10000;
+    const cues: string[] = [];
+    const LMo: Record<string, unknown> = {
+        play: true, playerCells: [] as unknown[], playerMass: 0
+    };
+    const pmCtx: Record<string, unknown> = {
+        console, Math, Number, Object, Array, String, Infinity, isFinite,
+        Date: { now: () => now },
+        legendmod: LMo,
+        multiboxPlayerEnabled: 0,
+        _lmReplayQuiet: false,
+        defaultmapsettings: { splitMergeSound: true, massMilestoneSound: false },
+        LMEvents: { _has: () => false, emit() { } },
+        application: { _lmPlayAudioCue(cue: string) { cues.push(cue); return true; } },
+        lmPieceSound() { },
+        _lmMergeDescriptors(target: Record<string, unknown>, src: Record<string, unknown>) {
+            Object.defineProperties(target, Object.getOwnPropertyDescriptors(src));
+        }
+    };
+    pmCtx.window = pmCtx;
+    vm.createContext(pmCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'player-metrics.js'), 'utf8'), pmCtx);
+    /* the mass thresholds and the unit positions are other owners: stubbed after the merge */
+    LMo.recalculatePlayerMass = function () { };
+    LMo.updateMultiboxUnitPositions = function () { };
+    const pieces = (n: number) => { const a = []; for (let i = 0; i < n; i++) a.push({ x: i * 10, y: 0, size: 40, targetSize: 40 }); LMo.playerCells = a; };
+    const frame = () => (LMo.calculatePlayerMassAndPosition as () => void).call(LMo);
+    pieces(2); frame();                          /* spawned with 2 pieces */
+    now = 11000; frame();
+    pmCtx.multiboxPlayerEnabled = 3;             /* a unit takes the focus */
+    now = 12000; pieces(6); frame();             /* the main player's virus pop meanwhile */
+    pmCtx.multiboxPlayerEnabled = 0;             /* back on the main player */
+    now = 13000; frame(); now = 13100; frame();
+    const noFalseSplit = cues.length === 0;
+    now = 14000; pieces(7); frame();             /* a real split now */
+    check('split cue on a focus change: pieces gained while a unit was controlled are no split; a later real split still sounds',
+        noFalseSplit && cues.length === 1 && cues[0] === 'split', cues.join(','));
+}
+
 void sourcePaths;
 if (failed > 0) {
     console.log('\n' + failed + ' FAILED');

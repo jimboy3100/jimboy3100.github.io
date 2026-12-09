@@ -140,15 +140,18 @@
             this.recalculatePlayerMass();
             if ((defaultmapsettings.splitMergeSound || defaultmapsettings.massMilestoneSound) && window.application && typeof application._lmPlayAudioCue === 'function' && !window._lmReplayQuiet) {
                 var _lmSndCtrlMb = window.multiboxPlayerEnabled ? +window.multiboxPlayerEnabled : 0;
-                var _lmSndCtrl = _lmSndCtrlMb > 0 ? (this as LmConnection & { number?: number }).number === _lmSndCtrlMb : this === window.legendmod;
-                if (_lmSndCtrl) {
+                /* a focus change starts the piece count again; noted on every frame, also while a unit
+                 * is controlled (back on the main player, pieces gained meanwhile, a virus pop, were
+                 * no split) */
+                if (this._lmSndLastSlot !== _lmSndCtrlMb) {
+                    this._lmSndLastSlot = _lmSndCtrlMb;
+                    this._lmSndPrevCount = 0;
+                    this._lmSndSpawnAt = 0;
+                }
+                /* the main player's cues only (the units count their cells in unit-own.js) */
+                if (!_lmSndCtrlMb && this === window.legendmod) {
                     var _lmAliveNow = !!(this.play && playersLength > 0);
                     var _lmNowSnd = Date.now();
-                    if (this._lmSndLastSlot !== _lmSndCtrlMb) {
-                        this._lmSndLastSlot = _lmSndCtrlMb;
-                        this._lmSndPrevCount = 0;
-                        this._lmSndSpawnAt = 0;
-                    }
                     if (!_lmAliveNow) {
                         this._lmSndPrevCount = 0;
                         this._lmSndSpawnAt = 0;
