@@ -1721,6 +1721,97 @@ function liquidChecks(J, check) {
         win.LMPractice = undefined;
     }
 }
+/* Jelly level of detail (LM.prepareJellyCells, Cell.jellyRest): a cell under 3.5 px on the screen
+ * (tiny, or far zoomed out) takes no jelly step and is no collider (not in the prepared list the
+ * collision index and movePoints take), yet keeps a perimeter of this frame, round at rest around its
+ * centre, as every drawer (the PixiJS jelly packer too) needs one; a large cell keeps LM's point count
+ * and steps; between 3.5 and 4 px a cell keeps the mode it had; zoomed back in, the jelly steps on from
+ * rest (no burst). */
+function jellyLodChecks(J, check) {
+    const LM = J.LM, d = J.drawRender;
+    const scaleWas = d.scale, cellsWas = LM.cells;
+    J.setRandomSeed(5);
+    let id = 900000;
+    const mk = (x, y, size, virus) => {
+        const c = new J.Cell();
+        c.id = id++;
+        c.x = x;
+        c.y = y;
+        c.size = size;
+        c.isVirus = virus;
+        c.isFood = false;
+        c.removed = false;
+        c.invisible = false;
+        c.points = [];
+        c.pointsVel = [];
+        c.maxPointRad = 0;
+        c.vx = 0;
+        c.vy = 0;
+        return c;
+    };
+    const tiny = mk(-900, 0, 8, false), big = mk(900, 0, 400, false);
+    const midA = mk(0, 600, 60, false), midB = mk(0, -600, 60, false), vir = mk(-400, 700, 100, true);
+    LM.cells = [tiny, big, midA, midB, vir];
+    const scratch = [];
+    const at = (scale) => { d.scale = scale; setCamera(J); };
+    /* this frame's perimeter, every radius the size, every velocity 0, laid out round around the
+     * cell's current centre (a virus: the spike on its even points) */
+    const rest = (c) => {
+        const n = c.points.length, spike = c.isVirus ? 6 : 0;
+        if (n < 3 || c.pointsVel.length !== n || c._jellyFrameId !== d._jellyFrameId || c.maxPointRad !== c.size + spike)
+            return false;
+        for (let i = 0; i < n; i++) {
+            const p = c.points[i], want = c.size + ((i & 1) === 0 ? spike : 0);
+            if (p.rl !== c.size || c.pointsVel[i] !== 0 || !(Math.abs(Math.hypot(p.x - c.x, p.y - c.y) - want) < 1e-6))
+                return false;
+        }
+        return true;
+    };
+    const frame = () => { runFrame(J, scratch); return scratch; };
+    try {
+        at(0.35);
+        let jc = [];
+        for (let f = 0; f < 3; f++) {
+            tiny.x += 7;
+            jc = frame();
+        }
+        check('jelly LOD: a cell 2.8 px on the screen gets no jelly step and no collision index place, yet this frame\'s perimeter (5 points), round at rest around its centre', jc.indexOf(tiny) < 0 && tiny.points.length === 5 && rest(tiny));
+        check('jelly LOD: a 140 px cell keeps LM\'s point count (120) and steps', jc.indexOf(big) >= 0 && big.points.length === 120 && big.points.some((p) => p.rl !== big.size));
+        at(3.7 / 60);
+        jc = frame();
+        const fromAbove = jc.indexOf(midA) >= 0 && jc.indexOf(midB) >= 0 && !midA._lmJellyRest;
+        at(0.05);
+        frame();
+        jc = frame();
+        check('jelly LOD: far zoomed out (scale 0.05) a 60 size cell (3 px) is at rest and not stepped; a 400 size cell (20 px) steps with 20 points', jc.indexOf(midA) < 0 && rest(midA) && jc.indexOf(big) >= 0 && big.points.length === 20);
+        at(3.7 / 60);
+        jc = frame();
+        check('jelly LOD: between 3.5 and 4 px a cell keeps its mode (3.7 px: still stepped coming from above, still at rest coming from below)', fromAbove && jc.indexOf(midA) < 0 && jc.indexOf(midB) < 0 && rest(midA) && rest(midB));
+        at(0.03);
+        jc = frame();
+        check('jelly LOD: a virus 3 px on the screen keeps its 100 points with the spikes, at rest', jc.indexOf(vir) < 0 && vir.points.length === 100 && rest(vir));
+        /* zoomed back in: the prepared perimeter is the rest one with LM's count, then one step moves
+         * each radius by a fraction of a unit (no burst) */
+        at(0.35);
+        d._jellyFrameId++;
+        jc = LM.prepareJellyCells(LM.cells, scratch);
+        const rebuilt = jc.indexOf(midA) >= 0 && midA.points.length === 21 && !midA._lmJellyRest &&
+            midA.points.every((p) => p.rl === midA.size) && midA.pointsVel.every((v) => v === 0) &&
+            jc.indexOf(vir) >= 0 && vir.points.length === 100 && vir.pointsVel.every((v) => v === 0);
+        LM.updateQuadtree(jc);
+        for (const c of jc)
+            c.movePoints();
+        let dev = 0;
+        for (const p of midA.points)
+            dev = Math.max(dev, Math.abs(p.rl - midA.size));
+        check('jelly LOD: zoomed back past 4 px a cell steps on from rest with LM\'s count (21), its first step moves each radius under 1 unit (' + dev.toFixed(3) + ')', rebuilt && dev > 0 && dev < 1);
+    }
+    finally {
+        d.scale = scaleWas;
+        LM.cells = cellsWas;
+        setCamera(J);
+    }
+}
 async function main() {
     const args = process.argv.slice(2);
     const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
@@ -1738,6 +1829,7 @@ async function main() {
         check('every prepared point inside the view is indexed', r.indexed === r.inside && r.inside > r.points * 0.5);
         check('phases are timed', !!r.total && isFinite(r.total.p50) && r.total.p50 >= 0);
         liquidChecks(J, check);
+        jellyLodChecks(J, check);
         if (fail) {
             console.log(fail + ' check(s) failed');
             process.exit(1);
