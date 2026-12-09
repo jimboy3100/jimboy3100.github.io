@@ -203,7 +203,7 @@ interface LmApplication {
     macrobotFeedTimer?: number | null;
     _lmBotFeedTok?: number;
     _lmHeldFeedTok?: number;
-    _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', timerKey: 'macrobotFeedTimer' | 'macroFeedTimer', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: () => void): void;
+    _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', timerKey: 'macrobotFeedTimer' | 'macroFeedTimer', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: (to: LmActiveUnitLite) => void): void;
     /* the time (ms) from one macro feed to the next: max(10, macroFeeding) */
     _lmMacroFeedGap(): number;
     feed(bound?: LmMacroId | null): boolean;

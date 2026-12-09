@@ -44,9 +44,15 @@ function lmMbOwnUnitCell(cell: LmCell | null | undefined, rawId?: number | null)
     if (!cell || cell.removed) return false;
     if (cell.isPlayerCellMulti) return _lmMbOwnLive(cell);
     if (typeof cell.spectator === 'number' && cell.spectator > 0) return false;
+    /* a link to a unit's own cell whose account now differs from this copy's is no proof (#146
+     * LM-COMBO-OWN-EVIDENCE): a record may bring the account after the link was made, and until the
+     * next frame's hide step drops the link the eats read it (no 'kill', kill sound, death recap or
+     * replay bookmark of that enemy); _lmMbAccountConflict (mb-feed-match.js): only a known
+     * different account on agar.io, never an equal or unknown one */
+    var conflict = typeof _lmMbAccountConflict === 'function' ? _lmMbAccountConflict : null;
     var tw = cell._lmMbTwin;
-    if (tw && typeof tw.spectator === 'number' && tw.spectator > 0 && _lmMbOwnLive(tw)) return true;
-    if (_lmMbOwnLive(cell._lmOwnProxy)) return true;
+    if (tw && typeof tw.spectator === 'number' && tw.spectator > 0 && _lmMbOwnLive(tw) && !(conflict && conflict(cell, tw))) return true;
+    if (_lmMbOwnLive(cell._lmOwnProxy) && !(conflict && conflict(cell, cell._lmOwnProxy))) return true;
     /* The raw-id fallback: the main connection's copy (rawId: the id the main socket sent) is a
      * unit's own cell when a playing unit (s.player; Full Map spectator tiles are skipped) has a
      * live own cell under the same raw id. It assumes the server sends a cell's id unchanged to
@@ -61,7 +67,7 @@ function lmMbOwnUnitCell(cell: LmCell | null | undefined, rawId?: number | null)
     if (rawId == null || !sps || !sps.length || !LM || !LM.indexedCells) return false;
     for (var i = 0; i < sps.length; i++) {
         var s = sps[i], c = s && s.player && LM.indexedCells[lmUnitCellId(rawId, s.number)];
-        if (_lmMbOwnLive(c || null)) return true;
+        if (_lmMbOwnLive(c || null) && !(conflict && conflict(cell, c || null))) return true;
     }
     return false;
 }

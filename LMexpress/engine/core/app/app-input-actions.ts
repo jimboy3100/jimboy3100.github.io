@@ -52,6 +52,11 @@
                     return;
                 }
                 var app = this, bind = { to: lmActiveUnit(true) };
+                /* the press that found the focus left on a player no longer there (lmMbFocusCheck moved
+                 * it: no target) starts nothing, as a single feed; the first feed goes to the player
+                 * bound, as the next ones: unbound, it looked the focus up again and fed the player the
+                 * focus was moved to (#146 LM-B91) */
+                if (!bind.to || !bind.to.target) return;
                 var permTick = function () {
                     if (!app.feedIntervalPerm) return;
                     try {
@@ -63,7 +68,7 @@
                         throw ePerm;
                     }
                 };
-                this.feed();
+                this.feed(bind.to);
                 this.feedIntervalPerm = setTimeout(permTick, this._lmMacroFeedGap());
             }
         },
@@ -78,9 +83,14 @@
          * the tab hides). A per-run token: a stop or a new press ends the run at once (its timer
          * cleared; a timer already due does nothing); a throwing send leaves active false and no
          * timer. */
-        _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', timerKey: 'macrobotFeedTimer' | 'macroFeedTimer', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: () => void) {
+        _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', timerKey: 'macrobotFeedTimer' | 'macroFeedTimer', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: (to: LmActiveUnitLite) => void) {
             if (this[activeKey]) return;
-            var app = this, bind = { to: lmActiveUnit(true) };
+            var to0 = lmActiveUnit(true);
+            /* a press that found the focus left on a player no longer there (lmMbFocusCheck moved it: no
+             * target) starts no run and no timer; the first feed (initSend) goes to the player bound, as
+             * the next ones (#146 LM-B91: unbound, it fed the player the focus was moved to) */
+            if (!to0 || !to0.target) return;
+            var app = this, bind: LmFeedBind = { to: to0 };
             var tok = ((this[tokKey] || 0) + 1);
             this[tokKey] = tok;
             this[activeKey] = true;
@@ -93,7 +103,7 @@
                 }
             };
             try {
-                initSend();
+                initSend(to0);
             } catch (e) {
                 stopRun();
                 throw e;
@@ -144,7 +154,7 @@
         macrobotFeed(on) {
             if (on) {
                 var app = this;
-                this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedTimer', '_lmBotFeedTok', 'bot', function () { app.Botseject(); });
+                this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedTimer', '_lmBotFeedTok', 'bot', function (to) { app.Botseject(to); });
             } else {
                 this._lmBotFeedTok = (this._lmBotFeedTok || 0) + 1;
                 this.macrobotFeedActive = false;
@@ -161,7 +171,7 @@
         macroFeed(on) {
             if (on) {
                 var app = this;
-                this._lmStartMacroFeedLoop('macroFeedActive', 'macroFeedTimer', '_lmHeldFeedTok', 'held', function () { app.feed(); });
+                this._lmStartMacroFeedLoop('macroFeedActive', 'macroFeedTimer', '_lmHeldFeedTok', 'held', function (to) { app.feed(to); });
             } else {
                 /* E and a mouse button bound to macro feed share this loop: releasing
                  * one stopped the feed while the other was still held */
