@@ -202,6 +202,9 @@ interface LmConnection {
     closeConnection(): void;
     _lmResetSigHandshake(): void;
     _lmClearWorldSpectatePending(): void;
+    /* Expanding Land World Spectate (opcode 55, ws-actions): the mode starts only when the 55 went out */
+    _lmWorldSpectateSend(): boolean;
+    _lmWorldSpectateFlush(): boolean;
     _lmClearServerCounts(): void;
     isSocketOpen(): this is LmOpenConnection;
     _startGarixPing(): void;

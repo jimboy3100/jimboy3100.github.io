@@ -125,6 +125,9 @@
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
+            /* a World Spectate still waiting for its send (_lmWorldSpectateFlush) is superseded */
+            if (this._worldSpectatePending)
+                this._lmClearWorldSpectatePending();
             if (this.serverType === 'senpa') {
                 this._senpaSpectate = true;
                 // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
@@ -143,6 +146,35 @@
             lmSetFreeSpectate(this, false);
             this.sendAction(1);
         },
+        /* Expanding Land World Spectate (opcode 55): the mode starts only when the 55 went out.
+         * A refused send (a keyed connection before its key, a socket that refuses) changes no
+         * mode, pan or free spectate (#146 LM-B75: it said World Spectate with nothing sent). */
+        _lmWorldSpectateSend() {
+            if (!this.sendAction(55))
+                return false;
+            this._isWorldSpectating = true;
+            /* World Spectate is its own mode: a free spectate before it is over (the next Q
+             * goes to the follow camera, sendFreeSpectate), and its follows stop */
+            lmSetFreeSpectate(this, false);
+            this._worldSpecPanX = 0;
+            this._worldSpecPanY = 0;
+            return true;
+        },
+        /* The World Spectate asked for before this connection could send it (the button while
+         * connecting or before the key): sent once on this exact Expanding Land URL, at the open
+         * (onOpen) and again when the key arrives (_lmOp241). The request stays until it went
+         * out, a Spectate or a spawn supersedes it, or the connection ends (closeConnection,
+         * connect to another URL): no timer, no repeated sends. */
+        _lmWorldSpectateFlush() {
+            if (!this._worldSpectatePending || this._worldSpectatePendingUrl !== this.ws ||
+                this.serverType !== 'expandingland' || !this.isSocketOpen() || !this._lmConnIs('live'))
+                return false;
+            if (!this._lmWorldSpectateSend())
+                return false;
+            if (this._worldSpectatePending)
+                this._lmClearWorldSpectatePending();
+            return true;
+        },
         /* Spawning ends every spectate mode (follow, free spectate, World Spectate) on every
          * protocol. A free spectate flag left on after the spawn was the wrong way round after the
          * next death: Q there started free spectate on the server while the flag went off, and
@@ -156,6 +188,8 @@
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
+            if (this._worldSpectatePending)
+                this._lmClearWorldSpectatePending();
             if (this === window.legendmod && window.lmSpecMode === 'ingame')
                 this._lmSpecSetMode('off');
         },

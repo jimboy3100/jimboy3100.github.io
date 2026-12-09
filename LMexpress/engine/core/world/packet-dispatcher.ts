@@ -2382,6 +2382,8 @@
                 try { this.socket.close(); } catch (eClose) { }
                 return;
             }
+            /* a World Spectate the open could not send yet (no key then): now (#146 LM-B75) */
+            if (!_lmKeyFailed && this.clientKey && this._worldSpectatePending) this._lmWorldSpectateFlush();
             if (!_lmKeyFailed && this.clientKey && window._lmHooks) window._lmHooks.emit('connectionKeyed', { conn: this });
             /* A login exception must not escape into the socket handler. */
             try {

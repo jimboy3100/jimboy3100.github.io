@@ -134,6 +134,13 @@
                 /* Wait for the first own cell (playerColor), but stop after a death or ~5 s. */
                 const app = this;
                 const spawnGen = app._lmSpawnGen || 0;
+                /* and stop when the connection was replaced or the life ended without a death
+                 * (a server change, reconnect, Practice or Replay: closeConnection and the world
+                 * reset need not call onPlayerDeath). Its retry set play again, cleared the new
+                 * connection's follow and started a life there with no spawn (#146 LM-B81). */
+                const spawnConn = window.legendmod;
+                const spawnSeq = spawnConn ? spawnConn._connectSeq : 0;
+                const spawnSock = spawnConn ? spawnConn.socket : null;
                 app._lmSpawnTries = (app._lmSpawnTries || 0) + 1;
                 if (app._lmSpawnTries > 50) {
                     app._lmSpawnTries = 0;
@@ -141,6 +148,11 @@
                 }
                 setTimeout(() => {
                     if ((app._lmSpawnGen || 0) !== spawnGen) return;
+                    var conn = window.legendmod;
+                    if (conn !== spawnConn || (conn && (conn._connectSeq !== spawnSeq || conn.socket !== spawnSock)) || !ogario.play) {
+                        app._lmSpawnTries = 0;
+                        return;
+                    }
                     app.onPlayerSpawn();
                 }, 100);
                 return;

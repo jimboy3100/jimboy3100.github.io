@@ -7223,6 +7223,153 @@ pending.push((async () => {
     if (Date.now() - started > 1000) console.log('RELAY-GOLDEN: took ' + (Date.now() - started) + ' ms (meant to stay under 1 s)');
 })();
 
+/* #146 group D: LM-B75 (World Spectate commits only a sent opcode 55), LM-B81 (an old spawn colour retry
+ * on a replaced connection), LM-B86 (Pause / Auto Play end a running line split). The real sources. */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    type Timer = { fn: () => void; ms: number };
+    const silent = { log() { }, warn() { }, error() { } };
+
+    /* LM-B86: the real lineSplitStillValid / lineSplit / stopLineSplit; three splits 40 ms apart */
+    {
+        const acSrc = rd('LMexpress/engine/core/world/aim-controller.js');
+        const methods = sourceAst.symbols(acSrc, 'aim-controller.js').through('lineSplitStillValid', 'stopLineSplit');
+        const run = (mode: 'none' | 'pause' | 'ai'): { splits: number; after: number; active: boolean; timers: number; sentPos: number } => {
+            const timers: Timer[] = [];
+            let splits = 0, sentPos = 0;
+            const ctx: Record<string, unknown> = {
+                console: silent, Math, Number, Object,
+                setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; },
+                lmActiveUnit: () => ({ unit: 1 }), lmT: (k: string) => k, autoPlay: false,
+                core: { split: () => { splits++; return true; } }
+            };
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            const app = vm.runInContext('({' + methods + '})', ctx) as Record<string, unknown> & { lineSplit(): void; lineSplitActive: boolean };
+            Object.assign(app, {
+                pause: false, serverType: 'agario', lineSplitSeq: 0, lineSplitActive: false, lineSplitTarget: null, lineSplitUnit: 0,
+                cursorX: 100, cursorY: 0,
+                getLineSplitUnitNumber: () => 0, getLineSplitCell: () => ({ x: 0, y: 0, size: 50 }),
+                getLineSplitAimPoint: () => ({ x: 1000, y: 0 }), getLineSplitSettings: () => ({ splits: 3, delay: 40, hold: 100 }),
+                getCursorPosition() { }, updateLineSplitStatus() { }, sendPosition: () => { sentPos++; return true; }
+            });
+            app.lineSplit();
+            const first = splits;
+            if (mode === 'pause') app.pause = true;
+            if (mode === 'ai') ctx.autoPlay = true;
+            const t = timers.shift();
+            if (t) t.fn();
+            return { splits: first, after: splits, active: app.lineSplitActive, timers: timers.length, sentPos };
+        };
+        const n = run('none'), p = run('pause'), a = run('ai');
+        check('line split LM-B86: Pause or Auto Play turned on during a line split sends no further split and ends the lock (a split without them goes on)',
+            n.splits === 1 && n.after === 2 && n.active === true && n.timers === 1 &&
+            p.after === 1 && p.active === false && p.timers === 0 && a.after === 1 && a.active === false && a.timers === 0,
+            JSON.stringify({ n, p, a }));
+    }
+
+    /* LM-B75: the real _lmWorldSpectateSend / _lmWorldSpectateFlush and the World Spectate button */
+    {
+        const waSrc = rd('LMexpress/engine/core/world/ws-actions.js');
+        const helpers = sourceAst.symbols(waSrc, 'ws-actions.js').through('_lmWorldSpectateSend', '_lmWorldSpectateFlush');
+        let wire = false;
+        const sent: number[] = [];
+        const ctx: Record<string, unknown> = {
+            console: silent, Math, Object,
+            lmSetFreeSpectate: (c: { isFreeSpectate: boolean }, v: boolean) => { c.isFreeSpectate = !!v; }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        const lm = vm.runInContext('({' + helpers + '})', ctx) as Record<string, unknown> & { _lmWorldSpectateFlush(): boolean; _lmWorldSpectateSend(): boolean };
+        Object.assign(lm, {
+            ws: 'wss://ffa.legendmod.ml:8080', serverType: 'expandingland', isFreeSpectate: true, _isWorldSpectating: false,
+            _worldSpecPanX: 12, _worldSpecPanY: 34, _worldSpectatePending: true, _worldSpectatePendingUrl: 'wss://ffa.legendmod.ml:8080',
+            isSocketOpen: () => true, _lmConnIs: (s: string) => s === 'live',
+            sendAction: (op: number) => { if (!wire) return false; sent.push(op); return true; },
+            _lmClearWorldSpectatePending() { lm._worldSpectatePending = false; lm._worldSpectatePendingUrl = null; }
+        });
+        const refused = lm._lmWorldSpectateFlush();
+        const keptAfterRefusal = !refused && lm._isWorldSpectating === false && lm.isFreeSpectate === true &&
+            lm._worldSpecPanX === 12 && lm._worldSpecPanY === 34 && lm._worldSpectatePending === true && sent.length === 0;
+        wire = true; /* the key arrived (_lmOp241) */
+        const ok = lm._lmWorldSpectateFlush();
+        const again = lm._lmWorldSpectateFlush();
+        const entered = ok && !again && lm._isWorldSpectating === true && lm.isFreeSpectate === false &&
+            lm._worldSpecPanX === 0 && lm._worldSpectatePending === false && sent.join() === '55';
+
+        /* the button: the real click handler on a live socket whose 55 is refused */
+        const pcSrc = rd('LMexpress/engine/core/app/app-play-controls.js');
+        const btn = sourceAst.symbols(pcSrc, 'app-play-controls.js').symbol("$(document).on('click','.btn-full-map-spec')");
+        let handler: (() => void) | null = null, hidden = 0;
+        wire = false;
+        sent.length = 0;
+        Object.assign(lm, { isFreeSpectate: true, _isWorldSpectating: false, _worldSpecPanX: 5, _worldSpectatePending: false, _worldSpectatePendingUrl: null });
+        const bctx: Record<string, unknown> = {
+            console: silent, legendmod: lm, ogario: { showFood: true }, defaultmapsettings: { autoHideFood: false },
+            app: { serverType: 'expandingland', ws: lm.ws, gameServerAddress: (u: string) => u, hideMenu() { hidden++; } },
+            core: { connect() { } }, WebSocket: { CLOSING: 2, CLOSED: 3 },
+            _lmAddrHostIs: () => true, lmSetFreeSpectate: ctx.lmSetFreeSpectate,
+            $: (sel: unknown) => sel === ctx.document
+                ? { on: (_ev: string, _s: string, fn: () => void) => { handler = fn; } }
+                : { val: () => '' }
+        };
+        ctx.document = {};
+        bctx.document = ctx.document;
+        bctx.window = bctx;
+        (lm as { socket?: unknown }).socket = { readyState: 1 };
+        vm.createContext(bctx);
+        vm.runInContext(btn, bctx);
+        const h = handler as (() => void) | null;
+        if (h) h();
+        const btnKept = hidden === 1 && lm._isWorldSpectating === false && lm.isFreeSpectate === true && lm._worldSpecPanX === 5 &&
+            lm._worldSpectatePending === true && lm._worldSpectatePendingUrl === lm.ws && sent.length === 0;
+        /* the open and the key send a waiting request (ws-client onOpen, packet-dispatcher _lmOp241) */
+        const wcBody = sourceAst.symbols(rd('LMexpress/engine/core/world/ws-client.js'), 'ws-client.js').body('onOpen');
+        const pdBody = sourceAst.symbols(rd('LMexpress/engine/core/world/packet-dispatcher.js'), 'packet-dispatcher.js').body('_lmOp241');
+        const wired = wcBody.includes('this._lmWorldSpectateFlush()') && !/sendAction\(\s*55\s*\)/.test(wcBody) && pdBody.includes('this._lmWorldSpectateFlush()');
+        check('World Spectate LM-B75: a refused opcode 55 (no key yet) changes no mode, free spectate or pan and keeps the request; the key sends it once; the button on a refusing socket the same',
+            keptAfterRefusal && entered && btnKept && wired, JSON.stringify({ keptAfterRefusal, entered, btnKept, wired, sent }));
+    }
+
+    /* LM-B81: the real onPlayerSpawn; the first own cell has no colour yet, the connection is replaced in the 100 ms */
+    {
+        const leSrc = rd('LMexpress/engine/core/app/app-life-events.js');
+        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('onPlayerSpawn');
+        const run = (replace: boolean): { play: boolean; notes: number; held: number; timers: number; tries: number } => {
+            const timers: Timer[] = [];
+            let notes = 0, held = 0;
+            const conn = { _connectSeq: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x', _lmSpecCell: null, play: false, playerColor: null as string | null };
+            const ctx: Record<string, unknown> = {
+                console: silent, Date: { now: () => 1000 }, Math, Number,
+                setTimeout: (fn: () => void) => { timers.push({ fn, ms: 100 }); return timers.length; }, clearTimeout() { },
+                document: { getElementById: () => null }, legendmod: conn, ogario: conn,
+                _isExpandingLandClient: () => false, lmTimeAlive() { },
+                lmMbPlayers: { setMainHeld: () => { held++; } }
+            };
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            const app = vm.runInContext('({' + spawn + '})', ctx) as Record<string, unknown> & { onPlayerSpawn(): void };
+            Object.assign(app, { _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0, _lmQuickNotifySpawn: () => { notes++; } });
+            app.onPlayerSpawn();
+            if (replace) {
+                /* closeConnection + connect: a new socket and number, play off, no onPlayerDeath */
+                conn._connectSeq = 2;
+                conn.socket = { id: 2 };
+                conn.play = false;
+                conn._lmSpecLb = 'new target';
+            }
+            const t = timers.shift();
+            if (t) t.fn();
+            return { play: conn.play, notes, held, timers: timers.length, tries: app._lmSpawnTries as number };
+        };
+        const same = run(false), rep = run(true);
+        check('spawn LM-B81: a colour retry of the old connection does nothing on the new one (no play, no spawn notification, no main-held write, no new retry); on the same connection it retries',
+            same.play === true && same.notes === 2 && same.timers === 1 &&
+            rep.play === false && rep.notes === 1 && rep.held === 1 && rep.timers === 0 && rep.tries === 0,
+            JSON.stringify({ same, rep }));
+    }
+})();
+
 /* #146 regression tests for LM-B05..B07, B09, B12, B13, B18..B20, B26..B28 */
 (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');

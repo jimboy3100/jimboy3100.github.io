@@ -579,8 +579,12 @@
             if (!(len >= 1)) return null;
             return { x: cell.x + ux * len, y: cell.y + uy * len };
         },
+        /* Pause and Auto Play end a running line split too (lineSplit does not start under them):
+         * its next split, its lock and its hold stop at the next step or aim tick, and the aim
+         * goes to the new mode (#146 LM-B86: the next split went out to Pause's target, or
+         * without an aim under Auto Play). */
         lineSplitStillValid() {
-            return !!this.lineSplitTarget &&
+            return !this.pause && !window.autoPlay && !!this.lineSplitTarget &&
                 this.getLineSplitUnitNumber() === this.lineSplitUnit &&
                 !!this.getLineSplitCell(this.lineSplitUnit);
         },

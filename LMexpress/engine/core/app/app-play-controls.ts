@@ -113,21 +113,13 @@
                     legendmod.isSocketOpen() &&
                     legendmod._lmConnIs('live')
                 ) {
-                    legendmod._worldSpectatePending =
-                        false;
-
-                    legendmod._worldSpectatePendingUrl =
-                        null;
-
-                    legendmod.sendAction(
-                        55
-                    );
-                    legendmod._isWorldSpectating = true;
-                    /* World Spectate is its own mode: a free spectate before it is over (the next Q
-                     * goes to the follow camera, sendFreeSpectate), and its follows stop */
-                    lmSetFreeSpectate(legendmod, false);
-                    legendmod._worldSpecPanX = 0;
-                    legendmod._worldSpecPanY = 0;
+                    legendmod._lmClearWorldSpectatePending();
+                    /* the mode starts only when the 55 went out (ws-actions); refused (no key yet):
+                     * the request waits for the key on this connection (#146 LM-B75) */
+                    if (!legendmod._lmWorldSpectateSend()) {
+                        legendmod._worldSpectatePending = true;
+                        legendmod._worldSpectatePendingUrl = legendmod.ws;
+                    }
                 } else {
                     legendmod._worldSpectatePending =
                         true;
