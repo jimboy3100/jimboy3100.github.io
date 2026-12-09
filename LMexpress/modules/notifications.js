@@ -669,29 +669,13 @@
                 return;
             var w = root.innerWidth || d.documentElement.clientWidth, h = root.innerHeight || d.documentElement.clientHeight;
             /* its drawn size: 32 px times the HUD scale (#lm-notif-bell) */
-            var size = Math.max(b.offsetWidth || 0, b.offsetHeight || 0) || 32, gap = 6;
-            var rects = avoidRects();
-            var free = /** @param {number} x @param {number} y */ function (x, y) {
-                for (var i = 0; i < rects.length; i++) {
-                    var r = rects[i];
-                    if (x < r.right + gap && x + size > r.left - gap && y < r.bottom + gap && y + size > r.top - gap)
-                        return false;
-                }
-                return true;
-            };
-            if (this.placedAt && this.placedAt.w === w && this.placedAt.h === h && free(this.placedAt.x, this.placedAt.y))
+            var size = Math.max(b.offsetWidth || 0, b.offsetHeight || 0) || 32;
+            var pick = pickSpot(w, h, size, avoidRects(), this.placedAt);
+            if (!pick)
                 return;
-            var spots = candidateSpots(w, h, size);
-            var pick = spots[0];
-            for (var i = 0; i < spots.length; i++) {
-                if (free(spots[i][0], spots[i][1])) {
-                    pick = spots[i];
-                    break;
-                }
-            }
-            b.style.left = pick[0] + 'px';
-            b.style.top = pick[1] + 'px';
-            this.placedAt = { x: pick[0], y: pick[1], w: w, h: h, free: free(pick[0], pick[1]) };
+            b.style.left = pick.x + 'px';
+            b.style.top = pick.y + 'px';
+            this.placedAt = { x: pick.x, y: pick.y, w: w, h: h, free: pick.free };
         },
         build: function () {
             var d = root.document;
@@ -901,6 +885,56 @@
             out.push([xs[i], maxY]);
         return out;
     }
+    /* The bell's place (ui.place): null while the spot it has stays good (same screen, still free,
+     * and still on the screen at the bell's present size: #146 LM-C10, a bell grown by the HUD
+     * scale kept a spot that ran past the edge), else the first free spot. The 36px steps of
+     * candidateSpots can miss a gap between two things (#146 LM-C11): before giving up, the spots
+     * of each edge right beside every thing are tried (at most 200 things, 8 spots each). With no
+     * free spot at all it takes the first one, as before. */
+    /**
+     * @param {number} w @param {number} h @param {number} size
+     * @param {{ left: number, top: number, right: number, bottom: number }[]} rects
+     * @param {{ x: number, y: number, w: number, h: number } | null} prev
+     */
+    function pickSpot(w, h, size, rects, prev) {
+        var m = 8, gap = 6, i, j;
+        var maxX = Math.max(m, w - size - m), maxY = Math.max(m, h - size - m);
+        var free = /** @param {number} x @param {number} y */ function (x, y) {
+            for (var k = 0; k < rects.length; k++) {
+                var r = rects[k];
+                if (x < r.right + gap && x + size > r.left - gap && y < r.bottom + gap && y + size > r.top - gap)
+                    return false;
+            }
+            return true;
+        };
+        if (prev && prev.w === w && prev.h === h && prev.x <= maxX && prev.y <= maxY && free(prev.x, prev.y))
+            return null;
+        var spots = candidateSpots(w, h, size);
+        for (i = 0; i < spots.length; i++) {
+            if (free(spots[i][0], spots[i][1]))
+                return { x: spots[i][0], y: spots[i][1], free: true };
+        }
+        var top = [], right = [], left = [], bottom = [];
+        for (i = 0; i < rects.length && i < 200; i++) {
+            var q = rects[i], xs = [Math.ceil(q.right + gap), Math.floor(q.left - gap - size)], ys = [Math.ceil(q.bottom + gap), Math.floor(q.top - gap - size)];
+            for (j = 0; j < 2; j++) {
+                if (xs[j] >= m && xs[j] <= maxX) {
+                    top.push([xs[j], m]);
+                    bottom.push([xs[j], maxY]);
+                }
+                if (ys[j] >= m && ys[j] <= maxY) {
+                    right.push([maxX, ys[j]]);
+                    left.push([m, ys[j]]);
+                }
+            }
+        }
+        var edge = top.concat(right, left, bottom);
+        for (i = 0; i < edge.length; i++) {
+            if (free(edge[i][0], edge[i][1]))
+                return { x: edge[i][0], y: edge[i][1], free: true };
+        }
+        return { x: spots[0][0], y: spots[0][1], free: false };
+    }
     /* Rectangles of the visible things on screen. Big containers (the canvas, full screen
      * wrappers) are looked into instead of avoided. Left out: toasts (they come and go) and
      * the main menu (it covers the bell anyway; avoiding it made the bell jump on every
@@ -1061,7 +1095,7 @@
         _core: {
             stripHtml: stripHtml, decodeEntities: decodeEntities, detectCategory: detectCategory, makeItem: makeItem,
             sanitizeItems: sanitizeItems, parseStore: parseStore, serializeStore: serializeStore, parsePrefs: parsePrefs,
-            unreadCount: unreadCount, filterItems: filterItems, mixVolume: mixVolume, vol: vol, candidateSpots: candidateSpots,
+            unreadCount: unreadCount, filterItems: filterItems, mixVolume: mixVolume, vol: vol, candidateSpots: candidateSpots, pickSpot: pickSpot,
             wrapToastr: wrapToastr, saveNow: saveNow, catLabel: catLabel, typeLabel: typeLabel, MAX_ITEMS: MAX_ITEMS, MAX_TEXT: MAX_TEXT, MAX_BYTES: MAX_BYTES,
             DUCK_LEVEL: DUCK_LEVEL, DUCK_MS: DUCK_MS, DUCK_MAX_MS: DUCK_MAX_MS, gainOf: gainOf
         }
