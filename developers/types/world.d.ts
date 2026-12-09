@@ -78,6 +78,9 @@ interface LmConnection {
     _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean | undefined, victimStartSize: number): void;
     _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean | undefined, startX: number, startY: number, startSize: number): void;
     _lmWuRecords(view: LmWuBuffer, offset: number, idMem: Map<number, LmCellIdentity> | null, _lqTok?: number): number;
+    /* a record's 0-ended text (a character a byte) and its UTF-8 reading */
+    _lmWuText(view: LmWuBuffer, at: number): string;
+    _lmWuUtf8(text: string): string;
     _lmWuRecIdentity(rec: LmWuCellRec, id: CellId, idMem: Map<number, LmCellIdentity> | null): void;
     _lmWuRecLook(rec: LmWuCellRec, id: CellId): void;
     _lmWuRecCell(rec: LmWuCellRec, id: CellId): LmCell;
@@ -119,6 +122,9 @@ type LmFrameView = Pick<DrawRender, 'setView' | 'camX' | 'camY' | 'scale' | 'can
 interface LmConnection {
     /* Date.now() of the last frame (lmWorldFrameStep); 0 before the first one */
     time: number;
+    /* the time the cells are moved to this frame (moveCell, _lmFadeDone): the frame's
+     * requestAnimationFrame timestamp on the Date.now() clock, never past time; time without one */
+    _lmMoveT?: number;
     /* the server's view centre (opcode 17, or the multibox frame's centre) */
     viewX: number;
     viewY: number;

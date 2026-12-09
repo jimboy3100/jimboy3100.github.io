@@ -6587,6 +6587,33 @@ pending.push((async () => {
     }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)', /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
+    /* camera: the clock set back (Date.now earlier than the follow's stamps) restarts the follow's windows
+     * from now: the spot of a player out of view was held, and Watch killer waited for an id, for as long
+     * as the clock went back (an hour back: an hour on an empty spot) instead of 2 s / 4 s */
+    {
+        let clock = 10000000;
+        const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'Date', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', {}, () => 1, { now: () => clock });
+        const mkD = () => Object.assign(Object.create(proto), { play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null });
+        const L = mkD();
+        const a = put(L, { id: 1, nick: 'A', color: '#f00', x: 0, y: 0, size: 100 });
+        L._lmSpecCell = L._lmSpecCellOf(a);
+        a.removed = true;
+        L.cells.length = 0;
+        delete L.indexedCells[1];
+        clock -= 3600000;
+        const heldBack = L._lmSpecCellPos() !== null;
+        clock += 2100;
+        const holdEnds = L._lmSpecCellPos() === null && L._lmSpecCell === null;
+        const K = mkD();
+        K._lmSpecCell = { id: 99, nick: 'K', x: 0, y: 0, mass: 0, at: clock, seq: 1 };
+        K._lmSpecCell.startedAt = clock;
+        K._lmSpecCell.wait = 4000;
+        clock -= 3600000;
+        const waitBack = K._lmSpecCellPos() !== null;
+        clock += 4100;
+        const waitEnds = K._lmSpecCellPos() === null && K._lmSpecCell === null;
+        check('camera: a clock set back an hour: a followed player out of view is held 2 s from then, a Watch killer waits 4 s from then (not an hour)', heldBack && holdEnds && waitBack && waitEnds, JSON.stringify({ heldBack, holdEnds, waitBack, waitEnds }));
+    }
 })();
 /* #134 LM-B17: _lmSpecFree (spectator/follow-target.js, the real method) refuses a new follow while a multibox
  * unit has the focus or steers, in free spectate too (the leaderboard click, the next-top hotkey and a cell
@@ -6675,6 +6702,69 @@ pending.push((async () => {
     check('137 gap 14 _lmMmViews: one faint fill of the current views (stale left out), clamped to the map area, at most 32, gathered at most every 250 ms and on a connection change', first === want && cached && again && onSeq && clamp && capped, JSON.stringify({ first, cached, again, onSeq, clamp, capped, gathers }));
     const mm = rd('LMexpress/engine/core/app/app-minimap.js');
     check('137 gap 14 drawMiniMap draws them only with Minimap > showMiniMapViews on', /if \(defaultmapsettings\.showMiniMapViews\)\s*this\._lmMmViews\(this\.miniMapCtx, r, l, n, o\)/.test(mm));
+    /* Extra minimap guides: the camera's box is at the dots' scale (o / mapSize on both axes). It used
+     * o / each axis's border range, so on a non-square private-server border (mapSize is the longer
+     * side) the shorter axis was too large: twice as high on a 10000 x 5000 map. The real drawMiniMap
+     * on fakes. */
+    {
+        const rects = [], errs = [];
+        const ctxT = {};
+        const gctx = new Proxy(ctxT, {
+            get(t, k) { if (k === 'rect')
+                return (...a) => { rects.push(a); }; return (typeof k === 'string' && k in t) ? t[k] : () => { }; },
+            set(t, k, v) { if (typeof k === 'string')
+                t[k] = v; return true; }
+        });
+        /* border -5000..5000 x -2500..2500, the camera 1000 x 500 CSS px at scale 0.5 (2000 x 1000 units),
+         * the minimap 200 px for 10000 units (0.02 px a unit): its box 40 x 20 around the camera */
+        const W = { mapOffsetFixed: true, isLegendWorld: false, mapSize: 10000, mapOffset: 0, mapOffsetX: 5000, mapOffsetY: 2500, playerX: 0, playerY: 0,
+            mapMinX: -5000, mapMaxX: 5000, mapMinY: -2500, mapMaxY: 2500, viewScale: 0.5, canvasWidth: 1000, canvasHeight: 500, arrowFB: null, _lmPings: null };
+        const app = {
+            _lmMmSpecPE() { }, _miniMapCircle: false, _lmMmDpr: () => 1, _lmMmFit: () => false, _lmMmK: 1, resetMiniMapSectors() { },
+            miniMap: {}, miniMapCtx: gctx, miniMapSectors: {}, drawSelectedCell() { }, calculateMapSector: () => 'C3', _lmMmSectorsCurrent: () => true,
+            drawMiniMapSectors() { }, gameMode: ':ffa', pi2: 2 * Math.PI, teamPlayers: [], _lmTeamUnits: [], deathLocations: [], top5: []
+        };
+        const D = new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint', 'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date', 'return ({' + appAst.symbol('drawMiniMap') + '});');
+        const dms2 = { showExtraMiniMapGuides: true, showMiniMapTrail: false };
+        const ticks = [];
+        let clk = 10000000;
+        const dm = D(W, W, W, app, { miniMapWidth: 218, miniMapTop: 24 }, dms2, { getElementById: () => null }, null, undefined, () => true, (_c, _tr, _x, _y, tick) => { ticks.push(tick); }, () => true, () => '#fff', 500, { LM: null }, { error: (...a) => { errs.push(a); } }, { now: () => clk });
+        dm.drawMiniMap.call(app);
+        const box = rects.length === 1 ? rects[0].map((v) => Math.round(v * 100) / 100).join(' ') : JSON.stringify(rects);
+        W.viewScale = 0;
+        rects.length = 0;
+        dm.drawMiniMap.call(app);
+        const noScale = rects.length === 1 && rects[0].every((v) => Number.isFinite(v)) && rects[0][2] === 0 && rects[0][3] === 0;
+        check('camera: the extra minimap guides box is the camera view at the dots\' scale on a non-square border (40 x 20 px around the player, not 40 x 40); no view scale draws no NaN', box === '80 40 40 20' && noScale && !errs.length, JSON.stringify({ box, noScale, errs: errs.map(String) }));
+        /* the own minimap trail: a point every 500 ms; a clock set back an hour stopped the points for
+         * an hour (now - last stayed negative). The same for a unit's trail (lmMbMiniMapTrailStep). */
+        dms2.showExtraMiniMapGuides = false;
+        dms2.showMiniMapTrail = true;
+        Object.assign(W, { play: true, multiBoxPlayerExists: false, playerCells: [] });
+        dm.drawMiniMap.call(app); /* (the first draw starts the trail for this map size) */
+        dm.drawMiniMap.call(app);
+        clk += 100;
+        dm.drawMiniMap.call(app);
+        clk -= 3600000;
+        dm.drawMiniMap.call(app);
+        clk += 600;
+        dm.drawMiniMap.call(app);
+        const ownTicks = ticks.join();
+        const cam = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js');
+        const uTicks = [];
+        const step = new Function('_lmMbTrails', 'LM_MINIMAP_TRAIL_MS', 'lmMiniMapTrail', 'lmMbSlotColor', cam.symbol('lmMbMiniMapTrailStep') + '\nreturn lmMbMiniMapTrailStep;')([null, null, null, null, null, null, null], 500, (_c, _tr, _x, _y, tick) => { uTicks.push(tick); }, () => '#0f0');
+        const unitP = { active: true, slotEpoch: 1 }, walk = { seen: 0, map: 10000, now: 10000000, ctx: null, r: 0, l: 0, n: 0.02, th: {} };
+        const box1 = { x: 0, y: 0 };
+        step(unitP, 2, box1, walk);
+        walk.now += 100;
+        step(unitP, 2, box1, walk);
+        walk.now -= 3600000;
+        step(unitP, 2, box1, walk);
+        walk.now += 600;
+        step(unitP, 2, box1, walk);
+        const unitTicks = uTicks.join();
+        check('camera: the minimap trails (own and a unit\'s) keep a point every 500 ms after a clock set back an hour (none for an hour before)', ownTicks === 'true,false,true,true' && unitTicks === 'true,false,true,true' && !errs.length, JSON.stringify({ ownTicks, unitTicks, errs: errs.map(String) }));
+    }
     /* #141 items 4 and 6: the minimap's backing store at the pixel ratio (CSS size kept), and a lost
      * 2D context paints the sectors again */
     const dms = { highDPI: true }, mmWin = { devicePixelRatio: 1.5 };

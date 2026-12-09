@@ -161,6 +161,8 @@
         this.spectator = this._lmSrc = this._lmGen = this._lmRawId = (undefined);
         this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = (undefined);
         this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = (undefined);
+        /* moveCell's last motion time and its glide start (cell-motion.js _lmMoveFrom) */
+        this._lmMovedAt = this._lmFrom = this._lmFromUt = (undefined);
         /* the time of the last recomputed speed (0: none the threat may use) and the authoritative size it
          * starts from (mb-food-dedup.js lmObsVelocity, lmObsMotionConf) */
         this._lmVelocityAt = this._lmVelSize = 0;
@@ -361,6 +363,8 @@
             this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
             this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
             this._lmVX = this._lmVY = undefined;
+            /* a reused object was never drawn as this cell: its first glide starts at its stamp */
+            this._lmMovedAt = this._lmFrom = this._lmFromUt = undefined;
             this._lmVelocityAt = this._lmVelSize = 0;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;

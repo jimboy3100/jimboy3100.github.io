@@ -355,13 +355,20 @@
          * Rotate Map flip. Same arithmetic as lmXfFwd(x, axis, this._lmXf()), written out
          * on its own fields (developers/tests/debugviewports.js runs it alone). Until the
          * orientation is verified the provisional one is used; a later decision reprojects.
+         * Each property of LM is read once (twice every record of every spect.js connection:
+         * they were read up to 11 times a call, each a lookup by name in LM's properties).
          */
         getX(x: number): number {
             if (this.mapOffsetFixed) {
-                var res = this._lmSameFrame ? x : (this.fixX * (this._lmKX || 1) * (x + this.mapOffsetX) + this.fix3x) /
-                    (typeof legendmod._lmBorderKX === 'number' && Number.isFinite(legendmod._lmBorderKX) && legendmod._lmBorderKX > 0 ? legendmod._lmBorderKX : 1) +
-                    (this._lmServerType === 'expandingland' ? lmMainCentre(0) : (typeof legendmod._lmBorderCX === 'number' && Number.isFinite(legendmod._lmBorderCX) ? legendmod._lmBorderCX : -legendmod.mapOffsetX));
-                if (window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr] && window.legendmod.vector[window.legendmod.vnr][0]) {
+                var res = x;
+                if (!this._lmSameFrame) {
+                    var k = legendmod._lmBorderKX, c = legendmod._lmBorderCX;
+                    res = (this.fixX * (this._lmKX || 1) * (x + this.mapOffsetX) + this.fix3x) /
+                        (typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1) +
+                        (this._lmServerType === 'expandingland' ? lmMainCentre(0) : (typeof c === 'number' && Number.isFinite(c) ? c : -legendmod.mapOffsetX));
+                }
+                var W = window.legendmod, v = W && W.vector, a = v && v[W.vnr];
+                if (a && a[0]) {
                     res = legendmod.mapMaxX - (res - legendmod.mapMinX);
                 }
                 return res;
@@ -372,10 +379,15 @@
         /** @param {number} y @returns {number} */
         getY(y: number): number {
             if (this.mapOffsetFixed) {
-                var res = this._lmSameFrame ? y : (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) /
-                    (typeof legendmod._lmBorderKY === 'number' && Number.isFinite(legendmod._lmBorderKY) && legendmod._lmBorderKY > 0 ? legendmod._lmBorderKY : 1) +
-                    (this._lmServerType === 'expandingland' ? lmMainCentre(1) : (typeof legendmod._lmBorderCY === 'number' && Number.isFinite(legendmod._lmBorderCY) ? legendmod._lmBorderCY : -legendmod.mapOffsetY));
-                if (window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr] && window.legendmod.vector[window.legendmod.vnr][1]) {
+                var res = y;
+                if (!this._lmSameFrame) {
+                    var k = legendmod._lmBorderKY, c = legendmod._lmBorderCY;
+                    res = (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) /
+                        (typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1) +
+                        (this._lmServerType === 'expandingland' ? lmMainCentre(1) : (typeof c === 'number' && Number.isFinite(c) ? c : -legendmod.mapOffsetY));
+                }
+                var W = window.legendmod, v = W && W.vector, a = v && v[W.vnr];
+                if (a && a[1]) {
                     res = legendmod.mapMaxY - (res - legendmod.mapMinY);
                 }
                 return res;

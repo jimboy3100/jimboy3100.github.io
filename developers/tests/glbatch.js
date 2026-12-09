@@ -95,6 +95,7 @@ const cp = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const vm = require("vm");
 const zlib = require("zlib");
 const sourcePaths = require("./lib/source-paths");
 const sourceAst = require("./lib/source-ast");
@@ -6161,6 +6162,121 @@ function removedBodyChecks(check) {
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
 }
+function frameClockChecks(check) {
+    const clk = { perf: 0, wall: 0 };
+    const LM = { cells: [], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions() { }, getCursorPosition() { }, sortCells() { }, compareCells() { } };
+    const dr = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, _lmRafTs: 0, _lmGlFrameStart() { }, _lmFrameHours() { }, getMultiboxFrame: () => null, setScale() { } };
+    const sb = {
+        legendmod: LM, application: {}, drawRender: dr, defaultmapsettings: { animation: 1000 },
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        performance: { now: () => clk.perf }, Date: { now: () => clk.wall },
+        document: { getElementById: () => null }, lmMbFrameHide() { }, lmDlSync() { },
+        ogarbasicassembly: function () { }
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    for (const f of ['world/frame-step.js', 'world/cell-motion.js', 'render/render-frame.js']) {
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8'), sb, { filename: f });
+    }
+    const V = dr, L = LM;
+    const Cell = sb.ogarbasicassembly;
+    const cell = (x, at) => Object.assign(new Cell(), { x: x, y: 0, size: 50, startX: x, startY: 0, startSize: 50, targetX: x + 1200, targetY: 0, targetSize: 50, updateTime: at, time: at, removed: false });
+    /* one frame: the refresh's timestamp ts, its callback started lag ms later; the wall clock is the
+     * performance clock plus off, in whole ms as Date.now() gives it */
+    const OFF = 1.7e12 + 0.4;
+    const frame = (ts, lag, off) => {
+        clk.perf = ts + lag;
+        clk.wall = Math.floor(clk.perf + (off === undefined ? OFF : off));
+        V._lmRafTs = ts;
+        V.renderFrame();
+    };
+    const spread = (a) => Math.max(...a) - Math.min(...a);
+    const steps = (a) => a.slice(1).map((v, i) => v - a[i]);
+    /* 60 Hz refreshes (16.667 ms apart) whose callbacks start 1.2 .. 12 ms late */
+    const lags = [1.5, 9, 2.5, 12, 1.2, 7, 3, 10, 2, 8];
+    const c = cell(0, Math.floor(1000 + OFF) - 5);
+    L.cells = [c];
+    const xs = [], moveTs = [], fs2 = [], walls = [];
+    let ahead = false;
+    lags.forEach((lag, k) => {
+        frame(1000 + k * 16.667, lag);
+        xs.push(c.x);
+        moveTs.push(L._lmMoveT);
+        walls.push(L.time);
+        fs2.push(V._lmFrameF);
+        if (!(L._lmMoveT <= L.time))
+            ahead = true;
+    });
+    const xSteps = steps(xs), tSteps = steps(moveTs);
+    check('frame clock: evenly spaced refreshes with uneven callback starts give even cell steps (spread ' + spread(xSteps).toFixed(4) + ' units, each ~20)', spread(xSteps) < 0.01 && Math.abs(xSteps[0] - 20.0004) < 0.01, 'x ' + xs.map((v) => v.toFixed(3)).join(' '));
+    check('frame clock: even camera steps (setView frame factor ' + fs2.slice(1).map((v) => v.toFixed(3)).join(' ') + ')', spread(fs2.slice(1)) < 1e-6 && Math.abs(fs2[1] - 1) < 1e-6);
+    check('frame clock: the cells\' time never goes backwards and is never past the frame\'s Date.now()', !ahead && tSteps.every((d) => d >= 0) && L.time === walls[walls.length - 1], 'steps ' + tSteps.join(' '));
+    /* a callback right at its refresh with Date.now() 1 ms behind the kept offset (within its 2 ms): clamped to Date.now() */
+    const ts10 = 1000 + 10 * 16.667, o = dr._lmClockOff;
+    clk.perf = ts10;
+    clk.wall = Math.floor(ts10 + o) - 1;
+    V._lmRafTs = ts10;
+    V.renderFrame();
+    check('frame clock: a mapped time past Date.now() is clamped to it', L._lmMoveT === L.time && L._lmMoveT > moveTs[moveTs.length - 1]);
+    /* the wall clock steps 50 ms forward (a clock correction): the offset is taken again, still not past it */
+    const t0 = L._lmMoveT;
+    frame(1000 + 11 * 16.667, 2, OFF + 50);
+    check('frame clock: after a wall clock step the offset is taken again (no step back, not past Date.now())', L._lmMoveT > t0 && L._lmMoveT <= L.time && L.time - L._lmMoveT < 3);
+    /* a packet handled after the refresh began (stamped later than the frame's time): its cell starts at its first place */
+    const late = cell(500, 0);
+    L.cells = [late];
+    clk.perf = 1000 + 12 * 16.667 + 6;
+    clk.wall = Math.floor(clk.perf + OFF + 50);
+    late.updateTime = late.time = clk.wall;
+    V._lmRafTs = 1000 + 12 * 16.667;
+    V.renderFrame();
+    check('frame clock: a packet stamped after the refresh began starts from its first place (delay clamped, no step back)', late.x === 500 && L._lmMoveT < late.updateTime);
+    /* no usable timestamp: the frame is timed by its start, as before */
+    const fallback = (what, ts) => {
+        const fc = cell(0, 0);
+        L.cells = [fc];
+        clk.perf += 20;
+        clk.wall = Math.floor(clk.perf + OFF + 50);
+        fc.updateTime = fc.time = clk.wall - 300;
+        if (ts !== null)
+            V._lmRafTs = ts;
+        const prevView = V._lmViewT;
+        V.renderFrame();
+        const oldX = 1200 * Math.min(1, (L.time - fc.updateTime) / 1000);
+        check('frame clock: ' + what + ': the cells move to Date.now() and the camera to the frame\'s start (as before)', L.time === clk.wall && fc.x === oldX && V._lmViewT === V.renderStarted && V.renderStarted === clk.perf &&
+            Math.abs(V._lmFrameF - Math.min(100, clk.perf - prevView) / 16.667) < 1e-9, 'x ' + fc.x + ' want ' + oldX);
+    };
+    fallback('no timestamp (a direct render() call)', 0);
+    frame(clk.perf + 10, 2, OFF + 50);
+    fallback('the same timestamp again (renderFrame without a new refresh)', null);
+    V._lmRafTs = clk.perf + 20 + 5;
+    fallback('a timestamp later than the performance clock (another clock)', null);
+    fallback('a timestamp more than 250 ms old', clk.perf + 20 - 300);
+    /* #142: packets handled after the refresh began and before its callback (the packets that delay
+     * the callback are), every second frame: each takes the start from where the last frame drew the
+     * cell (as the packet handlers do) with a stamp later than the frame's time. The glide starts at
+     * the last frame's time, so every frame takes the same step (with the stamp: a zero step in each
+     * packet's frame and a short one after it) */
+    const pc = cell(0, 0), OFF2 = OFF + 50, pt0 = clk.perf + 50, pxs = [];
+    pc.targetX = 0;
+    L.cells = [pc];
+    for (let k = 0; k <= 12; k++) {
+        const ts = pt0 + k * 16.667;
+        if (k % 2 === 1) {
+            clk.perf = ts + 2;
+            clk.wall = Math.floor(clk.perf + OFF2);
+            pc.startX = pc.x;
+            pc.startY = pc.y;
+            pc.startSize = pc.size;
+            pc.targetX = pc.x + 400;
+            pc.updateTime = pc.time = clk.wall;
+        }
+        frame(ts, 8, OFF2);
+        pxs.push(pc.x);
+    }
+    const pSteps = steps(pxs);
+    check('frame clock: a packet handled after the refresh began moves its cell in that frame too (even steps, no zero step)', pSteps.every((d) => Math.abs(d - 6.6668) < 0.01), 'steps ' + pSteps.map((v) => v.toFixed(3)).join(' '));
+}
 function pieSpriteChecks(check) {
     const code = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame-layers.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame-layers.js');
     const body = ['_lmFrameTopOverlay', '_lmPixiOverlay', '_lmPixiOverlayFade', '_lmPixiPie', '_lmPixiOverlayFree', '_lmFrameOverlayOut'].map((n) => code.symbol(n)).join(',\n');
@@ -6254,6 +6370,12 @@ async function selfTest() {
     }
     catch (e) {
         check('teams pie sprite checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        frameClockChecks(check);
+    }
+    catch (e) {
+        check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

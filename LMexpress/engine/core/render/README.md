@@ -90,6 +90,11 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 - Per frame: the world frame step first (`core/world/frame-step.js` `lmWorldFrameStep`: cell moves, camera
   `setView` and the view box, cursor, sort, multibox hide step, Dying Light, `compareCells`, chat lookup),
   then the cell scene in PixiJS (or by the Canvas2D painters through the bridge), the overlay marks above it.
+- Frame time (`_lmFrameClock`): the cells (`moveCell`, `LM._lmMoveT`) and the camera (`setView`) move to the
+  `requestAnimationFrame` timestamp (on the `Date.now()` clock for the cells, never backwards, never past
+  `Date.now()`), so work before the callback does not make the steps uneven; `LM.time` stays the frame's
+  `Date.now()` (packet ages, multibox matching, chat). Without a usable timestamp the frame's start, as before.
+  The frame's cost, the budgets and the profiler keep `performance.now()`.
 - GPU resources: the PixiJS context only (cells, skins, labels, rings, grid, Expanding Land map, food,
   helper rings); skin texture arrays (`glSkinArray`, a second bank `glSkinArray2`) are PixiJS texture
   array sources. `drawRender.gl` stays `null` for addons that read it (#74 R).
@@ -146,7 +151,8 @@ The headless Chrome check `node developers/tests/glbatch.js` (PixiJS against Can
 goldens; also `--pixi`) is the render feature's test (`node developers/tools/verify.js render --chrome`);
 it does not need the retired custom WebGL renderer (#74 R). Its Node part without Chrome,
 `node developers/tests/glbatch.js --self-test` (seconds), also checks the skin arrays' size per device
-class, their layer reuse under a small budget and their remaking after a context restore.
+class, their layer reuse under a small budget and their remaking after a context restore, and the frame
+time (`_lmFrameClock`: even cell and camera steps under uneven callback starts, its clamps and fallbacks).
 
 ## PixiJS (the game renderer)
 

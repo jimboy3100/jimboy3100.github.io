@@ -726,13 +726,47 @@
                 drawRender.counterTime = 0;
             }
         },
+        /* The frame's motion time: the cells (moveCell) and the camera (setView) move to the
+         * requestAnimationFrame timestamp rafTs, which follows the display refresh, not to the time the
+         * callback starts, which drifts with the main thread work before it (evenly spaced refreshes
+         * gave uneven steps). Returns the camera's time (performance.now clock) and sets _lmMoveAt, the
+         * cells' time on the epoch clock of the packets' updateTime: rafTs plus the offset of the two
+         * clocks, kept while it holds within 2 ms (Date.now()'s 1 ms steps add no jitter) and taken
+         * again after a clock step; never earlier than the last frame's and never past wallNow (a
+         * packet stamped after the refresh began starts at its first place: moveCell's delay < 0
+         * clamp). No timestamp (a direct render() call), one already used (renderFrame called again
+         * without a new refresh, as a dense capture does), one from another clock (later than perfNow)
+         * or one more than 250 ms old: the callback's start, wallNow and perfNow, as before. The
+         * frame's own cost, the budgets and the profiler keep performance.now(). */
+        _lmFrameClock(rafTs, wallNow, perfNow) {
+            if (!(rafTs > 0 && rafTs !== this._lmClockTs && rafTs <= perfNow + 1 && perfNow - rafTs <= 250)) {
+                this._lmMoveAt = wallNow;
+                return perfNow;
+            }
+            this._lmClockTs = rafTs;
+            var off = wallNow - perfNow, o = this._lmClockOff;
+            if (o === undefined || !(Math.abs(off - o) <= 2))
+                this._lmClockOff = o = off;
+            var t = rafTs + o, prev = this._lmMoveAt;
+            if (prev !== undefined && t < prev)
+                t = prev;
+            if (t > wallNow)
+                t = wallNow;
+            this._lmMoveAt = t;
+            return rafTs;
+        },
         renderFrame() {
             /* Frame id: lets cell.draw() tell whether jelly points were updated this frame. */
             this._jellyFrameId = (this._jellyFrameId || 0) + 1;
             //await this.sleep(4); //Sonia5
             //this.ctx.start2D();
+            /* renderStarted: the frame's own cost (profiler, render time) starts here; _now: the wall
+             * clock of the frame (packet ages, chat, skins, the stall snap) */
             this.renderStarted = performance.now();
             var _now = Date.now();
+            /* the time the cells and the camera are moved to: the requestAnimationFrame timestamp
+             * (_lmFrameClock), not the callback's start, which drifts with the work before it */
+            var _lmViewAt = this._lmFrameClock(this._lmRafTs, _now, this.renderStarted);
             /* the GL canvas (base + 3): cleared to transparent with the frame blend, or hidden while
              * WebGL acceleration is off (_lmGlFrameStart) */
             this._lmGlFrameStart(_now);
@@ -744,11 +778,11 @@
             this._frameSeconds = ~~(_now / 1000) % 60; /* Date.getSeconds() equivalent */
             this._lmFrameHours(_now); /* only once per frame, not per cell */
             /* The world frame step (core/world/frame-step.js): the background-tab recovery, the cell moves, the game mode
-             * event, the camera (setView, timed by renderStarted: no clock read of its own) and this frame's view box, the
+             * event, the camera (setView, timed by _lmFrameClock: no clock read of its own) and this frame's view box, the
              * cursor, the cell sort, the multibox hide step, Dying Light, the opponent colours (compareCells) and the chat
              * lookup. The nick field's value is read here, each frame (one id lookup, no jQuery): the step does not touch the page. */
             var _nickEl = (document.getElementById('nick'));
-            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, this.renderStarted);
+            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt);
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._skinHalf = (_now % 60000) >= 30000; /* animated skin frame toggle: 30 seconds per frame (vanilla Agar.io) */
             /* Reuse the same object instead of allocating a new one every frame */

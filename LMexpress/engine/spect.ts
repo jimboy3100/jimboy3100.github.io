@@ -2167,18 +2167,13 @@ class Spect {
             if (flags & 4) {
                 skin = Spect._lmWuText(view, offset);
                 offset += skin.length + 1;
-                if (this._lmServerType === 'expandingland') {
-                    try { skin = window.decodeURIComponent(escape(skin)); } catch (e) { /* retain legacy wire text if invalid UTF-8 */ }
-                }
+                /* (the legacy wire text is kept when it is not UTF-8) */
+                if (this._lmServerType === 'expandingland') skin = Spect._lmWuUtf8(skin);
             }
             if (flags & 8) {
                 const rawName = Spect._lmWuText(view, offset);
                 offset += rawName.length + 1;
-                try {
-                    name = window.decodeURIComponent(escape(rawName));
-                } catch (e) {
-                    name = rawName;
-                }
+                name = Spect._lmWuUtf8(rawName);
             }
             const isVirus = flags & 1;
             const isEjected = !!(flags & 32);
@@ -2559,6 +2554,17 @@ class Spect {
         let text = '';
         for (let c = view.readUInt8(at++); c !== 0; c = view.readUInt8(at++)) text += String.fromCharCode(c);
         return text;
+    }
+
+    /** @param {string} text @returns {string} */
+    /* that text read as UTF-8, the text as it is when it is not UTF-8 (as the main parser's
+     * _lmWuUtf8): ASCII text is its own reading, returned without the escape and
+     * decodeURIComponent strings of every named record */
+    static _lmWuUtf8(text: string): string {
+        let i = 0;
+        while (i < text.length && text.charCodeAt(i) < 128) i++;
+        if (i === text.length) return text;
+        try { return window.decodeURIComponent(escape(text)); } catch (e) { return text; }
     }
 
     /** @param {number} r @param {number} g @param {number} b @returns {string} */

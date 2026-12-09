@@ -827,18 +827,9 @@
          * _lmWuRecApply). */
         _lmWuRecords(view: LmWuBuffer, offset: number, _lmIdMem: Map<number, LmCellIdentity> | null, _lqTok?: number): number {
             var _txSock = this.socket, _txSeq = this._connectSeq || 0, _txWorld = this.indexedCells;
-            var encode = function () {
-                for (var text = ''; ;) {
-                    var string = view.readUInt8(offset++);
-                    if (0 === string) break;
-                    text += String.fromCharCode(string);
-                }
-                try {
-                    return decodeURIComponent(escape(text));
-                } catch (e) {
-                    return text;
-                }
-            };
+            /* (a record's skin and name: _lmWuText, _lmWuUtf8; no closure over the walk's offset,
+             * which kept it in a context slot for every record of the packet) */
+            var _lmText: string;
             var rec = this._lmWuCur || (this._lmWuCur = {
                 x: 0, y: 0, rawX: 0, rawY: 0, size: 0, flags: 0, ext: 0, legacy: false, ownerID: 0, cellType: -1,
                 color: null, serverColor: null, rawServerColor: null, skin: null, name: '', namePresent: false,
@@ -851,17 +842,22 @@
             /* live daily trophies (#143): each applied record, only while a tracked day's unfinished
              * objectives need cell deltas (one check per update otherwise) */
             var _lmLvD = window._lmLive && this === window.legendmod && window._lmLive.deltas() ? window._lmLive : null;
+            /* Rotate Map's axes (LM.vector[LM.vnr]), read at the packet's first record and kept for
+             * the others: no record changes them (setvnr runs outside a packet), and each record
+             * read them four times through LM's properties */
+            var _lmAxes: number[] | null = null;
             while (this._lmWuSame(_txSock, _txSeq, _txWorld)) {
                 //extendedFlags = false;
                 var id = /** @type {CellId} the main connection: the id as sent */ ((view.readUInt32LE(offset)) as CellId);
                 if (offset += 4, 0 === id) break;
                 var x = view.readInt32LE(offset);
                 rec.rawX = x; /* before Rotate Map (see cellUpdateCells._lmRawX) */
-                if (window.legendmod.vector[window.legendmod.vnr][0]) x = this.translateX(x); //Sonia3
+                if (_lmAxes === null) _lmAxes = window.legendmod.vector[window.legendmod.vnr];
+                if (_lmAxes[0]) x = this.translateX(x); //Sonia3
                 offset += 4;
                 var y = view.readInt32LE(offset);
                 rec.rawY = y;
-                if (window.legendmod.vector[window.legendmod.vnr][1]) y = this.translateY(y); //Sonia3
+                if (_lmAxes[1]) y = this.translateY(y); //Sonia3
                 offset += 4;
                 var size = view.readUInt16LE(offset);
                 offset += 2;
@@ -893,12 +889,16 @@
                 }
 
                 if (4 & flags) {
-                    skin = encode();
+                    _lmText = this._lmWuText(view, offset);
+                    offset += _lmText.length + 1;
+                    skin = this._lmWuUtf8(_lmText);
                     /* Raga.pw's skin ids as their addresses (runtime-globals.js lmRagaSkinUrl) */
                     if (skin && this.serverType === 'raga') skin = lmRagaSkinUrl(skin);
                 }
                 if (8 & flags) {
-                    name = encode() || '';
+                    _lmText = this._lmWuText(view, offset);
+                    offset += _lmText.length + 1;
+                    name = this._lmWuUtf8(_lmText) || '';
                     namePresent = true;
                     if (!LM.integrity && name && name.includes('}')) {
                         name = name.split('}')[1];
@@ -952,6 +952,29 @@
             /* (no cell kept past the packet) */
             rec.look = null; rec.cell = undefined;
             return offset;
+        },
+        /* a record's 0-ended text at at, a character a byte (it takes its length + 1 bytes) */
+        /** @param {LmWuBuffer} view @param {number} at @returns {string} */
+        _lmWuText(view: LmWuBuffer, at: number): string {
+            for (var text = ''; ;) {
+                var string = view.readUInt8(at++);
+                if (0 === string) break;
+                text += String.fromCharCode(string);
+            }
+            return text;
+        },
+        /* that text read as UTF-8; the text as it is when it is not UTF-8. ASCII text is its own
+         * reading (escape and decodeURIComponent give it back unchanged): it is returned as it is,
+         * without their two strings for every record with a name or skin */
+        /** @param {string} text @returns {string} */
+        _lmWuUtf8(text: string): string {
+            for (var i = 0; i < text.length && text.charCodeAt(i) < 128; i++);
+            if (i === text.length) return text;
+            try {
+                return decodeURIComponent(escape(text));
+            } catch (e) {
+                return text;
+            }
         },
         /* A record's identity and kind: what _lmIdMem kept for a cell we no longer have, the
          * vanilla skins, the protocol 6-10 owner's name and the food, virus, ejected and friend

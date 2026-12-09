@@ -29,11 +29,14 @@
  *   LmConnection does not declare its cells yet)
  * @param {LmFrameView} view the renderer (drawRender): its camera and its chat lookup
  * @param {string | null} myNick the nick field's value this frame (the renderer reads the page)
- * @param {number} [frameAt] the frame's preparation time (performance.now clock, renderFrame's
- *   renderStarted) for the camera glide (setView); absent: setView reads the clock
+ * @param {number} [frameAt] the frame's time (performance.now clock: the requestAnimationFrame
+ *   timestamp, else renderFrame's renderStarted; drawRender._lmFrameClock) for the camera glide
+ *   (setView); absent: setView reads the clock
+ * @param {number} [moveAt] the time the cells move to (moveCell: LM._lmMoveT; the same timestamp on
+ *   the Date.now() clock, never past now); absent or later than now: now
  * @returns {void}
  */
-function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefined>, view: LmFrameView, myNick: string | null, frameAt?: number): void {
+function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefined>, view: LmFrameView, myNick: string | null, frameAt?: number, moveAt?: number): void {
     var LM = window.legendmod, i, cell;
     var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
     var t0 = prof ? performance.now() : 0, t = t0;
@@ -64,7 +67,10 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
      * or reset takes a cell out of both. The pass went over the whole world (a Map entry per
      * cell) after every packet once it held 2500 cells, and found nothing.
      * Test developers/tests/cellindex.js. */
+    /* LM.time stays the wall clock (the packets' stamps are never later: ages, matching, chat);
+     * the cells are moved to moveAt (the display refresh's time, for even steps) */
     LM.time = now;
+    LM._lmMoveT = moveAt !== undefined && moveAt <= now ? moveAt : now;
     for (i = 0; i < cells.length; i++) {
         cell = cells[i];
         if (!cell) continue;

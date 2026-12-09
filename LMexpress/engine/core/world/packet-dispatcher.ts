@@ -2628,10 +2628,14 @@
                  *
                  * This is exactly why the old implementation worked
                  * reliably on server join.
+                 *
+                 * Once per connection: connect() (_lmConnResetServer) clears it. A
+                 * repeated beacon on the same socket (or a Replay Studio seek that handles
+                 * the recording's beacon again) started a finished entrance over, so the
+                 * world faded out and scaled to nothing in the middle of the game.
                  */
                 if (
-                    !LM._elWorldEntrance ||
-                    !LM._elWorldEntrance.active
+                    !LM._elWorldEntrance
                 ) {
                     LM._elWorldEntrance = {
                         active: true,

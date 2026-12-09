@@ -987,7 +987,12 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
     }
     if (e) {
         try {
-            var q: { [id: string]: unknown } | null = JSON.parse((transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY)) || '{}');
+            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY);
+            /* a refused read throws (strict: the caller pauses the save); damaged text is replaced, as
+             * the editor drops it (hudeditor.js adoptPending): it paused the gameplay or theme save
+             * of the session and refused an import of an older export */
+            var q: { [id: string]: unknown } | null = null;
+            try { q = JSON.parse(qText || '{}'); } catch (eP) { q = null; }
             if (!q || typeof q !== 'object' || Array.isArray(q)) q = {};
             q[id] = e;
             if (transaction) transaction.set(LM_HUD_ADOPT_KEY, JSON.stringify(q));

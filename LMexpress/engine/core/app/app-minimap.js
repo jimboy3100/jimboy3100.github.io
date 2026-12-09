@@ -338,13 +338,12 @@
                         this.miniMapCtx.beginPath();
                         this.miniMapCtx.lineWidth = 1;
                         this.miniMapCtx.strokeStyle = defaultSettings.miniMapSectorColor;
-                        var mapRangeX = legendmod.mapMaxX - legendmod.mapMinX;
-                        var mapRangeY = legendmod.mapMaxY - legendmod.mapMinY;
-                        var miniax = (mapRangeX && legendmod.viewScale) ? legendmod.canvasWidth / mapRangeX / legendmod.viewScale : 0; //CORRECT — guarded
-                        var miniay = (mapRangeY && legendmod.viewScale) ? legendmod.canvasHeight / mapRangeY / legendmod.viewScale : 0; //CORRECT — guarded
-                        /* o: the sectors canvas's width in CSS px (its backing store is at the pixel ratio) */
-                        var minidaxx = o * miniax;
-                        var minidayy = o * miniay;
+                        /* the camera's view in world units at the dots' scale n (o / mapSize on both
+                         * axes): o / each axis's border range drew the shorter axis of a non-square
+                         * border too large (twice as high on a 2:1 map) */
+                        var _lmVs = legendmod.viewScale;
+                        var minidaxx = (_lmVs > 0) ? legendmod.canvasWidth / _lmVs * n : 0;
+                        var minidayy = (_lmVs > 0) ? legendmod.canvasHeight / _lmVs * n : 0;
                         var fixminidaxx = u - (minidaxx / 2);
                         var fixminidayy = d - (minidayy / 2);
                         this.miniMapCtx.rect(fixminidaxx, fixminidayy, minidaxx, minidayy);
@@ -415,7 +414,8 @@
                             this._lmTrailMap = LM.mapSize;
                         }
                         else {
-                            var _lmTrNow = Date.now(), _lmTrTick = _lmTrNow - (this._lmTrailT || 0) >= LM_MINIMAP_TRAIL_MS;
+                            /* (or the clock set back: no point for as long as it went back) */
+                            var _lmTrNow = Date.now(), _lmTrLast = this._lmTrailT || 0, _lmTrTick = _lmTrNow - _lmTrLast >= LM_MINIMAP_TRAIL_MS || _lmTrNow < _lmTrLast;
                             if (_lmTrTick)
                                 this._lmTrailT = _lmTrNow;
                             lmMiniMapTrail(this.miniMapCtx, _lmTr, _lmTrX, _lmTrY, _lmTrTick, LM.mapSize, r, l, n, _lmTrMb ? lmMbSlotColor(1) : defaultSettings.miniMapMyCellColor);

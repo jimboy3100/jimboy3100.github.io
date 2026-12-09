@@ -581,6 +581,29 @@ function same(kind, pre, bad) {
     feed(me200(20000, 14142));
     delete L.handleMapEvent;
     check('opcode 200 with a NaN, infinite or not positive map size changes nothing; a valid one is taken', me200Bad === 0 && L.g.errors.length === 0 && me200Calls.length === 1 && me200Calls[0][0] === 4 && me200Calls[0][2] === 14142 && me200Calls[0][7] === 3);
+    /* Expanding Land beacon (opcode 240 'L' 'W'): the join entrance runs once per connection (connect()
+     * clears LM._elWorldEntrance); a repeated beacon on the same socket, or a Replay Studio seek handling
+     * the recording's beacon again, started the finished entrance over (the world faded out and scaled
+     * to nothing in the middle of the game) */
+    {
+        const LE = L;
+        reset(L, 'expandingland');
+        LE._lmReapplyServerBorder = () => { };
+        LE._elWorldEntrance = null;
+        feed([240, 0x4C, 0x57]);
+        const first = LE._elWorldEntrance;
+        const armed = !!first && first.active === true;
+        if (first)
+            first.active = false; /* finished (render-frame-layers.js _lmFrameEntrance, after 3.5 s) */
+        feed([240, 0x4C, 0x57]);
+        const again = LE._elWorldEntrance;
+        LE._elWorldEntrance = null; /* a new connection */
+        feed([240, 0x4C, 0x57]);
+        const next = LE._elWorldEntrance;
+        delete LE._lmReapplyServerBorder;
+        delete LE._elWorldEntrance;
+        check('opcode 240 beacon: the join entrance once per connection, a repeated beacon does not start it again', armed && !!again && again.active === false && !!next && next.active === true && L.g.errors.length === 0);
+    }
     /* protocol 6-10: owner id / party code cut short */
     const own = world([], [{ id: 41, x: 1, y: 1, size: 50, color: [1, 1, 1], name: '', owner: 5 }], [], true);
     reset(L, 'private');

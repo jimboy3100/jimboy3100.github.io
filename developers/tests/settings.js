@@ -2579,6 +2579,55 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const storedT = JSON.parse(ctx.localStorage.getItem('ogarioThemeSettings'));
     check('history Undo: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default, live and stored', rolled && T.borderGlowSize === 40 && storedT.borderGlowSize === 40 && T.hudScale === TD.hudScale && !('hudScale' in storedT), J([T.borderGlowSize, T.hudScale, storedT.borderGlowSize]));
     check('history Undo: a hotkey binding that is not a command name is left out, the others come back', J(ctx.hotkeys) === J({ W: 'hk-feed' }) && ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed' }), J(ctx.hotkeys));
+    /* a change of a stored history entry that is no [before, after] pair (null, a number: a damaged or
+     * foreign store) made Restore and its preview throw for that entry and every older one: it is left out */
+    {
+        ctx.localStorage.setItem('lmSettingsHistory', J([
+            { id: 'd0', t: now, bag: 'ogarioHotkeys', diff: { E: null, R: 5 } },
+            { id: 'd1', t: now - 1000, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', null] } }
+        ]));
+        let dErr = '', dPv = null, dRb = false;
+        try {
+            dPv = io.previewRollback('d1');
+            dRb = io.rollbackHistory('d1');
+        }
+        catch (e) {
+            dErr = String(e);
+        }
+        check('history: a damaged change (no [before, after] pair) is left out; Restore of an older entry previews and restores', !dErr && J(dPv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: null, to: 'hk-split' }]) && dRb === true &&
+            ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed', Q: 'hk-split' }), J([dErr, dPv, dRb, ctx.localStorage.getItem('ogarioHotkeys')]));
+    }
+    /* an old stats position or chat corner with damaged text in lmHudAdopt: the strict fold (the load, the
+     * import) threw, which paused the gameplay or theme save for the session and refused the import; the
+     * place is written over it. A refused read still throws. */
+    {
+        const hg = ctx;
+        ctx.localStorage.setItem('lmHudAdopt', '{broken');
+        hg._hs = { statsPosition: 'bottom', showMass: true };
+        hg._ht = { chatPos: 'topright' };
+        let hErr = '';
+        try {
+            vm.runInContext('lmHudAdoptOld(_hs, false, true); lmHudAdoptOld(_ht, true, true)', ctx);
+        }
+        catch (e) {
+            hErr = String(e);
+        }
+        const hAdopt = ctx.localStorage.getItem('lmHudAdopt');
+        const savedLs = ctx.localStorage;
+        ctx.localStorage = { getItem() { throw new Error('SecurityError'); }, setItem() { }, removeItem() { }, _map: new Map() };
+        hg._hs = { statsPosition: 'bottom' };
+        let hRead = '';
+        try {
+            vm.runInContext('lmHudAdoptOld(_hs, false, true)', ctx);
+        }
+        catch (e) {
+            hRead = String(e);
+        }
+        ctx.localStorage = savedLs;
+        ctx.localStorage.removeItem('lmHudAdopt');
+        check('HUD adopt: damaged lmHudAdopt text is replaced by the old stats place and chat corner (no throw, old keys gone); a refused read still throws', !hErr && hAdopt === J({ stats: { h: 'l', x: 10, v: 'b', y: 10, s: 1 }, popups: { h: 'r', x: 12, v: 't', y: 12, s: 1 } }) &&
+            J(hg._ht) === '{}' && /SecurityError/.test(hRead), J([hErr, hAdopt, hRead]));
+    }
     /* the Legend Mod part of an import (legendSettings): the start counter that boot-state.js counts up
      * with ++ is taken only as a count; other text became NaN there at the next start, for good */
     {

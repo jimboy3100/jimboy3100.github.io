@@ -233,8 +233,13 @@
                     ? _DEATH_SLOWMO_ANIM
                     : (defaultmapsettings.animation || 120);
 
+            /* the frame's motion time (LM._lmMoveT, the display refresh's time; never past LM.time,
+             * else LM.time: a caller without one), from the time this cell's glide starts (_lmMoveFrom) */
+            var at = LM._lmMoveT;
+            var now = at !== undefined && at <= LM.time ? at : LM.time;
             var time =
-                LM.time - (this.updateTime || this.time);
+                now - this._lmMoveFrom(now);
+            this._lmMovedAt = now;
 
             var delay = time / anim;
 
@@ -370,7 +375,28 @@
         /** @this {LmCell} */
         this._lmFadeDone = function (this: LmCell): boolean {
             var anim = this._deathSlowMo ? _DEATH_SLOWMO_ANIM : (defaultmapsettings.animation || 120);
-            return LM.time - (this.updateTime || this.time) >= anim;
+            var at = LM._lmMoveT;
+            var now = at !== undefined && at <= LM.time ? at : LM.time;
+            return now - this._lmMoveFrom(now) >= anim;
+        };
+        /* The time the glide from startX / startY / startSize starts, for the frame's motion time now:
+         * the packet's stamp (updateTime), except for a packet handled after the display refresh began
+         * (stamped later than now; the packets handled before the frame callback, which delay it, are):
+         * its start is the place the last frame drew the cell at (the packet handler takes x, y and
+         * size), so the glide starts at that frame's time (_lmMovedAt) and this frame takes its step.
+         * With the stamp the cell stood still in this frame and took a double step in the next, in a
+         * busy world after nearly every packet (#142: with it the crowd and Full Map scenes had long
+         * jelly buffer uploads and frame-time tails). Kept per stamp (_lmFromUt), so a glide never
+         * steps back; a cell not drawn yet starts at its first place, as before. */
+        /** @this {LmCell} @param {number} now @returns {number} */
+        this._lmMoveFrom = function (this: LmCell, now: number): number {
+            var ut = this.updateTime || this.time, from = this._lmFrom;
+            if (this._lmFromUt !== ut || from === undefined) {
+                var drawn = this._lmMovedAt;
+                from = this._lmFrom = ut > now && drawn !== undefined && drawn < ut ? drawn : ut;
+                this._lmFromUt = ut;
+            }
+            return from;
         };
         /** @this {LmCell} */
         this.isInView = function (this: LmCell): boolean {

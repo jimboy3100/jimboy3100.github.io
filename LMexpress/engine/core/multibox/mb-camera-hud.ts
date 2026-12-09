@@ -661,7 +661,8 @@ function lmMbMiniMapTrailStep(p: LmConnection | LmMbUnit, slot: number, b: LmMbB
         e.pts.length = 0; e.p = p; e.epoch = epoch; e.map = m.map;
         if (!live) return;
     }
-    var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS;
+    /* (or the clock set back: no point for as long as it went back) */
+    var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS || m.now < e.t;
     if (tick) e.t = m.now;
     /* (live: b is set) */
     lmMiniMapTrail(m.ctx, e.pts, /** @type {LmMbBox} */ ((b) as LmMbBox).x, /** @type {LmMbBox} */ ((b) as LmMbBox).y, tick, m.map, m.r, m.l, m.n, lmMbSlotColor(slot) || m.th.miniMapMyCellColor);

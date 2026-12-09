@@ -2409,7 +2409,8 @@ interface DrawRender {
     glJellyVertexCapacity: number;
     glJellyVertexData: Float32Array;
     /* ---- render-frame.js: the camera (setView, setScale, getMultiboxFrame) and renderFrame ---- */
-    /* frameAt: the frame's preparation time (performance.now clock); absent: reads the clock */
+    /* frameAt: the frame's time (performance.now clock: the requestAnimationFrame timestamp, else
+     * renderFrame's start, _lmFrameClock); absent: reads the clock */
     setView(frameAt?: number): void;
     /* unitPlaying: a multibox unit plays (its own zoom rule) */
     getTargetScale(size: number, unitPlaying?: boolean): number;
@@ -2467,6 +2468,14 @@ interface DrawRender {
     _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void, sc?: LmFxAdapterContext | null): boolean;
     _lmOuterTiming?: boolean;
     _lmFinishRenderTiming(startedAt?: number): void;
+    /* the frame's motion time from the requestAnimationFrame timestamp: returns the camera's time
+     * (performance.now clock) and sets _lmMoveAt (render-frame.js) */
+    _lmFrameClock(rafTs: number, wallNow: number, perfNow: number): number;
+    /* the cells' time of the last frame (epoch ms, never past that frame's Date.now()) */
+    _lmMoveAt?: number;
+    /* Date.now() - performance.now() as last taken, and the last timestamp used (_lmFrameClock) */
+    _lmClockOff?: number;
+    _lmClockTs?: number;
     /* nick -> its chat line (showChat) */
     /* nick -> its newest chat or command line of the last 15 s (application.chatHistory / commandHistory) */
     _chatLookup: Map<string, { time: number; [key: string]: unknown }>;

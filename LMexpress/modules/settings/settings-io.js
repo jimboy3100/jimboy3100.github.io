@@ -569,7 +569,18 @@
                     continue;
                 if (typeof item.id !== 'string' || typeof item.t !== 'number' || !Number.isFinite(item.t) || !isPlainRecord(item.diff))
                     continue;
-                out.push({ id: item.id, t: item.t, bag: bag, diff: item.diff });
+                /* each change is a [before, after] pair: a damaged one (null, a number) made Restore and
+                 * its preview throw for this entry and every older one; it is left out */
+                var diff = Object.create(null), dn = 0;
+                for (var dk in item.diff) {
+                    var pair = item.diff[dk];
+                    if (Object.prototype.hasOwnProperty.call(item.diff, dk) && Array.isArray(pair)) {
+                        diff[dk] = pair;
+                        dn++;
+                    }
+                }
+                if (dn)
+                    out.push({ id: item.id, t: item.t, bag: bag, diff: diff });
             }
             return out;
         }

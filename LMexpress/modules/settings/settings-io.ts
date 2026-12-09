@@ -517,7 +517,14 @@
                 var bag = item.bag;
                 if (bag !== 'ogarioSettings' && bag !== 'ogarioThemeSettings' && bag !== 'ogarioHotkeys') continue;
                 if (typeof item.id !== 'string' || typeof item.t !== 'number' || !Number.isFinite(item.t) || !isPlainRecord(item.diff)) continue;
-                out.push({ id: item.id, t: item.t, bag: bag, diff: item.diff as Record<string, [unknown, unknown]> });
+                /* each change is a [before, after] pair: a damaged one (null, a number) made Restore and
+                 * its preview throw for this entry and every older one; it is left out */
+                var diff: Record<string, [unknown, unknown]> = Object.create(null), dn = 0;
+                for (var dk in item.diff) {
+                    var pair = item.diff[dk];
+                    if (Object.prototype.hasOwnProperty.call(item.diff, dk) && Array.isArray(pair)) { diff[dk] = pair as [unknown, unknown]; dn++; }
+                }
+                if (dn) out.push({ id: item.id, t: item.t, bag: bag, diff: diff });
             }
             return out;
         } catch (e) {

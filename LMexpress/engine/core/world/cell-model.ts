@@ -48,6 +48,7 @@ interface LmCellMotionMethods {
     moveCell(): void;
     _lmDropRemoved(): void;
     _lmFadeDone(): boolean;
+    _lmMoveFrom(now: number): number;
     isInView(): boolean;
     isInV(): boolean;
     setMass(mass: number): boolean;
@@ -186,6 +187,11 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     startY: number | undefined;
     startSize: number | undefined;
     updateTime: number | undefined;
+    /* moveCell: the frame's motion time it last moved the cell to, and the start of the glide of the
+     * stamp _lmFromUt (_lmMoveFrom) */
+    _lmMovedAt: number | undefined;
+    _lmFrom: number | undefined;
+    _lmFromUt: number | undefined;
     _lmVelocityAt: number;
     _lmVelSize: number;
     isEjected: boolean | undefined;

@@ -172,6 +172,14 @@
                 return null;
             }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
+            /* the clock set back: the windows below (hold 2 s, Watch killer 4 s, eat 2 s) run from now, or
+             * they lasted as long as it went back */
+            if (now < t.at)
+                t.at = now;
+            if (t.startedAt && now < t.startedAt)
+                t.startedAt = now;
+            if (t.eatAt && now < t.eatAt)
+                t.eatAt = now;
             var curCoordRev = this._lmCoordRev || 0;
             if (t.coordRev === undefined) {
                 t.coordRev = curCoordRev;

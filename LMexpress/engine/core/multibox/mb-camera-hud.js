@@ -730,7 +730,8 @@ function lmMbMiniMapTrailStep(p, slot, b, m) {
         if (!live)
             return;
     }
-    var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS;
+    /* (or the clock set back: no point for as long as it went back) */
+    var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS || m.now < e.t;
     if (tick)
         e.t = m.now;
     /* (live: b is set) */
