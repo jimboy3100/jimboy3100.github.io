@@ -3782,6 +3782,24 @@ async function botsCoreDeadline() {
     if (!op64Ok)
         console.log(JSON.stringify({ nan, rev, ok }));
     check('opcode 64: an Expanding Land border with NaN or reversed coordinates is dropped whole and counted (its game type does not switch Teams on); a valid one sets Teams', op64Ok);
+    /* opcode 102 of a recording played back: the raw login parse (_lmOp102Raw: identity, level, skin) is not run
+     * on the replay connection (it wrote the recorded account over the live one); the decoder and the node
+     * still get it (onMobileData reads its gameplay types). The replay test of the connection stands in for
+     * replay-runtime.js lmIsReplayConn (its host check). */
+    g.lmIsReplayConn = (c) => /^wss?:\/\/imsolo\.pro\.replay\b/.test(String(c && c.ws));
+    const seen = [];
+    Object.assign(P, { onMobileData() { seen.push('decode'); }, _lmOp102Raw() { seen.push('raw'); }, _lmOp102Node() { seen.push('node'); } });
+    reset(P, 'agario');
+    P.ws = 'wss://imsolo.pro.replay/rec';
+    P.handleMessage(view([102, 8, 1, 18, 3, 1, 2, 3]));
+    const replay102 = seen.join();
+    seen.length = 0;
+    P.ws = 'wss://live-arena-x.agar.io:443';
+    P.handleMessage(view([102, 8, 1, 18, 3, 1, 2, 3]));
+    const live102 = seen.join();
+    if (replay102 !== 'decode,node' || live102 !== 'decode,raw,node')
+        console.log(JSON.stringify({ replay102, live102 }));
+    check('opcode 102 in a replay: the raw login parse is not run on the replay connection (decoder and node still are); a live one runs all three', replay102 === 'decode,node' && live102 === 'decode,raw,node');
 }
 /* ---- #136 LAT-06: the LZ4 WASM decoder (ws-codec.js _lmLz4WasmInit, the real module, now started when a
  * connection opens) decodes as the JS fallback: the compressed golden worlds are the same, the malformed

@@ -44,6 +44,13 @@
                 return;
             }
             var selfLM = this;
+            /* Mixed gameplay/connection messages: they belong to the live socket, not to an account */
+            var gameplayType = function (t) { return t === 20 || t === 31 || t === 33 || t === 62 || t === 66 || t === 68 || t === 196; };
+            /* a 102 of a recording played back (Replay Studio, a replay file) is not this page's account: only
+             * its gameplay types are read, and a game over without its account part (stats, XP, level,
+             * challenges, products), as one whose account changed (LM-B27). The recorded login, wallet, gifts,
+             * leagues, quests, ... replaced the live account's (logged in, its user, coins and level) */
+            var fromReplay = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1;
             var curSeq = this._connectSeq || 0;
             var curEpoch = this._lmProtoEpoch || 0;
             var curKey = curSeq + ':' + curEpoch;
@@ -107,11 +114,11 @@
                     /* Mixed gameplay/connection packets still belong to the live socket. Every other
                      * response (accounts, login, wallet, inventory, friends, leagues, party 145)
                      * requires matching account context whether originally compressed or deferred. */
-                    var isGameplayType = req.type === 20 || req.type === 31 || req.type === 33 ||
-                        req.type === 62 || req.type === 66 || req.type === 68 || req.type === 196;
-                    var accountOk = accountStillCurrent(req.type === 11);
+                    var isGameplayType = gameplayType(req.type);
+                    var accountOk = !fromReplay && accountStillCurrent(req.type === 11);
                     if (!isGameplayType && !accountOk) {
-                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        if (!fromReplay)
+                            window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                         return;
                     }
                     var prevQuiet = window._lmReplayQuiet ?? 0, prevAt = window._lmRpAt, prevSess = window._lmRpSess;
@@ -141,6 +148,11 @@
             }
             if (LM.isLegendWorld)
                 console.log('[LW 102 TRACE] onMobileData decoded, type=' + response.uncompressedData.type);
+            if (fromReplay) {
+                if (gameplayType(response.uncompressedData.type))
+                    this.unpackageMessage({ contentType: 1, uncompressedData: response.uncompressedData, _lmAccountOk: false });
+                return;
+            }
             this.unpackageMessage(response);
         },
         /* The 102 queue of connection seq and queue epoch could not keep a message (its 256 waiting, or the

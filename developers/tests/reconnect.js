@@ -8614,6 +8614,38 @@ pending.push((async () => {
         const accountClean = npCtx.application.userStats === null &&
             npLm.user.level === 1 && !npCtx._xpCalls && !npCtx._idCalls && !npCtx._chCalls && !npCtx._prCalls && !npCtx._potCalls;
         check('proto LM-B27: delayed game over with mismatched account preserves gameplay killer but blocks account stats/XP/challenges/products', killerSet && accountClean, JSON.stringify({ killerSet, accountClean, killer: npLm._lmKiller, level: npLm.user.level }));
+        /* A 102 of a recording played back (the replay connection): the recorded login (type 11, plain) and a
+         * wallet update (75, compressed) replaced the live account's (logged in, its user, coins, level); its game
+         * over (62) keeps the gameplay part (the killer) without the account part. A live connection's login and
+         * wallet still apply (the control). */
+        const rpCalls = [];
+        npLm._lmProtoLogin = () => { rpCalls.push(npLm.ws.indexOf('replay') !== -1 ? 'replay login' : 'live login'); };
+        npLm._lmProtoWalletUpdate = () => { rpCalls.push(npLm.ws.indexOf('replay') !== -1 ? 'replay wallet' : 'live wallet'); };
+        const rpFeed = async (ws) => {
+            npLm.ws = ws;
+            npCtx.decodeMobileData = () => ({ contentType: 1, uncompressedData: { type: 11, loginResponseField: {} } });
+            npLm.onMobileData(new Uint8Array([1]));
+            npCtx.decodeMobileData = origDecode;
+            npCtx.decodeCompressedMobileData = () => Promise.resolve({ type: 75, walletUpdatesField: {} });
+            npLm.onMobileData(new Uint8Array([1]));
+            await tick();
+            await tick();
+            await tick();
+        };
+        await rpFeed('wss://imsolo.pro.replay/rec');
+        npLm._lmKiller = null;
+        npCtx._xpCalls = npCtx._idCalls = npCtx._chCalls = npCtx._prCalls = npCtx._potCalls = 0;
+        npCtx.application.userStats = null;
+        npCtx.decodeCompressedMobileData = () => Promise.resolve(goMsg);
+        npLm.onMobileData(new Uint8Array([1]));
+        await tick();
+        await tick();
+        await tick();
+        const rpKiller = !!(npLm._lmKiller && npLm._lmKiller.cellId === 777);
+        const rpAccountClean = npCtx.application.userStats === null && !npCtx._xpCalls && !npCtx._idCalls && !npCtx._chCalls && !npCtx._prCalls && !npCtx._potCalls;
+        await rpFeed('wss://live-arena-x.agar.io:443');
+        npLm.ws = undefined;
+        check('proto: a replay\'s recorded 102 login and wallet update are not applied to the live account, its game over keeps the killer without stats/XP/challenges/products (a live connection\'s login and wallet still apply)', rpCalls.join() === 'live login,live wallet' && rpKiller && rpAccountClean, JSON.stringify({ rpCalls, rpKiller, rpAccountClean }));
     })());
 })();
 /* #146 combined-feature passes 11-14 (LM-B43..LM-B55; pass 14 came in two versions, "14b" is the gamepad / video one) */
