@@ -1374,6 +1374,26 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 check('P14: untagged join: watch makes one tagged request (' + e.played.length + ' calls, ' + r0 + ' resets); stale tickets (a new one, a used one) return before the reset',
                     tagged && resets === r0 && sig(e.l) === s0 && e.st().pos === pos0 && e.st().driving);
             }
+            /* #146 LM-B36: a replayWorldReset subscriber that connects elsewhere synchronously (a new
+             * generation, socket and server clock): the join commits nothing to that connection (no replay
+             * key, its server clock kept, no take-over) */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/b36', small);
+                e.start(k, 3, false);
+                e.RS.close();
+                const l = e.l as unknown as { _connectSeq: number; socket: unknown; playingReplayServer: string | null; _lmServerClock: unknown };
+                const clock = { generation: 99 };
+                let moved = 0;
+                e.g._lmHooks!.on('replayWorldReset', () => {
+                    if (moved++) return;
+                    l._connectSeq = (l._connectSeq || 0) + 1; l.socket = { n: 'replacement' }; l._lmServerClock = clock; l.playingReplayServer = null;
+                });
+                const n0 = e.played.length;
+                e.g.playReplayLM!(k);
+                check('#146 B36: a connect inside the replay world reset keeps that connection: no replay key, its server clock, no take-over or watch request (' + JSON.stringify({ moved, key: l.playingReplayServer, clock: l._lmServerClock === clock, played: e.played.length - n0, driving: e.st().driving }) + ')',
+                    moved === 1 && l.playingReplayServer === null && l._lmServerClock === clock && e.played.length === n0 + 1 && !e.st().driving);
+            }
             /* 11. core.disconnect while a join is pending: the request goes, nothing plays; replayStop once */
             {
                 const e = driverEnv();

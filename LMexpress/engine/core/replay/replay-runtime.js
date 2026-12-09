@@ -5,6 +5,9 @@
  */
 /* An empty world before a replay starts (also used by Replay Studio to seek back). */
 function lmReplayResetWorld() {
+    /* #146 LM-B36: the connection the reset is for; a synchronous connect() inside a hook below owns
+     * the connection from then on: its server clock and map event stay, and false says so */
+    var seq = legendmod._connectSeq, sock = legendmod.socket;
     /* the skins map stays: a seek back keeps the recording's skins, and the live recording's game
      * info gets no entry (the server change before the replay saved and emptied it already) */
     application.flushData(true);
@@ -16,6 +19,8 @@ function lmReplayResetWorld() {
      * from the packets; the readers already see the new epoch as unknown) */
     if (window._lmHooks)
         window._lmHooks.emit('replayWorldReset', {});
+    if (legendmod._connectSeq !== seq || legendmod.socket !== sock)
+        return false;
     /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
      * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
     legendmod._lmServerClock = null;
@@ -24,6 +29,7 @@ function lmReplayResetWorld() {
      * "clear all" checkpoint) */
     if (typeof legendmod._lmResetMapEvent === 'function')
         legendmod._lmResetMapEvent();
+    return true;
 }
 window.lmReplayResetWorld = lmReplayResetWorld;
 /* AP-04: the recording's time (ms) at the playback position: the packet being handled
@@ -289,7 +295,10 @@ function playReplayLM(temp, startAt, ticket) {
         if (ticket !== undefined && !(rs && typeof rs.acceptJoin === 'function' && rs.acceptJoin(temp, ticket)))
             return;
         lmSetReplayPaused(false);
-        lmReplayResetWorld();
+        /* a connect() made inside the reset's hooks owns the connection: this join commits nothing to it
+         * (no replay key, protocol or take-over; #146 LM-B36) */
+        if (!lmReplayResetWorld())
+            return;
         legendmod.playingReplayRecord = 0;
         legendmod.playingReplayServer = temp;
         lmReplayApplyType(temp);
