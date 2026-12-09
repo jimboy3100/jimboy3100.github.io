@@ -4300,6 +4300,56 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('life-scoped physical feed leaves intentional phone continuation unchanged', survives && !app.macroFeedActive);
     }
 
+    /* Reproduce the original owner decision after the old bound callback has already stopped:
+     * a new feed starts successfully, then its release must not count an old physical press. */
+    for (const transition of ['death', 'reconnect', 'same-pad', 'mobile']) {
+        const h = build({ 1: 'hk-macroFeed', 2: 'hk-macroFeed' });
+        const app = h.ctx.application as Record<string, unknown>;
+        let life = 1, socket = {}, now = 0, phone = transition === 'mobile';
+        const callbacks: Array<() => void> = [], sends: number[] = [];
+        const target = h.ctx.legendmod;
+        h.ctx.lmActiveUnit = () => ({ target, sock: socket, life, focus: 1 });
+        h.ctx.core = { eject: (bound: { life: number; sock: object }) => {
+            if (bound.life !== life || bound.sock !== socket) return false;
+            sends.push(life); return true;
+        } };
+        h.ctx.lmClockMs = () => now;
+        h.ctx.setTimeout = (f: () => void) => { callbacks.push(f); return callbacks.length; };
+        h.ctx.clearTimeout = () => {};
+        h.ctx._lmMobileFeedHeld = () => phone;
+        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
+        vm.runInContext(rd('app-input-actions.js'), h.ctx); vm.runInContext(rd('app-life-events.js'), h.ctx);
+        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
+        const mouse = (down: boolean) => (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
+            which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() {}
+        });
+        const call = (name: string, arg: boolean) => (app[name] as (v: boolean) => void)(arg);
+        if (phone) call('macroFeed', true);
+        else if (transition === 'same-pad') { h.btn(1, true); h.frame(); }
+        else h.key(69, true);
+        call('_lmLifeInputEnd', transition === 'reconnect');
+        if (transition === 'reconnect') socket = {};
+        else life++;
+        now = 10; callbacks[0](); // old callback already queued, even if cancellation cleared it
+        if (transition === 'mobile') {
+            const continued = app.macroFeedActive && sends.join() === '1,2' && callbacks.length === 2;
+            phone = false; call('macroFeed', false); now = 20; callbacks[1]();
+            check('intentional mobile feed rebinds within the same focus and ends on release',
+                continued && !app.macroFeedActive && sends.join() === '1,2', sends.join());
+        } else {
+            const quiet = !app.macroFeedActive && sends.join() === '1';
+            if (transition === 'same-pad') { h.btn(2, true); h.frame(); }
+            else mouse(true);
+            const fresh = app.macroFeedActive && sends.length === 2;
+            if (transition === 'same-pad') { h.btn(2, false); h.frame(); }
+            else mouse(false);
+            check('old-life press cannot sustain fresh feed after old loop ended: ' + transition,
+                quiet && fresh && !app.macroFeedActive && !(h.ctx._lmMacroFeedHeld as () => boolean)(), sends.join());
+        }
+    }
+
 }
 
 
