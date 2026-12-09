@@ -162,7 +162,7 @@
                 var n = a.length < REC_MAX ? a.length : REC_MAX;
                 ls.unread += a.length - n;
                 for (var i = 0; i < n; i++) {
-                    var rec = a[i], rm = 0, q;
+                    var rec: unknown = a[i], rm = 0, q;
                     if (!rec || typeof rec !== 'object') continue;
                     ls.records++;
                     for (q in rec) {
