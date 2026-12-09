@@ -192,11 +192,16 @@
         registerSkin(a, b, c, d) {
             if (a) {
                 window.customskinsname = a;
-                window.customskinsarray[a] = {
+                /* only the last registration is read (the leaderboard handler takes customskinsarray[customskinsname]
+                 * once): the list kept every nick ever registered for the page, also those of private-server boards
+                 * (opcode 49 "{skin}nick" rows, any number of names, across server changes) */
+                var reg: Record<string, LmRegisteredSkin> = Object.create(null);
+                reg[a] = {
                     customskinsname: a,
                     customskinsurl: c,
                     customskinanimated: d
                 };
+                window.customskinsarray = reg;
                 if (c) {
                     /* application may still be an empty object (app-skins.js not merged yet); the skin
                      * caches are the application's only (drawRender, once a fallback here, has none) */

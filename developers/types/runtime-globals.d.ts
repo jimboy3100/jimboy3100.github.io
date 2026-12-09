@@ -328,8 +328,8 @@ interface Window {
     get canvasElem(): HTMLElement;
     set canvasElem(v: HTMLElement | null);
     customskinsname: string | null;
-    /* settings/theme-presets.js (made with Object.create(null)): the skins core.registerSkin registered,
-     * by name; world/leaderboard.js loads the one customskinsname names */
+    /* settings/theme-presets.js (made with Object.create(null)): the last skin core.registerSkin registered,
+     * by name (each registration replaces the list); world/leaderboard.js loads the one customskinsname names */
     customskinsarray: Record<string, LmRegisteredSkin>;
     /* boot/lib-guard.js: its loader (a second copy of the file reuses it) */
     _lmLibGuardLoad?: ((file: string, done: (ok: unknown) => void) => void) & { _lmLibGuard?: boolean };

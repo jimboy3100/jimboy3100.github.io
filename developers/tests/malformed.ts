@@ -711,6 +711,27 @@ compressedLimits('');
     check('opcode 49: a count above 200 keeps the previous board', L.leaderboard.length === 1 && L.leaderboard[0].nick === 'Old');
     feed(board49([]));
     check('opcode 49: an empty board is a board', L.leaderboard.length === 0 && L.lbShown === 2);
+    /* bhskinurl: "{skin}nick" rows register their skin with the real core.registerSkin (core-init.js); its list
+     * window.customskinsarray kept every nick ever registered for the page (any number from a server), while only
+     * the last one is read (leaderboard.js customskinsarray[customskinsname]) */
+    {
+        const g = L.g as unknown as Record<string, unknown>;
+        const coreObj: Record<string, unknown> = {};
+        g.core = coreObj;
+        g.customskinsarray = Object.create(null);
+        vm.runInContext('core.registerSkin = ({' + sourceAst.symbols(_lmReadSource(srcFile).replace(/\r\n/g, '\n'), 'ogario.v4.js').members('registerSkin') + '}).registerSkin;', g);
+        reset(L, 'expandingland');
+        for (let b = 0; b < 3; b++) {
+            const rows: [number, string][] = [];
+            for (let i = 0; i < 50; i++) rows.push([0, '{s' + b + '_' + i + '}Bot' + b + '_' + i]);
+            feed(board49(rows));
+        }
+        const regs = g.customskinsarray as Record<string, { customskinsurl?: string }>;
+        const names = Object.keys(regs);
+        check('bhskinurl opcode 49: the "{skin}nick" rows of 3 boards (150 names) leave one registered skin, the last (the one the leaderboard reads)',
+            L.leaderboard.length === 50 && names.length === 1 && g.customskinsname === 'Bot2_49' && names[0] === 'Bot2_49' &&
+            regs.Bot2_49!.customskinsurl === 'https://dkyriak.github.io/imsolo/s2_49.png');
+    }
 }
 
 /* ---- 5a'. Garix board (opcode 49: {u16 pID, name , colour } until pID 0, then u16 ghost count):
