@@ -178,6 +178,8 @@
 					}
 				},
 				keyUp() {
+					/* another key, mouse or pad button still holding it keeps it on (as Dance, #146 B62) */
+					if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-scanTrick')) return;
 					var game = window.legendmod || window.LM;
 					if (game && typeof game.setScanTrickHeld === 'function') {
 						game.setScanTrickHeld(false);
@@ -219,6 +221,7 @@
 				window.followStraight = true
 				},
 				keyUp() {
+				if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-limitposition')) return;
 				window.followStraight = false
 				},
 				type: 'normal'
@@ -422,6 +425,7 @@
                     application && application.resetZoom(!0);
                 },
                 keyUp() {
+                    if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-resetZoom')) return;
                     application && application.resetZoom(!1);
                 },
                 type: 'normal'
@@ -442,6 +446,7 @@
                     application && application.displayChatHistory(!0);
                 },
                 keyUp() {
+                    if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-clearChat')) return;
                     application && application.displayChatHistory(!1);
                 },
                 type: 'normal'
@@ -651,6 +656,7 @@
 					}
                 },
                 keyUp(){
+					if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-bots-macrofeed')) return;
 					if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.macrobotFeed(!1);
 				},
                 type: 'normal'

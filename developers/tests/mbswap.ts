@@ -3952,8 +3952,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const ov = { style: { display: 'none' }, offsetParent: null as unknown, offsetHeight: 0 };
         const store: Record<string, string> = {};
         if (padMap) store.lmGamepad = JSON.stringify({ v: 1, map: padMap });
-        const names: Record<number, string> = { 69: 'E', 68: 'D' };
-        const st = { focus: 'P1', dance: false };
+        const names: Record<number, string> = { 69: 'E', 68: 'D', 78: 'N', 76: 'L', 90: 'Z', 67: 'C', 66: 'B' };
+        const st = { focus: 'P1', dance: false, scan: false, zoom: false, hist: false, bots: false };
         const c: Record<string, unknown> = {
             console, Object, Number, String, Math, isFinite, parseFloat, JSON, Date,
             performance: { now: () => 1000 }, setTimeout: () => 0, clearTimeout() { },
@@ -3972,6 +3972,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             application: {
                 macroFeed(onF: boolean) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },
                 dance(onD: boolean) { st.dance = !!onD; },
+                resetZoom(onZ: boolean) { st.zoom = !!onZ; },
+                displayChatHistory(onH: boolean) { st.hist = !!onH; },
+                macrobotFeed(onB: boolean) { st.bots = !!onB; },
                 protocolMode: true, showMenu() { }, hideMenu() { }
             },
             hotkeysSetup: {
@@ -3979,14 +3982,14 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 getPressedKey: (e: { keyCode?: number }) => names[e.keyCode || 0] || '',
                 mouseKey: () => ''
             },
-            legendmod: { play: true }, drawRender: { resizeCanvas() { } },
+            legendmod: { play: true, ws: 'wss://imsolo.pro/', setScanTrickHeld(onS: boolean) { st.scan = !!onS; } }, drawRender: { resizeCanvas() { } },
             $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
         };
         c.window = c;
         vm.createContext(c);
         const rdE = (rel: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', rel), 'utf8');
         vm.runInContext(rdE('hotkeysCommand.js'), c, { filename: 'hotkeysCommand.js' });
-        c.hotkeys = { E: 'hk-macroFeed', D: 'hk-dance' };
+        c.hotkeys = { E: 'hk-macroFeed', D: 'hk-dance', N: 'hk-scanTrick', L: 'hk-limitposition', Z: 'hk-resetZoom', C: 'hk-clearChat', B: 'hk-bots-macrofeed' };
         vm.runInContext(rdE('core/input/input-handlers.js'), c, { filename: 'input-handlers.js' });
         (c._lmInitInputHandlers as () => void)();
         vm.runInContext(rdE('gamepad.js'), c, { filename: 'gamepad.js' });
@@ -3994,7 +3997,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const tgt = { tagName: 'CANVAS', className: '' };
         const doc = c.document as { onkeydown(e: unknown): void; onkeyup(e: unknown): void };
         return {
-            log, st, pad, ov,
+            log, st, pad, ov, ctx: c,
             frame: () => { const f = raf; raf = null; if (f) f(); },
             menu: (open: boolean) => { ov.style.display = open ? 'block' : 'none'; ov.offsetParent = open ? {} : null; ov.offsetHeight = open ? 1 : 0; },
             btn: (i: number, down: boolean) => { pad.buttons[i] = { pressed: down, value: down ? 1 : 0 }; },
@@ -4024,6 +4027,30 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
     check('#146 B62: Dance held by a key and a pad button stays on until the last of them is let go (both orders)',
         rows.join(' ') === 'key-first:true,true,false pad-first:true,true,false', rows.join(' '));
+    /* the other hold commands, as Dance: Scan Trick, Limit position, Reset zoom, Clear chat (history while
+     * held) and the bots' macro feed ended at the first of a key and a pad button let go */
+    const holds: Array<[string, number, (b: ReturnType<typeof build>) => boolean]> = [
+        ['hk-scanTrick', 78, (b) => b.st.scan],
+        ['hk-limitposition', 76, (b) => !!b.ctx.followStraight],
+        ['hk-resetZoom', 90, (b) => b.st.zoom],
+        ['hk-clearChat', 67, (b) => b.st.hist],
+        ['hk-bots-macrofeed', 66, (b) => b.st.bots]
+    ];
+    const hrows: string[] = [];
+    for (const [cmd, code, isOn] of holds) {
+        for (const order of ['key-first', 'pad-first']) {
+            const h = build({ 2: cmd });
+            h.key(code, true); h.btn(2, true); h.frame();
+            const both = isOn(h);
+            if (order === 'key-first') { h.key(code, false); } else { h.btn(2, false); h.frame(); }
+            const oneLeft = isOn(h);
+            if (order === 'key-first') { h.btn(2, false); h.frame(); } else { h.key(code, false); }
+            const row = cmd + ':' + order + ':' + both + ',' + oneLeft + ',' + isOn(h);
+            if (row !== cmd + ':' + order + ':true,true,false') hrows.push(row);
+        }
+    }
+    check('hold commands (Scan Trick, Limit position, Reset zoom, Clear chat, bots macro feed) held by a key and a pad button stay on until the last of them is let go (both orders)',
+        hrows.length === 0, hrows.join(' '));
 }
 
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
