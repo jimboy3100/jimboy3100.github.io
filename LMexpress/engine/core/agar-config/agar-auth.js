@@ -745,7 +745,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             '_dealSoftTimeout',
             '_dealBundleTimeout',
             '_boostTimeout',
-            '_deleteTimeout',
             '_rewardLinkTimeout',
             '_adRewardTimeout',
             '_freeCoinsTimeout',
@@ -766,6 +765,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 window[timerName] = null;
             }
         });
+        /* the pending custom skin deletes were the old account's (skin-equip.js, #146 LM-SHOP-OP-02) */
+        var skinDelTimers = window._lmSkinDeleteTimers;
+        if (skinDelTimers) {
+            for (var delId in skinDelTimers)
+                clearTimeout(skinDelTimers[delId]);
+        }
+        window._lmSkinDeleteTimers = null;
         window._pendingShopTab = null;
         /* agar.io's promotion offer was the old account's (promo-capture.js, shop-promo.js) */
         window._lmOfficialPromotion = null;

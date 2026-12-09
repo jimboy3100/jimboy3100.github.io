@@ -547,10 +547,8 @@
             clearTimeout(window._boostTimeout);
             window._boostTimeout = null;
         }
-        if (window._deleteTimeout) {
-            clearTimeout(window._deleteTimeout);
-            window._deleteTimeout = null;
-        }
+        /* a skin delete's recovery timer is not the deals tab's: only its own response clears it
+         * (proto-skins.js, #146 LM-SHOP-OP-02) */
         if (window._rewardLinkTimeout) {
             clearTimeout(window._rewardLinkTimeout);
             window._rewardLinkTimeout = null;

@@ -3421,6 +3421,59 @@ async function runRest(): Promise<void> {
             { refusedEquip, serverKept, refusedUnequip, sentEquip, refusedDelete, imgDropped, imgFound, stayGone, otherKept, toasts });
     }
 
+    /* #146 LM-SHOP-OP-01 / OP-02: the real skin-equip.js and proto-skins.js. A blocked storage (removeItem
+     * throws) still sends the unequip; two pending custom skin deletes keep one recovery timer each and the
+     * response for A clears only A's (B's card still recovers; a response without an id settles none). */
+    {
+        const changed: string[] = [];
+        const timers = new Map<number, () => void>();
+        let nextT = 0;
+        const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const recovered: string[] = [];
+        let lastFilterId = '';
+        const $ = (sel: unknown) => sel === '.skin-card' ? {
+            filter() {
+                /* the card of the skin being deleted: its button records the recovery */
+                const id = lastFilterId;
+                const btn = { prop: () => btn, css: () => btn, text: (t: string) => { if (t === 'lmx.sd.delete') recovered.push(id); return btn; } };
+                return { find: () => btn };
+            }, removeClass: () => jq, find: () => jq, each: () => jq
+        } : jq;
+        const sctx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, String, JSON, Reflect, TypeError, Date,
+            $, toastr: { info() { }, error() { }, warning() { } },
+            localStorage: { getItem: () => null, setItem() { }, removeItem() { throw new Error('storage blocked'); } },
+            application: { user: {} }, lmAccountReady: () => true, loggedIn: true,
+            core: { proxyMobileData: () => true }, mesega: { encode: () => ({ finish: () => new Uint8Array(1) }) },
+            changeSkin: (id: string) => { changed.push(id); },
+            setTimeout: (f: () => void) => { timers.set(++nextT, f); return nextT; },
+            clearTimeout: (h: number) => { timers.delete(h); },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            legendmod: {}, lmT: (k: string) => k, _lmG2Tag: () => ''
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
+        sctx.serverEquippedSkinId = 'skin_old';
+        let thrown = '';
+        try { (sctx.unequipSkin as () => void)(); } catch (e) { thrown = (e as Error).message; }
+        const unequipOk = changed.join() === 'skin_empty' && sctx.serverEquippedSkinId === '';
+        const del = sctx.deleteCustomSkin as (id: string) => void;
+        lastFilterId = 'skin_custom_A'; del('skin_custom_A');
+        lastFilterId = 'skin_custom_B'; del('skin_custom_B');
+        const resp = (sctx.legendmod as { _lmProtoSkinDelete(this: unknown, s: unknown): void })._lmProtoSkinDelete;
+        const self = { user: { skins: {} }, getLink: () => null, _lmUiNotice() { }, createSkinsHTML() { }, _lmRefreshPurchaseUi() { } };
+        resp.call(self, { skinId: 'skin_custom_A' });
+        resp.call(self, {});                                            /* no id: settles nothing */
+        const pending = Object.keys((sctx._lmSkinDeleteTimers as Record<string, number>) || {}).join();
+        for (const f of Array.from(timers.values())) f();               /* the 10 s recovery timers fire */
+        check('#146 LM-SHOP-OP-01/02: a blocked storage still sends the unequip; the delete response for A leaves B\'s recovery timer (only B recovers)',
+            unequipOk && pending === 'skin_custom_B' && recovered.join() === 'skin_custom_B',
+            { thrown, changed, pending, recovered, timers: timers.size });
+    }
+
     envConfigParseChecks();
 
     /* #146 LM-B14: memory-cache skin job submission failure cleans up _pendingSkinLoads so URL can retry */

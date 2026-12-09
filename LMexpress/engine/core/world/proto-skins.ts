@@ -38,8 +38,11 @@
                 }
                 try { this.createSkinsHTML(); } catch (e) { }
                 this._lmRefreshPurchaseUi(true, false);
-                // Clear delete timeout
-                if (window._deleteTimeout) { clearTimeout(window._deleteTimeout); window._deleteTimeout = null; }
+                /* clear the recovery timer of this skin's delete only (skin-equip.js): another pending delete
+                 * keeps its own; a response without an id settles none (#146 LM-SHOP-OP-02) */
+                var delTimers = window._lmSkinDeleteTimers, delId = sdr && sdr.skinId ? String(sdr.skinId) : '';
+                var delTimer = delId && delTimers ? delTimers[delId] : undefined;
+                if (delTimers && delTimer) { clearTimeout(delTimer); delete delTimers[delId]; }
             } catch (sdErr) {
                 console.warn("[LM] Error handling skin delete:", sdErr);
             }

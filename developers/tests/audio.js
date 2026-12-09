@@ -780,8 +780,32 @@ let pipRun = Promise.resolve();
     };
     pipRun = run().catch((e) => check('#146 B65: PiP run', false, String(e)));
 }
+/* #146 LM-MED-AUDIO-READ: the real setSound; a downloaded sound whose FileReader read fails (result
+ * null) plays from its address and caches nothing; a successful read still caches the data: URL */
+let audioReadRun = Promise.resolve();
+{
+    const flush = () => new Promise((r) => setImmediate(r));
+    const readers = [];
+    const e = createAudioEnv({ profile: 'classic' });
+    const puts = [];
+    e.ctx.FileReader = function () { this.result = null; this.onloadend = null; this.readAsDataURL = () => { }; readers.push(this); };
+    e.ctx.LMSkinStorage = { getAudio(_u, cb) { cb(null); }, putAudio(u) { puts.push(u); } };
+    const run = async () => {
+        const bad = e.app.setSound('https://www.legendmod.ml/bad.mp3');
+        e.fetchQueue[0].resolve({ type: 'audio/mpeg' });
+        await flush();
+        readers[0].onloadend(); /* read error/abort: result stays null */
+        const good = e.app.setSound('https://www.legendmod.ml/good.mp3');
+        e.fetchQueue[1].resolve({ type: 'audio/mpeg' });
+        await flush();
+        readers[1].result = 'data:audio/mpeg;base64,QQ==';
+        readers[1].onloadend();
+        check('#146 LM-MED-AUDIO-READ: a failed sound read falls back to the address without caching; a good read caches its data: URL', bad.src === 'https://www.legendmod.ml/bad.mp3' && good.src === 'data:audio/mpeg;base64,QQ==' && puts.join(',') === 'https://www.legendmod.ml/good.mp3', JSON.stringify({ bad: bad.src, good: good.src, puts }));
+    };
+    audioReadRun = run().catch((err) => check('#146 LM-MED-AUDIO-READ run', false, String(err)));
+}
 void sourcePaths;
-void pipRun.then(() => {
+void Promise.all([pipRun, audioReadRun]).then(() => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);

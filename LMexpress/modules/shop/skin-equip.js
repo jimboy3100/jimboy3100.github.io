@@ -115,8 +115,12 @@
             return;
         if (!_sdSendEquip('skin_empty'))
             return; /* #146 LM-CONCEPT-SKIN-01 */
+        /* the request is sent first; a blocked storage must not stop the commit below (#146 LM-SHOP-OP-01) */
         try {
             localStorage.removeItem('equippedSkinId');
+        }
+        catch (e) { }
+        try {
             localStorage.removeItem('equippedSkinImage');
         }
         catch (e) { }
@@ -299,7 +303,16 @@
             cardBtn.prop('disabled', false).css({ opacity: 1, pointerEvents: 'auto' }).text(_lmsdT('lmx.sd.delete'));
             return;
         }
-        window._deleteTimeout = setTimeout(function () {
+        /* one recovery timer per skin: the response for another skin (proto-skins.js) clears only its own,
+         * a pending delete keeps its recovery (#146 LM-SHOP-OP-02) */
+        var timers = window._lmSkinDeleteTimers || (window._lmSkinDeleteTimers = {});
+        var prevTimer = timers[skinId];
+        if (prevTimer)
+            clearTimeout(prevTimer);
+        var timer = timers[skinId] = setTimeout(function () {
+            var cur = window._lmSkinDeleteTimers;
+            if (cur && cur[skinId] === timer)
+                delete cur[skinId];
             cardBtn.prop('disabled', false).css({ opacity: 1, pointerEvents: 'auto' }).text(_lmsdT('lmx.sd.delete'));
         }, 10000);
     }

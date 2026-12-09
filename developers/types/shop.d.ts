@@ -863,8 +863,9 @@ interface Window {
     findSkinInConfig?: (productId: unknown) => LmShopSkinEntry | null;
     getSkinPurchaseInfo?: (productId: unknown, gameplaySkin?: LmShopSkinEntry | null) => LmSkinPurchaseInfo;
     resolveSkinAssetUrl?: (productId: unknown, imageName: unknown) => string;
-    /* engine/core/world/proto-skins.js, modules/shop/shop-deals-grid.js, modules/shop/skin-equip.js */
-    _deleteTimeout?: ReturnType<typeof setTimeout> | null;
+    /* modules/shop/skin-equip.js (set), engine/core/world/proto-skins.js and agar-auth.js (cleared): the
+     * recovery timer of each pending custom skin delete, by skin id (#146 LM-SHOP-OP-02) */
+    _lmSkinDeleteTimers?: Record<string, ReturnType<typeof setTimeout>> | null;
     /* modules/shop/shop-auth-state.js, modules/shop/shop-config-loader.js, modules/shop/shop-modal.js */
     MiniclipConfigDestination?: string;
     /* modules/shop/shop-config-loader.js, modules/shop/shop-deals-grid.js, modules/shop/shop-modal.js */
