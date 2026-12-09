@@ -336,7 +336,11 @@
             $('#message-box').width(messageBox);
             $('#chat-box').height(chatBox);
             $('.user-list').css('padding-left', userList + 'px');
-            var css = '#toast-container{width:' + toastContainer + 'px;font-size:' + message + 'px}';
+            var css = '#toast-container{width:' + toastContainer + 'px;font-size:' + message + 'px}' +
+                /* #146 LM-C13: the chosen width no wider than the screen (chat size 2 made the line box 700px
+                 * and the chat 560px: past a 640px phone, and 350px already past a 320px one); the text keeps
+                 * its size and wraps. 20px: their 10px left edge; 36px: the line box's 10px padding and a margin */
+                '#messages,#toast-container,#chat-box{max-width:calc(100vw - 20px)}#message-box{max-width:calc(100vw - 36px)}';
             this.addCustomCSS('chatScaleCSS', css);
             if (window.LMHudEditor)
                 window.LMHudEditor.refresh();

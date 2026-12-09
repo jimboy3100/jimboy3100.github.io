@@ -1255,6 +1255,25 @@ const msgText = (html: string): string | null => {
         later.relay === 'one,two' && !later.shown && later.warned === 1, all);
 }
 
+/* #146 LM-C13: the chat size (setChatScale, the Theme slider 1..2): the widths it writes are capped to the
+ * screen by the stylesheet it adds, the chosen size stays */
+{
+    const scs = mainAst.members('setChatScale');
+    const widths: Record<string, number> = {};
+    const jq = (sel: string) => {
+        const o = { css() { return o; }, width(v: number) { widths[sel] = v; return o; }, height() { return o; } };
+        return o;
+    };
+    const c: Record<string, unknown> = { Number, Math, $: jq, defaultSettings: { chatScale: 2, chatTextScale: 1 } };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext('var app = { addCustomCSS: function (n, css) { this.out = css; }, setChatScale: function ' + scs.replace(/^setChatScale\s*/, '') + ' };\napp.setChatScale();', c);
+    const out = String((c.app as { out?: string }).out || '');
+    check('#146 LM-C13: chat size 2 keeps its 700px line box and 560px chat, both capped to the screen width (max-width calc(100vw - 36px / 20px))',
+        widths['#message-box'] === 700 && widths['#messages, #toast-container, #chat-box'] === 560 &&
+        out.indexOf('#messages,#toast-container,#chat-box{max-width:calc(100vw - 20px)}') !== -1 && out.indexOf('#message-box{max-width:calc(100vw - 36px)}') !== -1, out);
+}
+
 /* #146 LM-C01, C02, C06, C07, C08: the phone HUD layout (the real LMmobile.js functions, fake boxes) */
 {
     const mob = fs.readFileSync(path.join(_root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
