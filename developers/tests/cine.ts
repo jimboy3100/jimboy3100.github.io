@@ -928,13 +928,14 @@ void (async function () {
     /* C28: completed 60fps export reports compositor FPS wording rather than encoded FPS */
     const OrigMR = env.ctx.MediaRecorder as { new(s: unknown, o: unknown): { state: string; ondataavailable?: ((e: unknown) => void) | null; onstop?: (() => void) | null; start(): void; stop(): void } };
     let lastRec: { ondataavailable?: ((e: unknown) => void) | null; onstop?: (() => void) | null; stop(): void } | null = null;
+    let terminalBytes = 128;
     env.ctx.MediaRecorder = class extends OrigMR {
         constructor(s: unknown, o: unknown) {
             super(s, o);
             lastRec = this;
         }
         override stop() {
-            if (this.ondataavailable) this.ondataavailable({ data: { size: 128 } });
+            if (this.ondataavailable && terminalBytes) this.ondataavailable({ data: new Blob([new Uint8Array(terminalBytes)]) });
             super.stop();
         }
     };
@@ -948,6 +949,42 @@ void (async function () {
     void lastRec;
     const c28CompFpsLabel = !env.cine.isBusy() && env.tracked.downloads === 1 &&
         String(infoSpan ? infoSpan.textContent : '').includes('cineCompositorFps');
+
+    /* INT-RUNTIME-03: endpoint alone is not success; a failed handoff releases its URL. */
+    const completeExport = (start: number) => {
+        nowMs = start;
+        if (expBtn) expBtn.click();
+        drainLastRaf();
+        nowMs = start + 400;
+        drainLastRaf();
+        nowMs = start + 1100;
+        drainLastRaf();
+    };
+    terminalBytes = 0;
+    const warnBeforeEmpty = env.tracked.warnCalls;
+    completeExport(4000);
+    check('cinematic terminal empty recording reports failure without download',
+        !env.cine.isBusy() && env.tracked.downloads === 1 &&
+        env.tracked.warnCalls > warnBeforeEmpty &&
+        String(infoSpan.textContent).includes('cineExportFailed'));
+    terminalBytes = 128;
+    const createBeforeFailure = doc.createElement;
+    let revoked = 0;
+    (env.ctx.URL as { revokeObjectURL(u: string): void }).revokeObjectURL = () => { revoked++; };
+    doc.createElement = function (tag: string) {
+        const node = createBeforeFailure.call(this, tag) as { click(): void };
+        if (tag === 'a') node.click = () => { throw new Error('injected download failure'); };
+        return node;
+    };
+    completeExport(6000);
+    check('cinematic rejected download reports failure and revokes acquired URL',
+        !env.cine.isBusy() && env.tracked.downloads === 1 && revoked === 1 &&
+        String(infoSpan.textContent).includes('cineExportFailed'));
+    doc.createElement = createBeforeFailure;
+    completeExport(8000);
+    check('cinematic export can restart after empty and rejected downloads',
+        !env.cine.isBusy() && env.tracked.downloads === 2 &&
+        String(infoSpan.textContent).includes('cineDone'));
 
     /* C30: manual + Cam Key defaults to Fixed, and supports Track Cell / Recorded explicitly */
     const camModeSel = sels.find((s) => s.options.some((o) => o.value === 'track'))!;

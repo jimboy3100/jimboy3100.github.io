@@ -1155,7 +1155,7 @@
             toast('warning', T('recNoSup'));
         };
         rec.onstop = function () {
-            if (job.cancelled || job.gen !== myGen || mySess !== sessionGen) return;
+            if (job.cancelled || activeExport !== job || job.gen !== myGen || mySess !== sessionGen) return;
             if (job.timeoutTimer) { clearTimeout(job.timeoutTimer); job.timeoutTimer = 0; }
             if (job.raf) { cancelAnimationFrame(job.raf); job.raf = 0; }
             if (job.unwatchVis) { try { job.unwatchVis(); } catch (eU) { } }
@@ -1177,24 +1177,44 @@
             }
             restoreRuntimeState(true, false);
             stateMode = 'editing';
+            /* Completion means a nonempty result and an accepted download request, not merely
+             * reaching the timeline endpoint. Keep failure cleanup local to this recorder. */
+            var url = '', a: HTMLAnchorElement | null = null, handedOff = false;
+            try {
+                var actualMime = (typeof rec.mimeType === 'string' && rec.mimeType) ? rec.mimeType : mime;
+                var ext = actualMime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+                var blob = new Blob(chunks, { type: actualMime });
+                if (blob.size > 0) {
+                    url = URL.createObjectURL(blob);
+                    a = document.createElement('a');
+                    a.download = 'LegendMod-cinematic-' + Date.now() + '.' + ext; // i18n-ok: filename
+                    a.href = url;
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+                    a.click();
+                    handedOff = true;
+                }
+            } catch (eDownload) { /* Report through the existing export failure state below. */ }
+            finally {
+                if (a) { try { a.remove(); } catch (eRemove) { } }
+                if (url) {
+                    if (handedOff) setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+                    else URL.revokeObjectURL(url);
+                }
+            }
+            if (!handedOff) {
+                progressPct = 0;
+                statusText = T('cineExportFailed');
+                toast('warning', statusText);
+                paint();
+                return;
+            }
             progressPct = 100;
             var compFps = outTotalMs >= 500 ? Math.round((drawnFrames * 1000) / outTotalMs) : proj.output.fps;
             statusText = proj.output.fps === 60 && compFps < 45
                 ? T('cineDone') + T('cineCompositorFps', [compFps])
                 : T('cineDone');
             paint();
-            if (!chunks.length) return;
-            var actualMime = (typeof rec.mimeType === 'string' && rec.mimeType) ? rec.mimeType : mime;
-            var ext = actualMime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
-            var blob = new Blob(chunks, { type: actualMime }), url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.download = 'LegendMod-cinematic-' + Date.now() + '.' + ext; // i18n-ok: filename
-            a.href = url;
-            a.style.display = 'none';
-            try { document.body.appendChild(a); a.click(); } finally {
-                a.remove();
-                setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-            }
             toast('success', T('recSaved'));
         };
 
