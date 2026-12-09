@@ -824,15 +824,27 @@
     function lm() { return window.legendmod || null; }
     /* Own position as a 0-1 share of the map, the same projection as the minimap:
      * (playerX + mapOffsetX + mapOffset) / mapSize, without mapOffset on Expanding Land.
-     * The position is the core's lmMyPosition (the player you control, not the camera, which
-     * follows a multibox unit or the middle of both); playerX/Y with an older core. */
+     * The position is the main player's (lmPlayerPoint(true): P1's own cells, never the camera,
+     * which follows a multibox unit or the middle of both), whose life, mass and splits are the ones
+     * measured: the player you control (lmMyPosition) put a focused unit's places into P1's trace
+     * (#146 LM-ANALYTICS-01, LM-COMB-AN-FOCUS-01). No sample while P1 has no cell. playerX/Y with an
+     * older core. In the server's orientation: Rotate Map mirrors the drawn coordinates, so a trace
+     * kept them in two frames (#146 LM-COMB-AN-FLIP-01). */
+    var mePt = { x: 0, y: 0, mass: 0 };
     function curPos() {
         var o = lm();
         if (!o) return null;
         var size = +o.mapSize;
         if (!(size > 0)) return null;
-        var me = typeof window.lmMyPosition === 'function' ? window.lmMyPosition() : null;
+        var me = null;
+        if (typeof window.lmPlayerPoint === 'function') {
+            if (!(o.playerCells && o.playerCells.length) && !(+o.playerSize > 0)) return null;
+            me = window.lmPlayerPoint(true, false, mePt);
+        }
         var px = me ? me.x : o.playerX, py = me ? me.y : o.playerY;
+        var vec = o.vector && o.vector[o.vnr];
+        if (vec && vec[0] && typeof o.translateX === 'function') px = o.translateX(+px);
+        if (vec && vec[1] && typeof o.translateY === 'function') py = o.translateY(+py);
         var off = o.isLegendWorld ? 0 : (+o.mapOffset || 0);
         var x = (+px + (+o.mapOffsetX || 0) + off) / size, y = (+py + (+o.mapOffsetY || 0) + off) / size;
         if (!isFinite(x) || !isFinite(y)) return null;
@@ -921,8 +933,10 @@
          ((life) as AnLife).end = m;
          ((life) as AnLife).log.push([now, m]);
         while (((life) as AnLife).log.length && now -  ((life) as AnLife).log[0][0] > FINAL_WINDOW)  ((life) as AnLife).log.shift();
-        for (var i = 0; i <  ((life) as AnLife).pending.length; i++) if (m <  ((life) as AnLife).pending[i].min)  ((life) as AnLife).pending[i].min = m;
+        /* the splits whose window ended before this sample are judged first: a mass seen after it does
+         * not count against them (#146 LM-ANALYTICS-03); the window is [split, split + SPLIT_WINDOW) */
         settleSplits(((life) as AnLife), now, false);
+        for (var i = 0; i <  ((life) as AnLife).pending.length; i++) if (m <  ((life) as AnLife).pending[i].min)  ((life) as AnLife).pending[i].min = m;
         sample(now);
     }
     function onSplit(e: LmEventMap['split']) {

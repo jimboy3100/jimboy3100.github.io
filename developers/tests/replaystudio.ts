@@ -3524,6 +3524,64 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         ss.map((s) => (s.start - T0) / M + '-' + (s.end - T0) / M + ':' + s.n).join(' ') + ')',
         kept === 2 && same === 2 && ss.length === 1 && ss[0]!.start === T0 && ss[0]!.end === T0 + 70 * M && ss[0]!.n === 3);
 }
+/* The recorded life of the main player (analytics.js recorder): its trace is P1's own place, never the
+ * player you control (a focused multibox unit) or the camera, in the server's orientation also with Rotate
+ * Map (#146 LM-ANALYTICS-01, LM-COMB-AN-FOCUS-01, LM-COMB-AN-FLIP-01); a split is judged on the masses seen
+ * within its 5 s, not on the first one after them (#146 LM-ANALYTICS-03) */
+{
+    const store: Record<string, string> = {};
+    const timers: Array<() => void> = [];
+    const handlers: Record<string, (e: Record<string, unknown>) => void> = {};
+    let now = 1000;
+    /* P1 stands still at (-400, 0) (server); P2, focused, at (400, 400); a 1000 map centred on 0 */
+    const p1 = { x: -400, y: 0 };
+    const LMc = {
+        mapSize: 1000, mapOffset: 500, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, playerX: 0, playerY: 0, playerCells: [{}], playerSize: 100, play: true,
+        vector: [[0, 0], [1, 0]], vnr: 0, serverType: 'agario', translateX: (v: number) => -v, translateY: (v: number) => -v
+    };
+    const an: Record<string, unknown> = {
+        console: { log() { }, warn() { }, error() { } }, Math, JSON, Error, isFinite, Number, String, Array, Object, RegExp,
+        Date: class extends Date { static override now() { return now; } } as DateConstructor,
+        localStorage: { getItem: (k: string) => (k in store ? store[k] : null), setItem: (k: string, v: string) => { store[k] = String(v); } },
+        setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+        clearTimeout() { }, addEventListener() { },
+        LMEvents: { on: (type: string, f: (e: Record<string, unknown>) => void) => { handlers[type] = f; }, off() { } },
+        legendmod: LMc,
+        lmMyPosition: () => ({ x: 400, y: 400, mass: 2000 }),
+        lmPlayerPoint: (main: boolean, _s: boolean, out: { x: number, y: number, mass: number }) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; }
+    };
+    an.window = an;
+    vm.createContext(an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
+    const live = { context: 'live' };
+    const mass = (t: number, m: number): void => { now = t; handlers.massUpdate!({ ...live, mass: m }); };
+    handlers.spawn!({ ...live, time: 1000 });
+    mass(1000, 500);
+    /* Rotate Map mirrors X: P1's drawn place is now (400, 0), the server's still (-400, 0) */
+    LMc.vnr = 1; p1.x = 400;
+    mass(2000, 500);
+    now = 3000; handlers.death!({ ...live, time: 3000, mass: 0, msAlive: 2000 });
+    while (timers.length) timers.shift()!();
+    const tracks = (JSON.parse(store.lmAnalyticsTracks || 'null') as { tracks?: Array<{ p: string }> } | null)?.tracks || [];
+    const trace = tracks.length ? tracks[tracks.length - 1]!.p : '';
+    check('#146 LM-ANALYTICS-01 / LM-COMB-AN-FOCUS-01 / LM-COMB-AN-FLIP-01: a still P1 keeps one place in its trace with P2 focused and the map mirrored (' + trace + ')',
+        trace === 'GgGg');
+    /* splits at 10 s and 20 s (mass 100): 50 seen at 14.999 s counts; 20 seen at exactly 25 s is after the window */
+    LMc.vnr = 0; p1.x = -400;
+    handlers.spawn!({ ...live, time: 9000 });
+    mass(9000, 100);
+    now = 10000; handlers.split!({ ...live, time: 10000 });
+    mass(14999, 50); mass(15000, 100);
+    now = 20000; handlers.split!({ ...live, time: 20000 });
+    mass(25000, 20);
+    now = 26000; handlers.death!({ ...live, time: 26000, mass: 0, msAlive: 17000 });
+    while (timers.length) timers.shift()!();
+    const games = (JSON.parse(store.lmAnalyticsGames || 'null') as { games?: Array<{ spl: number, splBad: number, splLoss: number }> } | null)?.games || [];
+    const last = games[games.length - 1];
+    check('#146 LM-ANALYTICS-03: a split\'s loss counts the masses within its 5 s, not the first one after them (' + JSON.stringify(last) + ')',
+        !!last && last.spl === 2 && last.splBad === 1 && Math.abs(last.splLoss - 0.25) < 1e-9);
+}
 /* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
  * the Champion / Hunter badges read its last reply's games, also while a new request waits. */
 {
