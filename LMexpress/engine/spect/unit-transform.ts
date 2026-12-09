@@ -275,6 +275,17 @@
                 else if (Number.isFinite(cell.targetX)) cell.targetX = mapX(cell.targetX);
                 if (live && Number.isFinite(cell._lmRawY)) cell.targetY = lmXfFwd(cell._lmRawY!, 1, newT);
                 else if (Number.isFinite(cell.targetY)) cell.targetY = mapY(cell.targetY);
+                /* the jelly perimeter (its points and the centre of its last step, which the next step lays
+                 * it out around) is drawn too: moved with the cell, as Rotate Map moves it (#146 LM-B48) */
+                var pts = cell.points;
+                for (var pj = 0; pts && pj < pts.length; pj++) {
+                    var jp = pts[pj];
+                    if (!jp) continue;
+                    if (Number.isFinite(jp.x)) jp.x = mapX(jp.x);
+                    if (Number.isFinite(jp.y)) jp.y = mapY(jp.y);
+                }
+                if (Number.isFinite(cell._lmJellyCX)) cell._lmJellyCX = mapX(cell._lmJellyCX);
+                if (Number.isFinite(cell._lmJellyCY)) cell._lmJellyCY = mapY(cell._lmJellyCY);
             });
             /* the unit's centre (the mean of its own cells, drawn under the old transform) moves with
              * them (affine: exact): left, the cursor loop sent it (hold, keep moving, pause) through

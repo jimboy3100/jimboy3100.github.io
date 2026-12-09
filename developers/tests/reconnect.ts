@@ -8304,6 +8304,31 @@ pending.push((async () => {
             withUnits === '900,600' && alone === '0,0' && resumed === '100,100|100,100' && resumedAlone === '50,60',
             JSON.stringify({ withUnits, alone, resumed, resumedAlone }));
     }
+
+    /* pass 12 LM-B48: the real Spect _lmReproject (unit-transform.js) moves a cell's jelly perimeter and the
+     * centre of its last step with the cell (a mirrored source: x -> -x), so the next step does not lay it out
+     * around the old place (the transform functions are a plain per-axis sign here) */
+    {
+        const uxSrc = rd('LMexpress/engine/spect/unit-transform.js');
+        const xCtx: Record<string, unknown> = {
+            console: quiet, Math, Number, Object,
+            lmXfFwd: (v: number, axis: number, T: { s: number[] }) => v * T.s[axis]!,
+            lmXfInv: (v: number, axis: number, T: { s: number[] }) => v * T.s[axis]!
+        };
+        xCtx.window = xCtx;
+        vm.createContext(xCtx);
+        const rp = vm.runInContext('({' + sourceAst.symbols(uxSrc, 'unit-transform.js').members('_lmReproject') + '})', xCtx) as { _lmReproject(o: unknown): void };
+        const cell = { x: 1000, y: 0, targetX: 1000, targetY: 0, _lmGen: 1, removed: false, points: [{ x: 1100, y: 0 }, { x: 1000, y: 100 }], _lmJellyCX: 1000, _lmJellyCY: 0 };
+        const unit = Object.assign(Object.create(rp), {
+            connectionGeneration: 1, number: 2, player: false,
+            _lmXf: () => ({ s: [-1, 1] }),
+            _lmForEachUnitCell(fn: (c: unknown) => void) { fn(cell); }
+        }) as { _lmReproject(o: unknown): void };
+        unit._lmReproject({ s: [1, 1] });
+        const got = [cell.x, cell._lmJellyCX, cell.points[0]!.x, cell.points[1]!.x].join();
+        check('multibox LM-B48 (pass 12): a source reprojection (mirror) moves the jelly points and the centre of the last step with the cell',
+            got === '-1000,-1000,-1100,-1000', got);
+    }
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
