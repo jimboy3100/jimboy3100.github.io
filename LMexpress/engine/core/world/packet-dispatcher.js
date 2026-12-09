@@ -177,8 +177,10 @@
                  * so only it stays in memory (the playing and the saving one stay too) */
                 if (window.catholicCalculator === 11)
                     window._lmRecKeepLatest();
-                /* all kept recordings within the memory budget, checked once per MiB */
-                if (!(window._lmRecSlotBytes < window._lmRecChkAt)) {
+                /* all kept recordings within the memory budget, checked once per MiB from the 11th packet
+                 * on (right after the keep-latest): before it this connection is no game yet (a failed
+                 * connect or reconnect), and a check then freed the last game that had reached the budget */
+                if (window.catholicCalculator > 10 && !(window._lmRecSlotBytes < window._lmRecChkAt)) {
                     window._lmRecChkAt = window._lmRecSlotBytes + 1048576;
                     window._lmRecBudgetCheck();
                 }

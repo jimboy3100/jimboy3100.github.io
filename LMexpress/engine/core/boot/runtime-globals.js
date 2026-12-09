@@ -451,7 +451,8 @@ function lmRecDrop(key, releasePrevious) {
     }
     return true;
 }
-/* called every MiB of recorded packets (and on the first packet of a recording) */
+/* called every MiB of recorded packets from the 11th packet of a recording on (first right after
+ * window._lmRecKeepLatest: a connection of 10 packets or fewer never frees the last game) */
 window._lmRecBudgetCheck = function () {
     var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol, cur = window.temporaryRecordedProtocol;
     if (!Array.isArray(list) || !rp)

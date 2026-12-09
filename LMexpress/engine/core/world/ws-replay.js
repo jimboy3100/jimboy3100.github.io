@@ -70,7 +70,7 @@
                 }
                 window.catholicCalculator = 0;
                 window._lmRecSlotBytes = 0;
-                /* memory budget (window._lmRecBudgetCheck): not full, check on the first packet */
+                /* memory budget (window._lmRecBudgetCheck): not full, checked from the 11th packet on */
                 window._lmRecFull = false;
                 window._lmRecChkAt = 0;
                 window.RecordedProtocol[window.temporaryRecordedProtocol] = [];

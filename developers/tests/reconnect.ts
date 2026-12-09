@@ -916,6 +916,28 @@ pending.push((async () => {
     check('a replay joined is not recorded', n() === 16, n());
     box.value = 'wss://live-arena-x.agar.io'; rec();
     check('a live box write while _lmRecLive=false does not resume recording', n() === 16, n());
+    /* the memory budget (runtime-globals.js, the real check, keep-latest and drop) and a connection that
+     * got 10 packets or fewer (a failed reconnect): the last game, which reached the budget, stays in
+     * memory until the new one is a game (its 11th packet); the new recording is not stopped */
+    const budgetSrc = ['lmRecPacketBytes', 'lmRecArrBytes', 'lmRecBudgetPlan', 'lmRecCanEvict', 'lmRecDrop', 'window._lmRecBudgetCheck', 'window._lmRecKeepLatest']
+        .map((s) => srcAst.symbol(s)).join('\n');
+    const pkt = (n: number): DataView => new DataView(new ArrayBuffer(n));
+    const game = Array.from({ length: 20 }, () => pkt(100));
+    const bw: Record<string, unknown> = {
+        _lmRecLive: true, RecordedProtocol: { 'old.example': game, 'new.example': [] }, RecordedProtocolArenas: ['old.example', 'new.example'],
+        RecordedArenasSpecifications: { 'old.example': [1], 'new.example': [2] }, temporaryRecordedProtocol: 'new.example',
+        catholicCalculator: 0, _lmRecSlotBytes: 0, _lmRecFull: false, _lmRecChkAt: 0, _lmRecBudget: 3000, legendmod: { playingReplayServer: null }
+    };
+    const bf = new Function('window', '$', 'document', 'navigator', 'isMobile', 'console', 'data',
+        'var LM_REC_PKT_OVERHEAD = 64;\n' + rf + '\n' + budgetSrc + '\n' + step) as (w: typeof bw, jq: typeof $, d: typeof doc, nav: unknown, mob: boolean, con: unknown, data: DataView) => void;
+    const brec = (): void => bf(bw, $, doc, {}, false, { info() { } }, pkt(10));
+    const rp = bw.RecordedProtocol as Record<string, unknown[]>;
+    for (let i = 0; i < 5; i++) brec();
+    const keptEarly = !!rp['old.example'] && (bw.RecordedProtocolArenas as string[]).indexOf('old.example') === 0;
+    for (let i = 0; i < 7; i++) brec();
+    check('memory budget: a connection of 10 packets or fewer keeps the last game that reached the budget; the 11th frees it, the new one goes on (' +
+        [keptEarly, !rp['old.example'], rp['new.example'].length, bw._lmRecFull].join() + ')',
+        keptEarly && !rp['old.example'] && rp['new.example'].length === 12 && bw._lmRecFull === false);
 })();
 
 /* 6-10. Realm rejection (reason 11), direct-join logout, party rejoin, scoped disconnect, and stale OAuth callbacks */
