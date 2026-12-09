@@ -588,6 +588,7 @@
              *   2. It survives even if LM.cells, LM.indexedCells, or
              *      LM.removedCells are completely emptied by the server.
              */
+            this._lmPiePx = false;
             if (this.overlayCanvas) {
                 var oCtx = this.overlayCanvas.getContext('2d');
                 if (oCtx) {
@@ -612,7 +613,14 @@
                     /* screen space (CSS pixels) for the pie and the death cinematic */
                     oCtx.setTransform(this.overlayCanvas.width / oW, 0, 0, this.overlayCanvas.height / oH, 0, 0);
                     /* naturalWidth: none on a canvas (undefined > 0 is false) */
-                    if (_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || (this.pieChart.naturalWidth) > 0)) {
+                    var _lmPieOk = !!(_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || (this.pieChart.naturalWidth) > 0));
+                    /* #142: PixiJS shows the pie as a sprite of its own canvas in the top layer, over the
+                     * overlay (_lmPixiOverlay: uploaded again only when drawPieChart drew it again), so a
+                     * frame whose overlay holds nothing else uploads no full-screen overlay texture. While
+                     * the death cinematic plays it stays on the overlay, under the cinematic. */
+                    this._lmPiePx = _lmPieOk && !(_elDeathVisual && _elDeathVisual.active) &&
+                        typeof this._lmPixiActive === 'function' && this._lmPixiActive();
+                    if (_lmPieOk && !this._lmPiePx && this.pieChart) {
                         this._lmOverlayDirty = true;
                         try {
                             oCtx.drawImage(this.pieChart, _lmPieX(oW - this.pieChart.width - 10, this.pieChart.width), 10);
@@ -694,8 +702,9 @@
         },
         /* PixiJS draws (_lmPixiPresent): the overlay (render-scene-gate.js: a 2D canvas off the page)
          * over everything of its stage, in the top layer, while it is shown (style.display 'block': the
-         * marks of the cell pass, the teams pie of a GPU frame, the death cinematic): uploaded in each
-         * such frame, else not drawn. Its place over the world layers (_lmFrameOverlayCss): the
+         * marks of the cell pass, the teams pie while the death cinematic plays, the death cinematic):
+         * uploaded in each such frame, else not drawn; the teams pie of a GPU frame over it as a sprite
+         * of its own (_lmPixiPie). Its place over the world layers (_lmFrameOverlayCss): the
          * entrance taken back around the map centre while the death cinematic plays; under it the
          * entrance's fade of the layers below while it stays opaque (_lmPixiOverlayFade). */
         _lmPixiOverlay(P) {
@@ -704,7 +713,8 @@
                 return;
             var on = !!c && c.style.display === 'block' && c.width > 0 && c.height > 0;
             var fade = this._lmPixiOverlayFade(P, L);
-            if (!on && !fade) {
+            var pie = this._lmPixiPie(P, L);
+            if (!on && !fade && !pie) {
                 L.visible = false;
                 return;
             }
@@ -720,6 +730,12 @@
             }
             if (B)
                 B.sprite.visible = on;
+            /* the pie over the overlay (a new overlay sprite was added after it) */
+            if (pie && P.pie) {
+                var pi = L.children.length - 1;
+                if (L.getChildIndex(P.pie.sprite) !== pi)
+                    L.setChildIndex(P.pie.sprite, pi);
+            }
             var r = this._lmOvRot || 0, s = this._lmOvScale || 1;
             if (r || s !== 1 || L.rotation || L.scale.x !== 1) {
                 var back = !!(r || s !== 1), ox = back ? this._lmOvX || 0 : 0, oy = back ? this._lmOvY || 0 : 0;
@@ -765,11 +781,43 @@
             sp.visible = true;
             return true;
         },
-        /* _lmPixiDrop: the overlay's sprites let go (the overlay, the entrance's fade under it) */
+        /* _lmPixiOverlay: the teams pie of a GPU frame (_lmPiePx, _lmFrameTopOverlay) as a sprite of its
+         * own canvas in the top layer, where it was on the overlay (CSS pixels). Its texture is uploaded
+         * again only when drawPieChart drew the canvas again (_lmDrawn), made again when its size
+         * changed (#142: before, the whole overlay, the size of the screen, was uploaded every frame
+         * for it). Returns whether it is shown. */
+        _lmPixiPie(P, L) {
+            var pc = this._lmPiePx ? this.pieChart : null, B = P.pie;
+            if (!pc || !(pc.width > 0 && pc.height > 0)) {
+                if (B)
+                    B.sprite.visible = false;
+                return false;
+            }
+            if (!B || B.canvas !== pc || B.w !== pc.width || B.h !== pc.height) {
+                if (B)
+                    this._lmPixiBridgeFree(B);
+                P.pie = null;
+                B = P.pie = this._lmPixiBridge(pc);
+                L.addChild(B.sprite);
+            }
+            else if (B.rev !== pc._lmDrawn) {
+                B.src.update();
+            }
+            B.rev = pc._lmDrawn;
+            var sp = B.sprite, W = this.canvasWidth || window.innerWidth;
+            sp.x = _lmPieX(W - pc.width - 10, pc.width);
+            sp.y = 10;
+            sp.width = pc.width;
+            sp.height = pc.height;
+            sp.visible = true;
+            return true;
+        },
+        /* _lmPixiDrop: the overlay's sprites let go (the overlay, the entrance's fade under it, the pie) */
         _lmPixiOverlayFree(P) {
             this._lmPixiBridgeFree(P.overlay);
             this._lmPixiBridgeFree(P.ovFade);
-            P.overlay = P.ovFade = null;
+            this._lmPixiBridgeFree(P.pie);
+            P.overlay = P.ovFade = P.pie = null;
         },
         /* _lmPixiPresent, once it knows whether PixiJS shows the frame (shown): the overlay renderFrame left
          * to PixiJS (_lmOvPend) is drawn on #canvas when not (a present that threw or found the context
@@ -795,7 +843,9 @@
                 this._lmOvPend = false;
             var c = this.overlayCanvas, x = this.ctx, f = this._lmOvFade === undefined ? 1 : this._lmOvFade;
             var on = !!c && c.style.display === 'block' && c.width > 0 && c.height > 0, fade = f < 1;
-            if (!x || !(on || fade))
+            /* the pie left to PixiJS (_lmPiePx): on #canvas, over the overlay, when PixiJS does not show the frame */
+            var pc = this._lmPiePx ? this.pieChart : null, pie = !!pc && pc.width > 0 && pc.height > 0;
+            if (!x || !(on || fade || pie))
                 return;
             if (!force && typeof this._lmPixiActive === 'function' && this._lmPixiActive()) {
                 this._lmOvPend = true;
@@ -812,7 +862,7 @@
                     x.fillStyle = '#000';
                     x.fillRect(0, 0, W, H);
                 }
-                if (!on || !c)
+                if (!(on && c) && !pie)
                     return;
                 if (r || s !== 1) {
                     /* the origin in #canvas's pixels */
@@ -824,7 +874,19 @@
                 }
                 x.globalAlpha = 1;
                 x.globalCompositeOperation = 'source-over';
-                x.drawImage(c, 0, 0, W, H);
+                if (on && c)
+                    x.drawImage(c, 0, 0, W, H);
+                if (pie && pc) {
+                    /* in CSS pixels as _lmFrameTopOverlay places it on the overlay */
+                    var oW = this.canvasWidth || window.innerWidth, oH = this.canvasHeight || window.innerHeight;
+                    x.scale(W / oW, H / oH);
+                    try {
+                        x.drawImage(pc, _lmPieX(oW - pc.width - 10, pc.width), 10);
+                    }
+                    catch (ePieDraw) {
+                        pc._failed = true;
+                    }
+                }
             }
             finally {
                 x.restore();

@@ -302,9 +302,13 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   page, above the overlay marks: master's order (a move of them alone into the PixiJS layer over the cells
   fixed nothing; it put them under those marks). PixiJS shows the whole overlay in the top layer of its
   stage, above all the others (`_lmPixiOverlay`, uploaded only in a frame it is shown: its
-  `style.display` 'block'); a frame PixiJS does not draw (not adopted yet, lost, failed) draws it on
+  `style.display` 'block'). The team pie of a GPU frame is not put on the overlay: PixiJS shows its
+  own small canvas as a sprite over the overlay in that layer, at the same place, its texture uploaded
+  again only when `drawPieChart` drew it again (`_lmPixiPie`, `_lmPiePx`; #142: before, the whole
+  overlay, the size of the screen, was uploaded every Teams frame for it). While the death cinematic
+  plays the pie stays on the overlay, under it. A frame PixiJS does not draw (not adopted yet, lost, failed) draws it on
   `#canvas` last (`_lmFrameOverlayOut`). So does the frame whose present throws or first finds the context
-  lost: renderFrame left the overlay to PixiJS (`_lmOvPend`), `_lmPixiPresent` draws it on `#canvas`, which
+  lost: renderFrame left the overlay (and the pie with it) to PixiJS (`_lmOvPend`), `_lmPixiPresent` draws it on `#canvas`, which
   that frame shows (POSTR-RETIRE-B2); a normal frame draws it once. Both take the CSS of the world layers
   (shake, join entrance); while the death cinematic plays during the entrance its turn and scale are
   taken back around the map centre (`_lmFrameOverlayCss`: `_lmOvRot`, `_lmOvScale`), and it stays opaque in

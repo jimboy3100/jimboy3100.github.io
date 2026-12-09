@@ -1147,6 +1147,8 @@ interface LmPixiBridgeState {
     canvas: HTMLCanvasElement | null; src: LmPixiSlotSource | null;
     tex: LmPixiSlotTexture | null; sprite: LmPixiSlotSprite | null;
     w: number; h: number; filterOwned?: boolean; beforeFilter?: string;
+    /* the teams pie's sprite (_lmPixiPie): the canvas's _lmDrawn its texture holds */
+    rev?: number | undefined;
 }
 interface LmPixiBridgeLive extends LmPixiBridgeState {
     canvas: HTMLCanvasElement; src: LmPixiSlotSource; tex: LmPixiSlotTexture; sprite: LmPixiSlotSprite;
@@ -1227,6 +1229,8 @@ interface LmPixiInitState extends LmPixiState {
     overlay?: LmPixiBridgeLive | null;
     /* under it, the entrance's fade of the layers below while it stays opaque (_lmPixiOverlayFade) */
     ovFade?: LmPixiBridgeLive | null;
+    /* over it, the teams pie of a GPU frame, a sprite of its own canvas (_lmPixiPie) */
+    pie?: LmPixiBridgeLive | null;
     gl?: (WebGL2RenderingContext & { _lmPxLink?: boolean }) | null;
     w: number; h: number; res: number; err: string;
     lostAt?: number; tickAt?: number; loadTimer?: number; initTimer?: number;
@@ -1820,6 +1824,7 @@ interface DrawRender {
     _lmPixiOverlay(P: LmPixiInitState): void;
     _lmPixiOverlayFade(P: LmPixiInitState, L: LmPixiInitContainer): boolean;
     _lmPixiOverlayFree(P: LmPixiInitState): void;
+    _lmPixiPie(P: LmPixiInitState, L: LmPixiInitContainer): boolean;
     _lmPixiOverlayMissed(shown: boolean): void;
     _lmPixiExtrasList(main: HTMLCanvasElement): HTMLCanvasElement[];
     /* its computed visibility is hidden (such a canvas is not shown in the stage) */
@@ -2490,6 +2495,8 @@ interface DrawRender {
     _lmOverlayFxFrame: boolean;
     _lmOverlayFxShown: boolean;
     _lmPieOverlayShown: boolean;
+    /* the teams pie of this GPU frame is PixiJS's own sprite, not on the overlay (_lmFrameTopOverlay, _lmPixiPie) */
+    _lmPiePx?: boolean;
     /* performance.now time of the newest camera step (high-water); undefined before the first */
     _lmViewT?: number;
     _skinHalf: boolean;

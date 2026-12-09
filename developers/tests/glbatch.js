@@ -97,6 +97,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 const sourcePaths = require("./lib/source-paths");
+const sourceAst = require("./lib/source-ast");
 const bench = require("./bench-dense");
 /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
 const offline = require("./lib/offline");
@@ -6152,6 +6153,75 @@ function removedBodyChecks(check) {
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
 }
+function pieSpriteChecks(check) {
+    const code = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame-layers.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame-layers.js');
+    const body = ['_lmFrameTopOverlay', '_lmPixiOverlay', '_lmPixiOverlayFade', '_lmPixiPie', '_lmPixiOverlayFree', '_lmFrameOverlayOut'].map((n) => code.symbol(n)).join(',\n');
+    const run = (o) => {
+        const n = { make: 0, free: 0, pieUp: 0, ovSync: 0, ovDraw: 0, mainDraw: [] };
+        const ovCtx = { globalAlpha: 1, setTransform() { }, clearRect() { }, save() { }, restore() { }, drawImage(img) { if (img === R.pieChart)
+                n.ovDraw++; } };
+        const mainCtx = { canvas: { width: 1600, height: 900 }, globalAlpha: 1, globalCompositeOperation: '', fillStyle: '', save() { }, restore() { }, setTransform() { }, translate() { }, rotate() { }, scale() { }, fillRect() { },
+            drawImage(img, ...a) { if (img === R.pieChart)
+                n.mainDraw.push(a); } };
+        const death = o.death ? { active: true, startTime: 1000, duration: 1000, targetX: 0, targetY: 0, pieces: [], particles: [] } : null;
+        const make = new Function('window', 'Date', '_elDeathVisual', '_drawExpandingLandDeathSnapshotCell', '_getParticleBlob', '_lmPieX', 'return ({' + body + '});');
+        const R = Object.assign(make({ innerWidth: 1600, innerHeight: 900 }, { now: () => 1500 }, death, () => undefined, () => 'blob', (x) => x), {
+            canvasWidth: 1600, canvasHeight: 900, ctx: mainCtx,
+            pieChart: { width: 200, height: 240, _lmDrawn: 1, _failed: false },
+            overlayCanvas: { width: 1600, height: 900, style: { display: 'none' }, getContext: () => ovCtx },
+            _lmFitOverlay() { }, _lmPixiActive: () => o.active,
+            _lmPixiBridge(c) {
+                n.make++;
+                const B = { canvas: c, src: { update() { if (c === R.pieChart)
+                            n.pieUp++; } }, tex: {}, sprite: { x: 0, y: 0, width: 0, height: 0, visible: true }, w: c.width, h: c.height };
+                return B;
+            },
+            _lmPixiBridgeSync() { n.ovSync++; },
+            _lmPixiBridgeFree(B) { if (B)
+                n.free++; }
+        });
+        const kids = [];
+        const top = { visible: false, rotation: 0, scale: { x: 1, set() { } }, pivot: { set() { } }, position: { set() { } }, children: kids,
+            addChild(s) { kids.push(s); }, getChildIndex(s) { return kids.indexOf(s); },
+            setChildIndex(s, i) { kids.splice(kids.indexOf(s), 1); kids.splice(i, 0, s); } };
+        const P = { layers: { top: top } };
+        const frame = () => { R._lmFrameTopOverlay(true); R._lmFrameOverlayOut(); R._lmPixiOverlay(P); };
+        return { R, P, n, top, frame };
+    };
+    /* five PixiJS Teams frames, a redraw of the pie, a new size */
+    const a = run({ active: true });
+    for (let i = 0; i < 5; i++)
+        a.frame();
+    const sp = a.P.pie && a.P.pie.sprite;
+    check('Teams pie, 5 PixiJS frames: a sprite of the pie canvas over the overlay (made once, never uploaded again), at its overlay place; the overlay neither shown nor uploaded; the pie pending for a present that fails (#142)', a.n.make === 1 && a.n.pieUp === 0 && a.n.ovSync === 0 && a.n.ovDraw === 0 && a.R.overlayCanvas.style.display === 'none' && !a.P.overlay && a.top.visible &&
+        !!sp && sp.visible && sp.x === 1390 && sp.y === 10 && sp.width === 200 && sp.height === 240 && a.R._lmOvPend === true, JSON.stringify({ n: a.n, display: a.R.overlayCanvas.style.display, sp, top: a.top.visible }));
+    a.R.pieChart._lmDrawn = 2;
+    a.frame();
+    a.frame();
+    check('Teams pie redrawn by drawPieChart: its texture uploaded once', a.n.pieUp === 1 && a.n.make === 1, JSON.stringify(a.n));
+    a.R.pieChart.width = 150;
+    a.frame();
+    check('Teams pie of a new size: its sprite made again (the old one let go) at the new place', a.n.make === 2 && a.n.free === 1 && !!a.P.pie && a.P.pie.sprite.x === 1440 && a.P.pie.sprite.width === 150, JSON.stringify(a.n));
+    /* overlay marks in a later frame: the overlay sprite made after the pie's, the pie kept over it */
+    a.R.overlayCanvas.style.display = 'block';
+    a.R._lmPixiOverlay(a.P);
+    const kids = a.top.children;
+    check('Teams pie with overlay marks: the overlay uploaded, the pie sprite over it', a.n.ovSync === 1 && !!a.P.overlay && !!a.P.pie &&
+        kids[kids.length - 1] === a.P.pie.sprite && kids.indexOf(a.P.overlay.sprite) === kids.length - 2, JSON.stringify(a.n));
+    /* a present that fails: the pie drawn on #canvas with the overlay (_lmPixiOverlayMissed forces it) */
+    a.R._lmFrameOverlayOut(true);
+    const md = a.n.mainDraw[0];
+    check('Teams pie, a PixiJS present that fails: drawn on #canvas at its place', a.n.mainDraw.length === 1 && !!md && md[0] === 1440 && md[1] === 10, JSON.stringify(a.n.mainDraw));
+    a.R._lmPixiOverlayFree(a.P);
+    check('Teams pie: let go with the overlay (_lmPixiOverlayFree)', a.n.free === 3 && a.P.pie === null && a.P.overlay === null, JSON.stringify(a.n));
+    /* without PixiJS and while the death cinematic plays: on the overlay as before */
+    const b = run({ active: false });
+    b.R._lmFrameTopOverlay(true);
+    check('Teams pie without PixiJS active: on the overlay as before, no sprite', b.n.ovDraw === 1 && b.R.overlayCanvas.style.display === 'block' && b.n.make === 0, JSON.stringify(b.n));
+    const c = run({ active: true, death: true });
+    c.frame();
+    check('Teams pie while the death cinematic plays: on the overlay under it, no pie sprite', c.n.ovDraw === 1 && c.n.ovSync === 1 && !(c.P.pie && c.P.pie.sprite.visible) && !c.R._lmPiePx, JSON.stringify(c.n));
+}
 async function selfTest() {
     let failed = 0;
     const check = (name, ok, info) => {
@@ -6170,6 +6240,12 @@ async function selfTest() {
     }
     catch (e) {
         check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        pieSpriteChecks(check);
+    }
+    catch (e) {
+        check('teams pie sprite checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
