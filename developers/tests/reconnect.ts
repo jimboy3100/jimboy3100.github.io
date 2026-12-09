@@ -8223,6 +8223,46 @@ pending.push((async () => {
         check('world LM-B44 (pass 11): a packet flush of the main socket keeps P2\'s fade (slot 0) and marks the main one absent; a connection change marks every dropped fade absent',
             packet.list === '99:0' && packet.main === -1 && conn.list === '' && conn.main === -1 && conn.p2 === -1,
             JSON.stringify({ packet, conn }));
+
+        /* pass 11 LM-B45 (a): the real flushSpecsData: a server move ends Add Player's pending profile question
+         * (as the end of the session), the same server's socket opening again ('keep') leaves it */
+        const ends: string[] = [];
+        const askApp = { _lmMbAskSlot: 0, _lmMbAskToast: null, _lmMbAskEnd(open: boolean) { ends.push(String(open)); this._lmMbAskSlot = 0; } };
+        Object.assign(wCtx, {
+            application: askApp, spects: [], lmSetFreeSpectate() { }, lmSetMbUnit() { }, lmMbSyncExists() { },
+            lmSpects: { retain() { }, clear() { } }, lmMbPlayers: { selectPlayer() { }, releaseAll() { } }
+        });
+        const askAfter = (carry: string): string => {
+            ends.length = 0; askApp._lmMbAskSlot = 3;
+            (lmW as { flushSpecsData(c: string): void }).flushSpecsData(carry);
+            return carry + ':' + (ends.join() || 'kept') + ':' + askApp._lmMbAskSlot;
+        };
+        const askRes = [askAfter('move'), askAfter('keep'), askAfter('')].join('|');
+        check('multibox LM-B45 (pass 11) a: a server move ends the pending Add Player profile question, a same-server reopen keeps it, the end of the session ends it',
+            askRes === 'move:false:0|keep:kept:3|:false:0', askRes);
+    }
+
+    /* pass 11 LM-B45 (b): the real _lmMbAskEnd(true): the menu the question opened during play closes only when
+     * a player opened and the main player still plays */
+    {
+        const apSrc = rd('LMexpress/engine/core/app/app-profiles.js');
+        const og = { play: true };
+        const aCtx: Record<string, unknown> = { console: quiet, ogario: og, document: {}, $: () => ({ off() { return this; } }) };
+        aCtx.window = aCtx;
+        vm.createContext(aCtx);
+        const endObj = vm.runInContext('({' + sourceAst.symbols(apSrc, 'app-profiles.js').members('_lmMbAskEnd') + '})', aCtx) as {
+            _lmMbAskEnd(open: boolean): void; _lmMbAskMenu: boolean; _lmMbAskSlot: number; _lmMbAskToast: unknown; mbAddPlayer(): unknown; hideMenu(): void;
+        };
+        const askEnd = (unit: unknown, playing: boolean): string => {
+            let hid = 0;
+            og.play = playing;
+            Object.assign(endObj, { _lmMbAskMenu: true, _lmMbAskSlot: 3, _lmMbAskToast: null, mbAddPlayer: () => unit, hideMenu: () => { hid++; } });
+            endObj._lmMbAskEnd(true);
+            return hid ? 'hidden' : 'menu';
+        };
+        const okAdd = askEnd({ number: 3 }, true), refusedAdd = askEnd(null, true), diedSince = askEnd({ number: 3 }, false);
+        check('multibox LM-B45 (pass 11) b: the profile picked opens the player and closes the menu the question opened; a refused add or a death since keeps the menu',
+            okAdd === 'hidden' && refusedAdd === 'menu' && diedSince === 'menu', JSON.stringify({ okAdd, refusedAdd, diedSince }));
     }
 })();
 

@@ -1040,8 +1040,10 @@
                 toastr.clear(note);
             if (!open)
                 return;
-            this.mbAddPlayer();
-            if (menu && typeof this.hideMenu === 'function')
+            var unit = this.mbAddPlayer();
+            /* only for a player that opened, and while the main player still plays: a refused add, or a
+             * death since the question (its menu), keeps the menu (#146 LM-B45) */
+            if (menu && unit && typeof ogario !== 'undefined' && ogario && ogario.play && typeof this.hideMenu === 'function')
                 this.hideMenu();
         }
     });

@@ -865,8 +865,10 @@
             if (typeof $ === 'function' && typeof document !== 'undefined') $(document).off('click.lmMbAsk');
             if (note && typeof toastr !== 'undefined' && toastr && typeof toastr.clear === 'function') toastr.clear(note);
             if (!open) return;
-            this.mbAddPlayer();
-            if (menu && typeof this.hideMenu === 'function') this.hideMenu();
+            var unit = this.mbAddPlayer();
+            /* only for a player that opened, and while the main player still plays: a refused add, or a
+             * death since the question (its menu), keeps the menu (#146 LM-B45) */
+            if (menu && unit && typeof ogario !== 'undefined' && ogario && ogario.play && typeof this.hideMenu === 'function') this.hideMenu();
         }
     });
     window._lmCore_app_profiles = true;

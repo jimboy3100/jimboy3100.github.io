@@ -460,10 +460,11 @@
         flushSpecsData(carry?: LmMbCarry) {
             var keepUnits = carry === 'keep' || carry === 'move';
             var mbApp = window.application;
-            if (mbApp && !keepUnits) {
-                if (typeof mbApp._lmMbAskEnd === 'function' && (mbApp._lmMbAskSlot || mbApp._lmMbAskToast)) mbApp._lmMbAskEnd(false);
-                mbApp._lmMbPlain = 0;
-            }
+            /* Add Player's profile question was asked for this server: another one (a move) ends it too,
+             * as the end of the session does; the same server's socket opening again ('keep') leaves it
+             * (#146 LM-B45) */
+            if (mbApp && carry !== 'keep' && typeof mbApp._lmMbAskEnd === 'function' && (mbApp._lmMbAskSlot || mbApp._lmMbAskToast)) mbApp._lmMbAskEnd(false);
+            if (mbApp && !keepUnits) mbApp._lmMbPlain = 0;
             this._lmSpecRetryAt = 0;
             this._lmSpecRetryFailures = 0;
             this.isSpectateEnabled = false;
