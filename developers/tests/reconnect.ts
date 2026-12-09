@@ -8819,6 +8819,45 @@ pending.push((async () => {
                 b.settled && !b.ok && b.error === asyncFailure && inflateIdle(f));
         }
 
+        {
+            const f = inflateFixture();
+            const { unblock, owners } = await pinnedInflates(f);
+            let calls = 0, started = false;
+            /* initial check, handover check, then invalidation at the post-grant check */
+            const cancelled = observeInflate(f._lmWithInflateSlot(async () => { started = true; return 1; }, () => ++calls < 3));
+            unblock[0](7);
+            await tick();
+            const grantedCancelOk = cancelled.settled && !cancelled.ok && !started && calls === 3 &&
+                owners[0].settled && owners[0].ok && owners[0].value === 7 &&
+                f._lmActiveInflates === 3 && f._lmInflateWaiters.length === 0;
+            const next = observeInflate(f._lmWithInflateSlot(async () => 9));
+            await tick();
+            unblock.slice(1).forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28: cancellation immediately after handover releases the acquired permit',
+                grantedCancelOk && next.settled && next.ok && next.value === 9 &&
+                owners.every(o => o.settled && o.ok) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const { unblock, owners } = await pinnedInflates(f);
+            const started: number[] = [];
+            const queued = Array.from({ length: 66 }, (_, i) =>
+                observeInflate(f._lmWithInflateSlot(async () => { started.push(i); return i; })));
+            const isOverload = (err: unknown): boolean => !!err &&
+                (err as { lmOverload?: unknown }).lmOverload === true;
+            await tick();
+            const capacityOk = f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 64 &&
+                started.length === 0 && queued.slice(0, 64).every(o => !o.settled) &&
+                queued.slice(64).every(o => o.settled && !o.ok && isOverload(o.error));
+            unblock.forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28/B55: exactly 68 accepted, two refused as overload, FIFO and complete settlement',
+                capacityOk && owners.every(o => o.settled && o.ok) &&
+                queued.slice(0, 64).every((o, i) => o.settled && o.ok && o.value === i) &&
+                started.length === 64 && started.every((v, i) => v === i) && inflateIdle(f));
+        }
+
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
         void origDecode;
