@@ -56,6 +56,7 @@ type LmProtoFields = {
     activateUserRewardsResponseField?: LmProtoFields | null;
     active?: boolean | number[];
     allTimeScore?: number | LmProtoLong;
+    _lmAllTimeScoreExact?: string; // local decoder metadata, never a protobuf field
     amount?: number;
     area?: LmProtoFields | null;
     auth?: string;

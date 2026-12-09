@@ -3536,7 +3536,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     /* #146 LM-CONCEPT-ANALYTICS-01/02: the real core. A short separate life 2 s after a recorded one (it
      * began after that one ended) is not taken for it, while the same life recorded by both still merges
      * once; a long Multibox life that bridges two runs of lives makes one session, never two overlapping */
-    type AG = { t: number; ms: number; peak: number; slot?: number; srv?: string };
+    type AG = { t: number; ms: number; peak: number; slot?: number; srv?: string; mode?: string };
     const core = (an.LMAnalytics as { core: { mergeGames(a: AG[], b: AG[]): AG[]; sessionsOf(g: AG[]): Array<{ start: number; end: number; n: number }> } }).core;
     const T0 = 1e12, M = 60000;
     const kept = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 102000, ms: 1500, peak: 100 }]).length;
@@ -3545,6 +3545,24 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#146 LM-CONCEPT-ANALYTICS-01/02: a separate short life is kept (' + kept + ' lives), one life recorded twice merges one-to-one (' + same + '), a bridging life gives one session (' +
         ss.map((s) => (s.start - T0) / M + '-' + (s.end - T0) / M + ':' + s.n).join(' ') + ')',
         kept === 2 && same === 2 && ss.length === 1 && ss[0]!.start === T0 && ss[0]!.end === T0 + 70 * M && ss[0]!.n === 3);
+    const a: AG = { t: T0 + 100000, ms: 1000, peak: 700, srv: 'a', mode: ':teams' };
+    const distinct: AG = { t: T0 + 102000, ms: 1000, peak: 100, srv: 'b', mode: 'Teams' };
+    const count = (x: AG, y: AG) => core.mergeGames([x], [y]).length;
+    check('#146 RA-18-01: disjoint short lives and incompatible known host/mode stay separate',
+        count(a, distinct) === 2 && count(a, { ...distinct, srv: 'a' }) === 2 &&
+        count(a, { ...distinct, t: a.t + 500 }) === 2 && count(a, { ...a, mode: 'FFA' }) === 2);
+    check('#146 RA-18-01: same life aliases and absent legacy metadata still merge; slots stay independent',
+        count(a, { ...a, srv: 'A.', mode: 'Teams' }) === 1 && count(a, { t: a.t, ms: a.ms, peak: a.peak }) === 1 &&
+        count(a, { ...a, mode: 'unrecognised historical label' }) === 1 && count(a, { ...a, slot: 2 }) === 2 &&
+        count(a, { ...a, ms: 0 }) === 1);
+    const long: AG = { ...a, ms: 5000 }, fuzzy: AG = { ...long, t: long.t + 1000 }, exact: AG = { ...long };
+    const preferred = core.mergeGames([long], [fuzzy, exact]);
+    const reversed = core.mergeGames([long], [exact, fuzzy]);
+    const ambiguous = core.mergeGames([{ ...long, t: long.t - 1000 }, { ...long, t: long.t + 1000 }], [exact]);
+    const resolved = core.mergeGames([long, { ...long, t: long.t + 1800 }], [exact, { ...long, t: long.t + 600 }]);
+    check('#146 RA-18-01: exact death takes priority independently of input order; an ambiguous legacy row stays',
+        preferred.length === 2 && preferred.includes(fuzzy) && !preferred.includes(exact) &&
+        reversed.length === 2 && reversed.includes(fuzzy) && !reversed.includes(exact) && ambiguous.length === 3 && ambiguous.includes(exact) && resolved.length === 2);
 }
 /* The recorded life of the main player (analytics.js recorder): its trace is P1's own place, never the
  * player you control (a focused multibox unit) or the camera, in the server's orientation also with Rotate
@@ -3558,7 +3576,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     /* P1 stands still at (-400, 0) (server); P2, focused, at (400, 400); a 1000 map centred on 0 */
     const p1 = { x: -400, y: 0 };
     const LMc = {
-        mapSize: 1000, mapOffset: 500, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, playerX: 0, playerY: 0, playerCells: [{}], playerSize: 100, play: true,
+        mapSize: 1000, mapOffset: 500, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, playerX: 0, playerY: 0, playerCells: [{}], playerSize: 100, play: true, _lmLastWorldUpdate: 0,
         vector: [[0, 0], [1, 0]], vnr: 0, serverType: 'agario', translateX: (v: number) => -v, translateY: (v: number) => -v
     };
     const an: Record<string, unknown> = {
@@ -3577,7 +3595,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
     const live = { context: 'live' };
-    const mass = (t: number, m: number): void => { now = t; handlers.massUpdate!({ ...live, mass: m }); };
+    const mass = (t: number, m: number, stamp = t): void => {
+        now = t; LMc._lmLastWorldUpdate = stamp; handlers.massUpdate!({ ...live, mass: m });
+    };
     handlers.spawn!({ ...live, time: 1000 });
     mass(1000, 500);
     /* Rotate Map mirrors X: P1's drawn place is now (400, 0), the server's still (-400, 0) */
@@ -3585,24 +3605,116 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     mass(2000, 500);
     now = 3000; handlers.death!({ ...live, time: 3000, mass: 0, msAlive: 2000 });
     while (timers.length) timers.shift()!();
-    const tracks = (JSON.parse(store.lmAnalyticsTracks || 'null') as { tracks?: Array<{ p: string }> } | null)?.tracks || [];
+    const tracks = (JSON.parse(store.lmAnalyticsTracks || 'null') as { tracks?: Array<{ p: string; frame?: string; t: number; map: number; shape: string; s: string; d: string }> } | null)?.tracks || [];
     const trace = tracks.length ? tracks[tracks.length - 1]!.p : '';
     check('#146 LM-ANALYTICS-01 / LM-COMB-AN-FOCUS-01 / LM-COMB-AN-FLIP-01: a still P1 keeps one place in its trace with P2 focused and the map mirrored (' + trace + ')',
         trace === 'GgGg');
-    /* splits at 10 s and 20 s (mass 100): 50 seen at 14.999 s counts; 20 seen at exactly 25 s is after the window */
+    type AG = { t: number; ms: number; peak: number; slot?: number; mk?: string; mode?: string; src?: string; spl?: number; splKnown?: number; splBad?: number; splLoss?: number };
+    type TR = { p: string; frame?: string; t: number; map: number; shape: string; s: string; d: string };
+    const core = (an.LMAnalytics as { core: {
+        goalProgress(g: { type: string; target: number; mk?: string }, a: AG[], from: number, to: number): { value: number; done: boolean };
+        historicalPlayMinutes(a: AG[], mode: string): number[];
+        generateDaily(a: AG[], key: string, pb: null, opts: { mode: string }): Array<{ type: string; target: number }>;
+        sanitizeGame(g: unknown): AG; coachScores(g: AG): { splits: number | null };
+        sanitizeTrack(t: unknown): TR; selectHeatTracks(t: TR[], map: number, frame: string, n: number): TR[];
+    } }).core;
+    const M = 60000, boundary = new Date(2026, 11, 9).getTime();
+    const cross: AG = { t: boundary + M, ms: 60 * M, peak: 100, mode: 'FFA' };
+    const parallel: AG[] = [1, 2, 3].map(slot => ({ t: boundary + 10 * M, ms: 10 * M, peak: 100, slot, mode: 'FFA' }));
+    const goal = { type: 'playtime', target: 20, mk: 'ffa' };
+    const clipped = core.goalProgress(goal, [cross], boundary, boundary + 10 * M);
+    const union = core.goalProgress(goal, parallel.concat([{ ...parallel[0]!, t: boundary + 20 * M, ms: 5 * M }, { ...parallel[0]!, mode: 'Teams', t: boundary + 30 * M, ms: 20 * M }]), boundary, boundary + 30 * M);
+    check('#146 playtime: cross-midnight/custom clipping, parallel slots, idle gaps, and mode filtering', clipped.value === 1 && !clipped.done && union.value === 15 && !union.done);
+    check('#146 playtime: historical days use the same local-midnight union', typeof core.historicalPlayMinutes === 'function' && JSON.stringify(core.historicalPlayMinutes([cross, ...parallel], 'ffa')) === '[59,10]');
+    const calibration: AG[] = [];
+    for (let d = 0; d < 2; d++) {
+        const start = boundary + d * 86400000 + 10 * M;
+        for (let i = 0; i < 5; i++) calibration.push({ src: 'lm', t: start + (15 * i + 10) * M, ms: 10 * M, peak: 100, mode: 'FFA' });
+        calibration.push({ src: 'lm', slot: 2, t: start + 70 * M, ms: 70 * M, peak: 100, mode: 'FFA' });
+    }
+    calibration.sort((a, b) => a.t - b.t);
+    check('#146 playtime: historical target includes time covered by another slot, not idle or overlapping slot-minutes',
+        core.generateDaily(calibration, '2026-12-11', null, { mode: 'ffa' }).find(g => g.type === 'playtime')?.target === 70);
+    const future = core.goalProgress(goal, [{ ...cross, t: boundary + 10 * M, ms: 10 * M }], boundary, boundary + 3 * M);
+    check('#146 playtime: upper window boundary clips recorded intervals', future.value === 3);
+    const recorded = tracks[tracks.length - 1]!;
+    const legacy = core.sanitizeTrack({ ...recorded, frame: undefined, p: 'AAGg' });
+    const current = core.sanitizeTrack(recorded);
+    check('#146 heatmaps: new server provenance survives; legacy positions unchanged and not combined',
+        recorded.frame === 'server' && current.frame === 'server' && legacy.frame === 'legacy' && legacy.p === 'AAGg' &&
+        typeof core.selectHeatTracks === 'function' && core.selectHeatTracks([legacy, current], current.map, 'server', 25).length === 1 && core.selectHeatTracks([legacy, current], current.map, 'legacy', 25)[0] === legacy);
+    /* Fully observed split: 50 mass at 14.999 s counts; 20 at exactly 15 s does not.
+     * A later sparse split has no evidence in its window; a third ends in death inside it. */
     LMc.vnr = 0; p1.x = -400;
     handlers.spawn!({ ...live, time: 9000 });
-    mass(9000, 100);
+    mass(9750, 100);
     now = 10000; handlers.split!({ ...live, time: 10000 });
-    mass(14999, 50); mass(15000, 100);
-    now = 20000; handlers.split!({ ...live, time: 20000 });
+    for (let t = 10250; t <= 14750; t += 250) mass(t, 100);
+    mass(14999, 50); mass(15000, 20);
+    mass(19750, 100); now = 20000; handlers.split!({ ...live, time: 20000 });
     mass(25000, 20);
-    now = 26000; handlers.death!({ ...live, time: 26000, mass: 0, msAlive: 17000 });
+    mass(29750, 100); now = 30000; handlers.split!({ ...live, time: 30000 });
+    now = 31000; handlers.death!({ ...live, time: 31000, mass: 0, msAlive: 22000 });
     while (timers.length) timers.shift()!();
-    const games = (JSON.parse(store.lmAnalyticsGames || 'null') as { games?: Array<{ spl: number, splBad: number, splLoss: number }> } | null)?.games || [];
+    const games = (JSON.parse(store.lmAnalyticsGames || 'null') as { games?: Array<AG> } | null)?.games || [];
     const last = games[games.length - 1];
-    check('#146 LM-ANALYTICS-03: a split\'s loss counts the masses within its 5 s, not the first one after them (' + JSON.stringify(last) + ')',
-        !!last && last.spl === 2 && last.splBad === 1 && Math.abs(last.splLoss - 0.25) < 1e-9);
+    check('#146 split coverage: observed half loss, unknown sparse split, confirmed death loss',
+        !!last && last.spl === 3 && last.splKnown === 2 && last.splBad === 2 && Math.abs((last.splLoss || 0) - 0.75) < 1e-9);
+    const old = core.sanitizeGame({ src: 'lm', t: boundary, ms: M, peak: 100, spl: 2, splBad: 0, splLoss: 0 });
+    const unknown = core.sanitizeGame({ ...old, splKnown: 0 });
+    check('#146 split coverage: legacy counters retained, unknown-only splits excluded from score', old.spl === 2 && old.splKnown === undefined && core.coachScores(old).splits === null && core.coachScores(unknown).splits === null);
+    handlers.spawn!({ ...live, time: 40000 });
+    mass(40000, 100); now = 41001; handlers.split!({ ...live, time: 41001 });
+    for (let t = 41250; t < 46001; t += 250) mass(t, 100);
+    now = 46001; handlers.death!({ ...live, time: now, mass: 0, msAlive: 6001 });
+    while (timers.length) timers.shift()!();
+    const stale = (JSON.parse(store.lmAnalyticsGames) as { games: AG[] }).games.slice(-1)[0]!;
+    check('#146 split coverage: stale pre-split baseline and exact-boundary death remain unknown', stale.spl === 1 && stale.splKnown === 0);
+    handlers.spawn!({ ...live, time: 50000 });
+    mass(50000, 100); now = 50250; handlers.split!({ ...live, time: now });
+    mass(50500, 100); mass(54000, 100); mass(55250, 100);
+    now = 56000; handlers.death!({ ...live, time: now, mass: 0, msAlive: 6000 });
+    while (timers.length) timers.shift()!();
+    const gap = (JSON.parse(store.lmAnalyticsGames) as { games: AG[] }).games.slice(-1)[0]!;
+    check('#146 split coverage: a gap in the middle invalidates apparent success', gap.spl === 1 && gap.splKnown === 0);
+    handlers.spawn!({ ...live, time: 60000 });
+    mass(60000, 100); now = 60250; handlers.split!({ ...live, time: now });
+    for (let t = 60500; t < 65250; t += 250) mass(t, 100);
+    now = 65250; handlers.death!({ ...live, time: now, mass: 0, msAlive: 5250 });
+    while (timers.length) timers.shift()!();
+    const observed = (JSON.parse(store.lmAnalyticsGames) as { games: AG[] }).games.slice(-1)[0]!;
+    check('#146 split coverage: a fully observed split ending at the exact boundary is not a death loss', observed.spl === 1 && observed.splKnown === 1 && observed.splBad === 0 && observed.splLoss === 0);
+    LMc.vector = [];
+    handlers.spawn!({ ...live, time: 70000 }); mass(70000, 100);
+    now = 71000; handlers.death!({ ...live, time: now, mass: 0, msAlive: 1000 });
+    while (timers.length) timers.shift()!();
+    const uncertain = (JSON.parse(store.lmAnalyticsTracks) as { tracks: TR[] }).tracks.slice(-1)[0]!;
+    check('#146 heatmaps: a track without explicit rotation data is not labelled canonical', uncertain.frame === 'legacy');
+    /* The event producer runs on the render path. A render tick is not proof of a new world packet. */
+    LMc.vector = [[0, 0], [1, 0]];
+    const scenarios = ['render-only stall', 'normal coverage', 'late network resume', 'no world stamp', 'stale baseline', 'death with valid baseline', 'exact endpoint', 'packet repeats then resumes', 'future stamp'];
+    scenarios.forEach(function (name, i) {
+        const start = 80000 + i * 10000, split = start + 250;
+        now = start; handlers.spawn!({ ...live, time: start });
+        const baseline = name === 'no world stamp' ? 0 : name === 'stale baseline' ? start - 1500 : name === 'future stamp' ? start + 1000 : start;
+        mass(start, 100, baseline);
+        now = split; handlers.split!({ ...live, time: split });
+        for (let t = split + 250; t < split + 5000; t += 250) {
+            const stamp = name === 'render-only stall' ? start : name === 'no world stamp' ? 0 :
+                name === 'late network resume' && t < split + 3000 ? start : name === 'packet repeats then resumes' && t < split + 500 ? start :
+                name === 'future stamp' ? t + 100 : t;
+            mass(t, name === 'normal coverage' && t === split + 4750 ? 50 : 100, stamp);
+            if (name === 'death with valid baseline' && t === split + 250) break;
+        }
+        now = split + (name === 'death with valid baseline' ? 500 : 5000);
+        handlers.death!({ ...live, time: now, mass: 0, msAlive: now - start });
+        while (timers.length) timers.shift()!();
+        const saved = (JSON.parse(store.lmAnalyticsGames) as { games: AG[] }).games.slice(-1)[0]!;
+        const expected = name === 'normal coverage' ? [1, 1, 0.5] : name === 'death with valid baseline' ? [1, 1, 1] :
+            name === 'exact endpoint' || name === 'packet repeats then resumes' ? [1, 1, 0] : [1, 0, 0];
+        check('#146 RA-18-04 committed-world split coverage: ' + name,
+            JSON.stringify([saved.spl, saved.splKnown, saved.splLoss]) === JSON.stringify(expected));
+    });
 }
 /* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
  * the Champion / Hunter badges read its last reply's games, also while a new request waits. */

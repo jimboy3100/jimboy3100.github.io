@@ -507,7 +507,7 @@
                              * (Long / string / number) so the modal keeps its exact digits */
                             longestTimeAlive: Number(st.userStats.longestTimeAlive) || 0,
                             massConsumed: st.userStats.massConsumed,
-                            allTimeScore: (function (v) { return (v && typeof v === 'object' && v.toNumber) ? v.toNumber() : (v == null ? null : Number(v)); })(st.userStats.allTimeScore)
+                            allTimeScore: st.userStats._lmAllTimeScoreExact ?? st.userStats.allTimeScore
                         });
                     } else {
                         this._lmUiNotice('info', _lmG2Tag('stats') + lmT('game2.statsLine', [(st.level || 1), stMass.toLocaleString(), (st.userStats.highestMass || 0)]));

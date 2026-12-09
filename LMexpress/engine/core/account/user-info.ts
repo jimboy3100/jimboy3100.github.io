@@ -9,17 +9,20 @@
     window._lmMergeDescriptors(LM, {
 
         /**
-         * @param {{ allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined} s
+         * @param {{ _lmAllTimeScoreExact?: string, allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined} s
          */
-        displayStats(s: { allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined) {
+        displayStats(s: { _lmAllTimeScoreExact?: string, allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined) {
             if (!s) s = {}; /* guard: protobuf may not decode userStats */
             /* allTimeScore and massConsumed are uint64 → protobuf.js returns Long objects.
              * Convert to Number so arithmetic and template literals work correctly. */
             var rawAllTimeScore = null;
+            var exactScore: unknown = s._lmAllTimeScoreExact ?? s.allTimeScore;
             if (s.allTimeScore !== undefined && s.allTimeScore !== null) {
                 rawAllTimeScore = (typeof s.allTimeScore === 'object' && s.allTimeScore.toNumber) ? s.allTimeScore.toNumber() : Number(s.allTimeScore);
             } else if (window.application && window.application.user && window.application.user.stats && (/** @type {{ allTimeScore?: unknown }} */ (((window.application.user.stats)) as { allTimeScore?: unknown })).allTimeScore !== undefined) {
-                rawAllTimeScore = Number((/** @type {{ allTimeScore?: unknown }} */ (((window.application.user.stats)) as { allTimeScore?: unknown })).allTimeScore);
+                var cached = window.application.user.stats as { allTimeScore?: unknown; _lmAllTimeScoreExact?: string };
+                exactScore = cached._lmAllTimeScoreExact ?? cached.allTimeScore;
+                rawAllTimeScore = Number(cached.allTimeScore);
             }
 
             /* Only update LMscore when we have a real positive allTimeScore.
@@ -42,7 +45,8 @@
             var _lmLtaText = (_lmLta >= 3600 ? Math.floor(_lmLta / 3600) + 'h ' : '') + ('0' + Math.floor(_lmLta % 3600 / 60)).slice(-2) + 'm ' + ('0' + _lmLta % 60).slice(-2) + 's';
             var mostCellsEaten = Number(s.mostCellsEaten) || 0;
             /* Official "Average mass reached": allTimeScore / gamesPlayed; a dash without games. */
-            var _lmAvgMass = (gamesPlayed > 0 && rawAllTimeScore !== null && !isNaN(rawAllTimeScore)) ? Math.floor(rawAllTimeScore / gamesPlayed) : '\u2014';
+            var exactAvg = window.lmUtil && typeof window.lmUtil.averageUint64 === 'function' ? window.lmUtil.averageUint64(exactScore, s.gamesPlayed) : undefined;
+            var _lmAvgMass = exactAvg === undefined ? ((gamesPlayed > 0 && rawAllTimeScore !== null && !isNaN(rawAllTimeScore)) ? Math.floor(rawAllTimeScore / gamesPlayed) : '\u2014') : exactAvg === null ? '\u2014' : exactAvg;
 
             if (lmScoreVal > 40) {
                 PremiumUsersLMscore();

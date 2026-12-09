@@ -4,9 +4,18 @@
 
 /* LMexpress/vendor/protobuf.min.js (protobufjs): the part proto.decoder.js uses, and encode (the
  * client's own requests: window.mesega.encode({ contentType, uncompressedData }).finish()) */
+interface LmProtobufReader {
+    readonly buf: Uint8Array;
+    pos: number;
+    readonly len: number;
+    uint32(): number;
+    uint64(): number | LmProtoLong;
+    skipType(wire: number): void;
+}
 interface LmProtobufType<T = LmProtoFields> {
+    setup?(): void; // protobuf.js reflected type: generate its decode function
     /* a decoded message: the fields of the proto schema as the server sent them (packets.d.ts) */
-    decode(data: Uint8Array): T;
+    decode(data: Uint8Array | LmProtobufReader, length?: number): T;
     /* a message object of the schema (its plain fields); finish() gives its bytes */
     encode(message: object): { finish(): Uint8Array };
 }
@@ -19,6 +28,7 @@ interface LmProtobufRoot {
 declare var protobuf: {
     parse(source: string, options?: { keepCase?: boolean }): { root: LmProtobufRoot };
     Root: unknown; Type: unknown; Field: unknown;
+    Reader?: { create(data: Uint8Array): LmProtobufReader };
 };
 
 /* LMmobile/LMmobile-editor.js: the control editor's shapes (the storage format is in the file's header comment) */
