@@ -369,6 +369,11 @@
         l.protocolKey = 0;
         l.clientKey = null;
         window.lmSetLegendWorld(false, 'practice start');
+        /* the server before's counts and join entrance, as a new connection (_lmConnResetServer) drops
+         * them: from Expanding Land its tick rate stayed on the stats HUD (opcode 203, read without an
+         * Expanding Land check) and a join entrance still running turned and scaled the Practice world */
+        if (typeof l._lmClearServerCounts === 'function') l._lmClearServerCounts();
+        l._elWorldEntrance = null;
         if (ses !== run) return !!ses;
         l.vnr = 0;
         /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat

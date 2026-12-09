@@ -738,16 +738,25 @@ S.SPLIT_MODES.forEach(mode => {
     vm.runInContext(tp.slice(isElA, isElB) + '\n}\nwindow._isExpandingLandClient = _isExpandingLandClient;', wObj);
     Object.assign(w.legendmod, { ws: 'wss://ffa.legendmod.ml:8080', serverType: 'expandingland', isLegendWorld: true, gameMode: ':expandingland', play: false });
     w.spects = [];
+    /* the server's counts (the Expanding Land tick rate of opcode 203: the stats HUD shows it on any
+     * server) and a join entrance still running: a new connection drops both (_lmConnResetServer) */
+    const elLm = w.legendmod;
+    elLm.serverHz = 25;
+    elLm._elWorldEntrance = { active: true, startTime: 0 };
+    elLm._lmClearServerCounts = function () { elLm.serverHz = 0; };
     try {
         P.start();
     }
     catch (e) { }
     const inPractice = [P.on, w.legendmod.gameMode, w._isExpandingLandClient(w.legendmod)];
+    const elLeft = [elLm.serverHz, elLm._elWorldEntrance ? 'entrance' : 'none'];
     try {
         P.stop();
     }
     catch (e) { }
+    delete elLm._lmClearServerCounts;
     check('EL2-4: Practice entered from Expanding Land is no Expanding Land client; the end restores the mode (' + inPractice.join() + ' -> ' + w.legendmod.gameMode + ')', isElA > 0 && inPractice.join() === 'true,:ffa,false' && w.legendmod.gameMode === ':expandingland' && P.on === false);
+    check('EL2-4: Practice entered from Expanding Land keeps neither its tick rate on the stats HUD nor its running join entrance (' + elLeft.join() + ')', elLeft.join() === '0,none');
 }
 /* ---------- the window open pauses the arena: split and feed keys pressed meanwhile are dropped (they all fired on resume) ---------- */
 {
