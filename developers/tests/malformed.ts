@@ -2861,7 +2861,9 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     }
     const gsCtx = {
         performance: { now: () => gsClock },
-        setTimeout: (f: () => void) => { f(); return 1; }, setInterval: () => 1, clearInterval: () => { },
+        /* the conversion slices run at once; the decode deadline (#146 LM-ANIM-01) is not reached here */
+        setTimeout: (f: () => void, ms?: number) => { if (!((ms ?? 0) > 1000)) f(); return 1; }, clearTimeout: () => { },
+        setInterval: () => 1, clearInterval: () => { },
         Worker: GsWorker, Blob: class { }, URL: { createObjectURL: () => 'blob:gif' }, ImageData: class { },
         document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
     } as unknown as vm.Context & { window: unknown; LM: { skins: { gifSkins: { frame(u: string, s: unknown, d: null): { key: string } | null } } } };
@@ -2887,6 +2889,88 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     const gsC = !!gs.frame('c.gif', gsSrc, null) && gsPosted.length === 3;
     check('gif-skins: past the byte budget a playing animation is not freed for a new one (no decode loop); an idle one is',
         gsA && gsB && gsNoLoop && gsC);
+}
+/* #146 LM-ANIM-01..04: two decodes that never answer end at the job deadline (the stuck worker is replaced, a late
+ * answer is dropped) instead of holding both slots for good; a queued animation freed by the sweep leaves the
+ * queue; a decoded result holds its slot until its frames are canvases; a not animated picture not drawn for
+ * a while is forgotten (it stayed for the page's life) and is checked again when drawn. */
+{
+    let clock = 1000, timerId = 0, step = 0;
+    const timers = new Map<number, { f: () => void; at: number }>();
+    let sweepFn: (() => void) | null = null;
+    const posted: { id: number; url: string; w: AnWorker }[] = [], workers: AnWorker[] = [];
+    class AnWorker {
+        onmessage: ((e: { data: unknown }) => void) | null = null;
+        onerror: (() => void) | null = null;
+        dead = false;
+        constructor() { workers.push(this); }
+        postMessage(m: { id: number; url: string }) { posted.push({ id: m.id, url: m.url, w: this }); }
+        terminate() { this.dead = true; }
+    }
+    const slices: (() => void)[] = [];
+    const ctx = {
+        performance: { now: () => (clock += step) },
+        setTimeout: (f: () => void, ms?: number) => {
+            if ((ms ?? 0) <= 16) { slices.push(f); return 0; }
+            timers.set(++timerId, { f, at: clock + (ms ?? 0) }); return timerId;
+        },
+        clearTimeout: (id: number) => { timers.delete(id); },
+        setInterval: (f: () => void) => { sweepFn = f; return 7; }, clearInterval: () => { sweepFn = null; },
+        Worker: AnWorker, Blob: class { }, URL: { createObjectURL: () => 'blob:gif' }, ImageData: class { },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
+    } as unknown as vm.Context & { window: unknown; LM: { skins: { gifSkins: {
+        frame(u: string, s: unknown, d: null): { key: string } | null;
+        stats(): { held: number; queued: number; running: number; notAnimated: number } } } } };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), ctx);
+    const gs = ctx.LM.skins.gifSkins;
+    const advance = (ms: number): void => {
+        clock += ms;
+        for (const [id, t] of [...timers]) if (t.at <= clock && timers.has(id)) { timers.delete(id); t.f(); }
+    };
+    /* a decode never started (the old code) is reported by the check below, not thrown */
+    const reply = (p: { id: number; w: AnWorker } | undefined, r: object): void => { if (p && p.w.onmessage) p.w.onmessage({ data: { id: p.id, r } }); };
+    const src = (): object => ({ _lmBlob: { size: 1 } });
+    /* two decodes that never answer, three animations queued behind them */
+    gs.frame('h1.gif', src(), null); gs.frame('h2.gif', src(), null);
+    for (const u of ['q1.gif', 'q2.gif', 'q3.gif']) gs.frame(u, src(), null);
+    const queuedBefore = gs.stats().queued;
+    /* the queued ones are not drawn for 31 s: the sweep frees them and they leave the queue (ANIM-02) */
+    clock += 31000; gs.frame('h1.gif', null, null); gs.frame('h2.gif', null, null);
+    if (sweepFn) (sweepFn as () => void)();
+    const queuedAfterSweep = gs.stats().queued;
+    /* the deadline ends both stuck decodes and replaces the worker; a new animation then decodes (ANIM-01) */
+    advance(30000);
+    const firstWorker = workers[0]!, stuckPost = posted[0];
+    gs.frame('n1.gif', src(), null);
+    const n1Post = posted.find((p) => p.url === 'n1.gif');
+    const recovered = firstWorker.dead && !!n1Post && n1Post.w !== firstWorker && gs.stats().running === 1;
+    /* the old worker's late answer is dropped */
+    let lateOk = true;
+    try { reply(stuckPost, { ok: true, why: '', size: 8, frames: [new ArrayBuffer(4), new ArrayBuffer(4)], ms: [100, 100] }); } catch (e) { lateOk = false; }
+    lateOk = lateOk && gs.stats().running === 1;
+    /* the decoded result keeps its slot while its frames become canvases (ANIM-03) */
+    step = 5; /* each slice's time is up at once: the conversion waits for its next slice */
+    reply(n1Post, { ok: true, why: '', size: 8, frames: [new ArrayBuffer(4), new ArrayBuffer(4), new ArrayBuffer(4)], ms: [100, 100, 100] });
+    step = 0;
+    const heldWhileConverting = gs.stats().running === 1 && slices.length > 0;
+    while (slices.length) slices.shift()!();
+    const freedAfterConvert = gs.stats().running === 0 && !!gs.frame('n1.gif', null, null);
+    /* a static picture: forgotten after NEG_IDLE without draws, checked again when drawn (ANIM-04) */
+    gs.frame('st.png', src(), null);
+    const stPost = posted.find((p) => p.url === 'st.png');
+    reply(stPost, { ok: false, why: 'static', size: 0, frames: [], ms: [] });
+    const stHeld = gs.stats().held;
+    clock += 301000; gs.frame('n1.gif', null, null);
+    if (sweepFn) (sweepFn as () => void)();
+    /* only the drawn n1 is left */
+    const stGone = gs.stats().held === 1;
+    gs.frame('st.png', src(), null);
+    const stAgain = posted.filter((p) => p.url === 'st.png').length === 2;
+    const ok = queuedBefore === 3 && queuedAfterSweep === 0 && recovered && lateOk && heldWhileConverting && freedAfterConvert && stGone && stAgain;
+    if (!ok) console.log(JSON.stringify({ queuedBefore, queuedAfterSweep, recovered, lateOk, heldWhileConverting, freedAfterConvert, stHeld, stGone, stAgain, posts: posted.map((p) => p.url) }));
+    check('gif-skins: stuck decodes end at the job deadline (worker replaced, late answer dropped), a freed queued animation leaves the queue, a result holds its slot until converted, a static picture is forgotten when not drawn (#146 LM-ANIM-01..04)', ok);
 }
 /* An animated skin download that stalls after its headers ends at the decoder's deadline as an error tried again
  * later: it held one of the two decode slots for good (two of them stopped every later animated skin). */

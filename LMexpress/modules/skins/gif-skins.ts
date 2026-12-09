@@ -365,6 +365,10 @@
 
     var MAX_FRAMES = 64, BYTE_BUDGET = 96 * 1048576, IDLE_FREE = 30000, RETRY_FAILED = 120000, SWEEP = 2000;
     var MAX_JOBS = 2, WORKER_IDLE = 30000, CONVERT_SLICE = 4, ON_SCREEN = 1000;
+    /* JOB_MS: a decode (download included) that has not answered by then ends as an error tried again later
+     * (#146 LM-ANIM-01); NEG_IDLE: a not animated or failed entry not drawn for that long is forgotten
+     * (#146 LM-ANIM-04) */
+    var JOB_MS = 60000, NEG_IDLE = 300000;
     /* state: 0 decoding, 1 ready, 2 not animated or failed (until retryAt) */
     /** @type {Map<string, LmGifEntry>} */
     var entries = new Map<string, LmGifEntry>();
@@ -434,19 +438,48 @@
         running++;
         var job: LmGifJob = { id: ++jobId, url: e.url, blob: e.blob, max: e.depth, frames: MAX_FRAMES, mainThread: false };
         e.blob = null;
+        /* #146 LM-ANIM-01: the job ends exactly once, by its answer or at JOB_MS; a decode that never answered
+         * held its slot for good and two of them stopped every later animated skin. A late answer is
+         * dropped. #146 LM-ANIM-03: the slot is held until the frames are canvases, so at most MAX_JOBS
+         * decoded results wait for their conversion. */
+        var over = false, sentTo: Worker | null = null;
+        var deadline = setTimeout(function () {
+            if (over) return;
+            /* a worker that does not answer is replaced; its other jobs end as errors tried again later */
+            if (sentTo && worker === sentTo) {
+                var stuck = sentTo;
+                worker = null;
+                try { stuck.terminate(); } catch (err) { }
+                waiting.delete(job.id);
+                var left = Array.from(waiting.values());
+                waiting.clear();
+                for (var i = 0; i < left.length; i++) left[i]({ ok: false, why: 'error', size: 0, frames: [], ms: [] });
+            }
+            end({ ok: false, why: 'error', size: 0, frames: [], ms: [] });
+        }, JOB_MS);
+        /** @param {LmGifResult} r */
+        var end = function (r: LmGifResult) {
+            if (over) return;
+            over = true;
+            clearTimeout(deadline);
+            waiting.delete(job.id);
+            settle(e, r, function () {
+                running--;
+                pump();
+            });
+        };
         /** @param {LmGifResult} r */
         var finish = function (r: LmGifResult) {
-            running--;
+            if (over) return;
             /* the worker failed to start: once more on the main thread */
             if (!r.ok && r.why === 'worker' && !job.mainThread) {
                 job.mainThread = true;
-                running++;
+                sentTo = null;
                 stats.main++;
                 lmGifDecode(job).then(finish, function () { finish({ ok: false, why: 'error', size: 0, frames: [], ms: [] }); });
                 return;
             }
-            settle(e, r);
-            pump();
+            end(r);
         };
         var w = getWorker();
         if (w) {
@@ -454,6 +487,7 @@
             waiting.set(job.id, finish);
             try {
                 w.postMessage(job);
+                sentTo = w;
                 return;
             } catch (err) {
                 waiting.delete(job.id);
@@ -470,21 +504,22 @@
         }
     }
 
-    /** @param {LmGifEntry} e @param {LmGifResult} r */
-    function settle(e: LmGifEntry, r: LmGifResult) {
-        if (entries.get(e.url) !== e) return;
+    /** @param {LmGifEntry} e @param {LmGifResult} r @param {() => void} done once, when the result is used or dropped */
+    function settle(e: LmGifEntry, r: LmGifResult, done: () => void) {
+        if (entries.get(e.url) !== e) { done(); return; }
         if (!r.ok || r.frames.length < 2 || !(r.size > 0)) {
-            /* not animated, or not decodable (no CORS, an unsupported format): the static picture for
-             * the session; a large one or an error that may pass is tried again later */
+            /* not animated, or not decodable (no CORS, an unsupported format): the static picture (until
+             * not drawn for NEG_IDLE); a large one or an error that may pass is tried again later */
             e.state = 2;
             e.retryAt = r.why === 'large' || /^HTTP 5|^error$/.test(r.why) ? nowMs() + RETRY_FAILED : Infinity;
             if (r.why === 'static') stats.stat++; else stats.failed++;
+            done();
             return;
         }
         /* the pixels go into canvases a few at a time (CONVERT_SLICE ms per slice) */
         var made: LmAppSkinCanvas[] = [], S = r.size, i = 0;
         function slice() {
-            if (entries.get(e.url) !== e) return;
+            if (entries.get(e.url) !== e) { done(); return; }
             var t0 = nowMs();
             try {
                 while (i < r.frames.length && nowMs() - t0 < CONVERT_SLICE) {
@@ -505,6 +540,7 @@
                 e.state = 2;
                 e.retryAt = nowMs() + RETRY_FAILED;
                 stats.failed++;
+                done();
                 return;
             }
             if (i < r.frames.length) {
@@ -525,6 +561,7 @@
             bytesHeld += e.bytes;
             stats.ready++;
             trim(e);
+            done();
         }
         slice();
     }
@@ -533,6 +570,13 @@
     function free(e: LmGifEntry) {
         if (entries.get(e.url) === e) entries.delete(e.url);
         if (e.state === 1) bytesHeld -= e.bytes;
+        /* a queued one leaves the queue with its downloaded picture (#146 LM-ANIM-02): it waited there,
+         * blob and all, until a decode slot came, which a stall never gave */
+        if (e.state === 0) {
+            var qi = queue.indexOf(e);
+            if (qi >= 0) queue.splice(qi, 1);
+        }
+        e.blob = null;
         e.state = 2;
         e.frames = [];
         e.keys = [];
@@ -568,7 +612,9 @@
         var t = nowMs(), d = depth();
         entries.forEach(function (e) {
             if (e.state === 2) {
-                if (t >= e.retryAt) entries.delete(e.url);
+                /* a not animated picture too, once not drawn for NEG_IDLE: one entry per picture ever drawn
+                 * stayed for the page's life and kept this timer running (#146 LM-ANIM-04) */
+                if (t >= e.retryAt || t - e.lastDraw > NEG_IDLE) entries.delete(e.url);
                 return;
             }
             /* not drawn for a while, or made at another graphics size: made again when drawn */
@@ -654,7 +700,7 @@
         /* for Copy debug info and tests: counts, animations held and their bytes */
         stats: function () {
             return { started: stats.started, ready: stats.ready, notAnimated: stats.stat, failed: stats.failed, freed: stats.freed,
-                worker: stats.worker, mainThread: stats.main, held: entries.size, bytes: bytesHeld };
+                worker: stats.worker, mainThread: stats.main, held: entries.size, bytes: bytesHeld, queued: queue.length, running: running };
         },
         decode: lmGifDecode
     };

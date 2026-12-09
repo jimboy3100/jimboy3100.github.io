@@ -579,7 +579,7 @@ interface LmGifPick { key: string; node: LmAppSkinCanvas | null }
 interface LmGifSkins {
     frame(url: string, src: LmSkinPic | null | undefined, dr: DrawRender | null): LmGifPick | null;
     stats(): { started: number; ready: number; notAnimated: number; failed: number; freed: number;
-        worker: number; mainThread: number; held: number; bytes: number };
+        worker: number; mainThread: number; held: number; bytes: number; queued: number; running: number };
     decode(job: LmGifJob): Promise<LmGifResult>;
 }
 
