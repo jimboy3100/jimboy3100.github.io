@@ -1076,6 +1076,20 @@ function liquidChecks(J, check) {
         const again = ps ? ps.impulses.slice(0, ps.impulseCount).find((p) => p.y < -0.99) : null;
         LM.liquidPiece(a, pl, -1, 0, 1, false);
         check('liquid pop: a split right after the pop surges (a popsplit) and its pieces follow; once, then splits and their pieces are ordinary; a queued piece never drawn expires', !!surge && surge.strength === K.popSplitAmp && surgeU > 0 && followed >= 1 && !!again && again.strength === K.splitAmp && rtv().pn === 0);
+        /* #146 LM-B32: a piece queued before a Rotate Map flip is of the old coordinate frame; it is
+         * dropped, the new cell starts without its launch push */
+        const LV = LM;
+        const vnr0 = LV.vnr;
+        const q = mk(800 + 300, 0, 60, false);
+        LM.liquidPiece(q, null, 1, 0, 1, true);
+        const qQueued = rtv().pn;
+        LV.vnr = (typeof vnr0 === 'number' ? vnr0 : 0) + 1;
+        LM.cells.push(q);
+        frame();
+        const sq = slot(q);
+        LV.vnr = vnr0;
+        LM.cells.splice(LM.cells.indexOf(q), 1);
+        check('#146 LM-B32 liquid piece: a piece queued before a Rotate Map flip is dropped; its new cell starts without the old frame\'s push', qQueued === 1 && !!sq && sq.ux === 0 && sq.uy === 0 && sq.impulseCount === 0 && rtv().pn === 0);
     }
     /* #126 A26 §6-§7: eats from many directions saturate the pressure (a union, not a sum; past four
      * stronger directions an eat adds only pressure); two cells sliding past each other turn their

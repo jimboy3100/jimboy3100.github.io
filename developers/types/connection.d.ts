@@ -469,6 +469,9 @@ interface LmLiquidEat {
 interface LmLiquidPiece {
     cell: LmCell | null; src: number; gen: ConnectionGeneration | 0 | undefined;
     x: number; y: number; amp: number; kick: number; ph: number; until: number;
+    /* the coordinate frame of the launch (x, y): the main view's Rotate Map and the source's display
+     * transform epoch when it was queued (liquidPieceFrame, #146 LM-B32) */
+    vnr: number; xf: number;
 }
 /* one impulse of a slot: direction (x, y) in cell radii, strength -1..1, age and life in seconds */
 interface LmLiquidImpulse { x: number; y: number; strength: number; age: number; life: number; }
@@ -1003,6 +1006,7 @@ interface LmConnection {
     liquidPop(cell: object, dx: number, dy: number): void;
     liquidPiece(cell: object, parent: object | null, lx: number, ly: number, share: number, pop: boolean): void;
     liquidDeliver(rt: LmLiquidRuntime): void;
+    liquidPieceFrame(p: LmLiquidPiece, set: boolean): boolean;
     liquidShot(rt: LmLiquidRuntime, v: LmCell): void;
     liquidFeedSeen(cell: LmCell): void;
     liquidFeeds(own: LmCell[]): void;

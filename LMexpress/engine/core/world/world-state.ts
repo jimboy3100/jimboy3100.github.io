@@ -871,7 +871,7 @@
                 cap: new Float64Array(128), fix: new Uint8Array(128), pieces: [], pn: 0, eats: [], en: 0,
                 mq: [], mn: 0, mtk: 0, msrc: -1, mgen: -1, mat: 0, mb: new Float64Array(10), mok: 0
             };
-            for (var pi = 0; pi < this._lmLqK.pieceCap; pi++) rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0 });
+            for (var pi = 0; pi < this._lmLqK.pieceCap; pi++) rt.pieces.push({ cell: null, src: 0, gen: 0, x: 0, y: 0, amp: 0, kick: 0, ph: NaN, until: 0, vnr: -1, xf: 0 });
             for (var ei = 0; ei < this._lmLqK.eatCap; ei++) rt.eats.push({ eater: null, es: null, est: 0, kind: 0, vs: null, vst: 0, sx: 0, sy: 0, size: 0, player: false, tok: 0 });
             this._lmLqRt = rt;
             if (!this._lmJellyVisHook) this.hookJellyIndexHidden();
@@ -1817,6 +1817,7 @@
             if (rt.pn >= rt.pieces.length) return;
             var c = cell as LmCell, p = rt.pieces[rt.pn++] as LmLiquidPiece;
             p.cell = c; p.src = this.liquidSrc(c); p.gen = c._lmGen;
+            this.liquidPieceFrame(p, true);
             p.x = lx / len; p.y = ly / len;
             share = share < 1 ? share : 1;
             p.kick = kick * Math.sqrt(share);
@@ -1826,13 +1827,14 @@
             this.liquidDeliver(rt);
         },
         /* The queued pieces: one whose cell now holds a slot of the same source and socket generation
-         * takes its phase and push (once); one expired, removed or of another life is dropped. */
+         * takes its phase and push (once); one expired, removed, of another life or whose launch is of
+         * another coordinate frame (a Rotate Map flip, a unit's reprojection since: #146 LM-B32) is dropped. */
         /** @param {LmLiquidRuntime} rt */
         liquidDeliver: function (rt: LmLiquidRuntime) {
             var w = 0, K = this._lmLqK;
             for (var i = 0; i < rt.pn; i++) {
                 var p = rt.pieces[i] as LmLiquidPiece, c = p.cell;
-                if (!c || c.removed || !(rt.clock <= p.until) || c._lmGen !== p.gen || this.liquidSrc(c) !== p.src) { p.cell = null; continue; }
+                if (!c || c.removed || !(rt.clock <= p.until) || c._lmGen !== p.gen || this.liquidSrc(c) !== p.src || !this.liquidPieceFrame(p, false)) { p.cell = null; continue; }
                 var s = c._lmLq;
                 if (s && s.cell === c && s.src === p.src && s.gen === p.gen) {
                     if (isFinite(p.ph)) { s.phase = s.oldPhase = p.ph; }
@@ -1844,6 +1846,15 @@
                 w++;
             }
             rt.pn = w;
+        },
+        /* the coordinate frame of a queued piece's launch: the main view's Rotate Map (vnr) and its
+         * source's display transform epoch (as liquidKeys); set: recorded, else whether it is the same */
+        /** @param {LmLiquidPiece} p @param {boolean} set @returns {boolean} */
+        liquidPieceFrame: function (p: LmLiquidPiece, set: boolean): boolean {
+            var v = typeof this.vnr === 'number' ? this.vnr : -1;
+            var xf = typeof _lmMbXfEp !== 'undefined' ? (_lmMbXfEp[p.src] || 0) : 0;
+            if (set) { p.vnr = v; p.xf = xf; return true; }
+            return p.vnr === v && p.xf === xf;
         },
         /* A new ejected cell of a main world update (agar-world-updates.js _lmWuRecords, only while
          * Liquid runs): kept for liquidFeeds at the update's commit (at most feedCap) */
@@ -1907,6 +1918,7 @@
                 if (rt.pn < rt.pieces.length) {
                     var p = rt.pieces[rt.pn++] as LmLiquidPiece;
                     p.cell = v; p.src = 0; p.gen = v._lmGen;
+                    this.liquidPieceFrame(p, true);
                     p.x = dx / d; p.y = dy / d; p.kick = K.shotKick; p.amp = 0;
                     p.ph = s.phase; p.until = rt.clock + K.pieceWait;
                 }

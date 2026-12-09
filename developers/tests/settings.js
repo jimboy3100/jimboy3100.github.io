@@ -870,10 +870,25 @@ if (!ctx.document)
         b.targetSize = 141.4;
         MT.onWorldCommit(owner2, [b, { id: 2, targetSize: 141.4, targetX: 405, targetY: 0 }]);
         const splitOk = split.length === 1 && pieces.length === 1 && pieces[0][5] === false;
+        /* #146 LM-B31: as world-state.js uses them, the parent's popsplit reaction (liquidSplit) uses up the
+         * pop that its pieces read (liquidPiece): the group's pieces go first, then the parents' reactions */
+        const order = [];
+        let popMark = true;
+        ctx.legendmod = {
+            _lmLqRt: {}, liquidSplit: () => { order.push('split'); popMark = false; },
+            liquidPop: () => { order.push('pop'); }, liquidPiece: () => { order.push(popMark ? 'piece:popsplit' : 'piece:plain'); }
+        };
+        const owner3 = { _connectSeq: 9 };
+        const c3 = { id: 1, targetSize: 200, targetX: 0, targetY: 0 };
+        MT.onWorldCommit(owner3, [c3]);
+        MT.onSplitRequest(owner3);
+        c3.targetSize = 141.4;
+        MT.onWorldCommit(owner3, [c3, { id: 2, targetSize: 141.4, targetX: 405, targetY: 0 }]);
         ctx.legendmod = keepLm;
         ctx.lmPhysicsRules = keepRules;
         ctx.performance = keepPerf;
         check('#126 A26: a confirmed own pop goes to LM.liquidPop and its piece to LM.liquidPiece (one parent, launch, mass share); a split\'s piece as a split', popOk && splitOk, [pops.length, split.length, pieces.length]);
+        check('#146 LM-B31: a split group\'s pieces reach liquidPiece before the parent\'s liquidSplit uses up its pop (' + order.join(',') + ')', order.join(',') === 'piece:popsplit,split');
     }
     check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
 }

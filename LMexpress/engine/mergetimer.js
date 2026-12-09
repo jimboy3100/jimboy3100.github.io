@@ -256,8 +256,8 @@ window.ExternalScripts = true;
      * request that went out) gives each parent of the set a very slight bulge toward its pieces'
      * centre (world-state.js liquidSplit; nothing while Liquid does not run: Classic, Jelly). A
      * confirmed pop ('pop', #126 A26 §5: an own cell ate a virus in the update of the parents' loss
-     * and the set adds up with the virus gained) goes to liquidPop instead; then each piece goes to
-     * liquidPiece with its launch from its parent's place before the split (one parent: that
+     * and the set adds up with the virus gained) goes to liquidPop instead; each piece goes (before
+     * those reactions) to liquidPiece with its launch from its parent's place before the split (one parent: that
      * parent's; several: their mass centre, and no parent named) and its share of the pieces'
      * mass (a split's pieces react only after a pop: a popsplit). Nothing is decided here about
      * which parent a piece came from beyond a single-parent group. */
@@ -295,6 +295,28 @@ window.ExternalScripts = true;
                 oy += e.y * e.prior;
                 om += e.prior;
             }
+        }
+        /* the pieces before their parents' reactions (#146 LM-B31): a popsplit's piece reads its parent's
+         * pop (liquidPiece), which the parent's own popsplit reaction (liquidSplit) then uses up */
+        if (typeof LM.liquidPiece === 'function' && om > 0) {
+            ox /= om;
+            oy /= om;
+            for (j = 0; j < F; j++) {
+                if (root(uf, P + j) !== g)
+                    continue;
+                k = st.fresh[j];
+                if (!(st.cMass[k] > 0) || !Number.isFinite(st.cX[k]) || !Number.isFinite(st.cY[k]))
+                    continue;
+                try {
+                    LM.liquidPiece(st.cCell[k], parents === 1 ? one : null, st.cX[k] - ox, st.cY[k] - oy, st.cMass[k] / sm, pop);
+                }
+                catch (e3) { }
+            }
+        }
+        for (a = 0; a < P; a++) {
+            if (root(uf, a) !== g)
+                continue;
+            k = st.pend[a].j;
             if (!Number.isFinite(st.cX[k]) || !Number.isFinite(st.cY[k]))
                 continue;
             if (pop && typeof LM.liquidPop === 'function') {
@@ -309,21 +331,6 @@ window.ExternalScripts = true;
                 }
                 catch (e2) { }
             }
-        }
-        if (typeof LM.liquidPiece !== 'function' || !(om > 0))
-            return;
-        ox /= om;
-        oy /= om;
-        for (j = 0; j < F; j++) {
-            if (root(uf, P + j) !== g)
-                continue;
-            k = st.fresh[j];
-            if (!(st.cMass[k] > 0) || !Number.isFinite(st.cX[k]) || !Number.isFinite(st.cY[k]))
-                continue;
-            try {
-                LM.liquidPiece(st.cCell[k], parents === 1 ? one : null, st.cX[k] - ox, st.cY[k] - oy, st.cMass[k] / sm, pop);
-            }
-            catch (e3) { }
         }
     }
     /** @param {number[]} uf @param {number} a @returns {number} */
