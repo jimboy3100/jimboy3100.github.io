@@ -1051,6 +1051,15 @@ compressedLimits('');
         }
         const fh = lctx.LM.ui._fakeHelpers;
         const decode = (fctx as unknown as { _lmArenaDecode?: (t: string) => { ws: string | null } })._lmArenaDecode;
+        const identify = (fctx as unknown as { _lmServerIdentity?: (ws: string, room?: (ws: string) => boolean) => { text: string | null } })._lmServerIdentity;
+        const privateEndpoints = ['wss://example.test/Arena?key=agario', 'wss://example.test/live-arena-A.agar.io?key=ABC',
+            'wss://example.test/Arena/https://target.test', 'wss://[2001:db8::1]:8443/Arena%2F/'];
+        check('RA-14-06/07: private codec retains routing bytes despite official markers', !!identify && !!decode && privateEndpoints.every(ws => {
+            const token = identify(ws).text;
+            return token === ws.slice(6) && decode(token).ws === ws;
+        }));
+        check('RA-14-07: room identity still strips the one-use ticket', !!identify &&
+            identify('wss://expanding.land/el-room/ABC234?t=synthetic', () => true).text === 'expanding.land/el-room/ABC234');
         const wsKey = 'web-arenas-live-v25-0.agario.miniclippt.com/us-east-1/54-236-34-93';
         const arena = typeof fh.serverLabel === 'function' ? fh.serverLabel(wsKey) : wsKey;
         const arenaOk = /^[a-z0-9]{7}$/.test(arena) && !!decode && decode(arena).ws === 'wss://' + wsKey;
@@ -2130,13 +2139,16 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const { ctx, unit } = mbEnv((c) => {
             Object.assign(c, {
                 _lmProtoRoot: { lookupType: (n: string) => n === 'Data' ? {} : { decode: (u8: Uint8Array) => ({ type: u8[0] }) } },
-                DecompressionStream: class { },
+                DecompressionStream: class {
+                    writable = {};
+                    readable = { getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve(), releaseLock() { } }; } };
+                },
                 Blob: class {
                     tag: number;
                     constructor(parts: Uint8Array[]) { this.tag = parts[0]![0]!; }
                     stream() {
                         started.push(this.tag);
-                        return { pipeThrough: () => ({ getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve() }; } }) };
+                        return { pipeThrough: (decoder: { readable: unknown }) => decoder.readable, pipeTo: () => Promise.resolve() };
                     }
                 }
             });

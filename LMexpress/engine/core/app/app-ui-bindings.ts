@@ -287,6 +287,9 @@
             $(document).on("click", "#server-connect", /** @param {LmJqEvent} _event @param {unknown} [origin] */ function (_event: LmJqEvent, origin?: unknown) {
                 var destination = $("#server-ws").val();
                 supersedeRoomRequest(origin, destination);
+                /* Install the address/session wait after superseding old work and before the
+                 * connection can emit its ready token synchronously. */
+                if (typeof destination === "string" && destination.trim() && typeof window.adres === "function") window.adres('lm-join', null, null);
                 app.gameServerConnect(destination);
             });
             $(document).on("click", "#server-reconnect", function () {
@@ -304,6 +307,7 @@
             $(document).on("click", "#server-join", /** @param {LmJqEvent} _event @param {unknown} [origin] */ function (_event: LmJqEvent, origin?: unknown) {
                 var destination = $("#server-token").val();
                 supersedeRoomRequest(origin, destination);
+                if (typeof destination === "string" && destination.trim() && typeof window.adres === "function") window.adres('lm-join', null, null);
                 app.gameServerJoin(destination);
             });
             /* Profile edits were written to the profile only by setPlayerSettings (Play),

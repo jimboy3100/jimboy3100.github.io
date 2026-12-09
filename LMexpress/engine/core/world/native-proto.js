@@ -127,12 +127,12 @@ async function _lmWithInflateSlot(fn, stillValid) {
         release();
     }
 }
-function _lmReadBoundedStream(stream) {
-    var reader = stream.getReader();
+async function _lmReadBoundedStream(reader) {
     var chunks = [];
     var total = 0;
-    function pump() {
-        return reader.read().then(function (step) {
+    try {
+        for (;;) {
+            var step = await reader.read();
             if (step.done) {
                 var out = new Uint8Array(total), off = 0;
                 for (var ci = 0; ci < chunks.length; ci++) {
@@ -144,16 +144,24 @@ function _lmReadBoundedStream(stream) {
             var chunk = step.value;
             if (chunk && chunk.byteLength) {
                 if (total + chunk.byteLength > LM_MAX_INFLATE_BYTES) {
-                    reader.cancel().catch(function () { });
                     throw new RangeError('Decompressed protobuf payload exceeds ' + LM_MAX_INFLATE_BYTES + ' bytes');
                 }
                 chunks.push(chunk);
                 total += chunk.byteLength;
             }
-            return pump();
-        });
+        }
     }
-    return pump();
+    catch (err) {
+        /* RA-05-03: keep the permit until cancellation settles; preserve the read failure. */
+        try {
+            await reader.cancel();
+        }
+        catch (_) { }
+        throw err;
+    }
+    finally {
+        reader.releaseLock();
+    }
 }
 /** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
 window.decodeCompressedMobileData = function (bytes, stillValid) {
@@ -174,19 +182,40 @@ window.decodeCompressedMobileData = function (bytes, stillValid) {
     /** @type {CompressionFormat[]} */
     var formats = ['deflate', 'deflate-raw', 'gzip'];
     /** @param {number} i @returns {Promise<LmProtoMessage>} */
-    var attempt = function (i) {
-        var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
-        return _lmReadBoundedStream(stream).then(function (out) {
-            return compressed.decode(out);
-        }).catch(function (err) {
-            if (err && err.name === 'RangeError')
+    var attempt = async function (i) {
+        try {
+            var decoder = new DecompressionStream(formats[i]);
+            var reader = decoder.readable.getReader();
+            var input;
+            try {
+                input = new Blob([bytes]).stream().pipeTo(decoder.writable);
+            }
+            catch (err) {
+                try {
+                    await reader.cancel();
+                }
+                catch (_) { }
+                reader.releaseLock();
+                throw err;
+            }
+            /* pipeThrough hides the input promise. Own both ends before falling back
+             * to another format or handing the semaphore permit to another request. */
+            var [read, write] = await Promise.allSettled([_lmReadBoundedStream(reader), input]);
+            if (read.status === 'rejected')
+                throw read.reason;
+            if (write.status === 'rejected')
+                throw write.reason;
+            return compressed.decode(read.value);
+        }
+        catch (err) {
+            if (err instanceof RangeError || (err && err.name === 'RangeError'))
                 throw err;
             if (stillValid && !stillValid())
                 throw err;
             if (i + 1 < formats.length)
                 return attempt(i + 1);
             throw err;
-        });
+        }
     };
     return _lmWithInflateSlot(function () { return attempt(0); }, stillValid);
 };
