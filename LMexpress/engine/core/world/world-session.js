@@ -478,9 +478,9 @@
             }
             /* with their slots (_removedIdx): a kept copy with a stale slot never left the list (its
              * fade end and the hidden-copy clean-up check the slot) */
-            /** @type {LmCell[] | null | undefined} */
-            var rem = mainOnly || (mainLost && keepSp) ? this.removedCells : null;
-            this.removedCells = rem ? lmIdxFilter(rem, '_removedIdx', isSp) : [];
+            /* the other connections' fades stay wherever their cells do (also a packet flush of the main
+             * socket: #146 LM-B44); a fade dropped is marked absent (its stale slot was read as listed) */
+            this.removedCells = keepSp ? lmIdxFilter(this.removedCells || [], '_removedIdx', isSp) : lmIdxClear(this.removedCells, '_removedIdx');
             if (scope === 'replay') {
                 this._lmGhostRows = null;
                 this._lmProtoEpoch = (this._lmProtoEpoch || 0) + 1;

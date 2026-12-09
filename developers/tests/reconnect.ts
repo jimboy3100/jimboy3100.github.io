@@ -8197,6 +8197,33 @@ pending.push((async () => {
             refused === 'false,false,false|refused16:1000,refused16:1000,refused16:1000' && held === 'true,true,true|17,21,28',
             JSON.stringify({ normal, stale, refused, held }));
     }
+
+    /* pass 11 LM-B44: the real _lmWorldReset (world-session.js) with cell-index.js: a packet flush of the main
+     * socket keeps the other connections' fades (P2's) with their slots and marks the main one absent; a
+     * connection change marks every dropped fade absent (no stale _removedIdx) */
+    {
+        type Fade = { id: number; spectator: number; _removedIdx: number };
+        const wCtx: Record<string, unknown> = {
+            console: quiet, Object, Array, Math, Date, Map,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            _isExpandingLandClient: () => false
+        };
+        const lmW: Record<string, unknown> = {};
+        wCtx.legendmod = lmW;
+        wCtx.window = wCtx;
+        vm.createContext(wCtx);
+        vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), wCtx);
+        const reset = (scope: string): { list: string; main: number; p2: number } => {
+            const main: Fade = { id: 1, spectator: 0, _removedIdx: 0 }, p2: Fade = { id: 99, spectator: 2, _removedIdx: 1 };
+            Object.assign(lmW, { indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], removedCells: [main, p2] });
+            (lmW as { _lmWorldReset(s: string, w: string): void })._lmWorldReset(scope, 'test');
+            return { list: (lmW.removedCells as Fade[]).map((c) => c.id + ':' + c._removedIdx).join(), main: main._removedIdx, p2: p2._removedIdx };
+        };
+        const packet = reset('connection-keep-spect'), conn = reset('connection');
+        check('world LM-B44 (pass 11): a packet flush of the main socket keeps P2\'s fade (slot 0) and marks the main one absent; a connection change marks every dropped fade absent',
+            packet.list === '99:0' && packet.main === -1 && conn.list === '' && conn.main === -1 && conn.p2 === -1,
+            JSON.stringify({ packet, conn }));
+    }
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
