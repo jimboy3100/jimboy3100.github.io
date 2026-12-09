@@ -90,14 +90,24 @@
         }
 
         var titleEl = document.getElementById('lm-promo-banner-title');
+        var idleText = titleEl ? titleEl.textContent : '';
         if (titleEl) titleEl.textContent = '🎁 ' + _ur('lmx.ui.claimingPromo');
 
-        if (typeof window.activateRewardLink === 'function') {
-            window.activateRewardLink(token);
+        /* 'sent' only when the request left (true): a refused or missing send (no login, no
+         * connection, no application) gives the banner back for another try (#146 B63) */
+        var sent = false;
+        try { sent = typeof window.activateRewardLink === 'function' && window.activateRewardLink(token) === true; }
+        catch (e) { sent = false; }
+        if (!sent) {
+            if (titleEl) titleEl.textContent = idleText;
+            return;
         }
 
+        var bannerEl = document.getElementById('lm-promo-reward-banner');
         setTimeout(function () {
-            if (titleEl) titleEl.textContent = '✨ ' + _ur('lmx.ui.promoSent');
+            /* the same banner, still on the page and still for this token */
+            if (!titleEl || !titleEl.isConnected || !bannerEl || bannerEl.dataset.token !== token) return;
+            titleEl.textContent = '✨ ' + _ur('lmx.ui.promoSent');
         }, 1500);
     }
 

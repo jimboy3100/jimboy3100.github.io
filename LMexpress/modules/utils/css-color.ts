@@ -51,13 +51,16 @@
     }
 
     /** Same as hexToRgb but with an alpha channel.
+     * An omitted or non-finite alpha is 1; an explicit 0 stays transparent (#146 B66) and the
+     * value is clamped to 0..1.
      * @param {number|string} hex
      * @param {number} [a]
      * @returns {string} */
     function hexToRgba(hex: number | string, a?: number): string {
         var n = typeof hex === 'string' ? parseInt(hex, 16) : hex;
-        if (!isFinite(n)) return 'rgba(0,0,0,' + (a || 1) + ')';
-        return 'rgba(' + ((n >> 16) & 0xFF) + ',' + ((n >> 8) & 0xFF) + ',' + (n & 0xFF) + ',' + (a || 1) + ')';
+        var alpha = typeof a === 'number' && isFinite(a) ? Math.max(0, Math.min(1, a)) : 1;
+        if (!isFinite(n)) return 'rgba(0,0,0,' + alpha + ')';
+        return 'rgba(' + ((n >> 16) & 0xFF) + ',' + ((n >> 8) & 0xFF) + ',' + (n & 0xFF) + ',' + alpha + ')';
     }
 
     /**

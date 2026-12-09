@@ -57,19 +57,49 @@
     function legacyCopy(text) {
         /* its own off-screen textarea: the #tempCopy input dropped the line breaks, and inside the
          * hidden leaderboard HUD nothing could be selected (#tempCopy stays for addons) */
-        var el = document.createElement('textarea');
-        el.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
-        document.body.appendChild(el);
-        el.value = text;
-        el.select();
-        var ok = false;
+        /* select() focuses the temporary box: remember the focused field (and its caret) so typing
+         * after a copy stays in the chat or form box instead of falling through to the game keys
+         * (#146 B67) */
+        var prev = document.activeElement;
+        var prevStart = null, prevEnd = null;
         try {
-            ok = document.execCommand('copy');
+            if (prev && (prev.tagName === 'INPUT' || prev.tagName === 'TEXTAREA')) {
+                prevStart = prev.selectionStart;
+                prevEnd = prev.selectionEnd;
+            }
         }
         catch (e) {
-            ok = false;
+            prevStart = prevEnd = null;
+        } /* input types without a selection throw */
+        var el = document.createElement('textarea');
+        var ok = false;
+        try {
+            el.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+            document.body.appendChild(el);
+            el.value = text;
+            el.select();
+            try {
+                ok = document.execCommand('copy');
+            }
+            catch (e) {
+                ok = false;
+            }
         }
-        el.remove();
+        finally {
+            /* restore only when the focus is still the copy's own (the box, or the body after its removal) */
+            var cur = document.activeElement;
+            el.remove();
+            var after = document.activeElement;
+            if (prev && prev !== document.body && prev.isConnected && (cur === el || after === document.body || after === null) &&
+                typeof prev.focus === 'function') {
+                try {
+                    prev.focus();
+                    if (prevStart !== null && prevEnd !== null)
+                        prev.setSelectionRange(prevStart, prevEnd);
+                }
+                catch (e) { /* a field that refuses focus or a selection keeps the browser's state */ }
+            }
+        }
         return ok;
     }
     /**

@@ -237,9 +237,11 @@
             untrack(top);
             restack();
         }, true);
-        /* windows already open when this loads, in the order they were added */
-        Array.prototype.forEach.call(D.body.children, function (el) { if (eligible(el) && visible(el)) track(el, false); });
-        if (stack.length > 1) restack();
+        /* windows already there when this loads, in the order they were added: the hidden ones too,
+         * so their attributes are observed and showing one later brings it to the front, as for a
+         * window added hidden after this (#146 B58); restack records which are shown */
+        Array.prototype.forEach.call(D.body.children, function (el) { if (eligible(el)) track(el, false); });
+        if (stack.length) restack();
         return true;
     }
     if (!init()) D.addEventListener('DOMContentLoaded', init);
