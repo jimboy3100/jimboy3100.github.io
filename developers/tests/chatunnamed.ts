@@ -617,6 +617,30 @@ const msgText = (html: string): string | null => {
     const whole = !!m && m.mass === 300;
     check('#146 LM-MED-AT-ATOMIC AgarTool: a cut update or roster changes no member; a whole update still applies',
         kept && whole, JSON.stringify({ size: AT._test.state.members.size, m }));
+    /* bhskinurl: an AgarTool player's skin (update flag 2) passes the team relay's test (the real checkSkinURL and
+     * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and
+     * written under its nick, in place of the good one; now they keep the last good skin */
+    type AtTeamMate = { id: string; skinURL: string };
+    const appT = ctx.application as { teamPlayers: AtTeamMate[]; [k: string]: unknown };
+    const cachedAt: string[] = [];
+    ctx._lmBlankSkins = {};
+    ctx.minimapCell = function (this: AtTeamMate & { nick: string }, id: string, nick: string, _skinID: string, skinURL: string) { this.id = id; this.nick = nick; this.skinURL = skinURL; };
+    (ctx.minimapCell as { prototype: object }).prototype = { setColor() { }, setPosition() { } };
+    vm.runInContext('application.checkSkinURL = ({' + mainAst.members('checkSkinURL') + '}).checkSkinURL;\n' +
+        'application._lmTeamSkinUrl = ({' + mainAst.members('_lmTeamSkinUrl') + '})._lmTeamSkinUrl;', ctx);
+    appT.checkPlayerID = (id: string): number | null => { const i = appT.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; };
+    appT.cacheCustomSkin = (nick: string, _color: string, url: string): void => { cachedAt.push(nick + '=' + url); };
+    const syncTeam = (AT._test as unknown as { syncTeam(): void }).syncTeam;
+    const goodAt = 'https://i.imgur.com/goodSkin.png';
+    const shownAt: string[] = [];
+    for (const skin of [goodAt, 'data:text/html,<b>x</b>', 'doge', 'https://%corrupt']) {
+        msg([0xc8].concat(le(1, 2), str('p'), [2], str(skin)));
+        syncTeam();
+        const tp = appT.teamPlayers.find((p) => p.id === 'at:p');
+        shownAt.push(tp ? tp.skinURL : '?');
+    }
+    check('bhskinurl AgarTool: a skin that is no loadable skin URL (data:, a word, a malformed host) keeps the player\'s last good skin and its nick entry',
+        shownAt.every((s) => s === goodAt) && cachedAt.length === 1 && cachedAt[0] === 'Original=' + goodAt, JSON.stringify({ shownAt, cachedAt }));
 }
 
 {

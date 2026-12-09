@@ -357,7 +357,11 @@
                 list.push(p);
             }
             if (p.nick !== m.nick) { p.nick = m.nick; p.skinID = m.nick; }
-            var url = m.skin && typeof a.checkSkinURL === 'function' ? a.checkSkinURL(m.skin) : '';
+            /* a skin URL another player sent: the team relay's one test (_lmTeamSkinUrl: http(s) with a host
+             * that has a dot, not cut, not found blank). checkSkinURL alone let any data: URL and a value that
+             * is no address ("doge" -> https://doge) replace the teammate's good skin and its nick's skin entry
+             * with one loadSkin never loads (its cells drew no skin); such a value now keeps the last good one */
+            var url = m.skin && typeof a._lmTeamSkinUrl === 'function' ? a._lmTeamSkinUrl(m.skin) : '';
             if (url && url !== p.skinURL) {
                 p.skinURL = url;
                 if (m.nick && typeof a.cacheCustomSkin === 'function') { try { a.cacheCustomSkin(m.nick, p.color || '#000000', url); } catch (e) { } }
