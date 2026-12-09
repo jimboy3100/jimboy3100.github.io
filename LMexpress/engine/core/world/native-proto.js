@@ -59,29 +59,37 @@ var LM_MAX_CONCURRENT_INFLATE = 4;
 var LM_MAX_INFLATE_WAITERS = 64;
 var _lmActiveInflates = 0;
 var _lmInflateWaiters = [];
-function _lmWithInflateSlot(fn, stillValid) {
+async function _lmWithInflateSlot(fn, stillValid) {
     if (stillValid && !stillValid())
-        return Promise.reject(new Error('Obsolete inflate cancelled'));
+        throw new Error('Obsolete inflate cancelled');
     var acquire;
     if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE) {
         _lmActiveInflates++;
         acquire = Promise.resolve();
     }
     else {
-        /* Evict stale waiters first so obsolete epochs never consume scarce global queue capacity. */
+        /* Evict stale waiters first so obsolete epochs never consume scarce global queue capacity.
+         * A throwing validity predicate must reject only that waiter, not the new submission. */
         for (var wi = _lmInflateWaiters.length - 1; wi >= 0; wi--) {
             var w = _lmInflateWaiters[wi];
-            if (w.valid && !w.valid()) {
-                _lmInflateWaiters.splice(wi, 1);
-                w.cancel(new Error('Obsolete inflate evicted'));
+            try {
+                if (!w.valid || w.valid())
+                    continue;
             }
+            catch (err) {
+                _lmInflateWaiters.splice(wi, 1);
+                w.cancel(err);
+                continue;
+            }
+            _lmInflateWaiters.splice(wi, 1);
+            w.cancel(new Error('Obsolete inflate evicted'));
         }
         if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
             /* lmOverload: refused for capacity, not a broken or an obsolete message (proto-account.js
              * onMobileData ends that session's queue rather than skip it: #146 LM-B55) */
             var full = new Error('Global inflate queue full');
             full.lmOverload = true;
-            return Promise.reject(full);
+            throw full;
         }
         acquire = new Promise(function (resolve, reject) {
             _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid });
@@ -90,8 +98,15 @@ function _lmWithInflateSlot(fn, stillValid) {
     var release = function () {
         while (_lmInflateWaiters.length > 0) {
             var next = _lmInflateWaiters.shift();
-            if (next.valid && !next.valid()) {
-                next.cancel(new Error('Obsolete inflate skipped'));
+            try {
+                if (next.valid && !next.valid()) {
+                    next.cancel(new Error('Obsolete inflate skipped'));
+                    continue;
+                }
+            }
+            catch (err) {
+                /* No permit has been granted to this waiter. Keep handing off the owner's permit. */
+                next.cancel(err);
                 continue;
             }
             next.run();
@@ -100,21 +115,17 @@ function _lmWithInflateSlot(fn, stillValid) {
         if (_lmActiveInflates > 0)
             _lmActiveInflates--;
     };
-    return acquire.then(function () {
-        if (stillValid && !stillValid()) {
-            release();
+    /* B28-R1: a rejected acquisition has no permit. Await outside the finally;
+     * after acquisition all exits (including throwing predicates) release exactly once. */
+    await acquire;
+    try {
+        if (stillValid && !stillValid())
             throw new Error('Obsolete inflate skipped');
-        }
-        var resP;
-        try {
-            resP = fn();
-        }
-        catch (syncErr) {
-            release();
-            throw syncErr;
-        }
-        return resP.then(function (val) { release(); return val; }, function (err) { release(); throw err; });
-    });
+        return await fn();
+    }
+    finally {
+        release();
+    }
 }
 function _lmReadBoundedStream(stream) {
     var reader = stream.getReader();
@@ -146,8 +157,13 @@ function _lmReadBoundedStream(stream) {
 }
 /** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
 window.decodeCompressedMobileData = function (bytes, stillValid) {
-    if (stillValid && !stillValid())
-        return Promise.reject(new Error('Obsolete inflate skipped'));
+    try {
+        if (stillValid && !stillValid())
+            return Promise.reject(new Error('Obsolete inflate skipped'));
+    }
+    catch (err) {
+        return Promise.reject(err);
+    }
     if (!compressed)
         return Promise.reject(new Error('uncompressedData schema not loaded'));
     if (typeof DecompressionStream !== 'function') {

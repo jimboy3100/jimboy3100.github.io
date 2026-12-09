@@ -378,20 +378,29 @@
          * multibox units' part (#137 gap 1, _lmFlushConnection; 'keep' keeps the old border's centre and
          * scale, the units' anchor, until the new border re-anchors them: LM.addSpect, _lmMbReattach) */
         _lmConnResetLink(seq, carry) {
+            /* #146 RA-01-02: the outer connect() check is too late for this reset's writes. */
+            var linkSeq = this._connectSeq;
             this._lmLastDisconnect = null;
             window._lmLastDisconnect = null;
             /* #137 gap 1: P1 alive on a reconnect to the same server beside kept units: its life ends here
              * (the new socket's setup clears play too), as on a lost socket (onClose, _lmMbMainLost) */
             var _lmMainEnds = carry === 'keep' && this === window.legendmod && !!this.play && !window._lmReplayQuiet;
             this.closeConnection();
+            if (this._connectSeq !== linkSeq)
+                return;
+            var linkSock = this.socket;
             if (carry)
                 this._lmFlushConnection(carry);
             else
                 this.flushCellsData();
+            if (this._connectSeq !== linkSeq || this.socket !== linkSock)
+                return;
             if (_lmMainEnds) {
                 this.play = false;
                 if (typeof this._lmMbMainLost === 'function')
                     this._lmMbMainLost();
+                if (this._connectSeq !== linkSeq || this.socket !== linkSock)
+                    return;
             }
             /* no replay plays on a new connection: playReplayLM sets it once the replay connection
              * has the joined recording (replay^<key> of a recording no longer in memory leaves it
@@ -405,6 +414,8 @@
              * of the main socket, so it must not survive into a new connection. */
             if (window.lmMbPlayers)
                 window.lmMbPlayers.setMainHeld(false, 'connect');
+            if (this._connectSeq !== linkSeq || this.socket !== linkSock)
+                return;
             this.accessTokenSent = false;
             this._lmAuthSentSeq = seq;
             /* Account requests wait for this connection's login response (type 11). */

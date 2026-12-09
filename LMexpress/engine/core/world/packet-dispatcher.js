@@ -355,7 +355,10 @@
             var _lmOwn18 = _lmEl18 && this.play && this.playerCellIDs ? this.playerCellIDs.slice() : null;
             var _lmDr18 = _lmEl18 ? window.drawRender : null;
             var _lmCam18 = _lmDr18 ? [_lmDr18.camX, _lmDr18.camY] : null;
-            this.flushCellsData(_lmEl18);
+            var clearSock = this.socket, clearSeq = this._connectSeq;
+            /* #146 Tab 01 re-audit: never restore old own ids, camera or identities after a reentrant flush. */
+            if (this.flushCellsData(_lmEl18) === false || this.socket !== clearSock || this._connectSeq !== clearSeq)
+                return;
             if (_lmOwn18 && _lmOwn18.length) {
                 this.playerCellIDs = _lmOwn18;
                 if (this._playerCellIDSet)
@@ -2638,46 +2641,42 @@
         //2020 jimboy3100 specific private servers
         _lmOp16(data) {
             var s = 1;
-            // Skip main client's cell updates when dead and multibox spect is active
+            var wuSock = this.socket, wuSeq = this._connectSeq;
             var _lmMbHeld = !!(window.mainPlayerDeadMbActive && this._lmKeepMainSuppressed());
+            if (this.socket !== wuSock || this._connectSeq !== wuSeq)
+                return;
             if (_lmMbHeld || this._spawnTransitGate) {
-                /* a held update is the live stream's, kept back on purpose: world traffic (_lmWuRx) */
-                if (this._lmND)
+                /* #146 RA-01-03: held traffic is eligible only after its layout was validated. */
+                if (!this._lmCellIdentityScan(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s)) {
+                    this._lmWuIncomplete(this.serverType === 'garix' ? 'Garix' : 'opcode 16');
+                    return;
+                }
+                if (this.socket === wuSock && this._connectSeq === wuSeq && this._lmND)
                     this._lmWuRx();
-                /* the cells it adds must not come back nameless and grey later */
-                if (this._lmCellIdentity)
-                    this._lmCellIdentityScan(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s);
                 return;
             }
-            /* #146 LM-B38: only an update the parser accepted (no incomplete or rejected one counted in
-             * _lmWuBadN, no throw) is world traffic: the first-world mark and the reconnect budget's
-             * deferred reset (_lmWuRx) never follow a rejected packet */
-            var _lmWuBad0 = this._lmWuBadN;
-            /* Grey-cell fix: while the spawn transit gate is active,
-             * drop ALL cell updates so stale spectate-viewport cells
-             * can't leak back in before the authoritative snapshot
-             * (above; the identities they carry are kept). */
+            var accepted = false;
             try {
-                // Garix: use dedicated parser for protocol 6-10 format
                 if (this.serverType === 'garix') {
-                    this.garixUpdateCells(data, s);
+                    accepted = this.garixUpdateCells(data, s);
                 }
                 else {
-                    //this.updateCells(new LMbuffer(data['buffer']), s);
-                    this.updateCells(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s);
+                    accepted = this.updateCells(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s);
                 }
             }
             catch (e) {
                 if (e instanceof RangeError) {
-                    /* cut short or malformed: skip the rest of this packet, but count it and say so
-                     * (rate-limited) like the Garix / Sigmally parsers do */
-                    this._lmWuIncomplete(this.serverType === 'garix' ? 'Garix' : 'opcode 16');
+                    if (this.socket === wuSock && this._connectSeq === wuSeq)
+                        this._lmWuIncomplete(this.serverType === 'garix' ? 'Garix' : 'opcode 16');
                 }
                 else {
                     throw e;
                 }
             }
-            if (this._lmND && this._lmWuBadN === _lmWuBad0)
+            /* An update may return uncommitted after a synchronous session replacement. */
+            if (this.socket !== wuSock || this._connectSeq !== wuSeq)
+                return;
+            if (accepted && this._lmND)
                 this._lmWuRx();
             this.countPps();
         },

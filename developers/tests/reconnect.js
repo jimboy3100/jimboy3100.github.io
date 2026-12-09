@@ -3875,7 +3875,7 @@ pending.push((async () => {
         _lmKeepMainSuppressed: () => false, isSocketOpen: () => true,
         _lmWuIncomplete() { this._lmWuBadN++; },
         updateCells() { if (!this.accept)
-            throw new RangeError('cut short'); },
+            throw new RangeError('cut short'); return true; },
         countPps() { this.pps++; }
     });
     const pkt = new DataView(new Uint8Array([16]).buffer);
@@ -3885,6 +3885,46 @@ pending.push((async () => {
     lm._lmOp16(pkt);
     const accepted = lm._lmND.worldApplied && lm._lmND.wMsgAt === 9000 && lm._reconnAttempts === 0 && lm._reconnStartTime === 0 && marks.join() === 'lm:first-world-update';
     check('#146 B38: a rejected world update marks no world applied and keeps the reconnect budget; an accepted one marks it and resets the budget', rejected && accepted, JSON.stringify({ rejected, accepted, nd: lm._lmND, att: lm._reconnAttempts, marks }));
+})();
+/* #146 RA-01-01/02: real flush continuation and real connect/link reset, with synchronous replacement. */
+(() => {
+    for (const packet of [true, false]) {
+        const noop = () => { };
+        const conn = {
+            _connectSeq: 1, socket: {}, _lmWorldReset: noop, connectionIntegrity: false,
+            flushSpecsData() { conn.specFlush = true; }
+        };
+        const w = { legendmod: conn, _lmHooks: { emit(n) {
+                    if (n !== 'worldFlush')
+                        return;
+                    Object.assign(conn, { _connectSeq: 2, socket: {}, ghostCells: [42], _colorByRawMap: new Map([['B', 'blue']]),
+                        srvViewMinX: 123, Waves: [42], mapMaxX: 9999 });
+                } } };
+        const make = new Function('LM', 'drawRender', 'ogario', 'lmMbPlayers', 'lmSetMbUnit', 'lmTimeAlive', 'spects', 'window', '_lmFoodBox', 'return ({' + srcAst.members('LM/flushCellsData') + '});');
+        const host = make(conn, {}, {}, { selectPlayer: noop }, noop, noop, [], w, undefined);
+        if (packet)
+            host.flushCellsData.call(conn, true);
+        else
+            host.flushCellsData.call(conn);
+        check('#146 RA-01-01: reentry in worldFlush preserves replacement world (packet=' + packet + ')', conn.ghostCells.length === 1 && conn._colorByRawMap.size === 1 &&
+            conn.srvViewMinX === 123 && conn.Waves.length === 1 && conn.mapMaxX === 9999 && !conn.specFlush);
+    }
+    const w = world({ loggedIn: false }), L = w.LM;
+    const A = 'wss://imsolo.pro:2102/';
+    let entered = false;
+    L.flushCellsData = () => {
+        if (entered)
+            return;
+        entered = true;
+        L.connect(EL);
+        Object.assign(L, { clientKey: 44, protocolKey: 55, loginConfirmed: true, connectionIntegrity: true,
+            _lmAuthSentSeq: L._connectSeq, _lmND: { seq: L._connectSeq, live: true, worldApplied: true }, _lmServerBorder: { owner: 'B' } });
+    };
+    L.connect(A);
+    const d = L._lmND;
+    check('#146 RA-01-02: real nested connect during link flush keeps replacement keys, auth, diagnostics and border', entered && L._connectSeq === 2 && L.ws === EL && w.sockets.length === 1 &&
+        L.clientKey === 44 && L.protocolKey === 55 && L.loginConfirmed === true && L.connectionIntegrity === true &&
+        L._lmAuthSentSeq === 2 && d.seq === 2 && d.live && d.worldApplied && !!L._lmServerBorder);
 })();
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
 (() => {
@@ -8656,6 +8696,153 @@ pending.push((async () => {
         }
         await Promise.all(stressPs);
         check('proto LM-B28-R1: 8 consecutive epoch resets x 12 submissions never exceed 4 active decoders', stressPeakWhilePinned === 4 && peakActiveReaders <= 4, JSON.stringify({ stressPeakWhilePinned, peakActiveReaders }));
+        /* #146 LM-B28: exercise the generated semaphore directly. Fresh VM per scenario,
+         * and observe settlement after tick() rather than await a potentially orphaned waiter. */
+        const inflateFixture = () => {
+            const ctx = { console, Promise, Error, Uint8Array };
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            vm.runInContext(npJs, ctx);
+            return ctx;
+        };
+        const inflateIdle = (f) => f._lmActiveInflates === 0 && f._lmInflateWaiters.length === 0;
+        const observeInflate = (p) => {
+            const r = { settled: false, ok: false };
+            void p.then(v => { r.settled = true; r.ok = true; r.value = v; }, e => { r.settled = true; r.error = e; });
+            return r;
+        };
+        const pinnedInflates = async (f) => {
+            const unblock = [];
+            const owners = Array.from({ length: 4 }, () => observeInflate(f._lmWithInflateSlot(() => new Promise(resolve => unblock.push(resolve)))));
+            await tick();
+            return { unblock, owners };
+        };
+        {
+            const f = inflateFixture();
+            const failure = new Error('post-acquisition predicate');
+            let calls = 0, started = false;
+            const result = observeInflate(f._lmWithInflateSlot(async () => { started = true; return 1; }, () => {
+                if (++calls === 2)
+                    throw failure;
+                return true;
+            }));
+            await tick();
+            check('proto LM-B28: throwing post-grant predicate rejects and releases its permit', result.settled && !result.ok && result.error === failure && !started && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const failure = new Error('handoff predicate');
+            const { unblock, owners } = await pinnedInflates(f);
+            let throwing = false, badStarted = false;
+            const bad = observeInflate(f._lmWithInflateSlot(async () => { badStarted = true; return 8; }, () => {
+                if (throwing)
+                    throw failure;
+                return true;
+            }));
+            const good = observeInflate(f._lmWithInflateSlot(async () => 9));
+            throwing = true;
+            unblock[0](7);
+            await tick();
+            const handoffOk = owners[0].settled && owners[0].ok && owners[0].value === 7 &&
+                bad.settled && !bad.ok && bad.error === failure && !badStarted &&
+                good.settled && good.ok && good.value === 9 &&
+                f._lmActiveInflates === 3 && f._lmInflateWaiters.length === 0;
+            unblock.slice(1).forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28: throwing queued predicate cannot orphan waiter or corrupt releasing owner', handoffOk && owners.every(o => o.settled && o.ok) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const failure = new Error('eviction predicate');
+            const { unblock, owners } = await pinnedInflates(f);
+            let throwing = false, badStarted = false, admissionThrew = false;
+            const bad = observeInflate(f._lmWithInflateSlot(async () => { badStarted = true; return 8; }, () => {
+                if (throwing)
+                    throw failure;
+                return true;
+            }));
+            throwing = true;
+            let good;
+            try {
+                good = observeInflate(f._lmWithInflateSlot(async () => 9));
+            }
+            catch (_) {
+                admissionThrew = true;
+            }
+            await tick();
+            const evictionOk = !admissionThrew && bad.settled && !bad.ok && bad.error === failure &&
+                !badStarted && f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 1;
+            unblock.forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28: throwing stale-waiter predicate rejects only that waiter during eviction', evictionOk && !!good && good.settled && good.ok && good.value === 9 &&
+                owners.every(o => o.settled && o.ok) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const failure = new Error('initial predicate');
+            let syncThrow = false;
+            let sem;
+            let pub;
+            try {
+                sem = observeInflate(f._lmWithInflateSlot(async () => 1, () => { throw failure; }));
+            }
+            catch (_) {
+                syncThrow = true;
+            }
+            try {
+                pub = observeInflate(f.decodeCompressedMobileData(new Uint8Array([1]), () => { throw failure; }));
+            }
+            catch (_) {
+                syncThrow = true;
+            }
+            await tick();
+            check('proto LM-B28: initial predicate exceptions are rejected promises, never synchronous throws', !syncThrow && !!sem && sem.settled && !sem.ok && sem.error === failure &&
+                !!pub && pub.settled && !pub.ok && pub.error === failure && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const syncFailure = new Error('sync decoder'), asyncFailure = new Error('async decoder');
+            const a = observeInflate(f._lmWithInflateSlot(() => { throw syncFailure; }));
+            const b = observeInflate(f._lmWithInflateSlot(() => Promise.reject(asyncFailure)));
+            await tick();
+            check('proto LM-B28: both decoder failure paths preserve rejection identity and drain permits', a.settled && !a.ok && a.error === syncFailure &&
+                b.settled && !b.ok && b.error === asyncFailure && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const { unblock, owners } = await pinnedInflates(f);
+            let calls = 0, started = false;
+            /* initial check, handover check, then invalidation at the post-grant check */
+            const cancelled = observeInflate(f._lmWithInflateSlot(async () => { started = true; return 1; }, () => ++calls < 3));
+            unblock[0](7);
+            await tick();
+            const grantedCancelOk = cancelled.settled && !cancelled.ok && !started && calls === 3 &&
+                owners[0].settled && owners[0].ok && owners[0].value === 7 &&
+                f._lmActiveInflates === 3 && f._lmInflateWaiters.length === 0;
+            const next = observeInflate(f._lmWithInflateSlot(async () => 9));
+            await tick();
+            unblock.slice(1).forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28: cancellation immediately after handover releases the acquired permit', grantedCancelOk && next.settled && next.ok && next.value === 9 &&
+                owners.every(o => o.settled && o.ok) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const { unblock, owners } = await pinnedInflates(f);
+            const started = [];
+            const queued = Array.from({ length: 66 }, (_, i) => observeInflate(f._lmWithInflateSlot(async () => { started.push(i); return i; })));
+            const isOverload = (err) => !!err &&
+                err.lmOverload === true;
+            await tick();
+            const capacityOk = f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 64 &&
+                started.length === 0 && queued.slice(0, 64).every(o => !o.settled) &&
+                queued.slice(64).every(o => o.settled && !o.ok && isOverload(o.error));
+            unblock.forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28/B55: exactly 68 accepted, two refused as overload, FIFO and complete settlement', capacityOk && owners.every(o => o.settled && o.ok) &&
+                queued.slice(0, 64).every((o, i) => o.settled && o.ok && o.value === i) &&
+                started.length === 64 && started.every((v, i) => v === i) && inflateIdle(f));
+        }
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
         void origDecode;

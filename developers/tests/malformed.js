@@ -1205,8 +1205,8 @@ compressedLimits('');
             const rec = {
                 _spawnTransitGate: gate,
                 _lmCellIdentity: new Map(),
-                updateCells(b, s) { calls.push(['apply', Array.from(b), s]); },
-                _lmCellIdentityScan(b, s) { calls.push(['identity', Array.from(b), s]); },
+                updateCells(b, s) { calls.push(['apply', Array.from(b), s]); return true; },
+                _lmCellIdentityScan(b, s) { calls.push(['identity', Array.from(b), s]); return true; },
                 countPps() { }
             };
             op16With({ LmByteReader: PacketBuffer }).call(rec, dv);
@@ -2661,6 +2661,9 @@ let fmInflateProbe = () => Promise.resolve();
     const Lx = L;
     const stamp = L._lmLastWorldUpdate = 7;
     let fresh = null;
+    let readiness = 0;
+    Lx._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    Lx._lmWuRx = () => { readiness++; };
     Lx._lmSpecCell = {};
     Lx._lmSpecCellEaten = () => {
         Lx.socket = {};
@@ -2683,8 +2686,282 @@ let fmInflateProbe = () => Promise.resolve();
     const ids = Object.keys(L.indexedCells).join();
     check('#146 LM-COMBO-WORLD-REENTRY: a world started by an eat event during an update keeps its own cells (' + ids + ', ' + L.cells.length +
         ' cell, stamp ' + L._lmLastWorldUpdate + (threw ? ', threw ' + threw : '') + '), gets none of the old update\'s records or removals and no commit stamp', !threw && !!fresh && ids === '33' && L.indexedCells[33] === fresh && !fresh.removed && L.cells.length === 1 && L._lmLastWorldUpdate === stamp);
+    check('#146 RA-01-03: aborted eat update never marks replacement world ready', readiness === 0);
+    delete Lx._lmND;
+    delete Lx._lmWuRx;
     delete Lx.socket;
     delete Lx._connectSeq;
+}
+/* #146 RA-01-03: a held update needs a complete layout even without a retained identity map. */
+{
+    for (const pack of [(p) => p, compressed]) {
+        reset(L, 'agario');
+        L._spawnTransitGate = true;
+        let readiness = 0;
+        L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+        L._lmWuRx = () => { readiness++; };
+        feed(pack([16]));
+        const rejected = readiness === 0;
+        feed(pack(world([], [], [])));
+        check('#146 RA-01-03: held malformed opcode 16 cannot grant readiness; valid held update can', rejected && Number(readiness) === 1);
+        delete L._lmND;
+        delete L._lmWuRx;
+    }
+    /* A private layout with a zero sentinel ends its remove list early. It is valid
+     * held traffic but must never be scanned as an agar/legacy identity list. */
+    reset(L, 'garix');
+    L._spawnTransitGate = true;
+    const retained = new Map([[123, { name: 'kept' }]]);
+    L._lmCellIdentity = retained;
+    let privateReady = 0;
+    L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    L._lmWuRx = () => { privateReady++; };
+    feed([16]);
+    const privateRejected = privateReady === 0;
+    feed([16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]);
+    check('#146 RA-01-03: held private sentinel layout validates without touching the agar identity map', privateRejected && Number(privateReady) === 1 && retained.size === 1 && retained.has(123));
+    delete L._lmND;
+    delete L._lmWuRx;
+    reset(L, 'agario');
+}
+/* #146 RA-01-04: a replacement created in the commit hook must not receive the old death check. */
+{
+    reset(L, 'agario');
+    let deaths = 0, readiness = 0, hooks = 0;
+    const oldDeath = L._lmOwnDeathCheck, oldHooks = L.g._lmHooks;
+    L._lmOwnDeathCheck = () => { deaths++; };
+    L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    L._lmWuRx = () => { readiness++; };
+    L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit(n) {
+            if (n !== 'worldCommitted')
+                return;
+            hooks++;
+            L.socket = {};
+            L._connectSeq = (+(L._connectSeq || 0)) + 1;
+        } };
+    try {
+        feed(world([], [], []));
+        check('#146 RA-01-04: commit callback replacement receives no stale death check or readiness', hooks === 1 && deaths === 0 && readiness === 0);
+    }
+    finally {
+        L._lmOwnDeathCheck = oldDeath;
+        L.g._lmHooks = oldHooks;
+        delete L._lmND;
+        delete L._lmWuRx;
+        delete L.socket;
+        delete L._connectSeq;
+    }
+}
+/* #146 Tab 01 re-audit: ClearAll must not restore a superseded world's saved own ids or camera. */
+{
+    reset(L, 'expandingland');
+    const oldFlush = L.flushCellsData;
+    const oldDr = L.g.drawRender;
+    const dr = { camX: 7, camY: 8 };
+    L.g.drawRender = dr;
+    L.play = true;
+    L.socket = {};
+    L._connectSeq = 1;
+    L.playerCellIDs = [11];
+    L._playerCellIDSet = new Set([11]);
+    dr.camX = 7;
+    dr.camY = 8;
+    L.flushCellsData = () => {
+        L.socket = {};
+        L._connectSeq = 2;
+        L.playerCellIDs = [22];
+        L._playerCellIDSet = new Set([22]);
+        L._lmCellIdentity = new Map([[22, { name: 'new' }]]);
+        dr.camX = 99;
+        dr.camY = 100;
+    };
+    try {
+        feed([18]);
+        check('#146 re-audit: ClearAll replacement keeps new IDs, identity and camera', L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) && dr.camX === 99 && dr.camY === 100);
+    }
+    finally {
+        L.flushCellsData = oldFlush;
+        L.g.drawRender = oldDr;
+        delete L.socket;
+        delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+/* Same-socket worldFlush reentry, using the real flush and ClearAll methods. */
+{
+    reset(L, 'expandingland');
+    const oldDr = L.g.drawRender, oldHooks = L.g._lmHooks;
+    const dr = { camX: 7, camY: 8 };
+    L.g.drawRender = dr;
+    L.socket = {};
+    L._connectSeq = 1;
+    L.play = true;
+    L.playerCellIDs = [11];
+    L._playerCellIDSet = new Set([11]);
+    L._lmCellIdentity = new Map([[11, { name: 'old' }]]);
+    const resetWorld = L._lmWorldReset;
+    L.g._lmHooks = { has: () => false, emit(n) {
+            if (n !== 'worldFlush')
+                return;
+            resetWorld.call(L, 'replay', 'nested same-socket reset');
+            L.playerCellIDs = [22];
+            L._playerCellIDSet = new Set([22]);
+            L._lmCellIdentity = new Map([[22, { name: 'new' }]]);
+            L.ghostCells = [{ id: 22 }];
+            L.Waves = [22];
+            L.srvViewMinX = 123;
+            dr.camX = 99;
+            dr.camY = 100;
+        } };
+    try {
+        feed([18]);
+        check('#146 re-audit: real ClearAll and flush stop at a nested same-socket world reset', L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) &&
+            L.ghostCells.length === 1 && L.Waves.length === 1 &&
+            L.srvViewMinX === 123 && dr.camX === 99 && dr.camY === 100);
+    }
+    finally {
+        L.g.drawRender = oldDr;
+        L.g._lmHooks = oldHooks;
+        delete L.socket;
+        delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+/* Removal callbacks can replace the index on the same socket (replay reset) or a new connection.
+ * Both the normal remove loop and the shared fault loop must stop before touching a reused id. */
+{
+    const R = L.g.LmByteReader;
+    const raw = Uint8Array.from([2, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+    const resetWorld = L._lmWorldReset;
+    const fault = L._lmWuFault;
+    const remove = L._lmWuRemovals;
+    for (const isFault of [false, true])
+        for (const same of [false, true]) {
+            reset(L, 'agario');
+            L.socket = {};
+            L._connectSeq = 1;
+            L._lmWuStep = 1;
+            let newRemoved = 0, oldRemoved = 0;
+            const second = { removeCell() { newRemoved++; } };
+            L.indexedCells = {
+                1: { removeCell() {
+                        oldRemoved++;
+                        if (!same) {
+                            L.socket = {};
+                            L._connectSeq = 2;
+                        }
+                        resetWorld.call(L, 'replay', 'test reentry');
+                        L.indexedCells[2] = second;
+                    } },
+                2: { removeCell() { oldRemoved++; } }
+            };
+            const v = new R(raw.buffer, 0, raw.length);
+            if (isFault)
+                fault.call(L, v, 0, 0);
+            else
+                remove.call(L, v, 0, null);
+            check('#146 re-audit: ' + (isFault ? 'fault' : 'normal') + ' remove loop stops on ' + (same ? 'same-socket reset' : 'new socket'), oldRemoved === 1 && newRemoved === 0 && L.indexedCells[2] === second);
+        }
+    delete L.socket;
+    delete L._connectSeq;
+    reset(L, 'agario');
+}
+/* A same-socket world replacement during an eat must not apply the later records or commit. */
+{
+    reset(L, 'agario');
+    const oldEats = L._lmWuEats;
+    const resetWorld = L._lmWorldReset;
+    L.socket = {};
+    L._connectSeq = 1;
+    L._lmLastWorldUpdate = 7;
+    L._lmWuEats = () => { resetWorld.call(L, 'replay', 'test same socket reset'); return false; };
+    try {
+        feed(world([], [{ id: 34, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Old34' }], []));
+        check('#146 re-audit: same-socket reset during eat aborts old records and commit', Object.keys(L.indexedCells).length === 0 && L._lmLastWorldUpdate === 7);
+    }
+    finally {
+        L._lmWuEats = oldEats;
+        delete L.socket;
+        delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+/* #146 Tab 01: a listener can replace the session within one eat event, before quest and
+ * recording bookkeeping. Preserve the normal notification and suppress only obsolete effects. */
+{
+    const oldEvents = L.g.LMEvents, oldLive = L.g._lmRecLive, oldRec = L.g._lmRecEv, oldHud = L.g._lmQuestHudOn;
+    const oldFollow = L._lmSpecCellEaten, oldSpec = L._lmSpecCell, oldQuest = L._lmQuestHudEat;
+    const eatEvents = L._lmWuEatEvents;
+    try {
+        for (const mode of ['normal', 'follow', 'kill']) {
+            reset(L, 'agario');
+            L.socket = {};
+            L._connectSeq = 1;
+            L._lmSpecCell = {};
+            let kills = 0, quests = 0, recs = 0;
+            const swap = () => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
+            L._lmSpecCellEaten = () => { if (mode === 'follow')
+                swap(); };
+            L._lmQuestHudEat = () => { quests++; };
+            L.g.LMEvents = { _has: (n) => n === 'kill', emit(n) { if (n === 'kill') {
+                    kills++;
+                    if (mode === 'kill')
+                        swap();
+                } } };
+            L.g._lmQuestHudOn = true;
+            L.g._lmRecLive = true;
+            L.g._lmRecEv = () => { recs++; };
+            eatEvents.call(L, 1, { isPlayerCell: true, size: 100 }, 2, { size: 80, targetNick: 'Victim' }, false, 80);
+            check('#146 re-audit: eat effects belong to the original session (' + mode + ')', mode === 'normal' ? kills === 1 && quests === 1 && recs === 1 :
+                kills === (mode === 'kill' ? 1 : 0) && quests === 0 && recs === 0);
+        }
+    }
+    finally {
+        L.g.LMEvents = oldEvents;
+        L.g._lmRecLive = oldLive;
+        L.g._lmRecEv = oldRec;
+        L.g._lmQuestHudOn = oldHud;
+        L._lmSpecCellEaten = oldFollow;
+        L._lmSpecCell = oldSpec;
+        L._lmQuestHudEat = oldQuest;
+        delete L.socket;
+        delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+/* A record phase that invokes an extension callback must not continue publishing later records. */
+{
+    const R = L.g.LmByteReader;
+    const oldId = L._lmWuRecIdentity, oldLook = L._lmWuRecLook, oldCell = L._lmWuRecCell, oldApply = L._lmWuRecApply;
+    const records = L._lmWuRecords;
+    try {
+        for (const mode of ['normal', 'look', 'apply']) {
+            reset(L, 'agario');
+            L.socket = {};
+            L._connectSeq = 1;
+            const seen = [];
+            const swap = () => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
+            L._lmWuRecIdentity = () => { };
+            L._lmWuRecLook = (_rec, id) => { if (mode === 'look' && id === 1)
+                swap(); };
+            L._lmWuRecCell = (_rec, id) => { seen.push('cell:' + L._connectSeq + ':' + id); return {}; };
+            L._lmWuRecApply = (_rec, id) => { seen.push('apply:' + L._connectSeq + ':' + id); if (mode === 'apply' && id === 1)
+                swap(); };
+            const raw = Uint8Array.from(world([], [{ id: 1, x: 1, y: 1, size: 50 }, { id: 2, x: 2, y: 2, size: 50 }], []));
+            records.call(L, new R(raw.buffer, 0, raw.length), 3, null, 0);
+            check('#146 re-audit: record loop stops after an ownership-changing callback (' + mode + ')', mode === 'normal' ? seen.join() === 'cell:1:1,apply:1:1,cell:1:2,apply:1:2' :
+                mode === 'look' ? seen.length === 0 : seen.join() === 'cell:1:1,apply:1:1');
+        }
+    }
+    finally {
+        L._lmWuRecIdentity = oldId;
+        L._lmWuRecLook = oldLook;
+        L._lmWuRecCell = oldCell;
+        L._lmWuRecApply = oldApply;
+        delete L.socket;
+        delete L._connectSeq;
+        reset(L, 'agario');
+    }
 }
 /* #126 A10, A25: with Liquid running (LM._lmLqRt), a main world update opens its accepted motion after
  * the walk, stages the accepted position of each record whose cell holds a slot (not a pellet's) and
@@ -2726,6 +3003,47 @@ let fmInflateProbe = () => Promise.resolve();
     feed(world([], [{ id: 61, x: 11, y: 11, size: 100 }], []));
     const want = ['open:0:3:true:null', 'commit:0:3:null', 'open:0:3:true:null', 'stage:9:61:7:8', 'commit:0:3:null', 'open:0:3:true:null', 'stage:9:61:9:9', 'drop:9'];
     check('#126 A10: a main world update stages a slot\'s accepted position and publishes it only at its commit; a faulted one drops it; without Liquid nothing (' + log.join(' ') + ')', faulted && log.length === n && log.join() === want.join());
+}
+/* #146 Tab 01: the completed packet's finally must not clear a newer Liquid transaction
+ * opened by a synchronous commit callback in the same socket, generation and cell index. */
+{
+    reset(L, 'agario');
+    const oldHooks = L.g._lmHooks;
+    const keys = ['_lmLqRt', 'liquidMotionOpen', 'liquidMotionCommit', 'liquidMotionDrop',
+        'liquidEatsDrop', 'liquidEatsCommit', 'liquidFeeds'];
+    const saved = keys.map(k => L[k]);
+    const rt = { mtk: 0, mok: 0, en: 0, feed: [] };
+    let seq = 0;
+    Object.assign(L, {
+        _lmLqRt: rt,
+        liquidMotionOpen() { if (rt.mtk)
+            return 0; rt.mok = 0; return rt.mtk = ++seq; },
+        liquidMotionCommit() { rt.mok = rt.mtk; rt.mtk = 0; return 0; },
+        liquidMotionDrop(tok) { if (rt.mtk === tok)
+            rt.mtk = 0; },
+        liquidEatsDrop() { rt.en = 0; rt.mok = 0; },
+        liquidEatsCommit() { rt.en = 0; },
+        liquidFeeds() { rt.feed.length = 0; }
+    });
+    try {
+        L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit() { } };
+        feed(world([], [], []));
+        const healthy = rt.mtk === 0 && rt.en === 0 && rt.feed.length === 0;
+        L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit(n) {
+                if (n !== 'worldCommitted')
+                    return;
+                L.liquidMotionOpen();
+                rt.feed.push('replacement');
+                rt.en = 1;
+            } };
+        feed(world([], [], []));
+        check('#146 final audit: old Liquid cleanup preserves a newer same-world token and its staging', healthy && Number(rt.mtk) === 3 && Number(rt.en) === 1 && rt.feed.join() === 'replacement');
+    }
+    finally {
+        L.g._lmHooks = oldHooks;
+        keys.forEach((k, i) => { L[k] = saved[i]; });
+        reset(L, 'agario');
+    }
 }
 /* #119 F1: the same on Sigmally (its own layout: i16 position, 3 bytes and a string after the flags;
  * an eater 0 ends its eats): a fault while a walked update is applied still applies its eats and

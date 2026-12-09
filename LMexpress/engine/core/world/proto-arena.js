@@ -51,17 +51,24 @@
                 case 16:
                     /* Same as uncompressed opcode 16: agar.io sends most cell updates
                      * here, so the dead main client's viewport must be dropped too. */
+                    var wuSock = this.socket, wuSeq = this._connectSeq;
                     var _lmMbHeldZ = !!(window.mainPlayerDeadMbActive && this._lmKeepMainSuppressed());
+                    if (this.socket !== wuSock || this._connectSeq !== wuSeq)
+                        break;
                     if (_lmMbHeldZ || this._spawnTransitGate) {
-                        if (this._lmND)
+                        if (!this._lmCellIdentityScan(message, e)) {
+                            this._lmWuIncomplete('compressed opcode 16');
+                            break;
+                        }
+                        if (this.socket === wuSock && this._connectSeq === wuSeq && this._lmND)
                             this._lmWuRx();
-                        if (this._lmCellIdentity)
-                            this._lmCellIdentityScan(message, e);
                         break;
                     }
                     var _tPkt = performance.now();
-                    this.updateCells(message, e);
-                    /* only an accepted update is world traffic (#146 LM-B38: a rejected one throws above) */
+                    var accepted = this.updateCells(message, e);
+                    /* #146 RA-01-03: a superseded update returned without committing. */
+                    if (!accepted || this.socket !== wuSock || this._connectSeq !== wuSeq)
+                        break;
                     if (this._lmND)
                         this._lmWuRx();
                     this.countPps();

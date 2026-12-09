@@ -38,13 +38,17 @@
          * (_lmIdMem) current, so cells it added are not nameless and grey once updates flow again.
          * Elsewhere the identities exist only after the multibox death switch (agar.io format). */
         /** @param {LmWuBuffer} view @param {number} offset */
-        _lmCellIdentityScan(view: LmWuBuffer, offset: number) {
+        _lmCellIdentityScan(view: LmWuBuffer, offset: number): boolean {
             /** @type {Map<number, LmCellIdentity> | null | undefined} */
             var mem: Map<number, LmCellIdentity> | null | undefined = this._lmCellIdentity;
-            if (!mem) return;
-            /* a packet updateCells would drop (a section cut short) keeps every identity */
-            var rem = this._lmWorldWalk(view, offset);
-            if (rem < 0) return;
+            /* #146 RA-01-03: even without an identity store, held world traffic must be valid.
+             * A cut-short packet keeps every identity and cannot grant readiness. */
+            var lay = this.serverType === 'garix' ? this._lmWuLay.garix : undefined;
+            var rem = this._lmWorldWalk(view, offset, null, lay);
+            if (rem < 0) return false;
+            /* Garix has its own record/identity apply path. Its sentinel-terminated remove list
+             * must not be interpreted by this agar/legacy identity scanner. */
+            if (!mem || lay) return true;
             var str = /** @param {number} at */ function (at: number) {
                 for (var text = ''; view[at]; at++) text += String.fromCharCode(view[at]);
                 try { return decodeURIComponent(escape(text)); } catch (e) { return text; }
@@ -76,6 +80,7 @@
                 if (accKnown) { e.acc = view.readUInt32LE(r.acc); e.accKnown = true; }
             });
             for (n = view.readUInt16LE(rem), i = 0; i < n; i++) mem.delete(view.readUInt32LE(rem + 2 + 4 * i));
+            return true;
         },
     });
     window._lmCore_world_identity_scan = true;
