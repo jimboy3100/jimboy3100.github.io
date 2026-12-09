@@ -74,7 +74,8 @@
     function joinSIPonstart1() {
         if (typeof window.realmodereturnfromStart === 'function') window.realmodereturnfromStart();
         var sipValue = window.getParameterByName('sip', launch.url);
-        if (window.master) window.master.setServerToken(sipValue ? sipValue.replace('live-arena-', '').replace('.agar.io', '') : '');
+        var sipToken = (LM.server && LM.server.sipToken) || String;
+        if (window.master) window.master.setServerToken(sipValue ? sipToken(sipValue) : '');
         if (window.region != null && window.realmode != null) {
             window.currentIPopened = true;
             /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
@@ -93,7 +94,8 @@
             }
             var rawSip = window.getParameterByName('sip', launch.url);
             if (!rawSip) return;
-            var sipTarget = rawSip.replace('live-arena-', '').replace('.agar.io', '');
+            var sipToken = (LM.server && LM.server.sipToken) || String;
+            var sipTarget = sipToken(rawSip);
             if (launch.realmodePS != null && window.region != null && window.region === 'Private') {
                 if (window.master) window.master.setRegionCopies(window.region, ['list']);
                 if (typeof window.deleteGamemode === 'function') window.deleteGamemode();
@@ -340,9 +342,10 @@
             var searchedtoken = String((app ? sessionToken : (readyToken ?? $('#server-token').val())) || '').trim();
             var wanted = _lmServerKey(searchedtoken);
             var draftKey = _lmServerKey($('#server-token').val());
-            /* The existing relay cannot preserve routing queries (RA-14-07). Do not send a
-             * query-bearing token, which may contain a private credential, for optional metadata. */
-            if (searchedtoken.length < 4 || /[?#]/.test(searchedtoken) ||
+            /* The relay owns its public endpoint policy. If it is not loaded, retain
+             * the conservative previous guard instead of publishing an unknown query. */
+            var publicToken = LM.server && LM.server.relayPublicToken;
+            if (searchedtoken.length < 4 || (typeof publicToken === 'function' ? !publicToken(searchedtoken) : /[?#]/.test(searchedtoken)) ||
                 (readyToken !== undefined && _lmServerKey(readyToken) !== wanted)) { cancelInfo(); return; }
             try { client = window.getSNEZServers('NoText', searchedtoken); }
             catch (e) { cancelInfo(); throw e; }
@@ -360,7 +363,7 @@
                 var nicknameToIgnore = $('#nick').val() || '';
                 /* only the players on this server vote: the relay also lists a nickname or a longer
                  * token that contains it, whose region and mode were applied here (#146 LM-SEARCH-09); the
-                 * same server in other case or with a trailing slash votes too */
+                 * host case and root slash aliases are equivalent, but routing path/query bytes are not */
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
                     if (record.nickname === nicknameToIgnore || _lmServerKey(record.token) !== wanted) continue;

@@ -2918,44 +2918,32 @@ function verifyAutoJoinLifecycle(): void {
  * tokens, except the differences listed below, and no file has its own copy again. */
 function verifyServerKey(): void {
     const s = (v: unknown) => String(v == null ? '' : v).trim();
-    const oldSearch = (v: unknown) => s(v).replace(/^wss?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
-    const oldJoinKey = (v: unknown) => s(v).replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/+$/, '').toLowerCase();
-    const oldSame = (v: unknown) => s(v).replace(/^wss?:\/\//i, '');
     const oldArena = (v: unknown) => s(v).replace(/^wss?:\/\//i, '').replace(/[?#].*$/, '').replace(/:443(?=\/|$)/, '').replace(/\/+$/, '').toLowerCase();
-    const tokens: unknown[] = [
-        'wss://live-arena-abc123.agar.io:443', 'wss://live-arena-abc123.agar.io:443/', 'live-arena-abc123.agar.io:443',
-        'wss://live-arena-abc123.agar.io', 'WSS://Live-Arena-ABC123.AGAR.IO:443/?party_id=ABC123',
-        'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-1/1-2-3-4',
-        'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-1/1-2-3-4/?token=x#f',
-        'web-arenas-live-v25-0.agario.miniclippt.com:443/eu-central-1/1-2-3-4', 'abc1234', 'ABC1234',
-        'ws://192.168.1.10:1501', '192.168.1.10:1501/', 'ws://127.0.0.1:443/', '10.0.0.2:4430',
-        'wss://ffa.legendmod.ml:8080/el-teams', 'ffa.legendmod.ml:8080/el-teams/',
-        'wss://expanding.land/el-room/ABC234?t=ticket', 'expanding.land/el-room/ABC234',
-        'wss://legendworld.legendmod.ml:2053/?srv=2', 'legendworld.legendmod.ml:2053/?srv=1',
-        '  wss://Host.Test:8080//  ', 'HOST.test:8080', 'https://host.test:8080', '', null, undefined
+    const aliases: Array<[unknown, unknown]> = [
+        ['wss://live-arena-abc123.agar.io:443', 'WSS://LIVE-ARENA-ABC123.AGAR.IO:443/'],
+        ['abc1234', 'ABC1234'], ['ws://192.168.1.10:1501', '192.168.1.10:1501/'],
+        ['wss://Example.Test/Arena?key=ABC', 'example.test/Arena?key=ABC'],
+        ['wss://[2001:DB8::1]:8443/Arena%2F', '[2001:db8::1]:8443/Arena%2F'],
+        ['host.test/?srv=2', 'host.test?srv=2'], [null, undefined]
     ];
-    /* intended: auto-join.js's lookup key also took any other scheme (https://h was h); only ws:// and wss:// go now */
-    const otherScheme = ['https://host.test:8080'];
-    for (const t of tokens) {
-        assert.equal(_lmServerKey(t), oldSearch(t), 'server key = server-search.js tokenKey: ' + String(t));
-        assert.equal(_lmServerKey(t, true), oldArena(t), 'arena key = server-browser.js sbHostKey: ' + String(t));
-        if (_lmServerKey(t) !== oldJoinKey(t)) assert(otherScheme.includes(String(t)), 'server key = auto-join.js tokenKey: ' + String(t));
-    }
-    for (const t of otherScheme) assert.notEqual(_lmServerKey(t), oldJoinKey(t), 'the listed difference is real: ' + t);
-    /* intended: the vote (sameToken) compared case and a trailing slash; a record of the same server in
-     * another case or with a trailing slash votes now (the lookup guard beside it never compared them) */
-    let voteDiffs = 0;
-    for (const a of tokens) for (const b of tokens) {
-        const was = oldSame(a) === oldSame(b), now = _lmServerKey(a) === _lmServerKey(b);
-        if (was === now) continue;
-        voteDiffs++;
-        assert(now && !was && oldSame(a).toLowerCase().replace(/\/+$/, '') === oldSame(b).toLowerCase().replace(/\/+$/, ''),
-            'vote: only case and the trailing slash differ: ' + String(a) + ' / ' + String(b));
-    }
-    assert(voteDiffs > 0, 'the vote difference is exercised');
-    /* the query names the server in a token (a private address's ?srv=), not in an arena key */
-    assert.notEqual(_lmServerKey('legendworld.legendmod.ml:2053/?srv=2'), _lmServerKey('wss://legendworld.legendmod.ml:2053/?srv=1'));
-    assert.equal(_lmServerKey('legendworld.legendmod.ml:2053/?srv=2', true), _lmServerKey('wss://legendworld.legendmod.ml:2053/?srv=1', true));
+    const distinct: Array<[unknown, unknown]> = [
+        ['wss://example.test/Arena', 'wss://example.test/arena'],
+        ['host.test/path?key=ABC', 'host.test/path?key=abc'],
+        ['host.test/path?key=a/', 'host.test/path?key=a'],
+        ['host.test/path/', 'host.test/path'], ['host.test//', 'host.test/'],
+        ['host.test/path%2F', 'host.test/path%2f'],
+        ['host.test:8443/path', 'host.test:9443/path'],
+        ['host.test:443/path', 'host.test/path'],
+        ['host.test/path?a=1&b=2', 'host.test/path?b=2&a=1'],
+        ['legendworld.legendmod.ml:2053/?srv=2', 'wss://legendworld.legendmod.ml:2053/?srv=1'],
+        ['https://host.test:8080', 'host.test:8080'],
+        ['replay^ABC', 'replay^abc']
+    ];
+    for (const [a, b] of aliases) assert.equal(_lmServerKey(a), _lmServerKey(b), 'RA-14-06: equivalent authority/token ' + String(a));
+    for (const [a, b] of distinct) assert.notEqual(_lmServerKey(a), _lmServerKey(b), 'RA-14-06: distinct routing identity ' + String(a));
+    const tokens = [...aliases.flat(), ...distinct.flat(), 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-1/1-2-3-4/?token=x#f',
+        'wss://expanding.land/el-room/ABC234?t=ticket', 'expanding.land/el-room/ABC234'];
+    for (const t of tokens) assert.equal(_lmServerKey(t, true), oldArena(t), 'arena-only grouping unchanged: ' + String(t));
     for (const [rel, copy] of [['LMexpress/modules/server/server-search.ts', 'function tokenKey('], ['LMexpress/modules/server/auto-join.ts', 'function tokenKey('],
         ['LMexpress/modules/server/auto-join.ts', 'function sameToken('], ['LMexpress/engine/core/ui/server-browser.ts', 'function sbHostKey(']] as const) {
         assert(!fs.readFileSync(path.join(root, rel), 'utf8').includes(copy), rel + ' has no copy of its own (' + copy + ')');
@@ -3046,8 +3034,8 @@ function verifyServerSearch(): void {
     } as unknown as vm.Context & Record<string, unknown> & {
         window: unknown; searching: boolean | undefined; showonceusers3: number | undefined; realmode: string | null | undefined; region: string | null | undefined;
         legendmod: { play: boolean };
-        LM: { boot: { bindEvents(): void }; server: { searchHandler(s: string): void; changeServer(t?: boolean): void } };
-        getSNEZServers(ifcalled?: string, term?: string): { connect(): void };
+        LM: { boot: { bindEvents(): void }; server: { searchHandler(s: string): void; changeServer(t?: boolean): void; sipToken(s: string): string } };
+        getSNEZServers(ifcalled?: string, term?: string): { connect(): void; onDataReady: ((count: number, records: Array<{ token: string }>) => void) | null };
         parseSnezServer(s: string): { token: string } | null;
         searchPlayer(s: string): void;
         isValidIpAndPort(s: string): boolean;
@@ -3124,6 +3112,50 @@ function verifyServerSearch(): void {
     assert.equal(ctx.parseSnezServer('wss://example.test:9443/arena-b')!.token, 'example.test:9443/arena-b');
     assert.equal(ctx.parseSnezServer('live-arena-abc1234.agar.io&r=EU&m=:ffa')!.token, 'abc1234');
 
+    /* RA-14-07: preserve public routing bytes and reject unknown query-bearing destinations. */
+    for (const [input, token] of [
+        ['wss://[2001:db8::1]:8443/Arena%2F/', '[2001:db8::1]:8443/Arena%2F/'],
+        ['wss://Example.Test:443/Arena%2F', 'Example.Test:443/Arena%2F'],
+        ['live-arena-[2001:db8::1]:8443/Arena%2F.agar.io&r=EU&m=:ffa', '[2001:db8::1]:8443/Arena%2F'],
+        ['wss://legendworld.legendmod.ml:2053/?srv=2', 'legendworld.legendmod.ml:2053/?srv=2'],
+        ['live-arena-legendworld.legendmod.ml:2053/?srv=1.agar.io&r=EU&m=:ffa', 'legendworld.legendmod.ml:2053/?srv=1'],
+        ['wss://live-arena-abc1234.agar.io?r=EU&m=:ffa', 'abc1234']
+    ]) assert.equal(ctx.parseSnezServer(input)!.token, token, 'RA-14-07: ' + input);
+    for (const bad of [
+        'wss://example.test/arena?key=ABC',
+        'wss://example.test/arena?r=EU&m=:ffa',
+        'wss://user:secret@example.test/arena',
+        'live-arena-example.test/arena?ticket=synthetic.agar.io&r=EU&m=:ffa',
+        'wss://legendworld.legendmod.ml:2053/?srv=1&ticket=synthetic',
+        'wss://example.test:99999/arena',
+        'wss://example.test/Arena%ZZ',
+        'https://example.test/Arena'
+    ]) assert.equal(ctx.parseSnezServer(bad), null, 'non-public or invalid destination must not alias: ' + bad);
+    const sip = ctx.LM.server.sipToken;
+    assert.equal(sip('live-arena-abc1234.agar.io'), 'abc1234');
+    assert.equal(sip('example.test/live-arena-Arena?key=foo.agar.io'), 'example.test/live-arena-Arena?key=foo.agar.io');
+    const beforePrivateLookup = sockets.length;
+    ctx.getSNEZServers('NoText', 'example.test/arena?ticket=synthetic').connect();
+    assert.equal(sockets.length, beforePrivateLookup, 'private endpoint is not sent to relay');
+    const privateLaunchCount = sockets.length;
+    values['#searchInput'] = '[2001:db8::1]:8443/arena?ticket=synthetic';
+    ctx.getSNEZServers('NoText').connect();
+    assert.equal(sockets.length, privateLaunchCount, 'private endpoint-shaped player query is not sent');
+    const emailNick = search('player@example.test');
+    emailNick.open();
+    assert.equal(JSON.parse(emailNick.sent[0]!).data, 'player@example.test', 'ordinary email-shaped nickname is still searchable');
+    emailNick.reply('players_list', []);
+    const lookup = ctx.getSNEZServers('NoText', 'EXAMPLE.test:8443/Arena%2F');
+    let lookupTokens: string[] = [];
+    lookup.onDataReady = (_count, records) => { lookupTokens = records.map((r) => r.token); };
+    lookup.connect();
+    const lookupSocket = sockets[sockets.length - 1]!;
+    lookupSocket.open();
+    lookupSocket.reply('players_list', [
+        { nickname: 'right', server: 'live-arena-example.test:8443/Arena%2F.agar.io' },
+        { nickname: 'wrong', server: 'live-arena-example.test:8443/arena%2F.agar.io' }
+    ]);
+    assert.deepEqual(Array.from(lookupTokens), ['example.test:8443/Arena%2F'], 'lookup normalizes only authority');
     /* LM-DEEP-SEARCH-01: a search retry does not move a living multibox player (P1 dead) */
     reset();
     living.n = 1;
@@ -3246,6 +3278,14 @@ function verifyServerSearch(): void {
     const sentPresence = JSON.parse(presence.sent[0]!) as { type: string; data: { server: string } };
     assert.equal(sentPresence.type, 'update_details');
     assert.equal(sentPresence.data.server, 'live-arena-actual-arena.agar.io', 'LM-SEARCH-08: the presence names the joined server');
+    ctx._lmTokenBoxValue = (id: string) => id === 'server-token' ? 'example.test/Arena?ticket=synthetic' : '';
+    fire(5000);
+    const privatePresence = JSON.parse(presence.sent[presence.sent.length - 1]!) as { data: { server: string } };
+    assert.equal(privatePresence.data.server, '', 'RA-14-07: no private query in presence');
+    ctx._lmTokenBoxValue = (id: string) => id === 'server-token' ? 'legendworld.legendmod.ml:2053/?srv=2' : '';
+    fire(5000);
+    const publicPresence = JSON.parse(presence.sent[presence.sent.length - 1]!) as { data: { server: string } };
+    assert.equal(publicPresence.data.server, 'live-arena-legendworld.legendmod.ml:2053/?srv=2.agar.io');
     timers.clear();
     console.log('ok search flows: relay search cancel, fallback, query, lookup isolation, endpoint, presence server, retry guard, name quorum, address, share link (#146)');
 }

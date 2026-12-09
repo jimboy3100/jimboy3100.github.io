@@ -280,6 +280,12 @@
         return true;
     }
 
+    /* Only the legacy bare arena envelope is unwrapped. A direct endpoint's
+     * path/query may itself contain "live-arena-" or ".agar.io". */
+    function sipToken(value: string): string {
+        var match = /^live-arena-([a-z0-9._-]+)\.agar\.io$/i.exec(value);
+        return match ? match[1] : value;
+    }
     /** @param {string} str */
     function _lmSearchSipHandler(str: string) {
         var sipLink = str;
@@ -297,7 +303,7 @@
                 window.lmSetGameMode(sipM, 'sip link');
             }
         }
-        if (window.master) window.master.setServerToken(sipValue.replace('live-arena-', '').replace('.agar.io', ''));
+        if (window.master) window.master.setServerToken(sipToken(sipValue));
         $('#server-join').click();
         $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
         if (typeof window.hideSearchHud === 'function') window.hideSearchHud();
@@ -590,6 +596,7 @@
     LM.server.searchHandler       = searchHandler;
     LM.server.connectTo           = connectto;
     LM.server.queryValue          = _lmQv;
+    LM.server.sipToken            = sipToken;
 
     /** @type {Record<string, (...args: never[]) => unknown>} */
     var globals: Record<string, (...args: never[]) => unknown> = {
