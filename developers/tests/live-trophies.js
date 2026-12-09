@@ -1430,6 +1430,56 @@ async function familyTests() {
         m.packet();
     check('F8 one family requested (own cells): no per-record call, none of the other families\' inputs read, only own cells and the world detail built, a spectator copy\'s eat ignored; a mode change (ineligible) stops it with the life', oneOk && JSON.stringify(oneKinds) === mBefore, [md, mReads, oneKinds, mf.map(x => x.observed)]);
     await m.game().stop();
+    /* incarnations and bounds (#143): a pellet object taken from the pool again is a new incarnation;
+     * more than 512 changed cells is an overflow of that family only (the update is still published,
+     * the next one complete); an update of the old socket after a reconnect hands over nothing, and the
+     * next life's cell under the same wire id is a new incarnation */
+    const qKinds = {};
+    const { p: q, a: qa } = await familyPage(OBSERVE_ALL, qKinds);
+    const qFrame = async (f) => {
+        const q0 = q.sink.length;
+        q.packet(f);
+        await until(() => q.sink.slice(q0).some(x => x['kind'] === 'frame'), 1000);
+        return q.sink.slice(q0).find(x => x['kind'] === 'frame');
+    };
+    const pellet = { id: 3000, targetSize: 10, size: 10, isFood: true, _lmRawX: 1, _lmRawY: 1 };
+    const deltaOf = (fr, change) => { const c = ((fr && fr.observed && fr.observed.cells) || []).find(x => x.change === change); return c ? c.id : ''; };
+    const qa1 = deltaOf(await qFrame(h => { if (h.deltas())
+        h.rec(q.conn, 3000, pellet, true); }), 'add');
+    const qr1 = deltaOf(await qFrame(h => { if (h.deltas())
+        h.gone(q.conn, 3000, pellet); }), 'removed');
+    const qa2 = deltaOf(await qFrame(h => { if (h.deltas())
+        h.rec(q.conn, 3001, pellet, true); }), 'add');
+    const crowd = [];
+    for (let i = 0; i < 520; i++)
+        crowd.push({ id: 4000 + i, targetSize: 30, size: 30, _lmRawX: i, _lmRawY: i });
+    const qo = await qFrame(h => { if (h.deltas())
+        for (const c of crowd)
+            h.rec(q.conn, c.id, c, true); });
+    const qn = await qFrame(h => { if (h.deltas())
+        h.rec(q.conn, 4000, crowd[0], false); });
+    const firstOwn = qn && qn.observed && qn.observed.ownCells && qn.observed.ownCells[0] ? qn.observed.ownCells[0].id : '';
+    /* the socket reconnects (a new connection sequence); an update of the old one is late */
+    q.conn._connectSeq = 2;
+    const lateKinds = JSON.stringify(qKinds), q1 = q.sink.length;
+    q.packet(h => { h.eat(q.conn, 51, qa, 3002, { id: 3002, targetSize: 30, size: 30, _lmRawX: 0, _lmRawY: 0 }); if (h.deltas())
+        h.rec(q.conn, 51, qa, false); });
+    await until(() => q.sink.slice(q1).some(x => x['kind'] === 'boundary' && x['reason'] === 'life-end'), 1000);
+    const lateFrames = q.sink.slice(q1).filter(x => x['kind'] === 'frame').length, afterLate = JSON.stringify(qKinds);
+    /* the next life: a new cell object under the same wire id */
+    q.conn.playerCells = [];
+    q.conn._playerCellIDSet.clear();
+    q.conn._lmLife = 2;
+    const qb = own(q, 51, 50);
+    qb._lmRawX = 7;
+    qb._lmRawY = 7;
+    q.game().spawn(q.conn);
+    const qs = await qFrame();
+    const nextOwn = qs && qs.observed && qs.observed.ownCells && qs.observed.ownCells[0] ? qs.observed.ownCells[0].id : '';
+    check('F9 a pellet from the pool again is a new incarnation; 520 changed cells: 512 and that family overflowed (the update still published, the next one complete); after a reconnect the old socket\'s update hands over nothing and the same wire id in the next life is a new incarnation', !!qa1 && qa1 === qr1 && !!qa2 && qa2 !== qa1 && !!qo && !!qo.observed && (qo.observed.cells || []).length === 512 &&
+        JSON.stringify(qo.observed.incomplete) === JSON.stringify([{ family: 'observe.cell-deltas', reason: 'overflow' }]) && !!qn && !!qn.observed && !qn.observed.incomplete.length &&
+        lateFrames === 0 && afterLate === lateKinds && !!firstOwn && !!nextOwn && nextOwn !== firstOwn && !!qs && qs.life !== qn.life, [qa1, qr1, qa2, qo && qo.observed && [(qo.observed.cells || []).length, qo.observed.incomplete], qn && qn.observed && qn.observed.incomplete, lateFrames, lateKinds, afterLate, firstOwn, nextOwn]);
+    await q.game().stop();
     /* every slot of the day already awarded: the plan requests nothing, so the collector stays idle:
      * a world update reads nothing of the connection and nothing reaches the day */
     const done = page([{ date: '06-15', revision: 1 }], 'none', OBSERVE_ALL);
