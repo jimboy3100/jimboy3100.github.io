@@ -24,6 +24,14 @@
      * which records the packet for replays and dispatches it. */
     /** @param {LmConnection} conn @param {LmSocketMessage} message */
     window.lmProtocolStreamMessage = function (conn: LmConnection, message: LmSocketMessage) {
+        /* a text frame (a string: these protocols are binary, the socket's binaryType is arraybuffer) is no
+         * packet of theirs: ignored and counted, never the handshake's first packet; new DataView threw a
+         * TypeError out of the socket's message handler for each one */
+        var raw: unknown = message.data;
+        if (!raw || typeof raw !== 'object' || typeof (raw as { byteLength?: unknown }).byteLength !== 'number') {
+            if (conn._lmIgnorePkt) conn._lmIgnorePkt();
+            return;
+        }
         var view = new DataView(message.data);
         if (conn.protocolKey) {
             view = conn.shiftMessage(view, conn.protocolKey ^ (conn.serverType === 'deltio' ? Number(conn._deltioClientVersion) : conn.clientVersion));

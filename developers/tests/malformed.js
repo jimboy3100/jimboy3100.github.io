@@ -3089,6 +3089,31 @@ let fmInflateProbe = () => Promise.resolve();
     /* a cut Sigmally border (opcode 64 under 33 bytes) is a rejected packet too, as agar.io's _lmOp64 */
     sigAd.onMessage(sc, { data: new Uint8Array([64, 0, 0, 0, 0]).buffer });
     check('#134 LM-B27: Sigmally cut opcode 64 counts as rejected', sc.badN === 2);
+    /* the stream step of the agar.io family (protocols/registry.js lmProtocolStreamMessage): a text frame (a
+     * string) threw a TypeError (new DataView) out of the socket's message handler; it is ignored and counted
+     * now, and a binary frame still reaches handleMessage */
+    {
+        const rgCtx = { window: {}, DataView };
+        vm.createContext(rgCtx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'registry.js'), 'utf8'), rgCtx);
+        const stream = rgCtx.window.lmProtocolStreamMessage;
+        const handled = [];
+        const conn = { protocolKey: 0, ign: 0, _lmIgnorePkt() { this.ign++; }, handleMessage(v) { handled.push(v.getUint8(0)); } };
+        const thrown = [];
+        for (const data of ['hello', '', null]) {
+            try {
+                stream(conn, { data });
+            }
+            catch (e) {
+                thrown.push(e.name);
+            }
+        }
+        stream(conn, { data: new Uint8Array([17, 0]).buffer });
+        const textOk = !thrown.length && conn.ign === 3 && handled.join() === '17';
+        if (!textOk)
+            console.log(JSON.stringify({ thrown, ign: conn.ign, handled }));
+        check('stream step: a text frame (or none) is ignored and counted, not a TypeError out of the message handler; a binary frame reaches handleMessage', textOk);
+    }
     /* a border of four finite numbers whose span overflows (-1e308 .. 1e308: width Infinity) is no
      * border: the main connection (map-bounds.js) kept it as mapSize Infinity, and a multibox unit or
      * Full Map tile (spect/unit-transform.js) fixed its frame from it */
