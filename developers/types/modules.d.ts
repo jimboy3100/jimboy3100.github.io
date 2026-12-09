@@ -482,6 +482,9 @@ interface LmServer {
     ModeRegionregion?: () => string | null | undefined;
     /* cancels the pending launch joins (boot/init.js on a failed start) */
     cancelLaunchWork?: () => void;
+    /* ends the pending launch joins for a newer explicit server choice (app-ui-bindings.js), without
+     * abandoning later lookups (#146 LM-B40) */
+    supersedeLaunchWork?: () => void;
     /* server/server-search.js: the server box, search and connect */
     enableshortcuts?: () => void;
     selectHasValue?: (sel: string, value: unknown) => boolean;

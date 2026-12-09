@@ -30,11 +30,23 @@
     }
     function cancelLaunchWork() {
         launchAbandoned = true;
+        supersedeLaunchWork();
+        if (infoCancel) infoCancel();
+    }
+    /* #146 LM-B40: a newer explicit server choice (a Join or Connect that is not the launch's own,
+     * app-ui-bindings.js) ends the pending launch joins (the ?sip= wait, the player search, the room and
+     * replay timers): none of them connects over it later. Unlike cancelLaunchWork nothing is abandoned
+     * for good: a later lookup (joinSERVERfindinfo) and launch call work as usual. */
+    function supersedeLaunchWork() {
         if (sipCancel) sipCancel();
         if (roomTimer !== null) { clearTimeout(roomTimer); roomTimer = null; roomPendingCode = null; }
         if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; }
         if (playerCancel) playerCancel();
-        if (infoCancel) infoCancel();
+    }
+    /* a server token as the lookup compares it: no scheme, no trailing slash, lower case (the codec's
+     * canonical host:port and the typed wss://host:port are one server) */
+    function tokenKey(v: unknown) {
+        return String(v == null ? '' : v).trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/+$/, '').toLowerCase();
     }
     if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function (event) {
         if (!event.persisted) cancelLaunchWork();
@@ -236,6 +248,9 @@
                 if (infoCancel !== cancelInfo) return;
                 infoCancel = null;
                 if (launchFailed() || document.documentElement !== root) return;
+                /* #146 LM-B41: the records are the looked-up server's: after a switch to another server
+                 * (no new lookup started) they set no region, mode or address of the new one */
+                if (tokenKey($('#server-token').val()) !== tokenKey(searchedtoken)) return;
                 if (!results || results.length === 0) return;
                 var  regionCounts: Record<string, number> = Object.create(null),  modeCounts: Record<string, number> = Object.create(null);
                 var nicknameToIgnore = $('#nick').val() || '';
@@ -296,6 +311,7 @@
     LM.server.joinSERVERfindinfo   = joinSERVERfindinfo;
     LM.server.ModeRegionregion     = ModeRegionregion;
     LM.server.cancelLaunchWork     = cancelLaunchWork;
+    LM.server.supersedeLaunchWork  = supersedeLaunchWork;
     var globals: Record<string, () => unknown> = {
         _lmRoomShareFor: _lmRoomShareFor,
         _lmRoomCopyLink: _lmRoomCopyLink,

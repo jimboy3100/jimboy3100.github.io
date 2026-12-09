@@ -306,6 +306,11 @@
                 var modal = /** @type {LmRoomModal | null} */ (document.getElementById("lm-room-modal"));
                 if (modal && modal._lmCancelJoin)
                     modal._lmCancelJoin();
+                /* and the pending launch joins (auto-join.js: the player search, the room and replay timers):
+                 * none connects over this choice later (#146 LM-B40) */
+                var srv = window.LM && window.LM.server;
+                if (srv && typeof srv.supersedeLaunchWork === "function")
+                    srv.supersedeLaunchWork();
             }
             $(document).on("click", "#server-connect", /** @param {LmJqEvent} _event @param {unknown} [origin] */ function (_event, origin) {
                 var destination = $("#server-ws").val();

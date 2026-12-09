@@ -2532,7 +2532,7 @@ function verifyAutoJoinLifecycle(): void {
     interface AutoJoinCtx extends vm.Context {
         window: AutoJoinCtx;
         document: { documentElement: object; URL: string };
-        LM: { boot?: { initState: string } };
+        LM: { boot?: { initState: string }; server?: { supersedeLaunchWork?: () => void } };
         searchedplayer: string | null;
         autoplayplayer?: string;
         autoPlay?: boolean;
@@ -2660,6 +2660,30 @@ function verifyAutoJoinLifecycle(): void {
             f.ctx.joinSERVERfindinfo(); const cb = f.clients[0].onDataReady!;
             f.ctx.joinSERVERfindinfo(); cb(1, [record()]); f.clients[1].finish([record()]);
         }, (f) => assert.equal(histories(f).length, 1)],
+        /* #146 LM-B41: the player switched to another server with no new lookup: the old server's records
+         * write no address, region or mode of the new one */
+        ['another server, no new lookup', {}, (f) => {
+            f.ctx.joinSERVERfindinfo(); f.values['#server-token'] = 'arenaB'; f.clients[0].finish([record()]);
+        }, (f) => {
+            assert.equal(histories(f).length, 0);
+            assert.deepEqual([f.values['#region'], f.values['#gamemode'], f.ctx.master.region], ['US', ':party', 'US']);
+        }],
+        /* #146 LM-B40: a newer explicit Join / Connect (app-ui-bindings.js supersedeRoomRequest) ends the
+         * pending launch joins: the player search's result and the room timer connect nothing; a later
+         * lookup still works (nothing abandoned for good) */
+        ['explicit choice supersedes launch work', {}, (f) => {
+            f.ctx.joinPLAYERonstart(); f.ctx.joinROOMonstart();
+            const cb = f.clients[0]!.onDataReady;
+            f.ctx.LM.server!.supersedeLaunchWork!();
+            if (cb) cb(1, [record()]);
+            [...f.timers.values()].forEach((t) => t.fn());
+            f.ctx.joinSERVERfindinfo(); f.clients[1]!.finish([record()]);
+        }, (f) => {
+            assert.equal(connections(f).length, 0);
+            assert.equal(f.log.filter((x) => x[0] === 'room').length, 0);
+            assert.equal(f.timers.size, 0);
+            assert.deepEqual(histories(f), [['history', '?sip=arena&r=EU&m=:ffa']]);
+        }],
         ['room timer once', {}, (f) => {
             f.ctx.joinROOMonstart(); f.ctx.joinROOMonstart();
             assert.deepEqual([...f.timers.values()].map((t) => t.ms), [1500]);
