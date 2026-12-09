@@ -935,7 +935,7 @@ interface LmConnection {
     _colorByRawMap?: Map<unknown, unknown> | undefined;
     _colorByRawNick?: Map<unknown, unknown> | undefined;
     _lmMbStop(): number;
-    flushCellsData(preserveMapGeometry?: boolean | undefined): void;
+    flushCellsData(preserveMapGeometry?: boolean | undefined): void | false;
     flushSpecsData(carry?: LmMbCarry): void;
     /* #137 gap 1 (multibox README "Main connection lost, server change"): the units' part of the flush in
      * progress (only _lmFlushConnection sets it), the decision, the connection-level flush with it, P1's

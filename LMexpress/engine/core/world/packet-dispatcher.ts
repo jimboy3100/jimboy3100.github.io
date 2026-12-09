@@ -291,7 +291,9 @@
             var _lmOwn18 = _lmEl18 && this.play && this.playerCellIDs ? this.playerCellIDs.slice() : null;
             var _lmDr18 = _lmEl18 ? window.drawRender : null;
             var _lmCam18 = _lmDr18 ? [_lmDr18.camX, _lmDr18.camY] : null;
-            this.flushCellsData(_lmEl18);
+            var clearSock = this.socket, clearSeq = this._connectSeq;
+            /* #146 Tab 01 re-audit: never restore old own ids, camera or identities after a reentrant flush. */
+            if (this.flushCellsData(_lmEl18) === false || this.socket !== clearSock || this._connectSeq !== clearSeq) return;
             if (_lmOwn18 && _lmOwn18.length) {
                 this.playerCellIDs = _lmOwn18;
                 if (this._playerCellIDSet) for (var _lmO18 = 0; _lmO18 < _lmOwn18.length; _lmO18++) this._playerCellIDSet.add(_lmOwn18[_lmO18]);

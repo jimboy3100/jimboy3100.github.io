@@ -2578,6 +2578,80 @@ interface PoolCtx {
         delete L._lmND; delete L._lmWuRx; delete L.socket; delete L._connectSeq;
     }
 }
+
+/* #146 Tab 01 re-audit: ClearAll must not restore a superseded world's saved own ids or camera. */
+{
+    reset(L, 'expandingland');
+    const oldFlush = L.flushCellsData;
+    const dr = L.g.drawRender as Record<string, unknown>;
+    L.play = true; L.socket = {}; L._connectSeq = 1;
+    L.playerCellIDs = [11]; L._playerCellIDSet = new Set([11]);
+    dr.camX = 7; dr.camY = 8;
+    L.flushCellsData = () => {
+        L.socket = {}; L._connectSeq = 2;
+        L.playerCellIDs = [22]; L._playerCellIDSet = new Set([22]);
+        L._lmCellIdentity = new Map([[22, { name: 'new' }]]);
+        dr.camX = 99; dr.camY = 100;
+    };
+    try {
+        feed([18]);
+        check('#146 re-audit: ClearAll replacement keeps new IDs, identity and camera',
+            L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) && dr.camX === 99 && dr.camY === 100);
+    } finally {
+        L.flushCellsData = oldFlush;
+        delete L.socket; delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+/* Removal callbacks can replace the index on the same socket (replay reset) or a new connection.
+ * Both the normal remove loop and the shared fault loop must stop before touching a reused id. */
+{
+    const R = L.g.LmByteReader as new (b: ArrayBuffer, off: number, len: number) => Uint8Array;
+    const raw = Uint8Array.from([2, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+    const resetWorld = L._lmWorldReset as (scope: string, why: string) => void;
+    const fault = L._lmWuFault as (v: Uint8Array, off: number, rem: number) => void;
+    const remove = L._lmWuRemovals as (v: Uint8Array, off: number, mem: null) => void;
+    for (const isFault of [false, true]) for (const same of [false, true]) {
+        reset(L, 'agario');
+        L.socket = {}; L._connectSeq = 1; L._lmWuStep = 1;
+        let newRemoved = 0, oldRemoved = 0;
+        const second = { removeCell() { newRemoved++; } } as unknown as MalformedCell;
+        L.indexedCells = {
+            1: { removeCell() {
+                oldRemoved++;
+                if (!same) { L.socket = {}; L._connectSeq = 2; }
+                resetWorld.call(L, 'replay', 'test reentry');
+                L.indexedCells[2] = second;
+            } } as unknown as MalformedCell,
+            2: { removeCell() { oldRemoved++; } } as unknown as MalformedCell
+        };
+        const v = new R(raw.buffer, 0, raw.length);
+        if (isFault) fault.call(L, v, 0, 0);
+        else remove.call(L, v, 0, null);
+        check('#146 re-audit: ' + (isFault ? 'fault' : 'normal') + ' remove loop stops on ' + (same ? 'same-socket reset' : 'new socket'),
+            oldRemoved === 1 && newRemoved === 0 && L.indexedCells[2] === second);
+    }
+    delete L.socket; delete L._connectSeq;
+    reset(L, 'agario');
+}
+/* A same-socket world replacement during an eat must not apply the later records or commit. */
+{
+    reset(L, 'agario');
+    const oldEats = L._lmWuEats;
+    const resetWorld = L._lmWorldReset as (scope: string, why: string) => void;
+    L.socket = {}; L._connectSeq = 1;
+    L._lmLastWorldUpdate = 7;
+    L._lmWuEats = () => { resetWorld.call(L, 'replay', 'test same socket reset'); return false; };
+    try {
+        feed(world([], [{ id: 34, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Old34' }], []));
+        check('#146 re-audit: same-socket reset during eat aborts old records and commit',
+            Object.keys(L.indexedCells).length === 0 && L._lmLastWorldUpdate === 7);
+    } finally {
+        L._lmWuEats = oldEats; delete L.socket; delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+
 /* #126 A10, A25: with Liquid running (LM._lmLqRt), a main world update opens its accepted motion after
  * the walk, stages the accepted position of each record whose cell holds a slot (not a pellet's) and
  * publishes them only at its commit (source 0, this socket's generation); a fault while it is applied
