@@ -398,7 +398,10 @@
         var core = rsRef.core;
         if (window.lmSessionType && window.lmSessionType() === 'live') return { ok: false, reason: 'live_play' };
         var lg = window.legendmod;
-        if (lg && lg.play) return { ok: false, reason: 'live_play' };
+        /* in a replay legendmod is the replay connection: its play is the recorded life being
+         * watched, not a live player (blocking on it locked the tools for most of every replay) */
+        if (lg && lg.play && !(core && core.inReplay())) return { ok: false, reason: 'live_play' };
+        /* the units keep their own live sockets during a replay: one alive blocks */
         var sp = window.spects;
         if (sp && sp.length) {
             for (var i = 0; i < sp.length; i++) {

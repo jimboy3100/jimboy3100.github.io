@@ -254,6 +254,11 @@ function loadCineVm(withDom) {
 {
     const { ctx, pure } = loadCineVm(false);
     const okReplay = pure.canEnterCinematic();
+    /* in a replay legendmod is the replay connection: play is the recorded life being watched */
+    ctx.legendmod.play = true;
+    const okRecordedLife = pure.canEnterCinematic();
+    ctx.legendmod.play = false;
+    check('mode guards: a replay whose recorded player is alive (replay connection play) stays usable', okRecordedLife.ok === true, okRecordedLife.reason);
     ctx.lmSessionType = () => 'live';
     const blkSession = pure.canEnterCinematic();
     ctx.lmSessionType = () => 'replay';
@@ -380,20 +385,52 @@ function loadCineVm(withDom) {
     env.cine.paint();
     check('recording switch guard: switching active REC immediately cancels running export with zero downloads', busyBeforeSwitch && !env.cine.isBusy() && env.tracked.downloads === 0 && env.tracked.tracksStopped >= 1);
 }
+/* 9b. The recorded player spawning during an export (play on the replay connection) neither
+ * cancels the export nor locks the panel (it did: the guard read it as live play) */
+{
+    const env = loadCineVm(true);
+    const doc = env.ctx.document;
+    const origCreate = doc.createElement;
+    const btns = [];
+    doc.createElement = function (tag) {
+        const node = origCreate.call(this, tag);
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev, fn) { node._cbs.push(fn); };
+            node.click = function () { node._cbs.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const runRafs = () => { const fns = [...env.rafQueue.values()]; env.rafQueue.clear(); fns.forEach((f) => f()); };
+    const host = doc.createElement('div');
+    env.cine.mount(host);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    if (expBtn)
+        expBtn.click();
+    runRafs(); /* beginCapture: the recorder starts */
+    env.ctx.legendmod.play = true; /* the recorded spawn packet */
+    runRafs(); /* a composed frame */
+    env.cine.paint(); /* Replay Studio's 250 ms repaint */
+    const stillExporting = env.cine.isBusy() && env.tracked.recStopped === 0 && env.tracked.drawCalls > 0;
+    env.cine.cancel('stopped');
+    check('recorded spawn during export: the replay connection\'s play keeps the export and panel running', stillExporting, 'busy=' + env.cine.isBusy() + ' recStopped=' + env.tracked.recStopped);
+}
 /* 8. Live-play boundary contracts in render-frame.js and replaystudio.js */
 {
     const rfJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8');
     const rsJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio.js'), 'utf8');
     const ruiJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-ui.js'), 'utf8');
-    check('boundary contracts: _lmReplayCineCam strictly replay-gated in render-frame.js, replaystudio dispose clears state, cine module lazy-loaded only on tab click', rfJs.includes('_lmReplayCineCam') && rfJs.includes('!LM.play') && rfJs.includes('window._lmEvReplayOn') &&
+    check('boundary contracts: _lmReplayCineCam strictly replay-gated in render-frame.js, replaystudio dispose clears state, cine module lazy-loaded only on tab click', rfJs.includes('_lmReplayCineCam') && rfJs.includes('(!LM.play || (typeof lmIsReplayConn === \'function\' && lmIsReplayConn(LM)))') && rfJs.includes('window._lmEvReplayOn') &&
         rsJs.includes('RS.cine.onDispose') && rsJs.includes('_lmReplayCineCam = null') &&
         ruiJs.includes("Ldr.load('replayStudioCine'") && ruiJs.includes('isRecorderBusy'));
 }
 /* 10. Audit C02, C06, C09, C11, C12 behavioral guards */
 {
-    /* C02: Live session (including mixed replay + live P1) must do ZERO drawImage calls and ZERO canvas allocations */
+    /* C02: Live session (mixed replay + a live multibox unit: the units keep their own live sockets)
+     * must do ZERO drawImage calls and ZERO canvas allocations */
     const liveEnv = loadCineVm(true);
-    liveEnv.ctx.legendmod.play = true;
+    liveEnv.ctx.spects.push({ player: true, playerCellIDs: [7] });
     const host = liveEnv.ctx.document.createElement('div');
     const allocBefore = liveEnv.tracked.canvasAlloc;
     const drawBefore = liveEnv.tracked.drawCalls;

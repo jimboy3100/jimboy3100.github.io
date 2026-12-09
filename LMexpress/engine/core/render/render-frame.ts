@@ -234,7 +234,8 @@
                 this._lmRecCamY = undefined;
             }
             var _lmRc = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
-            if (_lmRc && !LM.play && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
+            /* LM.play on the replay connection is the recorded life, not live play (#144/#145) */
+            if (_lmRc && (!LM.play || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(LM))) && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
                 Number.isFinite(_lmRc.x) && Number.isFinite(_lmRc.y)) {
                 this.camX = _lmRc.x;
                 this.camY = _lmRc.y;
@@ -304,7 +305,7 @@
                 this._lmRecScale = undefined;
             }
             var _lmRcS = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
-            if (_lmRcS && !LM.play && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
+            if (_lmRcS && (!LM.play || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(LM))) && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
                 _lmRcS.zoom > 0 && _lmRcS.zoom <= maxScale) {
                 this.scale = _lmRcS.zoom;
                 LM.viewScale = _lmRcS.zoom;
