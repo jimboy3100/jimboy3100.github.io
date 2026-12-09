@@ -3825,6 +3825,25 @@ async function botsCoreDeadline() {
     if (replay102 !== 'decode,node' || live102 !== 'decode,raw,node')
         console.log(JSON.stringify({ replay102, live102 }));
     check('opcode 102 in a replay: the raw login parse is not run on the replay connection (decoder and node still are); a live one runs all three', replay102 === 'decode,node' && live102 === 'decode,raw,node');
+    /* opcode 241 without a server version after the protocol key: the real generateClientKey (ws-codec.js)
+     * returns null without a throw, so the connection kept no client key and sat silent (sendMessage sends
+     * nothing without one); it is closed now as a failed key, as a throwing one is. With a version the key is
+     * made (lmGenerateClientKey stands in) and the socket stays. */
+    vm.runInContext('with (__env) { Object.defineProperties(__h, Object.getOwnPropertyDescriptors({' + code.members('generateClientKey', 'shiftKey') + '})); }', g);
+    g.lmGenerateClientKey = () => 4321;
+    let closed241 = 0;
+    const key241 = (pkt) => {
+        reset(P, 'agario');
+        Object.assign(P, { ws: 'wss://live-arena-x.agar.io:443', socket: { close() { closed241++; } }, clientKey: 99, protocolKey: 0 });
+        P.handleMessage(view(pkt));
+        return P.clientKey;
+    };
+    const bareKey = key241([241, 7, 0, 0, 0]), bareClosed = closed241;
+    const fullKey = key241([241, 7, 0, 0, 0, 49, 46, 48]);
+    const key241Ok = bareKey === null && bareClosed === 1 && fullKey === 4321 && closed241 === 1;
+    if (!key241Ok)
+        console.log(JSON.stringify({ bareKey, bareClosed, fullKey, closed241 }));
+    check('opcode 241 without a server version: no client key is a failed key and the socket is closed (not left silent); with one the key is made', key241Ok);
 }
 /* ---- #136 LAT-06: the LZ4 WASM decoder (ws-codec.js _lmLz4WasmInit, the real module, now started when a
  * connection opens) decodes as the JS fallback: the compressed golden worlds are the same, the malformed

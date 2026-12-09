@@ -2581,6 +2581,12 @@
                 this.clientKey = null;
                 console.error('[Protocol] Client key generation failed, closing the connection:', eKey);
             }
+            /* no key made without a throw (a 241 with no server version after the protocol key: generateClientKey
+             * returns null) is a failed key too: the connection sat silent (sendMessage sends nothing without one) */
+            if (!_lmKeyFailed && this.clientKey == null && this.connectionIntegrity) {
+                _lmKeyFailed = true;
+                console.error('[Protocol] Client key generation failed (no server version), closing the connection');
+            }
             if (_d241 && _d241.live && (!_d241.seq || _d241.seq === _seq241)) {
                 _d241.keyFailed = _lmKeyFailed;
                 _d241.keyReady = !_lmKeyFailed && this.clientKey != null;
