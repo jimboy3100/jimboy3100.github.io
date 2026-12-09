@@ -820,6 +820,28 @@ S.messageSound = D.messageSound;
     check('clear: the player value is back', S.showMass === false && run('lmSettingsUserView()') === S);
     app.saveSettings(S, 'ogarioSettings');
     check('clear: the next save announces nothing', events.length === 0 && stored().showMass === false);
+    /* a load of the stored settings during an override (the sync pull, loadSettings): a held key whose
+     * stored value is still the player's keeps its forced value (it ended every override: autoplay's
+     * Classic physics and skins off), a stored forced value or another value is the player's choice */
+    {
+        const physWas = S.cellPhysicsMode;
+        S.showMass = false; S.cellPhysicsMode = 'jelly'; S.jellyPhisycs = true; S.macroFeeding = 7;
+        app.saveSettings(S, 'ogarioSettings');
+        run("lmSettingsOverride('autoplay', { showMass: true, cellPhysicsMode: 'classic', macroFeeding: 3 })");
+        const st0 = stored(); st0.macroFeeding = 3; ctx.localStorage.setItem('ogarioSettings', J(st0));
+        app.loadSettings();
+        const u = run('lmSettingsUserView()') as Record<string, unknown>;
+        const kept = [S.showMass, S.cellPhysicsMode, S.jellyPhisycs, u.showMass, u.cellPhysicsMode, u.jellyPhisycs, u.macroFeeding].join();
+        const st1 = stored(); st1.showMass = true; st1.cellPhysicsMode = 'liquid'; st1.jellyPhisycs = false; ctx.localStorage.setItem('ogarioSettings', J(st1));
+        app.loadSettings();
+        const changed = [S.showMass, S.cellPhysicsMode, S.jellyPhisycs].join();
+        run("lmSettingsClearOverrides('autoplay')");
+        check('override + load: an unchanged stored key keeps its forced value, a stored forced value or a new one is the player\'s (also after clear)',
+            kept === 'true,classic,false,false,jelly,true,3' && changed === 'true,liquid,false' && [S.showMass, S.cellPhysicsMode, S.macroFeeding].join() === 'true,liquid,3', [kept, changed, S.showMass, S.cellPhysicsMode, S.macroFeeding]);
+        S.showMass = false; S.cellPhysicsMode = physWas; S.jellyPhisycs = physWas === 'jelly'; S.macroFeeding = 7;
+        app.saveSettings(S, 'ogarioSettings');
+        events.length = 0;
+    }
     run("lmSettingsOverride('autoplay', { macroFeeding: 3 })");
     const forcedMf = S.macroFeeding;
     S.macroFeeding = 5; /* the player's choice during the override */
@@ -2447,6 +2469,30 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const pulledVm = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
     check('sync pull: a pulled choice and its old switch end as pulled (virus mass Simple stays Simple, live and saved)',
         S.virMassType === 3 && S.virMassShots === false && pulledVm.virMassType === 3 && pulledVm.virMassShots === false, J([S.virMassType, S.virMassShots, pulledVm.virMassType]));
+    /* during a session override (autoplay: Classic physics, ...): a pull or a history Restore that changes
+     * other settings leaves the held keys at their forced values (both wrote every stored value) */
+    {
+        const run = (code: string) => vm.runInContext(code, ctx) as unknown;
+        const physWas = S.cellPhysicsMode, massWas = S.showMass;
+        S.showMass = false; S.cellPhysicsMode = 'jelly'; S.jellyPhisycs = true;
+        syncApp.saveSettings(S, 'ogarioSettings');
+        run("lmSettingsOverride('autoplay', { showMass: true, cellPhysicsMode: 'classic' })");
+        const grid2 = !S.showGrid;
+        io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, run('lmSettingsUserView()'), { showGrid: grid2 })) }, now + 2, 'https://jimboy3100.github.io');
+        const afterPull = [S.showGrid === grid2, S.showMass, S.cellPhysicsMode, S.jellyPhisycs].join();
+        const mfNow = S.macroFeeding as number, mfOld = mfNow === 5 ? 6 : 5;
+        /* Restore applies every stored setting through setSettings: its setters that this test has no owner of */
+        const sa = syncApp as unknown as Record<string, unknown>;
+        for (const m of ss.match(/this\.\w+(?=\()/g) || []) { const n = m.slice(5); if (typeof sa[n] !== 'function') sa[n] = () => { }; }
+        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'g1', t: Date.now(), bag: 'ogarioSettings', diff: { macroFeeding: [mfOld, mfNow] } }]));
+        const rolledG = io.rollbackHistory('g1');
+        const afterRb = [rolledG, S.macroFeeding === mfOld, S.showMass, S.cellPhysicsMode, S.jellyPhisycs].join();
+        run("lmSettingsClearOverrides('autoplay')");
+        check('override + sync pull / history Restore of other settings: the held keys stay forced, the player\'s values come back at clear',
+            afterPull === 'true,true,classic,false' && afterRb === 'true,true,true,classic,false' && S.showMass === false && S.cellPhysicsMode === 'jelly', [afterPull, afterRb, S.showMass, S.cellPhysicsMode]);
+        S.showMass = massWas; S.cellPhysicsMode = physWas; S.jellyPhisycs = physWas === 'jelly';
+        syncApp.saveSettings(S, 'ogarioSettings');
+    }
 }
 
 /* #146 LM-ORG-02/03/04/06/10/13: the cross-site sync of the real settings-io.js in a page of its own

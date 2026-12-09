@@ -61,6 +61,8 @@
                     if (settings && Object.prototype.hasOwnProperty.call(settings, option)) {
                         /* a stored "false" was truthy and a stored NaN broke the maths: such a value keeps the default */
                         var _lmLoaded = lmSettingValue(option, settings[option]);
+                        /* a key a session override holds keeps its forced value unless the player's stored value changed (STATE-10) */
+                        if (_lmLoaded !== undefined && typeof lmSettingsHeldKeep === 'function' && lmSettingsHeldKeep(option, _lmLoaded)) _lmLoaded = undefined;
                         /* option: a key of defaultmapsettings (hasOwnProperty) */
                         if (_lmLoaded !== undefined) /** @type {Record<LmSettingKey, unknown>} */ ((defaultmapsettings) as Record<LmSettingKey, unknown>)[/** @type {LmSettingKey} */ ((option) as LmSettingKey)] = _lmLoaded;
                     }

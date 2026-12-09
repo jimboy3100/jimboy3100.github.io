@@ -768,6 +768,9 @@
                         var gKeys = Object.keys(gs);
                         for (var gi = 0; gi < gKeys.length; gi++) {
                             var gk = gKeys[gi];
+                            /* a key a session override holds keeps its forced value unless the restore changes the player's value (STATE-10) */
+                            if (typeof lmSettingsHeldKeep === 'function' && lmSettingsHeldKeep(gk, gs[gk]))
+                                continue;
                             if (Object.prototype.hasOwnProperty.call(liveG, gk)) {
                                 if (app && typeof app.setSettings === 'function')
                                     app.setSettings(gk, gs[gk]);
@@ -779,6 +782,8 @@
                         var defG = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS : null;
                         for (var gd = 0; gd < gDelKeys.length; gd++) {
                             var gdk = gDelKeys[gd];
+                            if (defG && typeof lmSettingsHeldKeep === 'function' && lmSettingsHeldKeep(gdk, defG[gdk]))
+                                continue;
                             if (defG && Object.prototype.hasOwnProperty.call(liveG, gdk) && Object.prototype.hasOwnProperty.call(defG, gdk)) {
                                 if (app && typeof app.setSettings === 'function')
                                     app.setSettings(gdk, defG[gdk]);

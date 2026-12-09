@@ -78,6 +78,21 @@ function lmSettingsHeldChoice(key: string, value: unknown): void {
     var held = _lmSettingsHeld[key];
     if (held) held.user = value;
 }
+/* A stored value of the player (loadSettings: the sync pull; a settings history Restore) about to be
+ * written over a key an owner holds at its forced value. true: leave the live value as it is: the
+ * player's value under the override (no change by the player; written, it ended the override of every
+ * held key, autoplay's Classic physics and skins off included), or the forced value itself, which is
+ * the player's choice now (lmSettingsHeldChoice). false: write it (not held, already changed, or
+ * another value: the player's choice). The old Jelly switch is the copy of the held cell physics
+ * choice. */
+function lmSettingsHeldKeep(key: string, value: unknown): boolean {
+    var live = defaultmapsettings as LmSettingsByName;
+    var k = key === 'jellyPhisycs' ? 'cellPhysicsMode' : key, held = _lmSettingsHeld[k];
+    if (!held || live[k] !== held.forced) return false;
+    if (k !== key) return value === (held.user === 'jelly');
+    if (value === held.forced) held.user = value;
+    return value === held.user;
+}
 /* the player's values (lmSettingsUserView): defaultmapsettings itself while nothing is held, else a
  * copy with the player's value for each key still at its forced value */
 function lmSettingsOverrideView(): LmSettingsValues {
