@@ -541,6 +541,21 @@ const DailyTrophies = (function () {
             validCheckpoint(g.checkpoint, r.date, g.revision, g.schema);
         return r;
     }
+    function storedAwardMask(awarded) {
+        return (Array.isArray(awarded) ? awarded : []).reduce((m, s) => Number.isInteger(s) && s >= 1 && s <= 5 ? m | (1 << (s - 1)) : m, 0);
+    }
+    /* JSON ledger records may be returned with a different object key order by a host. Compare
+     * their content, not that order. This runs only after a failed write, not per evidence packet. */
+    function ledgerFingerprint(record) {
+        return JSON.stringify(record, function (_key, value) {
+            if (!value || typeof value !== 'object' || Array.isArray(value))
+                return value;
+            const fields = value, sorted = Object.create(null);
+            for (const name of Object.keys(fields).sort())
+                sorted[name] = fields[name];
+            return sorted;
+        });
+    }
     /* ---------------------------------------------------------------- evidence validation (evidence.md) */
     function bad() { return new Error('Malformed evidence'); }
     const obj = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x))
@@ -1821,9 +1836,25 @@ const DailyTrophies = (function () {
                 g.lastSave = P.mono();
                 let result;
                 try {
-                    result = await g.store.write(Object.freeze({ key: g.key, expectSeq: base ? base.seq : 0, record, awards }));
+                    let store = g.store;
+                    if (!store) {
+                        /* The browser platform drops a closed connection from its cache, but an active
+                         * attachment also held the old handle. Keep the existing scope lease; reopen
+                         * off the evidence path and check that neither the record nor its awards were
+                         * replaced/deleted while the handle was unavailable (#146 RA-18-02). */
+                        const reopened = await P.openStore();
+                        const read = await reopened.read(g.key);
+                        const current = validRecord(read.record, g.key);
+                        if (ledgerFingerprint(current) === ledgerFingerprint(base) && storedAwardMask(read.awarded) === g.awarded) {
+                            g.store = store = reopened;
+                        }
+                    }
+                    /* The store's atomic seq check remains the final authority (including a writer
+                     * racing the recovery read). An incompatible snapshot takes the conflict path. */
+                    result = store ? await store.write(Object.freeze({ key: g.key, expectSeq: base ? base.seq : 0, record, awards })) : 'conflict';
                 }
                 catch (e) {
+                    g.store = null;
                     g.dirty = true;
                     retry(g);
                     return;
@@ -2089,7 +2120,7 @@ const DailyTrophies = (function () {
                     block('faulted', 'restore', false);
                     return;
                 }
-                const awarded = (Array.isArray(read.awarded) ? read.awarded : []).reduce((m, s) => Number.isInteger(s) && s >= 1 && s <= 5 ? m | (1 << (s - 1)) : m, 0);
+                const awarded = storedAwardMask(read.awarded);
                 const lease = release;
                 release = null;
                 /* contract 1.3.0: the demand of the unfinished slots (a day already complete: status and

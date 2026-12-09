@@ -123,5 +123,23 @@ function loadNamespace(ctx: vm.Context): void {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'modules', 'utils', '_namespace.js'), 'utf8'), ctx);
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace };
+/* fail loudly if a top-level async Promise chain never settles before Node drains its event loop */
+function finishPromise(p: Promise<unknown>, onDone: () => void, label = 'async checks'): void {
+    let settled = false;
+    process.once('beforeExit', () => {
+        if (settled) return;
+        console.log('FAIL ' + label + ': unsettled promise drained event loop without completion');
+        process.exitCode = 1;
+    });
+    void p.then(() => {
+        settled = true;
+        onDone();
+    }, (e: unknown) => {
+        settled = true;
+        console.log('FAIL ' + label + ' rejected: ' + (e instanceof Error && e.stack ? e.stack : String(e)));
+        process.exit(1);
+    });
+}
+
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, finishPromise };
 export = api;

@@ -32,7 +32,6 @@
     function cancelLaunchWork() {
         launchAbandoned = true;
         supersedeLaunchWork();
-        if (infoCancel) infoCancel();
     }
     /* #146 LM-B40: a newer explicit server choice (a Join or Connect that is not the launch's own,
      * app-ui-bindings.js) ends the pending launch joins (the ?sip= wait, the player search, the room and
@@ -43,6 +42,7 @@
         if (roomTimer !== null) { clearTimeout(roomTimer); roomTimer = null; roomPendingCode = null; }
         if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; }
         if (playerCancel) playerCancel();
+        if (infoCancel) infoCancel();
     }
     /* server tokens are compared by _lmServerKey (stats/history-badges.js): the codec's canonical
      * host:port and the typed wss://host:port are one server */
@@ -74,7 +74,8 @@
     function joinSIPonstart1() {
         if (typeof window.realmodereturnfromStart === 'function') window.realmodereturnfromStart();
         var sipValue = window.getParameterByName('sip', launch.url);
-        if (window.master) window.master.setServerToken(sipValue ? sipValue.replace('live-arena-', '').replace('.agar.io', '') : '');
+        var sipToken = (LM.server && LM.server.sipToken) || String;
+        if (window.master) window.master.setServerToken(sipValue ? sipToken(sipValue) : '');
         if (window.region != null && window.realmode != null) {
             window.currentIPopened = true;
             /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
@@ -93,7 +94,8 @@
             }
             var rawSip = window.getParameterByName('sip', launch.url);
             if (!rawSip) return;
-            var sipTarget = rawSip.replace('live-arena-', '').replace('.agar.io', '');
+            var sipToken = (LM.server && LM.server.sipToken) || String;
+            var sipTarget = sipToken(rawSip);
             if (launch.realmodePS != null && window.region != null && window.region === 'Private') {
                 if (window.master) window.master.setRegionCopies(window.region, ['list']);
                 if (typeof window.deleteGamemode === 'function') window.deleteGamemode();
@@ -181,71 +183,93 @@
         autoplayplaying();
         lmSetAutoPlay(true);
     }
-    /* ?player= with ?autoplayer=yes: the autoplay starts on the player's server, once its join made the
-     * connection (the session's lm:serverTokenReady with that server; it started at once, before the
-     * lookup, on the server open then: #146 LM-SEARCH-16). Bounded: 10 s, then it starts only when the
-     * session is on that server. Another server joined meanwhile, an explicit choice or a page hide
-     * (playerCancel) end it without autoplay. @param {string} token @param {object} root */
-    function autoplayAt(token: string, root: object) {
-        var want = _lmServerKey(token), done = false, stop: () => void = function () { }, deadline: ReturnType<typeof setTimeout> | null = null;
-        var onServer = function (t: unknown) { return !launchFailed() && document.documentElement === root && _lmServerKey(t) === want; };
-        function cancelAutoplay() {
-            if (done) return;
-            done = true;
-            stop();
-            if (deadline !== null) clearTimeout(deadline);
-            if (playerCancel === cancelAutoplay) playerCancel = null;
-        }
-        playerCancel = cancelAutoplay;
-        var wait = LM.server && LM.server.whenServerTokenReady;
-        if (typeof wait === 'function') {
-            stop = wait(function (ready) {
-                if (done) return;
-                cancelAutoplay();
-                if (onServer(ready)) startAutoplay();
-            }, { allowCurrentToken: false });
-        }
-        if (done) return;
-        deadline = setTimeout(function () {
-            if (done) return;
-            cancelAutoplay();
-            var app = window.application;
-            if (app && onServer(app.serverToken)) startAutoplay();
-        }, 10000);
-    }
+    /* One player launch owns both phases: 8 s for the relay, then at most 10 s for
+     * destination readiness. Only an authoritative empty result may autoplay here.
+     * A newer query/choice, close, timeout or page hide cancels the entire operation. */
     function joinPLAYERonstart() {
         if (launchFailed()) return;
         if (playerCancel) playerCancel();
         var autoplay = launch.autoplayplayer === 'yes';
-        if (launch.searchedplayer != null && typeof window.getSNEZServers === 'function') {
+        if (launch.searchedplayer != null) {
+            if (typeof window.getSNEZServers !== 'function') return;
             var player = launch.searchedplayer;
             $('#searchInput').val(player);
             var root = document.documentElement;
             var client: LmSnezClient = window.getSNEZServers('NoText');
+            var timer: ReturnType<typeof setTimeout> | null = null;
+            var stopReady: () => void = function () { };
+            function clearDeadline() {
+                if (timer !== null) { clearTimeout(timer); timer = null; }
+            }
+            function ownsPlayer() {
+                return playerCancel === cancelPlayer && client.isCurrent() && !launchFailed() &&
+                    document.documentElement === root && launch.searchedplayer === player && $('#searchInput').val() === player;
+            }
             function cancelPlayer() {
                 if (playerCancel !== cancelPlayer) return;
                 playerCancel = null;
+                clearDeadline();
+                stopReady();
+                stopReady = function () { };
                 client.onDataReady = null;
+                client.onCloseCallback = null;
                 client.disconnect();
             }
             playerCancel = cancelPlayer;
-            client.onDataReady = /* the search records (server data) */ function (_count: number, results: LmSnezRecord[]) {
-                if (playerCancel !== cancelPlayer) return;
-                playerCancel = null;
-                if (launchFailed() || document.documentElement !== root || launch.searchedplayer !== player || $('#searchInput').val() !== player) return;
-                var record = results && results.length ? playerRecord(results, player) : null;
-                /* not found: the autoplay of the launch where the page is (as without ?player=) */
-                if (!record) { if (autoplay) startAutoplay(); return; }
-                toastr.info(xT('lmx.ex.playerFoundConnected', [
-                    "<font color='yellow'>" + esc(record.nickname) + '</font>',
-                    "<font color='yellow'>" + esc(launch.searchedplayer) + '</font>'
-                ]));
-                /* before the join: its socket can be made (and the token said ready) inside the click */
-                if (autoplay) autoplayAt(record.token, root);
-                if (typeof window.connectto === 'function') window.connectto(record.token, 'lm-launch');
-                if (record.region && typeof window.connectto2 === 'function') window.connectto2(record.region);
-                if (record.mode && typeof window.connectto3 === 'function') window.connectto3(record.mode);
+            client.onCloseCallback = cancelPlayer;
+            client.onDataReady = function (_count: number, results: LmSnezRecord[]) {
+                if (!ownsPlayer()) { cancelPlayer(); return; }
+                try {
+                    clearDeadline();
+                    client.onDataReady = null;
+                    client.disconnect();
+                    if (!Array.isArray(results)) { cancelPlayer(); return; }
+                    var record = results.length ? playerRecord(results, player) : null;
+                    if (!record) { cancelPlayer(); if (autoplay) startAutoplay(); return; }
+                    if (typeof window.connectto !== 'function') { cancelPlayer(); return; }
+                    toastr.info(xT('lmx.ex.playerFoundConnected', [
+                        "<font color='yellow'>" + esc(record.nickname) + '</font>',
+                        "<font color='yellow'>" + esc(player) + '</font>'
+                    ]));
+                    var want = _lmServerKey(record.token);
+                    var joining = true;
+                    var earlyReady: string | null = null;
+                    function playIfReady(ready: unknown) {
+                        var app = window.application;
+                        var play = ownsPlayer() && !!want && _lmServerKey(ready) === want &&
+                            (!app || _lmServerKey(app.serverToken) === want);
+                        cancelPlayer();
+                        if (play) startAutoplay();
+                    }
+                    if (autoplay) {
+                        var wait = LM.server && LM.server.whenServerTokenReady;
+                        if (typeof wait === 'function') {
+                            var stop = wait(function (ready) {
+                                if (!ownsPlayer()) { cancelPlayer(); return; }
+                                if (joining) { earlyReady = ready; return; }
+                                playIfReady(ready);
+                            }, { allowCurrentToken: false });
+                            if (playerCancel === cancelPlayer) stopReady = stop;
+                            else stop();
+                        }
+                        if (!ownsPlayer()) { cancelPlayer(); return; }
+                        timer = setTimeout(function () {
+                            var app = window.application;
+                            playIfReady(app && app.serverToken);
+                        }, 10000);
+                    }
+                    if (!ownsPlayer()) { cancelPlayer(); return; }
+                    window.connectto(record.token, 'lm-launch');
+                    if (!ownsPlayer()) { cancelPlayer(); return; }
+                    if (record.region && typeof window.connectto2 === 'function') window.connectto2(record.region);
+                    if (!ownsPlayer()) { cancelPlayer(); return; }
+                    if (record.mode && typeof window.connectto3 === 'function') window.connectto3(record.mode);
+                    joining = false;
+                    if (!autoplay) cancelPlayer();
+                    else if (earlyReady !== null) playIfReady(earlyReady);
+                } catch (e) { cancelPlayer(); throw e; }
             };
+            timer = setTimeout(cancelPlayer, 8000);
             try { client.connect(); } catch (e) { cancelPlayer(); throw e; }
             return;
         }
@@ -276,66 +300,107 @@
         if (window.master) window.master.setRegionCopies($('#region').val(), ['launch']);
         return window.realmode, window.region;
     }
-    function joinSERVERfindinfo() {
+    /* Button joins ask after superseding the old operation and wait for the real session
+     * token. Other callers look up the current session immediately. The editable draft
+     * is never authority for a live application's metadata. */
+    function joinSERVERfindinfo(waitForReady?: boolean) {
         if (launchFailed()) return;
         if (infoCancel) infoCancel();
-        var searchedtoken = $('#server-token').val();
-        if (searchedtoken && String(searchedtoken).trim().length >= 4 && typeof window.getSNEZServers === 'function') {
-            /* the token is looked up on its own: the player's search box and search results stay */
-            var root = document.documentElement;
-            var client: LmSnezClient = window.getSNEZServers('NoText', String(searchedtoken).trim());
-            function cancelInfo() {
-                if (infoCancel !== cancelInfo) return;
-                infoCancel = null;
+        if (typeof window.getSNEZServers !== 'function') return;
+        var root = document.documentElement;
+        var client: LmSnezClient | null = null;
+        var timer: ReturnType<typeof setTimeout> | null = null;
+        var stopReady: () => void = function () { };
+        function clearDeadline() {
+            if (timer !== null) { clearTimeout(timer); timer = null; }
+        }
+        function cancelInfo() {
+            if (infoCancel !== cancelInfo) return;
+            infoCancel = null;
+            clearDeadline();
+            stopReady();
+            stopReady = function () { };
+            if (client) {
                 client.onDataReady = null;
+                client.onCloseCallback = null;
                 client.disconnect();
+                client = null;
             }
-            infoCancel = cancelInfo;
-            client.onDataReady = /* the search records (server data) */ function (_count: number, results: LmSnezRecord[]) {
+        }
+        infoCancel = cancelInfo;
+        function begin(readyToken?: string) {
+            if (infoCancel !== cancelInfo) return;
+            if (launchFailed() || document.documentElement !== root || typeof window.getSNEZServers !== 'function') { cancelInfo(); return; }
+            clearDeadline();
+            stopReady();
+            stopReady = function () { };
+            var app = window.application;
+            var main = window.legendmod;
+            var sessionToken = app && app.serverToken;
+            var sessionWs = app && app.ws;
+            var sequence = main && main._connectSeq;
+            var searchedtoken = String((app ? sessionToken : (readyToken ?? $('#server-token').val())) || '').trim();
+            var wanted = _lmServerKey(searchedtoken);
+            var draftKey = _lmServerKey($('#server-token').val());
+            /* The relay owns its public endpoint policy. If it is not loaded, retain
+             * the conservative previous guard instead of publishing an unknown query. */
+            var publicToken = LM.server && LM.server.relayPublicToken;
+            if (searchedtoken.length < 4 || (typeof publicToken === 'function' ? !publicToken(searchedtoken) : /[?#]/.test(searchedtoken)) ||
+                (readyToken !== undefined && _lmServerKey(readyToken) !== wanted)) { cancelInfo(); return; }
+            try { client = window.getSNEZServers('NoText', searchedtoken); }
+            catch (e) { cancelInfo(); throw e; }
+            var owner = client;
+            owner.onCloseCallback = cancelInfo;
+            owner.onDataReady = function (_count: number, results: LmSnezRecord[]) {
                 if (infoCancel !== cancelInfo) return;
-                infoCancel = null;
-                if (launchFailed() || document.documentElement !== root) return;
-                /* #146 LM-B41: the records are the looked-up server's: after a switch to another server
-                 * (no new lookup started) they set no region, mode or address of the new one */
-                if (_lmServerKey($('#server-token').val()) !== _lmServerKey(searchedtoken)) return;
-                if (!results || results.length === 0) return;
-                var  regionCounts: Record<string, number> = Object.create(null),  modeCounts: Record<string, number> = Object.create(null);
+                var valid = owner.isCurrent() && !launchFailed() && document.documentElement === root &&
+                    window.application === app && window.legendmod === main &&
+                    (!main || main._connectSeq === sequence) && _lmServerKey($('#server-token').val()) === draftKey &&
+                    (!app || (app.serverToken === sessionToken && app.ws === sessionWs));
+                cancelInfo();
+                if (!valid || !results || results.length === 0) return;
                 var nicknameToIgnore = $('#nick').val() || '';
-                /* only the players on this server vote: the relay also lists a nickname or a longer
-                 * token that contains it, whose region and mode were applied here (#146 LM-SEARCH-09); the
-                 * same server in other case or with a trailing slash votes too */
-                var wanted = _lmServerKey(searchedtoken);
+                /* only the players on this server vote, and each complete record votes for its own
+                 * (region, mode) pair (#146 LM-SEARCH-09 / RA-14-04): independent tallies could mix
+                 * a top region from one source with a top mode from another or combine partial records */
+                var votes = new Map<string, { region: string; mode: string; count: number }>();
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
                     if (record.nickname === nicknameToIgnore || _lmServerKey(record.token) !== wanted) continue;
-                    if (record.region && record.region !== 'null' && window._lmSelectHasValue('#region', record.region)) {
-                        regionCounts[record.region] = (regionCounts[record.region] || 0) + 1;
-                    }
-                    if (record.mode && record.mode !== 'null' && window._lmSelectHasValue('#gamemode', record.mode)) {
-                        modeCounts[record.mode] = (modeCounts[record.mode] || 0) + 1;
-                    }
+                    if (!record.region || record.region === 'null' || !window._lmSelectHasValue('#region', record.region) ||
+                        !record.mode || record.mode === 'null' || !window._lmSelectHasValue('#gamemode', record.mode)) continue;
+                    var key = JSON.stringify([record.region, record.mode]);
+                    var vote = votes.get(key);
+                    if (vote) vote.count++;
+                    else votes.set(key, { region: record.region, mode: record.mode, count: 1 });
                 }
-                var maxRegion = null, maxRegionCount = 0;
-                for (var r in regionCounts) {
-                    if (regionCounts[r] > maxRegionCount) { maxRegionCount = regionCounts[r]; maxRegion = r; }
-                }
-                var maxMode = null, maxModeCount = 0;
-                for (var m in modeCounts) {
-                    if (modeCounts[m] > maxModeCount) { maxModeCount = modeCounts[m]; maxMode = m; }
+                var maxRegion: string | null = null, maxMode: string | null = null, maxCount = 0;
+                for (var pair of votes.values()) {
+                    if (pair.count > maxCount) {
+                        maxCount = pair.count;
+                        maxRegion = pair.region;
+                        maxMode = pair.mode;
+                    }
                 }
                 if (!maxRegion || !maxMode) return;
                 window.realmode = maxMode;
                 if (window.master) window.master.setRegionCopies(maxRegion, ['launch']);
                 /* one query value each (server-search.js queryValue, #146 LM-SEARCH-11) */
                 var qv = (LM.server && LM.server.queryValue) || String;
-                if (document.URL.includes('jimboy3100.github.io')) {
-                    history.pushState(launch.stateObj, 'page 2', '/play?sip=' + qv(window.currentIP));
-                } else if (window.legendmod && window.legendmod.integrity) {
-                    history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(window.currentIP) + '&r=' + qv(maxRegion) + '&m=' + qv(maxMode));
-                } else {
-                    history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(window.currentIP));
+                /* The address bar can lag the confirmed session, especially while a draft is
+                 * focused. Use only a matching alias; otherwise derive the existing share format. */
+                var sip = window.currentIP;
+                var legacyAddress = 'live-arena-' + searchedtoken + '.agar.io';
+                if (app && sip !== searchedtoken && sip !== legacyAddress) {
+                    sip = main && !main.integrity ? searchedtoken : legacyAddress;
                 }
-                ModeRegionregion();
+                if (document.URL.includes('jimboy3100.github.io')) {
+                    history.pushState(launch.stateObj, 'page 2', '/play?sip=' + qv(sip));
+                } else if (window.legendmod && window.legendmod.integrity) {
+                    history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(sip) + '&r=' + qv(maxRegion) + '&m=' + qv(maxMode));
+                } else {
+                    history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(sip));
+                }
                 if ($('#region').val() !== maxRegion || $('#gamemode').val() !== maxMode) {
                     var finalText = "<font color='yellow'>" +
                         xE('lmx.ex.bestChoice', [esc(maxRegion), esc(maxMode)]) +
@@ -346,8 +411,18 @@
                     window.lmSetGameMode(maxMode, 'best choice', ['master']);
                 }
             };
-            try { client.connect(); } catch (e) { cancelInfo(); throw e; }
+            timer = setTimeout(cancelInfo, 8000);
+            try { owner.connect(); } catch (e) { cancelInfo(); throw e; }
         }
+        if (!waitForReady) { begin(); return; }
+        var wait = LM.server && LM.server.whenServerTokenReady;
+        if (typeof wait !== 'function') { cancelInfo(); return; }
+        timer = setTimeout(cancelInfo, 10000);
+        try {
+            var stop = wait(begin, { allowCurrentToken: false });
+            if (infoCancel === cancelInfo) stopReady = stop;
+            else stop();
+        } catch (e) { cancelInfo(); throw e; }
     }
     LM.server.roomShareFor         = _lmRoomShareFor;
     LM.server.roomCopyLink         = _lmRoomCopyLink;

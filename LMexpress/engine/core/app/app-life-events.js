@@ -411,13 +411,26 @@
          * ends it itself, feedDeath; it would have followed the focus to that player). Held keys and buttons stay held: their
          * actions are bound to the player they started on (window.core.act). */
         _lmLifeInputEnd(lost) {
+            /* Invalidate the old physical feed presses even before their key/button up. A fresh
+             * press in the next life must not be masked by a still-active old feed loop. The
+             * phone's intentional same-player continuation is handled by its existing hooks. */
+            window._lmFeedInputEpoch = (window._lmFeedInputEpoch || 0) + 1;
+            if (!(typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld())) {
+                this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
+                this.macroFeedActive = false;
+                if (this.macroFeedTimer != null) {
+                    clearTimeout(this.macroFeedTimer);
+                    this.macroFeedTimer = null;
+                }
+            }
             /* Pause (R) ends with the life: after a respawn the new cell was still
              * held at the old target, with the pause HUD shown. */
             if (this.pause)
                 this.setPause(false);
             /* Permanent feed (toggle) ends with the life too: it kept ejecting while dead
              * and fed the new cell away right after respawn */
-            if (this.feedIntervalPerm) {
+            this._lmPermFeedTok = null; // also cancels a send in progress, before its timer exists
+            if (this.feedIntervalPerm != null) {
                 clearTimeout(this.feedIntervalPerm);
                 this.feedIntervalPerm = null;
             }

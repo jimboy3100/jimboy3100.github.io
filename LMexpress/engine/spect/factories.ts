@@ -28,32 +28,37 @@ function addBox(): Spect | null {
         return null;
     }
     const reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
-    if (reg && typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity()) return null;
+    if (reg && (reg._busy || (typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity()))) return null;
     const r = reg ? reg.reserve() : null;
     if (reg && !r) return null;
-    /* MB-R10: the slot just held gets its own profile before the unit can spawn (ensureMbSlots,
-     * the one allocator; an import, a load or the profile count may have left it none) */
-    if (typeof application !== 'undefined' && application && typeof application.ensureMbSlots === 'function') {
-        try { application.ensureMbSlots(); } catch (e) { }
-    }
-    let spect;
+    let spect: Spect | null = null;
+    let attached = false;
     if (reg) reg._busy = true;
     try {
+        /* MB-R10: the slot just held gets its own profile before the unit can spawn (ensureMbSlots,
+         * the one allocator; an import, a load or the profile count may have left it none) */
+        if (typeof application !== 'undefined' && application && typeof application.ensureMbSlots === 'function') {
+            try { application.ensureMbSlots(); } catch (e) { }
+        }
         spect = new Spect({ player: true, slotId: r ? r.slotId : 0, slotEpoch: r ? r.slotEpoch : 0 });
-    } catch (e) {
-        if (reg) { reg._busy = false; reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ ((r) as NonNullable<typeof r>).slotId, /** @type {NonNullable<typeof r>} */ ((r) as NonNullable<typeof r>).slotEpoch); }
-        throw e;
+        lmSpects.add(spect);
+        if (reg && !reg.attach(spect)) {
+            /* a slot or source taken twice: never two units in one */
+            return null;
+        }
+        attached = true;
+    } finally {
+        if (reg) reg._busy = false;
+        if (!attached) {
+            if (spect) {
+                spect._lmRemoved = true;
+                try { spect.closeConnection(); } catch (ce) { }
+                try { lmSpects.remove(spect); } catch (re) { }
+            }
+            if (reg && r) reg.release(r.slotId, r.slotEpoch);
+        }
     }
-    if (reg) reg._busy = false;
-    lmSpects.add(spect);
-    if (reg && !reg.attach(spect)) {
-        /* a slot or source taken twice: never two units in one */
-        spect._lmRemoved = true;
-        spect.closeConnection();
-        lmSpects.remove(spect);
-        reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ ((r) as NonNullable<typeof r>).slotId, /** @type {NonNullable<typeof r>} */ ((r) as NonNullable<typeof r>).slotEpoch);
-        return null;
-    }
+    if (!spect) return null;
     if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
     else legendmod.multiBoxPlayerExists = true;
     if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerAdded', spect);

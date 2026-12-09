@@ -514,8 +514,7 @@ async function main() {
             knownHit.push(t);
         else if (j.verdict === 'FAIL') {
             bad.push(t);
-            if (r.status !== 0)
-                console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n'));
+            console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n'));
         }
     });
     /* in plan order, whatever order the jobs finished in */

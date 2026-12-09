@@ -11,38 +11,69 @@
         _lmProtoSkinDelete(sdr) {
             // Skin delete response/notification
             try {
+                /* clear the recovery timer of this skin's delete only (skin-equip.js): another pending delete
+                 * keeps its own; a response without an id settles none (#146 LM-SHOP-OP-02 / RA-17-01) */
+                var delTimers = window._lmSkinDeleteTimers, delId = sdr && sdr.skinId ? String(sdr.skinId) : '';
+                var delTimer = delId && delTimers ? delTimers[delId] : undefined;
+                if (delTimers && delTimer !== undefined) { clearTimeout(delTimer); delete delTimers[delId]; }
+                var eqCleared = false;
                 if (sdr) {
-                    var deletedId = sdr.skinId || '';
+                    var deletedId = delId;
                     console.log("[LM] Skin Delete Response — skinId: " + deletedId);
+                    /* Settle matching equipment/pending markers before fallible lookup/storage/notice hooks. */
+                    if (deletedId && window.serverEquippedSkinId === deletedId) {
+                        window.serverEquippedSkinId = '';
+                        eqCleared = true;
+                    }
+                    if (deletedId && window._lmSkinEquipId === deletedId) {
+                        window._lmSkinEquipId = null;
+                        window._lmSkinEquipTime = 0;
+                        window._lmLastSkinMismatchLogAt = 0;
+                    }
+                    if (deletedId && window.UserVanillaSkin && (window.UserVanillaSkin === deletedId || 'skin_' + window.UserVanillaSkin === deletedId)) {
+                        window.UserVanillaSkin = null;
+                    }
                     // Remove from user.skins so isSkinOwned stops matching
                     if (deletedId && this.user && this.user.skins) {
                         delete this.user.skins[deletedId];
-                        // Also try removing the getLink-mapped key
-                        var skinLink = this.getLink(deletedId);
-                        if (skinLink && skinLink[0]) delete this.user.skins[skinLink[0]];
+                        // Also try removing the getLink-mapped key (isolated so lookup throw cannot skip cleanup)
+                        try {
+                            var skinLink = typeof this.getLink === 'function' ? this.getLink(deletedId) : null;
+                            if (skinLink && skinLink[0]) delete this.user.skins[skinLink[0]];
+                        } catch (linkErr) {
+                            console.warn("[LM] Skin delete getLink failed:", linkErr);
+                        }
                     }
-                    // Unequip if this skin was currently equipped
-                    if (localStorage.getItem('equippedSkinId') === deletedId) {
-                        localStorage.removeItem('equippedSkinId');
-                        localStorage.removeItem('equippedSkinImage');
+                    // Unequip in storage if this skin was currently cached
+                    /* #146 RA-17-01: storage is optional; the acknowledged delete must settle even if reads or writes throw. */
+                    if (deletedId) {
+                        try {
+                            if (localStorage.getItem('equippedSkinId') === deletedId) {
+                                try { localStorage.removeItem('equippedSkinImage'); } catch (e) { }
+                                try { localStorage.removeItem('equippedSkinId'); } catch (e) { }
+                            }
+                        } catch (e) { }
                     }
-                    /* the server's equipped id and a pending equip of the deleted skin go too: the shop's
-                     * next sync (syncEquippedSkinFromServer) wrote the deleted id back from them
-                     * (#146 LM-CONCEPT-SKIN-04); another skin's equip stays */
-                    if (deletedId && window.serverEquippedSkinId === deletedId) window.serverEquippedSkinId = '';
-                    if (deletedId && window._lmSkinEquipId === deletedId) { window._lmSkinEquipId = null; window._lmSkinEquipTime = 0; }
-                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
+                    try {
+                        this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
+                    } catch (noticeErr) {
+                        console.warn("[LM] Skin delete notice failed:", noticeErr);
+                    }
                 } else {
                     console.log("[LM] Skin Delete — opcode 152 received (no response data)");
-                    this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted'));
+                    try {
+                        this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted'));
+                    } catch (noticeErr) {
+                        console.warn("[LM] Skin delete notice failed:", noticeErr);
+                    }
+                }
+                if (eqCleared) {
+                    try { if (window._lmHooks) window._lmHooks.emit('equippedSkinChanged', undefined); } catch (e) { }
+                    try { if (typeof window._lmVanillaPreviewSync === 'function') window._lmVanillaPreviewSync(); } catch (e) { }
                 }
                 try { this.createSkinsHTML(); } catch (e) { }
-                this._lmRefreshPurchaseUi(true, false);
-                /* clear the recovery timer of this skin's delete only (skin-equip.js): another pending delete
-                 * keeps its own; a response without an id settles none (#146 LM-SHOP-OP-02) */
-                var delTimers = window._lmSkinDeleteTimers, delId = sdr && sdr.skinId ? String(sdr.skinId) : '';
-                var delTimer = delId && delTimers ? delTimers[delId] : undefined;
-                if (delTimers && delTimer) { clearTimeout(delTimer); delete delTimers[delId]; }
+                try { this._lmRefreshPurchaseUi(true, false); } catch (e) { }
+
             } catch (sdErr) {
                 console.warn("[LM] Error handling skin delete:", sdErr);
             }
@@ -125,6 +156,10 @@
                  * purchaseId. An unrelated purchase response must
                  * not trigger a skin-token upload or auto-equip.
                  */
+                var receiptCurrent = typeof this._lmAccountResponseContext === 'function'
+                    ? this._lmAccountResponseContext()
+                    : null;
+
                 var pendingPurchase =
                     typeof window
                         ._lmTakeSoftPurchase ===
@@ -134,6 +169,8 @@
                                 spId
                             )
                         : null;
+                var pendingOwned = pendingPurchase as (LmSoftPurchaseEntry & { ownerCurrent?: (() => boolean) | null }) | null;
+                var entryCurrent = !!(pendingOwned && (!pendingOwned.ownerCurrent || pendingOwned.ownerCurrent()));
 
                 if (
                     sp.productUpdates &&
@@ -143,6 +180,10 @@
                     this.updateProducts(
                         sp.productUpdates
                     );
+                }
+
+                if (receiptCurrent && !receiptCurrent()) {
+                    return;
                 }
 
                 /* Official enum: success = 1, insufficient_funds = 2,
@@ -157,6 +198,7 @@
                         false;
 
                     if (
+                        entryCurrent &&
                         pendingPurchase &&
                         pendingPurchase
                             .context &&
@@ -185,6 +227,10 @@
                         }
                     }
 
+                    if (receiptCurrent && !receiptCurrent()) {
+                        return;
+                    }
+
                     if (
                         !handledSuccess
                     ) {
@@ -210,6 +256,7 @@
                         false;
 
                     if (
+                        entryCurrent &&
                         pendingPurchase &&
                         pendingPurchase
                             .context &&
@@ -237,6 +284,10 @@
                                 purchaseFailureError
                             );
                         }
+                    }
+
+                    if (receiptCurrent && !receiptCurrent()) {
+                        return;
                     }
 
                     if (
@@ -273,23 +324,23 @@
         /* #80 C4: skin create response (unpackageMessage case 151) */
         _lmProtoSkinCreate(skinResp) {
             // Skin create response
+            var receiptCurrent = typeof this._lmAccountResponseContext === 'function'
+                ? this._lmAccountResponseContext()
+                : null;
+            var pending = (window._lmSkinCreatePending || null) as (LmSkinCreatePending & { ownerCurrent?: (() => boolean) | null }) | null;
+            var pendingCurrent = !!(pending && (!pending.ownerCurrent || pending.ownerCurrent()));
+            var settlePending = function () {
+                if (!pending || !pendingCurrent || window._lmSkinCreatePending !== pending) return;
+                if (typeof window._lmClearSkinCreatePending === "function") {
+                    window._lmClearSkinCreatePending();
+                } else {
+                    if (pending.timeoutId) clearTimeout(pending.timeoutId);
+                    window._lmSkinCreatePending = null;
+                }
+            };
             try {
 
                 if (skinResp) {
-
-                    if (
-                        typeof window
-                            ._lmClearSkinCreatePending ===
-                            "function"
-                    ) {
-                        window
-                            ._lmClearSkinCreatePending();
-                    } else {
-                        window
-                            ._lmSkinCreatePending =
-                            null;
-                    }
-
                     var skinResult =
                         Number(
                             skinResp.result ||
@@ -358,8 +409,11 @@
                                 '[LM SKIN] Result 1 contained no published positive skin_custom_ product:',
                                 skinResp
                             );
+                            settlePending();
 
                             if (
+                                pendingCurrent &&
+                                (!receiptCurrent || receiptCurrent()) &&
                                 typeof window
                                     ._lmFinishSkinUploadUi ===
                                     "function"
@@ -371,15 +425,23 @@
                                     );
                             }
 
-                            this._lmUiNotice('error',
-                                _lmG2Tag('server') + lmT('game2.skinNotPublished')
-                            );
+                            if (!receiptCurrent || receiptCurrent()) {
+                                this._lmUiNotice('error',
+                                    _lmG2Tag('server') + lmT('game2.skinNotPublished')
+                                );
+                            }
 
                             return;
                         }
 
+                        settlePending();
+
                         if (skinProducts.length && typeof this.updateProducts === 'function') {
                             this.updateProducts(skinProducts);
+                        }
+
+                        if (receiptCurrent && !receiptCurrent()) {
+                            return;
                         }
 
                         var customSkinSections: LmGcSections =
@@ -454,22 +516,31 @@
                             }
                         }
 
-                        if (
-                            typeof window
-                                ._lmFinishSkinUploadUi ===
-                                "function"
-                        ) {
-                            window
-                                ._lmFinishSkinUploadUi(
-                                    true,
-                                    lmT('game2.skinCreated')
-                                );
-                        }
+                        if (pendingCurrent) {
+                            if (
+                                typeof window
+                                    ._lmFinishSkinUploadUi ===
+                                    "function"
+                            ) {
+                                window
+                                    ._lmFinishSkinUploadUi(
+                                        true,
+                                        lmT('game2.skinCreated')
+                                    );
+                            }
 
-                        this._lmUiNotice('success',
-                            _lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
-                            createdSkinId
-                        );
+                            try {
+                                this._lmUiNotice('success',
+                                    _lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
+                                    createdSkinId
+                                );
+                            } catch (e) { }
+
+                            try {
+                                $('#custom-skin-uploader')
+                                    .fadeOut(200);
+                            } catch (e) { }
+                        }
 
                         try {
                             this.createSkinsHTML();
@@ -477,10 +548,8 @@
 
                         /* the shop refreshes its skin grid (hook, DEP-D3b) */
                         this._lmShopHookLater('shopSkinsChanged', 750);
-
-                        $('#custom-skin-uploader')
-                            .fadeOut(200);
                     } else {
+                        settlePending();
                         var uploadErrorMessage =
                             lmT('game2.skinFailed');
 
@@ -490,31 +559,39 @@
                             uploadErrorMessage =
                                 lmT('game2.insufficientFunds');
 
-                            this._lmUiNotice('error',
-                                _lmG2Tag('server') + lmT('game2.skinNoFunds')
-                            );
+                            if (!receiptCurrent || receiptCurrent()) {
+                                this._lmUiNotice('error',
+                                    _lmG2Tag('server') + lmT('game2.skinNoFunds')
+                                );
+                            }
                         } else if (
                             skinResult === 3
                         ) {
                             uploadErrorMessage =
                                 lmT('game2.txError');
 
-                            this._lmUiNotice('error',
-                                _lmG2Tag('server') + lmT('game2.txErrorRetry')
-                            );
+                            if (!receiptCurrent || receiptCurrent()) {
+                                this._lmUiNotice('error',
+                                    _lmG2Tag('server') + lmT('game2.txErrorRetry')
+                                );
+                            }
                         } else {
                             uploadErrorMessage =
                                 lmT('game2.resultCode') + ' ' +
                                 skinResult +
                                 ".";
 
-                            this._lmUiNotice('warning',
-                                _lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
-                                skinResult
-                            );
+                            if (!receiptCurrent || receiptCurrent()) {
+                                this._lmUiNotice('warning',
+                                    _lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
+                                    skinResult
+                                );
+                            }
                         }
 
                         if (
+                            pendingCurrent &&
+                            (!receiptCurrent || receiptCurrent()) &&
                             typeof window
                                 ._lmFinishSkinUploadUi ===
                                 "function"
@@ -532,20 +609,11 @@
                     );
                 }
             } catch (skinErr) {
-                if (
-                    typeof window
-                        ._lmClearSkinCreatePending ===
-                        "function"
-                ) {
-                    window
-                        ._lmClearSkinCreatePending();
-                } else {
-                    window
-                        ._lmSkinCreatePending =
-                        null;
-                }
+                settlePending();
 
                 if (
+                    pendingCurrent &&
+                    (!receiptCurrent || receiptCurrent()) &&
                     typeof window
                         ._lmFinishSkinUploadUi ===
                         "function"

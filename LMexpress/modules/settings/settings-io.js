@@ -139,7 +139,7 @@
      * rolls back both. The language is switched by the main import once it succeeded (importTx hands
  * it over): a rolled-back import leaves the language as it was. The same for the plugins of the
  * user script slots the import switches off (off: stopped by importSwitchOff). */
-    /** @type {{ backup: Record<string, string | null>, touched: string[], lang: string | null, off: number[] } | null} */
+    /** @type {{ backup: Record<string, string | null>, touched: string[], written: string[], writtenValues: Record<string, string | null>, lang: string | null, off: number[] } | null} */
     var tx = null;
     /** @param {string} key @param {unknown} value */
     function txSet(key, value) {
@@ -147,19 +147,51 @@
             tx.backup[key] = localStorage.getItem(key);
             tx.touched.push(key);
         }
+        var text = String(value);
+        if (tx && Object.prototype.hasOwnProperty.call(tx.writtenValues, key)) {
+            var cur = localStorage.getItem(key);
+            if (cur !== tx.writtenValues[key])
+                throw new Error('Peer modified ' + key + ' during import');
+        }
         localStorage.setItem(key, value);
-        if (tx && tx.written.indexOf(key) === -1)
-            tx.written.push(key);
+        if (tx) {
+            if (tx.written.indexOf(key) === -1)
+                tx.written.push(key);
+            tx.writtenValues[key] = text;
+        }
     }
     /* what the part wrote goes first (the storage is full), then the old values back; returns the
      * keys that could not be put back */
-    /** @param {{ backup: Record<string, string | null>, touched: string[] }} t */
+    /** @param {{ backup: Record<string, string | null>, written: string[], writtenValues?: Record<string, string | null> }} t */
     function txRollback(t) {
         /** @type {string[]} */
         var failed = [];
+        /** @type {string[]} */
+        var conflict = [];
         var keys = t.written.slice().reverse();
+        var canRestore = function (k) {
+            if (!t.writtenValues || !Object.prototype.hasOwnProperty.call(t.writtenValues, k)) {
+                conflict.push(k);
+                return false;
+            }
+            var cur = null;
+            try {
+                cur = localStorage.getItem(k);
+            }
+            catch (e) {
+                failed.push(k);
+                return false;
+            }
+            if (cur !== t.writtenValues[k]) {
+                conflict.push(k);
+                return false;
+            }
+            return true;
+        };
         keys.forEach(function (k) {
             if (t.backup[k] !== null)
+                return;
+            if (!canRestore(k))
                 return;
             try {
                 localStorage.removeItem(k);
@@ -172,6 +204,8 @@
             var old = t.backup[k];
             if (old === null)
                 return;
+            if (!canRestore(k))
+                return;
             try {
                 localStorage.setItem(k, old);
             }
@@ -179,7 +213,7 @@
                 failed.push(k);
             }
         });
-        return failed;
+        return { failed: failed, conflict: conflict };
     }
     /** @param {string} key @param {unknown} value a value of an imported settings file (JSON; stored as text) */
     function importSet(key, value) {
@@ -280,24 +314,34 @@
         var off = [];
         for (var s = 1; s <= SCRIPT_COUNT; s++) {
             var f = ls['UserscriptEnabled' + s];
-            if (f !== undefined && f !== null && String(f) === '0' && localStorage.getItem('UserscriptEnabled' + s) !== '0')
+            if (f !== undefined && f !== null && String(f) === '0')
                 off.push(s);
         }
-        off.forEach(function (k) { txSet('UserscriptEnabled' + k, '0'); });
+        off.forEach(function (k) {
+            if (localStorage.getItem('UserscriptEnabled' + k) !== '0')
+                txSet('UserscriptEnabled' + k, '0');
+        });
         changed.forEach(function (k) {
             txSet(k, ls[k]);
             var slot = k.charAt(k.length - 1);
             var v = String(ls[k]);
             /* the file's switch when it has one (only '1' turns on); an older export had none: on */
             var on = ls['UserscriptEnabled' + slot];
-            if (v !== '' && v !== 'null')
-                txSet('UserscriptEnabled' + slot, on === undefined || on === null || String(on) === '1' ? '1' : '0');
+            if (v !== '' && v !== 'null') {
+                var nextFlag = on === undefined || on === null || String(on) === '1' ? '1' : '0';
+                if (localStorage.getItem('UserscriptEnabled' + slot) !== nextFlag)
+                    txSet('UserscriptEnabled' + slot, nextFlag);
+            }
         });
         /* a plugin running in this page stops as when it is switched off in the Plugins view; in an
          * import, once it is written (importTx hands the slots over): a rolled-back import leaves
          * the switch on and the plugin running */
-        if (tx)
-            tx.off = tx.off.concat(off);
+        if (tx) {
+            for (var oi = 0; oi < off.length; oi++) {
+                if (tx.off.indexOf(off[oi]) === -1)
+                    tx.off.push(off[oi]);
+            }
+        }
         else
             importSwitchOff(off);
         if (!changed.length)
@@ -309,9 +353,32 @@
     /** @param {number[]} slots user script slots (1-based) whose running plugin stops */
     function importSwitchOff(slots) {
         var pl = window.LMPlugins;
-        if (pl && typeof pl.setEnabled === 'function')
-            for (var i = 0; i < slots.length; i++)
-                pl.setEnabled(slots[i], false);
+        if (!pl || typeof pl.setEnabled !== 'function')
+            return;
+        for (var i = 0; i < slots.length; i++) {
+            var slot = slots[i];
+            var flag = null;
+            try {
+                flag = localStorage.getItem('UserscriptEnabled' + slot);
+            }
+            catch (e) {
+                if (Array.isArray(window._lmImportReload) && window._lmImportReload.indexOf('userscripts') === -1) {
+                    window._lmImportReload.push('userscripts');
+                }
+                continue;
+            }
+            if (flag !== '0')
+                continue;
+            pl.setEnabled(slot, false);
+            if (typeof pl.list === 'function' && Array.isArray(window._lmImportReload) && window._lmImportReload.indexOf('userscripts') === -1) {
+                try {
+                    if (pl.list().some(function (it) { return it.slot === slot && it.status === 'reloadOn'; })) {
+                        window._lmImportReload.push('userscripts');
+                    }
+                }
+                catch (eList) { }
+            }
+        }
     }
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */
     /* false: the part failed (the storage is full, or another error); it was rolled back and the
@@ -325,7 +392,7 @@
          * button's timer drops a transaction no main import took (settings-ui.js). */
         if (tx)
             return true;
-        var t = tx = { backup: {}, touched: [], written: [], lang: null, off: [] };
+        var t = tx = { backup: {}, touched: [], written: [], writtenValues: Object.create(null), lang: null, off: [] };
         try {
             if (!json.legendSettings || typeof json.legendSettings !== 'object' || Array.isArray(json.legendSettings))
                 throw new TypeError('Invalid legendSettings section');
@@ -333,7 +400,7 @@
         }
         catch (err) {
             tx = null;
-            var failed = txRollback(t);
+            var rb = txRollback(t);
             var G = window._lmG1tag;
             /** @param {string} k @param {string[]} v */
             var msg = function (k, v) { return typeof G === 'function' ? G('game1.tag.settings', k, v) : window._lmxT(k, v); };
@@ -343,8 +410,10 @@
             if (!full)
                 console.error('[Settings] Legend Mod import part failed:', err);
             if (window.toastr) {
-                if (failed.length)
-                    window.toastr.error(msg('game1.import.fullNoRestore', [failed.join(', ')]));
+                if (rb.conflict.length)
+                    window.toastr.error(msg('game1.import.notRestored', [rb.failed.concat(rb.conflict).join(', ')]));
+                else if (rb.failed.length)
+                    window.toastr.error(msg('game1.import.fullNoRestore', [rb.failed.join(', ')]));
                 else if (full)
                     window.toastr.error(msg('game1.import.fullRolledBack', [t.touched[t.touched.length - 1] || '']));
                 else
@@ -361,14 +430,16 @@
         var t = tx;
         tx = null;
         if (t && rollback) {
-            var failed = txRollback(t);
-            if (failed.length && window.toastr) {
+            var rb = txRollback(t);
+            if ((rb.conflict.length || rb.failed.length) && window.toastr) {
                 var G = window._lmG1tag;
-                window.toastr.error(typeof G === 'function' ? G('game1.tag.settings', 'game1.import.fullNoRestore', [failed.join(', ')]) : window._lmxT('game1.import.fullNoRestore', [failed.join(', ')]));
+                var errKey = rb.conflict.length ? 'game1.import.notRestored' : 'game1.import.fullNoRestore';
+                var errKeys = rb.conflict.length ? rb.failed.concat(rb.conflict).join(', ') : rb.failed.join(', ');
+                window.toastr.error(typeof G === 'function' ? G('game1.tag.settings', errKey, [errKeys]) : window._lmxT(errKey, [errKeys]));
             }
             return null;
         }
-        return t ? { backup: t.backup, touched: t.touched, lang: t.lang, off: t.off } : null;
+        return t ? { backup: t.backup, touched: t.touched, writtenValues: t.writtenValues, lang: t.lang, off: t.off } : null;
     }
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON; each value checked by importSet) */
     function writeLegend(ls) {
@@ -913,8 +984,8 @@
     var SYNC_JSON_SHAPE = {
         ogarioSettings: 'object',
         ogarioThemeSettings: 'object',
-        ogarioHotkeys: 'object',
-        ogarioCommands: 'object',
+        ogarioHotkeys: 'dict',
+        ogarioCommands: 'dict',
         ogarioPlayerProfiles: 'array',
         ogarioHotkeysKnown: 'array'
     };
@@ -926,6 +997,30 @@
     /** @param {unknown} origin */
     function isAllowedSyncOrigin(origin) {
         return typeof origin === 'string' && SYNC_ORIGINS.indexOf(origin) >= 0;
+    }
+    /** @param {Record<string, unknown>} rec */
+    function hasReservedSyncKey(rec) {
+        var keys = Object.keys(rec);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype' ||
+                Object.prototype.hasOwnProperty.call(Object.prototype, k))
+                return true;
+        }
+        return false;
+    }
+    /** @param {unknown} v */
+    function isSafeSyncDict(v) {
+        if (!isPlainRecord(v))
+            return false;
+        if (hasReservedSyncKey(v))
+            return false;
+        var keys = Object.keys(v);
+        for (var i = 0; i < keys.length; i++) {
+            if (typeof v[keys[i]] !== 'string')
+                return false;
+        }
+        return true;
     }
     /** @param {string} k @param {string} text */
     function syncValueUsable(k, text) {
@@ -939,8 +1034,10 @@
         catch (e) {
             return false;
         }
+        if (shape === 'dict')
+            return isSafeSyncDict(v);
         if (shape === 'object')
-            return isPlainRecord(v);
+            return isPlainRecord(v) && !hasReservedSyncKey(v);
         return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
     }
     /** @param {Record<string, string>} raw */
@@ -963,7 +1060,7 @@
             if (!raw)
                 return 0;
             var obj = JSON.parse(raw);
-            return typeof obj.updatedAt === 'number' && obj.updatedAt > 0 ? obj.updatedAt : 0;
+            return typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0 ? obj.updatedAt : 0;
         }
         catch (e) {
             return 0;
@@ -1000,6 +1097,20 @@
     }
     /** @param {Record<string, string>} payload @param {number} remoteAt @param {string} srcOrigin */
     function applyPulledSync(payload, remoteAt, srcOrigin) {
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+            return;
+        if (typeof remoteAt !== 'number' || !Number.isFinite(remoteAt) || remoteAt <= 0)
+            return;
+        for (var vi = 0; vi < SYNC_ALLOW_KEYS.length; vi++) {
+            var vk = SYNC_ALLOW_KEYS[vi];
+            if (WEBHOOK_KEYS[vk] || SYNC_SECRET_RE.test(vk))
+                continue;
+            if (!Object.prototype.hasOwnProperty.call(payload, vk))
+                continue;
+            var pv = payload[vk];
+            if (typeof pv !== 'string' || !syncValueUsable(vk, pv))
+                return;
+        }
         var clean = stripSecretsFromSyncBag(payload);
         var keys = Object.keys(clean);
         if (!keys.length)
@@ -1014,23 +1125,55 @@
         var writeFailed = false;
         var profilesHeldBy = null, wasProfilesPending;
         try {
-            /* a Theme Workshop preview ends before the pulled theme or sounds apply, as before an
-             * import (#146 LM-ORG-13): its Revert restored each value still equal to the previewed
-             * one, also a pulled value that happened to equal it, and the game showed the old theme
-             * while the new one was stored */
-            var tw = window.LMThemeWorkshop;
-            if (tw && typeof tw.settle === 'function' && (syncKeyDiffers(clean, 'ogarioThemeSettings') || syncKeyDiffers(clean, 'ogarioSettings'))) {
+            /* The profile list is authoritative when the same snapshot contains gameplay
+             * settings. Store it first, so a refused list cannot leave a newly committed count
+             * resizing the old list (#146 RA-16-05). Other independent bags still retry as before. */
+            var pairedProfiles = Object.prototype.hasOwnProperty.call(clean, 'ogarioPlayerProfiles') &&
+                Object.prototype.hasOwnProperty.call(clean, 'ogarioSettings');
+            var profilesAccepted = false;
+            if (pairedProfiles) {
+                keys = keys.filter(function (k) { return k !== 'ogarioPlayerProfiles' && k !== 'ogarioSettings'; });
+                var oldProfiles = null;
+                var oldSettings = null;
+                var wroteProfiles = false;
                 try {
-                    tw.settle();
+                    oldProfiles = localStorage.getItem('ogarioPlayerProfiles');
+                    oldSettings = localStorage.getItem('ogarioSettings');
+                    if (oldProfiles !== clean.ogarioPlayerProfiles) {
+                        localStorage.setItem('ogarioPlayerProfiles', clean.ogarioPlayerProfiles);
+                        wroteProfiles = true;
+                    }
+                    if (oldSettings !== clean.ogarioSettings) {
+                        localStorage.setItem('ogarioSettings', clean.ogarioSettings);
+                        changed = true;
+                        changedKeys.ogarioSettings = true;
+                    }
+                    profilesAccepted = true;
+                    if (wroteProfiles) {
+                        changed = true;
+                        changedKeys.ogarioPlayerProfiles = true;
+                    }
                 }
-                catch (eTw) { }
+                catch (ePair) {
+                    writeFailed = true;
+                    // The list and count are one live dependency. If the second write fails,
+                    // undo only the list value this attempt still owns. Never fit it to the old count.
+                    if (wroteProfiles) {
+                        try {
+                            if (localStorage.getItem('ogarioPlayerProfiles') === clean.ogarioPlayerProfiles) {
+                                if (oldProfiles === null)
+                                    localStorage.removeItem('ogarioPlayerProfiles');
+                                else
+                                    localStorage.setItem('ogarioPlayerProfiles', oldProfiles);
+                            }
+                        }
+                        catch (eRollback) {
+                            console.warn('[Settings] Profile sync rollback incomplete; retry required.');
+                        }
+                    }
+                }
             }
-            var liveG = window.defaultmapsettings;
-            var prevG = liveG ? snapshotHistBag(liveG) : null;
-            /* the player's values before the pull, as the save compares them (lmSettingsCommit) */
-            var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
-            var liveT = window.defaultSettings;
-            var prevT = liveT ? snapshotHistBag(liveT) : null;
+            var hotkeysWriteFailed = false;
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
                 var prev = null;
@@ -1038,36 +1181,87 @@
                     prev = localStorage.getItem(k);
                 }
                 catch (e) { }
-                if (prev !== clean[k]) {
+                var accepted = prev === clean[k];
+                if (!accepted) {
                     try {
                         localStorage.setItem(k, clean[k]);
                         changed = true;
                         changedKeys[k] = true;
+                        accepted = true;
                     }
                     catch (eSet) {
                         writeFailed = true;
+                        if (k === 'ogarioHotkeys')
+                            hotkeysWriteFailed = true;
                     }
                 }
             }
+            /* Settle only a preview whose domain actually committed, before the live loads.
+             * A refused write leaves the preview running. If gameplay was replaced, reverting
+             * its temporary sounds must not save the old gameplay bag over the new one. */
+            var tw = window.LMThemeWorkshop;
+            if (tw && typeof tw.settle === 'function' && (changedKeys.ogarioThemeSettings || changedKeys.ogarioSettings)) {
+                try {
+                    tw.settle(!!changedKeys.ogarioSettings);
+                }
+                catch (eTw) { }
+            }
+            var liveG = window.defaultmapsettings;
+            var prevG = liveG ? snapshotHistBag(liveG) : null;
+            var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
+            var liveT = window.defaultSettings;
+            var prevT = liveT ? snapshotHistBag(liveT) : null;
             /* bindings of a peer that sent no command list (an older version): this device's list
              * does not describe them, so none is kept and the next load binds nothing new, as an
              * import without the list does (app-menu.js importSettings) */
-            if (changedKeys.ogarioHotkeys && !Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeysKnown')) {
-                try {
-                    localStorage.removeItem('ogarioHotkeysKnown');
+            if (Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeys') &&
+                !Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeysKnown') &&
+                !hotkeysWriteFailed) {
+                var bindingsStored = !!changedKeys.ogarioHotkeys;
+                if (!bindingsStored) {
+                    try {
+                        bindingsStored = localStorage.getItem('ogarioHotkeys') === clean.ogarioHotkeys;
+                    }
+                    catch (eGet) {
+                        bindingsStored = false;
+                    }
                 }
-                catch (eKn) {
-                    writeFailed = true;
+                if (bindingsStored) {
+                    var hadKnown = false;
+                    try {
+                        hadKnown = localStorage.getItem('ogarioHotkeysKnown') !== null;
+                    }
+                    catch (eHk) {
+                        hadKnown = true;
+                    }
+                    if (hadKnown) {
+                        try {
+                            localStorage.removeItem('ogarioHotkeysKnown');
+                            changed = true;
+                            changedKeys.ogarioHotkeys = true;
+                        }
+                        catch (eKn) {
+                            writeFailed = true;
+                        }
+                    }
                 }
             }
             if (!writeFailed)
                 touchSyncTimestamp(remoteAt, srcOrigin);
+            else if (pairedProfiles && !profilesAccepted) {
+                try {
+                    if (window.toastr)
+                        window.toastr.warning(window._lmxT('lmx.sync.profileRetry'));
+                }
+                catch (eWarn) { }
+            }
             if (changed) {
                 var app = window.application;
                 /* pulled profiles: the profile count's setter (setProfileCount) must not fit this
                  * device's old list to the pulled count and write it over the pulled list before
                  * _lmImportProfilesLive below reads it, as during an import (#146 LM-ORG-10) */
-                if (changedKeys.ogarioPlayerProfiles && app) {
+                var applyProfiles = changedKeys.ogarioPlayerProfiles || (pairedProfiles && profilesAccepted && changedKeys.ogarioSettings);
+                if (applyProfiles && app) {
                     profilesHeldBy = app;
                     wasProfilesPending = app._lmImportProfilesPending;
                     app._lmImportProfilesPending = true;
@@ -1150,7 +1344,7 @@
                     profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
                     profilesHeldBy = null;
                 }
-                if (changedKeys.ogarioPlayerProfiles && app && typeof app._lmImportProfilesLive === 'function') {
+                if (applyProfiles && app && typeof app._lmImportProfilesLive === 'function') {
                     try {
                         app._lmImportProfilesLive(false, false);
                     }
@@ -1161,7 +1355,7 @@
                 for (var b = 0; b < HISTORY_BAGS.length; b++) {
                     _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
                 }
-                if (window.toastr && typeof window._lmxT === 'function') {
+                if (!writeFailed && window.toastr && typeof window._lmxT === 'function') {
                     var msg = window._lmxT('lmx.sync.pulled');
                     if (msg && msg !== 'lmx.sync.pulled') {
                         window.toastr.info(msg.replace('{origin}', srcOrigin.replace(/^https?:\/\//, '')));
@@ -1174,17 +1368,6 @@
                 profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
             _histPaused = false;
             _syncReceiving = false;
-        }
-    }
-    /** @param {Record<string, string>} clean @param {string} k a pulled value that differs from the stored one */
-    function syncKeyDiffers(clean, k) {
-        if (!Object.prototype.hasOwnProperty.call(clean, k))
-            return false;
-        try {
-            return localStorage.getItem(k) !== clean[k];
-        }
-        catch (e) {
-            return true;
         }
     }
     /** @param {'pull' | 'push'} mode */
@@ -1234,7 +1417,7 @@
                     }
                     if (msg.type === 'ready') {
                         if (mode === 'pull') {
-                            var rAt = typeof msg.updatedAt === 'number' ? msg.updatedAt : 0;
+                            var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
                             var lAt = readSyncUpdatedAt();
                             if (rAt > lAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                                 applyPulledSync(msg.payload, rAt, peerOrigin);
@@ -1254,7 +1437,7 @@
                         }
                     }
                     else if (msg.type === 'dump' && mode === 'pull') {
-                        var dAt = typeof msg.updatedAt === 'number' ? msg.updatedAt : 0;
+                        var dAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
                         if (dAt > readSyncUpdatedAt() && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                             applyPulledSync(msg.payload, dAt, peerOrigin);
                         }

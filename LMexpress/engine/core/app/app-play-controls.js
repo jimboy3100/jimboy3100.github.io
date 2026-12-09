@@ -109,23 +109,47 @@
                 /* an address typed without its scheme (ffa.legendmod.ml:8080, accepted above) gets the
                  * one Connect adds (gameServerConnect): new WebSocket() threw on the raw text */
                 gameUrl = app.gameServerAddress(gameUrl);
-                app.hideMenu();
-                if (connEl &&
-                    legendmod.isSocketOpen() &&
-                    legendmod._lmConnIs('live')) {
+                /* Hide the menu and auto-hide food only once opcode 55 is actually sent for this
+                 * connection/socket (either right away or when _lmWorldSpectateFlush sends it, #146 RA-07-04). */
+                var wsLive = !!(connEl && legendmod.isSocketOpen() && legendmod._lmConnIs('live'));
+                var reqSeq = legendmod._connectSeq || 0;
+                var reqSock = legendmod.socket;
+                var uiDone = false;
+                var commitWorldSpecUi = function (conn) {
+                    if (uiDone || !conn || conn !== legendmod)
+                        return;
+                    var seqOk = wsLive ? ((conn._connectSeq || 0) === reqSeq && conn.socket === reqSock) : ((conn._connectSeq || 0) >= reqSeq && conn.ws === gameUrl);
+                    if (!seqOk || conn.play || conn.serverType !== "expandingland")
+                        return;
+                    if (typeof conn.isSocketOpen === "function" && !conn.isSocketOpen())
+                        return;
+                    if (typeof conn._lmConnIs === "function" && !conn._lmConnIs("live"))
+                        return;
+                    uiDone = true;
+                    app.hideMenu();
+                    if (defaultmapsettings.autoHideFood && ogario.showFood) {
+                        /* only food that is shown: food the player hid stays his (setShowFood) */
+                        ogario.showFood = false;
+                        ogario._lmFoodAutoHid = true;
+                    }
+                };
+                if (wsLive) {
                     legendmod._lmClearWorldSpectatePending();
+                    legendmod._lmWorldSpectateOnSend = commitWorldSpecUi;
                     /* the mode starts only when the 55 went out (ws-actions); refused (no key yet):
-                     * the request waits for the key on this connection (#146 LM-B75) */
+                     * the request waits for the key on this connection without hiding food/menu (#146 LM-B75 / RA-07-04) */
                     if (!legendmod._lmWorldSpectateSend()) {
                         legendmod._worldSpectatePending = true;
                         legendmod._worldSpectatePendingUrl = legendmod.ws;
                     }
+                    else {
+                        commitWorldSpecUi(legendmod);
+                    }
                 }
                 else {
-                    legendmod._worldSpectatePending =
-                        true;
-                    legendmod._worldSpectatePendingUrl =
-                        gameUrl;
+                    legendmod._worldSpectatePending = true;
+                    legendmod._worldSpectatePendingUrl = gameUrl;
+                    legendmod._lmWorldSpectateOnSend = commitWorldSpecUi;
                     var gameSocket = legendmod.socket;
                     /* not on Expanding Land now: the typed server replaces the connection */
                     if (!connEl ||
@@ -137,20 +161,13 @@
                         if (window._lmIsRoomUrl && window._lmIsRoomUrl(gameUrl)) {
                             legendmod._worldSpectatePending = false;
                             legendmod._worldSpectatePendingUrl = null;
+                            legendmod._lmWorldSpectateOnSend = null;
                             if (typeof window._lmRoomOpen === 'function')
                                 window._lmRoomOpen('rejoin');
                         }
                         else
                             core.connect(gameUrl);
                     }
-                }
-                /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */
-                if (defaultmapsettings.autoHideFood &&
-                    ogario.showFood) {
-                    /* only food that is shown: food the player hid stays his (setShowFood) */
-                    ogario.showFood =
-                        false;
-                    ogario._lmFoodAutoHid = true;
                 }
             });
             $(document).on("click", ".btn-spectate", /** @this {HTMLElement} */ function () {

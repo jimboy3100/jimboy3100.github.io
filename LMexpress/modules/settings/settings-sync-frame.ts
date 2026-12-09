@@ -23,6 +23,14 @@
         'languagemod',
         'scale_setting'
     ];
+    var JSON_SHAPE: Record<string, 'dict' | 'object' | 'array'> = {
+        ogarioSettings: 'object',
+        ogarioThemeSettings: 'object',
+        ogarioHotkeys: 'dict',
+        ogarioCommands: 'dict',
+        ogarioPlayerProfiles: 'array',
+        ogarioHotkeysKnown: 'array'
+    };
     var META_KEY = '_lmSyncMeta';
     var SECRET_KEY_RE = /webhook|token|secret|auth/i;
 
@@ -31,12 +39,46 @@
         return typeof origin === 'string' && ALLOWED_ORIGINS.indexOf(origin) >= 0;
     }
 
+    /** @param {unknown} v */
+    function isPlainRecord(v: unknown): v is Record<string, unknown> {
+        return !!v && typeof v === 'object' && !Array.isArray(v);
+    }
+
+    /** @param {Record<string, unknown>} rec */
+    function hasReservedKey(rec: Record<string, unknown>): boolean {
+        var keys = Object.keys(rec);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype' ||
+                Object.prototype.hasOwnProperty.call(Object.prototype, k)) return true;
+        }
+        return false;
+    }
+
+    /** @param {string} k @param {string} text */
+    function syncValueUsable(k: string, text: string): boolean {
+        var shape = Object.prototype.hasOwnProperty.call(JSON_SHAPE, k) ? JSON_SHAPE[k] : null;
+        if (!shape) return true;
+        var v: unknown;
+        try { v = JSON.parse(text); } catch (e) { return false; }
+        if (shape === 'dict') {
+            if (!isPlainRecord(v) || hasReservedKey(v)) return false;
+            var keys = Object.keys(v);
+            for (var i = 0; i < keys.length; i++) {
+                if (typeof v[keys[i]] !== 'string') return false;
+            }
+            return true;
+        }
+        if (shape === 'object') return isPlainRecord(v) && !hasReservedKey(v);
+        return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
+    }
+
     function readUpdatedAt(): number {
         try {
             var raw = localStorage.getItem(META_KEY);
             if (!raw) return 0;
             var obj = JSON.parse(raw) as { updatedAt?: unknown };
-            return typeof obj.updatedAt === 'number' && obj.updatedAt > 0 ? obj.updatedAt : 0;
+            return typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0 ? obj.updatedAt : 0;
         } catch (e) {
             return 0;
         }
@@ -58,21 +100,43 @@
 
     /** @param {Record<string, unknown>} data @param {number} updatedAt @param {string} srcOrigin */
     function writeSafePayload(data: Record<string, unknown>, updatedAt: number, srcOrigin: string) {
-        if (!data || typeof data !== 'object') return;
+        if (!isPlainRecord(data)) return;
+        if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0) return;
+        var validCount = 0;
+        for (var vi = 0; vi < SYNC_KEYS.length; vi++) {
+            var vk = SYNC_KEYS[vi];
+            if (SECRET_KEY_RE.test(vk)) continue;
+            if (!Object.prototype.hasOwnProperty.call(data, vk)) continue;
+            var pv = data[vk];
+            if (typeof pv !== 'string' || !syncValueUsable(vk, pv)) return;
+            validCount++;
+        }
+        if (!validCount) return;
         /* a key the storage refused: the revision stays, so the same push is taken again later
          * instead of being acknowledged as complete (#146 LM-ORG-02) */
         var failed = false;
+        var hotkeysWriteFailed = false;
+        var hotkeysPresent = false;
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
             if (SECRET_KEY_RE.test(k)) continue;
             if (!Object.prototype.hasOwnProperty.call(data, k)) continue;
-            var v = data[k];
-            if (typeof v !== 'string') continue;
-            try { localStorage.setItem(k, v); } catch (e) { failed = true; }
+            var v = data[k] as string;
+            if (k === 'ogarioHotkeys') hotkeysPresent = true;
+            try { localStorage.setItem(k, v); }
+            catch (e) { failed = true; if (k === 'ogarioHotkeys') hotkeysWriteFailed = true; }
         }
         /* bindings without their command list (an older sender): this site's list does not describe them */
-        if (typeof data.ogarioHotkeys === 'string' && typeof data.ogarioHotkeysKnown !== 'string') {
-            try { localStorage.removeItem('ogarioHotkeysKnown'); } catch (eKn) { failed = true; }
+        if (hotkeysPresent && !Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown') && !hotkeysWriteFailed) {
+            var bindingsStored = false;
+            try { bindingsStored = localStorage.getItem('ogarioHotkeys') === data.ogarioHotkeys; } catch (eGet) { bindingsStored = false; }
+            if (bindingsStored) {
+                var hadKnown = false;
+                try { hadKnown = localStorage.getItem('ogarioHotkeysKnown') !== null; } catch (eHk) { hadKnown = true; }
+                if (hadKnown) {
+                    try { localStorage.removeItem('ogarioHotkeysKnown'); } catch (eKn) { failed = true; }
+                }
+            }
         }
         if (failed) return;
         try {
@@ -98,7 +162,7 @@
                 payload: readSafePayload()
             }, ev.origin);
         } else if (msg.type === 'push') {
-            var remoteAt = typeof msg.updatedAt === 'number' ? msg.updatedAt : 0;
+            var remoteAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
             var localAt = readUpdatedAt();
             if (remoteAt > localAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                 writeSafePayload(msg.payload as Record<string, unknown>, remoteAt, ev.origin);

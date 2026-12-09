@@ -68,6 +68,7 @@ interface LmUtilsBase {
     pad2(n: number): string;                            /* 7 -> "07" */
     fmtDuration(ms: unknown, round?: boolean): string;  /* m:ss / h:mm:ss, seconds floored (rounded with round) */
     fmtInt(n: unknown): string;                         /* rounded, en-US thousands commas */
+    averageUint64(score: unknown, games: unknown): string | null; /* exact floored uint64 / uint32 decimal quotient */
     clamp(v: number, a: number, b: number): number;
     hasOwn(o: unknown, k: string | number): boolean;    /* own property; false for null and undefined */
 }
@@ -212,6 +213,8 @@ interface Window {
     /* LMexpress/modules/utils/_namespace.js: the one dynamic page-global access, window[name] for a
      * name built at run time; the value is unknown until the caller narrows it. lmWinSet throws a
      * TypeError when the property cannot be written (as a strict-mode assignment does). */
+    _lmFeedInputEpoch?: number; /* controlled life end invalidates ordinary physical feed presses */
+    _lmInputHoldFocus?: (command: string) => number; /* input-handlers: current player focus, or -1 for a view hold */
     lmWinGet(name: string): unknown;
     lmWinSet(name: string, value: unknown): void;
     lmUtil: LmUtilsBase;                          /* LMexpress/modules/utils/_namespace.js: the shared small helpers (LmUtilsBase) */

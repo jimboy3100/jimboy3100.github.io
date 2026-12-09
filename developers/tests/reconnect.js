@@ -3990,15 +3990,17 @@ pending.push((async () => {
             catch (err) {
                 thrown = err instanceof Error ? err.message : String(err);
             }
+            const expectReplaced = ['new-socket-eat', 'new-socket-commit', 'range-after-new-socket', 'error-after-new-socket'].includes(scenario);
             const replaced = lm.socket !== origin;
             const valid = ['normal', 'own-death-index', 'held-good', 'valid-border'].includes(scenario);
-            const expectedLast = replaced ? 777 : valid ? 20000 : 123;
-            const expectedTimer = replaced ? 88 : valid ? null : 77;
+            const expectedLast = expectReplaced ? 777 : valid ? 20000 : 123;
+            const expectedTimer = expectReplaced ? 88 : valid ? null : 77;
             const expectedApplied = ['normal', 'own-death-index', 'held-good'].includes(scenario);
             const applied = lm._lmND.worldApplied;
-            const pass = lm.lastValidPacket === expectedLast && lm._lmConnWatchTimer === expectedTimer && applied === expectedApplied &&
+            const pass = replaced === expectReplaced && lm._connectSeq === (expectReplaced ? 2 : 1) &&
+                lm.lastValidPacket === expectedLast && lm._lmConnWatchTimer === expectedTimer && applied === expectedApplied &&
                 lm._reconnAttempts === (expectedApplied ? 0 : 6) && marks.length === (expectedApplied ? 1 : 0) &&
-                (!replaced || lm._lmBadPktN === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
+                (!expectReplaced || lm._lmBadPktN === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
                 (scenario !== 'counted-false' || (lm._lmWuBadN === 1 && lm._lmIgnPktN === 0));
             check('#146 foundation packet ' + mode + ' ' + scenario, pass, JSON.stringify({ last: lm.lastValidPacket,
                 watchdog: lm._lmConnWatchTimer, worldApplied: applied, attempts: lm._reconnAttempts, marks, counts: [lm._lmWuBadN, lm._lmBadPktN, lm._lmIgnPktN], thrown, timerClears }));
@@ -5839,6 +5841,55 @@ pending.push((async () => {
             const ok = D.watchAddUnderCursor(), again = D.watchAddUnderCursor();
             check('#146 LM-DIR-WATCH-CAPACITY add-under-cursor reports false on a full watchlist, true when added and for one already listed', full === false && dup === false && ok === true && again === true && D.watchlist().length === max && D.watchlist().indexOf('New') >= 0, JSON.stringify([full, dup, ok, again, D.watchlist().length]));
         }
+        {
+            /* RA-07-05 / RA-07-07: same nick & colour with distinct accID / high uint32 are separate groups; bcSync validates liveMassAt */
+            const r = mk(), { LM, ctx } = r, D = r.D;
+            const mkAcc = (id, nick, color, x, y, size, accID) => Object.assign(cell(nick, id, x, y, size, color), { accID });
+            const grp = D._pure.groupCells([
+                mkAcc(1, 'Same', '#ff0000', 100, 0, 100, 1),
+                mkAcc(2, 'Same', '#ff0000', 500, 0, 141.421356, 2),
+                mkAcc(3, 'Same', '#ff0000', 900, 0, 100, 0),
+                mkAcc(4, 'Same', '#ff0000', 1300, 0, 100, 0xf0000001)
+            ]);
+            let bcMainEl = null;
+            const mkBcEl = () => {
+                const kids = [];
+                const node = {
+                    className: '', textContent: '', children: kids,
+                    get firstChild() { return kids[0] || null; },
+                    offsetWidth: 100, offsetHeight: 30,
+                    style: { setProperty() { } }, classList: { toggle() { }, add() { } }, setAttribute() { },
+                    appendChild(c) { kids.push(c); return c; },
+                    removeChild(c) { const ix = kids.indexOf(c); if (ix >= 0)
+                        kids.splice(ix, 1); return c; }
+                };
+                return node;
+            };
+            ctx.document.createElement = () => {
+                const el = mkBcEl();
+                return new Proxy(el, {
+                    set(t, k, v) { t[String(k)] = v; if (k === 'className' && v === 'lmd-bc-main')
+                        bcMainEl = t; return true; }
+                });
+            };
+            ctx.document.createTextNode = (t) => ({ textContent: String(t) });
+            const bcMainText = () => bcMainEl ? bcMainEl.children.map((c) => c.textContent || '').join('') : '';
+            ctx.application = { shortMassFormat: (m) => String(Math.round(m)) };
+            LM.cells = [mkAcc(10, 'Target', '#00ff00', 200, 200, 200, 0)];
+            const liveAt = Date.now();
+            LM._lmSpecCell = { id: 0, nick: 'Target', x: 50, y: 60, mass: 75, at: liveAt, liveMassAt: liveAt, seq: LM._connectSeq, provisional: false };
+            D.setBroadcast(true);
+            const freshMass = bcMainText();
+            LM._lmSpecCell = { id: 0, nick: 'Target', x: 50, y: 60, mass: 75, at: liveAt, liveMassAt: liveAt - 3000, seq: LM._connectSeq, provisional: false };
+            r.frame(260);
+            const staleMass = bcMainText();
+            LM._lmSpecCell = { id: 21, nick: 'Target', x: 50, y: 60, mass: 75, at: liveAt, liveMassAt: liveAt, seq: LM._connectSeq, provisional: true };
+            r.frame(260);
+            const provMass = bcMainText();
+            LM._lmSpecCell = null;
+            const accSep = grp.length === 4 && new Set(grp.map((g) => g.key)).size === 4 && grp.some((g) => g.key === 'Same\u0001#ff0000\u0001' + 0xf0000001);
+            check('#146 RA-07-05 / RA-07-07: groupCells separates accID (incl high uint32), bcSync enforces fresh same-seq liveMassAt (omits stale/provisional)', accSep && freshMass === 'Target \u00b7 75' && staleMass === 'Target' && provMass === 'Target', JSON.stringify({ keys: grp.map((g) => g.key), freshMass, staleMass, provMass }));
+        }
     }
     /* the zoom of a bookmark only while the Director steers: locked, following, playing, Multibox and fixed spectate
      * write none, and a cancelled zoom never resumes */
@@ -6220,7 +6271,7 @@ pending.push((async () => {
 (function followPassesToEater() {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
-    const methods = ['_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
+    const methods = ['_lmSpecFree', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
     const mk = () => {
         const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', {}, () => 1);
         const L = Object.assign(Object.create(proto), { play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null });
@@ -6495,6 +6546,44 @@ pending.push((async () => {
         };
         const ok = wkRun(true, null), refused = wkRun(false, null), moved = wkRun(true, (L) => { L._connectSeq = 2; });
         check('#146 LM-B52 (pass 14a) Watch killer: a refused free spectate follows nothing (false, card stays); a callback that moved to another connection leaves the old killer; a sent one follows', ok.r === true && !!ok.spec && refused.r === false && refused.spec === null && moved.r === false && moved.spec === null && moved.sends.length === 0, JSON.stringify({ ok, refused, moved }));
+        /* RA-07-02 + RA-07-03: delayed stale ic rejection, immediate Watch Killer replaced ic0 fallback,
+         * and refused World Spectate exit blocking phase 2 */
+        {
+            const mbGen = (c, lm) => !c._lmGen || c._lmGen === lm._connectSeq;
+            const pProto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', '_lmMbGenCurrent', 'lmMultiboxControlledPlayer', 'application', '$', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', { _lmMbGenCurrent: mbGen }, mbGen, () => 1, { onSpectate() { } }, () => ({ is: () => false }));
+            const staleIc = { id: 21, nick: 'K', color: '#f00', x: 100, y: 100, size: 100, _lmGen: 1, _lmCanonId: 999 };
+            const freshK = { id: 22, nick: 'K', color: '#f00', x: 500, y: 500, size: 100, _lmGen: 2, _lmCanonId: 999 };
+            const dl = Object.assign(Object.create(pProto), {
+                play: false, isFreeSpectate: true, _connectSeq: 2, cells: [freshK], indexedCells: { 21: staleIc, 22: freshK },
+                ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: { id: 21, nick: 'K', anyColor: true, x: 0, y: 0, mass: 100, at: Date.now(), startedAt: Date.now(), wait: 4000, seq: 2 }
+            });
+            dl._lmSpecCellPos();
+            const delayedRejected = !!dl._lmSpecCell && dl._lmSpecCell.id === 21 && dl._lmSpecCell.liveMassAt === undefined;
+            let repCb = false;
+            const icOrig = { id: 50, nick: 'K', color: '#f00', x: 400, y: 400, size: 100, _lmGen: 1 };
+            const icRep = { id: 50, nick: 'K', color: '#f00', x: 900, y: 900, size: 120, _lmGen: 1 };
+            let curLm = null;
+            const repApp = { onSpectate() { repCb = true; if (curLm)
+                    curLm.indexedCells[50] = icRep; } };
+            const repProto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', '_lmMbGenCurrent', 'lmMultiboxControlledPlayer', 'application', '$', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', { application: repApp, _lmMbGenCurrent: mbGen }, mbGen, () => 1, repApp, () => ({ is: () => true }));
+            curLm = Object.assign(Object.create(repProto), {
+                play: false, isFreeSpectate: false, _connectSeq: 1, cells: [icRep], indexedCells: { 50: icOrig },
+                ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                sendSpectate() { return true; }, sendFreeSpectate() { this.isFreeSpectate = true; return true; }
+            });
+            const repWk = curLm._lmWatchKiller();
+            const replacedWaits = repCb && repWk && !!curLm._lmSpecCell && curLm._lmSpecCell.id === 50;
+            let freeCalled = 0;
+            const worldRefuse = Object.assign(Object.create(repProto), {
+                play: false, isFreeSpectate: false, _isWorldSpectating: true, _connectSeq: 1, cells: [], indexedCells: {},
+                ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                sendSpectate() { return false; }, sendFreeSpectate() { freeCalled++; return true; }
+            });
+            const wkWorldBlocked = worldRefuse._lmWatchKiller() === false && worldRefuse._lmSpecFree() === false && freeCalled === 0;
+            check('#146 RA-07-02 / RA-07-03: stale ic waits, replaced ic0 falls back to waiting id, refused World Spectate blocks phase 2', delayedRejected && replacedWaits && wkWorldBlocked, JSON.stringify({ delayedRejected, replacedWaits, wkWorldBlocked, freeCalled }));
+        }
     }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)', /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
@@ -6649,6 +6738,26 @@ pending.push((async () => {
         const back = n(nA) === 3 && n(nB) === 3;
         S._lmMmSpecPE();
         check('#146 LM-SOFT-MAP-02 a rebuilt minimap node in World Spectate gets the mouse and its listeners, the old node\'s hover is dropped; A, B, A adds none twice', hovered && rebuilt && back, JSON.stringify({ hovered, rebuilt, back, a: n(nA), b: n(nB), pe: nB.style.pointerEvents, hover: LMw._lmMmHover }));
+        /* RA-07-08: missing #minimap-hud, obsolete node listeners, touch pointer-events:important ownership */
+        let imp = '';
+        const nC = { id: 'C', on: {}, style: { pointerEvents: '', cursor: '', getPropertyPriority: () => imp }, addEventListener(t, f) { (this.on[t] || (this.on[t] = [])).push(f); } };
+        cur = nC;
+        S._lmMmSpecPE();
+        nC.on.mouseenter[0]();
+        const impBefore = LMw._lmMmHover;
+        cur = null;
+        S._lmMmSpecPE();
+        const missingCleared = nC.style.pointerEvents === '' && nC.style.cursor === '' && LMw._lmMmHover === false;
+        nC.on.mouseenter[0]();
+        const obsoleteIgnored = LMw._lmMmHover === false;
+        cur = nC;
+        imp = 'important';
+        S._lmMmSpecPE();
+        const touchUntouched = nC.style.pointerEvents === '' && LMw._lmMmHover === false;
+        const panBeforeImp = LMw._worldSpecPanX;
+        S._lmMmSpecClick({ clientX: 200, clientY: 310, target: onCanvas });
+        const impClickBlocked = LMw._worldSpecPanX === panBeforeImp;
+        check('#146 RA-07-08 minimap PE clears hover on missing HUD, ignores obsolete node events, respects touch important priority', impBefore === true && missingCleared && obsoleteIgnored && touchUntouched && impClickBlocked, JSON.stringify({ impBefore, missingCleared, obsoleteIgnored, touchUntouched, impClickBlocked }));
     }
 })();
 /* Expanding Land down (2026-12-08): runtime-globals.js's external bot relay guard (loaded after
@@ -7526,15 +7635,15 @@ pending.push((async () => {
         const src = rd('LMexpress/addons/compatibility/libLM.user.js');
         const fn = testHelpers.needBlock(src, 'prot.updateTeamPlayerPosition = function (rcvBuf) {', 'libLM.user.js');
         const prot = {};
-        new Function('prot', fn + ';')(prot);
-        const mk = () => ({ teamPlayers: [{ id: 42, x: 0, y: 0, mass: 0, alive: false }], checkPlayerID(id) { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; } });
+        new Function('prot', 'Date', fn + ';')(prot, { now: () => 123456 });
+        const mk = () => ({ teamPlayers: [{ id: 42, x: 0, y: 0, mass: 0, alive: false, updateTime: 0 }], checkPlayerID(id) { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; } });
         const a = mk(), b = mk();
         const upd = prot.updateTeamPlayerPosition;
         upd.call(a, new DataView(pkts[0]));
         for (const x of pkts)
             upd.call(b, new DataView(x));
         libInfo = { a: a.teamPlayers, b: b.teamPlayers };
-        libOk = JSON.stringify(a.teamPlayers) === JSON.stringify(b.teamPlayers) && b.teamPlayers.length === 1 && b.teamPlayers[0].alive === true;
+        libOk = JSON.stringify(a.teamPlayers) === JSON.stringify(b.teamPlayers) && b.teamPlayers.length === 1 && b.teamPlayers[0].alive === true && b.teamPlayers[0].updateTime === 123456;
     }
     catch (e) {
         libInfo = e instanceof Error ? e.message : String(e);
@@ -7577,7 +7686,7 @@ pending.push((async () => {
         const ghosts = [];
         const LMc = { integrity: true, ghostCells: ghosts, mapOffsetX: 0, mapOffsetY: 0, gameMode: ':ffa', delstate: -1 };
         const g = {
-            console, legendmod: LMc, application: {}, ogario: { play: false }, defaultmapsettings: settings, predictedGhostCells: ghosts,
+            console, setTimeout: () => 0, clearTimeout() { }, legendmod: LMc, application: {}, ogario: { play: false }, defaultmapsettings: settings, predictedGhostCells: ghosts,
             externalScriptMassBar: [], LM_THEME_COLOR: /^#[0-9a-f]{3,8}$/i, lmThemeEffective: () => ({}), lmGhostListExpired: () => false
         };
         g.window = g;
@@ -7585,6 +7694,10 @@ pending.push((async () => {
         vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
         vm.runInContext(tpCode, ctx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-hud.js'), ctx, { filename: 'app-hud.js' });
+        vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), ctx, { filename: 'app-skin-lookup.js' });
+        vm.runInContext(rd('LMexpress/engine/core/app/app-party-state.js'), ctx, { filename: 'app-party-state.js' });
+        g.LM = LMc;
+        g._RE_CLAN_TAG = /\{[^}]*\}/g;
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         vm.runInContext('application.updateTeamPlayers = ({' + ppv7.symbol('application/updateTeamPlayers') + '}).updateTeamPlayers;', ctx);
         const app = g.application;
@@ -7627,6 +7740,43 @@ pending.push((async () => {
     const shared = map(two('https://s.example/a.png', 'https://s.example/a.png'));
     const skinsGot = [skinFor(ab, 'X'), skinFor(ba, 'X'), skinFor(ab, 'X', true), skinFor(shared, 'X'), skinFor(shared, 'X', true)];
     check('#146 LM-TEAM-02: two teammates of one nick with different skins get neither (exact and loose, any order); a skin they share stays', skinsGot[0] === null && skinsGot[1] === null && skinsGot[2] === null && skinsGot[3] === 'https://s.example/a.png' && skinsGot[4] === 'https://s.example/a.png', JSON.stringify(skinsGot));
+    /* RA-13-02: actual shared renderer lookup, not a second implementation. The relay's
+     * name aliases cannot mask an independently resolved explicit game identity. */
+    const skinA = 'https://s.example/game-a.png', skinB = 'https://s.example/game-b.png';
+    const relaySkin = 'https://s.example/relay.png', ownSkin = 'https://s.example/own.png';
+    const lookup = app;
+    Object.assign(lookup, {
+        customSkinsMap: { '%a': skinA, '%b': skinB, X: relaySkin, 'X#ff0000': relaySkin },
+        vanillaSkinKeys: { '%a': skinA, '%b': skinB },
+        customSkinsCache: { [skinA]: {}, [skinB]: {}, [relaySkin]: {}, [ownSkin]: {} },
+        checkSkinURL: (u) => u, loadSkin() { }
+    });
+    settings.customSkins = true;
+    settings.vanillaSkins = true;
+    const row = { ...mate(), skin: relaySkin, gameSkin: '%a', color: '#ff0000' };
+    const get = (id, color = '#ff0000', own = false) => lookup.customSkinKey('X', color, id, !id, own);
+    g._lmTeamSkins = map([{ ...row, gameSkin: '' }]);
+    const generic = [get('%a'), get('%b'), get(null)];
+    g._lmTeamSkins = map([row]);
+    const matched = [get('%a'), get('%b'), get('%a', '#00ff00'), get(ownSkin, '#ff0000', true)];
+    g._lmTeamSkins = map([{ ...row, skin: '', skinURL: relaySkin }]);
+    const derivedOnly = get('%a');
+    g._lmTeamSkins = map([row, { ...mate(), id: 8 }]);
+    const ambiguous = get('%a');
+    g._lmTeamSkins = map([row]);
+    settings.customSkins = false;
+    const vanillaOnly = get('%a');
+    settings.customSkins = true;
+    check('RA-13-02: explicit game IDs win over generic aliases; only matching unambiguous relay evidence may override; own URL and name-only behavior stay', generic.join() === [skinA, skinB, relaySkin].join() && matched.join() === [relaySkin, skinB, skinA, ownSkin].join() && ambiguous === skinA && derivedOnly === skinA && vanillaOnly === skinA, JSON.stringify({ generic, matched, ambiguous, derivedOnly, vanillaOnly }));
+    lookup.top5 = [row];
+    g._lmTeamSkins = map(lookup.top5);
+    const liveMap = lookup.customSkinsMap, liveCache = lookup.customSkinsCache;
+    lookup.flushPartyData();
+    const relayReset = !g._lmTeamSkins && lookup.top5.length === 0 && lookup.customSkinsMap === liveMap && lookup.customSkinsCache === liveCache && get('%a') === skinA;
+    lookup.top5 = [row];
+    g._lmTeamSkins = map(lookup.top5);
+    lookup.flushSkinsMap();
+    check('RA-13-02: relay roster reset invalidates derived aliases without dropping game bindings or image cache; skin-map reset invalidates derived aliases', relayReset && !g._lmTeamSkins && lookup.top5.length === 0 && lookup.customSkinsCache === liveCache, JSON.stringify({ relayReset, derived: !!g._lmTeamSkins }));
     ghosts.length = 0;
     const expired = [];
     for (const skins of [false, true]) {
@@ -7717,6 +7867,17 @@ pending.push((async () => {
     box['#party-token'] = 'agar.io/#ABCDEF';
     a.setParty();
     check('#146 LM-CONCEPT-PARTY-01: a draft in the party box does not replace the party of the server\'s address nor flush its skins, chat users or target', draft.party === 'ABCDEF' && draft.roster === 1 && draft.skins === 1 && draft.events === '' && a.partyToken === 'ABCDEF' && events.length === 0, JSON.stringify(draft));
+    /* RA-13-04: official server with known empty party (_lmWsParty === '') also ignores a draft; private host still accepts one */
+    join('wss://live-arena-abc.agar.io/');
+    fill();
+    box['#party-token'] = 'DRAFT';
+    a.setParty();
+    const emptyOfficialKept = a.partyToken === '' && a.teamPlayers.length === 1 && Object.keys(a.customSkinsMap).length === 1 && events.length === 0;
+    join('wss://private.example/');
+    box['#party-token'] = 'PRIV99';
+    a.setParty();
+    const privateAccepted = a.partyToken === 'PRIV99';
+    check('#146 RA-13-04: official known-empty party keeps empty party against draft; private server still accepts party draft', emptyOfficialKept && privateAccepted, JSON.stringify({ emptyOfficialKept, privateAccepted, party: a.partyToken }));
 })();
 /* Team relay packets from other players, crafted (app-ppv7.js readMessage and its readers, the real code with
  * protocols/ppv7.js and the real minimapCell): each check fails on the code before its fix. */
@@ -8168,10 +8329,10 @@ pending.push((async () => {
         check('line split LM-B86: Pause or Auto Play turned on during a line split sends no further split and ends the lock (a split without them goes on)', n.splits === 1 && n.after === 2 && n.active === true && n.timers === 1 &&
             p.after === 1 && p.active === false && p.timers === 0 && a.after === 1 && a.active === false && a.timers === 0, JSON.stringify({ n, p, a }));
     }
-    /* LM-B75: the real _lmWorldSpectateSend / _lmWorldSpectateFlush and the World Spectate button */
+    /* LM-B75 / RA-07-03 / RA-07-04: the real sendSpectate / _lmWorldSpectateSend / _lmWorldSpectateFlush and the World Spectate button */
     {
         const waSrc = rd('LMexpress/engine/core/world/ws-actions.js');
-        const helpers = sourceAst.symbols(waSrc, 'ws-actions.js').through('_lmWorldSpectateSend', '_lmWorldSpectateFlush');
+        const helpers = sourceAst.symbols(waSrc, 'ws-actions.js').through('sendSpectate', '_lmWorldSpectateFlush');
         let wire = false;
         const sent = [];
         const ctx = {
@@ -8187,7 +8348,7 @@ pending.push((async () => {
             isSocketOpen: () => true, _lmConnIs: (s) => s === 'live',
             sendAction: (op) => { if (!wire)
                 return false; sent.push(op); return true; },
-            _lmClearWorldSpectatePending() { lm._worldSpectatePending = false; lm._worldSpectatePendingUrl = null; }
+            _lmClearWorldSpectatePending() { lm._worldSpectatePending = false; lm._worldSpectatePendingUrl = null; lm._lmWorldSpectateOnSend = null; }
         });
         const refused = lm._lmWorldSpectateFlush();
         const keptAfterRefusal = !refused && lm._isWorldSpectating === false && lm.isFreeSpectate === true &&
@@ -8197,15 +8358,22 @@ pending.push((async () => {
         const again = lm._lmWorldSpectateFlush();
         const entered = ok && !again && lm._isWorldSpectating === true && lm.isFreeSpectate === false &&
             lm._worldSpecPanX === 0 && lm._worldSpectatePending === false && sent.join() === '55';
-        /* the button: the real click handler on a live socket whose 55 is refused */
+        /* RA-07-03: leaving World Spectate via sendSpectate on a refusing socket keeps World Spectate active and returns false */
+        wire = false;
+        lm._worldSpecPanX = 12;
+        const specRefused = lm.sendSpectate() === false && lm._isWorldSpectating === true && lm._worldSpecPanX === 12;
+        wire = true;
+        const specAccepted = lm.sendSpectate() === true && lm._isWorldSpectating === false && lm._worldSpecPanX === 0 && sent.join() === '55,1';
+        /* the button: the real click handler on a live socket whose 55 is refused (#146 LM-B75 / RA-07-04) */
         const pcSrc = rd('LMexpress/engine/core/app/app-play-controls.js');
         const btn = sourceAst.symbols(pcSrc, 'app-play-controls.js').symbol("$(document).on('click','.btn-full-map-spec')");
         let handler = null, hidden = 0;
         wire = false;
         sent.length = 0;
-        Object.assign(lm, { isFreeSpectate: true, _isWorldSpectating: false, _worldSpecPanX: 5, _worldSpectatePending: false, _worldSpectatePendingUrl: null });
+        const sock1 = { readyState: 1 };
+        Object.assign(lm, { isFreeSpectate: true, _isWorldSpectating: false, _worldSpecPanX: 5, _worldSpectatePending: false, _worldSpectatePendingUrl: null, _connectSeq: 1, play: false, socket: sock1 });
         const bctx = {
-            console: silent, legendmod: lm, ogario: { showFood: true }, defaultmapsettings: { autoHideFood: false },
+            console: silent, legendmod: lm, ogario: { showFood: true, _lmFoodAutoHid: false }, defaultmapsettings: { autoHideFood: true },
             app: { serverType: 'expandingland', ws: lm.ws, gameServerAddress: (u) => u, hideMenu() { hidden++; } },
             core: { connect() { } }, WebSocket: { CLOSING: 2, CLOSED: 3 },
             _lmAddrHostIs: () => true, lmSetFreeSpectate: ctx.lmSetFreeSpectate,
@@ -8216,19 +8384,35 @@ pending.push((async () => {
         ctx.document = {};
         bctx.document = ctx.document;
         bctx.window = bctx;
-        lm.socket = { readyState: 1 };
         vm.createContext(bctx);
         vm.runInContext(btn, bctx);
         const h = handler;
         if (h)
             h();
-        const btnKept = hidden === 1 && lm._isWorldSpectating === false && lm.isFreeSpectate === true && lm._worldSpecPanX === 5 &&
+        const og = bctx.ogario;
+        const btnKept = hidden === 0 && og.showFood === true && og._lmFoodAutoHid === false &&
+            lm._isWorldSpectating === false && lm.isFreeSpectate === true && lm._worldSpecPanX === 5 &&
             lm._worldSpectatePending === true && lm._worldSpectatePendingUrl === lm.ws && sent.length === 0;
+        wire = true;
+        const staleGuard = lm._connectSeq;
+        lm._connectSeq = 2; /* wrong generation refuses UI commit even if flushed manually */
+        lm._lmWorldSpectateFlush();
+        const staleBlocked = hidden === 0 && og.showFood === true;
+        lm._connectSeq = staleGuard;
+        lm._worldSpectatePending = true;
+        lm._worldSpectatePendingUrl = lm.ws;
+        lm._lmWorldSpectateOnSend = null;
+        wire = false;
+        if (h)
+            h();
+        wire = true;
+        const flushedOk = lm._lmWorldSpectateFlush();
+        const committedOnFlush = flushedOk && hidden === 1 && og.showFood === false && og._lmFoodAutoHid === true;
         /* the open and the key send a waiting request (ws-client onOpen, packet-dispatcher _lmOp241) */
         const wcBody = sourceAst.symbols(rd('LMexpress/engine/core/world/ws-client.js'), 'ws-client.js').body('onOpen');
         const pdBody = sourceAst.symbols(rd('LMexpress/engine/core/world/packet-dispatcher.js'), 'packet-dispatcher.js').body('_lmOp241');
         const wired = wcBody.includes('this._lmWorldSpectateFlush()') && !/sendAction\(\s*55\s*\)/.test(wcBody) && pdBody.includes('this._lmWorldSpectateFlush()');
-        check('World Spectate LM-B75: a refused opcode 55 (no key yet) changes no mode, free spectate or pan and keeps the request; the key sends it once; the button on a refusing socket the same', keptAfterRefusal && entered && btnKept && wired, JSON.stringify({ keptAfterRefusal, entered, btnKept, wired, sent }));
+        check('World Spectate LM-B75 / RA-07-03 / RA-07-04: refused 55 keeps mode & defers hideMenu/autoHideFood until flushed on matching conn/sock; refused sendSpectate keeps World Spectate', keptAfterRefusal && entered && specRefused && specAccepted && btnKept && staleBlocked && committedOnFlush && wired, JSON.stringify({ keptAfterRefusal, entered, specRefused, specAccepted, btnKept, staleBlocked, committedOnFlush, wired, sent }));
     }
     /* LM-B81: the real onPlayerSpawn; the first own cell has no colour yet, the connection is replaced in the 100 ms */
     {
@@ -8294,7 +8478,7 @@ pending.push((async () => {
         };
         const lm5 = {
             serverType: 'imsolo', isFreeSpectate: false, play: true, _connectSeq: 1,
-            socket: { readyState: 1 }, isSocketOpen: () => true, sendPosition: () => true,
+            socket: { readyState: 1 }, isSocketOpen: () => true, sendPosition: () => 'sent',
             createView: (n) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v) => { sent.push(v.getUint8(0)); return wireOk; }
         };
@@ -8845,32 +9029,34 @@ pending.push((async () => {
         /* LM-B28: test global waiter cap & stale epoch eviction using real decodeCompressedMobileData */
         const gates = [];
         let activeReaders = 0, peakActiveReaders = 0;
+        const makeInflateReader = () => ({
+            getReader() {
+                let step = 0;
+                return {
+                    read() {
+                        if (step++ === 0)
+                            return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
+                        activeReaders--;
+                        return Promise.resolve({ done: true, value: undefined });
+                    },
+                    cancel() { activeReaders--; return Promise.resolve(); },
+                    releaseLock() { }
+                };
+            }
+        });
         npCtx.Blob = class {
             stream() {
                 activeReaders++;
                 if (activeReaders > peakActiveReaders)
                     peakActiveReaders = activeReaders;
-                return {
-                    pipeThrough() {
-                        return {
-                            getReader() {
-                                let step = 0;
-                                return {
-                                    read() {
-                                        if (step++ === 0)
-                                            return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
-                                        activeReaders--;
-                                        return Promise.resolve({ done: true, value: undefined });
-                                    },
-                                    cancel() { activeReaders--; return Promise.resolve(); }
-                                };
-                            }
-                        };
-                    }
-                };
+                return { pipeThrough: makeInflateReader, pipeTo: () => Promise.resolve() };
             }
         };
         npCtx.DecompressionStream = class {
+            constructor() {
+                this.writable = {};
+                this.readable = makeInflateReader();
+            }
         };
         let epoch1Valid = true;
         const stalePs = [];
@@ -8915,14 +9101,14 @@ pending.push((async () => {
         check('proto LM-B28-R1: 8 consecutive epoch resets x 12 submissions never exceed 4 active decoders', stressPeakWhilePinned === 4 && peakActiveReaders <= 4, JSON.stringify({ stressPeakWhilePinned, peakActiveReaders }));
         /* #146 LM-B28: exercise the generated semaphore directly. Fresh VM per scenario,
          * and observe settlement after tick() rather than await a potentially orphaned waiter. */
-        const inflateFixture = () => {
-            const ctx = { console, Promise, Error, Uint8Array };
+        const inflateFixture = (extra = {}) => {
+            const ctx = { console, Promise, Error, Uint8Array, ...extra };
             ctx.window = ctx;
             vm.createContext(ctx);
             vm.runInContext(npJs, ctx);
             return ctx;
         };
-        const inflateIdle = (f) => f._lmActiveInflates === 0 && f._lmInflateWaiters.length === 0;
+        const inflateIdle = (f) => f._lmActiveInflates === 0 && f._lmActiveOptionalInflates === 0 && f._lmInflateWaiters.length === 0;
         const observeInflate = (p) => {
             const r = { settled: false, ok: false };
             void p.then(v => { r.settled = true; r.ok = true; r.value = v; }, e => { r.settled = true; r.error = e; });
@@ -9059,6 +9245,95 @@ pending.push((async () => {
             check('proto LM-B28/B55: exactly 68 accepted, two refused as overload, FIFO and complete settlement', capacityOk && owners.every(o => o.settled && o.ok) &&
                 queued.slice(0, 64).every((o, i) => o.settled && o.ok && o.value === i) &&
                 started.length === 64 && started.every((v, i) => v === i) && inflateIdle(f));
+        }
+        /* RA-05-01: actual scheduler, mandatory FIFO and optional capacity isolation. */
+        {
+            const f = inflateFixture();
+            const unblock = [];
+            const order = [];
+            const hold = () => new Promise(resolve => unblock.push(resolve));
+            const optionalOwner = observeInflate(f._lmWithInflateSlot(hold, undefined, { optional: true }));
+            const optional = Array.from({ length: 63 }, (_, i) => observeInflate(f._lmWithInflateSlot(async () => { order.push('o' + i); return i; }, undefined, { optional: true })));
+            const mandatoryOwners = Array.from({ length: 3 }, () => observeInflate(f._lmWithInflateSlot(hold)));
+            const mandatory = Array.from({ length: 38 }, (_, i) => observeInflate(f._lmWithInflateSlot(async () => { order.push('m' + i); return i; })));
+            const dropped = (o) => o.settled && !o.ok &&
+                o.error?.lmOptionalDropped === true &&
+                !o.error?.lmOverload;
+            await tick();
+            const pinned = unblock.length === 4 && f._lmActiveInflates === 4 && f._lmActiveOptionalInflates === 1 &&
+                f._lmInflateWaiters.length === 46 && optional.slice(8).every(dropped) && order.length === 0;
+            unblock.slice(1).forEach(resolve => resolve());
+            await tick();
+            const gameplayFirst = mandatory.every(o => o.settled && o.ok) && mandatoryOwners.every(o => o.settled && o.ok) &&
+                order.join() === Array.from({ length: 38 }, (_, i) => 'm' + i).join() &&
+                !optionalOwner.settled && optional.slice(0, 8).every(o => !o.settled);
+            unblock[0]();
+            await tick();
+            check('proto RA-05-01: mixed 64 diagnostic requests cannot crowd out 41 mandatory requests; 1 active/8 queued optional', pinned && gameplayFirst && optionalOwner.settled && optionalOwner.ok &&
+                optional.slice(0, 8).every(o => o.settled && o.ok) &&
+                optional.slice(8).every(dropped) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const { unblock, owners } = await pinnedInflates(f);
+            const order = [];
+            const optional = Array.from({ length: 8 }, (_, i) => observeInflate(f._lmWithInflateSlot(async () => { order.push(-1); return i; }, undefined, { optional: true })));
+            const mandatory = Array.from({ length: 65 }, (_, i) => observeInflate(f._lmWithInflateSlot(async () => { order.push(i); return i; })));
+            await tick();
+            const full = f._lmInflateWaiters.length === 64 && f._lmActiveInflates === 4 &&
+                optional.every(o => o.settled && !o.ok && o.error.lmOptionalDropped) &&
+                mandatory[64].settled && !mandatory[64].ok && mandatory[64].error.lmOverload;
+            unblock.forEach(resolve => resolve(7));
+            await tick();
+            check('proto RA-05-01: full queue sheds only queued optional work; true mandatory saturation remains B55 overload', full && owners.every(o => o.settled && o.ok) && mandatory.slice(0, 64).every(o => o.settled && o.ok) &&
+                order.length === 64 && order.every((v, i) => v === i) && inflateIdle(f));
+        }
+        /* RA-05-03: a permit covers the entire decoder pipeline, including cancellation.
+         * Run through the actual emitted public decoder, with independently gated stream ends. */
+        for (const cancelRejects of [false, true]) {
+            let finishReader, finishPipe, cancelCalls = 0, decoded = 0;
+            const readerSettlement = new Promise((resolve, reject) => {
+                finishReader = cancelRejects ? () => reject(new Error('cancel rejected')) : resolve;
+            });
+            const pipeSettlement = new Promise((resolve) => { finishPipe = resolve; });
+            const readable = {
+                getReader: () => ({
+                    read: () => Promise.resolve({ done: false, value: new Uint8Array(16 * 1024 * 1024 + 1) }),
+                    cancel: () => { cancelCalls++; return readerSettlement; },
+                    releaseLock() { }
+                })
+            };
+            const f = inflateFixture({
+                _lmProtoRoot: { lookupType: () => ({ decode: () => { decoded++; return {}; } }) },
+                Blob: class {
+                    stream() { return { pipeThrough: () => readable, pipeTo: () => pipeSettlement }; }
+                },
+                DecompressionStream: class {
+                    constructor() {
+                        this.writable = {};
+                        this.readable = readable;
+                    }
+                }
+            });
+            const unblock = [];
+            const owners = Array.from({ length: 3 }, () => observeInflate(f._lmWithInflateSlot(() => new Promise(resolve => unblock.push(resolve)))));
+            const oversized = observeInflate(f.decodeCompressedMobileData(new Uint8Array([1])));
+            const successor = observeInflate(f._lmWithInflateSlot(async () => 9));
+            await tick();
+            const beforeCancel = cancelCalls === 1 && !oversized.settled && !successor.settled &&
+                f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 1;
+            finishReader();
+            await tick();
+            const afterCancel = !oversized.settled && !successor.settled &&
+                f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 1;
+            finishPipe();
+            await tick();
+            const afterPipe = oversized.settled && !oversized.ok &&
+                oversized.error?.name === 'RangeError' && decoded === 0 &&
+                successor.settled && successor.ok && successor.value === 9;
+            unblock.forEach(resolve => resolve());
+            await tick();
+            check('proto RA-05-03: oversized output retains permit until reader and input settle (cancel rejects=' + cancelRejects + ')', beforeCancel && afterCancel && afterPipe && owners.every(o => o.settled && o.ok) && inflateIdle(f), JSON.stringify({ beforeCancel, afterCancel, afterPipe, cancelCalls, decoded }));
         }
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
@@ -9239,6 +9514,95 @@ pending.push((async () => {
         const after = sent.join() + '|' + t3;
         check('world LM-B54 (pass 14a): Sigmally free spectate sends 18 then 19; a spawn in the 100 ms cancels the 19; a second toggle before it is refused, the next after it works', r1 && normal === '18,19' && spawned === '18' && rapid === '18,19|true,false' && after === '18,19|true', JSON.stringify({ normal, spawned, rapid, after }));
     }
+    /* RA-02-08: run the real emitted Sigmally transition with controlled sends and timers. */
+    {
+        const timers = [], sends = [], notices = [];
+        const ctx = {
+            console: quiet, _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmSetFreeSpectate: (c, v) => { c.isFreeSpectate = v; },
+            lmT: (k) => k, setTimeout: (f) => { timers.push(f); return timers.length; },
+            application: {}, lmSpecMode: 'off'
+        };
+        const c = {
+            serverType: 'sigmally', sigOpcodeMap: {}, isFreeSpectate: false, isSpectateEnabled: true,
+            play: false, socket: { readyState: 1 }, _connectSeq: 1, _lmFsTok: null,
+            _lmSpecLb: null, _lmSpecCell: null,
+            _lmUiNotice: (_k, m) => { notices.push(m); },
+            sendAction: (_op) => true,
+            sendFreeSpectate: () => false, sendSpectate: () => false,
+            _lmSpawnEndsSpectate: () => { }, _lmResetSigHandshake: () => { }
+        };
+        ctx.legendmod = c;
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
+        const flush = () => { while (timers.length)
+            timers.shift()(); };
+        const normal = (op) => { sends.push(op); return true; };
+        c.sendAction = (op) => { sends.push(op); return op !== 19; };
+        const first = c.sendFreeSpectate(), pending = c._lmFsTok?.state === 'pending';
+        c._lmSpecLb = 3;
+        c._lmSpecCell = { id: 1 };
+        flush();
+        const incomplete = c._lmFsTok?.state === 'incomplete' && !c.isFreeSpectate && !c.isSpectateEnabled &&
+            c._lmSpecLb === null && c._lmSpecCell === null && notices.length === 1;
+        const refusedAgain = c.sendFreeSpectate() === false && c.sendSpectate() === false;
+        check('#146 RA-02-08 partial Sigmally toggle becomes incomplete and refuses further toggles', first && pending && incomplete && refusedAgain && sends.join() === '18,19' && timers.length === 0, JSON.stringify({ first, pending, incomplete, refusedAgain, sends, notices }));
+        c._lmSpawnEndsSpectate();
+        c.sendAction = normal;
+        sends.length = 0;
+        const afterSpawn = c.sendFreeSpectate();
+        flush();
+        check('#146 RA-02-08 confirmed spawn clears incomplete transition and next toggle completes', afterSpawn && c.isFreeSpectate && c._lmFsTok === null && sends.join() === '18,19', sends.join());
+        c._lmSpawnEndsSpectate();
+        sends.length = 0;
+        c.sendAction = (op) => { sends.push(op); return false; };
+        check('#146 RA-02-08 phase one refusal leaves no token or mode change', !c.sendFreeSpectate() && c._lmFsTok === null &&
+            !c.isFreeSpectate && sends.join() === '18' && timers.length === 0, sends.join());
+        c.sendAction = normal;
+        sends.length = 0;
+        c.sendFreeSpectate();
+        c.socket = { readyState: 1 };
+        c._connectSeq++;
+        c._lmResetSigHandshake();
+        c.sigOpcodeMap = {};
+        c.isFreeSpectate = false;
+        const replacement = c.sendFreeSpectate();
+        flush();
+        check('#146 RA-02-08 replacement handshake cancels old phase two and owns the new transition', replacement && sends.join() === '18,18,19' && c.isFreeSpectate && c._lmFsTok === null, sends.join());
+        c._lmSpawnEndsSpectate();
+        sends.length = 0;
+        c.sendAction = (op) => {
+            sends.push(op);
+            if (op === 18) {
+                c.socket = { readyState: 1 };
+                c._connectSeq++;
+                c._lmResetSigHandshake();
+                c.sigOpcodeMap = {};
+            }
+            return true;
+        };
+        const oldFirst = c.sendFreeSpectate();
+        flush();
+        check('#146 RA-02-08 replacement during phase one cannot commit local mode or schedule phase two', !oldFirst && !c.isFreeSpectate && c._lmFsTok === null && sends.join() === '18', sends.join());
+        sends.length = 0;
+        c.sendAction = (op) => {
+            sends.push(op);
+            if (op === 19) {
+                c.socket = { readyState: 1 };
+                c._connectSeq++;
+                c._lmResetSigHandshake();
+                c.sigOpcodeMap = {};
+                c.isFreeSpectate = true;
+                c.isSpectateEnabled = true;
+                return false;
+            }
+            return true;
+        };
+        const oldSecond = c.sendFreeSpectate();
+        flush();
+        check('#146 RA-02-08 obsolete phase two refusal cannot invalidate replacement mode or notify', oldSecond && c.isFreeSpectate && c.isSpectateEnabled && c._lmFsTok === null && notices.length === 1 && sends.join() === '18,19', sends.join());
+    }
     /* pass 13 LM-B49: the death menu auto-respawn put off (showMenu within 1 s of autoResp, shown 3 s later if
      * still dead) is dropped by a hideMenu since (a replay, Practice, Spectate or a Play started) and by a
      * session of another kind; a still-dead solo player gets it (the real app-menu-visibility.js) */
@@ -9317,6 +9681,181 @@ pending.push((async () => {
         const normal = runAll(true, 2, false), stale = runAll(true, 1, false), refused = runAll(false, 2, false), held = runAll(true, 2, true);
         check('multibox LM-B50 (pass 13): a unit\'s split, feed and double split go with their aim; a centre of another life or a refused aim sends no action; the crazy split hold sends the action without an aim', normal === 'true,true,true|16:1000,17,16:1000,21,16:1000,28' && stale === 'false,false,false|' &&
             refused === 'false,false,false|refused16:1000,refused16:1000,refused16:1000' && held === 'true,true,true|17,21,28', JSON.stringify({ normal, stale, refused, held }));
+    }
+    /* LM-B50 main: actual position and action senders, not a boolean aim mock. */
+    {
+        const aimSrc = rd('LMexpress/engine/core/world/ws-aim-auth.js');
+        const actSrc = rd('LMexpress/engine/core/world/ws-actions.js');
+        const build = (server = 'private') => {
+            const out = [], coords = [], events = [];
+            const state = { aimOk: true, actionOk: true, live: true, afterAim: null };
+            const lm = {
+                serverType: server, socket: { readyState: 1 }, _connectSeq: 1, _lmLife: 1,
+                play: true, integrity: false, protocolKey: 0, clientKey: 1,
+                vector: [[false, false]], vnr: 0, cursorX: 100, cursorY: 200,
+                viewXTrue: 0, viewYTrue: 0, targetX: 0, targetY: 0, playerCells: [{}],
+                translateX: (x) => -x, translateY: (y) => -y,
+                _lmConnIs: () => state.live, isSocketOpen: () => !!lm.socket,
+                _senpaCanSend: () => true
+            };
+            const wire = (v) => {
+                const op = v.getUint8(0);
+                out.push(op);
+                if (op === (server === 'senpa' ? 20 : 16)) {
+                    const offset = server === 'senpa' || server === 'garix' ? 3 : 1;
+                    coords.push([v.getInt32(offset, true), v.getInt32(offset + 4, true)]);
+                    if (state.afterAim)
+                        state.afterAim();
+                    return state.aimOk;
+                }
+                return state.actionOk;
+            };
+            if (server === 'sigmally')
+                lm.sigOpcodeMap = { 16: 16, 17: 17, 21: 21 };
+            const reg = { focusSeq: 1 };
+            const c = {
+                legendmod: lm, application: {}, lmMbPlayers: reg,
+                _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+                lmSendCipherSequence: (_o, v) => wire(v),
+                lmSendViewBytes: (_o, v) => wire(v),
+                lmMbFocused: () => null, lmMbInactiveMode: () => 'still', lmAimBackpressure: () => false,
+                userBots: { startedBots: false, isAlive: false },
+                LMEvents: { _has: () => true, emit: (n) => { events.push(n); } },
+                _lmHooks: { has: () => true, emit: (n) => { events.push(n); } },
+                _lmRecLive: true, _lmRecCur() { }, _lmRecEv: (n) => { events.push('rec:' + n); }
+            };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(aimSrc, c);
+            vm.runInContext(actSrc, c);
+            const action = (name) => lm[name].call(lm);
+            const aim = (target, actionAim = false) => lm.sendPosition.call(lm, undefined, target, undefined, false, actionAim);
+            const reset = () => { out.length = 0; coords.length = 0; events.length = 0; lm._lmRecFeedAt = 0; };
+            return { lm, c, reg, state, out, coords, events, action, aim, reset };
+        };
+        for (const [name, op] of [['sendSplit', 17], ['sendEject', 21], ['sendDoubleSplit', 28], ['sendTripleSplit', 26], ['sendQuadSplit', 27]]) {
+            const h = build();
+            const ok = h.action(name) === true && h.out.join() === '16,' + op && h.events.length > 0;
+            h.reset();
+            h.state.aimOk = false;
+            const refusedAim = h.action(name) === false && h.out.join() === '16' && h.events.length === 0;
+            h.reset();
+            h.state.aimOk = true;
+            h.state.actionOk = false;
+            const refusedAction = h.action(name) === false && h.out.join() === '16,' + op && h.events.length === 0;
+            check('LM-B50 P1 ' + name + ': successful aim first, refused aim no action, refused action no events', ok && refusedAim && refusedAction, [ok, refusedAim, refusedAction].join());
+        }
+        for (const server of ['imsolo', 'agar2', 'agario', 'deltio', 'raga', 'sigmally', 'senpa', 'garix']) {
+            const h = build(server), aimOp = server === 'senpa' ? 20 : 16;
+            const expected = server === 'senpa' ? '20,22' : '16,17';
+            const ok = h.action('sendSplit') === true && h.out.join() === expected;
+            h.reset();
+            h.state.aimOk = false;
+            const refused = h.action('sendSplit') === false && h.out.join() === String(aimOp) && h.events.length === 0;
+            check('LM-B50 shared protocol split framing preserved: ' + server, ok && refused, h.out.join());
+        }
+        {
+            const h = build('agario');
+            const normal = h.action('sendQuadSplit') === true && h.out.join() === '16,17,16,17,16,17,16,17';
+            h.reset();
+            h.state.aimOk = false;
+            check('LM-B50 fallback macro stops at first refused aim', normal && h.action('sendQuadSplit') === false && h.out.join() === '16');
+        }
+        for (const mode of ['crazy', 'autoplay']) {
+            const h = build();
+            if (mode === 'autoplay')
+                h.c.autoPlay = true;
+            const initial = h.aim(mode === 'autoplay' ? { x: 100, y: 200 } : undefined);
+            if (mode === 'crazy') {
+                h.c.lockPosition = true;
+                h.c._lmLockBy = { to: h.lm };
+            }
+            h.reset();
+            const heldResult = h.aim(undefined, true);
+            const valid = initial === undefined && heldResult === 'held' && h.action('sendSplit') === true && h.out.join() === '17';
+            h.reset();
+            h.lm._lmLife = 2;
+            const staleLife = h.action('sendSplit') === false && h.out.length === 0;
+            h.lm._lmLife = 1;
+            h.lm._connectSeq = 2;
+            const staleGen = h.action('sendSplit') === false && h.out.length === 0;
+            h.lm._connectSeq = 1;
+            h.lm.socket = {};
+            const staleSocket = h.action('sendSplit') === false && h.out.length === 0;
+            const cold = build();
+            cold.c.autoPlay = mode === 'autoplay';
+            cold.c.lockPosition = mode === 'crazy';
+            const noAim = cold.action('sendSplit') === false && cold.out.length === 0;
+            check('LM-B50 ' + mode + ': intentional committed hold accepted; old life/socket/generation and missing aim refused', valid && staleLife && staleGen && staleSocket && noAim, [valid, staleLife, staleGen, staleSocket, noAim].join());
+        }
+        {
+            const h = build();
+            h.lm.pause = true;
+            h.lm.targetX = 12;
+            h.lm.targetY = 34;
+            h.lm.vector = [[true, true]];
+            const pause = h.action('sendEject') && h.coords[0].join() === '-12,-34';
+            h.reset();
+            h.lm.pause = false;
+            h.lm.lineSplitActive = true;
+            h.c.followStraight = true;
+            const line = h.action('sendSplit') && h.coords[0].join() === '-100,-200';
+            h.reset();
+            h.lm.cursorX = NaN;
+            const invalid = h.action('sendSplit') === false && !h.out.length;
+            check('LM-B50 Pause, Rotate Map, Line Split priority and invalid coordinates', pause && line && invalid);
+        }
+        for (const transition of ['socket', 'generation', 'life', 'focus', 'dead', 'closed']) {
+            const h = build();
+            h.state.afterAim = () => {
+                if (transition === 'socket')
+                    h.lm.socket = {};
+                else if (transition === 'generation')
+                    h.lm._connectSeq = 2;
+                else if (transition === 'life')
+                    h.lm._lmLife = 2;
+                else if (transition === 'focus')
+                    h.reg.focusSeq++;
+                else if (transition === 'dead')
+                    h.lm.play = false;
+                else
+                    h.state.live = false;
+            };
+            check('LM-B50 aim accepted but owner changed before action: ' + transition, h.action('sendSplit') === false && h.out.join() === '16' && h.events.length === 0, h.out.join());
+        }
+        {
+            const h = build();
+            h.c.multiboxPlayerEnabled = 2;
+            h.c.lmFullMapEnabled = true;
+            h.lm.viewXTrue = 33;
+            h.lm.viewYTrue = 44;
+            check('LM-B50 existing inactive main aim path remains available to explicit main action with Full Map flag', h.action('sendEject') === true && h.coords[0].join() === '33,44');
+        }
+        {
+            const h = build();
+            h.state.live = false;
+            const notLive = h.action('sendSplit') === false && h.out.length === 0;
+            h.state.live = true;
+            h.lm.integrity = true;
+            h.lm.clientKey = 0;
+            const noKey = h.action('sendSplit') === false && h.out.length === 0;
+            check('LM-B50 handshake and non-live socket refuse gameplay action', notLive && noKey);
+        }
+        {
+            const h = build();
+            const legacy = h.aim() === undefined;
+            const actionAim = h.aim(undefined, true) === 'sent';
+            check('LM-B50 legacy cursor return preserved; direct action gets explicit sent outcome', legacy && actionAim);
+        }
+        {
+            const autoSrc = rd('LMexpress/engine/autoplay.js');
+            const i = autoSrc.indexOf('function _apSendAction('), j = autoSrc.indexOf('\n}', i);
+            if (i < 0 || j < 0)
+                throw new Error('missing _apSendAction');
+            const ap = vm.runInNewContext('(' + autoSrc.slice(i, j + 2) + ')');
+            const lm = { serverType: 'senpa', _senpaCanSend: () => true, sendSplit: () => false, sendEject: () => false };
+            check('LM-B50 AutoPlay protocol adapter does not report rejected split/eject as accepted', ap(lm, 17) === false && ap(lm, 21) === false);
+        }
     }
     /* pass 11 LM-B44: the real _lmWorldReset (world-session.js) with cell-index.js: a packet flush of the main
      * socket keeps the other connections' fades (P2's) with their slots and marks the main one absent; a
@@ -9464,8 +10003,91 @@ pending.push((async () => {
         const got = [n, reproj, lmR.cursorX, lmR.cursorY, lmR.viewX, dr.camX].join();
         check('multibox LM-B47 (pass 12): re-anchoring the kept units moves the cursor, the view centre and the camera with them (a cursor send before the next frame aims at the same place)', got === '1,1,1800,200,1600,1600', got);
     }
+    /* #146 INT-RUNTIME-02 / US03 / RA-17-03: config provenance updates non-overridden config skins while
+     * preserving user overrides; coalesced recovery resolves _lmSrvSkin without overwriting _lmProfileSkin;
+     * accountDomainRuntimeReset resets upload state, equip epoch, and stale _lmSkinCreatePending */
+    {
+        const timers = [];
+        const docListeners = {};
+        const lmEvents = {};
+        const vanillaskinsCalls = [];
+        const liveCell = {
+            id: 91, nick: 'Hero', targetNick: 'Hero', name: 'Hero', color: '#112233',
+            _lmProfileSkin: true, _lmSrvSkin: 'skin_late', skin: 'https://user-profile.example/keep.png',
+            removed: false, isFood: false, isVirus: false, isEjected: false, _lmGen: 1
+        };
+        const skCtx = {
+            console: quiet, Object, Array, String, JSON, Map, Set, WeakMap, Math, Number, Date, RegExp,
+            _RE_CLAN_TAG: /\{[^}]*\}/g,
+            document: {
+                addEventListener: (t, f) => { (docListeners[t] || (docListeners[t] = [])).push(f); },
+                getElementById: () => null
+            },
+            setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+            clearTimeout() { },
+            $() { return { text() { return this; }, prop() { return this; }, attr() { return this; }, val() { return ''; } }; },
+            toastr: { info() { }, error() { }, warning() { } },
+            lmT: (k) => k, _lmG1e: (s) => String(s), _lmG1tag: (t, k) => t + ':' + k,
+            _lmTH: (k, d) => d || k,
+            LMEvents: { on: (n, f) => { (lmEvents[n] || (lmEvents[n] = [])).push(f); } },
+            _lmSkinRes: () => ({
+                registryLoaded: () => false,
+                officialCustomUrl: (id) => id === 'skin_late' ? 'https://configs.agario.miniclippt.com/v2/' + id + '.png' : '',
+                classify: () => 'custom',
+                idUrl: () => ''
+            }),
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            profiles: [], defaultmapsettings: { customSkins: true, vanillaSkins: true, ownVanillaSkin: true },
+            ogarcopythelb: { nick: '', skinURL: '' },
+            legendmod: {
+                socket: { readyState: 1 }, _connectSeq: 1, _lmProtoEpoch: 1, gameMode: ':ffa',
+                cells: [liveCell], indexedCells: { 91: liveCell },
+                vanillaskins: (n, s, c) => {
+                    vanillaskinsCalls.push([n, s, c]);
+                    skCtx.application.customSkinsMap[String(s)] = 'https://configs.agario.miniclippt.com/v2/' + String(s) + '.png';
+                }
+            },
+            application: {
+                customSkinsMap: Object.create(null), vanillaSkinKeys: Object.create(null), customSkinsCache: {}, nickSkinSeen: Object.create(null),
+                selectedProfile: 0, checkSkinURL: (u) => u, loadSkin() { }
+            },
+            _lmBlankSkins: {}, EquippableSkins: [{ productId: 'skin_cfg', image: 'cfg1.png' }], FreeSkins: [],
+            VanillaSkinUrlMap: { skin_cfg: 'https://v1.example/cfg1.png' },
+            _lmSkinUploadState: { busy: true, originalButtonText: 'Uploading...' },
+            _lmSkinEquipEpoch: 7,
+            _lmSkinCreatePending: { createdAt: 1000, skinName: 'old', timeoutId: null, ownerCurrent: () => false }
+        };
+        skCtx.LM = skCtx.legendmod;
+        skCtx.window = skCtx;
+        skCtx.self = skCtx;
+        vm.createContext(skCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), skCtx, { filename: 'app-skin-lookup.js' });
+        vm.runInContext(rd('LMexpress/engine/core/app/app-skin-upload.js'), skCtx, { filename: 'app-skin-upload.js' });
+        const aaReset = /document\.addEventListener\('accountDomainRuntimeReset',[\s\S]*?\}\);/.exec(rd('LMexpress/engine/core/agar-config/agar-actions.js'));
+        if (!aaReset)
+            throw new Error('agar-actions.js accountDomainRuntimeReset handler not found');
+        vm.runInContext(aaReset[0], skCtx, { filename: 'agar-actions.js#reset' });
+        const appSk = skCtx.application;
+        appSk.customSkinsMap.skin_cfg = 'https://v1.example/cfg1.png';
+        appSk.vanillaSkinKeys.skin_cfg = 'https://v1.example/cfg1.png';
+        appSk._lmSkinMarkConfig(['skin_cfg'], 'https://v1.example/cfg1.png', 'skin_cfg', 'map');
+        appSk.customSkinsMap.user_override = 'https://v1.example/cfg1.png';
+        skCtx.VanillaSkinUrlMap.skin_cfg = 'https://v2.example/cfg1.png';
+        appSk._lmRefreshConfigSkins();
+        const cfgRefreshed = appSk.customSkinsMap.skin_cfg === 'https://v2.example/cfg1.png' && appSk.customSkinsMap.user_override === 'https://v1.example/cfg1.png';
+        appSk._lmScheduleSkinRecovery();
+        const recTimer = timers.find((t) => t.ms === 0);
+        if (recTimer)
+            recTimer.fn();
+        const recoveredOk = appSk.customSkinsMap.skin_late === 'https://configs.agario.miniclippt.com/v2/skin_late.png' &&
+            liveCell._lmProfileSkin === true && liveCell.skin === 'https://user-profile.example/keep.png';
+        (docListeners.accountDomainRuntimeReset || []).forEach((f) => f());
+        const resetOk = !skCtx._lmSkinUploadState.busy &&
+            skCtx._lmSkinEquipEpoch === undefined && skCtx._lmSkinCreatePending === null;
+        check('#146 INT-RUNTIME-02 / US03 / RA-17-03: config provenance refreshes safely, coalesced recovery resolves _lmSrvSkin keeping _lmProfileSkin, account reset clears upload & pending state', cfgRefreshed && recoveredOk && resetOk, JSON.stringify({ cfgRefreshed, recoveredOk, resetOk, vanillaskinsCalls }));
+    }
 })();
-Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
+testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
-});
+}, 'reconnect pending');

@@ -33,9 +33,11 @@
     function _lmTrGet(src, dst) {
         var k = src + '>' + dst;
         if (!_lmTrCache[k]) {
-            _lmTrCache[k] = self.Translator.create({
-                sourceLanguage: src,
-                targetLanguage: dst
+            _lmTrCache[k] = Promise.resolve().then(function () {
+                return self.Translator.create({
+                    sourceLanguage: src,
+                    targetLanguage: dst
+                });
             }).catch(function () {
                 delete _lmTrCache[k];
                 return null;
@@ -55,7 +57,9 @@
         if (!dst || !bb || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector)
             return;
         if (!_lmDetector) {
-            _lmDetector = self.LanguageDetector.create().catch(function () {
+            _lmDetector = Promise.resolve().then(function () {
+                return self.LanguageDetector.create();
+            }).catch(function () {
                 _lmDetector = null;
                 return null;
             });
@@ -222,7 +226,9 @@
                 resolve(out);
             };
             var timer = setTimeout(function () { finish(body); }, OUT_WAIT_MS);
-            translateOutgoingNow(dst, body, op).then(finish, function () { finish(body); });
+            Promise.resolve().then(function () {
+                return translateOutgoingNow(dst, body, op);
+            }).then(finish, function () { finish(body); });
         });
     }
     /* The local translator first. A confident detection of the target language itself, or the local
@@ -235,7 +241,9 @@
             var srcGuess = String(window.userLanguage || 'en').split('-')[0].toLowerCase() || 'en';
             var guess = { lang: srcGuess, sure: false };
             var detectSrc = self.LanguageDetector
-                ? self.LanguageDetector.create().then(function (det) {
+                ? Promise.resolve().then(function () {
+                    return self.LanguageDetector.create();
+                }).then(function (det) {
                     return det.detect(body);
                 }).then(function (res) {
                     var best = res && res[0];

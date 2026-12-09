@@ -388,3 +388,19 @@ nodeTest.test('the global git config is untouched (the fake GIT_CONFIG_GLOBAL fi
     assert.deepEqual(fs.readFileSync(fakeGlobal), globalBefore, 'the global git config changed');
     assert.deepEqual(fs.existsSync(userGlobal) ? fs.readFileSync(userGlobal) : null, userGlobalBefore, 'the user global git config changed');
 });
+nodeTest.test('LM-BUILD-R01/R02: known-failures.judge catches exit 0 with FAIL output, and finishPromise catches unsettled event-loop drain', () => {
+    const kf = require(path.join(ROOT, 'developers', 'tests', 'lib', 'known-failures.js'));
+    assert.equal(kf.judge(undefined, true, 'ok   one\nall ok\n').verdict, 'ok');
+    const jFailLine = kf.judge(undefined, true, 'ok   one\nFAIL bad check\n');
+    assert.equal(jFailLine.verdict, 'FAIL');
+    assert.match(jFailLine.note, /exited 0 with FAIL output/);
+    assert.equal(kf.judge(undefined, true, '1 FAILED\n').verdict, 'FAIL');
+    assert.equal(kf.judge(undefined, true, 'RESULT: FAIL\n').verdict, 'FAIL');
+    const thPath = path.join(ROOT, 'developers', 'tests', 'lib', 'test-helpers.js');
+    const r = cp.spawnSync(process.execPath, ['-e',
+        'const th = require(' + JSON.stringify(thPath) + ');' +
+            'th.finishPromise(new Promise(() => {}), () => console.log("all ok"), "probe");'
+    ], { cwd: ROOT, encoding: 'utf8', timeout: 10000 });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /FAIL probe: unsettled promise drained event loop without completion/);
+});

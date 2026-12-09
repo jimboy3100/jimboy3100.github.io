@@ -36,9 +36,11 @@
             }
             /* the party of the game server's address (createServerToken: agar.io's party_id) is the party we
              * are in; other text in the box is a draft until a join connects with it (#146
-             * LM-CONCEPT-PARTY-01: a relay update or reconnect made a half-typed code the party and flushed
-             * the skins, chat users and target) */
-            if (this._lmWsParty && newValue !== this._lmWsParty) {
+             * LM-CONCEPT-PARTY-01 / RA-13-04: an official server with an empty authoritative party
+             * (this._lmWsParty === '') also rejects a half-typed box draft without flushing skins/chat/target) */
+            var _wsHostM = /^(?:[a-z]+:\/\/)?([^/:?#]+)/i.exec(String(this.ws || ''));
+            var _isOfficialPartyHost = _wsHostM ? /(?:^|\.)(?:agar\.io|agario\.miniclippt\.com)$/i.test(_wsHostM[1]) : false;
+            if ((this._lmWsParty || (_isOfficialPartyHost && this._lmWsParty === '')) && newValue !== this._lmWsParty) {
                 return;
             }
             if (this.partyToken !== newValue) {
@@ -110,6 +112,10 @@
         },
         flushPartyData() {
             this.teamPlayers = [];
+            /* These derived rows/skin aliases belong to the old relay roster. Do not let a
+             * later leaderboard rebuild resurrect them before the new roster arrives. */
+            this.top5 = [];
+            delete window._lmTeamSkins;
             /* their multibox players (#141 item 12) and whether our last position block had any */
             this._lmTeamUnits = [];
             this._lmTeamUnitsSent = false;
@@ -143,6 +149,8 @@
             if (window.temporaryRecordedProtocol && RecordedArenasSpecifications[window.temporaryRecordedProtocol]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol].push(JSON.stringify(this.customSkinsMap))
             this.customSkinsMap = Object.create(null);
             this.vanillaSkinKeys = Object.create(null);
+            this.top5 = [];
+            delete window._lmTeamSkins;
             /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
              * of every server and gave name-only lookups (ghost cells) a skin from an earlier server */
             this.nickSkinSeen = Object.create(null);

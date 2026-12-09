@@ -5,6 +5,7 @@
 (function () {
     var LM = window.legendmod = (window.legendmod || {});
     var drawRender = window.drawRender;
+    const _lmFoodPrepMeta = new WeakMap();
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js) */
@@ -1276,7 +1277,8 @@
                 }
                 var food = cellsArray[foodIndex];
                 if (!food ||
-                    food.invisible) {
+                    food.invisible ||
+                    food._lmFoodEaten) {
                     continue;
                 }
                 var rawX = Number(food.x);
@@ -1429,9 +1431,14 @@
             var halfW = this.canvasWidth / s / 2 + 200, halfH = this.canvasHeight / s / 2 + 200;
             var x0 = cx - halfW, x1 = cx + halfW, y0 = cy - halfH, y1 = cy + halfH;
             var rev = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox.rev : NaN;
+            var foodRef = typeof _lmFood !== 'undefined' && _lmFood ? _lmFood : null;
+            var foodOn = !!(foodRef && foodRef.on);
+            var foodGen = foodRef ? ((foodRef.drawRev !== undefined ? foodRef.drawRev : foodRef.rev) || 0) : 0;
             var main = list === LM.food && rev === rev, rb = !!defaultmapsettings.rainbowFood, fs = defaultSettings.foodSize, fc = defaultSettings.foodColor || "#FF0000";
             var T = main ? (this._lmFoodTm || (this._lmFoodTm = { ver: 0 })) : (this._lmFoodTo || (this._lmFoodTo = { ver: 0 }));
-            if (!main || T.arr !== list || T.len !== list.length || T.rev !== rev || T.rb !== rb || T.fs !== fs || T.fc !== fc) {
+            var meta = _lmFoodPrepMeta.get(this);
+            var fallbackInvalid = !meta || meta.prevList !== list || meta.foodOn !== foodOn || meta.foodGen !== foodGen;
+            if (!main || fallbackInvalid || T.arr !== list || T.len !== list.length || T.rev !== rev || T.rb !== rb || T.fs !== fs || T.fc !== fc) {
                 T.ver++;
                 T.ok = this._lmFoodFlat(T, list, rb, fs, fc, main ? null : [x0, y0, x1, y1]);
                 T.arr = main ? list : null;
@@ -1447,6 +1454,13 @@
                     T.bx1 = x1;
                     T.by1 = y1;
                 }
+            }
+            if (!meta)
+                _lmFoodPrepMeta.set(this, { prevList: list, foodOn: foodOn, foodGen: foodGen });
+            else {
+                meta.prevList = list;
+                meta.foodOn = foodOn;
+                meta.foodGen = foodGen;
             }
             var B = this._lmFoodBoxV || (this._lmFoodBoxV = [0, 0, 0, 0]);
             B[0] = x0;
@@ -1528,7 +1542,7 @@
                 if (e && (e.x < (ex0) || e.x > (ex1) || e.y < (ey0) || e.y > (ey1)))
                     continue;
                 f = list[i];
-                if (!f || f.invisible)
+                if (!f || f.invisible || f._lmFoodEaten)
                     continue;
                 x = f.x;
                 y = f.y;

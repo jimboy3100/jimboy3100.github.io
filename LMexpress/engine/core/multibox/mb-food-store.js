@@ -54,6 +54,15 @@ var _lmFood = {
     /* the other copies of a pellet just eaten (lmFoodRemove; reused, empty between calls) */
     eat: []
 };
+/* Main-socket pellets suppressed by a verified spectator eat (_lmFoodEaten) even after the
+ * last spectator leaves and _lmFood.on goes false: kept out of lmFoodDrawList() without
+ * mutating LM.food or its indices. Empty in the ordinary no-suppression case. */
+var _lmFoodEatenMain = new Set();
+var _lmFoodMainFilt = [];
+var _lmFoodMainFiltArr = null;
+var _lmFoodMainFiltLen = -1;
+var _lmFoodMainFiltRev = -1;
+var _lmFoodMainFiltDirty = false;
 /* LM.food's pellet box (calMinMax; ok while it is right) and a count of its changes (rev: the GPU
  * food copy is made again). Pellets do not move while listed: added, dropped, or the tab snap. */
 /** @type {LmFoodBox} */
@@ -87,6 +96,8 @@ function lmFoodBoxAdd(arr, c) {
 function lmFoodBoxDrop(arr, c) {
     var B = _lmFoodBox;
     B.rev++;
+    if (_lmFoodEatenMain.delete(c))
+        _lmFoodMainFiltDirty = true;
     if (!B.ok || B.arr !== arr)
         return;
     B.len = arr.length;
@@ -731,8 +742,64 @@ function _lmFoodOff(keepFeed) {
     if (!keepFeed) {
         F.feed.clear();
         F.stale.clear();
+        if (_lmFoodEatenMain.size) {
+            _lmFoodEatenMain.clear();
+            _lmFoodBox.rev++;
+        }
+        _lmFoodMainFiltArr = null;
+        _lmFoodMainFiltLen = -1;
+        _lmFoodMainFiltRev = -1;
+        _lmFoodMainFiltDirty = false;
+        _lmFoodMainFilt.length = 0;
     }
     F.on = false;
+}
+function lmFoodMainDrawList(LM) {
+    if (!LM)
+        return null;
+    var food = LM.food;
+    if (!food)
+        return null;
+    if (!_lmFoodEatenMain.size)
+        return food;
+    _lmFoodEatenMain.forEach(function (c) {
+        if (c.removed || !c._lmFoodEaten) {
+            _lmFoodEatenMain.delete(c);
+            _lmFoodMainFiltDirty = true;
+            _lmFoodBox.rev++;
+        }
+    });
+    if (!_lmFoodEatenMain.size)
+        return food;
+    var rev = _lmFoodBox.rev;
+    if (_lmFoodMainFiltDirty || _lmFoodMainFiltArr !== food || _lmFoodMainFiltLen !== food.length || _lmFoodMainFiltRev !== rev) {
+        _lmFoodMainFilt.length = 0;
+        var foundEaten = false;
+        for (var i = 0; i < food.length; i++) {
+            var f = food[i];
+            if (!f)
+                continue;
+            if (f._lmFoodEaten || _lmFoodEatenMain.has(f)) {
+                foundEaten = true;
+                continue;
+            }
+            _lmFoodMainFilt.push(f);
+        }
+        if (!foundEaten) {
+            _lmFoodEatenMain.clear();
+            _lmFoodMainFiltDirty = false;
+            _lmFoodMainFiltArr = null;
+            _lmFoodMainFiltLen = -1;
+            _lmFoodMainFiltRev = -1;
+            _lmFoodBox.rev++;
+            return food;
+        }
+        _lmFoodMainFiltDirty = false;
+        _lmFoodMainFiltArr = food;
+        _lmFoodMainFiltLen = food.length;
+        _lmFoodMainFiltRev = rev;
+    }
+    return _lmFoodMainFilt;
 }
 function _lmFoodCurRev() {
     var LM = window.legendmod;
@@ -741,47 +808,118 @@ function _lmFoodCurRev() {
 var _lmFoodChkSig = [0, 0, 0, 0];
 function _lmFoodSyncOneSrc(src) {
     var F = _lmFood;
-    if (!F.on || !(src > 0))
+    if (!(src > 0))
         return;
     var sp = _lmFoodSpect(src);
-    var cur = _lmFoodSigOf(sp, _lmFoodChkSig), old = F.sig.get(src);
-    if (old && Object.is(old[0], cur[0]) && Object.is(old[1], cur[1]) && Object.is(old[2], cur[2]) && Object.is(old[3], cur[3]))
+    /* RA-06-01: an orientation demotion, quarantine or dead unit is not food evidence.
+     * The frame's feed cache can still contain its links, even with an unchanged signature.
+     * Detach only this source; do not mark its authoritative observations eaten. */
+    if (!_lmFoodFeeds(sp)) {
+        F.feed.delete(src);
+        F.sig.delete(src);
+        if (!F.on)
+            return;
+        var invalid = _lmSrcObs.get(src);
+        if (invalid)
+            invalid.forEach(function (c) { if (c._lmFoodEnt)
+                lmFoodRemove(c); });
         return;
+    }
+    var wasFeeding = F.feed.get(src) === true;
+    var cur = _lmFoodSigOf(sp, _lmFoodChkSig), old = F.sig.get(src);
+    var sigSame = !!(old && Object.is(old[0], cur[0]) && Object.is(old[1], cur[1]) && Object.is(old[2], cur[2]) && Object.is(old[3], cur[3]));
+    if (wasFeeding && F.on && sigSame)
+        return;
+    var set = _lmSrcObs.get(src);
+    var stale = F.stale.get(src) === true;
+    if (!F.on) {
+        if (!set || !set.size)
+            return;
+        var toJoin = [];
+        set.forEach(function (c) {
+            if (c.isFood && !c.removed && !c._lmFoodEaten && !(stale && !c._lmFoodEnt))
+                toJoin.push(c);
+        });
+        if (!toJoin.length)
+            return;
+        F.feed.set(src, true);
+        if (!old)
+            F.sig.set(src, old = []);
+        old[0] = cur[0];
+        old[1] = cur[1];
+        old[2] = cur[2];
+        old[3] = cur[3];
+        F.on = true;
+        F.coordRev = _lmFoodCurRev();
+        var LM = window.legendmod, food = LM && LM.food;
+        for (var fi = 0; food && fi < food.length; fi++) {
+            if (food[fi] && !food[fi].removed && !food[fi]._lmFoodEnt && !food[fi]._lmFoodEaten)
+                _lmFoodAttach(food[fi]);
+        }
+        for (var ti = 0; ti < toJoin.length; ti++) {
+            if (!toJoin[ti]._lmFoodEnt)
+                _lmFoodAttach(toJoin[ti]);
+        }
+        return;
+    }
+    F.feed.set(src, true);
     if (!old)
         F.sig.set(src, old = []);
     old[0] = cur[0];
     old[1] = cur[1];
     old[2] = cur[2];
     old[3] = cur[3];
-    var set = _lmSrcObs.get(src);
     if (!set || !set.size)
         return;
     var moved = /** @type {LmCell[]} */ ([]);
-    set.forEach(function (c) { if (c._lmFoodEnt) {
-        moved.push(c);
-        _lmFoodDetach(c);
-    } });
+    var addBack = /** @type {LmCell[]} */ ([]);
+    set.forEach(function (c) {
+        if (!c.isFood || c.removed || c._lmFoodEaten)
+            return;
+        if (c._lmFoodEnt) {
+            if (!sigSame) {
+                moved.push(c);
+                _lmFoodDetach(c);
+            }
+        }
+        else if (!wasFeeding && !stale) {
+            addBack.push(c);
+        }
+    });
     for (var i = 0; i < moved.length; i++)
         _lmFoodAttach(moved[i]);
+    for (var j = 0; j < addBack.length; j++)
+        if (!addBack[j]._lmFoodEnt)
+            _lmFoodAttach(addBack[j]);
 }
 /** Re-index one source's food cells immediately when its transform changed outside lmFoodFrame (_lmReproject).
  * @param {ConnectionId} src
  * @returns {void} */
 function lmFoodSyncSource(src) {
-    if (_lmFood.on && src > 0)
+    if (src > 0)
         _lmFoodSyncOneSrc(src);
 }
 function _lmFoodSyncBeforeOp(src, allSources) {
     var F = _lmFood;
-    if (!F.on)
-        return;
-    var rev = _lmFoodCurRev();
-    if ((F.coordRev || 0) !== rev) {
-        _lmFoodReplaceAllNow();
-        return;
+    if (F.on) {
+        var rev = _lmFoodCurRev();
+        if ((F.coordRev || 0) !== rev) {
+            _lmFoodReplaceAllNow();
+        }
     }
     if (allSources) {
-        F.sig.forEach(function (_old, s) { _lmFoodSyncOneSrc(s); });
+        var synced = {};
+        if (F.on) {
+            F.sig.forEach(function (_old, s) { synced[s] = true; _lmFoodSyncOneSrc(s); });
+        }
+        var spects = window.spects;
+        for (var i = 0; spects && i < spects.length; i++) {
+            var sp = spects[i];
+            if (!sp || !(sp.number > 0) || synced[sp.number])
+                continue;
+            synced[sp.number] = true;
+            _lmFoodSyncOneSrc(sp.number);
+        }
     }
     else if (src && src > 0) {
         _lmFoodSyncOneSrc(src);
@@ -798,6 +936,8 @@ function lmFoodAdd(cell) {
     var src = _lmFoodSrcOf(cell);
     if (F.on)
         _lmFoodSyncBeforeOp(src, false);
+    if (cell._lmFoodEnt)
+        return;
     if (!F.on) {
         if (!(src > 0))
             return; /* alone: LM.food is drawn as it is */
@@ -809,6 +949,18 @@ function lmFoodAdd(cell) {
                 _lmFoodAttach(food[i]);
     }
     _lmFoodAttach(cell);
+}
+/* An irreversible cross-source eat needs current-generation evidence at both ends.
+ * The local victim has already been marked removed by removeCell: that is not a reason to
+ * refuse its legitimate eat. Unknown generations retain the old cached-core compatibility. */
+function _lmFoodEatCurrent(c) {
+    var src = _lmFoodSrcOf(c);
+    if (!(src > 0)) {
+        var LM = window.legendmod;
+        return !!LM && (c._lmGen === undefined || LM._connectSeq === undefined || c._lmGen === LM._connectSeq);
+    }
+    var sp = _lmFoodSpect(src);
+    return !!sp && _lmFoodFeeds(sp) && (c._lmGen === undefined || sp.connectionGeneration === undefined || c._lmGen === sp.connectionGeneration);
 }
 /* A pellet is gone from one connection (eaten, out of its view, its socket closed). Eaten (an eat
  * record, removeCell(true)): the pellet is gone from the world, so every other copy of it leaves the
@@ -823,22 +975,50 @@ function lmFoodAdd(cell) {
  * @param {boolean} [eaten]
  * @returns {void} */
 function lmFoodRemove(cell, eaten) {
-    var ent = cell && cell._lmFoodEnt;
-    if (!ent)
+    if (!cell)
         return;
+    var ent = cell._lmFoodEnt;
     if (eaten) {
-        _lmFoodSyncBeforeOp(_lmFoodSrcOf(cell), true);
+        var cellSrc = _lmFoodSrcOf(cell);
+        _lmFoodSyncBeforeOp(cellSrc, true);
         ent = cell._lmFoodEnt;
+        if (!ent && cell.isFood && !cell._lmFoodEaten && cell._lmObsSet &&
+            !(cellSrc > 0 && _lmFood.stale.get(cellSrc) === true) && _lmFoodEatCurrent(cell)) {
+            if (!_lmFood.on) {
+                if (cellSrc > 0) {
+                    _lmFood.on = true;
+                    _lmFood.coordRev = _lmFoodCurRev();
+                    var LM = window.legendmod, food = LM && LM.food;
+                    for (var fi = 0; food && fi < food.length; fi++) {
+                        if (food[fi] && !food[fi].removed && !food[fi]._lmFoodEnt && !food[fi]._lmFoodEaten)
+                            _lmFoodAttach(food[fi]);
+                    }
+                    _lmFoodAttach(cell);
+                }
+            }
+            else {
+                _lmFoodAttach(cell);
+            }
+            ent = cell._lmFoodEnt;
+        }
         if (!ent)
             return;
     }
-    if (eaten && ent.obs.length > 1) {
+    else if (!ent) {
+        return;
+    }
+    if (eaten && ent.obs.length > 1 && _lmFoodEatCurrent(cell) && ent.rep && _lmFoodEatCurrent(ent.rep)) {
         var held = _lmFood.eat, i, c;
         for (i = 0; i < ent.obs.length; i++) {
             c = ent.obs[i];
-            if (c === cell)
+            if (c === cell || c.removed || !_lmFoodEatCurrent(c))
                 continue;
             c._lmFoodEaten = true;
+            if (!(_lmFoodSrcOf(c) > 0) && !_lmFoodEatenMain.has(c)) {
+                _lmFoodEatenMain.add(c);
+                _lmFoodMainFiltDirty = true;
+                _lmFoodBox.rev++;
+            }
             held.push(c);
         }
         for (i = 0; i < held.length; i++)

@@ -16,8 +16,8 @@
     /* ------------------------------------------------------------------ types (JSDoc only) */
     /* a game record (sanitizeGame, schema below). end ... loss20 exist on src 'lm' games only (an old
      * match history game, src 'mh', has none): they are read for traced() lives */
-    /** @typedef {{ v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string }} AnGame */
-    /** @typedef {{ v: number, t: number, map: number, shape: string, p: string, s: string, d: string }} AnTrack */
+    /** @typedef {{ v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, splKnown?: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string }} AnGame */
+    /** @typedef {{ v: number, t: number, map: number, shape: string, p: string, s: string, d: string, frame?: 'server' | 'legacy' }} AnTrack */
     /** @typedef {{ games: number, avgPeak: number, avgMs: number, top10: number | null }} AnSummary */
     /** @typedef {{ name: string, n: number, avgPeak: number }} AnModeAvg */
     /** @typedef {AnSummary & { highest: number, longest: number, perMin: number, firstMs: number, modes: AnModeAvg[], weeks: Array<{ start: number, n: number, avgPeak: number }>, thisWeek: AnSummary, lastWeek: AnSummary }} AnAggregate */
@@ -34,13 +34,13 @@
     /** @typedef {{ id: string, type: string, target: number, mass?: number, since?: number, mk?: string }} AnGoal */
     /** @typedef {{ v: number, day: string, daily: AnGoal[], custom: AnGoal[], done: Record<string, number> }} AnGoals */
     /* the life being recorded (null between lives) */
-    /** @typedef {{ start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number }>, splitLoss: number[], lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean }} AnLife */
+    /** @typedef {{ start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number, last: number, covered: boolean, samples: number }>, splitLoss: number[], splitUnknown: number, lastMassAt: number, canonical: boolean, lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean }} AnLife */
     /** @typedef {{ mc: string, pc: string, pc2: string, tc: string, tc2: string }} AnTheme */
     /* the element a view is drawn into (the Replays window sets _lmAnView to null for its other views) */
     /** @typedef {HTMLElement & { _lmAnView?: string | null }} AnHost */
     /* ------------------------------------------------------------------ constants */
-    type AnGame = { v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string };
-    type AnTrack = { v: number, t: number, map: number, shape: string, p: string, s: string, d: string };
+    type AnGame = { v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, splKnown?: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string };
+    type AnTrack = { v: number, t: number, map: number, shape: string, p: string, s: string, d: string, frame?: 'server' | 'legacy' };
     type AnSummary = { games: number, avgPeak: number, avgMs: number, top10: number | null };
     type AnModeAvg = { name: string, n: number, avgPeak: number };
     type AnAggregate = AnSummary & { highest: number, longest: number, perMin: number, firstMs: number, modes: AnModeAvg[], weeks: Array<{ start: number, n: number, avgPeak: number }>, thisWeek: AnSummary, lastWeek: AnSummary };
@@ -54,7 +54,7 @@
     type AnTip = [string, Array<string | number>];
     type AnGoal = { id: string, type: string, target: number, mass?: number, since?: number, mk?: string };
     type AnGoals = { v: number, day: string, daily: AnGoal[], custom: AnGoal[], done: Record<string, number> };
-    type AnLife = { start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number }>, splitLoss: number[], lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean };
+    type AnLife = { start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number, last: number, covered: boolean, samples: number }>, splitLoss: number[], splitUnknown: number, lastMassAt: number, canonical: boolean, lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean };
     type AnTheme = { mc: string, pc: string, pc2: string, tc: string, tc2: string };
     type AnHost = HTMLElement & { _lmAnView?: string | null };
     var SCHEMA = 1;
@@ -67,6 +67,7 @@
     var ALPH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     var SPLIT_GROUP = 400;        // splits closer than this are one split (macros send several)
     var SPLIT_WINDOW = 5000;      // mass lost this soon after a split counts against it
+    var SPLIT_MAX_GAP = 1000;     // nominal 250 ms producer; longer gaps cannot establish coverage
     var FINAL_WINDOW = 20000;     // "final 20 s" of a life
     var EDGE = 0.06;              // outer share of the map that counts as "near the border"
     var DAY = 86400000;
@@ -195,6 +196,13 @@
             g.spl = Math.round(num(rec.spl, 0, 100000, 0));
             g.splBad = Math.min(g.spl, Math.round(num(rec.splBad, 0, 100000, 0)));
             g.splLoss = g.spl ? num(rec.splLoss, 0, 1, 0) : 0;
+            /* Old records have no coverage evidence. Keep their original counters, but do not
+             * interpret them as observed outcomes. Only an explicit count can establish coverage. */
+            if (typeof rec.splKnown === 'number' && Number.isInteger(rec.splKnown) && rec.splKnown >= 0 && rec.splKnown <= g.spl) {
+                g.splKnown = rec.splKnown;
+                g.splBad = Math.min(g.splKnown, g.splBad);
+                if (!g.splKnown) g.splLoss = 0;
+            }
             g.cov = Math.round(num(rec.cov, 0, 64, 0));
             g.edge = num(rec.edge, 0, 1, 0);
             g.n = Math.round(num(rec.n, 0, MAX_SAMPLES, 0));
@@ -230,11 +238,11 @@
     /* the mass and time scale of a mode against FFA: Teams and Experimental games grow bigger,
      * Battle Royale rounds are short */
     var MODE_MASS =  (({ teams: 1.5, exp: 1.5, br: 0.5 }) as Record<string, number>), MODE_TIME =  (({ br: 0.5 }) as Record<string, number>);
-    function modeFromText(text: unknown): string {
+    function modeFromText(text: unknown, fallback = 'ffa'): string {
         var s = String(text || '').trim().toLowerCase(), i, j;
-        if (!s) return 'ffa';
+        if (!s) return fallback;
         var v = s.replace(/^:/, '');
-        if (MODE_VALUE[v]) return MODE_VALUE[v];
+        if (Object.prototype.hasOwnProperty.call(MODE_VALUE, v)) return MODE_VALUE[v];
         if (typeof window.lmT === 'function') {
             for (i = 0; i < MODE_TEXT.length; i++) {
                 var n = window.lmT(MODE_TEXT[i][1]);
@@ -243,7 +251,7 @@
         }
         if (s === 'tim') return 'teams';
         for (i = 0; i < MODE_WORDS.length; i++) for (j = 0; j < MODE_WORDS[i][1].length; j++) if (s.indexOf(MODE_WORDS[i][1][j]) !== -1) return MODE_WORDS[i][0];
-        return 'ffa';
+        return fallback;
     }
     function modeKind(g: AnGame | null | undefined): string {
         if (!g) return 'ffa';
@@ -269,7 +277,8 @@
         if (!t || !validCells(rec.p, MAX_SAMPLES * 2)) return null;
         return {
             v: SCHEMA, t: t, map: Math.round(num(rec.map, 0, 1e7, 0)), shape: rec.shape === 'c' ? 'c' : 's', p: rec.p,
-            s: validCells(rec.s, 2) ? rec.s : '', d: validCells(rec.d, 2) ? rec.d : ''
+            s: validCells(rec.s, 2) ? rec.s : '', d: validCells(rec.d, 2) ? rec.d : '',
+            frame: rec.frame === 'server' ? 'server' : 'legacy'
         };
     }
     /* { v: 1, games: [...] }; anything else (other version, broken JSON) reads as empty.
@@ -305,23 +314,59 @@
         } catch (e) { }
         return out;
     }
-    /* recorded games plus the old match history entries that are not the same life
-     * (both options on record the same death within a moment of each other) */
+    /* Both current P1 recorders use the same death timestamp (app-life-events.ts). Keep the
+     * historical tolerance, but never let a weak/ambiguous match consume a stronger one or a
+     * distinct life. Missing legacy metadata is unknown, not a contradiction (#146 RA-18-01). */
     function mergeGames(lm: AnGame[], legacy: AnGame[]) {
-        var out = lm.slice(), used: boolean[] = [];
-        for (var i = 0; i < legacy.length; i++) {
-            var dup = -1, b = legacy[i];
-            /* the same life: about the same death time and the same player (slot; two players may die
-             * together), about the same start when both lengths are known, and each recorded life stands
-             * for one old entry only: a short separate life a moment later stays (#146 LM-CONCEPT-ANALYTICS-01) */
-            for (var j = 0; j < lm.length && dup < 0; j++) {
-                var a = lm[j];
-                if (used[j] || Math.abs(a.t - b.t) >= 3000 || (a.slot || 1) !== (b.slot || 1)) continue;
-                if (a.ms > 0 && b.ms > 0 && Math.abs((a.t - a.ms) - (b.t - b.ms)) > Math.max(3000, 0.25 * Math.max(a.ms, b.ms))) continue;
-                dup = j;
-            }
-            if (dup >= 0) used[dup] = true; else out.push(b);
+        type Pair = { a: number; b: number; death: number; start: number };
+        type Best = { pair: Pair; tied: boolean };
+        var pairs: Pair[] = [], usedLm: boolean[] = [], usedLegacy: boolean[] = [];
+        /* Both recorders store host-only names; do not infer server identity from a mode or room. */
+        var host = function (g: AnGame) { return (g.srv || '').trim().toLowerCase().replace(/\.$/, ''); };
+        var mode = function (g: AnGame) { return modeFromText(g.mode, ''); };
+        var ah = lm.map(host), bh = legacy.map(host), am = lm.map(mode), bm = legacy.map(mode);
+        function choose(list: Best[], index: number, pair: Pair) {
+            var old = list[index];
+            if (!old || pair.death < old.pair.death || (pair.death === old.pair.death && pair.start < old.pair.start)) {
+                list[index] = { pair: pair, tied: false };
+            } else if (pair.death === old.pair.death && pair.start === old.pair.start) old.tied = true;
         }
+        for (var i = 0; i < legacy.length; i++) {
+            var b = legacy[i];
+            for (var j = 0; j < lm.length; j++) {
+                var a = lm[j], death = Math.abs(a.t - b.t), start = Infinity;
+                if (death >= 3000 || (a.slot || 1) !== (b.slot || 1)) continue;
+                if ((ah[j] && bh[i] && ah[j] !== bh[i]) || (am[j] && bm[i] && am[j] !== bm[i])) continue;
+                if (a.ms > 0 && b.ms > 0) {
+                    var aStart = a.t - a.ms, bStart = b.t - b.ms;
+                    if (Math.max(aStart, bStart) >= Math.min(a.t, b.t)) continue;
+                    start = Math.abs(aStart - bStart);
+                    if (start > Math.max(3000, 0.25 * Math.max(a.ms, b.ms))) continue;
+                }
+                pairs.push({ a: j, b: i, death: death, start: start });
+            }
+        }
+        /* Only a mutual, unique best match can discard a legacy row. Exact death times outrank
+         * approximate ones, independent of order. Remove confirmed pairs before considering the
+         * remaining candidates; the loop is bounded by the legacy history length (at most 50). */
+        var matched: boolean;
+        do {
+            var bestLm: Best[] = [], bestLegacy: Best[] = [];
+            pairs.forEach(function (pair) {
+                if (usedLm[pair.a] || usedLegacy[pair.b]) return;
+                choose(bestLm, pair.a, pair);
+                choose(bestLegacy, pair.b, pair);
+            });
+            matched = false;
+            bestLegacy.forEach(function (b) {
+                var a = bestLm[b.pair.a];
+                if (!b.tied && a && !a.tied && a.pair === b.pair) {
+                    usedLm[b.pair.a] = usedLegacy[b.pair.b] = true;
+                    matched = true;
+                }
+            });
+        } while (matched);
+        var out = lm.concat(legacy.filter(function (_b, i) { return !usedLegacy[i]; }));
         out.sort(function (a, b) { return a.t - b.t; });
         return out;
     }
@@ -398,6 +443,7 @@
      *   overall   = rounded average of the parts that have a value
      * Old match history games have no positions, splits or end mass: only survival and growth. */
     var PARTS: AnScoreKey[] = ['survival', 'growth', 'splits', 'movement', 'retention'];
+    function knownSplits(g: AnGame): number { return g.splKnown || 0; }
     function coachScores(g: AnGame): AnScores {
         var min = g.ms / 60000, s =  (({}) as AnScores); /* filled below */
         s.survival = Math.round(100 * (1 - Math.exp(-min / 5)));
@@ -407,7 +453,7 @@
         var rate = g.peak / Math.max(Math.min(min, 5), 0.5);
         s.growth = Math.round(100 * clamp01(Math.log(1 + rate / 50) / Math.LN10 / 2));
         var lm = traced(g);
-        s.splits = lm && g.spl > 0 ? Math.round(100 * clamp01(1 - 2 * g.splLoss)) : null;
+        s.splits = lm && knownSplits(g) > 0 ? Math.round(100 * clamp01(1 - 2 * g.splLoss)) : null;
         if (lm && g.n >= 5) {
             var cover = Math.min(1, g.cov / Math.min(24, 3 + 3 * min));
             s.movement = Math.round(100 * (0.6 * cover + 0.4 * (1 - Math.min(1, g.edge / 0.5))));
@@ -549,7 +595,7 @@
         var strong = !!cx && cx.tier !== null && cx.tier >= 3;
         var finalLoss = lm && g.peak >= 200 && g.loss20 >= 0.25;
         if (finalLoss) bad.push(['sgFinal', [pct(g.loss20)]]);
-        if (lm && g.spl >= 2 && g.splLoss >= 0.2) bad.push(['sgSplits', [g.splBad, g.spl, pct(g.splLoss)]]);
+        if (lm && knownSplits(g) >= 2 && g.splLoss >= 0.2) bad.push(['sgSplits', [g.splBad, knownSplits(g), pct(g.splLoss)]]);
         /* early deaths (first minute, 30 s in Battle Royale) in 35 % or more of the last 8-20 lives of the mode, this one too */
         var early = cx && cx.early.n >= 8 && g.ms < cx.early.ms && cx.early.k / cx.early.n >= 0.35;
         /* early, tired and strong are set only with cx */
@@ -639,6 +685,46 @@
     var TIER_Q = [0.6, 0.65, 0.75, 0.8, 0.85], TIER_K = [1.1, 1.15, 1.25, 1.3, 1.35];
     var FLOOR_MASS = [1000, 2500, 5000, 8000, 12000], FLOOR_BIG = [500, 1200, 2500, 4000, 6000], FLOOR_BIG_N = [2, 2, 3, 3, 3];
     var FLOOR_SURVIVE = [2, 3, 5, 6, 8], FLOOR_PLAYTIME = [10, 20, 30, 45, 60];
+    /* Half-open elapsed intervals of recorded lives, clipped before union. Sessions intentionally
+     * include idle gaps; playtime must not. Parallel slots never multiply elapsed time. */
+    function playIntervals(games: AnGame[], from: number, to: number): Array<[number, number]> {
+        var intervals: Array<[number, number]> = [];
+        games.forEach(function (g) {
+            var start = Math.max(from, g.t - g.ms), end = Math.min(to, g.t);
+            if (Number.isFinite(start) && Number.isFinite(end) && end > start) intervals.push([start, end]);
+        });
+        intervals.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+        var union: Array<[number, number]> = [];
+        intervals.forEach(function (iv) {
+            var tail = union[union.length - 1];
+            if (!tail || iv[0] > tail[1]) union.push(iv);
+            else tail[1] = Math.max(tail[1], iv[1]);
+        });
+        return union;
+    }
+    function playtimeMs(games: AnGame[], from: number, to: number): number {
+        return playIntervals(games, from, to).reduce(function (sum, iv) { return sum + iv[1] - iv[0]; }, 0);
+    }
+    function historicalPlayMinutes(games: AnGame[], mode: string): number[] {
+        var matching = games.filter(function (g) { return modeKind(g) === mode; });
+        var recent = matching.slice(-DAILY_RECENT);
+        if (!recent.length) return [];
+        /* Last 50 completed lives select the historical window; include all retained lives that
+         * overlap its earliest calendar day (including an older long Multibox life). */
+        var from = dayStart(Math.min.apply(null, recent.map(function (g) { return g.t - g.ms; })));
+        var byDay: Record<string, number> = Object.create(null);
+        playIntervals(matching, from, Infinity).forEach(function (iv) {
+            for (var start = iv[0]; start < iv[1];) {
+                var d = new Date(start);
+                d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1);
+                var next = Math.min(iv[1], d.getTime()), key = dayKey(start);
+                if (!(next > start)) break;
+                byDay[key] = (byDay[key] || 0) + next - start;
+                start = next;
+            }
+        });
+        return Object.keys(byDay).sort().map(function (k) { return byDay[k] / 60000; });
+    }
     /* opts: { mode } the mode played now */
     function generateDaily(games: AnGame[], key: string, pb?: { m?: unknown, t?: unknown } | null, opts?: { mode?: string | undefined }): AnGoal[] {
         var prof = playerProfile(games, opts && opts.mode), mode = prof.mode;
@@ -668,18 +754,17 @@
         var q = TIER_Q[T0], kf = TIER_K[T0];
         var peaks = sortNum(recent.map(function (g) { return g.peak; }));
         var mins = sortNum(recent.map(function (g) { return g.ms / 60000; }));
-        var perDay =  (({}) as Record<string, number>), playDay =  (({}) as Record<string, number>), days =  (([]) as string[]);
+        var perDay =  (({}) as Record<string, number>), days =  (([]) as string[]);
         recent.forEach(function (g) {
             var k = dayKey(g.t);
-            if (!perDay[k]) { perDay[k] = 0; playDay[k] = 0; days.push(k); }
+            if (!perDay[k]) { perDay[k] = 0; days.push(k); }
             perDay[k]++;
-            playDay[k] += g.ms / 60000;
         });
         var bigN = Math.max(fBigN, Math.min(prof.long ? 15 : 10, Math.round(quantile(sortNum(days.map(function (k) { return perDay[k]; })), 0.5) / 2)));
         var bigMass = Math.max(fBig, niceFloor(quantile(peaks, 0.5)));
         var cand = [];
         var massCap = Math.max(prof.most === mode ? pbM : 0, peaks[peaks.length - 1]);
-        var play = mk('playtime', Math.max(fPlay, Math.floor(quantile(sortNum(days.map(function (k) { return playDay[k]; })), 0.5) / 5) * 5));
+        var play = mk('playtime', Math.max(fPlay, Math.floor(quantile(sortNum(historicalPlayMinutes(games, mode)), 0.5) / 5) * 5));
         cand.push(mk('mass', Math.max(fMass, niceFloor(Math.min(massCap, Math.max(quantile(peaks, q), avg(peaks) * kf))))));
         cand.push(mk('survive', Math.max(fSurv, Math.floor(quantile(mins, q)))));
         if (!prof.long) cand.push(play);
@@ -695,15 +780,14 @@
         for (var i = 0; i < cand.length && out.length < 3; i++) out.push(cand[(rot + i) % cand.length]);
         return out;
     }
-    function goalProgress(goal: AnGoal, games: AnGame[], from: number) {
+    function goalProgress(goal: AnGoal, games: AnGame[], from: number, to = Date.now()) {
         var list = games.filter(function (g) { return g.t >= from && (!goal.mk || modeKind(g) === goal.mk); }), v = 0, done = false, frac = 0;
         if (goal.type === 'games') { v = list.length; frac = v / goal.target; done = v >= goal.target; }
         else if (goal.type === 'survive') { v = Math.floor(maxOf(list.map(function (g) { return g.ms; })) / 6000) / 10; frac = v / goal.target; done = v >= goal.target; }
         else if (goal.type === 'big') { v = list.filter(function (g) { return g.peak >=  ((goal.mass) as number); }).length; /* a 'big' objective has mass (sanitizeGoal) */ frac = v / goal.target; done = v >= goal.target; }
         else if (goal.type === 'playtime') {
-            v = 0;
-            list.forEach(function (g) { v += g.ms; });
-            v = Math.floor(v / 6000) / 10; frac = v / goal.target; done = v >= goal.target;
+            var eligible = games.filter(function (g) { return !goal.mk || modeKind(g) === goal.mk; });
+            v = Math.floor(playtimeMs(eligible, from, to) / 6000) / 10; frac = v / goal.target; done = v >= goal.target;
         }
         else if (goal.type === 'top') {
             v = 0;
@@ -843,12 +927,15 @@
         }
         var px = me ? me.x : o.playerX, py = me ? me.y : o.playerY;
         var vec = o.vector && o.vector[o.vnr];
+        var canonical = !!vec && (vec[0] === 0 || vec[0] === 1 || typeof vec[0] === 'boolean') &&
+            (vec[1] === 0 || vec[1] === 1 || typeof vec[1] === 'boolean') &&
+            (!vec[0] || typeof o.translateX === 'function') && (!vec[1] || typeof o.translateY === 'function');
         if (vec && vec[0] && typeof o.translateX === 'function') px = o.translateX(+px);
         if (vec && vec[1] && typeof o.translateY === 'function') py = o.translateY(+py);
         var off = o.isLegendWorld ? 0 : (+o.mapOffset || 0);
         var x = (+px + (+o.mapOffsetX || 0) + off) / size, y = (+py + (+o.mapOffsetY || 0) + off) / size;
         if (!isFinite(x) || !isFinite(y)) return null;
-        return { x: clamp01(x), y: clamp01(y), map: Math.round(size), shape: o.isLegendWorld ? 'c' : 's' };
+        return { x: clamp01(x), y: clamp01(y), map: Math.round(size), shape: o.isLegendWorld ? 'c' : 's', canonical: canonical };
     }
     function modeText() {
         try {
@@ -878,7 +965,7 @@
         life = {
             start: now, pos: [], interval: 1000, lastSample: 0, spawn: '', map: 0, shape: 's',
             peak: 0, end: 0, log: [], bestPos: 0, lastPos: 0, prevPos: 0, lbAt: 0, first: 0,
-            pending: [], splitLoss: [], lastSplit: 0,
+            pending: [], splitLoss: [], splitUnknown: 0, lastMassAt: 0, canonical: true, lastSplit: 0,
             srv: typeof window._lmHostOnly === 'function' && o ? window._lmHostOnly(o.ws) : '',
             st: o ? String(o.serverType || '').slice(0, 20) : '', mode: modeText(), mk: modeKindNow(),
             seq: o ? o._connectSeq || 0 : 0
@@ -893,6 +980,7 @@
         if (!p) return;
          ((life) as AnLife).lastSample = now;
         var c = encodeCell(p.x, p.y);
+        ((life) as AnLife).canonical = ((life) as AnLife).canonical && p.canonical;
         /* P1 fix #51: when analytics is enabled mid-match, the first position
          * sample is the current position, not the actual spawn. Flag it so the
          * analytics display can show "approximate" rather than a misleading pin. */
@@ -905,13 +993,16 @@
              ((life) as AnLife).interval *= 2;
         }
     }
-    /* a split is judged SPLIT_WINDOW after it, or at the death (dying within the window = all lost) */
+    /* The window is [split, split + 5 s). Death inside it is conclusive loss when baseline
+     * mass is known. Otherwise require fresh baseline, in-window samples and bounded gaps. */
     function settleSplits(L: AnLife, now: number, dead: boolean) {
         L.pending = L.pending.filter(function (sp) {
             var over = now - sp.t >= SPLIT_WINDOW;
-            if (!dead && !over) return true;
-            var low = dead && !over ? 0 : sp.min;
-            L.splitLoss.push(sp.m0 > 0 ? clamp01((sp.m0 - low) / sp.m0) : 0);
+            if (!dead && !over && now >= sp.t) return true;
+            if (dead && now >= sp.t && !over && sp.m0 > 0) L.splitLoss.push(1);
+            else if (over && sp.m0 > 0 && sp.covered && sp.samples > 0 && sp.t + SPLIT_WINDOW - sp.last <= SPLIT_MAX_GAP) {
+                L.splitLoss.push(clamp01((sp.m0 - sp.min) / sp.m0));
+            } else L.splitUnknown++;
             return false;
         });
     }
@@ -925,7 +1016,7 @@
     }
     function onMass(e: LmEventMap['massUpdate']) {
         var now = Date.now(), m = +e.mass || 0;
-        if (m <= 0 || notLive(e)) return;
+        if (!Number.isFinite(m) || m <= 0 || notLive(e)) return;
         checkSession();
         if (!life) beginLife(now);
         /* beginLife() has set life */
@@ -936,16 +1027,27 @@
         /* the splits whose window ended before this sample are judged first: a mass seen after it does
          * not count against them (#146 LM-ANALYTICS-03); the window is [split, split + SPLIT_WINDOW) */
         settleSplits(((life) as AnLife), now, false);
-        for (var i = 0; i <  ((life) as AnLife).pending.length; i++) if (m <  ((life) as AnLife).pending[i].min)  ((life) as AnLife).pending[i].min = m;
+        var conn = lm(), stamp = conn && conn._lmLastWorldUpdate;
+        var at = typeof stamp === 'number' && Number.isFinite(stamp) && stamp > 0 && stamp <= now && now - stamp <= SPLIT_MAX_GAP ? stamp : 0;
+        ((life) as AnLife).pending.forEach(function (sp) {
+            if (!at || at < sp.t || at <= sp.last) return;
+            if (at - sp.last > SPLIT_MAX_GAP) sp.covered = false;
+            sp.last = at; sp.samples++;
+            if (m < sp.min) sp.min = m;
+        });
+        ((life) as AnLife).lastMassAt = at;
         sample(now);
     }
     function onSplit(e: LmEventMap['split']) {
         /* a multibox unit's split (unit: its number): the life measured here is the main player's */
-        if (e && e.unit) return;
+        if ((e && e.unit) || notLive(e)) return;
         checkSession();
         if (!life) return;
         var now = +e.time || Date.now();
-        if (now - life.lastSplit > SPLIT_GROUP && life.end > 0) life.pending.push({ t: now, m0: life.end, min: life.end });
+        if (now - life.lastSplit > SPLIT_GROUP) {
+            var fresh = life.end > 0 && life.lastMassAt > 0 && now >= life.lastMassAt && now - life.lastMassAt <= SPLIT_MAX_GAP;
+            life.pending.push({ t: now, m0: fresh ? life.end : 0, min: fresh ? life.end : 0, last: fresh ? life.lastMassAt : now, covered: fresh, samples: 0 });
+        }
         life.lastSplit = now;
     }
     function onLeaderboard(e: LmEventMap['leaderboard']) {
@@ -980,12 +1082,12 @@
         var g = sanitizeGame({
             src: 'lm', t: now, ms: ms, peak: peak, end: L.end, srv: L.srv, mode: L.mode, st: L.st, mk: L.mk, map: L.map,
             bestPos: L.bestPos, lastPos: L.lastPos, first: L.first,
-            spl: L.splitLoss.length, splBad: L.splitLoss.filter(function (x) { return x > 0.2; }).length, splLoss: avg(L.splitLoss),
+            spl: L.splitLoss.length + L.splitUnknown, splKnown: L.splitLoss.length, splBad: L.splitLoss.filter(function (x) { return x > 0.2; }).length, splLoss: avg(L.splitLoss),
             cov: f.cov, edge: f.edge, n: f.n, loss20: peak > 0 ? clamp01((top20 - L.end) / peak) : 0
         });
         if (!g) return;
         pendingGames.push(g);
-        if (cells.length) pendingTracks.push({ v: SCHEMA, t: now, map: L.map, shape: L.shape, p: L.pos.join(''), s: L.spawn, d: L.pos[L.pos.length - 1] });
+        if (cells.length) pendingTracks.push({ v: SCHEMA, t: now, map: L.map, shape: L.shape, p: L.pos.join(''), s: L.spawn, d: L.pos[L.pos.length - 1], frame: L.canonical ? 'server' : 'legacy' });
         queueFlush();
     }
     /* A multibox unit's life (LMEvents 'playerDied' with role 'unit'; the main player's life is the
@@ -1039,7 +1141,7 @@
         st.daily.concat(st.custom).forEach(function (goal) {
             var custom = st.custom.indexOf(goal) !== -1;
             if (st.done[goal.id]) return;
-            if (goalProgress(goal, games, goalFrom(goal, custom, now)).done) {
+            if (goalProgress(goal, games, goalFrom(goal, custom, now), now).done) {
                 st.done[goal.id] = 1;
                 toast('success', '<b>🎯</b> ' + esc(T('goalDone', [goalText(goal)])), function () { open('goals'); });
             }
@@ -1072,7 +1174,7 @@
     }
     /* ------------------------------------------------------------------ views */
     var VIEWS: Record<string, number> = { dash: 1, heat: 1, coach: 1, goals: 1 };
-    var shown =  ((null) as AnHost | null), coachT = 0, heat = { layer: 'move', n: 25, map: 0 };
+    var shown =  ((null) as AnHost | null), coachT = 0, heat = { layer: 'move', n: 25, map: 0, frame: '' };
     /* theme() gives CSS (var(--lm-x, current) so an open window follows a theme change);
      * theme(true) gives the resolved colours for SVG attributes and canvas */
     function theme(raw?: boolean): AnTheme {
@@ -1240,6 +1342,11 @@
         var i = Math.min(ramp.length - 1, Math.max(0, Math.round(f * (ramp.length - 1))));
         return ramp[i];
     }
+    function trackFrame(tr: AnTrack): 'server' | 'legacy' { return tr.frame === 'server' ? 'server' : 'legacy'; }
+    function selectHeatTracks(tracks: AnTrack[], map: number, frame: string, n: number): AnTrack[] {
+        var selected = tracks.filter(function (tr) { return tr.map === map && trackFrame(tr) === frame; });
+        return selected.slice(Math.max(0, selected.length - n));
+    }
     function paintHeat(body: HTMLElement) {
         var t = theme(), all = loadTracks();
         if (!all.length) { note(body, TF('pkg.rpm.noTracks')); return; }
@@ -1247,8 +1354,10 @@
         var maps = [], count =  (({}) as Record<number, number>);
         for (var i = all.length - 1; i >= 0; i--) { var m = all[i].map; if (!count[m]) { count[m] = 0; maps.push(m); } count[m]++; }
         if (maps.indexOf(heat.map) === -1) heat.map = maps[0];
-        var tracks = all.filter(function (x) { return x.map === heat.map; });
-        tracks = tracks.slice(Math.max(0, tracks.length - heat.n));
+        var mapTracks = all.filter(function (x) { return x.map === heat.map; });
+        var frames = Array.from(new Set(mapTracks.map(trackFrame)));
+        if (!frames.some(function (frame) { return frame === heat.frame; })) heat.frame = trackFrame(mapTracks[mapTracks.length - 1]);
+        var tracks = selectHeatTracks(all, heat.map, heat.frame, heat.n);
         var wrap = el('div', 'display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;');
         var side = el('div', 'flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:6px;');
         var lrow = el('div', 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;');
@@ -1270,6 +1379,9 @@
         };
         sel(T('lastN'), [[10, '10'], [25, '25'], [50, '50']], heat.n, function (v) { heat.n = v; }).id = 'lm-analytics-heat-n';
         sel(T('mapSize'), maps.map(function (m) { return [m, fmtNum(m) + ' (' + count[m] + ')']; }), heat.map, function (v) { heat.map = v; }).id = 'lm-analytics-heat-map';
+        sel(T('heatFrame'), frames.map(function (frame): [number, string] {
+            return [frame === 'server' ? 1 : 0, T(frame === 'server' ? 'heatServerFrame' : 'heatLegacyFrame')];
+        }), heat.frame === 'server' ? 1 : 0, function (v) { heat.frame = v ? 'server' : 'legacy'; redraw(); }).id = 'lm-analytics-heat-frame';
         var res = heat.layer === 'move' ? 32 : 16, h = binHeat(tracks, heat.layer, res);
         side.appendChild(el('div', 'color:' + t.tc2 + ';', T('heatInfo', [tracks.length, fmtNum(h.total)])));
         var ramp = heat.layer === 'death' ? RAMP_ORANGE : RAMP_BLUE;
@@ -1365,6 +1477,7 @@
             row.appendChild(el('span', 'flex:0 0 36px;text-align:right;color:' + t.tc2 + ';', s[k] !== null && rec[k] !== null && rec[k] !== undefined ? deltaText(((s[k]) as number), ((rec[k]) as number)) : '')); /* both checked (a union key does not narrow) */
             left.appendChild(row);
         });
+        if (g.spl > 0) left.appendChild(el('div', 'font-size:11px;color:' + t.tc2 + ';', T('splitCoverage', [knownSplits(g), g.spl - knownSplits(g)])));
         wrap.appendChild(left);
         var right = el('div', 'flex:1 1 260px;min-width:0;');
         section(right, T('suggestions'));
@@ -1407,13 +1520,13 @@
         section(body, T('today') + (st.daily.length && st.daily[0].mk ? ' · ' + modeName(st.daily[0].mk) : ''));
         var daily = el('div');
         daily.id = 'lm-analytics-daily';
-        st.daily.forEach(function (goal) { goalRow(daily, goal, goalProgress(goal, games, goalFrom(goal, false, now))); });
+        st.daily.forEach(function (goal) { goalRow(daily, goal, goalProgress(goal, games, goalFrom(goal, false, now), now)); });
         body.appendChild(daily);
         section(body, T('yours'));
         var custom = el('div');
         custom.id = 'lm-analytics-custom';
         st.custom.forEach(function (goal) {
-            goalRow(custom, goal, goalProgress(goal, games, goalFrom(goal, true, now)), function () {
+            goalRow(custom, goal, goalProgress(goal, games, goalFrom(goal, true, now), now), function () {
                 var s2 = loadGoals();
                 s2.custom = s2.custom.filter(function (x) { return x.id !== goal.id; });
                 delete s2.done[goal.id];
@@ -1476,6 +1589,7 @@
             sanitizeGame: sanitizeGame, sanitizeTrack: sanitizeTrack, parseStore: parseStore, fromMatchHistory: fromMatchHistory, traced: traced,
             mergeGames: mergeGames, aggregate: aggregate, weekStart: weekStart, coachScores: coachScores, recentAverages: recentAverages,
             coachSuggestions: coachSuggestions, generateDaily: generateDaily, goalProgress: goalProgress, sanitizeGoal: sanitizeGoal,
+            playtimeMs: playtimeMs, historicalPlayMinutes: historicalPlayMinutes, selectHeatTracks: selectHeatTracks,
             niceFloor: niceFloor, quantile: quantile, dayKey: dayKey, ensureDaily: ensureDaily, goalText: goalText, text: T,
             modeKind: modeKind, modeName: modeName, playerProfile: playerProfile, sessionsOf: sessionsOf, coachContext: coachContext,
             tipText: tipText, profileText: profileText

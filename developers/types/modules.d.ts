@@ -481,7 +481,7 @@ interface LmServer {
     joinROOMonstart?: () => void;
     joinreplayURLonstart?: () => void;
     autoplayplaying?: () => void;
-    joinSERVERfindinfo?: () => void;
+    joinSERVERfindinfo?: (waitForReady?: boolean) => void;
     ModeRegionregion?: () => string | null | undefined;
     /* cancels the pending launch joins (boot/init.js on a failed start) */
     cancelLaunchWork?: () => void;
@@ -508,6 +508,8 @@ interface LmServer {
     getSNEZ?: (server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void, timeoutMs?: number) => void;
     /* server/snez-relay.js: the presence relay and the player search client */
     presenceSkinURL?: () => string;
+    relayPublicToken?: (value: unknown) => string | null;
+    sipToken?: (value: string) => string;
     startRelay?: () => void;
     searchRelay?: (ifcalled?: string, term?: string) => LmSnezClient;
     parseServer?: (serverValue: string | null | undefined) => { token: string, region: string, mode: string } | null;
@@ -652,6 +654,7 @@ interface LmI18nModule {
 interface LmSettingsImportTx {
     backup: Record<string, string | null>;
     touched: string[];
+    writtenValues?: Record<string, string | null>; /* exact values owned by this import, for conditional rollback */
     lang: string | null;
     off: number[];
 }
@@ -953,7 +956,7 @@ type RsJob = { target: number, resume: boolean, timer: number, from: number, rev
 type RsPending = { key: string, arr: RsRecording, pos: number, autoplay: boolean, at: number };
 /* RP-ORIGIN: the replay connection a session's packet-zero state (P.base) belongs to */
 type RsOrigin = { lm: LmConnection, socket: WebSocket | null, seq: number };
-type RsPlay = { driving: boolean, playing: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number, resumeT: number | null, origin: RsOrigin | null };
+type RsPlay = { driving: boolean, playing: boolean, seekFailed?: boolean, pos: number, speed: number, dir: number, stopAt: number, baseWall: number, baseT: number, timer: number, ff: RsJob | null, pending: RsPending | null, warnCount: number, inMs: number | null, outMs: number | null, base: RsCarry | null, cpRec: RsCps | null, cpN: number, chatTo: number, resumeT: number | null, origin: RsOrigin | null };
 /* the window's options (localStorage lmReplayStudio) */
 type RsOpt = { cur: boolean, spl: boolean, compact: boolean, speed: number, sort: string, fx: string };
 type RsHost = HTMLDivElement & { _lmAnView?: string | null };
@@ -1050,6 +1053,7 @@ interface RsCore {
     paintGames(host: HTMLElement): void;
     analyticsFailed(): boolean;
     analyticsRetry(): void;
+    hasPendingProto?(): boolean;
 }
 /* window.LMDirector (modules/director.js): the spectator director. The camera code reads it every
  * frame (render/render-frame.js, world/ws-aim-auth.js): enabled, and the point its camera looks at
@@ -1082,7 +1086,7 @@ interface LmThemeWorkshopApi {
     [action: string]: (...args: never[]) => unknown;
     open(): void;
     toggle(): void;
-    settle?: () => boolean;
+    settle?: (gameplayReplaced?: boolean) => boolean;
 }
 /* window.LegendJSON (settings/settings-ui.js): a Legend settings file being imported (parsed JSON) */
 interface LmLegendJSON {
@@ -1547,7 +1551,7 @@ interface Window {
     joinPLAYERonstart?: () => void;
     joinreplayURLonstart?: () => void;
     joinROOMonstart?: () => void;
-    joinSERVERfindinfo?: () => void;
+    joinSERVERfindinfo?: (waitForReady?: boolean) => void;
     joinSIPonstart?: () => void;
     /* modules/server/server-search.js */
     _lmSelectHasValue: (sel: string, value: unknown) => boolean;

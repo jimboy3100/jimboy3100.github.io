@@ -446,7 +446,7 @@ async function main(): Promise<number> {
         console.log((j.verdict === 'ok' ? 'ok   ' : j.verdict === 'KNOWN' ? 'KNOWN ' : 'FAIL ') + t + ' (' + seconds + ' s)' + (j.note ? ' ' + j.note : ''));
         if (overNote) console.log(overNote);
         if (j.verdict === 'KNOWN') knownHit.push(t);
-        else if (j.verdict === 'FAIL') { bad.push(t); if (r.status !== 0) console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n')); }
+        else if (j.verdict === 'FAIL') { bad.push(t); console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n')); }
     });
     /* in plan order, whatever order the jobs finished in */
     results.sort((a, b) => list.indexOf(a.test) - list.indexOf(b.test));

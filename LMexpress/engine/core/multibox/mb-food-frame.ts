@@ -244,7 +244,7 @@ function lmFoodFrame(): void {
 function lmFoodDrawList(): LmCell[] | null {
     var LM = window.legendmod;
     if (_lmFood.replaceAll || _lmFoodMainOut || (window.spects && window.spects.length)) lmFoodFrame();
-    if (!_lmFood.on) return LM ? LM.food : null;
+    if (!_lmFood.on) return typeof lmFoodMainDrawList === 'function' ? lmFoodMainDrawList(LM) : (LM ? LM.food : null);
     return _lmFood.list;
 }
 

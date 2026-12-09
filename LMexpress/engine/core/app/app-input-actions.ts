@@ -45,31 +45,45 @@
             return true;
         },
         macroFeedPerm(on) {
-            if (on) {
-                if (this.feedIntervalPerm) {
-                    clearTimeout(this.feedIntervalPerm);
-                    this.feedIntervalPerm = null
-                    return;
+            if (!on) return;
+            if (this._lmPermFeedTok || this.feedIntervalPerm != null) {
+                this._lmPermFeedTok = null;
+                if (this.feedIntervalPerm != null) clearTimeout(this.feedIntervalPerm);
+                this.feedIntervalPerm = null;
+                return;
+            }
+            var app = this, bind = { to: lmActiveUnit(true) };
+            if (!bind.to || !bind.to.target) return;
+            /* Claim the run before the first send: eject hooks may synchronously end this
+             * life or toggle/restart the feed. A stale continuation owns no timer. */
+            var tok = {};
+            this._lmPermFeedTok = tok;
+            var stop = function () {
+                if (app._lmPermFeedTok !== tok) return;
+                app._lmPermFeedTok = null;
+                if (app.feedIntervalPerm != null) clearTimeout(app.feedIntervalPerm);
+                app.feedIntervalPerm = null;
+            };
+            var arm = function () {
+                if (app._lmPermFeedTok === tok) app.feedIntervalPerm = setTimeout(permTick, app._lmMacroFeedGap());
+            };
+            var permTick = function () {
+                if (app._lmPermFeedTok !== tok) return;
+                app.feedIntervalPerm = null;
+                try {
+                    if (!app._lmFeedTick(bind, 'perm')) { stop(); return; }
+                    arm();
+                } catch (ePerm) {
+                    stop();
+                    throw ePerm;
                 }
-                var app = this, bind = { to: lmActiveUnit(true) };
-                /* the press that found the focus left on a player no longer there (lmMbFocusCheck moved
-                 * it: no target) starts nothing, as a single feed; the first feed goes to the player
-                 * bound, as the next ones: unbound, it looked the focus up again and fed the player the
-                 * focus was moved to (#146 LM-B91) */
-                if (!bind.to || !bind.to.target) return;
-                var permTick = function () {
-                    if (!app.feedIntervalPerm) return;
-                    try {
-                        if (!app._lmFeedTick(bind, 'perm')) { app.feedIntervalPerm = null; return; }
-                        app.feedIntervalPerm = setTimeout(permTick, app._lmMacroFeedGap());
-                    } catch (ePerm) {
-                        clearTimeout(/** @type {number} */ ((app.feedIntervalPerm) as number));
-                        app.feedIntervalPerm = null;
-                        throw ePerm;
-                    }
-                };
+            };
+            try {
                 this.feed(bind.to);
-                this.feedIntervalPerm = setTimeout(permTick, this._lmMacroFeedGap());
+                arm();
+            } catch (ePerm) {
+                stop();
+                throw ePerm;
             }
         },
         /* The held and bot macro feed (#134 LM-B29, #136 LAT-04): the first feed at the press
@@ -329,13 +343,15 @@
             // Imsolo/Agar2: use dedicated server-side atomic double split opcode
             if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
                 window.lockPosition = true;
+                var atomicOk = false;
                 try {
-                    if (window.core && window.core.doubleSplit) window.core.doubleSplit();
-                    setTimeout(unlock, window._lmSplitDelay(1));
+                    atomicOk = !!(window.core && window.core.doubleSplit && window.core.doubleSplit());
                 } catch (eAtomic) {
                     unlock();
                     throw eAtomic;
                 }
+                if (atomicOk) setTimeout(unlock, window._lmSplitDelay(1));
+                else unlock();
                 return;
             }
             window.lockPosition = true

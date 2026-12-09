@@ -4,6 +4,7 @@
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var drawRender = window.drawRender;
+    const _lmFoodPrepMeta = new WeakMap<object, { prevList: unknown; foodOn: boolean; foodGen: number }>();
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js) */
@@ -2052,7 +2053,8 @@
                     ];
                 if (
                     !food ||
-                    food.invisible
+                    food.invisible ||
+                    food._lmFoodEaten
                 ) {
                     continue;
                 }
@@ -2267,9 +2269,14 @@
             var halfW = this.canvasWidth / s / 2 + 200, halfH = this.canvasHeight / s / 2 + 200;
             var x0 = cx - halfW, x1 = cx + halfW, y0 = cy - halfH, y1 = cy + halfH;
             var rev = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox.rev : NaN;
+            var foodRef = typeof _lmFood !== 'undefined' && _lmFood ? (_lmFood as LmFoodState & { drawRev?: number; rev?: number }) : null;
+            var foodOn = !!(foodRef && foodRef.on);
+            var foodGen = foodRef ? ((foodRef.drawRev !== undefined ? foodRef.drawRev : foodRef.rev) || 0) : 0;
             var main = list === LM.food && rev === rev, rb = !!defaultmapsettings.rainbowFood, fs = defaultSettings.foodSize, fc = defaultSettings.foodColor || "#FF0000";
             var T = main ? (this._lmFoodTm || (this._lmFoodTm = { ver: 0 })) : (this._lmFoodTo || (this._lmFoodTo = { ver: 0 }));
-            if (!main || T.arr !== list || T.len !== list.length || T.rev !== rev || T.rb !== rb || T.fs !== fs || T.fc !== fc) {
+            var meta = _lmFoodPrepMeta.get(this);
+            var fallbackInvalid = !meta || meta.prevList !== list || meta.foodOn !== foodOn || meta.foodGen !== foodGen;
+            if (!main || fallbackInvalid || T.arr !== list || T.len !== list.length || T.rev !== rev || T.rb !== rb || T.fs !== fs || T.fc !== fc) {
                 T.ver++;
                 T.ok = this._lmFoodFlat(T, list, rb, fs, fc, main ? null : [x0, y0, x1, y1]);
                 T.arr = main ? list : null;
@@ -2281,6 +2288,8 @@
                 T.visibleOnly = !main && T.ok;
                 if (T.visibleOnly) { T.bx0 = x0; T.by0 = y0; T.bx1 = x1; T.by1 = y1; }
             }
+            if (!meta) _lmFoodPrepMeta.set(this, { prevList: list, foodOn: foodOn, foodGen: foodGen });
+            else { meta.prevList = list; meta.foodOn = foodOn; meta.foodGen = foodGen; }
             var B = this._lmFoodBoxV || (this._lmFoodBoxV = [0, 0, 0, 0]);
             B[0] = x0; B[1] = y0; B[2] = x1; B[3] = y1;
             this._lmFoodMain = main;
@@ -2337,7 +2346,7 @@
                 /* e only with a box: ex0..ey1 are set */
                 if (e && (e.x <  ((ex0) as number) || e.x >  ((ex1) as number) || e.y <  ((ey0) as number) || e.y >  ((ey1) as number))) continue;
                 f = list[i];
-                if (!f || f.invisible) continue;
+                if (!f || f.invisible || f._lmFoodEaten) continue;
                 x = f.x; y = f.y;
                 if (x < x0 || x > x1 || y < y0 || y > y1 || !Number.isFinite(x) || !Number.isFinite(y)) continue;
                 if (rb) {

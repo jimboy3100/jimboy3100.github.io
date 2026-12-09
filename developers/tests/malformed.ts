@@ -1051,6 +1051,15 @@ compressedLimits('');
         }
         const fh = lctx.LM.ui._fakeHelpers;
         const decode = (fctx as unknown as { _lmArenaDecode?: (t: string) => { ws: string | null } })._lmArenaDecode;
+        const identify = (fctx as unknown as { _lmServerIdentity?: (ws: string, room?: (ws: string) => boolean) => { text: string | null } })._lmServerIdentity;
+        const privateEndpoints = ['wss://example.test/Arena?key=agario', 'wss://example.test/live-arena-A.agar.io?key=ABC',
+            'wss://example.test/Arena/https://target.test', 'wss://[2001:db8::1]:8443/Arena%2F/'];
+        check('RA-14-06/07: private codec retains routing bytes despite official markers', !!identify && !!decode && privateEndpoints.every(ws => {
+            const token = identify(ws).text;
+            return token === ws.slice(6) && decode(token).ws === ws;
+        }));
+        check('RA-14-07: room identity still strips the one-use ticket', !!identify &&
+            identify('wss://expanding.land/el-room/ABC234?t=synthetic', () => true).text === 'expanding.land/el-room/ABC234');
         const wsKey = 'web-arenas-live-v25-0.agario.miniclippt.com/us-east-1/54-236-34-93';
         const arena = typeof fh.serverLabel === 'function' ? fh.serverLabel(wsKey) : wsKey;
         const arenaOk = /^[a-z0-9]{7}$/.test(arena) && !!decode && decode(arena).ws === 'wss://' + wsKey;
@@ -1148,9 +1157,13 @@ compressedLimits('');
             const store = {
                 getAll() { const r: Req = { result: st.rows.map(x => JSON.parse(JSON.stringify(x))), onsuccess: null, onerror: null }; st.reads.push(r); return r; },
                 put(e: FakeE) { st.rows = st.rows.filter(x => x.k !== e.k).concat([JSON.parse(JSON.stringify(e))]); },
-                clear() { st.clears++; st.rows = []; }, delete() { }
+                clear() { st.clears++; st.rows = []; return { onerror: null }; }, delete() { }
             };
-            const db = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }) };
+            const txs: Array<{ oncomplete?: () => void }> = [];
+            const db = { objectStoreNames: { contains: () => true }, transaction: () => {
+                const tx: { objectStore: () => typeof store; oncomplete?: () => void } = { objectStore: () => store };
+                txs.push(tx); return tx;
+            } };
             const openReq: Req & { onupgradeneeded: unknown } = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null };
             const ls = JSON.stringify([stored]);
             const c = { console: { log() { }, warn() { } }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
@@ -1164,7 +1177,10 @@ compressedLimits('');
             return {
                 st, ui,
                 open() { if (openReq.onsuccess) openReq.onsuccess(); },
-                read() { const r = st.reads.shift(); if (r && r.onsuccess) r.onsuccess(); },
+                read() {
+                    txs.splice(0).forEach(tx => { if (tx.oncomplete) tx.oncomplete(); });
+                    const r = st.reads.shift(); if (r && r.onsuccess) r.onsuccess();
+                },
                 see(nick: string) { ui.recordFakeLeaderboard([{ nick, id: 7, wireId: 7, hasWireId: true }], 'wss://srv'); },
                 sw() { const h = ui.getFakeHistory(); return h.length ? h[0]!.switches + ':' + h[0]!.history.map(x => x.nick).join('>') : 'none'; }
             };
@@ -1181,6 +1197,89 @@ compressedLimits('');
             '), a Clear during the open (' + clearOpen + ') or the first read (' + clearRead + ') brings nothing back',
             mirror === '2:Alpha>Gamma>Beta' && live === '3:Alpha>Gamma>Beta>Delta/3' && clearOpen === 'none/1/0' && clearRead === 'none/1');
     }
+}
+
+/* RA-16-04: actual detector, transactional clear failure, stale callbacks and reload. */
+{
+    type E = { k: string; server: string; wireId: number; lastNick: string; switches: number; updatedAt: number; history: Array<{ nick: string; at: number }> };
+    type R = { result?: unknown; onsuccess?: () => void; onerror?: () => void };
+    type Tx = { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; commit(): void; abort(): void; clearing: boolean; objectStore(): unknown };
+    const old: E = { k: 'srv::7', server: 'srv', wireId: 7, lastNick: 'OLD', switches: 1, updatedAt: 100,
+        history: [{ nick: 'old1', at: 1 }, { nick: 'OLD', at: 100 }] };
+    const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+    const persisted = () => ({ rows: [copy(old)], ls: JSON.stringify([old]) as string | null });
+    const env = (disk = persisted()) => {
+        let now = 1000, refuse = false, tries = 0;
+        const reads: R[] = [], clears: Tx[] = [];
+        const db = { objectStoreNames: { contains: () => true }, transaction(_n: string, mode: string) {
+            let ended = false; const writes: E[] = []; let clearReq: R | null = null;
+            const tx: Tx = { clearing: false,
+                objectStore() { return {
+                    getAll() { const req: R = { result: copy(disk.rows) }; reads.push(req); return req; },
+                    clear() { tries++; if (refuse) throw new Error('InvalidStateError'); tx.clearing = true; clears.push(tx); clearReq = {}; return clearReq; },
+                    put(row: E) {
+                        if (tx.clearing) writes.push(copy(row));
+                        else disk.rows = disk.rows.filter(x => x.k !== row.k).concat([copy(row)]);
+                        return {};
+                    }, delete() { }
+                }; },
+                commit() { if (ended) return; if (clearReq?.onsuccess) clearReq.onsuccess(); if (ended) return; ended = true; if (tx.clearing) disk.rows = writes.slice(); if (tx.oncomplete) tx.oncomplete(); },
+                abort() { if (ended) return; ended = true; if (tx.onabort) tx.onabort(); }
+            };
+            if (mode === 'readonly') tx.clearing = false;
+            return tx;
+        } };
+        const opens: R[] = [];
+        type Conn = typeof db & { onclose?: () => void; close(): void };
+        const c = { console, Date: { now: () => now }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
+            indexedDB: { open: () => { const r: R = { result: Object.assign({}, db, { close() { } }) }; opens.push(r); return r; } }, localStorage: {
+                getItem: (k: string) => k === 'lmFakeDetectorCache' ? disk.ls : null,
+                setItem(k: string, v: string) { if (k === 'lmFakeDetectorCache') disk.ls = v; },
+                removeItem(k: string) { if (k === 'lmFakeDetectorCache') disk.ls = null; }
+            } } as unknown as vm.Context & { window: unknown; LM: { ui: {
+                getFakeHistory(): E[]; clearFakeHistory(): void; recordFakeLeaderboard(rows: unknown[], ws: string): unknown } } };
+        c.window = c; vm.createContext(c);
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/ui/hud-logs.js')), c);
+        const u = c.LM.ui;
+        return { disk, u, reads, clears, opened() { opens[opens.length - 1]?.onsuccess?.(); },
+            disconnect() { (opens[opens.length - 1]?.result as Conn | undefined)?.onclose?.(); },
+            refuse(v: boolean) { refuse = v; }, tries: () => tries, tick() { now += 2100; },
+            deliver() { reads.splice(0).forEach(r => { if (r.onsuccess) r.onsuccess(); }); },
+            see(nick: string) { now++; u.recordFakeLeaderboard([{ nick, id: 7, wireId: 7, hasWireId: true }], 'wss://srv'); },
+            history() { return u.getFakeHistory().map(e => e.history.map(h => h.nick).join('>')).join(','); },
+            pending() { return !!disk.ls && JSON.parse(disk.ls).clearPending === true; } };
+    };
+    const a = env(); a.u.getFakeHistory(); a.u.clearFakeHistory(); a.refuse(true); a.opened(); a.deliver();
+    const noResurrection = a.history() === '' && a.pending(), bounded = a.tries() === 1;
+    a.refuse(false); a.tick(); a.u.getFakeHistory(); a.clears[0]?.commit(); a.deliver();
+    check('RA-16-04: refused deferred clear never reads deleted rows, retries after backoff and commits',
+        noResurrection && bounded && a.tries() === 2 && a.history() === '' && a.disk.rows.length === 0 && !a.pending());
+    const b = env(); b.u.getFakeHistory(); b.opened(); b.u.clearFakeHistory(); b.clears[0]?.abort(); b.deliver();
+    b.see('freshA'); b.see('freshB');
+    const abortKeepsIntent = b.pending() && b.history() === 'freshA>freshB' && b.disk.rows[0]?.lastNick === 'OLD';
+    b.tick(); b.u.getFakeHistory(); b.see('freshC'); b.clears[1]?.commit();
+    check('RA-16-04: asynchronous abort retains clear intent, stale read is ignored, post-clear switches replay after retry',
+        abortKeepsIntent && b.history() === 'freshA>freshB>freshC' && b.disk.rows[0]?.lastNick === 'freshC' && !b.pending());
+    const c = env(); c.u.getFakeHistory(); c.u.clearFakeHistory(); c.opened(); c.see('firstA'); c.see('firstB');
+    c.u.clearFakeHistory(); c.see('secondA'); c.see('secondB'); c.clears[0]?.commit();
+    const secondStillOwns = c.pending() && c.clears.length === 2;
+    c.clears[1]?.commit();
+    check('RA-16-04: earlier clear completion cannot release newer clear or restore its observations',
+        secondStillOwns && c.history() === 'secondA>secondB' && c.disk.rows[0]?.lastNick === 'secondB' && !c.pending());
+    const d = env(); d.u.getFakeHistory(); d.u.clearFakeHistory(); d.refuse(true); d.opened();
+    const reload = env(d.disk); reload.u.getFakeHistory(); reload.opened(); reload.deliver();
+    const blockedOnReload = reload.pending() && reload.history() === '';
+    reload.clears[0]?.commit();
+    check('RA-16-04: durable pending-clear mirror suppresses stale IndexedDB rows after reload',
+        blockedOnReload && reload.history() === '' && reload.disk.rows.length === 0 && !reload.pending());
+    const f = env(); f.u.getFakeHistory(); f.u.clearFakeHistory(); f.opened(); f.disconnect();
+    f.u.getFakeHistory(); f.opened(); f.clears[0]?.commit();
+    const reopenedOwnsClear = f.pending() && f.clears.length === 2;
+    f.clears[1]?.commit();
+    check('RA-16-04: connection close permits reopening and an old transaction cannot complete the new clear',
+        reopenedOwnsClear && !f.pending() && f.disk.rows.length === 0 && f.history() === '');
+    const e = env(); e.u.getFakeHistory(); e.opened(); e.deliver();
+    check('RA-16-04 control: ordinary mirror and IndexedDB read keeps existing history once', e.history() === 'old1>OLD');
 }
 
 /* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */
@@ -2130,13 +2229,16 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const { ctx, unit } = mbEnv((c) => {
             Object.assign(c, {
                 _lmProtoRoot: { lookupType: (n: string) => n === 'Data' ? {} : { decode: (u8: Uint8Array) => ({ type: u8[0] }) } },
-                DecompressionStream: class { },
+                DecompressionStream: class {
+                    writable = {};
+                    readable = { getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve(), releaseLock() { } }; } };
+                },
                 Blob: class {
                     tag: number;
                     constructor(parts: Uint8Array[]) { this.tag = parts[0]![0]!; }
                     stream() {
                         started.push(this.tag);
-                        return { pipeThrough: () => ({ getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve() }; } }) };
+                        return { pipeThrough: (decoder: { readable: unknown }) => decoder.readable, pipeTo: () => Promise.resolve() };
                     }
                 }
             });
@@ -2191,6 +2293,116 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const cap = vm.runInContext('typeof LM_SPECT_INFLATE_MAX === "number" ? LM_SPECT_INFLATE_MAX : 0', ctx) as number;
         check('bhmb 5 (LM-R01): a burst of 80 compressed 102s of one unit leaves the main connection\'s next inflate and another unit\'s their place in the shared queue (main ' + mainRes + (mainErr ? ': ' + mainErr : '') + ', unit P' + p5.slotId + ' ' + seen5.length + ', bursting unit ' + seen4.length + ' inflated, ' + (ctx.lmCounters.n.protoQueueOverflow || 0) + ' counted, queue held ' + held + ')',
             mainRes === 'ok' && seen5.length === 1 && seen4.length === cap && (ctx.lmCounters.n.protoQueueOverflow || 0) === 80 - cap && started.indexOf(3) >= 0 && inQueue() === '0/0');
+
+        /* Actual passive spectator caller and actual shared scheduler. Diagnostic jobs
+         * stay optional, while P1 and P2-P6 use the existing mandatory decoder path. */
+        started.length = 0;
+        const auditCalls: number[] = [];
+        const audit = { epoch: 1, add: (sp: FmTile) => auditCalls.push(sp.number), protoFields() { } };
+        Object.assign(ctx, { _lmProtocolAuditEnabled: true, lmProtocolAudit: audit });
+        const passive = [0, 1, 2].map(tile => mk(ctx, { tile }) as MbUnit);
+        for (const t of passive) for (let i = 0; i < 4; i++) t._lmOnProto102(p102(8));
+        await tick();
+        const optionalBound = inQueue() === '1/8' && started.join() === '8' &&
+            (ctx.lmCounters.n.protoAuditDropped || 0) === 3;
+        const primary = ctx.decodeCompressedMobileData(new Uint8Array([3]));
+        p5._lmOnProto102(p102(5));
+        await tick();
+        const direct = started.join() === '8,3,5' && inQueue() === '3/8';
+        gates.splice(1, 2).forEach(resolve => resolve());
+        await primary;
+        await tick();
+        const mandatoryFirst = seen5.length === 2 && auditCalls.length === 1 && inQueue() === '1/8';
+        audit.epoch++;
+        while (gates.length) { gates.shift()!(); await tick(); }
+        await tick();
+        check('RA-05-01: actual passive 102 path is optional, loss counted separately; P1 and P5 proceed, old audit epoch cannot publish ' +
+            JSON.stringify({ optionalBound, direct, mandatoryFirst, auditCalls, counters: ctx.lmCounters.n, queue: inQueue() }),
+            optionalBound && direct && mandatoryFirst && auditCalls.length === 1 &&
+            (ctx.lmCounters.n.protoAuditDropped || 0) === 3 && inQueue() === '0/0');
+
+        /* RA-05-02: actual Spect submission with controlled decoder settlement.
+         * Change one owner key at a time; no artificial reset of shared counters. */
+        const quotaProbe = () => {
+            const h = mbEnv();
+            type Gate = { tag: number; valid: () => boolean; optional: boolean; resolve: (v: unknown) => void; reject: (v: unknown) => void };
+            const pending: Gate[] = [];
+            const hctx = h.ctx;
+            const decode = (b: Uint8Array, valid?: () => boolean, options?: { optional?: boolean }) =>
+                new Promise<unknown>((resolve, reject) => pending.push({ tag: b[0]!, valid: valid || (() => true), optional: !!options?.optional, resolve, reject }));
+            hctx.decodeCompressedMobileData = decode;
+            const ownerOf = vm.runInContext('(sp) => _lm102Owners.get(sp)', hctx) as (sp: MbUnit) => { inflates: number; sealed?: boolean; failed?: boolean; auditSub: { count: number } | null };
+            const finish = (gs: Gate[], fail = false) => gs.forEach(g => fail ? g.reject(new Error('fixture rejection')) : g.resolve({ type: g.tag }));
+            return { ...h, pending, decode, ownerOf, finish };
+        };
+        for (const change of ['socket', 'generation', 'slot', 'reconnect'] as const) {
+            const h = quotaProbe(), u = h.unit(), calls: number[] = [];
+            u._lm102 = t => { calls.push(t); return false; };
+            for (let i = 0; i < 8; i++) u._lmOnProto102(p102(11));
+            const old = h.ownerOf(u), previous = h.pending.splice(0);
+            if (change === 'socket') u.socket = { ...u.socket! };
+            else if (change === 'generation') u.connectionGeneration++;
+            else if (change === 'slot') u.slotEpoch++;
+            else u.connect();
+            for (let i = 0; i < 8; i++) u._lmOnProto102(p102(20));
+            const current = h.ownerOf(u), next = h.pending.splice(0);
+            const admitted = previous.length === 8 && next.length === 8 && old !== current && current.inflates === 8 &&
+                previous.every(g => !g.valid()) && next.every(g => g.valid() && !g.optional);
+            h.finish(previous, change === 'generation');
+            await tick();
+            u._lmOnProto102(p102(31));
+            const isolated = old.inflates === 0 && current.inflates === 8 && !h.pending.length && calls.length === 0;
+            h.finish(next);
+            await tick();
+            check('RA-05-02: player quota replacement ' + change + ', late settlement cannot release current reservation',
+                admitted && isolated && current.inflates === 0 && calls.join() === Array(8).fill(20).join());
+        }
+        for (const change of ['socket', 'audit epoch', 'audit instance'] as const) {
+            const h = quotaProbe(), u = mk(h.ctx, {}) as MbUnit, calls: number[] = [];
+            const audit = { epoch: 1, add: (_sp: FmTile, _layer: string, type: number) => calls.push(type), protoFields() { } };
+            Object.assign(h.ctx, { _lmProtocolAuditEnabled: true, lmProtocolAudit: audit });
+            for (let i = 0; i < 4; i++) u._lmOnProto102(p102(11));
+            const old = h.ownerOf(u).auditSub!, previous = h.pending.splice(0);
+            if (change === 'socket') u.socket = { ...u.socket! };
+            else if (change === 'audit epoch') audit.epoch++;
+            else Object.assign(h.ctx, { lmProtocolAudit: { ...audit } });
+            for (let i = 0; i < 4; i++) u._lmOnProto102(p102(20));
+            const current = h.ownerOf(u).auditSub!, next = h.pending.splice(0);
+            const admitted = old !== current && previous.length === 4 && next.length === 4 && current.count === 4 &&
+                previous.every(g => !g.valid()) && next.every(g => g.valid() && g.optional);
+            h.finish(previous, change === 'audit instance');
+            await tick();
+            u._lmOnProto102(p102(31));
+            const isolated = old.count === 0 && current.count === 4 && !h.pending.length && !calls.length;
+            h.finish(next);
+            await tick();
+            check('RA-05-02: diagnostic sub-quota replacement ' + change + ', late settlement isolated',
+                admitted && isolated && current.count === 0 && calls.join() === Array(4).fill(20).join());
+        }
+        for (const player of [false, true]) {
+            const h = quotaProbe(), u = player ? h.unit() : mk(h.ctx, {}) as MbUnit;
+            Object.assign(h.ctx, { _lmProtocolAuditEnabled: true, lmProtocolAudit: { epoch: 1, add() { }, protoFields() { } } });
+            h.ctx.decodeCompressedMobileData = () => { throw new Error('synchronous fixture fault'); };
+            u._lmOnProto102(p102(11));
+            const owner = h.ownerOf(u);
+            const reserved = player ? owner.inflates === 1 : owner.auditSub?.count === 1;
+            await tick();
+            const released = player ? owner.inflates === 0 : owner.auditSub?.count === 0;
+            h.ctx.decodeCompressedMobileData = h.decode;
+            u._lmOnProto102(p102(11));
+            const sameGenBehavior = player ? (owner.sealed === true && owner.failed === true && h.pending.length === 0) : h.pending.length === 1;
+            if (player) {
+                u.connectionGeneration++;
+                u._lmOnProto102(p102(11));
+            }
+            const nextOwner = h.ownerOf(u);
+            const recovered = h.pending.length === 1;
+            h.finish(h.pending);
+            await tick();
+            check('RA-05-02: synchronous decoder throw releases captured reservation (player=' + player + ')',
+                reserved && released && sameGenBehavior && recovered &&
+                (player ? nextOwner.inflates === 0 : owner.auditSub?.count === 0));
+        }
     };
 }
 
@@ -4146,12 +4358,16 @@ async function ragaFetchDeadline(): Promise<void> {
     check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)',
         imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
 }
-lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
-    .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
-    .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
-    .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
-    .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
-    .then(() => fmInflateProbe()).catch((e: unknown) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)).then(() => {
-    console.log(fail ? fail + ' FAILED' : 'all passed');
-    process.exit(fail ? 1 : 0);
-});
+testHelpers.finishPromise(
+    lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
+        .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
+        .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
+        .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
+        .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
+        .then(() => fmInflateProbe()).catch((e: unknown) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)),
+    () => {
+        console.log(fail ? fail + ' FAILED' : 'all passed');
+        process.exit(fail ? 1 : 0);
+    },
+    'malformed pending'
+);

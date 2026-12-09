@@ -12872,5 +12872,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "lmx.fake.clearPending": {
+    "en": "Detector history has been cleared for this session. Storage clearing is pending and will be retried.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "lmx.sync.profileRetry": {
+    "en": "Profile settings could not be synchronized. The next exchange will retry them.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

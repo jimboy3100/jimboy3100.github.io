@@ -30,6 +30,7 @@ export interface Judgement {
 export const DEFAULT_FILE = path.join(__dirname, '..', 'fixtures', 'known-failures.json');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FAIL_LINE = /^\s*FAIL\b.*$/gm;
+const FAIL_SUMMARY = /^\s*(?:\d+\s+FAILED|FAILED\s+\d+|RESULT:\s*FAIL)\b.*$/gm;
 
 function text(row: Record<string, unknown>, key: string, at: string): string {
     const v = row[key];
@@ -77,7 +78,16 @@ export function loadKnownFailures(file: string = DEFAULT_FILE, known?: ReadonlyS
 }
 /* the verdict on one test run: its exit status and output against its entry (if any) */
 export function judge(entry: KnownFailure | undefined, passed: boolean, output: string, day: string = today()): Judgement {
-    if (!entry) return passed ? { verdict: 'ok', note: '' } : { verdict: 'FAIL', note: '' };
+    const fails = (output.match(FAIL_LINE) || []).map(l => l.trim());
+    const badSummary = (output.match(FAIL_SUMMARY) || []).map(l => l.trim());
+    if (!entry) {
+        if (!passed) return { verdict: 'FAIL', note: '' };
+        if (fails.length || badSummary.length) {
+            const sample = (fails.length ? fails : badSummary).slice(0, 3).join(' | ');
+            return { verdict: 'FAIL', note: 'exited 0 with FAIL output: ' + sample };
+        }
+        return { verdict: 'ok', note: '' };
+    }
     if (passed) return { verdict: 'FAIL', note: 'stale known failure: it passes, remove its entry from fixtures/known-failures.json' };
     if (day > entry.expiry) return { verdict: 'FAIL', note: 'expired known failure (expiry ' + entry.expiry + ', owner ' + entry.owner + '): fix it, or renew the entry with a reason' };
     if (entry.lines) {

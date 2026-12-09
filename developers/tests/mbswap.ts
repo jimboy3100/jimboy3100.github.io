@@ -341,7 +341,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
  * last aimed at and stays there (Move to last target) or holds where it is (Stay still), for the
  * main player (LM.sendPosition) and a unit (spect.js sendCursor) alike */
 {
-    const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
+    const head = '        sendPosition(cell, target2, specialcommand, periodic, forAction) {';
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
@@ -3879,6 +3879,69 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('follow LM-B24: a tile\'s late copy of the eaten cell (same account, Full Map twin) does not cancel the pass to the eater',
             armedAcc && !!afterLate && afterLate.x === 500, JSON.stringify({ armedAcc, afterLate }));
 
+        /* RA-07-01: direct & inverse twin edges + survivor/merge late-twin retirement (#146 PR #163 + Agent 2) */
+        for (const [kind, expected] of [
+            ['direct', true], ['inverse', true], ['direct-order', true], ['inverse-order', true],
+            ['canonical', true], ['partial-account', true], ['known-account', true],
+            ['stale-origin', false], ['stale-representative', false], ['ambiguous-origin', false],
+            ['ambiguous-representative', false], ['conflict-account', false], ['conflict-canon', false],
+            ['unlinked', false], ['replaced-index', false]
+        ] as const) {
+            flm._lmSpecCellStop();
+            const origin = Object.assign(mkCell({ id: 401, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true, _lmGen: 1 }),
+                { _lmMbTwin: null as FlipCell | null, _lmMbAmb: false, accID: 0 });
+            const drawn = Object.assign(mkCell({ id: 402, x: 205, y: 0, size: 90, _lmGen: 1 }),
+                { _lmMbTwin: null as FlipCell | null, _lmMbAmb: false, accID: 0 });
+            if (kind.startsWith('inverse')) drawn._lmMbTwin = origin;
+            else origin._lmMbTwin = drawn;
+            if (kind === 'canonical') origin._lmCanonId = drawn._lmCanonId = 99;
+            if (kind === 'partial-account') drawn.accID = 42;
+            if (kind === 'known-account') origin.accID = drawn.accID = 42;
+            if (kind === 'conflict-account') { origin.accID = 11; drawn.accID = 42; }
+            if (kind === 'conflict-canon') { origin._lmCanonId = 97; drawn._lmCanonId = 98; }
+            flm.cells = kind.endsWith('-order') ? [eater, drawn, origin] : [origin, drawn, eater];
+            flm.indexedCells = { 401: origin, 402: drawn, 500: eater };
+            flm._lmSpecCellPick(205, 0);
+            if (kind === 'stale-origin') origin._lmGen = 0;
+            if (kind === 'stale-representative') drawn._lmGen = 0;
+            if (kind === 'ambiguous-origin') origin._lmMbAmb = true;
+            if (kind === 'ambiguous-representative') drawn._lmMbAmb = true;
+            if (kind === 'unlinked') origin._lmMbTwin = null;
+            if (kind === 'replaced-index') flm.indexedCells[402] = mkCell({ id: 402, x: 6000, y: 0, size: 90, _lmGen: 1 });
+            flm._lmSpecCellEaten(500, eater, origin);
+            const next = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
+            origin.removed = true;
+            flm.cells = [drawn, eater]; flm.indexedCells = { 402: drawn, 500: eater };
+            const pos = flm._lmSpecCellPos();
+            check('RA-07-01 noncanonical victim evidence: ' + kind,
+                next === expected && (!expected || (!!pos && pos.x === 500)), JSON.stringify({ next, pos }));
+        }
+        for (const kind of ['survivor-direct', 'survivor-inverse', 'survivor-canonical', 'merge-direct', 'merge-inverse', 'merge-canonical'] as const) {
+            flm._lmSpecCellStop();
+            const merge = kind.startsWith('merge');
+            const origin = Object.assign(mkCell({ id: 411, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true, _lmGen: 1 }), { accID: 42, _lmMbTwin: null as FlipCell | null });
+            const drawn = Object.assign(mkCell({ id: 412, x: 205, y: 0, size: 90, _lmGen: 1 }), { accID: 42, _lmMbTwin: null as FlipCell | null });
+            const survivor = Object.assign(mkCell({ id: 413, x: 400, y: 0, size: merge ? 140 : 90, _lmGen: 1 }), { accID: 42 });
+            if (kind.endsWith('inverse')) drawn._lmMbTwin = origin;
+            else origin._lmMbTwin = drawn;
+            if (kind.endsWith('canonical')) origin._lmCanonId = drawn._lmCanonId = 100;
+            flm.cells = [origin, drawn, survivor, eater]; flm.indexedCells = { 411: origin, 412: drawn, 413: survivor, 500: eater };
+            flm._lmSpecCellPick(205, 0); flm._lmSpecCellPos();
+            flm._lmSpecCellEaten(merge ? 413 : 500, merge ? survivor : eater, origin);
+            origin.removed = true; (drawn as { _lmMbTwin: unknown })._lmMbTwin = null;
+            flm.cells = [drawn, survivor, eater]; flm.indexedCells = { 412: drawn, 413: survivor, 500: eater };
+            const after = flm._lmSpecCellPos();
+            const correct = !!after && after.x === 400 && after.mass === (merge ? 196 : 81) && !flm._lmSpecCell?.next;
+            flm._lmSpecCellEaten(500, eater, drawn);
+            const repeated = flm._lmSpecCellPos();
+            flm._lmSpecCellEaten(500, eater, survivor); survivor.removed = true;
+            flm.cells = [drawn, eater]; flm.indexedCells = { 412: drawn, 500: eater };
+            const last = flm._lmSpecCellPos();
+            check('RA-07-01 late duplicate mass and next distinct eat: ' + kind,
+                correct && !!repeated && repeated.mass === (merge ? 196 : 81) && !!last && last.x === 500,
+                JSON.stringify({ correct, repeated, last }));
+        }
+
         /* B23/B24-R1: Watch killer exact-ID acquisition resolves visible canonical twin when indexed cell is hidden/duplicate */
         flm._lmSpecCellStop();
         const hidKiller = mkCell({ id: 100, _lmCanonId: 10, nick: 'Killer', color: '#f00', x: 9999, y: 9999, size: 120, invisible: true, _lmMbPosDup: true });
@@ -3935,6 +3998,242 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             JSON.stringify({ sharedEnt, eatenA: !!pelA._lmFoodEaten, entA: !!pelA._lmFoodEnt, inList: list.includes(pelA), ax: pelA.x }));
         fApp._applyAbsoluteVnr(0);
     }
+    /* RA-06-01: actual food store, feed eligibility and orientation state, without a render
+     * between demotion and eat. Positive controls preserve valid local/duplicate eats. */
+    {
+        rCtxObj.performance = { now: () => 1000 };
+        vm.runInContext('var lmRA06OriMethods = {' +
+            ['_lmOriSet', '_lmFeedOk'].map(n => uxfAst.symbol(n)).join(',\n') + '};', rCtx);
+        const rows = vm.runInContext(`
+(function () {
+    const LM = window.legendmod, results = [];
+    for (const mode of ['demotion', 'quarantine', 'dead', 'staleActor', 'stalePeer', 'validEat', 'recovery', 'mainEats', 'staleVerified', 'threeSources', 'revAndDemote']) {
+        lmObsResetAll();
+        LM._lmCoordRev = 0;
+        const sp = Object.assign({
+            number: 1, connectionGeneration: 1, integrity: true, mapOffsetFixed: true, _lmOri: 'VERIFIED',
+            _lmTileQuarantined() { return !!this.quarantined; }, getX: x => x, getY: y => y
+        }, lmRA06OriMethods);
+        const sp2 = Object.assign({}, sp, { number: 2 });
+        window.spects = [sp, sp2];
+        const make = (id, src) => ({ id, x: 1000, y: 2000, targetX: 1000, targetY: 2000, size: 10, targetSize: 10, isFood: true, removed: false, spectator: src, _lmGen: 1 });
+        const a = make(1, 0), b = make(2, 1), c = make(3, 2);
+        LM.food = [a]; LM.cells = [a, b]; LM.indexedCells = {1:a, 2:b};
+        const observations = [a,b];
+        if (mode === 'threeSources') { observations.push(c); LM.cells.push(c); LM.indexedCells[3] = c; }
+        for (const cell of observations) { lmObsTrack(cell, cell.spectator); lmFoodAdd(cell); }
+        const linked = !!a._lmFoodEnt && a._lmFoodEnt === b._lmFoodEnt;
+        if (mode === 'demotion' || mode === 'recovery' || mode === 'threeSources') sp._lmOriSet('CONFLICTED');
+        if (mode === 'quarantine' || mode === 'revAndDemote') sp.quarantined = true;
+        if (mode === 'revAndDemote') LM._lmCoordRev++;
+        if (mode === 'dead') { sp.player = true; sp.active = false; }
+        if (mode === 'staleActor' || mode === 'stalePeer') sp.connectionGeneration = 2;
+        if (mode === 'recovery') {
+            sp._lmOriSet('VERIFIED'); lmFoodDrawList();
+            const restored = !!b._lmFoodEnt && a._lmFoodEnt === b._lmFoodEnt;
+            b.removed = true; lmFoodRemove(b, true); lmObsUntrack(b);
+            results.push({name:mode, pass:linked && restored && !!a._lmFoodEaten && !b._lmFoodEnt, detail:JSON.stringify({linked, restored, eaten:!!a._lmFoodEaten})});
+            continue;
+        }
+        if (mode === 'staleVerified') {
+            const prior = lmSrcContributes; lmSrcContributes = () => false;
+            lmFoodDrawList(); lmSrcContributes = prior;
+        }
+        const actor = mode === 'mainEats' || mode === 'stalePeer' ? a : mode === 'threeSources' ? c : b;
+        /* removeCell marks the local victim removed and leaves LM.food before the store step. */
+        actor.removed = true; if (actor === a) LM.food = [];
+        lmFoodRemove(actor, true); lmObsUntrack(actor);
+        const mainEaten = !!a._lmFoodEaten, peerEaten = !!b._lmFoodEaten;
+        const expected = mode === 'validEat' || mode === 'staleVerified' || mode === 'threeSources'
+            ? mainEaten && (mode !== 'threeSources' || !peerEaten)
+            : mode === 'mainEats' ? peerEaten : !mainEaten && !peerEaten;
+        results.push({name:mode, pass:linked && expected && !actor._lmFoodEnt, detail:JSON.stringify({linked, mainEaten, peerEaten, detached:!actor._lmFoodEnt})});
+    }
+    lmObsResetAll(); window.spects = []; LM.food = []; LM.cells = []; LM.indexedCells = {};
+    return results;
+})()`, rCtx) as Array<{ name: string; pass: boolean; detail: string }>;
+        for (const row of rows) check('RA-06-01 food ' + row.name, row.pass, row.detail);
+
+        /* Coordinator 7555617896 + RA-06-01-R1: last-spectator eat suppression & _lmFoodBox.rev bump,
+         * non-eaten leave fast path restoration, and no-frame recovery eat propagation in both directions */
+        const r1Rows = vm.runInContext(`
+(function () {
+    const LM = window.legendmod, results = [];
+    const mkSp = (num) => Object.assign({
+        number: num, connectionGeneration: 1, integrity: true, mapOffsetFixed: true, _lmOri: 'VERIFIED',
+        _lmTileQuarantined() { return false; }, getX: x => x, getY: y => y
+    }, lmRA06OriMethods);
+    const mk = (id, src) => ({ id, x: 1000, y: 2000, targetX: 1000, targetY: 2000, size: 10, targetSize: 10, isFood: true, removed: false, spectator: src, _lmGen: 1 });
+
+    /* 7555617896: eat last spectator pellet -> _lmFood.on === false, main suppressed via lmFoodDrawList, drop restores fast path */
+    lmObsResetAll();
+    const sp1 = mkSp(1); window.spects = [sp1];
+    const a = mk(1, 0), b = mk(2, 1);
+    LM.food = [a]; LM.cells = [a, b]; LM.indexedCells = { 1: a, 2: b };
+    lmObsTrack(a, 0); lmObsTrack(b, 1); lmFoodAdd(a); lmFoodAdd(b);
+    const rev0 = _lmFoodBox.rev;
+    b.removed = true; lmFoodRemove(b, true); lmObsUntrack(b);
+    const listSuppressed = lmFoodDrawList();
+    const rev1 = _lmFoodBox.rev;
+    const eatSuppresses = !_lmFood.on && !!a._lmFoodEaten && LM.food.length === 1 && rev1 > rev0 &&
+        listSuppressed !== LM.food && listSuppressed.length === 0;
+    a.removed = true; LM.food = []; lmFoodBoxDrop(LM.food, a);
+    const rev2 = _lmFoodBox.rev;
+    const dropRestores = lmFoodDrawList() === LM.food && rev2 > rev1;
+    results.push({ name: '7555617896-list-off', pass: eatSuppresses && dropRestores, detail: JSON.stringify({ eatSuppresses, dropRestores, rev0, rev1, rev2 }) });
+
+    /* 7555617896: non-eaten leave keeps fast LM.food path */
+    lmObsResetAll();
+    window.spects = [mkSp(1)];
+    const a2 = mk(1, 0), b2 = mk(2, 1);
+    LM.food = [a2]; LM.cells = [a2, b2]; LM.indexedCells = { 1: a2, 2: b2 };
+    lmObsTrack(a2, 0); lmObsTrack(b2, 1); lmFoodAdd(a2); lmFoodAdd(b2);
+    lmFoodRemove(b2, false); lmObsUntrack(b2);
+    results.push({ name: '7555617896-non-eaten-leave', pass: !_lmFood.on && lmFoodDrawList() === LM.food, detail: 'len=' + lmFoodDrawList().length });
+
+    /* RA-06-01-R1: no-frame recovery (no lmFoodDrawList before eat) in both directions (tileEats & mainEats) */
+    for (const dir of ['tileEats', 'mainEats']) {
+        lmObsResetAll();
+        const s1 = mkSp(1); window.spects = [s1];
+        const ma = mk(1, 0), tb = mk(2, 1);
+        LM.food = [ma]; LM.cells = [ma, tb]; LM.indexedCells = { 1: ma, 2: tb };
+        lmObsTrack(ma, 0); lmObsTrack(tb, 1); lmFoodAdd(ma); lmFoodAdd(tb);
+        s1._lmOriSet('CONFLICTED'); lmFoodSyncSource(1);
+        const detachedWithIndex = tb._lmFoodEnt === null && !!tb._lmObsSet;
+        s1._lmOriSet('VERIFIED');
+        if (dir === 'tileEats') {
+            tb.removed = true; lmFoodRemove(tb, true); lmObsUntrack(tb);
+            results.push({ name: 'RA-06-01-R1-' + dir, pass: detachedWithIndex && !!ma._lmFoodEaten && !lmFoodDrawList().includes(ma), detail: JSON.stringify({ detachedWithIndex, eaten: !!ma._lmFoodEaten }) });
+        } else {
+            ma.removed = true; LM.food = []; lmFoodRemove(ma, true); lmObsUntrack(ma);
+            results.push({ name: 'RA-06-01-R1-' + dir, pass: detachedWithIndex && !!tb._lmFoodEaten && !lmFoodDrawList().includes(tb), detail: JSON.stringify({ detachedWithIndex, eaten: !!tb._lmFoodEaten }) });
+        }
+    }
+    lmObsResetAll(); window.spects = []; LM.food = []; LM.cells = []; LM.indexedCells = {};
+    return results;
+})()`, rCtx) as Array<{ name: string; pass: boolean; detail: string }>;
+        for (const row of r1Rows) check(row.name, row.pass, row.detail);
+
+        /* Agent 3: Full Map food render cache invalidation (_lmFoodPrep & drawCachedFood skipping _lmFoodEaten) */
+        {
+            const f2dSrc = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-2d-borders-food.js'), 'utf8');
+            const fpixSrc = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-land-pack.js'), 'utf8');
+            const fAst2d = sourceAst.symbols(f2dSrc, 'render-2d-borders-food.js');
+            const fAstPx = sourceAst.symbols(fpixSrc, 'render-pixi-land-pack.js');
+            const fCtx: Record<string, unknown> = {
+                console: { log() { }, warn() { } },
+                Math, Float32Array, Uint32Array, WeakMap,
+                _lmFoodBox: { rev: 1 },
+                _lmFood: { on: true, list: [] as unknown[], drawRev: 1 },
+                LM_FOOD_TOL: 20,
+                LM: { food: [] as unknown[], viewX: 0, viewY: 0 },
+                defaultmapsettings: { rainbowFood: false },
+                defaultSettings: { foodSize: 1, foodColor: '#FF0000', foodGlowSize: 0 },
+                _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                drawRender: {}
+            };
+            fCtx.window = fCtx;
+            vm.createContext(fCtx);
+            const prepBlock = fAstPx.symbol('_lmFoodPrep') + ',\n' + fAstPx.symbol('_lmFoodFlat') + ',\n' + fAst2d.symbol('drawCachedFood');
+            const dr = vm.runInContext('const _lmFoodPrepMeta = new WeakMap();\n({' + prepBlock + '})', fCtx) as Record<string, unknown> & {
+                _lmFoodPrep(l: unknown[]): { n: number; ver: number } | null;
+                drawCachedFood(ctx: unknown, food: unknown[], scale: number): void;
+            };
+            Object.assign(dr, { scale: 1, camX: 0, camY: 0, canvasWidth: 1000, canvasHeight: 1000, _lmFoodRGB: () => 0xff0000ff, _lmFoodIdxColor: () => 0xff0000ff });
+            const pAlive = { x: 10, y: 10, size: 10, color: '#ff0000' };
+            const pEaten = { x: 20, y: 20, size: 10, color: '#ff0000', _lmFoodEaten: true };
+            const listA = [pAlive, pEaten];
+            (fCtx._lmFood as { list: unknown[] }).list = listA;
+            const t1 = dr._lmFoodPrep(listA);
+            const v1 = t1 ? t1.ver : 0;
+            const n1 = t1 ? t1.n : -1;
+            const listB = [pAlive];
+            (fCtx._lmFood as { list: unknown[] }).list = listB;
+            const t2 = dr._lmFoodPrep(listB);
+            const v2 = t2 ? t2.ver : 0;
+            (fCtx._lmFood as { on: boolean }).on = false;
+            const t3 = dr._lmFoodPrep(listB);
+            const v3 = t3 ? t3.ver : 0;
+            (fCtx._lmFood as { drawRev: number }).drawRev = 2;
+            const t4 = dr._lmFoodPrep(listB);
+            const v4Ver = t4 ? t4.ver : 0;
+            let moves = 0, arcs = 0;
+            const ctx2d = { save() { }, restore() { }, beginPath() { }, moveTo() { moves++; }, lineTo() { }, arc() { arcs++; }, stroke() { }, fill() { } };
+            dr.drawCachedFood(ctx2d, listA, 1);
+            const monoSkips = moves === 1;
+            (fCtx.defaultmapsettings as { rainbowFood: boolean }).rainbowFood = true;
+            moves = 0; arcs = 0;
+            dr.drawCachedFood(ctx2d, listA, 1);
+            const rbSkips = arcs === 1;
+            check('#146 Coordinator/Agent3 food render cache invalidation: _lmFoodPrep excludes _lmFoodEaten & bumps ver on fallback list/on/drawRev changes; drawCachedFood skips _lmFoodEaten',
+                n1 === 1 && v1 > 0 && v2 > v1 && v3 > v2 && v4Ver > v3 && monoSkips && rbSkips,
+                JSON.stringify({ n1, v1, v2, v3, v4Ver, monoSkips, rbSkips }));
+        }
+    }
+    /* RA-06-02: real packed views, real affine coordinate functions and actual held-to-step
+     * placement. The plain-point B48 check alone never exercised the angular slots. */
+    {
+        rCtxObj.drawRender = { scale: .061, _jellyFrameId: 2 };
+        rCtxObj.defaultSettings = { virusSpikesSize: 6 };
+        vm.runInContext('function ogarbasicassembly() {}', rCtx);
+        const readEngine = (relative: string): string => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', relative), 'utf8');
+        vm.runInContext(readEngine('spect/coords.js') + '\n' + readEngine('core/world/cell-jelly.js'), rCtx);
+        const wsAst = sourceAst.symbols(readEngine('core/world/world-state.js'), 'world-state.js');
+        vm.runInContext('window._lmMergeDescriptors(legendmod, {' +
+            ['prepareJellyCells', 'holdJellyCells', 'jellyInView'].map(n => wsAst.symbol(n)).join(',\n') + '});', rCtx);
+        const rows = vm.runInContext(`
+(function () {
+    const LM = window.legendmod, results = [];
+    const old = {ok:true,same:false,cx:0,cy:0,sx:1,sy:1,dx:0,dy:0,kx:1,ky:1,mx:0,my:0,mkx:1,mky:1};
+    const close = (a,b) => Math.abs(a-b) < 1e-6;
+    const snapshot = c => c.points.map((p,i) => [p.x,p.y,p.rl,c.pointsVel[i]]);
+    const same = (p,q) => close(p[0],q[0]) && close(p[1],q[1]) && p[2]===q[2] && p[3]===q[3];
+    const make = (n, kind) => {
+        const c = Object.assign(new ogarbasicassembly(), {id:10,x:1000,y:200,targetX:1000,targetY:200,_lmRawX:1000,_lmRawY:200,_lmGen:kind==='stale'?0:1,points:[],pointsVel:[],size:100,isVirus:kind==='virus',_lmJellyCX:1000,_lmJellyCY:200});
+        const buf = c.jellyFit(n);
+        for (let i=0;i<n;i++) { buf[i*3+2]=60+i; if (kind!=='liquid') c.pointsVel.push(i+.25); }
+        c.placeJellyPoints(c.x,c.y); return c;
+    };
+    for (const [name,n,kx,ky,kind] of [
+        ['x even',6,-1,1,'jelly'],['y odd',5,1,-1,'jelly'],['xy even',6,-1,-1,'jelly'],
+        ['x odd',5,-1,1,'jelly'],['scale',6,.8,1.3,'jelly'],['translation',6,1,1,'jelly'],
+        ['liquid',6,-1,1,'liquid'],['stale',6,-1,1,'stale'],['virus',100,-1,-1,'virus']
+    ]) {
+        const c = make(n,kind);
+        drawRender.scale = (n+.1)/100;
+        if (kind!=='liquid') LM.holdJellyCells([c]);
+        const original = snapshot(c);
+        const next = Object.assign({},old,{sx:kx<0?-1:1,sy:ky<0?-1:1,kx:Math.abs(kx),ky:Math.abs(ky),mx:50,my:-30});
+        lmTestReprojectUnit({number:2,connectionGeneration:1,_lmXf:()=>next,_lmForEachUnitCell:fn=>fn(c)},old);
+        const immediate = snapshot(c), held = c._lmJellyHeld, cx = c._lmJellyCX;
+        const expected = kind==='stale' ? original : original.map(p=>[kx*p[0]+50,ky*p[1]-30,p[2],p[3]]);
+        const exact = expected.every(p=>immediate.some(q=>same(p,q)));
+        let stable = true;
+        if (kind!=='liquid' && kind!=='stale') {
+            const out = LM.prepareJellyCells([c],[],false,0);
+            stable = out.length===1 && immediate.every((p,i)=>same(p,snapshot(c)[i]));
+        }
+        const settled = c.points.every((p,i)=>p.rl===100 && c.pointsVel[i]===0) && !held && Number.isNaN(cx);
+        const pass = kind==='liquid' ? exact && c.pointsVel.length===0 : kind==='stale' ? exact :
+            name==='x odd' || name==='scale' ? settled && stable : exact && stable;
+        results.push({name,pass,detail:JSON.stringify({exact,stable,settled,held})});
+    }
+    /* Global Rotate Map uses the same angular-state owner, including repeated flips. */
+    LM._lmSpecCellStop(); LM.vnr=0;
+    drawRender.scale=.061;
+    const c=make(6,'jelly'); LM.cells=[c]; LM.indexedCells={10:c};
+    const original=snapshot(c);
+    for (const rotation of [1,2,3,0,1,0]) {
+        LM.holdJellyCells([c]); window.application._applyAbsoluteVnr(rotation);
+        const immediate=snapshot(c), out=LM.prepareJellyCells([c],[],false,0);
+        const pass=out.length===1 && immediate.every((p,i)=>same(p,snapshot(c)[i]));
+        results.push({name:'global held-to-step rotation '+rotation,pass,detail:JSON.stringify({rotation,pass})});
+    }
+    results.push({name:'round trip restores angular radii and velocities',pass:original.every((p,i)=>same(p,snapshot(c)[i])),detail:'0→1→2→3→0→1→0'});
+    return results;
+})()`, rCtx) as Array<{ name: string; pass: boolean; detail: string }>;
+        for (const row of rows) check('RA-06-02 Jelly ' + row.name, row.pass, row.detail);
+    }
 }
 
 /* #146 B61, B62: the real gamepad.js, hotkeysCommand.js and input-handlers.js in one page.
@@ -3943,12 +4242,18 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
  * button: letting one go keeps Dance on while the other still holds it; the last one ends it. */
 {
     type PadBtn = { pressed: boolean; value: number };
-    const mkPad = (): { index: number; id: string; buttons: PadBtn[]; axes: number[] } =>
-        ({ index: 0, id: 'pad', buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
+    const mkPad = (index = 0): { index: number; id: string; buttons: PadBtn[]; axes: number[] } =>
+        ({ index, id: 'pad-' + index, buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
     const build = (padMap: Record<number, string> | null) => {
         const on: Record<string, Array<(e: unknown) => void>> = {}, log: string[] = [];
         let raf: (() => void) | null = null;
         const pad = mkPad();
+        const pads: (ReturnType<typeof mkPad> | null)[] = [pad];
+        const press = (index: number, i: number, down: boolean) => {
+            const p = pads[index];
+            if (!p) throw new Error('test pad is missing');
+            p.buttons[i] = { pressed: down, value: down ? 1 : 0 };
+        };
         const ov = { style: { display: 'none' }, offsetParent: null as unknown, offsetHeight: 0 };
         const store: Record<string, string> = {};
         if (padMap) store.lmGamepad = JSON.stringify({ v: 1, map: padMap });
@@ -3964,7 +4269,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 addEventListener: (t: string, f: (e: unknown) => void) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); },
                 getElementById: (id: string) => (id === 'overlays' ? ov : null)
             },
-            navigator: { getGamepads: () => [pad] },
+            navigator: { getGamepads: () => pads },
             localStorage: { getItem: (k: string) => (k in store ? store[k] : null), setItem: (k: string, v: string) => { store[k] = v; } },
             location: { pathname: '/' }, screen: { height: 1000 }, innerWidth: 1000, innerHeight: 800,
             lmUtil: { hasOwn: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k) },
@@ -4005,6 +4310,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const doc = c.document as { onkeydown(e: unknown): void; onkeyup(e: unknown): void };
         return {
             log, st, pad, ov, ctx: c,
+            press,
+            connect: (index: number, event = true) => {
+                const p = pads[index] = mkPad(index);
+                if (event) (on['win:gamepadconnected'] || []).forEach((f) => f({ gamepad: p }));
+            },
+            disconnect: (index: number, event = true) => {
+                const p = pads[index];
+                pads[index] = null;
+                if (event && p) (on['win:gamepaddisconnected'] || []).forEach((f) => f({ gamepad: p }));
+            },
+            blur: () => (on['win:blur'] || []).forEach((f) => f({})),
             frame: () => { const f = raf; raf = null; if (f) f(); },
             menu: (open: boolean) => { ov.style.display = open ? 'block' : 'none'; ov.offsetParent = open ? {} : null; ov.offsetHeight = open ? 1 : 0; },
             btn: (i: number, down: boolean) => { pad.buttons[i] = { pressed: down, value: down ? 1 : 0 }; },
@@ -4097,6 +4413,328 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('#146 a key or pad button held across a change of the player you control does not keep Dance or the macro feed on for the player switched to',
             row.join(' ') === 'dance:true,false key:true,false pad:true,false', row.join(' '));
     }
+    /* RA-08-01: cancellation must never be treated as the final deliberate release. */
+    for (const event of [false, true]) {
+        for (const first of [0, 1]) {
+            const h = build({ 4: 'hk-radialMenu' }); h.connect(1);
+            h.press(first, 4, true); h.frame(); h.disconnect(first, event); h.frame();
+            check('RA-08-01 radial owner disconnect (event=' + event + ', pad=' + first + ')',
+                h.log.join() === 'radial:open,radial:close', h.log.join());
+        }
+        const h = build({ 4: 'hk-radialMenu' }); h.connect(1);
+        h.press(0, 4, true); h.press(1, 4, true); h.frame(); h.disconnect(0, event); h.frame();
+        const survived = h.st.ring && h.log.join() === 'radial:open';
+        h.press(1, 4, false); h.frame();
+        check('RA-08-01 surviving radial holder can deliberately release (event=' + event + ')',
+            survived && h.log.join() === 'radial:open,radial:run', h.log.join());
+    }
+    {
+        const h = build({ 4: 'hk-radialMenu' }); h.connect(1); h.press(0, 4, true); h.frame();
+        h.disconnect(0); h.connect(0); h.press(0, 4, true); h.frame(); h.press(0, 4, false); h.frame();
+        check('RA-08-01 same-index reconnect cancels the old ring and admits a new press',
+            h.log.join() === 'radial:open,radial:close,radial:open,radial:run', h.log.join());
+    }
+    /* RA-08-02: the physical press, not the command aggregate, owns its focus. */
+    for (let target = 2; target <= 6; target++) {
+        for (const oldFirst of [true, false]) {
+            const h = build(null); const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+            const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+            h.connect(1); h.press(0, 1, true); h.frame();
+            reg.focusSeq = target; h.st.focus = 'P' + target; // authoritative focus end stops old feed
+            h.press(1, 1, true); h.frame();
+            const started = fed() && h.log.join() === 'feed:down:P1,feed:down:P' + target;
+            h.press(oldFirst ? 0 : 1, 1, false); h.frame();
+            const one = fed() === oldFirst;
+            h.press(oldFirst ? 1 : 0, 1, false); h.frame();
+            check('RA-08-02 fresh pad P' + target + ' old release first=' + oldFirst,
+                started && one && !fed() && h.log.join() === 'feed:down:P1,feed:down:P' + target + ',feed:up:P' + target, h.log.join());
+        }
+    }
+    {
+        const h = build({ 2: 'hk-resetZoom' }); const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+        h.connect(1); h.press(0, 2, true); h.frame(); reg.focusSeq++;
+        h.press(1, 2, true); h.frame(); h.press(0, 2, false); h.frame();
+        const survived = h.st.zoom;
+        h.press(1, 2, false); h.frame();
+        check('RA-08-02 view-level zoom survives focus change and first release', survived && !h.st.zoom);
+    }
+    /* RA-08-03: a later Start may block an earlier pad/button in the same frame. */
+    for (const menuPad of [0, 1]) {
+        const h = build(null); h.connect(1);
+        h.press(0, 1, true); h.press(menuPad, 9, true); h.frame();
+        h.menu(false); h.press(menuPad, 9, false); h.frame();
+        const notRearmed = h.log.length === 0;
+        h.press(0, 1, false); h.frame(); h.press(0, 1, true); h.frame();
+        check('RA-08-03 same-frame Start cut, menu closed between frames (pad=' + menuPad + ')',
+            notRearmed && h.log.join() === 'feed:down:P1', h.log.join());
+    }
+    for (const mode of ['suspend', 'remap', 'restore', 'free', 'reset']) {
+        const h = build({ 4: 'hk-radialMenu' });
+        const g = h.ctx.LMGamepad as { setSuspended(on: boolean): void; setButton(i: number, cmd: string): boolean; restore(s: Record<number, string>): void; free(cmd: string): void; resetMap(temp: boolean): void };
+        h.btn(4, true); h.frame();
+        if (mode === 'suspend') { g.setSuspended(true); g.setSuspended(false); }
+        else if (mode === 'remap') { g.setButton(4, 'hk-macroFeed'); g.setButton(4, 'hk-radialMenu'); }
+        else if (mode === 'restore') { g.restore({ 4: 'hk-macroFeed' }); g.restore({ 4: 'hk-radialMenu' }); }
+        else if (mode === 'free') { g.free('hk-radialMenu'); g.setButton(4, 'hk-radialMenu'); }
+        else { g.resetMap(true); g.setButton(4, 'hk-radialMenu'); }
+        h.frame(); h.btn(4, false); h.frame();
+        const cut = h.log.join() === 'radial:open,radial:close';
+        h.btn(4, true); h.frame(); h.btn(4, false); h.frame();
+        check('RA-08-03 inter-frame ' + mode + ' revokes hold without radial execution',
+            cut && h.log.join() === 'radial:open,radial:close,radial:open,radial:run', h.log.join());
+    }
+    {
+        const h = build(null); h.btn(1, true); h.frame(); h.blur(); h.frame();
+        check('#74 gamepad blur rearm remains permitted when focus returns before a new sample',
+            h.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', h.log.join());
+    }
+
+    /* RA-08-02: different buttons of one pad can share an imported hold binding. A focus
+     * generation, not a player slot number, owns each press (switch away and back to P1). */
+    {
+        const h = build({ 1: 'hk-macroFeed', 2: 'hk-macroFeed' });
+        const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        h.btn(1, true); h.frame();
+        reg.focusSeq++; h.st.focus = 'P2'; h.btn(2, true); h.frame();
+        const newOwner = fed() && h.log.join() === 'feed:down:P1,feed:down:P2';
+        reg.focusSeq++; h.st.focus = 'P1'; h.frame();
+        const noOld = !fed() && h.log.join() === 'feed:down:P1,feed:down:P2';
+        h.btn(2, false); h.frame(); h.btn(2, true); h.frame();
+        h.btn(1, false); h.frame(); const survived = fed();
+        h.btn(2, false); h.frame();
+        check('RA-08-02 duplicate binding on one pad, switch away/back requires a fresh press',
+            newOwner && noOld && survived && !fed() &&
+            h.log.join() === 'feed:down:P1,feed:down:P2,feed:down:P1,feed:up:P1', h.log.join());
+    }
+    /* Exercise the real mouse handlers and command-level ownership guard with both release orders. */
+    for (const mouseFirst of [true, false]) {
+        const h = build({ 2: 'hk-dance' });
+        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-dance';
+        const mouse = (down: boolean) => (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
+            which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() { }
+        });
+        mouse(true); h.btn(2, true); h.frame();
+        const both = h.st.dance;
+        if (mouseFirst) mouse(false); else { h.btn(2, false); h.frame(); }
+        const one = h.st.dance;
+        if (mouseFirst) { h.btn(2, false); h.frame(); } else mouse(false);
+        check('RA-08-02 Dance mouse/pad release order mouse-first=' + mouseFirst, both && one && !h.st.dance);
+    }
+    {
+        const h = build(null); let phone = true;
+        h.ctx._lmMobileFeedHeld = () => phone;
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        h.btn(1, true); h.frame(); h.btn(1, false); h.frame();
+        const phoneSurvived = fed();
+        phone = false;
+        check('shared feed-held predicate retains the phone owner after pad release', phoneSurvived && !fed());
+    }
+    for (const event of [false, true]) {
+        const h = build({ 4: 'hk-radialMenu' }); h.btn(4, true); h.frame();
+        h.disconnect(0, event); h.frame();
+        check('RA-08-01 final controller unplug (event=' + event + ')',
+            h.log.join() === 'radial:open,radial:close', h.log.join());
+    }
+
+    /* Owner decision: ordinary held feed belongs to the physical press's life. Use the actual
+     * input handlers, application feed loop and life-end owner, with a stub bound transport. */
+    const lifeFeed = (old: 'key' | 'mouse' | 'pad', fresh: 'key' | 'mouse' | 'pad', endOldFirst: boolean) => {
+        const h = build(null), app = h.ctx.application as Record<string, unknown>;
+        const t = { target: {}, life: 1 };
+        let sends = 0;
+        h.ctx.lmActiveUnit = () => ({ ...t });
+        h.ctx.core = { eject: () => { sends++; return true; } };
+        h.ctx.lmClockMs = () => 0;
+        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
+        vm.runInContext(rd('app-input-actions.js'), h.ctx);
+        vm.runInContext(rd('app-life-events.js'), h.ctx);
+        /* The complete application descriptor replaces the fixture's dance stub. */
+        const lm = h.ctx.legendmod as { dance?: boolean };
+        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
+        const physical = (kind: 'key' | 'mouse' | 'pad', down: boolean) => {
+            if (kind === 'key') h.key(69, down);
+            else if (kind === 'pad') { h.btn(1, down); h.frame(); }
+            else (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
+                which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() {}
+            });
+        };
+        const end = app._lmLifeInputEnd as (lost?: boolean) => void;
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        physical(old, true); const initial = sends === 1 && app.macroFeedActive && fed();
+        h.key(68, true);
+        end.call(app, false); t.life++;
+        const oldExpired = !fed() && !app.macroFeedActive && lm.dance === true;
+        physical(fresh, true);
+        const newStarted = sends === 2 && app.macroFeedActive && fed();
+        physical(endOldFirst ? old : fresh, false);
+        const correct = !!app.macroFeedActive === endOldFirst && fed() === endOldFirst;
+        physical(endOldFirst ? fresh : old, false);
+        check('life-scoped feed: ' + old + '→' + fresh + ', old released first=' + endOldFirst,
+            initial && oldExpired && newStarted && correct && !app.macroFeedActive && !fed() && lm.dance === true,
+            [initial, oldExpired, newStarted, correct, app.macroFeedActive, fed(), lm.dance, sends].join());
+    };
+    for (const old of ['key', 'mouse', 'pad'] as const) {
+        for (const fresh of ['key', 'mouse', 'pad'] as const) {
+            if (old !== fresh) for (const oldFirst of [true, false]) lifeFeed(old, fresh, oldFirst);
+        }
+    }
+    {
+        const h = build(null), app = h.ctx.application as Record<string, unknown>;
+        let phone = true;
+        h.ctx._lmMobileFeedHeld = () => phone;
+        h.ctx.lmActiveUnit = () => ({ target: {} });
+        h.ctx.core = { eject: () => true };
+        h.ctx.lmClockMs = () => 0;
+        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
+        vm.runInContext(rd('app-input-actions.js'), h.ctx); vm.runInContext(rd('app-life-events.js'), h.ctx);
+        const call = (name: string, arg: boolean) => (app[name] as (v: boolean) => void)(arg);
+        call('macroFeed', true); call('_lmLifeInputEnd', false);
+        const survives = app.macroFeedActive === true;
+        phone = false; call('macroFeed', false);
+        check('life-scoped physical feed leaves intentional phone continuation unchanged', survives && !app.macroFeedActive);
+    }
+
+    /* Reproduce the original owner decision after the old bound callback has already stopped:
+     * a new feed starts successfully, then its release must not count an old physical press. */
+    for (const transition of ['death', 'reconnect', 'same-pad', 'mobile']) {
+        const h = build({ 1: 'hk-macroFeed', 2: 'hk-macroFeed' });
+        const app = h.ctx.application as Record<string, unknown>;
+        let life = 1, socket = {}, now = 0, phone = transition === 'mobile';
+        const callbacks: Array<() => void> = [], sends: number[] = [];
+        const target = h.ctx.legendmod;
+        h.ctx.lmActiveUnit = () => ({ target, sock: socket, life, focus: 1 });
+        h.ctx.core = { eject: (bound: { life: number; sock: object }) => {
+            if (bound.life !== life || bound.sock !== socket) return false;
+            sends.push(life); return true;
+        } };
+        h.ctx.lmClockMs = () => now;
+        h.ctx.setTimeout = (f: () => void) => { callbacks.push(f); return callbacks.length; };
+        h.ctx.clearTimeout = () => {};
+        h.ctx._lmMobileFeedHeld = () => phone;
+        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
+        vm.runInContext(rd('app-input-actions.js'), h.ctx); vm.runInContext(rd('app-life-events.js'), h.ctx);
+        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
+        const mouse = (down: boolean) => (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
+            which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() {}
+        });
+        const call = (name: string, arg: boolean) => (app[name] as (v: boolean) => void)(arg);
+        if (phone) call('macroFeed', true);
+        else if (transition === 'same-pad') { h.btn(1, true); h.frame(); }
+        else h.key(69, true);
+        call('_lmLifeInputEnd', transition === 'reconnect');
+        if (transition === 'reconnect') socket = {};
+        else life++;
+        now = 10; callbacks[0](); // old callback already queued, even if cancellation cleared it
+        if (transition === 'mobile') {
+            const continued = app.macroFeedActive && sends.join() === '1,2' && callbacks.length === 2;
+            phone = false; call('macroFeed', false); now = 20; callbacks[1]();
+            check('intentional mobile feed rebinds within the same focus and ends on release',
+                continued && !app.macroFeedActive && sends.join() === '1,2', sends.join());
+        } else {
+            const quiet = !app.macroFeedActive && sends.join() === '1';
+            if (transition === 'same-pad') { h.btn(2, true); h.frame(); }
+            else mouse(true);
+            const fresh = app.macroFeedActive && sends.length === 2;
+            if (transition === 'same-pad') { h.btn(2, false); h.frame(); }
+            else mouse(false);
+            check('old-life press cannot sustain fresh feed after old loop ended: ' + transition,
+                quiet && fresh && !app.macroFeedActive && !(h.ctx._lmMacroFeedHeld as () => boolean)(), sends.join());
+        }
+    }
+
+    /* RA-08-V01 / V04: cross-life pad blur suppression until release (!isDown) and LMGamepad.cancelHolds */
+    {
+        const h = build(null);
+        h.btn(1, true); h.frame();
+        (h.ctx._lmFeedInputEpoch as number) = ((h.ctx._lmFeedInputEpoch as number) || 0) + 1; /* simulate new life */
+        h.blur();
+        h.frame();
+        const heldCheck = h.ctx._lmMacroFeedHeld as () => boolean;
+        const blurSuppressed = !heldCheck() && h.log.filter((x) => x === 'feed:down:P1').length === 1;
+        h.btn(1, false); h.frame();
+        h.btn(1, true); h.frame();
+        const rearmedAfterRelease = heldCheck() && h.log.filter((x) => x === 'feed:down:P1').length === 2;
+        (h.ctx.LMGamepad as { cancelHolds(): void }).cancelHolds();
+        const canceled = !heldCheck();
+        check('#146 RA-08-V01 / V04: cross-life pad hold stays suppressed after blur until release, then rearms on fresh press; cancelHolds revokes active holds',
+            blurSuppressed && rearmedAfterRelease && canceled, JSON.stringify({ blurSuppressed, rearmedAfterRelease, canceled, log: h.log }));
+    }
+
+}
+
+
+/* #146: permanent feed owns a token before its first send and through timer callbacks.
+ * Eject hooks can synchronously end a life, toggle a run or start its replacement. */
+{
+    const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-input-actions.js'), 'utf8');
+    const lifeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-life-events.js'), 'utf8');
+    const autoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'autoplay.js'), 'utf8');
+    const build = () => {
+        const callbacks: Array<() => void> = [];
+        const cancelled = new Set<number>();
+        const app: Record<string, unknown> = { feedIntervalPerm: null };
+        const target = {};
+        const c: Record<string, unknown> = {
+            application: app, legendmod: {}, lmActiveUnit: () => ({ target }), resetonkeydown() {},
+            defaultmapsettings: { macroFeeding: 10 },
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            performance: { now: () => 0 },
+            setTimeout: (f: () => void) => { callbacks.push(f); return callbacks.length; },
+            clearTimeout: (id: number) => { cancelled.add(id); }
+        };
+        c.window = c;
+        vm.createContext(c); vm.runInContext(appSrc, c); vm.runInContext(lifeSrc, c);
+        const busy = block(autoSrc, 'function _apMacroBusy(');
+        if (!busy) throw new Error('missing _apMacroBusy');
+        vm.runInContext(busy + '\nwindow.busy = _apMacroBusy;', c);
+        const call = (name: string, arg?: boolean) => (app[name] as (v?: boolean) => void)(arg);
+        return { app, callbacks, cancelled, call, busy: c.busy as () => boolean };
+    };
+    {
+        const h = build(); let busyDuring = false;
+        h.app.feed = () => { busyDuring = h.busy(); h.call('_lmLifeInputEnd', true); return true; };
+        h.call('macroFeedPerm', true);
+        check('permanent feed: life end during first send leaves no timer; autoplay protected during send',
+            busyDuring && h.callbacks.length === 0 && !h.app.feedIntervalPerm && !h.busy());
+    }
+    {
+        const h = build(); let sends = 0;
+        h.app.feed = () => { sends++; if (sends === 1) h.call('macroFeedPerm', true); return true; };
+        h.call('macroFeedPerm', true);
+        check('permanent feed: toggle off during first send neither recurses nor schedules',
+            sends === 1 && h.callbacks.length === 0 && !h.busy(), String(sends));
+    }
+    for (const throws of [false, true]) {
+        const h = build(); h.app.feed = () => true;
+        h.call('macroFeedPerm', true);
+        h.app._lmFeedTick = () => {
+            h.call('macroFeedPerm', true); h.call('macroFeedPerm', true);
+            if (throws) throw new Error('old callback');
+            return true;
+        };
+        try { h.callbacks[0](); } catch (e) { if (!throws) throw e; }
+        const next = h.app.feedIntervalPerm;
+        let staleThrew = false;
+        try { h.callbacks[0](); } catch (e) { staleThrew = true; }
+        check('permanent feed: stale timer cannot rearm/clear replacement, throw=' + throws,
+            !staleThrew && h.callbacks.length === 2 && next === 2 && h.app.feedIntervalPerm === 2 && !h.cancelled.has(2) && h.busy(),
+            String(h.callbacks.length) + '/' + String(h.app.feedIntervalPerm));
+    }
+    {
+        const h = build(); h.app.feed = () => true;
+        h.call('macroFeedPerm', true);
+        h.app._lmFeedTick = () => { h.call('_lmLifeInputEnd', true); return true; };
+        h.callbacks[0]();
+        check('permanent feed: life end during recurring send leaves no rearmed timer',
+            h.callbacks.length === 1 && !h.app.feedIntervalPerm && !h.busy());
+    }
 }
 
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
@@ -4126,6 +4764,50 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('#146 LM-COMBO-OWN-EVIDENCE: a copy linked to a unit\'s own cell is ours with an unknown or the same account, not once its account is another (agar.io)',
             unknown && same && !other && otherPrivate, [unknown, same, other, otherPrivate].join());
     }
+}
+
+/* #146 RA-03-01/02: addBox _busy reentrancy guard + rollback on attach failure, and _lmMbAskFirst capacity/busy gate */
+{
+    const facSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'factories.js'), 'utf8');
+    const mbSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-multibox.js'), 'utf8');
+    const reg: Record<string, unknown> & { _busy: boolean; count(): number; reserved: Record<number, number>; reserve(): { slotId: number; slotEpoch: number }; attach(): boolean; release(id: number): void } = {
+        _busy: false, reserved: {},
+        count: () => 1,
+        reserve() { reg.reserved[2] = 1; return { slotId: 2, slotEpoch: 1 }; },
+        attach: () => false,
+        release(id: number) { reg.reserved[id] = 0; }
+    };
+    let innerRet: unknown = 'unset', spectClosedThrows = false;
+    const removedUnits: unknown[] = [];
+    const fCtx: Record<string, unknown> = {
+        console: { log() { }, warn() { }, error() { } },
+        toastr: { warning() { } }, lmT: (k: string) => k, lmMbPlayers: reg, lmMbCapacity: () => 6,
+        legendmod: { multiBoxPlayerExists: false },
+        lmSpects: { add() { }, remove(s: unknown) { removedUnits.push(s); } },
+        Spect: Object.assign(function (this: Record<string, unknown>) {
+            this.closeConnection = () => { if (spectClosedThrows) throw new Error('close threw'); };
+        }, { _lmNoUnitServer: () => '' }),
+        application: {
+            ensureMbSlots() { innerRet = (fCtx.addBox as () => unknown)(); },
+            _lmMbPlain: { slot: 2 },
+            _lmMbPick() { throw new Error('must not pick while busy or full'); }
+        },
+        _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+    };
+    fCtx.window = fCtx;
+    vm.createContext(fCtx);
+    vm.runInContext(facSrc + '\n' + mbSrc, fCtx);
+    spectClosedThrows = true;
+    const outerRet = (fCtx.addBox as () => unknown)();
+    const rollbackOk = outerRet === null && innerRet === null && reg.reserved[2] === 0 && reg._busy === false && removedUnits.length === 1;
+    const appMb = fCtx.application as { _lmMbAskFirst(): boolean; _lmMbPlain: unknown };
+    reg._busy = true;
+    const busyRefused = appMb._lmMbAskFirst() === false && !!appMb._lmMbPlain;
+    reg._busy = false;
+    reg.count = () => 6;
+    const fullRefused = appMb._lmMbAskFirst() === false && !!appMb._lmMbPlain;
+    check('#146 RA-03-01/02: addBox blocks reentrant call & rolls back even when closeConnection throws; _lmMbAskFirst gates on busy/capacity',
+        rollbackOk && busyRefused && fullRefused, JSON.stringify({ rollbackOk, busyRefused, fullRefused }));
 }
 
 {

@@ -7,6 +7,11 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
+    /* The main player's action uses the same aim outcome for every protocol. */
+    function aimForAct(conn) {
+        var aim = conn.sendPosition(undefined, undefined, undefined, false, true);
+        return aim === 'sent' || aim === 'held';
+    }
     window._lmMergeDescriptors(LM, {
         createView(t) {
             return new DataView(new ArrayBuffer(t));
@@ -121,44 +126,80 @@
                 window._lmHooks.emit('ejectSent', { conn: this });
         },
         sendSpectate() {
+            const fs = this._lmFsTok;
+            if (this.serverType === 'sigmally' && fs && fs.state === 'incomplete' &&
+                fs.socket === this.socket && fs.seq === this._connectSeq)
+                return false;
+            var _lmFromWorld = !!this._isWorldSpectating;
+            if (this.serverType === 'senpa') {
+                this._lmSpecLb = null;
+                this._lmSpecCell = null;
+                this.isSpectateEnabled = true;
+                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
+                if (this === window.legendmod && window._lmHooks)
+                    window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
+                this._isWorldSpectating = false;
+                this._worldSpecPanX = 0;
+                this._worldSpecPanY = 0;
+                if (this._worldSpectatePending)
+                    this._lmClearWorldSpectatePending();
+                this._senpaSpectate = true;
+                // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
+                this._senpaSpecMode = 2;
+                lmSetFreeSpectate(this, false);
+                return true; // Senpa spectate is toggled by mouse position opcode
+            }
+            // Sigmally has no plain spectate opcode: use free spectate (qe[18] + qe[19]), as Delta does.
+            if (this.serverType === 'sigmally') {
+                if (_lmFromWorld && this.sigOpcodeMap && !this.isFreeSpectate) {
+                    if (!this.sendFreeSpectate())
+                        return false;
+                }
+                this._lmSpecLb = null;
+                this._lmSpecCell = null;
+                this.isSpectateEnabled = true;
+                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
+                if (this === window.legendmod && window._lmHooks)
+                    window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
+                this._isWorldSpectating = false;
+                this._worldSpecPanX = 0;
+                this._worldSpecPanY = 0;
+                if (this._worldSpectatePending)
+                    this._lmClearWorldSpectatePending();
+                if (!_lmFromWorld && this.sigOpcodeMap && !this.isFreeSpectate)
+                    return this.sendFreeSpectate();
+                return true;
+            }
+            /* When leaving Expanding Land World Spectate, opcode 1 must go out and stay on the same
+             * connection/socket before local state or free-spectate exit phases commit (#146 RA-07-03). */
+            if (_lmFromWorld) {
+                var _wsSeq = this._connectSeq || 0, _wsSock = this.socket;
+                if (!this.sendAction(1) || (this._connectSeq || 0) !== _wsSeq || this.socket !== _wsSock)
+                    return false;
+            }
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this.isSpectateEnabled = true;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
             if (this === window.legendmod && window._lmHooks)
                 window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
-            /* Expanding Land leaves World Spectate on opcode 1 and 18 (client.c on_spectate /
-             * on_spectate_toggle): stop the World Spectate mouse pan here too, or the camera
-             * kept panning away from the followed player. */
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
             /* a World Spectate still waiting for its send (_lmWorldSpectateFlush) is superseded */
             if (this._worldSpectatePending)
                 this._lmClearWorldSpectatePending();
-            if (this.serverType === 'senpa') {
-                this._senpaSpectate = true;
-                // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
-                this._senpaSpecMode = 2;
-                lmSetFreeSpectate(this, false);
-                return; // Senpa spectate is toggled by mouse position opcode
-            }
-            // Sigmally has no plain spectate opcode: use free spectate (qe[18] + qe[19]), as Delta does.
-            if (this.serverType === 'sigmally') {
-                if (this.sigOpcodeMap && !this.isFreeSpectate)
-                    this.sendFreeSpectate();
-                return;
-            }
             /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
              * on_spectate, Ogar servers), so the next Q starts free spectate again */
             lmSetFreeSpectate(this, false);
-            this.sendAction(1);
+            return _lmFromWorld ? true : !!this.sendAction(1);
         },
         /* Expanding Land World Spectate (opcode 55): the mode starts only when the 55 went out.
          * A refused send (a keyed connection before its key, a socket that refuses) changes no
          * mode, pan or free spectate (#146 LM-B75: it said World Spectate with nothing sent). */
         _lmWorldSpectateSend() {
-            if (!this.sendAction(55))
+            var _wsSeq = this._connectSeq || 0, _wsSock = this.socket;
+            if (!this.sendAction(55) || (this._connectSeq || 0) !== _wsSeq || this.socket !== _wsSock)
                 return false;
             this._isWorldSpectating = true;
             /* World Spectate is its own mode: a free spectate before it is over (the next Q
@@ -166,6 +207,10 @@
             lmSetFreeSpectate(this, false);
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
+            var _onSend = this._lmWorldSpectateOnSend;
+            this._lmWorldSpectateOnSend = null;
+            if (typeof _onSend === 'function')
+                _onSend(this);
             return true;
         },
         /* The World Spectate asked for before this connection could send it (the button while
@@ -222,13 +267,21 @@
                 this._senpaSpecMode = this.isFreeSpectate ? 1 : 2;
                 return true;
             }
-            /* Sigmally's two commands are one toggle: another toggle before its 19 went out is refused
-             * (it sent 18, 18, 19, 19; #146 LM-B54). The timer ends the wait in any case (100 ms). */
-            var sig = this.serverType === 'sigmally' && !!this.sigOpcodeMap;
-            if (sig && this._lmFsTok)
+            /* Sigmally's two commands are one transition. Keep the token through both sends,
+             * including synchronous callbacks, and distinguish refused phase two from completion (#146 RA-02-08). */
+            const sig = this.serverType === 'sigmally' && !!this.sigOpcodeMap;
+            const socket = this.socket, seq = this._connectSeq, old = this._lmFsTok;
+            if (sig && old && old.socket === socket && old.seq === seq)
                 return false;
-            if (!this.sendAction(18))
+            const tok = sig ? { socket, seq, state: 'pending' } : null;
+            if (tok)
+                this._lmFsTok = tok;
+            const owns = () => this.socket === socket && this._connectSeq === seq && (!tok || this._lmFsTok === tok);
+            if (!this.sendAction(18) || !owns()) {
+                if (tok && this._lmFsTok === tok)
+                    this._lmFsTok = null;
                 return false;
+            }
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry, like sendSpectate */
@@ -240,20 +293,37 @@
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
+            if (!owns())
+                return false;
             // Sigmally: free spectate requires two opcodes: qe[18] + qe[19] with delay
-            if (sig) {
-                /* the 19 belongs to this socket: a server change or reconnect in the 100 ms sends nothing
-                 * (the new socket has its own opcode map and handshake); and to this spectator: a spawn
-                 * in the 100 ms (_lmSpawnEndsSpectate) sends nothing either (#146 LM-B54) */
-                var self = this, _lmFsSock = this.socket, _lmFsSeq = this._connectSeq;
-                var tok = this._lmFsTok = {};
-                setTimeout(function () {
-                    if (self._lmFsTok !== tok)
+            if (tok) {
+                setTimeout(() => {
+                    if (this._lmFsTok !== tok)
                         return;
-                    self._lmFsTok = null;
-                    if (self.socket !== _lmFsSock || self._connectSeq !== _lmFsSeq)
+                    if (!owns()) {
+                        this._lmFsTok = null;
                         return;
-                    self.sendAction(19);
+                    }
+                    const sent = this.sendAction(19);
+                    if (!owns()) {
+                        if (this._lmFsTok === tok)
+                            this._lmFsTok = null;
+                        return;
+                    }
+                    if (sent) {
+                        this._lmFsTok = null;
+                        return;
+                    }
+                    /* RA-02-08: the remote result of 18 alone is unknown. Do not retry, send
+                     * another toggle, or claim a rollback. Disable local follow authority until
+                     * a confirmed spawn or a new connection resets the transaction. */
+                    tok.state = 'incomplete';
+                    this.isSpectateEnabled = false;
+                    this._lmSpecLb = null;
+                    this._lmSpecCell = null;
+                    lmSetFreeSpectate(this, false);
+                    if (owns() && typeof this._lmUiNotice === 'function')
+                        this._lmUiNotice('warning', lmT('game1.sigmally.spectateIncomplete'));
                 }, 100);
             }
             return true;
@@ -267,7 +337,8 @@
             return this.sendAction(22);
         },
         sendEject() {
-            this.sendPosition();
+            if (!aimForAct(this))
+                return false;
             if (this.serverType === 'senpa') {
                 // Senpa eject: opcode 23 + unitId(u8) + isMacro(u8)=0
                 var ejBuf = new ArrayBuffer(3);
@@ -286,7 +357,8 @@
             return this.sendAction(21);
         },
         sendSplit() {
-            this.sendPosition();
+            if (!aimForAct(this))
+                return false;
             var before = this.playerCells ? this.playerCells.length : 0;
             var ok = false;
             if (this.serverType === 'senpa') {
@@ -315,7 +387,8 @@
         sendDoubleSplit() {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
-                this.sendPosition();
+                if (!aimForAct(this))
+                    return false;
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22);
@@ -331,7 +404,8 @@
                 return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendPosition();
+                if (!aimForAct(this))
+                    return false;
                 if (!this.sendAction(28))
                     return false; // 0x1C
                 if (this.play && window.LMEvents._has('split'))
@@ -343,7 +417,8 @@
         sendTripleSplit() {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
-                this.sendPosition();
+                if (!aimForAct(this))
+                    return false;
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22);
@@ -359,7 +434,8 @@
                 return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendPosition();
+                if (!aimForAct(this))
+                    return false;
                 if (!this.sendAction(26))
                     return false; // 0x1A
                 if (this.play && window.LMEvents._has('split'))
@@ -371,7 +447,8 @@
         sendQuadSplit() {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
-                this.sendPosition();
+                if (!aimForAct(this))
+                    return false;
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22);
@@ -387,7 +464,8 @@
                 return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendPosition();
+                if (!aimForAct(this))
+                    return false;
                 if (!this.sendAction(27))
                     return false; // 0x1B
                 if (this.play && window.LMEvents._has('split'))

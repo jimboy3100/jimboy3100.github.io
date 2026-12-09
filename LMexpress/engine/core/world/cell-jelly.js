@@ -633,4 +633,50 @@
         };
     }).call(ogarbasicassembly.prototype);
 })();
+/* RA-06-02: the transformed perimeter's packed positions must agree with the angular
+ * slots that placeJellyPoints and movePoints will next use. The callers have already
+ * moved x/y and the last step centre. For a reflection on an integral angular grid,
+ * swap values, not the bound point views (their indices must stay fixed).
+ * An odd grid on an X reflection, or a scale change, cannot represent that geometry
+ * exactly with Jelly's radius and fixed angles (server sizes do not scale).
+ * Settle just this perimeter at its new centre, keeping its point count and pool.
+ * Liquid uses the same point storage but no pointsVel; its own transform epoch owns it. */
+function lmJellyReindexAfterTransform(cell, kx, ky, x, y) {
+    var pts = cell.points, vel = cell.pointsVel;
+    if (!pts || pts.length < 3 || !vel || vel.length !== pts.length || typeof cell.placeJellyPoints !== 'function')
+        return;
+    if (Math.abs(kx - 1) < 1e-8 && Math.abs(ky - 1) < 1e-8)
+        return;
+    var n = pts.length, flipX = kx < 0, flipY = ky < 0;
+    var exact = Math.abs(Math.abs(kx) - 1) < 1e-8 && Math.abs(Math.abs(ky) - 1) < 1e-8 &&
+        (!flipX || n % 2 === 0);
+    if (exact) {
+        for (var i = 0; i < n; i++) {
+            var j = ((flipX ? n / 2 - i : i) * (flipY ? -1 : 1) + n) % n;
+            if (j <= i)
+                continue;
+            var a = pts[i], b = pts[j], px = a.x, py = a.y, rl = a.rl, v = vel[i];
+            a.x = b.x;
+            a.y = b.y;
+            a.rl = b.rl;
+            vel[i] = vel[j];
+            b.x = px;
+            b.y = py;
+            b.rl = rl;
+            vel[j] = v;
+        }
+        return;
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(cell.size))
+        return;
+    for (var i = 0; i < n; i++) {
+        pts[i].rl = cell.size;
+        vel[i] = 0;
+    }
+    cell.placeJellyPoints(x, y);
+    cell.maxPointRad = cell.size + (cell.isVirus ? (defaultSettings.virusSpikesSize || 6) : 0);
+    cell._lmJellyTouching = false;
+    cell._lmJellyHeld = false;
+    cell._lmJellyCX = cell._lmJellyCY = NaN;
+}
 window._lmCore_cell_jelly = true;

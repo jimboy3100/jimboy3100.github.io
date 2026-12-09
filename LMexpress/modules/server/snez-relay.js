@@ -274,9 +274,12 @@
                 /* the current server's token, not the player's typing in the box (runtime-globals.js
                  * _lmTokenBoxValue): a typed, not joined token was sent as where the player is (#146 LM-SEARCH-08) */
                 var serverToken = typeof _lmTokenBoxValue === 'function' ? _lmTokenBoxValue('server-token') : $('#server-token').val();
-                var servertemp = (window.realmode != null && window.region != null)
-                    ? 'live-arena-' + serverToken + '.agar.io&r=' + $('#region').val() + '&m=' + window.realmode
-                    : 'live-arena-' + serverToken + '.agar.io';
+                /* Keep account/restriction presence working, but do not publish a non-public
+                 * endpoint or replace it with a different, joinable server. */
+                var publicToken = relayPublicToken(serverToken);
+                var servertemp = !publicToken ? '' : (window.realmode != null && window.region != null)
+                    ? 'live-arena-' + publicToken + '.agar.io&r=' + $('#region').val() + '&m=' + window.realmode
+                    : 'live-arena-' + publicToken + '.agar.io';
                 var tag = (document.getElementById(elements.tag));
                 if (!nick || !tag)
                     return;
@@ -491,43 +494,79 @@
     function snezRegionMode(region, mode) {
         return { region: normalizeSnezText(region, 50), mode: normalizeSnezText(mode, 50) };
     }
-    function parseSnezServer(serverValue) {
-        var server = normalizeSnezText(serverValue, 500);
-        var token = '', where = snezRegionMode('', '');
-        if (!server)
+    /* Public relay tokens are a narrower contract than locally connectable endpoints.
+     * Preserve bytes; never turn an unknown query or credential into a different server
+     * by silently stripping it. The numeric LegendWorld srv selector is the only public
+     * routing query currently documented by the client contract. Extend only on evidence. */
+    function relayPublicToken(value) {
+        var token = String(value == null ? '' : value).trim();
+        if (!token || token.length > 200 || /[\s\\#\u0000-\u001f\u007f]/.test(token) || /%(?![0-9a-f]{2})/i.test(token))
             return null;
-        /* the presence string updateDetails sends: 'live-arena-' + token + '.agar.io' [+ '&r=' + region + '&m=' + mode];
-           the token can be packed, host:port, host/path or a whole wss:// arena address */
-        var presence = server.match(/^live-arena-(.+?)\.agar\.io(?=&r=|&m=|$)/);
-        if (presence && /^(wss?:\/\/)?[A-Za-z0-9._:\/-]{1,200}$/.test(presence[1])) {
-            token = presence[1];
-            var rest = server.slice(presence[0].length);
+        var address = /^(wss?:\/\/)?(\[[0-9a-f:.]+\](?::\d+)?|[a-z0-9._-]+(?::\d+)?)(\/[a-z0-9._~!$'()*+,;=:@/%-]*)?(\?.*)?$/i.exec(token);
+        if (!address)
+            return null;
+        var query = address[4];
+        if (query && !(address[2].toLowerCase() === 'legendworld.legendmod.ml:2053' &&
+            (!address[3] || address[3] === '/') && /^\?srv=\d{1,9}$/.test(query)))
+            return null;
+        try {
+            var parsed = new URL(address[1] ? token : 'wss://' + token);
+            if (!parsed.hostname || parsed.username || parsed.password)
+                return null;
+        }
+        catch (_error) {
+            return null;
+        }
+        return token.replace(/^wss?:\/\//i, function (scheme) { return scheme.toLowerCase(); });
+    }
+    function parseSnezServer(serverValue) {
+        /* Do not truncate or remove interior characters from an endpoint. */
+        var server = String(serverValue == null ? '' : serverValue).trim();
+        if (!server || server.length > 500 || /[\u0000-\u001f\u007f]/.test(server))
+            return null;
+        var where = snezRegionMode('', '');
+        /* Existing presence envelope: only the suffix after the final .agar.io is
+         * metadata. A private endpoint's own path/query must never supply r or m. */
+        var presence = /^live-arena-(.+)\.agar\.io((?:&(?:r|m)=[^&#]*){0,2})$/i.exec(server);
+        if (presence) {
+            var publicToken = relayPublicToken(presence[1]);
+            if (!publicToken)
+                return null;
+            var rest = presence[2];
+            if (rest && !/^(?:&[rm]=[^&#]*){1,2}$/.test(rest))
+                return null;
             if (rest && typeof window.getParameterByName === 'function') {
                 where = snezRegionMode(window.getParameterByName('r', rest), window.getParameterByName('m', rest));
             }
-            return { token: token, region: where.region, mode: where.mode };
+            return { token: publicToken, region: where.region, mode: where.mode };
         }
-        try {
-            var parsedUrl = new URL(server.indexOf('://') === -1 ? 'wss://' + server : server);
-            var host = parsedUrl.hostname;
-            var arenaMatch = host.match(/^live-arena-([A-Za-z0-9._-]+)\.agar\.io$/i);
-            /* another address keeps its port and path, as a token of the presence string: two servers
-             * of one host were one token, the default port's (#146 LM-SEARCH-07) */
-            var path = parsedUrl.pathname && parsedUrl.pathname !== '/' ? parsedUrl.pathname : '';
-            token = arenaMatch ? arenaMatch[1] : parsedUrl.host + path;
-            where = snezRegionMode(parsedUrl.searchParams.get('r'), parsedUrl.searchParams.get('m'));
-        }
-        catch (error) {
-            var fallbackMatch = server.match(/live-arena-([A-Za-z0-9._-]+)\.agar\.io/i);
-            if (!fallbackMatch)
-                return null;
-            token = fallbackMatch[1];
-            if (typeof window.getParameterByName === 'function') {
-                where = snezRegionMode(window.getParameterByName('r', server), window.getParameterByName('m', server));
+        /* Raw legacy official arena URL: r/m are metadata only for the official
+         * root endpoint. Unknown routing values are not an arena alias. */
+        var official = /^(?:wss?:\/\/)?live-arena-([a-z0-9._-]+)\.agar\.io(?::443)?\/?(\?(?:[rm]=[^&#]*)(?:&[rm]=[^&#]*)?)?$/i.exec(server);
+        if (official) {
+            if (official[2]) {
+                if (!/^\?(?:[rm]=[^&#]*)(?:&[rm]=[^&#]*)?$/.test(official[2]))
+                    return null;
+                try {
+                    var metadata = new URL(/^wss?:\/\//i.test(server) ? server : 'wss://' + server).searchParams;
+                    if (metadata.getAll('r').length > 1 || metadata.getAll('m').length > 1)
+                        return null;
+                    where = snezRegionMode(metadata.get('r'), metadata.get('m'));
+                }
+                catch (_error) {
+                    return null;
+                }
             }
+            var arena = relayPublicToken(official[1]);
+            return arena ? { token: arena, region: where.region, mode: where.mode } : null;
         }
-        if (!token || token.length > 200 || !/^[A-Za-z0-9._:\/-]+$/.test(token))
+        /* Raw private endpoint: the codec's scheme-less token, without URL
+         * serialization (which changes explicit ports, dot segments and escaping).
+         * Transport-scheme round trips remain the deferred SEARCH-10 decision. */
+        var token = relayPublicToken(server);
+        if (!token)
             return null;
+        token = token.replace(/^wss?:\/\//i, '');
         return { token: token, region: where.region, mode: where.mode };
     }
     /* a players_list entry (relay server data) */
@@ -624,10 +663,22 @@
         /* the query, read once: the request sends it and the reply is matched with it (an edit of
          * the box before the socket opened or before the reply changed them: #146 LM-SEARCH-03) */
         var query = lookup != null ? lookup : String($('#searchInput').val() || '').trim();
+        /* Guard the transport too, including a URL passed as a launch's player name.
+         * Ordinary nickname queries keep their existing semantics. */
+        var endpointQuery = /^(?:[a-z][a-z0-9+.-]*:\/\/|\[[^\]]+\](?::\d+)?(?:[/?#]|$)|[^\s/?#@:]+:\d+(?:[/?#]|$)|[^\s/?#]+\.[^\s/?#]+[/?#]|[^\s/?#]+\?[^#]*=|[^\s/?#@]+:[^\s/?#@]+@\S)/i.test(query);
+        var permittedQuery = lookup !== null || endpointQuery ? relayPublicToken(query) !== null : true;
         var generation = ++snezClientGeneration;
         var previous = activeSnezClients[purpose];
-        if (previous)
-            previous.disconnect();
+        /* A transport failure is not an authoritative empty players list. The same
+         * terminal callback also settles a superseded owner (after it is no longer current). */
+        function settleFailure(owner) {
+            var callback = owner.onCloseCallback;
+            owner.onCloseCallback = null;
+            owner.onDataReady = null;
+            owner.disconnect();
+            if (typeof callback === 'function')
+                callback();
+        }
         var client = {
             server: 'wss://api.legendmod.ml/lm-ws',
             ws: null,
@@ -642,12 +693,17 @@
             connect: function () {
                 if (!client.isCurrent())
                     return;
+                if (!permittedQuery) {
+                    settleFailure(client);
+                    return;
+                }
                 var socket;
                 try {
                     socket = new WebSocket(client.server);
                 }
                 catch (error) {
                     console.warn('[SNEZ] WebSocket creation failed:', error);
+                    settleFailure(client);
                     return;
                 }
                 client.ws = socket;
@@ -656,21 +712,19 @@
                         return;
                     client.isOpen = true;
                     client.send({ type: 'search', data: query });
-                    if (typeof client.onOpenCallback === 'function')
+                    if (client.isCurrent() && client.ws === socket && typeof client.onOpenCallback === 'function')
                         client.onOpenCallback();
                 };
                 socket.onclose = function () {
-                    if (client.ws === socket) {
-                        client.ws = null;
-                        client.isOpen = false;
-                    }
-                    if (client.isCurrent() && typeof client.onCloseCallback === 'function')
-                        client.onCloseCallback();
+                    if (!client.isCurrent() || client.ws !== socket)
+                        return;
+                    settleFailure(client);
                 };
                 socket.onerror = function (error) {
-                    if (!client.isCurrent())
+                    if (!client.isCurrent() || client.ws !== socket)
                         return;
                     console.warn('[SNEZ] WebSocket error:', error);
+                    settleFailure(client);
                 };
                 socket.onmessage = function (event) {
                     if (!client.isCurrent() || client.ws !== socket)
@@ -725,16 +779,17 @@
                     }
                     catch (error) {
                         console.warn('[SNEZ] Invalid players_list JSON:', error);
-                        client.finish([]);
+                        settleFailure(client);
                         return client;
                     }
                 }
                 if (!Array.isArray(data)) {
-                    client.finish([]);
+                    settleFailure(client);
                     return client;
                 }
                 var searchValue = query;
                 var results = [];
+                var malformedMatch = false;
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
                     /* a players_list entry: any JSON value (the test below keeps the objects) */
                     var player = data[playerIndex];
@@ -744,14 +799,26 @@
                     var server = String(player.server || '');
                     var matchesNickname = searchValue.length > 0 && nickname.toLowerCase().indexOf(searchValue.toLowerCase()) !== -1;
                     var matchesServer = searchValue.length >= 4 && server.indexOf(searchValue) !== -1;
-                    if (!matchesNickname && !matchesServer)
+                    /* For metadata, compare canonical parsed tokens, including case-sensitive
+                     * routing values. Raw substring matching loses equivalent authority spellings. */
+                    if (lookup === null && !matchesNickname && !matchesServer)
                         continue;
                     var record = parseSnezPlayerRecord(player);
-                    if (!record)
+                    if (!record) {
+                        if (matchesNickname || matchesServer)
+                            malformedMatch = true;
+                        continue;
+                    }
+                    if (lookup !== null && _lmServerKey(record.token) !== _lmServerKey(searchValue))
                         continue;
                     results.push(record);
                     if (lookup == null)
                         appendSafeSnezLog(record);
+                }
+                /* A matching record without a usable destination is not proof of absence. */
+                if (malformedMatch && ifcalled === 'NoText') {
+                    settleFailure(client);
+                    return client;
                 }
                 window.showonceusers3 = results.length;
                 if (results.length > 0 && ifcalled == null)
@@ -778,17 +845,22 @@
                 }
                 catch (error) {
                     console.warn('[SNEZ] Send failed:', error);
+                    if (client.isCurrent())
+                        settleFailure(client);
                 }
             }
         };
         activeSnezClients[purpose] = client;
         window.client2 = client;
+        if (previous)
+            settleFailure(previous);
         return client;
     }
     LM.server.presenceSkinURL = _lmPresenceSkinURL;
     LM.server.startRelay = SNEZServers;
     LM.server.searchRelay = getSNEZServers;
     LM.server.parseServer = parseSnezServer;
+    LM.server.relayPublicToken = relayPublicToken;
     LM.server.parsePlayerRecord = parseSnezPlayerRecord;
     LM.server.appendSafeLog = appendSafeSnezLog;
     if (typeof window._lmPresenceSkinURL !== 'function')

@@ -915,6 +915,22 @@
      * at the end is only the transport inside it. base, cpRec: the starting states (see CARRY) */
     var P: RsPlay = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0, resumeT: null, origin: null };
     var playEpoch = 0;
+    type RsInFlight = {
+        at: number;
+        rec: RsRec;
+        orig: RsOrigin | null;
+        lm: LmConnection;
+        sock: WebSocket | null;
+        seq: number;
+        ep: number;
+        protoEp: number;
+        promise: Promise<void>;
+    };
+    var inFlightProto: RsInFlight | null = null;
+    function hasPendingProto(): boolean {
+        var l = LM();
+        return !!(inFlightProto || (l && l._lmProtoTail));
+    }
     var SPEEDS = [0.25, 0.5, 1, 2, 4];
     /* fx: colour filter of the replay's cells ('' none, grey, sepia, hue) */
     var FX = ['', 'grey', 'sepia', 'hue'];
@@ -1020,6 +1036,7 @@
         if (P.timer) { clearTimeout(P.timer); P.timer = 0; }
         if (P.ff && P.ff.timer) clearTimeout(P.ff.timer);
         P.ff = null;
+        inFlightProto = null;
         window._lmReplayHoldUntil = 0;
     }
     /* The one end of a playback session: another recording chosen or imported, the recording gone,
@@ -1031,6 +1048,7 @@
         stopTimers();
         P.driving = false;
         P.playing = false;
+        P.seekFailed = false;
         P.stopAt = 0;
         P.resumeT = P.cpRec = null;
         P.cpN = 0;
@@ -1141,10 +1159,14 @@
      * shown already or is skipped over. 2: this packet's chat lines are still in the chat box
      * (P.chatTo: the packets of this session whose chat lines are there). The packet number goes
      * with its chat lines (window._lmRpAt), so seeking back can take them out again. */
-    function handle(i: number, quiet?: boolean) {
+    function handle(i: number, quiet?: boolean): 'sync' | 'refused' | RsInFlight {
         var d = rsNeed(REC).arr[i], l = LM();
-        if (!d || !l) return;
+        if (!d || !l) return 'sync';
         if (P.cpRec && rsNeed(REC).cpSet[i] && !P.cpRec[i] && P.cpN < CP_MAX) { P.cpRec[i] = grab(); P.cpN++; }
+        var rec = rsNeed(REC), orig = P.origin, ep = playEpoch;
+        var sock = l.socket, seq = l._connectSeq || 0;
+        var prevTail = l._lmProtoTail || null;
+        var prevProtoEp = l._lmProtoEpoch || 0;
         window._lmRpAt = i;
         lmSetReplayQuiet(quiet ? (i < P.chatTo ? 2 : 1) : 0);
         try { l.handleMessage(d); } catch (e) {
@@ -1154,7 +1176,50 @@
             lmSetReplayQuiet(0);
             window._lmRpAt = -1;
         }
+        if (REC !== rec || P.origin !== orig || playEpoch !== ep || !active() || LM() !== l || l.socket !== sock || (l._connectSeq || 0) !== seq) {
+            return 'sync';
+        }
+        var curProtoEp = l._lmProtoEpoch || 0;
+        if (curProtoEp !== prevProtoEp) return 'refused';
+        var curTail = l._lmProtoTail || null;
+        if (curTail && curTail !== prevTail && typeof curTail.then === 'function') {
+            return { at: i, rec: rec, orig: orig, lm: l, sock: sock, seq: seq, ep: ep, protoEp: prevProtoEp, promise: curTail };
+        }
         if (i >= P.chatTo) P.chatTo = i + 1;
+        return 'sync';
+    }
+    function abortRefusedPacket(at: number) {
+        P.seekFailed = true;
+        if (P.ff && P.ff.timer) clearTimeout(P.ff.timer);
+        P.ff = null;
+        inFlightProto = null;
+        window._lmReplayHoldUntil = 0;
+        if (P.warnCount < 5) { P.warnCount++; console.warn('[Replay Studio] packet ' + at + ' refused by inflate queue'); }
+        toast('warning', T('badFile'));
+        pause();
+    }
+    function watchInFlight(inf: RsInFlight, onDone: () => void) {
+        inFlightProto = inf;
+        inf.promise.then(function () {
+            if (inFlightProto !== inf || REC !== inf.rec || P.origin !== inf.orig || playEpoch !== inf.ep || !active() ||
+                LM() !== inf.lm || inf.lm.socket !== inf.sock || (inf.lm._connectSeq || 0) !== inf.seq) {
+                return;
+            }
+            inFlightProto = null;
+            if ((inf.lm._lmProtoEpoch || 0) !== inf.protoEp) {
+                abortRefusedPacket(inf.at);
+                return;
+            }
+            if (inf.at >= P.chatTo) P.chatTo = inf.at + 1;
+            if (P.pos === inf.at) setPos(inf.at + 1);
+            onDone();
+        }, function () {
+            if (inFlightProto !== inf || REC !== inf.rec || P.origin !== inf.orig || playEpoch !== inf.ep || !active() ||
+                LM() !== inf.lm || inf.lm.socket !== inf.sock || (inf.lm._connectSeq || 0) !== inf.seq) {
+                return;
+            }
+            abortRefusedPacket(inf.at);
+        });
     }
     /* Toasts have no one place in the game to check: while the packets of a seek are handled (one
      * slice, synchronously) a toastr whose toasts do nothing stands in. Returns the real one. */
@@ -1189,6 +1254,7 @@
         if (!active()) { if (P.driving) dispose('stopped'); return; }
         /* active(): REC is the recording played (cast to RsRec below) */
         if (!P.playing) return;
+        if (inFlightProto) return;
         refreshRec();
         var now = performance.now(), vt = vNow(now), k = 0;
         if (P.dir < 0) {
@@ -1210,11 +1276,21 @@
         var overBudget = false;
         while (P.pos < lim && rsNeed(REC).t[P.pos] <= vt && k < 300) {
             var at = P.pos, rec = REC, orig = P.origin, ep = playEpoch;
-            handle(at);
+            var res = handle(at);
             /* Commit the applied packet if still in the same session/origin/seek epoch, then pause or yield (#134 LM-B34). */
             var sameOrigin = !!rec && REC === rec && P.origin === orig && playEpoch === ep && active();
-            if (sameOrigin && P.pos === at) setPos(at + 1);
-            if (!sameOrigin || !P.playing || P.ff) return;
+            if (!sameOrigin) return;
+            if (res === 'refused') { abortRefusedPacket(at); return; }
+            if (res !== 'sync') {
+                watchInFlight(res, function () {
+                    dlSync(false);
+                    if (P.playing && !P.ff) tick();
+                    else ui();
+                });
+                return;
+            }
+            if (P.pos === at) setPos(at + 1);
+            if (!P.playing || P.ff) return;
             k++;
             /* Share the 25 ms slice budget with seekTo so heavy backlog bursts yield cleanly. */
             if (performance.now() - now > 25) { overBudget = true; break; }
@@ -1301,6 +1377,15 @@
         }
         ui();
     }
+    function finishSeek(job: RsJob) {
+        P.ff = null;
+        window._lmReplayHoldUntil = 0;
+        setPos(P.pos);
+        dlSync(true);
+        if (job.resume && job.rev && P.dir < 0) revStepDone(job);
+        else if (job.resume) play(); else ui();
+        overlayOn();
+    }
     /* run packets until target (packets handled), in slices of ~25 ms; rev: a step of playing backwards */
     function seekTo(target: number, resume?: boolean | null, rev?: boolean) {
         if (!REC) return;
@@ -1309,18 +1394,26 @@
         if (!P.driving || !active()) { startReplay(REC.key, target, resume == null ? P.playing : resume); return; }
         var wasPlaying = resume == null ? (P.playing || !!(P.ff && P.ff.resume)) : resume;
         if (P.stopAt && target >= P.stopAt) P.stopAt = 0;
+        var hadInFlight = inFlightProto;
         playEpoch++;
         stopTimers();
         P.playing = false;
+        P.seekFailed = false;
         /* a seek asked for starts at its packet's time (a step of playing backwards keeps the clock) */
         if (!rev) P.resumeT = null;
         /* back: the packets only add, change and remove, so the world is emptied and rebuilt from a
          * complete starting point (cells of the later position would stay as ghosts) */
         /* the chat lines of the packets from target on go too (they come again when played) */
         /* A nested forward seek also needs a starting world: the outer reset has emptied it. */
-        if (target < P.pos || rebuildDepth > 0) {
+        var curL = LM();
+        var reuseInFlight = !!(hadInFlight && target > hadInFlight.at && rebuildDepth === 0 &&
+            hadInFlight.rec === REC && hadInFlight.orig === P.origin &&
+            curL === hadInFlight.lm && curL.socket === hadInFlight.sock && (curL._connectSeq || 0) === hadInFlight.seq &&
+            (curL._lmProtoEpoch || 0) === hadInFlight.protoEp);
+        if (target < P.pos || rebuildDepth > 0 || (hadInFlight && !reuseInFlight)) {
             if (rebuildAt(target) < 0) return;
             if (target < P.chatTo) { if (window.lmReplayChatCut) window.lmReplayChatCut(+window._lmRpSess || 0, target); P.chatTo = target; }
+            hadInFlight = null;
         }
         var job = P.ff = { target: target, resume: wasPlaying, timer: 0, from: P.pos, rev: !!rev, t0: performance.now() };
         if (rev && LM()) LM().playingReplayRecord = target;
@@ -1328,14 +1421,34 @@
             job.timer = 0;
             if (P.ff !== job) return;
             if (!active()) { dispose('stopped'); return; }
+            if (inFlightProto) return;
             var t0 = performance.now(), toasts = hushToasts();
             try {
                 while (P.pos < job.target) {
                     if (P.ff !== job || !active()) break;
                     var at = P.pos;
-                    handle(at, true);
+                    var res = handle(at, true);
                     /* a callback of the packet sought or ended the session: this job handles nothing more */
                     if (P.ff !== job) return;
+                    if (res === 'refused') {
+                        abortRefusedPacket(at);
+                        return;
+                    }
+                    if (res !== 'sync') {
+                        window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                        watchInFlight(res, function () {
+                            if (P.ff !== job) return;
+                            if (!active()) { dispose('stopped'); return; }
+                            if (P.pos < job.target) {
+                                window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                                step();
+                                return;
+                            }
+                            finishSeek(job);
+                        });
+                        ui();
+                        return;
+                    }
                     setPos(at + 1);
                     /* D-17: the 25 ms budget after every packet (one packet cannot be split; a heavy
                      * world update takes 15-20 ms, four of them ran past 60 ms) */
@@ -1350,16 +1463,26 @@
                 window._lmReplayHoldUntil = performance.now() + HOLD_MS;
                 job.timer = setTimeout(step, 0); ui(); return;
             }
-            P.ff = null;
-            window._lmReplayHoldUntil = 0;
-            setPos(P.pos);
-            dlSync(true);
-            if (job.resume && job.rev && P.dir < 0) revStepDone(job);
-            else if (job.resume) play(); else ui();
-            overlayOn();
+            finishSeek(job);
         };
         /* the frame is held from the first slice on (a slice that ends the job lets go again) */
         window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+        if (reuseInFlight && hadInFlight) {
+            var resumedInFlight: RsInFlight = {
+                at: hadInFlight.at, rec: hadInFlight.rec, orig: hadInFlight.orig,
+                lm: hadInFlight.lm, sock: hadInFlight.sock, seq: hadInFlight.seq,
+                ep: playEpoch, protoEp: hadInFlight.protoEp, promise: hadInFlight.promise
+            };
+            watchInFlight(resumedInFlight, function () {
+                if (P.ff !== job) return;
+                if (!active()) { dispose('stopped'); return; }
+                window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                if (P.pos < job.target) step();
+                else finishSeek(job);
+            });
+            ui();
+            return;
+        }
         step();
     }
     function seekTime(ms: number, resume?: boolean) { if (REC) seekTo(posAtTime(REC.t, REC.n, ms), resume); }
@@ -1368,14 +1491,31 @@
     function stepPacket(dir: number) {
         if (!REC) return;
         if (!P.driving || !active()) { startReplay(REC.key, Math.max(0, P.pos + dir), false); return; }
+        if (inFlightProto && !P.ff) {
+            seekTo(Math.max(0, Math.min(REC.n, inFlightProto.at + 1 + dir)), false);
+            return;
+        }
         var at = shownPos();
         pause();
         P.resumeT = null;
         if (dir > 0 && !P.ff) {
             if (P.pos < REC.n) {
                 var spAt = P.pos, spRec = REC, spOrig = P.origin, spEp = playEpoch;
-                handle(spAt);
-                if (REC === spRec && P.origin === spOrig && playEpoch === spEp && active() && P.pos === spAt) { setPos(spAt + 1); dlSync(false); }
+                var res = handle(spAt);
+                if (REC === spRec && P.origin === spOrig && playEpoch === spEp && active() && P.pos === spAt) {
+                    if (res === 'refused') { abortRefusedPacket(spAt); return; }
+                    if (res !== 'sync') {
+                        watchInFlight(res, function () {
+                            dlSync(false);
+                            if (P.playing && !P.ff) tick();
+                            else ui();
+                        });
+                        ui();
+                        return;
+                    }
+                    setPos(spAt + 1);
+                    dlSync(false);
+                }
             }
             ui();
         }
@@ -1469,6 +1609,7 @@
         openRec(key);
         P.driving = true;
         P.playing = false;
+        P.seekFailed = false;
         P.resumeT = null;
         P.warnCount = 0;
         /* the state before packet 0, no checkpoints yet */
@@ -1886,7 +2027,39 @@
     function addMemory(baseKey: string, packets: DataView[], spec: RsSpec, sideObj: unknown, libId: string | null) {
         var rp = window.RecordedProtocol, specs = window.RecordedArenasSpecifications, list = window.RecordedProtocolArenas;
         if (!rp || !specs || !list) return null;
-        for (var i = 0; i < list.length; i++) { var a0 = rp[list[i]]; if (libId && a0 && a0._lmLib === libId) return list[i]; }
+        var incomingSpec = spec.filter(function (v) { return !(v && typeof v === 'object'); });
+        var incomingSide = readSidecar(sideObj, packets.length);
+        var match: string | null = null;
+        for (var i = 0; libId && i < list.length; i++) {
+            var oldKey = list[i], a0 = rp[oldKey];
+            if (!a0 || a0._lmLib !== libId) continue;
+            var equal = false;
+            try {
+                var oldSide = a0._lm ? readSidecar(makeSidecar(a0._lm, a0.length), a0.length)
+                    : a0._lmSide || readSidecar(findSidecar(specs[oldKey]), a0.length);
+                var fields = function (rs: RsSide) {
+                    return [rs.est ? null : rs.t, !!rs.est, rs.s || [], rs.e || [],
+                        rs.c || [], rs.start || 0, rs.p || '', rs.dl || []];
+                };
+                equal = oldKey !== liveKey() && a0.length === packets.length &&
+                    JSON.stringify(savedSpec(oldKey, specs[oldKey]).filter(function (v) {
+                        return !(v && typeof v === 'object');
+                    })) === JSON.stringify(incomingSpec) &&
+                    JSON.stringify(fields(oldSide)) === JSON.stringify(fields(incomingSide));
+                for (var j0 = 0; equal && j0 < packets.length; j0++) {
+                    var x = a0[j0], y = packets[j0];
+                    if (!x || x.byteLength !== y.byteLength) { equal = false; break; }
+                    var u = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+                    var w = new Uint8Array(y.buffer, y.byteOffset, y.byteLength);
+                    for (var k0 = 0; k0 < u.length; k0++) {
+                        if (u[k0] !== w[k0]) { equal = false; break; }
+                    }
+                }
+            } catch (e) { equal = false; }
+            if (equal && match === null) match = oldKey;
+            else if (!equal) delete a0._lmLib;
+        }
+        if (match !== null) return match;
         /* Plan the eviction before mutating anything. Match the recorder's
          * protection for playing and saving entries; never evict a pending save
          * just to satisfy the count cap. */
@@ -1907,7 +2080,7 @@
         // Find a genuinely unused name before deleting older recordings.
         for (i = 1; rp[key] || specs[key]; i++) key = root + '(' + i + ')' + ext;
         var arr: RsRecording = packets.slice();
-        arr._lmSide = readSidecar(sideObj, packets.length);
+        arr._lmSide = incomingSide;
         if (libId) arr._lmLib = libId;
         evict.forEach(function (old) {
             if (shared) lmRecDrop(old);
@@ -1919,7 +2092,7 @@
             }
         });
         rp[key] = arr;
-        specs[key] = spec.filter(function (v) { return !(v && typeof v === 'object'); });
+        specs[key] = incomingSpec;
         list.push(key);
         return key;
     }
@@ -2226,6 +2399,7 @@
         urlJob: urlJob, T: T, K: K, toast: toast, need: rsNeed, isNum: isNum, ui: ui, select: select, setTab: setTab, close: close, refreshRec: refreshRec, recKeys: recKeys,
         recArr: recArr, liveKey: liveKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
         seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile,
+        hasPendingProto: hasPendingProto,
         unpackPackets: unpackPackets, lmFileParts: lmFileParts, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
         libUpdateMeta: libUpdateMeta, libError: libError, importError: importError, saveMemory: saveMemory, importFile: importFile, materialize: materialize, parseTags: parseTags,
         sortRecords: sortRecords, searchRecords: searchRecords, setProto: setProto, recProto: recProto, applyFx: applyFx, saveOpt: saveOpt, overlayClear: overlayClear,

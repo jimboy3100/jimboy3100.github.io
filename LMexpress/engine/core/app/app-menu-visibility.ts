@@ -76,6 +76,7 @@
                 $('#overlays').show();
             }
             $('#helloContainer').show();
+            if (window.LMGamepad && typeof window.LMGamepad.cancelHolds === 'function') window.LMGamepad.cancelHolds();
         },
         hideMenu(value) {
             /* not for a spawn Replay Studio handles again to rebuild (lmReplayChatCut) */

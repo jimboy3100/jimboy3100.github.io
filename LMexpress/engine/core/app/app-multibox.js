@@ -97,9 +97,10 @@
             /* an extra player (P3 on, or a slot added again while multibox runs) does not take the
              * focus at its first spawn: the player you control keeps it until you choose the new
              * one (Spect.beforecalculation, _lmFocusClaimed). P2 of mbEnable / the switch key does. */
-            if (unit)
-                unit._lmFocusClaimed = true;
-            return unit || null;
+            if (!unit || !unit.number)
+                return null;
+            unit._lmFocusClaimed = true;
+            return unit;
         },
         /* Owner (MB-UI): the slot Add Player opens next (the lowest free one, as lmMbPlayers.reserve
          * takes it) keeps the profile it has (saved, lmMbProfileSlots: P3 removed and added again
@@ -113,6 +114,8 @@
             if (typeof Spect !== 'undefined' && typeof Spect._lmNoUnitServer === 'function' && Spect._lmNoUnitServer())
                 return false;
             var reg = lmMbPlayers, sl;
+            if (reg._busy || reg.count() >= lmMbCapacity())
+                return false;
             for (sl = 2; sl <= LM_MB_MAX_PLAYERS && (reg.slots[sl] || reg.reserved[sl]); sl++)
                 ;
             if (sl > LM_MB_MAX_PLAYERS || typeof this._lmMbAsk !== 'function' || typeof profiles === 'undefined' || !profiles || !profiles.length)
@@ -122,8 +125,6 @@
                 return false;
             }
             if (lmMbProfileIdx(/** @type {LmMbUnit} a stand-in: only its slotId is read (lmMbSlotOf) */ ({ slotId: sl })) >= 0)
-                return false;
-            if (reg.count() >= lmMbCapacity())
                 return false;
             if (this._lmMbAskSlot === sl && this._lmMbAskToast)
                 return true;
@@ -268,9 +269,13 @@
                 if (sp.active !== true) {
                     if (selOrigin)
                         sp._lmPendingSelAuth = { origin: selOrigin, selectionSeq: selSeq, slotEpoch: sp.slotEpoch, connectionGeneration: sp.connectionGeneration, life: +sp._lmLife || 0 };
-                    sp.respawn();
-                    /* a respawn refused before it took the authorization: none left for a later one (#118) */
-                    sp._lmPendingSelAuth = null;
+                    try {
+                        sp.respawn();
+                    }
+                    finally {
+                        /* a respawn refused before it took the authorization: none left for a later one (#118) */
+                        sp._lmPendingSelAuth = null;
+                    }
                 }
                 return true;
             }
@@ -279,8 +284,12 @@
             if (!sp.active && !selectOnly) {
                 if (selOrigin)
                     sp._lmPendingSelAuth = { origin: selOrigin, selectionSeq: selSeq, slotEpoch: sp.slotEpoch, connectionGeneration: sp.connectionGeneration, life: +sp._lmLife || 0 };
-                sp.respawn();
-                sp._lmPendingSelAuth = null;
+                try {
+                    sp.respawn();
+                }
+                finally {
+                    sp._lmPendingSelAuth = null;
+                }
             }
             lmMbPlayers.selectPlayer(sp, 'chosen');
             return true;

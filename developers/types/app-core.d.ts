@@ -197,6 +197,7 @@ interface LmApplication {
     /* the feed macros: timers (null: none), the timer of the held and bot feed loops */
     feedInterval: number | null;
     feedIntervalPerm: number | null;
+    _lmPermFeedTok?: object | null;
     macroFeedActive?: boolean;
     macroFeedTimer?: number | null;
     macrobotFeedActive?: boolean;
@@ -450,7 +451,7 @@ interface LmSkinLoadQueue {
     process(): void;
 }
 /* app/app-skin-upload.js: the custom skin create request waiting for its answer */
-type LmSkinCreatePending = { createdAt: number; skinName: string; timeoutId: number | null };
+type LmSkinCreatePending = { createdAt: number; skinName: string; timeoutId: number | null; ownerCurrent?: (() => boolean) | null; sock?: WebSocket | null; seq?: number };
 /* app/xp-panel.js getOfficialAgarXpState: the level and XP the panels show */
 interface LmOfficialXpState { level: number; currentXp: number; totalXp: number; percent: number }
 interface Window {
@@ -463,7 +464,7 @@ interface Window {
     _lmLastPotionOpen: { slot: number; at: number };
     /* the potion open requests sent and not answered yet, oldest first (app-skin-upload.js openPotion,
      * world/proto-economy.js reads them; at most 3, each for 15 s) */
-    _lmPotionOpens?: Array<{ slot: number; at: number; user: boolean }>;
+    _lmPotionOpens?: Array<{ slot: number; at: number; user: boolean; sock?: WebSocket | null; seq?: number; epoch?: number }>;
     _userInitiatedPotionOpen: boolean;
     _lmSkinCreatePending: LmSkinCreatePending | null;
     /* app/app-ppv7.js: the waves received, the old team socket is off */
@@ -505,7 +506,8 @@ interface Window {
     /* account/user-settings.js (world/packet-dispatcher.js, modules/shop/skin-equip.js): the agar.io skin
      * the account wears, the one the server equipped, and the equip the player asked for */
     UserVanillaSkin: string | null;
-    serverEquippedSkinId: string;
+    serverEquippedSkinId: string | undefined;
+    _lmSkinEquipEpoch?: number | undefined;
     _lmLastSkinMismatchLogAt: number;
     _lmSkinEquipId: string | null;
     _lmSkinEquipTime: number;

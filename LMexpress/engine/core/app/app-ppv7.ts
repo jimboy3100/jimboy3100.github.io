@@ -1983,8 +1983,8 @@
             }
             /* the jelly perimeter (its points and the centre of its last step) is drawn too:
              * left, the next step laid it out and dented it at the old place */
-            /** @param {{ points?: ({ x: number, y: number } | null)[] | null, _lmJellyCX?: number, _lmJellyCY?: number }} c a cell (its jelly points) */
-            var flipJelly = function (c: { points?: ({ x: number, y: number } | null)[] | null, _lmJellyCX?: number, _lmJellyCY?: number }) {
+            /** @param {LmCell} c a cell (its jelly points) */
+            var flipJelly = function (c: LmCell) {
                 var pts = c.points;
                 for (var pj = 0; pts && pj < pts.length; pj++) {
                     var jp = pts[pj];
@@ -1994,6 +1994,8 @@
                 }
                 if (xFlipped && typeof c._lmJellyCX === 'number' && Number.isFinite(c._lmJellyCX)) c._lmJellyCX = legendmod.translateX(c._lmJellyCX);
                 if (yFlipped && typeof c._lmJellyCY === 'number' && Number.isFinite(c._lmJellyCY)) c._lmJellyCY = legendmod.translateY(c._lmJellyCY);
+                if (typeof lmJellyReindexAfterTransform === 'function') lmJellyReindexAfterTransform(c, xFlipped ? -1 : 1, yFlipped ? -1 : 1,
+                    xFlipped ? legendmod.translateX(c.x) : c.x, yFlipped ? legendmod.translateY(c.y) : c.y);
             };
 
             /*

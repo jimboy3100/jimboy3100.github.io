@@ -28,6 +28,8 @@ interface LmMergeOwnCell extends LmMassCell {
     /* the server's position (not the drawn one): a split piece's launch envelope */
     targetX?: number | null;
     targetY?: number | null;
+    _lmRawX?: number | null | undefined;
+    _lmRawY?: number | null | undefined;
     isPlayerCell?: boolean;
     isPlayerCellMulti?: boolean | undefined;
     /* the multibox unit (a Spect) that owns the cell, null when none (spect.js _lmAdoptOwn / _lmOwnDrop) */
@@ -47,6 +49,8 @@ interface LmMergeOwner {
     socket?: unknown;
     /* a multibox unit placed on the main frame (false: its raw frame, not flipped by Rotate Map) */
     mapOffsetFixed?: boolean | undefined;
+    getX?(v: number): number;
+    getY?(v: number): number;
 }
 
 /* live: performance.now(); replay: the recording's time (lmReplayClockMs); practice: the run's simulation time (LMPractice.liquidClockMs) */
@@ -73,6 +77,8 @@ interface LmMergeOwnerState {
     pCell: LmMergeOwnCell[];
     pX: number[];
     pY: number[];
+    pRawX: number[];
+    pRawY: number[];
     pInc: number[];
     pT: number;
     /* the frame of pX / pY (mergetimer.js basisOf: the Rotate Map flip, -1 raw) */
@@ -82,6 +88,8 @@ interface LmMergeOwnerState {
     cCell: LmMergeOwnCell[];
     cX: number[];
     cY: number[];
+    cRawX: number[];
+    cRawY: number[];
     cInc: number[];
     /* accepted updates observed (the pending window counts them) */
     upd: number;
@@ -110,6 +118,8 @@ interface LmMergePending {
     r: number;
     x: number;
     y: number;
+    rawX?: number;
+    rawY?: number;
     /* the frame of x / y (basisOf) */
     b: number;
     tp: number;

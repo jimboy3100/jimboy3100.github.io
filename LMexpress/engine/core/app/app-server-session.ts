@@ -286,7 +286,7 @@
             const server = parts.slice(1, 5).join('-');
             const region = awsRegions[parts[0]];
             text = `wss://web-arenas-live-v25-0.agario.miniclippt.com/${region}/${server}`; // 30/8/2024
-        } else if (!token.includes("s://")) {
+        } else if (!/^wss?:\/\//i.test(token)) {
             needBtoa = true;
             if (token === 'localhost') {
                 text = 'ws://localhost:8080'; //localhost without port defaults to 8080
@@ -297,7 +297,7 @@
             }
         } else {
             needBtoa = true;
-            text = token; //private servers
+            text = token.replace(/^wss?:\/\//i, function (scheme) { return scheme.toLowerCase(); }); //private servers
         }
         return { ws: text, needBtoa: needBtoa };
     }
@@ -308,6 +308,17 @@
     function deriveServerIdentity(ws: string, isRoomUrl: ((url: string) => boolean) | undefined): { text: string | null | undefined, needBtoa: boolean, serverIP?: string, serverArena?: string } {
         /** @type {{ text: string | null | undefined, needBtoa: boolean, serverIP?: string, serverArena?: string }} */
         var result: { text: string | null | undefined, needBtoa: boolean, serverIP?: string, serverArena?: string } = { text: null, needBtoa: false };
+        /* Official markers in a private path or routing query do not classify its host.
+         * Keep the existing codec's scheme-less private token and room ticket rule. */
+        var authority = /^wss?:\/\/([^/?#]+)(.*)$/i.exec(ws);
+        if (authority) {
+            var host = authority[1].replace(/:\d+$/, '').toLowerCase();
+            if (!/(?:^|\.)(?:agar\.io|agario\.miniclippt\.com)$/.test(host)) {
+                var endpoint = authority[1] + authority[2];
+                if (isRoomUrl && isRoomUrl(ws)) endpoint = endpoint.split('?')[0];
+                return { text: endpoint, needBtoa: true, serverIP: endpoint };
+            }
+        }
         var matchOld = ws.match(/ip-\d+/);
         var matchNew = ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
         var matchNew2 = ws.match(/livec-arena-([\w\d]+(\.tech)?)\.agar\.io\:[\w\d]+/); //original private servers

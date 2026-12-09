@@ -39,6 +39,7 @@
     var MAX_ITEMS = 200;
     var MAX_TEXT = 300;          /* characters kept per notification */
     var MAX_BYTES = 120000;      /* stored JSON is cut (oldest first) to stay under this */
+    var MAX_SAFE_ID = Number.MAX_SAFE_INTEGER || 9007199254740991;
     var DUCK_MS = 1500;          /* how long the video skins stay lowered when the sound's length is unknown */
     var DUCK_MAX_MS = 10000;     /* at most, for a long sound */
     var DUCK_LEVEL = 0.3;        /* their volume meanwhile, as a fraction */
@@ -153,7 +154,7 @@
             var it: Partial<Record<keyof NfItem, unknown>> | null = arr[i];
             if (!it || typeof it !== 'object') continue;
             var id = Number(it.id), t = Number(it.t);
-            if (!Number.isFinite(id) || id < 1 || Math.floor(id) !== id || seen[id]) continue;
+            if (!Number.isSafeInteger(id) || id < 1 || seen[id]) continue;
             if (!Number.isFinite(t) || t <= 0) continue;
             /* indexOf finds only the strings of TYPES and CATEGORIES */
             if (TYPES.indexOf(it.ty as string) < 0 || CATEGORIES.indexOf(it.c as string) < 0 || typeof it.m !== 'string') continue;
@@ -177,8 +178,23 @@
         var last = state.items.length ? state.items[state.items.length - 1].id : 0;
         /* compared after flooring: a stored 7.5 after the id 7 gave the next record the id 7 again (#146 B60) */
         var n = Math.floor(Number(o.nextId));
-        state.nextId = Number.isFinite(n) && n > last && n < 9e15 ? n : last + 1;
+        var okNext = Number.isSafeInteger(n) && n > last && (n < 9e15 || last >= 9e15 - 1);
+        state.nextId = okNext ? n : last + 1;
         return state;
+    }
+
+    /** @param {NfState} st @param {NfPrefs | null} p */
+    function compactIds(st: NfState, p: NfPrefs | null) {
+        if (st.nextId <= MAX_SAFE_ID && (!st.items.length || st.items[st.items.length - 1].id <= MAX_SAFE_ID)) return;
+        var readId = p ? p.readId : 0;
+        var newReadId = 0;
+        for (var i = 0; i < st.items.length; i++) {
+            var newId = i + 1;
+            if (st.items[i].id <= readId) newReadId = newId;
+            st.items[i].id = newId;
+        }
+        st.nextId = st.items.length + 1;
+        if (p) p.readId = newReadId;
     }
 
     /* JSON for storage, oldest entries dropped until it fits maxBytes (characters). */
@@ -255,6 +271,8 @@
 
     /* state, prefs: set by load(), which every user calls first (the casts below: after load()) */
     var state: NfState | null = null, prefs: NfPrefs | null = null, saveTimer: number | null = null;
+    var prefsReloadBlocked = false;
+    var dirtyMutes: Record<string, boolean> = {};
 
     function load() {
         if (state) return;
@@ -262,6 +280,7 @@
         try { if (ls) { raw = ls.getItem(STORE_KEY); rawP = ls.getItem(PREFS_KEY); } } catch (e) { }
         state = parseStore(raw);
         prefs = parsePrefs(rawP);
+        compactIds(state, prefs);
         if (prefs.readId >= state.nextId) prefs.readId = state.nextId - 1;
     }
 
@@ -280,17 +299,42 @@
             var half = { nextId: state.nextId, items: state.items.slice(Math.floor(state.items.length / 2)) };
             if (writeKey(STORE_KEY, serializeStore(half))) state.items = half.items;
         }
+        if (prefsReloadBlocked) {
+            if (!tryReloadPrefs()) return;
+            try { ui.syncMutes(); } catch (eSync) { }
+        }
         writeKey(PREFS_KEY, JSON.stringify(prefs));
     }
 
     /* The muted categories stored now into the running prefs: an import or a cloud download wrote
      * them (lmImportExtras, the muted field only) and the next save (the import's own toast, 1 s
      * later) would write the old ones back. The read mark and the list filter stay this device's. */
-    function reloadPrefs() {
+    function tryReloadPrefs(): boolean {
         load();
-        var ls = storage(), raw = null;
-        try { raw = ls && ls.getItem(PREFS_KEY); } catch (e) { }
-        ntNeed(prefs).muted = parsePrefs(raw).muted;
+        var ls = storage();
+        if (!ls || typeof ls.getItem !== 'function') {
+            prefsReloadBlocked = true;
+            return false;
+        }
+        var raw: string | null = null;
+        try {
+            raw = ls.getItem(PREFS_KEY);
+        } catch (e) {
+            prefsReloadBlocked = true;
+            return false;
+        }
+        var recovered = parsePrefs(raw).muted;
+        var curMuted = ntNeed(prefs).muted;
+        Object.keys(dirtyMutes).forEach(function (c) {
+            if (dirtyMutes[c]) {
+                if (curMuted[c]) recovered[c] = true;
+                else delete recovered[c];
+            }
+        });
+        ntNeed(prefs).muted = recovered;
+        prefsReloadBlocked = false;
+        dirtyMutes = {};
+        return true;
     }
 
     /* toasts come in bursts: write once they settle */
@@ -302,6 +346,7 @@
     /** @param {string} type @param {unknown} message @param {unknown} [title] */
     function record(type: string, message: unknown, title?: unknown) {
         load();
+        compactIds(ntNeed(state), prefs);
         var it = makeItem(type, message, title, ntNeed(state).nextId, now());
         if (!it.m) return null;
         ntNeed(state).nextId++;
@@ -671,6 +716,7 @@
                 boxes[c] = cb;
                 cb.addEventListener('change', function () {
                     if (cb.checked) ntNeed(prefs).muted[c] = true; else delete ntNeed(prefs).muted[c];
+                    if (prefsReloadBlocked) dirtyMutes[c] = true;
                     saveNow();
                 });
                 lab.appendChild(cb);
@@ -959,11 +1005,16 @@
             load();
             if (CATEGORIES.indexOf(cat) < 0) return;
             if (on) ntNeed(prefs).muted[cat] = true; else delete ntNeed(prefs).muted[cat];
+            if (prefsReloadBlocked) dirtyMutes[cat] = true;
             saveNow();
             ui.syncMutes();
         },
         /* the import (app-menu.js _lmImportLive) after it wrote lmNotificationPrefs */
-        reloadPrefs: function () { reloadPrefs(); try { ui.syncMutes(); } catch (e) { } },
+        reloadPrefs: function () {
+            var ok = tryReloadPrefs();
+            try { ui.syncMutes(); } catch (e) { }
+            if (!ok) throw new Error('Notification prefs read refused');
+        },
         soundVolume: soundVolume,
         duckPlayback: duckPlayback,
         channelVolume: channelVolume,
@@ -991,7 +1042,7 @@
             if (!saveTimer) return;
             /* Export / Import Settings reloads the page after writing the muted categories: the
              * stored ones are kept (a mute change is written at once, so nothing of ours is lost) */
-            if (root._lmSettingsReload) reloadPrefs();
+            if (root._lmSettingsReload) tryReloadPrefs();
             saveNow();
         });
         root.addEventListener('resize', function () { if (ui.bell) { ui.placedAt = null; refresh(); } });

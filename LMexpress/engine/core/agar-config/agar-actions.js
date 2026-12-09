@@ -123,16 +123,36 @@ function userLeaguesInfoRequest(_slot) {
 // genericVideoAdRewardTokenRequest: removed (superseded by application.requestAdRewardToken)
 /** @param {number | string} slot @param {boolean} [isUserAction] @returns {boolean | void} */
 window.openPotion = function (slot, isUserAction) {
-    /* application.openPotion records the request (slot and intent) once it is sent (#146 LM-ECON-01) */
+    /* application.openPotion records the request (slot and intent) once it is sent (#146 LM-ECON-01 / RA-17-02) */
     if (window.application && typeof window.application.openPotion === 'function') {
         return window.application.openPotion(slot, isUserAction);
     }
-    // Fallback: raw bytes if application not ready
-    if (!window.core || !window.core.proxyMobileData)
-        return;
-    window._userInitiatedPotionOpen = isUserAction !== false;
-    var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, Number(slot)];
-    window.core.proxyMobileData(bytes);
+    if (typeof window.lmAccountReady === 'function' && !window.lmAccountReady())
+        return false;
+    if (!window.core || typeof window.core.proxyMobileData !== 'function')
+        return false;
+    var n = parseInt(String(slot), 10);
+    if (!Number.isInteger(n) || n < 1 || n > 3)
+        return false;
+    var now = Date.now();
+    var lm = window.legendmod;
+    var curSock = lm ? lm.socket : null;
+    var curSeq = lm ? (lm._connectSeq || 0) : 0;
+    var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+    var q = (window._lmPotionOpens || []).filter(function (o) {
+        return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
+    });
+    if (q.some(function (o) { return (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at >= 15000); }))
+        return false;
+    if (q.length >= 3 || q.some(function (o) { return o.slot === n; }))
+        return false;
+    var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, n];
+    var sent = window.core.proxyMobileData(bytes) === true;
+    if (sent) {
+        q.push({ slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch });
+        window._lmPotionOpens = q;
+    }
+    return sent;
 };
 /** @param {number | string} slot @returns {boolean | void} */
 window.brewPotion = function (slot) {
@@ -312,23 +332,34 @@ window.changeSkin = function (productID) {
     // Mark that WE just equipped — suppress opcode 81 overwrites for 10 seconds
     window._lmSkinEquipTime = Date.now();
     window._lmSkinEquipId = productID;
+    window._lmSkinEquipEpoch = (window.legendmod && window.legendmod._lmAccountResponseEpoch) || 0;
     try {
-        var skinLink = legendmod.getLink(productID);
-        var skinUrl = skinLink ? skinLink[0] : null;
-        if (skinUrl) {
-            var nick = (profiles && profiles[application.selectedProfile])
-                ? profiles[application.selectedProfile].nick
-                : '';
-            if (nick) {
-                /* the agar.io skin just equipped: a vanilla skin */
-                application._lmSkinSet(nick, skinUrl, true);
+        var configuredTag = typeof window.getAgarUserSetting === 'function'
+            ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
+            : 'skin_empty';
+        if (productID && productID !== 'skin_empty' && productID !== configuredTag) {
+            var skinLink = legendmod.getLink(productID);
+            var skinUrl = skinLink ? skinLink[0] : null;
+            if (skinUrl) {
+                var nick = (profiles && profiles[application.selectedProfile])
+                    ? profiles[application.selectedProfile].nick
+                    : '';
+                if (nick) {
+                    /* the agar.io skin just equipped: a vanilla skin */
+                    application._lmSkinSet(nick, skinUrl, true);
+                }
+                application.loadSkin(application.customSkinsCache, skinUrl);
             }
-            application.loadSkin(application.customSkinsCache, skinUrl);
         }
     }
     catch (skinLinkErr) {
         // Non-critical: the skin is already equipped server-side
     }
+    try {
+        if (typeof window._lmVanillaPreviewSync === 'function')
+            window._lmVanillaPreviewSync();
+    }
+    catch (e) { }
     return true;
 };
 // ─── Expose application protocol functions on window for UI use ───
@@ -399,12 +430,16 @@ window._lmRegisterSoftPurchase =
         if (window._lmLiveSoftPurchaseEntry(key)) {
             return false;
         }
-        /** @type {LmSoftPurchaseEntry} */
+        var ownerCurrent = window.legendmod && typeof window.legendmod._lmAccountResponseContext === 'function'
+            ? window.legendmod._lmAccountResponseContext()
+            : null;
+        /** @type {LmSoftPurchaseEntry & { ownerCurrent?: (() => boolean) | null }} */
         var entry = {
             purchaseId: String(purchaseId || '').trim(),
             context: context || null,
             createdAt: Date.now(),
-            timeoutId: null
+            timeoutId: null,
+            ownerCurrent: ownerCurrent
         };
         entry.timeoutId =
             setTimeout(function () {
@@ -420,6 +455,9 @@ window._lmRegisterSoftPurchase =
                     timeoutId: null,
                     tombstoneUntil: Date.now() + 60000
                 };
+                if (entry.ownerCurrent && !entry.ownerCurrent()) {
+                    return;
+                }
                 var timeoutHandler = entry.context &&
                     entry.context.onTimeout;
                 if (typeof timeoutHandler ===
@@ -462,6 +500,9 @@ window._lmCancelSoftPurchase =
         var entry = window._lmTakeSoftPurchase(purchaseId);
         if (!entry) {
             return null;
+        }
+        if (entry.ownerCurrent && !entry.ownerCurrent()) {
+            return entry;
         }
         var failureHandler = entry.context &&
             entry.context.onFailure;
@@ -680,6 +721,30 @@ window._lmClearSkinCreatePending =
         }
         return pending;
     };
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('accountDomainRuntimeReset', function () {
+        if (window._lmSkinUploadState) {
+            window._lmSkinUploadState.busy = false;
+            window._lmSkinUploadState.originalButtonText = null;
+        }
+        window._lmSkinEquipEpoch = undefined;
+        var pending = (window._lmSkinCreatePending || null);
+        if (pending) {
+            var lm = window.legendmod;
+            var curSock = lm ? lm.socket : null;
+            var curSeq = lm ? (lm._connectSeq || 0) : 0;
+            if (pending.sock === undefined || pending.sock !== curSock || (pending.seq || 0) !== curSeq || (pending.ownerCurrent && !pending.ownerCurrent())) {
+                if (typeof window._lmClearSkinCreatePending === 'function')
+                    window._lmClearSkinCreatePending();
+                else {
+                    if (pending.timeoutId)
+                        clearTimeout(pending.timeoutId);
+                    window._lmSkinCreatePending = null;
+                }
+            }
+        }
+    });
+}
 /** @param {string} eventId @returns {boolean | void} */
 window.activateTimedEvent = function (eventId) { if (window.application)
     return window.application.activateTimedEvent(eventId); };

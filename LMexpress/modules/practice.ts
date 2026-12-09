@@ -342,59 +342,78 @@
         }
         /* keepOpen with the window open: the run waits, paused, until it closes (as open() pauses it) */
         var run: PrSession = ses = { cfg: (c as PrConfig), prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: !!opts.keepOpen && isOpen(), initializing: true, sock: null, w: null, view: null, key: '', best: null, timer: 0 };
+        /* The initial flush and selection emit synchronous events, before the stand-in socket
+         * exists to notify teardown. Retire only this run if another connection owns the client (#146 LM-B68). */
+        var startGen = l._connectSeq, startSock = l.socket;
+        var startupOwned = function () {
+            if (ses !== run) return false;
+            if (LM() === l && l._connectSeq === startGen && l.socket === startSock) return true;
+            if (run.timer) { clearInterval(run.timer); run.timer = 0; }
+            if (run.sock) run.sock.readyState = 3;
+            ses = null;
+            P.on = false;
+            /* The replacement owns connection state and recording flags; do not restore prev. */
+            hud(false);
+            overlayRemove();
+            ui();
+            return false;
+        };
         setRecording(true);
         try { l.flushCellsData(); } catch (e) { }
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         /* back to P1 through the one selection operation (an automatic why: no spawn; it calls
          * lmSetMbUnit, the one writer of the controlled unit, which sends multiboxSwap) */
         if (window.lmMbPlayers && typeof window.lmMbPlayers.selectPlayer === 'function') window.lmMbPlayers.selectPlayer(null, 'practice');
         else if (typeof window.lmSetMbUnit === 'function') window.lmSetMbUnit(0);
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         if (window.lmMbPlayers) window.lmMbPlayers.setMainHeld(false, 'practice');
+        if (!startupOwned()) return !!ses;
         l.play = false;
         l._spawnTransitGate = false;
         l.socket = run.sock = /** @type {PrSocket & WebSocket} */ ((makeSocket()) as PrSocket & WebSocket);
+        startSock = l.socket;
         l.ws = PRACTICE_WS;
         l.serverType = 'private';
         l.integrity = false;
         l.connectionIntegrity = false;
         l.connectionOpened = true;
         if (typeof l._lmConnTo === 'function') l._lmConnTo('practice', 'practice start');
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         /* entered from a Replay (playing, paused with Replay Studio closed, stopped or mid-seek): it is left
          * as a live join leaves it (world/ws-replay.js replayfunctions), once per session, now that the
          * stand-in URL is set (the Studio sees no replay and sends replayStop 'left' itself) */
         if (first && typeof lmReplayLeave === 'function') lmReplayLeave(l);
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         l.protocolKey = 0;
         l.clientKey = null;
         window.lmSetLegendWorld(false, 'practice start');
+        if (!startupOwned()) return !!ses;
         /* the server before's counts and join entrance, as a new connection (_lmConnResetServer) drops
          * them: from Expanding Land its tick rate stayed on the stats HUD (opcode 203, read without an
          * Expanding Land check) and a join entrance still running turned and scaled the Practice world */
         if (typeof l._lmClearServerCounts === 'function') l._lmClearServerCounts();
         l._elWorldEntrance = null;
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         l.vnr = 0;
         /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
         if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         if (!l.playerNick) l.playerNick = (c as PrConfig).name;
         run.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ ((S.createWorld(c)) as PrWorld);
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         run.view = S.createView();
         run.key = S.bestKey(c);
         var b = loadStore().best[run.key];
         run.best = b ? { s: b.s, g: b.g } : null;
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         P.on = true;
         run.initializing = false;
         /* the timer and every frame belong to this run (loop, feed and finished check it) */
         run.timer = setInterval(function () { loop(run); }, 15);
         loop(run);
         /* a listener replaced or stopped the run during its first frame: that start / stop did the rest */
-        if (ses !== run) return !!ses;
+        if (!startupOwned()) return !!ses;
         hud(true);
         overlayOn();
         if (isOpen() && !opts.keepOpen) close();
@@ -427,7 +446,7 @@
         /* a newer Practice run, a new connection (its generation) or another socket on the client */
         var superseded = function () { return !!ses || !!(l && (l._connectSeq !== gen || (l.socket && l.socket !== s.sock))); };
         /* superseded: this session's HUD and overlay go unless a newer Practice run has them now */
-        var yieldTo = function () { if (!ses && !again) { hud(false); overlayRemove(); } ui(); return false; };
+        var yieldTo = function () { if (!ses) { hud(false); overlayRemove(); } ui(); return false; };
         if (l) {
             if (s.sock && l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; if (!byClose && typeof l._lmConnTo === 'function') l._lmConnTo('idle', 'practice end'); }
             if (!byClose && !s.initializing) {

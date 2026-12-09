@@ -5,10 +5,35 @@
  * their member boundaries); loaded right after app-skin-jobs.js, so the application object
  * keeps its member order.
  */
+interface LmSkinConfigProv {
+    id: string;
+    kind: 'map' | 'free';
+    url: string;
+}
+interface LmSkinRecoveryOwner {
+    lm: LmConnection;
+    indexedCells: LmConnection['indexedCells'];
+    socket: LmConnection['socket'];
+    connectSeq: number;
+    protoEpoch: number;
+    mapRef: Record<string, string>;
+}
+interface LmApplication {
+    _lmSkinMarkConfig?(keys: string[], url: string, id: string, kind: 'map' | 'free'): void;
+    _lmRefreshConfigSkins?(): void;
+    _lmReconcileSkinAliases?(): void;
+    _lmScheduleSkinRecovery?(): void;
+    _lmDrainSkinRecovery?(owner: LmSkinRecoveryOwner | null): void;
+}
 (function () {
     var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var drawRender = window.drawRender;
+    const _lmSkinCfgProv = new WeakMap<Record<string, string>, Map<string, LmSkinConfigProv>>();
+    var _lmLastSkinsMapRef: Record<string, string> | null = null;
+    var _lmLastRecoveryMode = '';
+    var _lmRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+    var _lmRecoveryOwner: LmSkinRecoveryOwner | null = null;
 
     window._lmMergeDescriptors(application, {
         /*
@@ -209,18 +234,20 @@
             var cleanNick = nick.replace(_RE_CLAN_TAG, '').trim();
             var keys = [nick, nick + "#000000", cleanNick, cleanNick + "#000000"];
             if (color) keys.push(nick + color);
+            var pm = _lmSkinCfgProv.get(this.customSkinsMap);
             for (var k = 0; k < keys.length; k++) {
                 if (!keys[k]) continue;
                 /* keep the owned vanilla/flag skin that setPlayerSettings mapped for the own nick */
                 var mapped = String(this.customSkinsMap[keys[k]] || '');
                 if (window.UserVanillaSkin && mapped && mapped.indexOf(window.UserVanillaSkin) === 0) continue;
                 delete this.customSkinsMap[keys[k]];
+                if (pm) pm.delete(keys[k]);
             }
         },
         /* A teammate's skin from the team list (lmTeamSkinMap, rebuilt per leaderboard): exact
          * nick first in every renderer; loose (nick without symbols) only after the name map. */
-        teamSkinUrl(nick, loose) {
-            return lmTeamSkinFor(window._lmTeamSkins, nick, loose, this._lmLooseNickMemo || (this._lmLooseNickMemo = new Map()));
+        teamSkinUrl(nick, loose, skinId, color) {
+            return lmTeamSkinFor(window._lmTeamSkins, nick, loose, this._lmLooseNickMemo || (this._lmLooseNickMemo = new Map()), skinId, color);
         },
         /* A skin URL another player sent (the team relay, the team list): the checked URL
          * (checkSkinURL) when loadSkin can fetch it (http(s) with a host that has a dot: loadSkin's own
@@ -272,6 +299,244 @@
             var vk = this.vanillaSkinKeys || (this.vanillaSkinKeys = Object.create(null));
             if (vanilla) vk[key] = url;
             else if (vk[key] !== undefined) delete vk[key];
+            var pm = _lmSkinCfgProv.get(this.customSkinsMap);
+            if (pm) pm.delete(key);
+        },
+        /* #146 INT-RUNTIME-02: record configuration provenance per mapped key on the current customSkinsMap. */
+        _lmSkinMarkConfig(keys, url, id, kind) {
+            var map = this.customSkinsMap, vk = this.vanillaSkinKeys;
+            if (!map || !vk || !url || !id) return;
+            var pm = _lmSkinCfgProv.get(map);
+            if (!pm) {
+                pm = new Map();
+                _lmSkinCfgProv.set(map, pm);
+            }
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (!k) continue;
+                if (map[k] === url && vk[k] === url) {
+                    if (pm.size >= 5000 && !pm.has(k)) continue;
+                    pm.set(k, { id: id, kind: kind, url: url });
+                }
+            }
+        },
+        /* #146 INT-RUNTIME-02: refresh non-overridden config-derived entries after GameConfiguration rebuilds. */
+        _lmRefreshConfigSkins() {
+            var map = this.customSkinsMap, vk = this.vanillaSkinKeys;
+            if (!map || !vk) return;
+            var pm = _lmSkinCfgProv.get(map);
+            if (!pm || !pm.size) return;
+            var skinRes = _lmSkinRes();
+            var vMap = window.VanillaSkinUrlMap || null;
+            var freeRows = (window.FreeSkins as LmAgarConfigRows | undefined) || null;
+            var freeIdx: Record<string, string> | null = null;
+            if (freeRows && freeRows.length) {
+                freeIdx = Object.create(null) as Record<string, string>;
+                for (var fi = 0; fi < freeRows.length; fi++) {
+                    var fr = freeRows[fi];
+                    if (fr && fr.id && fr.image) freeIdx[String(fr.id).toLowerCase()] = fr.image;
+                }
+            }
+            var seen = this.nickSkinSeen;
+            var self = this;
+            pm.forEach(function (prov, mappedKey) {
+                if (map[mappedKey] !== prov.url || vk[mappedKey] !== prov.url) {
+                    pm!.delete(mappedKey);
+                    return;
+                }
+                var nextUrl = '';
+                if (prov.kind === 'free') {
+                    var img = freeIdx ? freeIdx[prov.id.toLowerCase()] : '';
+                    if (img) nextUrl = skinRes.vanilla(img);
+                } else if (vMap) {
+                    var bare = prov.id.replace(/^%/, '');
+                    nextUrl = vMap[prov.id] || vMap[prov.id.toLowerCase()] || vMap['%' + bare] || vMap[('%' + bare).toLowerCase()] || '';
+                }
+                if (!nextUrl && prov.kind === 'map' && skinRes.classify(prov.id) === 'level') {
+                    nextUrl = skinRes.idUrl(prov.id);
+                }
+                if (nextUrl && self.checkSkinURL) nextUrl = self.checkSkinURL(nextUrl);
+                if (nextUrl && nextUrl !== prov.url) {
+                    var oldUrl = prov.url;
+                    map[mappedKey] = nextUrl;
+                    vk[mappedKey] = nextUrl;
+                    prov.url = nextUrl;
+                    if (seen && seen[mappedKey] === oldUrl) seen[mappedKey] = nextUrl;
+                }
+            });
+        },
+        /* #146 US03-03: reconcile canonical skinregistry alias keys without duplicate downloads. */
+        _lmReconcileSkinAliases() {
+            var skinRes = _lmSkinRes() as LmSkinResolverLive;
+            if (!skinRes || typeof skinRes.registryLoaded !== 'function' || !skinRes.registryLoaded()) return;
+            var cache = this.customSkinsCache;
+            var map = this.customSkinsMap;
+            var vk = this.vanillaSkinKeys;
+            var pm = map ? _lmSkinCfgProv.get(map) : undefined;
+            var seen = this.nickSkinSeen;
+            var mem = window._skinMemoryCache;
+            var aliases = this._skinUrlAlias || (this._skinUrlAlias = {});
+            var self = this;
+            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4', '_cached[object Object]'];
+            var promoteUrl = function (u: string): string {
+                if (!u || typeof u !== 'string') return u;
+                var res = skinRes.resolve(u);
+                if (!res || !res.path || !res.key || res.key === u) return u;
+                var canon = res.key;
+                if (cache) {
+                    var curEntry = Object.prototype.hasOwnProperty.call(cache, u) ? cache[u] : undefined;
+                    if (curEntry && !curEntry._failed && !Object.prototype.hasOwnProperty.call(cache, canon)) {
+                        for (var s = 0; s < suffixes.length; s++) {
+                            var sv = cache[u + suffixes[s]];
+                            if (sv) cache[canon + suffixes[s]] = sv;
+                        }
+                        if (self._lmSkinUse && self._lmSkinUse.has(u)) {
+                            self._lmSkinUse.set(canon, self._lmSkinUse.get(u) as number);
+                        }
+                    }
+                    if (mem && mem.has(u) && !mem.has(canon)) {
+                        var mv = mem.get(u);
+                        if (mv) mem.set(canon, mv);
+                    }
+                }
+                if (aliases[u] !== canon) {
+                    if (aliases[u] === undefined && (self._skinUrlAliasN = (self._skinUrlAliasN || 0) + 1) > 2000) {
+                        aliases = self._skinUrlAlias = {};
+                        self._skinUrlAliasN = 1;
+                    }
+                    aliases[u] = canon;
+                }
+                return canon;
+            };
+            if (map) {
+                var keys = Object.keys(map);
+                for (var i = 0; i < keys.length; i++) {
+                    var k = keys[i];
+                    var u = map[k];
+                    if (!u) continue;
+                    var canon = promoteUrl(u);
+                    if (canon !== u) {
+                        map[k] = canon;
+                        if (vk && vk[k] === u) vk[k] = canon;
+                        if (pm) {
+                            var prov = pm.get(k);
+                            if (prov && prov.url === u) prov.url = canon;
+                        }
+                        if (seen && seen[k] === u) seen[k] = canon;
+                    }
+                }
+            }
+            if (cache) {
+                var cKeys = Object.keys(cache);
+                for (var ci = 0; ci < cKeys.length; ci++) {
+                    var ck = cKeys[ci];
+                    if (!ck || ck.indexOf('_cached') !== -1) continue;
+                    promoteUrl(ck);
+                }
+            }
+            var aliasKeys = Object.keys(aliases);
+            for (var ai = 0; ai < aliasKeys.length; ai++) {
+                var ak = aliasKeys[ai];
+                var av = aliases[ak];
+                if (av) promoteUrl(av);
+            }
+        },
+        /* #146 US03-01/05: coalesced, generation-checked, bounded recovery of unresolved live identities and own profile. */
+        _lmScheduleSkinRecovery() {
+            var lm = typeof LM !== 'undefined' && LM ? LM : window.legendmod;
+            if (!lm || !this.customSkinsMap) return;
+            _lmRecoveryOwner = {
+                lm: lm,
+                indexedCells: lm.indexedCells,
+                socket: lm.socket,
+                connectSeq: lm._connectSeq || 0,
+                protoEpoch: lm._lmProtoEpoch || 0,
+                mapRef: this.customSkinsMap
+            };
+            if (_lmRecoveryTimer !== null) return;
+            var self = this;
+            _lmRecoveryTimer = setTimeout(function () {
+                _lmRecoveryTimer = null;
+                var owner = _lmRecoveryOwner;
+                _lmRecoveryOwner = null;
+                if (self._lmDrainSkinRecovery) self._lmDrainSkinRecovery(owner);
+            }, 0);
+        },
+        _lmDrainSkinRecovery(owner) {
+            var lm = typeof LM !== 'undefined' && LM ? LM : window.legendmod;
+            var isOwnerValid = function (): boolean {
+                return !!(owner && lm && window.legendmod === owner.lm && lm === owner.lm &&
+                    lm.indexedCells === owner.indexedCells && lm.socket === owner.socket &&
+                    (lm._connectSeq || 0) === owner.connectSeq &&
+                    (lm._lmProtoEpoch || 0) === owner.protoEpoch &&
+                    application.customSkinsMap === owner.mapRef &&
+                    !window._lmReplayQuiet);
+            };
+            if (!isOwnerValid()) return;
+            try {
+                if (typeof this.findOwnedVanillaSkin === 'function' &&
+                    typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick &&
+                    !ogarcopythelb.skinURL && !this.customSkinsMap[ogarcopythelb.nick]) {
+                    var curProf = typeof profiles !== 'undefined' && profiles ? profiles[this.selectedProfile] : null;
+                    if (!curProf || (!curProf.skinURL && curProf.nick === ogarcopythelb.nick)) {
+                        this.findOwnedVanillaSkin();
+                    }
+                }
+            } catch (ownRecErr) { }
+            if (!isOwnerValid() || !lm.gameMode || lm.gameMode === ':teams' || typeof lm.vanillaskins !== 'function') return;
+            _lmLastSkinsMapRef = this.customSkinsMap;
+            _lmLastRecoveryMode = lm.gameMode;
+            var spectGens: Map<number, number> | null = null;
+            if (window.spects && window.spects.length) {
+                spectGens = new Map();
+                for (var si = 0; si < window.spects.length; si++) {
+                    var sp = window.spects[si];
+                    if (sp && typeof sp.number === 'number' && sp.connectionGeneration !== undefined) {
+                        spectGens.set(sp.number, sp.connectionGeneration);
+                    }
+                }
+            }
+            var seenBatch = new Set<string>();
+            var processed = 0;
+            var MAX_BATCH = 512;
+            var processCell = (c: LmCell | undefined): boolean => {
+                if (!c || c.removed || c.isFood || c.isVirus || c.isEjected) return true;
+                if (processed > 0 && (processed & 63) === 0 && !isOwnerValid()) return false;
+                if (c.spectator && typeof c.spectator === 'number') {
+                    var spGen = spectGens ? spectGens.get(c.spectator) : undefined;
+                    if (spGen !== undefined && c._lmGen !== undefined && c._lmGen !== spGen) return true;
+                } else if (c._lmGen !== undefined && lm._connectSeq !== undefined && c._lmGen !== lm._connectSeq) {
+                    return true;
+                }
+                var rawSkin = c._lmProfileSkin ? (c._lmSrvSkin !== undefined ? c._lmSrvSkin : '') : c.skin;
+                var rawName = String(c._lmSrvName !== undefined ? c._lmSrvName : (c.name || c.targetNick || ''));
+                var rawColor = c._lmRawColor !== undefined ? c._lmRawColor : (c.color || null);
+                if (rawSkin === '%empty' || rawSkin === 'skin_empty' || rawSkin === 'empty') return true;
+                if (c._lmProfileSkin && !rawSkin) return true;
+                if (!rawSkin && !rawName) return true;
+                var partyKey = (lm.gameMode === ':party' && rawColor) ? (rawName + rawColor) : rawName;
+                if (rawSkin) {
+                    if (this.customSkinsMap[rawSkin] && (!rawName || (this.nickSkinSeen && this.nickSkinSeen[partyKey]))) return true;
+                } else {
+                    if (this.customSkinsMap[rawName] || (partyKey && this.customSkinsMap[partyKey])) return true;
+                }
+                var dedupKey = rawSkin ? ('id:' + rawSkin + '|' + rawName) : ('name:' + partyKey);
+                if (seenBatch.has(dedupKey)) return true;
+                seenBatch.add(dedupKey);
+                lm.vanillaskins(rawName, rawSkin, rawColor);
+                processed++;
+                return processed < MAX_BATCH;
+            };
+            if (lm.cells && lm.cells.length) {
+                for (var ci = 0; ci < lm.cells.length; ci++) {
+                    if (!processCell(lm.cells[ci])) break;
+                }
+            } else if (lm.indexedCells) {
+                var idxKeys = Object.keys(lm.indexedCells);
+                for (var ii = 0; ii < idxKeys.length; ii++) {
+                    if (!processCell(lm.indexedCells[idxKeys[ii]])) break;
+                }
+            }
         },
         /* the skin stored under key when its kind is shown (custom / vanilla), else null; an
          * entry another writer replaced with a different URL is custom */
@@ -335,6 +600,13 @@
             var useC = !ms || !!ms.customSkins;
             var useV = !ms || !!(ms.vanillaSkins || (own && ms.ownVanillaSkin));
             if (!useC && !useV) return null;
+            var curMapRef = this.customSkinsMap;
+            var curMode = (typeof LM !== 'undefined' && LM ? LM.gameMode : '') || '';
+            if (curMapRef && (curMapRef !== _lmLastSkinsMapRef || (curMode && curMode !== ':teams' && curMode !== _lmLastRecoveryMode))) {
+                _lmLastSkinsMapRef = curMapRef;
+                if (curMode && curMode !== ':teams') _lmLastRecoveryMode = curMode;
+                if (typeof this._lmScheduleSkinRecovery === 'function') this._lmScheduleSkinRecovery();
+            }
             var isUrlKey = !!(skinKey && typeof skinKey === 'string' && (skinKey.startsWith('http://') || skinKey.startsWith('https://')));
             /* the cell's own URL wins, even while it loads (no flash of another skin) */
             var ownUrl = useC && isUrlKey ? this.checkSkinURL(skinKey) : '';
@@ -367,15 +639,19 @@
             }
             var serverSkinUrl = explicitKeyUrl || vanillaLookup;
 
-            /* Chat socket / own LM custom skins take priority over agar.io server skins, but
-             * vanilla flag/free/name fallbacks never override an explicit server skin on this cell. */
+            /* A remote cell's explicit game skin is authoritative over generic relay/name aliases.
+             * A deliberate teammate override needs an exact, unambiguous matching game identity;
+             * our own profile URL remains first. Name-only cells retain the existing fallback. */
+            var identifiedTeamUrl = useC && !own && serverSkinUrl ?
+                this.teamSkinUrl(nick, false, skinKey, color ? hexColor : null) : null;
             var allowNameVanilla = useV && !serverSkinUrl;
             /* Party: several players can share a nick, so the nick+colour entry comes first,
              * as in the WebGL renderer (the canvas renderer showed the last cached nick's skin
              * for both and could switch skin whenever a frame changed renderer). */
             var partyUrl = (nick && color && typeof LM !== 'undefined' && LM && LM.gameMode === ':party') ?
                 (this._lmSkinAt(_k.nc, useC, allowNameVanilla) || this._lmSkinAt(_k.nh, useC, allowNameVanilla)) : null;
-            var skinUrl: string | null | undefined = ownUrl || partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
+            var skinUrl: string | null | undefined = ownUrl || identifiedTeamUrl || (!own && serverSkinUrl) ||
+                partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
                 (nick ? (
                     this._lmSkinAt(nick, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.nh, useC, allowNameVanilla) ||
@@ -410,8 +686,10 @@
         _lmSkinCacheKey(skinUrl) {
             var skinKeyUrl = skinUrl;
             if (this._skinUrlAlias) {
-                for (var hop = 0; hop < 5 && !this.customSkinsCache.hasOwnProperty(skinKeyUrl) && this._skinUrlAlias[skinKeyUrl]; hop++) {
-                    skinKeyUrl = this._skinUrlAlias[skinKeyUrl];
+                for (var hop = 0; hop < 5 && this._skinUrlAlias[skinKeyUrl]; hop++) {
+                    var nextKey = this._skinUrlAlias[skinKeyUrl];
+                    if (this.customSkinsCache.hasOwnProperty(skinKeyUrl) && !this.customSkinsCache.hasOwnProperty(nextKey)) break;
+                    skinKeyUrl = nextKey;
                 }
             }
             return skinKeyUrl;

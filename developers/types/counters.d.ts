@@ -3,7 +3,7 @@
 type LmCounterName = 'invalidPackets' | 'obsoleteSocketCallbacks' | 'obsoleteAsyncProto' | 'textureUploads' | 'duplicateLoadRequests' | 'leaderboardUpdates' | 'illegalConnTransitions' | 'mbInvariantViolations' | 'mbIllegalUnitStep'
     | 'mbHandoffs' | 'mbHandoffGaps' | 'mbTransferRefused' | 'mbLookConverged' | 'mbLookApart' | 'mbLookKept' | 'ghostRejudged' | 'ghostHeld' | 'calibChecks' | 'illegalTileSteps'
     | 'tileQOverdue' | 'tileQRenewals' | 'tileQShed' | 'aimDeferred'
-    | 'quickRespSpawned' | 'quickRespCancelled' | 'quickRespFailed' | 'stateCellRefused' | 'pixiResets' | 'protoQueueOverflow'
+    | 'quickRespSpawned' | 'quickRespCancelled' | 'quickRespFailed' | 'stateCellRefused' | 'pixiResets' | 'protoQueueOverflow' | 'protoAuditDropped'
     /* engine/captcha.js (#136 DEP-01): a request of a socket that is gone skipped, a more urgent request
      * run before an older one, a request dropped past the queue bound, an execute() that timed out */
     | 'captchaStaleSkip' | 'captchaAhead' | 'captchaShed' | 'captchaTimeout';

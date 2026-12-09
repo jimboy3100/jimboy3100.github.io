@@ -62,14 +62,17 @@
          * (#146 B67) */
         var prev = document.activeElement;
         var prevStart = null, prevEnd = null;
+        var prevDir = null;
         try {
             if (prev && (prev.tagName === 'INPUT' || prev.tagName === 'TEXTAREA')) {
                 prevStart = prev.selectionStart;
                 prevEnd = prev.selectionEnd;
+                prevDir = prev.selectionDirection;
             }
         }
         catch (e) {
             prevStart = prevEnd = null;
+            prevDir = null;
         } /* input types without a selection throw */
         var el = document.createElement('textarea');
         var ok = false;
@@ -94,8 +97,14 @@
                 typeof prev.focus === 'function') {
                 try {
                     prev.focus();
-                    if (prevStart !== null && prevEnd !== null)
-                        prev.setSelectionRange(prevStart, prevEnd);
+                    if (prevStart !== null && prevEnd !== null) {
+                        if (prevDir === 'forward' || prevDir === 'backward' || prevDir === 'none') {
+                            prev.setSelectionRange(prevStart, prevEnd, prevDir);
+                        }
+                        else {
+                            prev.setSelectionRange(prevStart, prevEnd);
+                        }
+                    }
                 }
                 catch (e) { /* a field that refuses focus or a selection keeps the browser's state */ }
             }

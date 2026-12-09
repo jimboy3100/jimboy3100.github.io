@@ -684,7 +684,7 @@
                             continue;
                     }
                     var f = food[length];
-                    if (!f || f.invisible)
+                    if (!f || f.invisible || f._lmFoodEaten)
                         continue;
                     if (f.x < minX || f.x > maxX || f.y < minY || f.y > maxY)
                         continue;
@@ -718,7 +718,7 @@
                             continue;
                     }
                     var f = food[length];
-                    if (!f || f.invisible)
+                    if (!f || f.invisible || f._lmFoodEaten)
                         continue;
                     if (f.x < minX || f.x > maxX || f.y < minY || f.y > maxY)
                         continue;

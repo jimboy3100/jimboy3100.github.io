@@ -159,15 +159,26 @@
         ws.onerror = function () { };
     }
 
+    function desiredRoom() {
+        var ar = arena(), t = tag();
+        return ar ? t + '\n' + ar : '';
+    }
+    function roomMatches() {
+        var want = desiredRoom();
+        return !!(enabled() && want && S.ready && S.joined === want);
+    }
+
     /* join the room of the current server and tag; leave the old room when the server changed */
     function syncRoom() {
         if (!S.ready) return;
         var ar = arena(), t = tag();
         var want = ar ? t + '\n' + ar : '';
         if (want === S.joined) return;
-        /* a room counts only once its packet went out (#146 LM-MED-AT-JOIN): a leave or join not sent keeps
-         * the room as it was (no state or chat goes to a room we are not in) and the next tick tries again */
+        /* a room counts only once its packet went out (#146 LM-MED-AT-JOIN / RA-13-01): a leave or join
+         * not sent keeps S.joined as-is so the leave retries, while quarantining the obsolete roster so
+         * state/chat and stale updates for the old room stop immediately */
         if (S.joined) {
+            if (S.members.size) { S.members.clear(); syncTeam(); }
             if (!send(new (Writer as unknown as new (op: number) => Writer)(0xa3))) return;
             S.joined = '';
             S.last = {};
@@ -181,7 +192,7 @@
 
     /* our state (0xa1): only the fields that changed since the last one */
     function sendState() {
-        if (!S.ready || !S.joined) return;
+        if (!roomMatches()) return;
         var g = root.ogario, a = app();
         /* alive while the main player or the multibox unit you control plays (lmActiveUnit) */
         var au = typeof root.lmActiveUnit === 'function' ? root.lmActiveUnit(true) : null;
@@ -320,16 +331,26 @@
                 case 0x82: {
                     var ps: AtMember[] = [];
                     for (var n = r.u16(); n > 0; n--) ps.push(readPlayer(r));
+                    if (!roomMatches()) break;
                     S.members.clear(); ps.forEach(applyPlayer); syncTeam(); break;
                 }
-                case 0xc9: applyPlayer(readPlayer(r)); syncTeam(); break;
-                case 0xca: S.members.delete(r.str()); syncTeam(); break;
+                case 0xc9: {
+                    var jp = readPlayer(r);
+                    if (!roomMatches()) break;
+                    applyPlayer(jp); syncTeam(); break;
+                }
+                case 0xca: {
+                    var lid = r.str();
+                    if (!roomMatches()) break;
+                    S.members.delete(lid); syncTeam(); break;
+                }
                 case 0xc8: {
                     var us: Array<{ id: string, t: Partial<AtMember> }> = [];
                     for (var k = r.u16(); k > 0; k--) us.push(readUpdate(r));
+                    if (!roomMatches()) break;
                     us.forEach(applyUpdate); break;
                 }
-                case 0x42: readChat(r); break;
+                case 0x42: if (roomMatches()) readChat(r); break;
             }
         } catch (e) {
             if (!(e instanceof RangeError) && root.console) console.warn('[LM AgarTool] message failed', e);
@@ -408,7 +429,7 @@
     /** @param {string | null | undefined} text @param {boolean} [echoed] */
     function sendChat(text: string | null | undefined, echoed?: boolean) {
         text = String(text || '').trim();
-        if (!text || !S.ready || !S.joined) return false;
+        if (!text || !roomMatches()) return false;
         if (/\[(url|yut|img|skype|discord|srv|tag|Dos\w*)\]/i.test(text)) return false;
         var n = nick();
         if (!send(new (Writer as unknown as new (op: number) => Writer)(0x42).u8(0).str(n).str(text.slice(0, 200)))) return false;

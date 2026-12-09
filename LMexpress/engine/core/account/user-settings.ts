@@ -15,15 +15,25 @@
                 var key = s[i].key;
                 switch (key) {
                     case 1:
-                        var skinVal = s[i].valueString || '';
+                        var configuredUnequippedTag =
+                            typeof window.getAgarUserSetting === 'function'
+                                ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
+                                : 'skin_empty';
+                        var rawSkinVal = s[i].valueString || '';
+                        var skinVal = (rawSkinVal === 'skin_empty' || rawSkinVal === configuredUnequippedTag) ? '' : rawSkinVal;
+                        var pendingRaw = window._lmSkinEquipId || '';
+                        var pendingNorm = (pendingRaw === 'skin_empty' || pendingRaw === configuredUnequippedTag) ? '' : pendingRaw;
+                        var curEquipEpoch = (LM && LM._lmAccountResponseEpoch) || 0;
+                        var pendingEquipEpoch = (window as { _lmSkinEquipEpoch?: number | undefined })._lmSkinEquipEpoch;
+                        var sameEquipEpoch = pendingEquipEpoch === undefined || pendingEquipEpoch === curEquipEpoch;
                         // Guard: if we recently sent an equip (opcode 80), and the
                         // server's opcode 81 response has a DIFFERENT skin, this is
                         // a stale response from the login settings sync racing
                         // against our equip request. Skip the overwrite and re-send.
                         var recentEquipAge = (window._lmSkinEquipTime) ? (Date.now() - window._lmSkinEquipTime) : Infinity;
-                        var weJustEquipped = window._lmSkinEquipId && recentEquipAge < 10000;
+                        var weJustEquipped = !!(pendingRaw && sameEquipEpoch && recentEquipAge >= 0 && recentEquipAge < 10000);
 
-                        if (weJustEquipped && skinVal !== window._lmSkinEquipId) {
+                        if (weJustEquipped && skinVal !== pendingNorm) {
                             /*
                              * Ignore an older server settings value while the requested skin
                              * is pending, but NEVER send another equip request from inside
@@ -36,17 +46,20 @@
                             var mismatchLogTime = Date.now();
                             if (!window._lmLastSkinMismatchLogAt || mismatchLogTime - window._lmLastSkinMismatchLogAt >= 1000) {
                                 window._lmLastSkinMismatchLogAt = mismatchLogTime;
-                                console.warn('[SKIN] Ignoring stale server skin response. Server=' + skinVal + ', pending=' + window._lmSkinEquipId + ', elapsed=' + recentEquipAge + 'ms. No recursive resend.');
+                                console.warn('[SKIN] Ignoring stale server skin response. Server=' + rawSkinVal + ', pending=' + pendingRaw + ', elapsed=' + recentEquipAge + 'ms. No recursive resend.');
                             }
                             break;
                         }
 
-                        // Server confirmed our skin (or no recent equip) — accept it
-                        if (weJustEquipped && skinVal === window._lmSkinEquipId) {
-                            console.log('[SKIN] Server confirmed equip: ' + skinVal + ' (' + recentEquipAge + 'ms)');
+                        // Server confirmed our skin, or pending expired / no pending — clear any pending marker
+                        if (pendingRaw) {
+                            if (weJustEquipped) {
+                                console.log('[SKIN] Server confirmed equip: ' + rawSkinVal + ' (' + recentEquipAge + 'ms)');
+                            }
                             window._lmSkinEquipId = null;
                             window._lmSkinEquipTime = 0;
                             window._lmLastSkinMismatchLogAt = 0;
+                            (window as { _lmSkinEquipEpoch?: number | undefined })._lmSkinEquipEpoch = undefined;
                         }
 
                         window.serverEquippedSkinId = skinVal;
@@ -54,11 +67,16 @@
                          * UserVanillaSkin, which only the agar.io raw login parse set. Custom skins: none,
                          * the server applies the equipped one when the join carries no skin. */
                         if (LM.isLegendWorld || this.serverType === 'expandingland') {
-                            var _elVs = String(skinVal).replace(/^skin_/, '').replace(/\W+/g, '');
-                            window.UserVanillaSkin = (_elVs && _elVs !== 'empty' && _elVs.indexOf('custom') === -1) ? _elVs : null;
+                            if (!skinVal) {
+                                window.UserVanillaSkin = null;
+                            } else {
+                                var _elVs = String(skinVal).replace(/^skin_/, '').replace(/\W+/g, '');
+                                window.UserVanillaSkin = (_elVs && _elVs !== 'empty' && _elVs.indexOf('custom') === -1) ? _elVs : null;
+                            }
                         }
-                        if (!skinVal || skinVal === 'skin_empty') {
-                            try { localStorage.removeItem('equippedSkinId'); localStorage.removeItem('equippedSkinImage'); } catch (e) { }
+                        if (!skinVal) {
+                            try { localStorage.removeItem('equippedSkinId'); } catch (e) { }
+                            try { localStorage.removeItem('equippedSkinImage'); } catch (e) { }
                         } else {
                             /* a full or blocked storage must not stop the shop and preview updates below;
                              * another skin's image goes with its id (the shop looks the new one up,

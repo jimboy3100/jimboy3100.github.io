@@ -24,6 +24,89 @@ const check = (n, c, info) => {
     if (!c)
         fail++;
 };
+/* #146 uint64 average: the shared utility is loaded exactly as on the page. */
+{
+    const ctx = {};
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), ctx);
+    const util = ctx.lmUtil;
+    const cases = [
+        ['9007199254740995', 3, '3002399751580331'], ['18446744073709551615', 1, '18446744073709551615'],
+        ['18446744073709551615', '4294967295', '4294967297'], [0, 4, '0'], [100, 3, '33'], ['0000100', 3, '33'],
+        [{ low: 3, high: 2097152, toString: () => '9007199254740995', toNumber: () => 9007199254740996 }, 3, '3002399751580331'],
+        [null, 3, null], [100, 0, null], ['18446744073709551616', 3, null], [9007199254740992, 3, null],
+        ['-1', 3, null], ['12x', 3, null], [100, 1.5, null]
+    ];
+    check('#146 uint64 exact average: decimal, Long, safe Number and invalid input', typeof util.averageUint64 === 'function' && cases.every(c => util.averageUint64(c[0], c[1]) === c[2]));
+    /* Real modal consumes the shared quotient without a Number round-trip. */
+    const modal = { innerHTML: '' };
+    const ns = ctx.LM;
+    ns.theme.getModalTheme = () => ({});
+    ns.ui.createModalOverlay = () => modal;
+    ctx.document = { body: { appendChild() { } } };
+    vm.runInContext(_lmReadSource('LMexpress/modules/profile/profile-stats.js'), ctx);
+    ctx.showUserStatsModal({ gamesPlayed: 3, allTimeScore: '9007199254740995' });
+    check('#146 uint64 exact average: modal retains quotient digits', modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    const lm = {}, score = '9007199254740995';
+    const long = { low: 3, high: 2097152, toString: () => score, toNumber: () => Number(score) };
+    let panel = '', received;
+    ctx.legendmod = lm;
+    ctx.application = { user: { stats: { allTimeScore: Number(score), _lmAllTimeScoreExact: score } } };
+    ctx._lmMergeDescriptors = (obj, fields) => Object.assign(obj, fields);
+    ctx.lmIdentitySet = () => { };
+    ctx.updateLegendXpPanel = () => { };
+    ctx.$ = () => ({ html: (value) => { panel = value; } });
+    ctx.lmT = (key) => key;
+    ctx._lmTH = ctx.lmT;
+    ctx.PremiumUsersLMscore = () => { };
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/account/user-info.js'), ctx);
+    const display = lm.displayStats;
+    display.call(lm, { allTimeScore: long, gamesPlayed: 3, massConsumed: 0 });
+    const ownExact = panel.includes('>avgMass</span> : 3002399751580331<br/>');
+    display.call(lm, { gamesPlayed: 3, massConsumed: 0 });
+    check('#146 uint64 exact average: own account panel and cached exact score', ownExact && panel.includes('>avgMass</span> : 3002399751580331<br/>'));
+    const show = ctx.showUserStatsModal;
+    ctx.showUserStatsModal = (s) => { received = s.allTimeScore; show(s); };
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/world/proto-account.js'), ctx);
+    const protoStats = lm._lmProtoUserStats;
+    protoStats.call(lm, { userId: 'u', level: 1, userStats: { gamesPlayed: 3, allTimeScore: long, massConsumed: 0 } });
+    check('#146 uint64 exact average: inspected stats preserves Long rather than rounding it', received === long && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    /* The actual vendored protobuf and parsed schema, without Long. Construct precise wire fixtures
+     * with BigInt in the test only; never let the encoder round the input before the test. */
+    ctx.Uint8Array = Uint8Array; // align the host fixture and VM reader's typed-array constructor
+    vm.runInContext(_lmReadSource('LMexpress/vendor/protobuf.min.js'), ctx);
+    vm.runInContext(_lmReadSource('LMexpress/proto.decoder.js'), ctx);
+    const root = ctx._lmProtoRoot;
+    const varint = (value) => {
+        let n = BigInt(value), out = [];
+        while (n >= BigInt(128)) {
+            out.push(Number(n % BigInt(128)) | 128);
+            n /= BigInt(128);
+        }
+        out.push(Number(n));
+        return out;
+    };
+    const f = (id, value) => [...varint(id * 8), ...varint(value)];
+    const message = (id, data) => [...varint(id * 8 + 2), ...varint(data.length), ...data];
+    const stats = (value) => [...f(1, 3), ...f(2, 123), ...f(3, value), ...f(4, 456)];
+    const decodeStats = (bytes) => root.lookupType('userStats').decode(Uint8Array.from(bytes));
+    const raw = decodeStats(stats(score)), max = decodeStats(stats('18446744073709551615')), safe = decodeStats(stats(100));
+    check('#146 uint64 exact wire: retain exact digits through actual vendored protobuf, preserve numeric field and safe values', raw._lmAllTimeScoreExact === score && raw.allTimeScore === Number(score) && max._lmAllTimeScoreExact === '18446744073709551615' &&
+        safe.allTimeScore === 100 && safe._lmAllTimeScoreExact === undefined && safe.massConsumed === 123 && safe.highestMass === 456);
+    const nested = [...f(1, 83), ...message(83, message(2, stats(score)))];
+    const inner = root.lookupType('uncompressedData').decode(Uint8Array.from(nested));
+    const envelope = ctx.decodeMobileData(Uint8Array.from([...f(1, 1), ...message(2, nested)]));
+    check('#146 uint64 exact wire: both nested envelope and inflated-message type share exact decoding', inner.userStatsResponseField.userStats._lmAllTimeScoreExact === score && envelope.uncompressedData.userStatsResponseField.userStats._lmAllTimeScoreExact === score);
+    protoStats.call(lm, { userId: 'u', level: 1, userStats: envelope.uncompressedData.userStatsResponseField.userStats });
+    check('#146 uint64 exact wire: real decoded Number sidecar reaches the inspected modal', received === score && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    const duplicate = decodeStats([...stats(score), ...f(3, '18446744073709551615')]);
+    const lastSafe = decodeStats([...stats(score), ...f(3, 100)]);
+    const unknownField = decodeStats([...message(15, [1, 2, 3]), ...stats(score)]);
+    const oversized = decodeStats([...stats(score), ...message(15, Array(4096).fill(1))]);
+    check('#146 uint64 exact wire: duplicate last wins, unknown fields skip, optional scan bounded', duplicate._lmAllTimeScoreExact === '18446744073709551615' && lastSafe.allTimeScore === 100 && lastSafe._lmAllTimeScoreExact === undefined &&
+        unknownField._lmAllTimeScoreExact === score && oversized._lmAllTimeScoreExact === undefined);
+}
 const J = (v) => JSON.stringify(v);
 const rd = (o, k) => o[k];
 function makeStorage() {
@@ -977,6 +1060,38 @@ if (!ctx.document)
         const rot = splitOnce(lq, 4000, () => { lq.vnr = 1; }, -3000, -3405);
         const pc = pieces[0] || [];
         check('#146 LM-COMBO-MERGE-COORD: a Rotate Map flip between the parent\'s update and its piece keeps the split evidence in the cells\' frame (matched, launch dx -405)', MT.remaining(rot.piece) !== null && pieces.length === 1 && pc[0] === rot.piece && pc[2] === -405, [MT.remaining(rot.piece), pieces.length, pc[2]]);
+        /* RA-09-03: unit affine transform (shift + scale) between parent's loss and child's observation projects stored _lmRawX/_lmRawY via getX/getY */
+        split.length = 0;
+        pieces.length = 0;
+        let shiftX = 0, scaleX = 1;
+        const unitAf = {
+            connectionGeneration: 55, mapOffsetFixed: true, _lmLife: 1,
+            getX: (rx) => rx * scaleX + shiftX,
+            getY: (ry) => ry
+        };
+        const uParent = { id: 10, targetSize: 200, _lmRawX: 100, _lmRawY: 50, targetX: 100, targetY: 50 };
+        MT.onWorldCommit(unitAf, [uParent]);
+        MT.onSplitRequest(unitAf);
+        uParent.targetSize = 141.4;
+        MT.onWorldCommit(unitAf, [uParent]);
+        shiftX = 3500;
+        scaleX = 2;
+        uParent.targetX = uParent._lmRawX * scaleX + shiftX;
+        const uChild = { id: 11, targetSize: 141.4, _lmRawX: 300, _lmRawY: 150, targetX: 300 * scaleX + shiftX, targetY: 150 };
+        MT.onWorldCommit(unitAf, [uParent, uChild]);
+        const afPc = pieces[0] || [];
+        const noRawUnit = {
+            connectionGeneration: 56, mapOffsetFixed: true, _lmLife: 1,
+            getX: (rx) => rx * scaleX + shiftX,
+            getY: (ry) => ry
+        };
+        const noRawParent = { id: 12, targetSize: 200, targetX: 100, targetY: 50 };
+        MT.onWorldCommit(noRawUnit, [noRawParent]);
+        noRawParent.targetSize = 141.4;
+        noRawUnit.getX = (rx) => rx + 3500;
+        const noRawChild = { id: 13, targetSize: 141.4, targetX: 3900, targetY: 50 };
+        MT.onWorldCommit(noRawUnit, [noRawParent, noRawChild]);
+        check('#146 RA-09-03: unit affine transform reprojects _lmRawX/_lmRawY via getX/getY (dx 400, dy 100); missing raw refuses launch inference', MT.remaining(uChild) !== null && afPc[0] === uChild && afPc[2] === 400 && afPc[3] === 100 && MT.remaining(noRawChild) === null, JSON.stringify({ rem: MT.remaining(uChild), dx: afPc[2], dy: afPc[3], noRaw: MT.remaining(noRawChild) }));
         /* Practice: the simulation's deadline (6.56 s after the split) on its clock, which a paused run stops */
         ctx.legendmod = { _lmLqRt: null };
         let simMs = 1000;
@@ -2532,9 +2647,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * (www.legendmod.ml, auto-sync on), with a storage that can refuse a key, the peer frames of an
  * exchange and the messages they send */
 {
-    const st = makeStorage(), refuse = new Set();
+    const st = makeStorage(), refuse = new Set(), refuseRemove = new Set();
     const store = {
-        getItem: st.getItem, removeItem: st.removeItem,
+        getItem: st.getItem, removeItem: (k) => { if (refuseRemove.has(k))
+            throw new Error('removal refused'); st.removeItem(k); },
         setItem: (k, v) => { if (refuse.has(k))
             throw new Error('QuotaExceededError'); st.setItem(k, v); }
     };
@@ -2563,7 +2679,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         },
         defaultmapsettings: { settingsAutoSync: true, profileNumber: 10 },
         hotkeys: { SPACE: 'hk-split', W: 'hk-feed' },
-        LMThemeWorkshop: { settle() { settles.push(store.getItem('ogarioThemeSettings')); return true; } }
+        LMThemeWorkshop: { settle(gameplayReplaced) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } }
     };
     sctx.window = sctx;
     sctx.lmWinGet = (n) => sctx[n];
@@ -2579,12 +2695,20 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* LM-ORG-06: damaged or wrongly shaped bindings are not taken; the stored and live bindings stay */
     sio.applyPulledSync({ ogarioHotkeys: '{broken' }, 10, from);
     sio.applyPulledSync({ ogarioHotkeys: '[]' }, 10, from);
+    sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 42 }), languagemod: 'el' }, 10, from);
+    sio.applyPulledSync({ ogarioHotkeys: hkOk, ogarioHotkeysKnown: J([42]) }, 10, from);
+    check('#146 RA-16-01: malformed known domains reject the entire snapshot without accepting a language or inventory', store.getItem('languagemod') === null && store.getItem('ogarioHotkeysKnown') === null && rev() === 5);
     const keptHk = J(sctx.hotkeys) === hkOk && store.getItem('ogarioHotkeys') === hkOk && rev() === 5;
     sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 10, from);
     check('#146 LM-ORG-06 sync: damaged (or array) bindings pulled change no stored or live binding and no revision; a valid map is taken', keptHk && J(sctx.hotkeys) === J({ SPACE: 'hk-split' }) && rev() === 10, J([sctx.hotkeys, store.getItem('ogarioHotkeys'), rev()]));
     /* LM-ORG-04: the command list travels with the bindings; bindings without one leave no unrelated list */
     const knownKept = store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']);
+    refuseRemove.add('ogarioHotkeysKnown');
     sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-split' }) }, 11, from);
+    const retryNeeded = rev() === 10 && store.getItem('ogarioHotkeysKnown') !== null && store.getItem('ogarioHotkeys') === J({ Q: 'hk-split' });
+    refuseRemove.clear();
+    sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-split' }) }, 11, from);
+    check('#146 RA-16-02: retry removes legacy inventory even if bindings already match', retryNeeded && rev() === 11 && store.getItem('ogarioHotkeysKnown') === null);
     check('#146 LM-ORG-04 sync: the pulled command list is stored with the bindings; bindings pulled without a list remove this device\'s list', knownKept && store.getItem('ogarioHotkeysKnown') === null && 'ogarioHotkeysKnown' in sio.stripSecretsFromSyncBag({ ogarioHotkeysKnown: '[]' }), J([knownKept, store.getItem('ogarioHotkeysKnown')]));
     /* LM-ORG-02: a key the storage refuses keeps the revision; the same snapshot again completes it */
     refuse.add('ogarioHotkeys');
@@ -2593,12 +2717,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     refuse.clear();
     sio.applyPulledSync({ languagemod: 'el', ogarioHotkeys: J({ E: 'hk-feed' }) }, 20, from);
     check('#146 LM-ORG-02 sync: a pulled key the storage refused keeps the old revision; the same snapshot retried completes and takes it', partial && store.getItem('ogarioHotkeys') === J({ E: 'hk-feed' }) && rev() === 20, J([partial, store.getItem('ogarioHotkeys'), rev()]));
-    /* LM-ORG-13: a pulled theme (or gameplay settings) ends a Theme Workshop preview before it is written */
+    /* LM-ORG-13 / RA-16-03: settlement follows a durable write, but precedes the live load. */
     store.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
     sio.applyPulledSync({ languagemod: 'de' }, 21, from);
     const noSettle = settles.length === 0;
+    refuse.add('ogarioThemeSettings');
     sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
-    check('#146 LM-ORG-13 sync: a pulled theme ends the Theme Workshop preview first (before it is stored); a pull of other keys does not', noSettle && J(settles) === J([J({ mainColor: '#111111' })]) && store.getItem('ogarioThemeSettings') === J({ mainColor: '#222222' }), J(settles));
+    check('#146 RA-16-03: refused theme write preserves preview and revision', settles.length === 0 &&
+        store.getItem('ogarioThemeSettings') === J({ mainColor: '#111111' }) && rev() === 21);
+    refuse.clear();
+    sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
+    check('#146 LM-ORG-13 / RA-16-03: successful theme write settles before live load, unrelated pull does not', noSettle && J(settles) === J([[J({ mainColor: '#222222' }), false]]) && rev() === 22, J(settles));
+    refuse.add('ogarioSettings');
+    sio.applyPulledSync({ ogarioSettings: J({ profileNumber: 11 }) }, 23, from);
+    check('#146 RA-16-03: refused gameplay write does not settle preview', settles.length === 1 && rev() === 22);
+    refuse.clear();
     /* LM-ORG-10: pulled profiles with a new count: the count's setter is held off until the pulled list is loaded */
     const dms = sctx.defaultmapsettings;
     const sApp = {
@@ -2611,7 +2744,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     sctx.application = sApp;
     const remote12 = J(Array.from({ length: 12 }, (_, i) => ({ nick: 'remote' + i })));
-    sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 }, 30, from);
+    const oldList = J(Array.from({ length: 10 }, (_, i) => ({ nick: 'local' + i })));
+    const oldSettings = J({ settingsAutoSync: true, profileNumber: 10 });
+    store.setItem('ogarioPlayerProfiles', oldList);
+    store.setItem('ogarioSettings', oldSettings);
+    const paired = { ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 };
+    refuse.add('ogarioPlayerProfiles');
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: refused profile write holds paired count, durable bags, preview and revision', countPending.length === 0 && livePending.length === 0 && dms.profileNumber === 10 && settles.length === 1 &&
+        store.getItem('ogarioSettings') === oldSettings && store.getItem('ogarioPlayerProfiles') === oldList && rev() === 22);
+    refuse.clear();
+    refuse.add('ogarioSettings');
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: refused paired settings write rolls list back without fitting it to old count', countPending.length === 0 && livePending.length === 0 && store.getItem('ogarioPlayerProfiles') === oldList &&
+        store.getItem('ogarioSettings') === oldSettings && rev() === 22);
+    refuse.clear();
+    /* A byte-identical list still owns the count update, so the setter may not resize the old live list. */
+    store.setItem('ogarioPlayerProfiles', remote12);
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: retry with already stored list holds count setter and applies authoritative list', J(countPending) === J([true]) && J(livePending) === J([false]) && dms.profileNumber === 12 &&
+        store.getItem('ogarioPlayerProfiles') === remote12 && rev() === 30 && settles[1]?.[1] === true);
     sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 10 }) }, 31, from);
     check('#146 LM-ORG-10 sync: pulled profiles with a new count: the count setter runs held (it cannot write the old list over the pulled one), the pulled list loads after; a count-only pull is not held', J(countPending) === J([true, false]) && J(livePending) === J([false]) && sApp._lmImportProfilesPending === false, J([countPending, livePending]));
     /* LM-ORG-03: auto-sync switched off after an exchange began: the peer's answer writes nothing and ends it */
@@ -2669,13 +2821,120 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const push = (at, payload) => { if (onMsgF)
         onMsgF({ origin: 'https://www.legendmod.ml', source: { postMessage(m) { acks.push(m.updatedAt); } }, data: { ns: 'lm-sync', type: 'push', updatedAt: at, payload } }); };
     const fRev = () => { const m = st.getItem('_lmSyncMeta'); return m ? JSON.parse(m).updatedAt : 0; };
-    const body = { ogarioSettings: 'new-settings', ogarioHotkeys: 'new-keys', ogarioHotkeysKnown: '["hk-split"]' };
+    const body = { ogarioSettings: '{"theme":"dark"}', ogarioHotkeys: '{"hk-split":"SPACE"}', ogarioHotkeysKnown: '["hk-split"]' };
     refuse.add('ogarioHotkeys');
     push(10, body);
     const partial = fRev() === 0 && st.getItem('ogarioHotkeys') === null;
     refuse.clear();
     push(10, body);
-    check('#146 LM-ORG-02/04 sync frame: a refused key keeps the revision (ack 0), the same push again completes (ack 10); the command list is written with the bindings', partial && fRev() === 10 && st.getItem('ogarioHotkeys') === 'new-keys' && st.getItem('ogarioHotkeysKnown') === '["hk-split"]' && J(acks) === J([0, 10]), J([partial, fRev(), acks]));
+    check('#146 LM-ORG-02/04 sync frame: a refused key keeps the revision (ack 0), the same push again completes (ack 10); the command list is written with the bindings', partial && fRev() === 10 && st.getItem('ogarioHotkeys') === '{"hk-split":"SPACE"}' && st.getItem('ogarioHotkeysKnown') === '["hk-split"]' && J(acks) === J([0, 10]), J([partial, fRev(), acks]));
+    /* RA-16-01: malformed JSON, non-string dict value, __proto__ key, nonfinite revision, and unknown-only payload do not advance frame revision */
+    const revBeforeBad = fRev();
+    push(15, { ogarioHotkeys: '{bad' });
+    push(16, { ogarioHotkeys: '{"SPACE":123}' });
+    push(17, { ogarioSettings: JSON.parse('{"__proto__":{"polluted":1},"ok":true}') ? '{"__proto__":{"polluted":1}}' : '{}' });
+    push(NaN, body);
+    push(18, { unknownFutureKey: '"x"' });
+    check('#146 RA-16-01 sync frame: malformed domains, reserved keys, nonfinite revision, and unknown-only payload preserve revision (' + fRev() + ')', fRev() === revBeforeBad, J({ revBeforeBad, revNow: fRev(), acks }));
+}
+/* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
+{
+    const st = makeStorage(), stopped = [], errors = [];
+    const scope = {
+        console, localStorage: st, document: { readyState: 'loading' },
+        addEventListener() { }, setTimeout: () => 0, clearTimeout() { },
+        LMPlugins: { setEnabled(slot, on) { if (!on)
+                stopped.push(slot); } },
+        toastr: { error(m) { errors.push(m); } }, _lmG1tag: (_tag, key) => key
+    };
+    scope.window = scope;
+    scope.lmWinGet = (n) => scope[n];
+    scope.lmWinSet = (n, v) => { scope[n] = v; };
+    vm.createContext(scope);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), scope);
+    const io = scope.LM.settings;
+    const stage = (values) => { scope.LegendJSON = { legendSettings: values }; return io.saveLegendJSON(); };
+    st.setItem('UserscriptEnabled1', '0');
+    check('#146 INT-RUNTIME-04: stage an explicitly Off slot even when storage is already Off', stage({ UserscriptEnabled1: '0' }));
+    const off = io.importTx().off;
+    io.importSwitchOff(off);
+    st.setItem('UserscriptEnabled1', '1');
+    io.importSwitchOff(off);
+    check('#146 INT-RUNTIME-04: committed Off cleans up live owner; a later On is not disabled', J(off) === '[1]' && J(stopped) === '[1]');
+    st.setItem('previousnickname', 'original');
+    stage({ previousnickname: 'imported' });
+    st.setItem('previousnickname', 'newer peer');
+    io.importTx(true);
+    check('#146 INT-RUNTIME-05: rollback retains a newer peer value and reports conflict', st.getItem('previousnickname') === 'newer peer' && errors.includes('game1.import.notRestored'));
+    stage({ previousnickname: 'imported' });
+    io.importTx(true);
+    check('#146 INT-RUNTIME-05: uncontested rollback still restores old value', st.getItem('previousnickname') === 'newer peer');
+    st.removeItem('previousnickname');
+    stage({ previousnickname: 'imported' });
+    io.importTx(true);
+    check('#146 INT-RUNTIME-05: uncontested rollback removes an initially absent key', st.getItem('previousnickname') === null);
+    /* The main import takes the actual first-stage handoff, writes commands, then hits a refused
+     * hotkey write. Newer peer ownership must survive, while the independent command key rolls back. */
+    const oldCommands = J({ '1': 'old' });
+    st.setItem('ogarioCommands', oldCommands);
+    st.setItem('previousnickname', 'original');
+    stage({ previousnickname: 'imported' });
+    st.setItem('previousnickname', 'peer during main stage');
+    scope.localStorage = { getItem: st.getItem, removeItem: st.removeItem,
+        setItem(k, v) { if (k === 'ogarioHotkeys')
+            throw new Error('controlled refusal'); st.setItem(k, v); } };
+    scope.$ = () => ({ blur() { }, val: () => J({ ogarioCommands: { '1': 'new' }, ogarioHotkeys: { Q: 'hk-split' } }), prop: () => true });
+    scope.lmStoredObjectView = (v) => !!v && typeof v === 'object';
+    scope._lmG1e = (v) => String(v);
+    const imp = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope);
+    errors.length = 0;
+    imp.importSettings();
+    check('#146 INT-RUNTIME-05: main-stage failure restores its own write without overwriting peer-owned first-stage data', st.getItem('ogarioCommands') === oldCommands && st.getItem('previousnickname') === 'peer during main stage' &&
+        errors.includes('game1.import.notRestored'), J([st.getItem('ogarioCommands'), st.getItem('previousnickname'), errors]));
+}
+/* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */
+{
+    const store = makeStorage();
+    let refusePrefsRead = false;
+    let now = 1000;
+    const nCtx = {
+        console, Date: { now: () => now },
+        localStorage: {
+            getItem: (k) => { if (refusePrefsRead && k === 'lmNotificationPrefs')
+                throw new Error('EACCES'); return store.getItem(k); },
+            setItem: store.setItem,
+            removeItem: store.removeItem
+        },
+        defaultmapsettings: { audioDucking: false, volMaster: 1, notificationCentre: false },
+        _lmVol01: () => 1,
+        lmUtil: { pad2: (n) => (n < 10 ? '0' : '') + n },
+        setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
+    };
+    nCtx.window = nCtx;
+    vm.createContext(nCtx);
+    store.setItem('lmNotificationPrefs', JSON.stringify({ muted: { party: true }, readId: 0 }));
+    store.setItem('lmNotifications', JSON.stringify({ items: [{ id: Number.MAX_SAFE_INTEGER - 1, t: 10, ty: 'info', c: 'other', m: 'first' }], nextId: Number.MAX_SAFE_INTEGER }));
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'notifications.js'), 'utf8'), nCtx, { filename: 'notifications.js' });
+    const NA = nCtx.LMNotifications;
+    refusePrefsRead = true;
+    let reloadThrew = false;
+    try {
+        NA.reloadPrefs();
+    }
+    catch (_e) {
+        reloadThrew = true;
+    }
+    const keptMuteOnRefusal = NA.isMuted('party') === true;
+    NA.setMuted('chat', true);
+    refusePrefsRead = false;
+    NA.reloadPrefs();
+    const preservedDirtyAndLoaded = NA.isMuted('party') === true && NA.isMuted('chat') === true;
+    NA.record('info', 'second');
+    NA.record('info', 'third');
+    const items = NA.items();
+    const compactOk = items.length === 3 && items.every((it) => Number.isSafeInteger(it.id) && it.id > 0) &&
+        items[0].id < items[1].id && items[1].id < items[2].id;
+    check('#146 RA-16-06 / INT-RUNTIME-06 notifications: refused reload preserves mutes & dirty edits; MAX_SAFE_INTEGER exhaustion compacts monotonic safe IDs', reloadThrew && keptMuteOnRefusal && preservedDirtyAndLoaded && compactOk, JSON.stringify({ reloadThrew, keptMuteOnRefusal, preservedDirtyAndLoaded, ids: items.map((i) => i.id) }));
 }
 /* #146 LM-ORG-01: the real cloud-settings.js: of two cloud downloads of the same login, only the later
  * one is imported; the earlier one's answer, arriving after it, imports nothing */

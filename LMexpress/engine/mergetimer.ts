@@ -237,6 +237,19 @@ window.ExternalScripts = true;
         return typeof r === 'number' && Number.isFinite(r) ? r : NaN;
     }
 
+    /** @param {LmMergeOwner} owner @param {number} rx @returns {number} */
+    function projectUnitX(owner: LmMergeOwner, rx: number): number {
+        if (!Number.isFinite(rx) || owner.mapOffsetFixed === false || typeof owner.getX !== 'function') return NaN;
+        var v = owner.getX(rx);
+        return typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+    }
+    /** @param {LmMergeOwner} owner @param {number} ry @returns {number} */
+    function projectUnitY(owner: LmMergeOwner, ry: number): number {
+        if (!Number.isFinite(ry) || owner.mapOffsetFixed === false || typeof owner.getY !== 'function') return NaN;
+        var v = owner.getY(ry);
+        return typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+    }
+
     /* the owner's own connection counter: the main client's _connectSeq, a Spect's connectionGeneration */
     /** @param {LmMergeOwner} owner @returns {number} */
     function genOf(owner: LmMergeOwner): number {
@@ -278,8 +291,8 @@ window.ExternalScripts = true;
         if (!st && create) {
             st = {
                 owner: owner, dom: dom, gen: gen, life: life, ep: ep, fx: fxEpoch, lastT: -Infinity,
-                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pInc: [], pT: -Infinity, pB: basisOf(owner),
-                cIds: [], cMass: [], cCell: [], cX: [], cY: [], cInc: [],
+                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pRawX: [], pRawY: [], pInc: [], pT: -Infinity, pB: basisOf(owner),
+                cIds: [], cMass: [], cCell: [], cX: [], cY: [], cRawX: [], cRawY: [], cInc: [],
                 upd: 0, fresh: [], pend: [], uf: [], reqs: [], armed: []
             };
             states.set(owner, st);
@@ -472,17 +485,38 @@ window.ExternalScripts = true;
      * record per cell, reused on a re-split). */
     /** @param {LmMergeOwnerState} st @param {ArrayLike<LmMergeOwnCell | null | undefined>} cells @param {number} n @param {number} t @param {boolean} pop */
     function observe(st: LmMergeOwnerState, cells: ArrayLike<LmMergeOwnCell | null | undefined>, n: number, t: number, pop: boolean) {
-        var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, cX = st.cX, cY = st.cY, cInc = st.cInc, k = 0, i, j, c, m, id;
-        /* the prior snapshot and the pending parents' places into this update's frame (a Rotate Map
-         * flip since: the cells' positions were flipped, the evidence is too; deadlines are kept) */
+        var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, cX = st.cX, cY = st.cY, cRawX = st.cRawX, cRawY = st.cRawY, cInc = st.cInc, k = 0, i, j, c, m, id;
+        var LM = window.legendmod;
+        var isUnitWithTransform = st.owner !== LM && typeof st.owner.getX === 'function' && typeof st.owner.getY === 'function';
+        /* the prior snapshot and the pending parents' places into this update's frame (#146 RA-09-03:
+         * multibox units with affine getX/getY project their stored raw snapshot rather than flip-only
+         * display coordinates so anchor shifts/scales match across delayed children; main keeps flip rebase) */
         var B = basisOf(st.owner);
-        if (st.pB !== B) {
-            for (i = 0; i < st.pX.length; i++) { st.pX[i] = rebase(st.pX[i], 1, st.pB, B); st.pY[i] = rebase(st.pY[i], 2, st.pB, B); }
+        if (isUnitWithTransform) {
+            for (i = 0; i < st.pX.length; i++) {
+                st.pX[i] = Number.isFinite(st.pRawX[i]) ? projectUnitX(st.owner, st.pRawX[i]) : rebase(st.pX[i], 1, st.pB, B);
+                st.pY[i] = Number.isFinite(st.pRawY[i]) ? projectUnitY(st.owner, st.pRawY[i]) : rebase(st.pY[i], 2, st.pB, B);
+            }
             st.pB = B;
-        }
-        for (i = 0; i < st.pend.length; i++) {
-            var pe = st.pend[i];
-            if (pe.b !== B) { pe.x = rebase(pe.x, 1, pe.b, B); pe.y = rebase(pe.y, 2, pe.b, B); pe.b = B; }
+            for (i = 0; i < st.pend.length; i++) {
+                var pe = st.pend[i];
+                if (typeof pe.rawX === 'number' && Number.isFinite(pe.rawX) && typeof pe.rawY === 'number' && Number.isFinite(pe.rawY)) {
+                    pe.x = projectUnitX(st.owner, pe.rawX);
+                    pe.y = projectUnitY(st.owner, pe.rawY);
+                    pe.b = B;
+                } else if (pe.b !== B) {
+                    pe.x = rebase(pe.x, 1, pe.b, B); pe.y = rebase(pe.y, 2, pe.b, B); pe.b = B;
+                }
+            }
+        } else {
+            if (st.pB !== B) {
+                for (i = 0; i < st.pX.length; i++) { st.pX[i] = rebase(st.pX[i], 1, st.pB, B); st.pY[i] = rebase(st.pY[i], 2, st.pB, B); }
+                st.pB = B;
+            }
+            for (i = 0; i < st.pend.length; i++) {
+                var peMain = st.pend[i];
+                if (peMain.b !== B) { peMain.x = rebase(peMain.x, 1, peMain.b, B); peMain.y = rebase(peMain.y, 2, peMain.b, B); peMain.b = B; }
+            }
         }
         for (i = 0; i < n; i++) {
             c = cells[i];
@@ -495,10 +529,12 @@ window.ExternalScripts = true;
             /* the server's position (targetX / targetY), not the drawn one; none: NaN */
             cX[k] = typeof c.targetX === 'number' ? c.targetX : NaN;
             cY[k] = typeof c.targetY === 'number' ? c.targetY : NaN;
+            cRawX[k] = typeof c._lmRawX === 'number' && Number.isFinite(c._lmRawX) ? c._lmRawX : NaN;
+            cRawY[k] = typeof c._lmRawY === 'number' && Number.isFinite(c._lmRawY) ? c._lmRawY : NaN;
             cInc[k] = incs.get(c) || 0;
             k++;
         }
-        cIds.length = k; cMass.length = k; cCell.length = k; cX.length = k; cY.length = k; cInc.length = k;
+        cIds.length = k; cMass.length = k; cCell.length = k; cX.length = k; cY.length = k; cRawX.length = k; cRawY.length = k; cInc.length = k;
 
         /* records of cells that are no longer this owner's (merged, eaten, a pooled cell reused) */
         var armed = st.armed, w = 0;
@@ -534,7 +570,7 @@ window.ExternalScripts = true;
             if (i < pend.length) e = pend[i];
             else if (pend.length < PEND_MAX) {
                 var pm = st.pMass[at];
-                e = { cell: cCell[j], id: cIds[j], inc: cInc[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], b: B, tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
+                e = { cell: cCell[j], id: cIds[j], inc: cInc[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], rawX: st.pRawX[at], rawY: st.pRawY[at], b: B, tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
                 pend.push(e);
             } else continue; /* (more than PEND_MAX: this loss stays unknown) */
             e.kept = cMass[j]; e.t = t; e.until = upd + PEND_COMMITS; e.j = j;
@@ -543,8 +579,8 @@ window.ExternalScripts = true;
         if (k > 1) match(st, t);
 
         /* this update's cells are the next one's prior snapshot (the arrays swap) */
-        st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell; st.cX = st.pX; st.cY = st.pY; st.cInc = st.pInc;
-        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pInc = cInc; st.pT = t; st.pB = B;
+        st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell; st.cX = st.pX; st.cY = st.pY; st.cRawX = st.pRawX; st.cRawY = st.pRawY; st.cInc = st.pInc;
+        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pRawX = cRawX; st.pRawY = cRawY; st.pInc = cInc; st.pT = t; st.pB = B;
     }
 
     /* The legacy projection, window.playerCellsId[id] of the main player's cells, while the

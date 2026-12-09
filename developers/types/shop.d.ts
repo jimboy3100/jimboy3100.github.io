@@ -287,6 +287,7 @@ interface LmShop {
     /* shop-loader.js (loaded by LMexpress.js): the menu buttons' entry */
     beforeSpecialDeals?: (tab?: string) => false | void;
     beforeLegendmodShop?: () => void;
+    _getEquippedSkinState?: () => { status: 'unknown' | 'none' | 'equipped'; id: string };
     /* shop-modal-factory.js */
     createModal?: (id: string, opts: LmShopModalOpts) => HTMLDivElement;
     confirmModal?: (id: string, opts: LmShopConfirmModalOpts) => HTMLDivElement;

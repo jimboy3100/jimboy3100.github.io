@@ -695,7 +695,7 @@ interface LmApplication {
     /* a ready picture of url (thumbnail, cell canvas or the picture); makes nothing */
     _lmSkinShown(url: string): LmSkinPic | null;
     clearOwnCustomSkin(nick: string, color?: string | null): void;
-    teamSkinUrl(nick: string, loose?: boolean): string | null;
+    teamSkinUrl(nick: string, loose?: boolean, skinId?: string | null, color?: string | null): string | null;
     /* a skin URL another player sent, checked, when loadSkin can fetch it (http(s), host with a dot, not blank); else '' */
     _lmTeamSkinUrl(url: unknown): string;
     cacheCustomSkin(nick: string, color: string | null | undefined, skinUrl: string, vanilla?: boolean): void;
@@ -706,6 +706,11 @@ interface LmApplication {
     /* null: no skin */
     customSkinKey(nick: string, color?: string | null, skinKey?: string | null, nameOnly?: boolean, own?: boolean): string | null;
     _lmSkinCacheKey(skinUrl: string): string;
+    _lmSkinMarkConfig?(keys: string[], url: string, id: string, kind: 'map' | 'free'): void;
+    _lmRefreshConfigSkins?(): void;
+    _lmReconcileSkinAliases?(): void;
+    _lmScheduleSkinRecovery?(): void;
+    _lmDrainSkinRecovery?(owner: { lm: LmConnection; indexedCells: LmConnection['indexedCells']; socket: LmConnection['socket']; connectSeq: number; protoEpoch: number; mapRef: Record<string, string> } | null): void;
     /* "A1".."E5" ('' while the map size is unknown) */
     calculateMapSector(t: number, xgh2: number, closeExpr?: boolean): string;
     /* a number below 1000, else "12.3k" (or the Mass format text) */
@@ -1069,7 +1074,8 @@ type LmBadgeMetrics = Record<string, number | null>;
 interface LmBadgeRec { e: string[]; f: string[]; t?: number }
 
 /* ui/team-panels.js: teammates' skins by nick (lmTeamSkinMap; loose: nick without spaces and symbols) */
-interface LmTeamSkins { exact: Map<string, string>; loose: Map<string, string> }
+interface LmTeamSkinEvidence { skinId: string; color: string; url: string }
+interface LmTeamSkins { exact: Map<string, string>; loose: Map<string, string>; gameExact: Map<string, LmTeamSkinEvidence | null> }
 /* the browsers' prefixed fullscreen API (older Safari, Firefox, IE) */
 interface Document {
     webkitFullscreenElement?: Element | null; mozFullScreenElement?: Element | null; msFullscreenElement?: Element | null;

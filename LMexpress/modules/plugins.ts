@@ -979,8 +979,10 @@ declare var module: { exports: unknown } | undefined;
         } else {
             cancelFetch(n);
             r.fetchStatus = '';
-            if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
-            else lsSet('UserscriptEnabled' + n, '0');
+            if (lsGet('UserscriptEnabled' + n) !== '0') {
+                if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
+                else lsSet('UserscriptEnabled' + n, '0');
+            }
             var needOffDispose = !r.disposed && (r.status === 'running' || r.status === 'injected' || (liveGen[n] && r.status !== 'stopped' && ranCode(n) !== null));
             if (needOffDispose) {
                 var disRes = r.opts ? callOpt(n, 'onDisable') : 'absent';

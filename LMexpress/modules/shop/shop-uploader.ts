@@ -543,31 +543,63 @@
         }
 
         var view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+        /* #146 RA-17-04: dimensions are IHDR fields, not arbitrary bytes in the first chunk. */
+        if (view.getUint32(8, false) !== 13 || String.fromCharCode(pngBytes[12], pngBytes[13], pngBytes[14], pngBytes[15]) !== 'IHDR') {
+            return { valid: false, error: _t('lmx.sd.pngTruncated') };
+        }
         var width = view.getUint32(16, false);
         var height = view.getUint32(20, false);
         var bitDepth = pngBytes[24];
         var colorType = pngBytes[25];
+        var compressionMethod = pngBytes[26];
+        var filterMethod = pngBytes[27];
+        var interlaceMethod = pngBytes[28];
+        if (compressionMethod !== 0 || filterMethod !== 0 || (interlaceMethod !== 0 && interlaceMethod !== 1)) {
+            return { valid: false, error: _t('lmx.sd.pngNotPng') };
+        }
         var paletteEntries = 0;
         var offset = 8;
         /* the image data (IDAT, after the palette) and the closing IEND with nothing after it are
          * required, and the palette is whole entries that the bit depth can index: a file without its
          * image, or a palette of 4 bytes or of 3 entries at depth 1, passed (#146 LM-ENC-02) */
-        var plteBytes = -1, idat = false, idatFirst = false, iend = false;
+        var plteBytes = -1, idat = false, idatState = 0, idatFirst = false, iend = false;
+        var isAsciiLetter = function (b: number): boolean {
+            return (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+        };
 
         while (offset + 12 <= pngBytes.length) {
             var chunkLength = view.getUint32(offset, false);
-            var chunkType = String.fromCharCode(
-                pngBytes[offset + 4], pngBytes[offset + 5], pngBytes[offset + 6], pngBytes[offset + 7]
-            );
-            if (offset + 12 + chunkLength > pngBytes.length) {
+            if (chunkLength > pngBytes.length - offset - 12) {
                 return { valid: false, error: _t('lmx.sd.pngTruncated') };
+            }
+            var b0 = pngBytes[offset + 4], b1 = pngBytes[offset + 5], b2 = pngBytes[offset + 6], b3 = pngBytes[offset + 7];
+            if (!isAsciiLetter(b0) || !isAsciiLetter(b1) || !isAsciiLetter(b2) || !isAsciiLetter(b3) || (b2 & 0x20) !== 0) {
+                return { valid: false, error: _t('lmx.sd.pngNotPng') };
+            }
+            var chunkType = String.fromCharCode(b0, b1, b2, b3);
+            var isCritical = (b0 & 0x20) === 0;
+            if (isCritical && chunkType !== 'IHDR' && chunkType !== 'PLTE' && chunkType !== 'IDAT' && chunkType !== 'IEND') {
+                return { valid: false, error: _t('lmx.sd.pngNotPng') };
+            }
+            if ((chunkType === 'IHDR' && offset !== 8) ||
+                (chunkType === 'PLTE' && plteBytes !== -1) ||
+                (chunkType === 'IEND' && chunkLength !== 0)) {
+                return { valid: false, error: _t('lmx.sd.pngTruncated') };
+            }
+            if (chunkType === 'IDAT') {
+                if (idatState === 2) {
+                    return { valid: false, error: _t('lmx.sd.pngNotPng') };
+                }
+                idatState = 1;
+                idat = true;
+            } else if (idatState === 1) {
+                idatState = 2;
             }
             if (chunkType === 'PLTE') {
                 paletteEntries = chunkLength / 3;
                 plteBytes = chunkLength;
                 if (idat) idatFirst = true;
             }
-            if (chunkType === 'IDAT') idat = true;
             offset += 12 + chunkLength;
             if (chunkType === 'IEND') { iend = true; break; }
         }

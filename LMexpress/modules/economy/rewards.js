@@ -17,10 +17,21 @@
     /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.economy present); the
      * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
     var LM = Object.assign(window.LM = window.LM || {}, { economy: window.LM.economy || {} });
+    var _claimGen = 0;
+    function _giftOwnerSnapshot() {
+        var lm = window.legendmod;
+        return {
+            sock: lm ? lm.socket : null,
+            seq: lm ? (lm._connectSeq || 0) : 0,
+            epoch: lm ? (lm._lmAccountResponseEpoch || 0) : 0,
+            ctx: lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null
+        };
+    }
     /* The fake-user gift Claim All can claim now, one rule for the button and its label (#146 LM-ECON-03):
      * the configured gift request id and sender ('Gifting - Fake User'), when a claimable gift of the
      * login (world/proto-account.js) is from that sender and no claim of it waits for the server's answer
-     * (world/proto-economy.js _lmProtoClaimGifts takes the gift off then; 30 s at most, #146 LM-ECON-02). */
+     * (world/proto-economy.js _lmProtoClaimGifts takes the gift off then; #146 RA-17-03 retains unresolved
+     * same-socket pending across expiry until authoritative recovery or transport replacement). */
     function claimableFakeGift() {
         /** @type {Record<string, unknown>} the 'Gifting - Fake User' key/value rows */
         var fake = {};
@@ -31,12 +42,21 @@
             return null;
         var gifts = window._lmUserGifts;
         var claimable = (gifts && gifts.claimable) || [];
-        if (!claimable.some(/** @param {LmUserGift | null} g */ function (g) { return g && g.facebookIdFrom === fake.fictionalPlayerFbId; }))
+        var matched = claimable.filter(/** @param {LmUserGift | null} g */ function (g) { return !!(g && g.facebookIdFrom === fake.fictionalPlayerFbId); });
+        if (!matched.length)
             return null;
-        var pend = window._lmGiftClaimPending;
-        if (pend && pend.from === fake.fictionalPlayerFbId && Date.now() - pend.at < 30000)
-            return null;
-        return { from: fake.fictionalPlayerFbId, id: String(fake.fictionalGiftRequestId) };
+        var pend = (window._lmGiftClaimPending || null);
+        if (pend) {
+            var own = _giftOwnerSnapshot();
+            if (pend.sock !== undefined && (pend.sock !== own.sock || (pend.seq || 0) !== own.seq)) {
+                window._lmGiftClaimPending = null;
+            }
+            else {
+                /* Same-socket unresolved or obsolete-epoch gift claim quarantines duplicate admission. */
+                return null;
+            }
+        }
+        return { from: fake.fictionalPlayerFbId, id: String(fake.fictionalGiftRequestId), list: gifts, items: matched };
     }
     /* ─── Component 4: "Claim All Rewards" Menu Button ─── */
     window.claimAllRewardsAndGifts = function () {
@@ -44,11 +64,13 @@
         if (window._lmRoomShopOff && window._lmRoomShopOff())
             return;
         var btn = /** @type {HTMLButtonElement | null} */ (document.getElementById('lm-claim-all-btn'));
+        var myGen = ++_claimGen;
+        var myOwner = _giftOwnerSnapshot();
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '⏳ ' + _lmUE('lmx.ui.claiming');
         }
-        var _claimed = [], _waiting = [];
+        var _claimed = [], _waiting = [], _giftSent = false;
         /** @param {number} s seconds */
         var _fmtLeft = function (s) {
             var mins = Math.ceil(Math.max(0, s) / 60);
@@ -97,8 +119,19 @@
              * stays claimable until the server's answer (opcode 101) takes it off (#146 LM-ECON-02) */
             var _gift = claimableFakeGift();
             if (_gift && typeof window.claimGifts === 'function' && window.claimGifts([_gift.id]) === true) {
-                _claimed.push(_lmUE('itemGift'));
-                window._lmGiftClaimPending = { from: _gift.from, at: Date.now() };
+                /* #146 RA-17-03: dispatch is not confirmation; opcode 101 owns gift success. */
+                _giftSent = true;
+                var giftPend = {
+                    from: _gift.from,
+                    at: Date.now(),
+                    list: _gift.list,
+                    items: _gift.items,
+                    sock: myOwner.sock,
+                    seq: myOwner.seq,
+                    epoch: myOwner.epoch,
+                    ownerCurrent: myOwner.ctx
+                };
+                window._lmGiftClaimPending = giftPend;
             }
         }
         catch (giftErr) {
@@ -109,21 +142,42 @@
                 if (_claimed.length) {
                     toastr.success('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('claimed').replace('{0}', _claimed.join(', ')) + (_waiting.length ? '. ' + _lmUE('claimWaiting').replace('{0}', _waiting.join(', ')) : '') + '.');
                 }
-                else if (!_dchSent) {
+                else if (!_dchSent && !_giftSent) {
                     toastr.info('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('nothingToClaim') + (_waiting.length ? ': ' + _waiting.join(', ') : '') + '. ' + _lmUE('levelRewardsNote'));
                 }
             }
         }
         catch (toastErr) { }
         setTimeout(function () {
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = '🎁 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>' + (_claimed.length ? ' ✓' : '');
-                setTimeout(function () { if (typeof window._lmUpdateClaimLabel === 'function')
-                    window._lmUpdateClaimLabel(true); }, 3000);
+            if (myGen !== _claimGen)
+                return;
+            if (myOwner.ctx && !myOwner.ctx())
+                return;
+            var curBtn = btn;
+            if (curBtn && document.getElementById('lm-claim-all-btn') === curBtn && curBtn.isConnected !== false) {
+                curBtn.disabled = false;
+                curBtn.innerHTML = '🎁 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>' + (_claimed.length ? ' ✓' : '');
+                setTimeout(function () {
+                    if (myGen !== _claimGen)
+                        return;
+                    if (myOwner.ctx && !myOwner.ctx())
+                        return;
+                    if (!curBtn || document.getElementById('lm-claim-all-btn') !== curBtn || curBtn.isConnected === false)
+                        return;
+                    if (typeof window._lmUpdateClaimLabel === 'function')
+                        window._lmUpdateClaimLabel(true);
+                }, 3000);
             }
         }, 1200);
     };
+    document.addEventListener('accountDomainRuntimeReset', function () {
+        _claimGen++;
+        try {
+            if (typeof window._lmUpdateClaimLabel === 'function')
+                window._lmUpdateClaimLabel(true);
+        }
+        catch (e) { }
+    });
     /* Claim All label shows whether something can be claimed now (●) or when the hourly
      * bonus is next (· 23m). Display only, same rules as claimAllRewardsAndGifts. */
     /** @param {boolean} force also re-enable the button and rebuild its label */

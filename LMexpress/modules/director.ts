@@ -47,7 +47,9 @@
      *   removed?: boolean,
      *   isFood?: boolean | number,
      *   isVirus?: boolean | number,
-     *   isEjected?: boolean | undefined
+     *   isEjected?: boolean | undefined,
+     *   accID?: number | null | undefined,
+     *   _garixAccountID?: number | null | undefined
      * }} DirectorCell
      * @typedef {{ key: string, nick: string, color: DirectorColor, mass: number, count: number, x: number, y: number, r: number }} DirectorGroup
      * @typedef {{ g: DirectorGroup, w: number, cells: DirectorCell[] }} DirectorGroupWork
@@ -189,7 +191,7 @@
 
     type DirectorEasing = 'linear' | 'smooth' | 'cubic' | 'sine' | 'expo';
     type DirectorColor = string | number | null | undefined;
-    type DirectorCell = { nick?: string | null, color?: DirectorColor, x: number, y: number, size: number, removed?: boolean, isFood?: boolean | number, isVirus?: boolean | number, isEjected?: boolean | undefined, invisible?: boolean | undefined, _lmMbPosDup?: boolean | undefined };
+    type DirectorCell = { nick?: string | null, color?: DirectorColor, x: number, y: number, size: number, removed?: boolean, isFood?: boolean | number, isVirus?: boolean | number, isEjected?: boolean | undefined, invisible?: boolean | undefined, _lmMbPosDup?: boolean | undefined, accID?: number | null | undefined, _garixAccountID?: number | null | undefined };
     type DirectorGroup = { key: string, nick: string, color: DirectorColor, mass: number, count: number, x: number, y: number, r: number };
     type DirectorGroupWork = { g: DirectorGroup, w: number, cells: DirectorCell[] };
     type DirectorTrack = { mass: number, count: number, act: number, splitAt: number, seen: number, t: number };
@@ -261,11 +263,31 @@
     function isPlayerCell(c: DirectorCell | null | undefined): c is DirectorCell {
         return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && !c.invisible && !c._lmMbPosDup && c.size > 0 && fin(c.x) && fin(c.y));
     }
-    /** @param {string} nick @param {DirectorColor} color @returns {string} */
-    function groupKey(nick: string, color: DirectorColor): string { return nick + '\u0001' + (color == null ? '' : String(color)); }
+    /** @param {DirectorCell | null | undefined} c @returns {number} */
+    function cellAccId(c: DirectorCell | null | undefined): number {
+        if (!c) return 0;
+        var a = Number(c.accID || c._garixAccountID || 0);
+        return Number.isFinite(a) && a > 0 ? Math.floor(a) : 0;
+    }
+    /** @param {string} nick @param {DirectorColor} color @param {number} [accId] @returns {string} */
+    function groupKey(nick: string, color: DirectorColor, accId?: number): string {
+        var a = Number(accId || 0);
+        var base = nick + '\u0001' + (color == null ? '' : String(color));
+        return Number.isFinite(a) && a > 0 ? base + '\u0001' + Math.floor(a) : base;
+    }
+    /** @param {string} key @returns {{ nick: string, col: string, accId: number }} */
+    function parseGroupKey(key: string): { nick: string, col: string, accId: number } {
+        var c1 = key.indexOf('\u0001');
+        var nick = c1 >= 0 ? key.slice(0, c1) : key;
+        var rest = c1 >= 0 ? key.slice(c1 + 1) : '';
+        var c2 = rest.indexOf('\u0001');
+        var col = c2 >= 0 ? rest.slice(0, c2) : rest;
+        var acc = c2 >= 0 ? Number(rest.slice(c2 + 1)) : 0;
+        return { nick: nick, col: col, accId: Number.isFinite(acc) && acc > 0 ? Math.floor(acc) : 0 };
+    }
 
     /*
-     * Visible player cells grouped per player (nick + colour, like the clicked-player follow).
+     * Visible player cells grouped per player (nick + colour + known account id, like the clicked-player follow).
      * Each group: key, nick, color, mass, count, x/y (mass-weighted centre), r (from the centre to the
      * farthest cell edge). Sorted by mass, then key: the same cells always give the same order.
      */
@@ -282,7 +304,7 @@
             c = cells[i];
             if (!isPlayerCell(c)) continue;
             var nick = typeof c.nick === 'string' ? c.nick : '';
-            var key = groupKey(nick, c.color);
+            var key = groupKey(nick, c.color, cellAccId(c));
             a = map[key];
             if (!a) {
                 a = map[key] = { g: { key: key, nick: nick, color: c.color, mass: 0, count: 0, x: 0, y: 0, r: 0 }, w: 0, cells: [] }; /* the weight and the cells stay out of the group */
@@ -863,18 +885,42 @@
         for (i = 0; i < cs.length; i++) {
             c = cs[i];
             if (!isPlayerCell(c) || nickKey(c.nick) !== key) continue;
-            var k = String(c.color), g = map[k];
+            var k = (c.color == null ? '' : String(c.color)) + '\u0001' + cellAccId(c), g = map[k];
             if (!g) g = map[k] = { w: 0, x: 0, y: 0, color: c.color };
             var w2 = c.size * c.size; g.w += w2; g.x += c.x * w2; g.y += c.y * w2;
         }
+        var bestKey = '';
         for (var mapKey in map) {
             var m = map[mapKey];
             if (!m) continue;
             if (!best || (m.color === preferColor && best.color !== preferColor) ||
-                ((m.color === preferColor) === (best.color === preferColor) && (m.w > best.w || (m.w === best.w && mapKey < String(best.color))))) best = m;
+                ((m.color === preferColor) === (best.color === preferColor) && (m.w > best.w || (m.w === best.w && cmpStr(mapKey, bestKey) < 0)))) {
+                best = m;
+                bestKey = mapKey;
+            }
         }
         if (!best) return null;
         _pos.x = best.x / best.w; _pos.y = best.y / best.w; _pos.mass = best.w / 100; _pos.color = best.color;
+        return _pos;
+    }
+    /** @param {LmConnection} LM @param {string} nick @param {DirectorColor} colVal @param {boolean} hasExact @param {number} accId @returns {DirectorPos | null} */
+    function exactGroupPos(LM: LmConnection, nick: string, colVal: DirectorColor, hasExact: boolean, accId: number): DirectorPos | null {
+        var cs = LM.cells || [];
+        var ws = 0, wx = 0, wy = 0;
+        var matchedColor: DirectorColor = colVal;
+        for (var i = 0; i < cs.length; i++) {
+            var c = cs[i];
+            if (!isPlayerCell(c) || (c.nick || '') !== nick || cellAccId(c) !== accId) continue;
+            if (hasExact) {
+                if (colVal == null ? c.color != null : c.color !== colVal) continue;
+            } else {
+                if ((c.color == null ? '' : String(c.color)) !== String(colVal)) continue;
+                matchedColor = c.color;
+            }
+            var w = c.size * c.size; ws += w; wx += c.x * w; wy += c.y * w;
+        }
+        if (!ws) return null;
+        _pos.x = wx / ws; _pos.y = wy / ws; _pos.mass = ws / 100; _pos.color = matchedColor;
         return _pos;
     }
 
@@ -942,21 +988,18 @@
         var x = p.x, y = p.y;
         /* a fight: the middle of both players, so both stay on screen */
         if (st.sel.partner) {
-            var pk = st.sel.partner, pc = pk.indexOf('\u0001'), pr = null;
-            for (var j = 0; j < st.ranked.length; j++) if (st.ranked[j].key === pk) { pr = st.ranked[j]; break; }
-            var q = pr ? playerPos(LM, pk.slice(0, pc), pr.color) : null;
+            var q = keyPos(LM, st.sel.partner);
             if (q) { x = (x + q.x) / 2; y = (y + q.y) / 2; }
         }
         return hold(x, y, tm);
     }
-    /* centre and mass of the one group of a key (nick + colour): the colour comes back as a string in the
-     * key, so the group is found by its key first; the camera and the broadcast HUD resolve the same group */
+    /* centre and mass of the one group of a key (nick + colour + account id): the colour comes back as a
+     * string in the key, so the group is found by its key first; the camera and the broadcast HUD resolve the same group */
     /** @param {LmConnection} LM @param {string} key @returns {DirectorPos | null} */
     function keyPos(LM: LmConnection, key: string): DirectorPos | null {
-        var cut = key.indexOf('\u0001'), col = key.slice(cut + 1), cur = null;
+        var parsed = parseGroupKey(key), cur = null;
         for (var i = 0; i < st.ranked.length; i++) if (st.ranked[i].key === key) { cur = st.ranked[i]; break; }
-        if (!cur && !col) return null;
-        return playerPos(LM, key.slice(0, cut), cur ? cur.color : col);
+        return exactGroupPos(LM, parsed.nick, cur ? cur.color : parsed.col, !!cur, parsed.accId);
     }
     /** @param {number} x @param {number} y @param {number} tm @returns {DirectorTarget} */
     function hold(x: number, y: number, tm: number): DirectorTarget {
@@ -1388,7 +1431,10 @@
             var ov = D.getElementById('overlays');
             if (ov && ov.offsetParent !== null && W.application && typeof W.application.onSpectate === 'function') W.application.onSpectate();
             /* World Spectate: Q from it goes to the follow camera, so leave it with Spectate first */
-            if ((!LM.isSpectateEnabled || LM._isWorldSpectating) && typeof LM.sendSpectate === 'function') LM.sendSpectate();
+            var _wasWorld = !!LM._isWorldSpectating;
+            if ((!LM.isSpectateEnabled || _wasWorld) && typeof LM.sendSpectate === 'function') {
+                if (LM.sendSpectate() === false && _wasWorld) return;
+            }
             if (!LM.isFreeSpectate) LM.sendFreeSpectate();
         } catch (e) { }
     }
@@ -2081,26 +2127,41 @@
         /* written only when the colour changes (bcSync runs every 250 ms) */
         var mc = mainColor();
         if (mc !== bc.mc) { bc.mc = mc; bc.el.style.setProperty('--lmd-mc', mc); }
-        var LM = LMo(), f = followed(LM);
+        var LM = LMo(), f = followed(LM), tm = Date.now();
         /** @type {string[]} */
         var parts: string[] = [];
         var sig;
         if (f != null) {
-            /* the mass: of his cells in view, else of the #1's ghost the camera goes to (rowPlaced),
-             * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one). The auto
-             * camera's choice is its own group (nick + colour, as target() finds it), not the biggest of that nick */
-            var ak = st.sel.key && autoSteers(LM) ? st.sel.key : null;
-            var p = !f || !LM ? null : ak ? keyPos(LM, ak) : playerPos(LM, f, undefined, st.manual && st.manual.type === 'player' ? st.manual.color : undefined), mass = p ? p.mass : null, g;
-            if (!p) {
-                if (!st.manual && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0)) mass = _obs.mass;
-                else if ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0) mass = g.mass;
+            var mass: number | null = null, g;
+            if (LM && st.manual && st.manual.type === 'player') {
+                var mp = playerPos(LM, f, undefined, st.manual.color);
+                mass = mp ? mp.mass : ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0 ? g.mass : null);
+            } else if (LM && autoSteers(LM)) {
+                if (st.sel.key) {
+                    var ap = keyPos(LM, st.sel.key);
+                    mass = ap ? ap.mass : null;
+                } else if (rowPlaced(LM, 0) && fin(_obs.mass) && _obs.mass >= 0) {
+                    mass = _obs.mass;
+                }
+            } else if (LM && LM._lmSpecCell) {
+                var sc = LM._lmSpecCell;
+                var scAge = fin(sc.liveMassAt) ? tm - sc.liveMassAt : -1;
+                if ((sc.seq || 0) === (LM._connectSeq || 0) && !sc.provisional && !sc.id &&
+                    fin(sc.mass) && sc.mass >= 0 && scAge >= 0 && scAge <= 2000) {
+                    mass = sc.mass;
+                }
+            } else if (LM && LM._lmSpecLb != null) {
+                var lp = f ? playerPos(LM, f) : null;
+                if (lp) mass = lp.mass;
+                else if (f && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0)) mass = _obs.mass;
+                else if (f && (g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0) mass = g.mass;
             }
             var rank = lbRank(LM, f);
             if (cfg.bcName) parts.push(nickText(f));
             if (cfg.bcMass && mass !== null) parts.push(shortMass(mass));
             if (cfg.bcRank && rank) parts.push('#' + rank);
         }
-        var tick = '', tm = Date.now();
+        var tick = '';
         if (cfg.bcTicker) {
             /** @type {string[]} */
             var recent: string[] = [];

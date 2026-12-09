@@ -3308,7 +3308,7 @@ async function runRest(): Promise<void> {
          * matching nick, %poland even via resolverCache.free), legendflags (%turkey via g and Greece via nick),
          * UserVanillaSkin (doge in FreeSkins) and a server-sent custom skin set for a nick */
         {
-            interface RelaySock { onerror: ((e: unknown) => void) | null; onclose: ((e: unknown) => void) | null; readyState: number }
+            interface RelaySock { onopen: (() => void) | null; onerror: ((e: unknown) => void) | null; onclose: ((e: unknown) => void) | null; readyState: number }
             interface RelayApp {
                 socket: RelaySock | null; publicIP: string; _lmRelayReconnecting?: boolean; connect(): void;
                 customSkinsMap: Record<string, string>;
@@ -3371,10 +3371,31 @@ async function runRest(): Promise<void> {
             const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
                 testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx) as object;
             const relay: RelayApp = Object.assign(Object.create(app) as RelayApp, partyFns, relayFns, {
-                socket: null as RelaySock | null, publicIP: 'wss://chat.delt.io/ws?040', setParty() { },
+                socket: null as RelaySock | null, publicIP: 'wss://chat.delt.io/ws?040', serverToken: '', setParty() { },
+                createView(n: number) { return new DataView(new ArrayBuffer(n)); },
+                sendBuffer() { }, sendPartyData() { }, sendPlayerSpawn() { },
                 flushSkinsMap() { throw new Error('relay flush must not wipe skins'); }
             });
+            const slots = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: unknown[] } | undefined;
+            if (slots) slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 14);
+            const wApp = app as unknown as WorldApp;
+            const settleSkinJobs = async (): Promise<void> => {
+                for (let i = 0; i < 12; i++) await new Promise<void>((r) => setImmediate(r));
+                const jobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
+                for (const j of jobs) app._lmSkinJobRun(j);
+            };
+            const startupId = 'skin_custom__startup_fixture', onlineId = 'skin_custom__online_fixture';
+            const startupUrl = resolver.officialCustomUrl(startupId), onlineUrl = resolver.officialCustomUrl(onlineId);
+            sCtx.noOgarioSocket = true;
+            world.vanillaskins('StartupFixture', startupId, '#ff4455');
+            await settleSkinJobs();
+            const startupCached = app.customSkinsCache[startupUrl];
+            check('LM-R01: game-provided custom skin loads before any relay socket exists',
+                socks.length === 0 && relay.socket === null && !!startupUrl && !!startupCached && downloads.indexOf(startupUrl) >= 0 &&
+                wApp.customSkinKey('StartupFixture', '#ff4455', startupId, false, false) === startupUrl,
+                { socks: socks.length, startupUrl, cached: !!startupCached });
             relay.customSkinsMap = Object.create(null) as Record<string, string>;
+            const sharedMap = relay.customSkinsMap;
             relay.customSkinsMap['ExistingCustom'] = 'https://i.imgur.com/alreadyCached.png';
             const fail = (): void => {
                 const s = relay.socket;
@@ -3388,12 +3409,22 @@ async function runRest(): Promise<void> {
             relay._lmRelayReconnecting = true;
             relay.connect();
             fail();
-            const relayDown = socks.length === 2 && sCtx.noOgarioSocket === true &&
-                relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
-                (sCtx.ogario as { play: boolean }).play === true;
-            const slots = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: unknown[] } | undefined;
-            if (slots) slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 10);
-            const wApp = app as unknown as WorldApp;
+            relay._lmRelayReconnecting = true;
+            relay.connect();
+            const opened = relay.socket;
+            if (opened && opened.onopen) {
+                opened.readyState = 1;
+                sCtx.noOgarioSocket = false;
+                opened.onopen();
+            }
+            world.vanillaskins('OnlineFixture', onlineId, '#ff5566');
+            await settleSkinJobs();
+            const onlineCached = app.customSkinsCache[onlineUrl];
+            fail();
+            const relayDown = socks.length === 3 && sCtx.noOgarioSocket === true &&
+                relay.customSkinsMap === sharedMap && relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
+                (sCtx.ogario as { play: boolean }).play === true && !!startupCached && !!onlineCached &&
+                downloads.indexOf(onlineUrl) >= 0;
             world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
             world.vanillaskins('SkinCustom2Player', '%skin_custom_2', '#ff1122');
             world.vanillaskins('IdentityFixture', 'skin_custom_abc', '#ff1122');
@@ -3407,9 +3438,7 @@ async function runRest(): Promise<void> {
             delete (sCtx.VanillaSkinUrlMap as Record<string, string>)['%poland'];
             delete (sCtx.VanillaSkinUrlMap as Record<string, string>)['poland'];
             world.vanillaskins('BABANIz AMED21', '%poland', '#00aa00');
-            for (let i = 0; i < 12; i++) await new Promise<void>((r) => setImmediate(r));
-            const skinJobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
-            for (const j of skinJobs) app._lmSkinJobRun(j);
+            await settleSkinJobs();
             const keys = [
                 wApp.customSkinKey('Davut', '#ff0000', '%custom_aaa_ccc', false, false),
                 wApp.customSkinKey('SkinCustom2Player', '#ff1122', '%skin_custom_2', false, false),
@@ -3529,7 +3558,7 @@ async function runRest(): Promise<void> {
     {
         const appAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-skin-upload.js'), 'app-skin-upload.js');
         const ecoAst = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-economy.js'), 'proto-economy.js');
-        const run = (sendOk: boolean[], answer: Record<string, unknown>) => {
+        const run = (sendOk: boolean[], answer: Record<string, unknown>, slots = [1, 2]) => {
             const updates: Array<Array<{ slot: number; status: number }>> = [], events: string[] = [];
             const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, lmT: (k: string) => k, _lmG2Tag: () => '' }) as vm.Context & Record<string, unknown>;
             pctx.window = pctx;
@@ -3537,20 +3566,41 @@ async function runRest(): Promise<void> {
             const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx) as Record<string, unknown>;
             Object.assign(o, {
                 sendProto: () => sendOk[i++] === true,
-                user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 } } },
+                user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, ...(slots.includes(3) ? { potion3: { slot: 3, status: 3 } } : {}) } },
                 updateProducts() { }, updatePotions: (l: Array<{ slot: number; status: number }>) => { updates.push(l); },
                 _lmUiNotice() { }, _lmUiDocEvent: (n: string) => { events.push(n); }, _lmRefreshPurchaseUi() { }
             });
             const open = o.openPotion as (s: number, u?: boolean) => boolean;
-            open.call(o, 1, true); open.call(o, 2, false);
+            const sent = slots.map((slot, index) => open.call(o, slot, index === 0));
             (o._lmProtoOpenPotion as (u: unknown) => void).call(o, answer);
-            return { updates, events };
+            return { updates, events, sent, attempts: i };
         };
         const notReady = run([true, true], { result: 2 });
         const backed = (notReady.updates[0] || []).map((p) => p.slot + ':' + p.status).join(',');
         const reward = run([true, false], { result: 1, userPotions: [], productUpdates: [{ origin: 14, deltaAmount: 5, userWalletItem: { productId: 'coin', type: 1 } }] });
         check('#146 LM-ECON-01: a potion answer goes to the request it answers (not-ready backs off slot 1: ' + backed + '; a refused auto open keeps the manual reward: ' + reward.events.join(',') + ')',
             backed === '1:2,2:3' && reward.events.filter((e) => e === 'lm-potion-reward').length === 1);
+        const full = run([true, true, true, true], { result: 2 }, [1, 2, 3, 1]);
+        const first = (full.updates[0] || []).map((p) => p.slot + ':' + p.status).join(',');
+        check('#146 RA-17-02: fourth request is refused before send; oldest accepted slot owns the response',
+            full.attempts === 3 && full.sent.join(',') === 'true,true,true,false' && first === '1:2,2:3,3:3', full);
+        /* The canonical sender's transport result, not a mock of sendProto itself. */
+        let authorized = true, transport = false, attempts = 0;
+        const transportCtx = vm.createContext({
+            console: { log() { }, warn() { }, error() { } }, toastr: { error() { } },
+            _lmG1tag: () => '', _lmG1e: (v: unknown) => String(v), lmAccountReady: () => authorized,
+            mesega: { encode: () => ({ finish: () => [8] }) },
+            core: { proxyMobileData: () => { attempts++; return transport; } }
+        }) as vm.Context & Record<string, unknown>;
+        transportCtx.window = transportCtx;
+        const sender = vm.runInContext('({' + appAst.symbol('sendProto') + '})', transportCtx) as { sendProto(type: number, payload: object): boolean };
+        const refused = sender.sendProto(124, {});
+        transport = true;
+        const accepted = sender.sendProto(100, {});
+        authorized = false;
+        const unauthorized = sender.sendProto(100, {});
+        check('#146 RA-17-02/03: canonical sendProto reports actual transport result and preserves the authorization gate',
+            refused === false && accepted === true && unauthorized === false && attempts === 2, { refused, accepted, unauthorized, attempts });
     }
 
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application
@@ -3560,13 +3610,14 @@ async function runRest(): Promise<void> {
     {
         const mk = (claim: () => unknown) => {
             const toasts: string[] = [], sent: unknown[] = [];
+            const timers: Array<{ fn: () => void; ms: number }> = [];
             const st = { textContent: '', className: '' };
             const btn = { disabled: false, innerHTML: '', textContent: 'Claim', querySelector: () => (st.className ? st : null), appendChild() { } };
             const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
             const rctx = vm.createContext({
                 console: { log() { }, warn() { } }, Date, Math, Array, Object, String, $: jq,
                 document: { getElementById: (id: string) => (id === 'lm-claim-all-btn' ? btn : null), createElement: () => st, addEventListener() { }, hidden: false },
-                setInterval: () => 0, setTimeout: () => 0, _lmUE: (k: string) => k, _lmUR: (k: string) => k,
+                setInterval: () => 0, setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; }, _lmUE: (k: string) => k, _lmUR: (k: string) => k,
                 lmUtil: { lsGet: () => null }, toastr: { success: () => toasts.push('success'), info: () => toasts.push('info') },
                 LM: { economy: {} }, application: { activateTimedEvent: () => false },
                 getLiveTimedEventSecondsRemaining: () => 500,
@@ -3576,16 +3627,64 @@ async function runRest(): Promise<void> {
             }) as vm.Context & Record<string, unknown>;
             rctx.window = rctx;
             vm.runInContext(rd('LMexpress/modules/economy/rewards.js'), rctx, { filename: 'rewards.js' });
-            return { rctx, toasts, sent, st, gifts: () => (rctx._lmUserGifts as { claimable: unknown[] }).claimable.length };
+            return { rctx, toasts, sent, st, btn, timers, gifts: () => (rctx._lmUserGifts as { claimable: unknown[] }).claimable.length };
         };
         const noApp = mk(() => undefined);
         (noApp.rctx.claimAllRewardsAndGifts as () => void)();
         const noAppOk = noApp.gifts() === 1 && noApp.toasts.indexOf('success') < 0;
+
+    /* RA-16-04 follow-up / LM-PERSIST-03: open succeeds, but a cache read stalls or aborts. */
+    for (const mode of ['silent-read', 'aborted-read', 'successful-read'] as const) {
+        type R = { result?: unknown; onsuccess?: () => void; onerror?: () => void };
+        type Tx = { onabort?: () => void; onerror?: () => void; abort(): void; objectStore(): unknown };
+        const timers = new Map<number, { f: () => void; ms: number }>(); let seq = 0;
+        const reads: R[] = [], txs: Tx[] = [], fetched: string[] = [];
+        const ver = 'v15/100/';
+        const db = { close() { }, transaction(_n: string, access: string) {
+            const tx: Tx = { abort() { if (tx.onabort) tx.onabort(); }, objectStore() { return {
+                get() { const r: R = {}; reads.push(r); return r; }, put() { }
+            }; } };
+            if (access === 'readonly') txs.push(tx);
+            return tx;
+        } };
+        const open: R = { result: db };
+        const ctx = vm.createContext({ AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f: () => void, ms: number) => { timers.set(++seq, { f, ms }); return seq; },
+            clearTimeout: (id: number) => { timers.delete(id); }, indexedDB: { open: () => open },
+            fetch: (u: string) => { fetched.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve({ gameConfig: {} }) }); },
+            agarversionDestinations: { 0: ver }, LM: { utils: { escapeHtml: (s: string) => s } }
+        }) as vm.Context & { window: unknown; LM: { shop: { searchLibraryVersions(q: string, o: unknown): () => void } } };
+        ctx.window = ctx; vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx);
+        const updates: Array<{ finished: boolean; deals: unknown[] }> = [];
+        const run = () => ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '',
+            onUpdate: (u: { finished: boolean; deals: unknown[] }) => updates.push(u) });
+        const tick = async () => { for (let i = 0; i < 10; i++) await new Promise<void>(r => setImmediate(r)); };
+        run(); await tick(); if (open.onsuccess) open.onsuccess(); await tick();
+        if (mode === 'aborted-read') txs[0]?.abort();
+        else if (mode === 'silent-read') {
+            for (const [id, t] of Array.from(timers)) if (t.ms === 5000) { timers.delete(id); t.f(); }
+        } else if (reads[0]) { reads[0].result = { ver, deals: [], skins: [] }; reads[0].onsuccess?.(); }
+        await tick();
+        const done = updates[updates.length - 1]?.finished && fetched.length === (mode === 'successful-read' ? 0 : 1) && reads.length === 1;
+        if (reads[0] && mode !== 'successful-read') {
+            reads[0].result = { ver, deals: [{ kind: 'test', id: 'old', hay: 'doge' }], skins: [] }; reads[0].onsuccess?.();
+        }
+        updates.length = 0; run(); await tick();
+        check('LM-PERSIST-03 cache read ' + mode + ': completes once, no duplicate read, late result cannot overwrite network cache',
+            !!done && updates[updates.length - 1]?.finished === true && updates[updates.length - 1]?.deals.length === 0 && reads.length === 1,
+            { reads: reads.length, fetched, updates });
+    }
         const sentEnv = mk(() => true);
         (sentEnv.rctx._lmUpdateClaimLabel as (f: boolean) => void)(true);
         const label = sentEnv.st.textContent;
         (sentEnv.rctx.claimAllRewardsAndGifts as () => void)();
+        const noPrematureSuccess = sentEnv.toasts.indexOf('success') < 0;
+        const restore = sentEnv.timers.find((t) => t.ms === 1200);
+        if (restore) restore.fn();
+        const noPrematureCheck = !!restore && !sentEnv.btn.innerHTML.includes('✓');
         (sentEnv.rctx.claimAllRewardsAndGifts as () => void)();
+        check('#146 RA-17-03: a dispatched gift has neither a success toast nor a confirmed checkmark before opcode 101',
+            noPrematureSuccess && noPrematureCheck && sentEnv.toasts.indexOf('success') < 0, { toasts: sentEnv.toasts, noPrematureCheck });
         const sentOk = sentEnv.gifts() === 1 && sentEnv.sent.length === 1;
         check('#146 LM-ECON-02/03: Claim All without an application keeps the gift and shows no success; a sent gift claim waits for the answer and is not sent twice; the label is ready (' + label + ') for the gift',
             noAppOk && sentOk && label === ' ●', { noApp: [noApp.gifts(), noApp.toasts], sent: [sentEnv.gifts(), sentEnv.sent.length], label });
@@ -3757,9 +3856,12 @@ async function runRest(): Promise<void> {
         const quota = (): never => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
         const changed: string[] = [];
         const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        let bannerName = '', unequipVisible = false;
+        const $ = (sel: unknown): unknown => sel === '#activeSkinName' ? { text: (name: string) => { bannerName = name; return jq; } }
+            : sel === '#unequipSkinBtn' ? { show: () => { unequipVisible = true; return jq; }, hide: () => { unequipVisible = false; return jq; } } : jq;
         const sctx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, String, JSON, Reflect, TypeError, Date,
-            $: jq, localStorage: { getItem: () => null, setItem: quota, removeItem() { } },
+            $, localStorage: { getItem: () => null, setItem: quota, removeItem() { } },
             application: { user: {} }, lmAccountReady: () => true,
             changeSkin: (id: string) => { changed.push(id); }
         };
@@ -3771,6 +3873,7 @@ async function runRest(): Promise<void> {
         try { (sctx.equipSkin as (id: string, img?: string) => void)('skin_bh21', 'bh21.png'); } catch (e) { thrown = (e as Error).name; }
         check('bh21: a full storage: equipping a skin still sends the equip request (changeSkin) and does not throw',
             !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
+        const quotaBanner = bannerName === 'Bh21' && unequipVisible;
         /* bhshop: a blocked storage (reading window.localStorage throws a SecurityError): the banner sync and
          * the server sync read it directly and threw out of equipSkin, unequipSkin and the shop's refreshes */
         Object.defineProperty(sctx, 'localStorage', { get() { throw new Error('SecurityError: access denied'); }, configurable: true });
@@ -3778,13 +3881,18 @@ async function runRest(): Promise<void> {
         const tryRun = (name: string, f: () => void): void => { try { f(); } catch (e) { blockedThrows.push(name + ': ' + String(e)); } };
         changed.length = 0;
         tryRun('equip', () => (sctx.equipSkin as (id: string, img?: string) => void)('skin_bh22', 'bh22.png'));
+        const blockedEquip = String(bannerName) === 'Bh22' && unequipVisible;
         tryRun('unequip', () => (sctx.unequipSkin as () => void)());
+        const blockedUnequip = String(bannerName) === 'lmx.sd.noneDefaultSkin' && !unequipVisible;
         sctx._lmSkinEquipId = ''; sctx._lmSkinEquipTime = 0; sctx.serverEquippedSkinId = '';
         tryRun('banner (server: none)', () => (sctx.updateEquippedSkinUI as () => void)());
         sctx.serverEquippedSkinId = 'skin_bh23';
         tryRun('banner (server: a skin)', () => (sctx.updateEquippedSkinUI as () => void)());
         check('bhshop: a blocked storage: equip, unequip and the equipped-skin banner (both server syncs) do not throw; both requests are sent',
             !blockedThrows.length && changed.join() === 'skin_bh22,skin_empty', { blockedThrows, changed });
+        check('#146 RA-17-05: quota and blocked storage preserve the runtime equipped skin banner, its unequip button and explicit unequip',
+            quotaBanner && blockedEquip && blockedUnequip && String(bannerName) === 'Bh23' && unequipVisible,
+            { quotaBanner, blockedEquip, blockedUnequip, bannerName, unequipVisible });
     }
 
     /* #146 LM-CONCEPT-SKIN-01..04: the real modules/shop/skin-equip.js, window.changeSkin of
@@ -3874,7 +3982,8 @@ async function runRest(): Promise<void> {
     {
         const changed: string[] = [];
         const timers = new Map<number, () => void>();
-        let nextT = 0;
+        let nextT = 0, readThrows = false;
+        let storedSkin: string | null = null;
         const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
         const recovered: string[] = [];
         let lastFilterId = '';
@@ -3889,7 +3998,7 @@ async function runRest(): Promise<void> {
         const sctx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, String, JSON, Reflect, TypeError, Date,
             $, toastr: { info() { }, error() { }, warning() { } },
-            localStorage: { getItem: () => null, setItem() { }, removeItem() { throw new Error('storage blocked'); } },
+            localStorage: { getItem: () => { if (readThrows) throw new Error('storage read blocked'); return storedSkin; }, setItem() { }, removeItem() { throw new Error('storage blocked'); } },
             application: { user: {} }, lmAccountReady: () => true, loggedIn: true,
             core: { proxyMobileData: () => true }, mesega: { encode: () => ({ finish: () => new Uint8Array(1) }) },
             changeSkin: (id: string) => { changed.push(id); },
@@ -3911,14 +4020,25 @@ async function runRest(): Promise<void> {
         lastFilterId = 'skin_custom_A'; del('skin_custom_A');
         lastFilterId = 'skin_custom_B'; del('skin_custom_B');
         const resp = (sctx.legendmod as { _lmProtoSkinDelete(this: unknown, s: unknown): void })._lmProtoSkinDelete;
-        const self = { user: { skins: {} }, getLink: () => null, _lmUiNotice() { }, createSkinsHTML() { }, _lmRefreshPurchaseUi() { } };
+        let notices = 0, refreshes = 0;
+        const self = { user: { skins: { skin_custom_A: {} } }, getLink: () => null, _lmUiNotice() { notices++; }, createSkinsHTML() { }, _lmRefreshPurchaseUi() { refreshes++; } };
+        sctx.serverEquippedSkinId = 'skin_custom_A'; sctx._lmSkinEquipId = 'skin_custom_A'; sctx._lmSkinEquipTime = 1;
+        readThrows = true;
         resp.call(self, { skinId: 'skin_custom_A' });
+        const ackRead = sctx.serverEquippedSkinId === '' && sctx._lmSkinEquipId === null && sctx._lmSkinEquipTime === 0 && !('skin_custom_A' in self.user.skins) && notices === 1 && refreshes === 1;
+        readThrows = false; storedSkin = 'skin_custom_A';
+        sctx.serverEquippedSkinId = 'skin_custom_A'; sctx._lmSkinEquipId = 'skin_custom_A'; sctx._lmSkinEquipTime = 1;
+        lastFilterId = 'skin_custom_A'; del('skin_custom_A');
+        resp.call(self, { skinId: 'skin_custom_A' });
+        const ackRemove = sctx.serverEquippedSkinId === '' && sctx._lmSkinEquipId === null && sctx._lmSkinEquipTime === 0 && Number(notices) === 2 && Number(refreshes) === 2;
         resp.call(self, {});                                            /* no id: settles nothing */
         const pending = Object.keys((sctx._lmSkinDeleteTimers as Record<string, number>) || {}).join();
         for (const f of Array.from(timers.values())) f();               /* the 10 s recovery timers fire */
         check('#146 LM-SHOP-OP-01/02: a blocked storage still sends the unequip; the delete response for A leaves B\'s recovery timer (only B recovers)',
             unequipOk && pending === 'skin_custom_B' && recovered.join() === 'skin_custom_B',
             { thrown, changed, pending, recovered, timers: timers.size });
+        check('#146 RA-17-01: read and removal failures cannot prevent authoritative delete settlement or clear another skin timer',
+            ackRead && ackRemove && pending === 'skin_custom_B' && recovered.join() === 'skin_custom_B', { ackRead, ackRemove, pending, recovered, notices, refreshes });
     }
 
     envConfigParseChecks();
@@ -4423,23 +4543,41 @@ async function runRest(): Promise<void> {
      * require given back) and PNG8 check, and the upload preflight of the real app-skin-upload.js ═══ */
     {
         /* a 512x512 indexed PNG of these chunks after its IHDR (zero data and CRC bytes) */
-        const png = (chunks: Array<[string, number]>, depth = 4, extra = 0): number[] => {
+        const png = (chunks: Array<[string, number]>, depth = 4, extra = 0, first = 'IHDR', headerLength = 13, ihdrPatch?: Record<number, number>): number[] => {
             const b: number[] = [137, 80, 78, 71, 13, 10, 26, 10];
             const chunk = (type: string, len: number, data?: number[]): void => {
                 b.push((len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255, ...type.split('').map((c) => c.charCodeAt(0)));
                 for (let i = 0; i < len; i++) b.push(data ? data[i]! : 0);
                 b.push(0, 0, 0, 0);
             };
-            chunk('IHDR', 13, [0, 0, 2, 0, 0, 0, 2, 0, depth, 3, 0, 0, 0]);
+            const header = [0, 0, 2, 0, 0, 0, 2, 0, depth, 3, 0, 0, 0];
+            if (ihdrPatch) for (const [idx, val] of Object.entries(ihdrPatch)) header[Number(idx)] = val;
+            chunk(first, headerLength, Array.from({ length: headerLength }, (_v, i) => header[i] ?? 0));
             for (const [t, l] of chunks) chunk(t, l);
             for (let i = 0; i < extra; i++) b.push(0);
             return b;
         };
         const good = png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]]);
+        const adam7Good = png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 0, 'IHDR', 13, { 12: 1 });
+        /* A real 512x512 1-bit indexed checkerboard with valid CRCs and zlib-compressed pixel data. */
+        const realPng = Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQMAAADOtka5AAAABlBMVEUAAAD///+l2Z/dAAAAvUlEQVR42u3aoQ6AQAxEwS3//89gzjcUQ9KpIZgRJ1+2cu4+33r5f+XjAQAAAAAAAAAAAAAAAPg7UNNuUB4RAAAAAAAAAAAAAACANf0gw25gfwAAAAAAAAAAAAAAAMCefmB/AAAAAAAAAAAAAAAAAKDrBxl2A/sDAAAAAAAAAAAAAAAA9vQD+wMAAAAAAAAAAAAAAAAAXT/IsBvYHwAAAAAAAAAAAAAAALCnH9gfAAAAAAAAAAAAAAAAAGjuAW4CI/UJuqMsAAAAAElFTkSuQmCC', 'base64'));
         const bad: Record<string, number[]> = {
             noImage: png([['PLTE', 3]]), noEnd: png([['PLTE', 9], ['IDAT', 200]]), partEntry: png([['PLTE', 4], ['IDAT', 200], ['IEND', 0]]),
             overDepth: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 1), paletteLate: png([['IDAT', 200], ['PLTE', 9], ['IEND', 0]]),
-            trailing: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 3)
+            trailing: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 3),
+            /* #146 RA-17-04: each has valid chunk extents but violates the critical chunk structure. */
+            wrongFirst: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 0, 'JUNK'),
+            longHeader: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 0, 'IHDR', 14),
+            duplicateHeader: png([['IHDR', 13], ['PLTE', 9], ['IDAT', 200], ['IEND', 0]]),
+            duplicatePalette: png([['PLTE', 9], ['PLTE', 9], ['IDAT', 200], ['IEND', 0]]),
+            nonemptyEnd: png([['PLTE', 9], ['IDAT', 200], ['IEND', 1]]),
+            splitIdat: png([['PLTE', 9], ['IDAT', 10], ['tEXt', 4], ['IDAT', 10], ['IEND', 0]]),
+            unkCrit: png([['PLTE', 9], ['IDAT', 10], ['ABCD', 4], ['IEND', 0]]),
+            badComp: png([['PLTE', 9], ['IDAT', 10], ['IEND', 0]], 4, 0, 'IHDR', 13, { 10: 1 }),
+            badFilt: png([['PLTE', 9], ['IDAT', 10], ['IEND', 0]], 4, 0, 'IHDR', 13, { 11: 1 }),
+            badInt: png([['PLTE', 9], ['IDAT', 10], ['IEND', 0]], 4, 0, 'IHDR', 13, { 12: 2 }),
+            nonLetter: png([['PLTE', 9], ['iD1t', 4], ['IDAT', 10], ['IEND', 0]]),
+            resBit: png([['PLTE', 9], ['tExt', 4], ['IDAT', 10], ['IEND', 0]])
         };
         const timers: Array<{ fn: () => void; ms: number }> = [];
         const head = { added: [] as Array<Record<string, unknown>>, throws: false,
@@ -4456,9 +4594,10 @@ async function runRest(): Promise<void> {
         vm.runInContext(rd('LMexpress/modules/shop/shop-uploader.js'), sCtx);
         const shop = (sCtx.LM as { shop: { validateAgarPNG8(b: unknown): { valid: boolean }; ensureAgarUPNG(): Promise<unknown> } }).shop;
         const inCtx = (a: number[]): unknown => new (sCtx.Uint8Array as Uint8ArrayConstructor)(a);
+        const subGood = (new (sCtx.Uint8Array as Uint8ArrayConstructor)([0, 0, 0, 0, ...good])).subarray(4);
         const shopBad = Object.keys(bad).filter((k) => shop.validateAgarPNG8(inCtx(bad[k]!)).valid);
-        check('#146 LM-ENC-02: the shop\'s PNG8 check keeps a whole indexed PNG and refuses one without its image data or IEND, with bytes after IEND, a palette of part entries, more entries than its depth indexes or after the image',
-            shop.validateAgarPNG8(inCtx(good)).valid && shopBad.length === 0, { shopBad });
+        check('#146 LM-ENC-02 / RA-17-04: the shop\'s PNG8 check keeps a whole/Adam7/nonzero-offset indexed PNG and refuses broken critical/interlace/chunk structures',
+            shop.validateAgarPNG8(inCtx(good)).valid && shop.validateAgarPNG8(inCtx(adam7Good)).valid && shop.validateAgarPNG8(subGood).valid && shop.validateAgarPNG8(inCtx(realPng)).valid && shopBad.length === 0, { shopBad });
 
         /* LM-ENC-01: a script that never loads: rejected at its 15 s bound, the page's module / require back,
          * the script gone and a retry possible; an append that throws gives them back too */
@@ -4496,9 +4635,107 @@ async function runRest(): Promise<void> {
             return errors.join();
         };
         const reachesAccount = upload(good);
+        const uploadSub = (() => {
+            errors.length = 0;
+            const buf = new (vm.runInContext('Uint8Array', uCtx) as Uint8ArrayConstructor)([0, 0, 0, ...good]);
+            (uCtx.application as { uploadCustomSkin(b: unknown, n: string, c: string): unknown }).uploadCustomSkin(buf.subarray(3), 'n', '#ffffff');
+            return errors.join();
+        })();
         const uploadBad = Object.keys(bad).filter((k) => upload(bad[k]!) === 'game1.tag.skin:game1.skin.loginUpload');
-        check('#146 LM-ENC-02: the upload preflight lets a whole indexed PNG on to the account step and stops the same broken ones before it',
-            reachesAccount === 'game1.tag.skin:game1.skin.loginUpload' && uploadBad.length === 0, { reachesAccount, uploadBad });
+        check('#146 LM-ENC-02 / RA-17-04: the upload preflight lets a whole/Adam7/offset indexed PNG on to the account step and stops the same broken ones before it',
+            reachesAccount === 'game1.tag.skin:game1.skin.loginUpload' && upload(adam7Good) === reachesAccount && uploadSub === reachesAccount && upload(realPng) === reachesAccount && uploadBad.length === 0, { reachesAccount, uploadSub, uploadBad });
+    }
+
+    /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
+     * delete timerId 0 & recovery guard, >=15s potion queue expiry without shift, and gift claim ownership ═══ */
+    {
+        const timers = new Map<number, () => void>();
+        let nextT = -1; /* ensure first registered handle is 0 (timerId 0 test for RA-17-01/R1) */
+        const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        let bannerText = '';
+        const $ = (sel: unknown): unknown => sel === '#activeSkinName'
+            ? { text: (s: string) => { bannerText = s; return jq; } }
+            : sel === '.skin-card'
+                ? { filter: () => ({ find: () => ({ prop: () => jq, css: () => jq, text: () => jq }) }), removeClass: () => jq, find: () => jq, each: () => jq }
+                : jq;
+        let clock = 1000;
+        const sctx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } },
+            Object, Array, String, JSON, Reflect, TypeError, Number, Math,
+            Date: Object.assign(function () { return new Date(clock); }, { now: () => clock }),
+            $, localStorage: { getItem: () => 'skin_legacy', setItem() { }, removeItem() { } },
+            toastr: { info() { throw new Error('toast blocked'); }, error() { }, warning() { } },
+            application: { user: { skins: { skin_custom_zero: {} } } },
+            legendmod: {}, lmAccountReady: () => true, loggedIn: true,
+            core: { proxyMobileData: () => true }, mesega: { encode: () => ({ finish: () => new Uint8Array(1) }) },
+            setTimeout: (fn: () => void) => { const id = ++nextT; timers.set(id, fn); return id; },
+            clearTimeout: (id: number) => { timers.delete(id); },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmT: (k: string) => k, _lmG2Tag: () => '', changeSkin() { }
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-economy.js'), sctx);
+
+        const shop = (sctx.LM as { shop: { _getEquippedSkinState(): { status: string; id: string }; updateEquippedSkinUI(): void } }).shop;
+        sctx.serverEquippedSkinId = undefined;
+        const stUnknown = shop._getEquippedSkinState();
+        shop.updateEquippedSkinUI();
+        const bannerUnknown = bannerText;
+        sctx.serverEquippedSkinId = 'skin_empty';
+        const stNone = shop._getEquippedSkinState();
+        sctx.serverEquippedSkinId = 'skin_ok';
+        const stEq = shop._getEquippedSkinState();
+        const eqStateOk = stUnknown.status === 'unknown' && bannerUnknown === 'lmx.sd.unknown' &&
+            stNone.status === 'none' && stEq.status === 'equipped' && stEq.id === 'skin_ok';
+
+        /* timerId 0 cleared cleanly by _lmProtoSkinDelete even when toast threw on delete */
+        (sctx.deleteCustomSkin as (id: string) => void)('skin_custom_zero');
+        const hadZero = (sctx._lmSkinDeleteTimers as Record<string, number>).skin_custom_zero === 0 && timers.has(0);
+        sctx.serverEquippedSkinId = 'skin_custom_zero';
+        (sctx.legendmod as { _lmProtoSkinDelete(this: { user: { skins: Record<string, unknown> }; _lmVanillaPreviewSync?(): void; createSkinsHTML?(): void; _lmRefreshPurchaseUi?(): void }, s: unknown): void })._lmProtoSkinDelete.call(
+            { user: { skins: { skin_custom_zero: {} } }, createSkinsHTML() { throw new Error('ui err'); }, _lmRefreshPurchaseUi() { throw new Error('ui err'); }, _lmVanillaPreviewSync() { } },
+            { skinId: 'skin_custom_zero' }
+        );
+        const delZeroOk = hadZero && !timers.has(0) && sctx.serverEquippedSkinId === '';
+
+        /* >=15s potion queue expiry without shifting younger slot 2; legacy fallback ignored */
+        const potUpdates: Array<Array<{ slot: number; status: number }>> = [];
+        sctx._lmPotionOpens = [{ slot: 1, at: clock - 16000, user: true }, { slot: 2, at: clock - 1000, user: false }];
+        sctx._lmLastPotionOpen = { slot: 3, at: clock };
+        sctx._userInitiatedPotionOpen = true;
+        (sctx.legendmod as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call({
+            user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, potion3: { slot: 3, status: 3 } } },
+            updatePotions: (l: Array<{ slot: number; status: number }>) => { potUpdates.push(l); },
+            updateProducts() { }, _lmUiNotice() { }, _lmUiDocEvent() { }, _lmRefreshPurchaseUi() { }
+        }, { result: 2 });
+        const potOk = potUpdates.length === 1 && potUpdates[0]!.map((p) => p.slot + ':' + p.status).join(',') === '1:3,2:2,3:3';
+
+        /* _lmProtoClaimGifts requires nonempty productUpdates & ownerCurrent before settling */
+        const g1 = { facebookIdFrom: 'fb1' };
+        sctx._lmUserGifts = { claimable: [g1] };
+        sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => false };
+        let prodUpdated = 0;
+        (sctx.legendmod as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
+            updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
+        }, { productUpdates: [{ origin: 1 }] });
+        const staleKept = (sctx._lmUserGifts as { claimable: unknown[] }).claimable.length === 1;
+        sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => true };
+        (sctx.legendmod as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
+            updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
+        }, { productUpdates: [] });
+        const emptyNoSettle = (sctx._lmUserGifts as { claimable: unknown[] }).claimable.length === 1;
+        (sctx.legendmod as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
+            updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
+        }, { productUpdates: [{ origin: 1 }] });
+        const validSettled = prodUpdated >= 1 && (sctx._lmUserGifts as { claimable: unknown[] }).claimable.length === 0;
+
+        check('#146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: normalized equipment state, timerId 0 delete settlement, >=15s potion expiry without shift, and gift ownership settlement',
+            eqStateOk && delZeroOk && potOk && staleKept && emptyNoSettle && validSettled,
+            { eqStateOk, delZeroOk, potOk, staleKept, emptyNoSettle, validSettled });
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

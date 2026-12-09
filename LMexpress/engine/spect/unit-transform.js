@@ -57,7 +57,8 @@
         },
         /** @param {'WAITING_BORDER' | 'PROVISIONAL' | 'VERIFIED' | 'CONFLICTED'} state */
         _lmOriSet(state) {
-            if (state !== this._lmOri) {
+            var changed = state !== this._lmOri;
+            if (changed) {
                 /* residual evidence is per transform state; d is verified again after a new orientation or a conflict (d itself stays) */
                 this._lmXfRev = (this._lmXfRev || 0) + 1;
                 this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([]);
@@ -73,6 +74,9 @@
             }
             this._lmOri = state;
             this.ghostFixed = state === 'VERIFIED';
+            /* RA-06-01: clear derived food links as soon as the source no longer feeds. */
+            if (changed && state !== 'VERIFIED' && typeof lmFoodSyncSource === 'function')
+                lmFoodSyncSource(this.number);
             /* MB-R14: record when CONFLICTED was entered so the vote function
              * can reset calibration after a timeout. */
             if (state === 'CONFLICTED') {
@@ -323,6 +327,8 @@
                     cell._lmJellyCX = mapX(cell._lmJellyCX);
                 if (Number.isFinite(cell._lmJellyCY))
                     cell._lmJellyCY = mapY(cell._lmJellyCY);
+                if (typeof lmJellyReindexAfterTransform === 'function')
+                    lmJellyReindexAfterTransform(cell, kvx, kvy, cell.x, cell.y);
             });
             /* the unit's centre (the mean of its own cells, drawn under the old transform) moves with
              * them (affine: exact): left, the cursor loop sent it (hold, keep moving, pause) through

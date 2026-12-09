@@ -892,7 +892,7 @@ function wireClient(src, serverType, integrity) {
     const env = {
         console: { log: noop, info: noop, warn: noop, error: (...a) => { errors.push(a.join(' ')); } },
         Math, Date, JSON, Object, Array, Map, Set, Number, String, Boolean, Uint8Array, Uint16Array, Uint32Array, Int32Array, Float32Array, Float64Array,
-        DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, performance, setTimeout: () => 0, clearTimeout: noop,
+        DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, Infinity, NaN, undefined, performance, setTimeout: () => 0, clearTimeout: noop,
         atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
         LMEvents: { _has: () => false, emit: noop, on: noop, off: noop }, defaultmapsettings: {}, userBots: { startedBots: false }, profiles: [], spects: [],
         $: () => new Proxy({}, { get: (_t, k) => k === 'val' ? () => '' : () => env['$']() }),

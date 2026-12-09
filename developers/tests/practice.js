@@ -1363,6 +1363,51 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice LM-B68: a connection started from the stop\'s world flush keeps its state, no menu and no rejoin; a normal stop restores and shows the menu', rows.join(' || ') === 'normal: false agario true true :teams menu false || replaced-menu: true garix false false :ffa - false || replaced-rejoin: true garix false false :ffa - false', rows.join(' || '));
     }
+    /* LM-B68 residual: the initial world flush has no stand-in socket to close. */
+    {
+        for (const stage of ['flush', 'restart-flush', 'selection', 'practice-event']) {
+            const log = [];
+            const A = mkArena({ application: { showMenu() { log.push('menu'); }, gameServerJoin() { log.push('join'); } } });
+            const lm = A.lm;
+            lm._connectSeq = 1;
+            const replacement = { readyState: 1, send() { }, close() { } };
+            const rec = ['replacement-recording'];
+            let replaced = false;
+            const replace = () => {
+                if (replaced)
+                    return;
+                replaced = true;
+                Object.assign(lm, {
+                    _connectSeq: lm._connectSeq + 1, socket: replacement, ws: 'wss://live.example:443',
+                    serverType: 'agario', integrity: true, connectionOpened: true, play: true
+                });
+                A.page.temporaryRecordedProtocol = rec;
+                A.page._lmRecLive = true;
+            };
+            if (stage === 'restart-flush')
+                A.P.start({}, { confirm: true });
+            let flushes = 0;
+            lm.flushCellsData = () => {
+                flushes++;
+                if (stage === 'flush' || (stage === 'restart-flush' && flushes === 2))
+                    replace();
+            };
+            if (stage === 'selection')
+                A.page.lmSetMbUnit = replace;
+            if (stage === 'practice-event')
+                lm._lmConnTo = (state) => { if (state === 'practice')
+                    replace(); };
+            const before = A.fed.length;
+            if (stage === 'restart-flush')
+                A.P.restart();
+            else
+                A.P.start({}, { confirm: true });
+            A.tick(100);
+            check('practice LM-B68 startup ownership: ' + stage, replaced && !A.P.on && !A.P.state().on && lm.socket === replacement && lm.ws === 'wss://live.example:443' &&
+                lm.play && lm.integrity && lm.serverType === 'agario' && lm.connectionOpened && A.fed.length === before &&
+                A.page.temporaryRecordedProtocol === rec && A.page._lmRecLive === true && !log.length);
+        }
+    }
 }
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {

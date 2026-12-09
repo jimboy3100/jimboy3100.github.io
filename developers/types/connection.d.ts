@@ -202,6 +202,7 @@ interface LmConnection {
     closeConnection(): void;
     _lmResetSigHandshake(): void;
     _lmClearWorldSpectatePending(): void;
+    _lmWorldSpectateOnSend?: ((conn: LmConnection) => void) | null | undefined;
     /* Expanding Land World Spectate (opcode 55, ws-actions): the mode starts only when the 55 went out */
     _lmWorldSpectateSend(): boolean;
     _lmWorldSpectateFlush(): boolean;
@@ -219,7 +220,7 @@ interface LmConnection {
     sendAction(action: number): boolean;
     _lmSplitSent(): void;
     _lmEjectSent(): void;
-    sendSpectate(): void;
+    sendSpectate(): boolean;
     _lmSpawnEndsSpectate(): void;
     sendFreeSpectate(): boolean;
     sendBotEject(): boolean;
@@ -246,7 +247,7 @@ interface LmConnection {
     sendNick(nick: string): boolean;
     sendNick2(nick: string): boolean;
     /* the mouse target (autoplay: cell / target2, world coordinates); false or nothing when none went out */
-    sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean): false | void;
+    sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean, forAction?: boolean): false | void | 'sent' | 'held';
     /* the login token (opcode oW, default 102; options: 2 Facebook, 4 Google), once per connection */
     sendAccessToken(shapes: string, options: number, oW?: number): boolean;
     sendFbToken(token: string): void;
@@ -344,6 +345,7 @@ interface LmConnection {
     _lmLastCursorAt?: number;
     /* #125 NET-02: the protocol key, connection (_connectSeq) and life (_lmLife) of that last cursor */
     _lmLastCursorK?: number | null | undefined;
+    _lmLastCursorSocket?: WebSocket | null; // actual socket that accepted the last finite aim
     _lmLastCursorGen?: number;
     _lmLastCursorLife?: number;
     /* the last feed (opcode 21) told to Replay Studio */
@@ -419,6 +421,8 @@ interface LmSpecCellRecord {
     cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; obsMass?: Record<string, number> | undefined; foreignIds?: Record<number, number> | undefined; cellHist?: Record<number, LmSpecCellHistEntry> | undefined; canonHist?: Record<number, LmSpecCellHistEntry> | undefined; accId?: number | undefined;
     /* coordinate orientation revision when captured / transformed (#146 LM-B21) */
     coordRev?: number | undefined;
+    liveMassAt?: number | undefined;
+    retiredIds?: Record<number, number> | undefined;
     /* the tracked cells' mass by the server's sizes (targetSize) when last in view: the split test compares
      * it, since the drawn sizes (mass) shrink over the animation after the split packet */
     tm?: number | undefined;
@@ -560,7 +564,7 @@ interface LmConnection {
     readonly sendSpawn2: (token: unknown) => void;
     /* LMexpress/engine/core/account/user-info.ts */
     agarExp(q: number): number;
-    displayStats(s: { allTimeScore?: number | { toNumber?: () => number; }; massConsumed?: number | { toNumber?: () => number; }; gamesPlayed?: string | number; highestMass?: string | number; longestTimeAlive?: string | number; mostCellsEaten?: string | number; } | null | undefined): void;
+    displayStats(s: { _lmAllTimeScoreExact?: string; allTimeScore?: number | { toNumber?: () => number; }; massConsumed?: number | { toNumber?: () => number; }; gamesPlayed?: string | number; highestMass?: string | number; longestTimeAlive?: string | number; mostCellsEaten?: string | number; } | null | undefined): void;
     renderUserInfoPanel(i: { displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
     updateUserInfo(i: { level?: string | number; xp?: string | number; userId?: string; realmInfo?: { realmId?: string | undefined; avatarUrl?: string | undefined; } | null; displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
     /* LMexpress/engine/core/account/user-settings.ts */
@@ -1140,10 +1144,12 @@ interface LmConnection {
     zoomValue: number;
     /* LMexpress/engine/core/world/ws-actions.ts */
     _lmSpawnRetrySeq?: number | undefined;
-    /* Sigmally free spectate's second command (19), 100 ms after its 18: the pending one's token, null none;
-     * a spawn cancels it (#146 LM-B54 pass 14a) */
-    _lmFsTok?: object | null | undefined;
+    /* Sigmally two-command spectator transition: pending until 19 queues; incomplete after refusal.
+     * An incomplete mode is not safe to toggle again on that socket. Spawn or handshake reset cancels it. */
+    _lmFsTok?: { socket: WebSocket | null; seq: ConnectionGeneration | undefined; state: 'pending' | 'incomplete' } | null | undefined;
     /* LMexpress/engine/core/world/ws-aim-auth.ts */
+    _lmAimAttemptSeq?: number | undefined;
+    _lmAimCommitSeq?: number | undefined;
     _lmLineDir?: number | undefined;
     distX: number;
     distY: number;

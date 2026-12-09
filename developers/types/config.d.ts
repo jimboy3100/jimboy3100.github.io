@@ -960,7 +960,7 @@ type LmDailyChallengesState = { day: number, secondsLeft: number, receivedAt: nu
  * the purchase and the pending one; onSuccess: world/proto-skins.js calls it with the purchase reply and
  * the pending one (methods: each caller's own parameter types) */
 type LmSoftPurchaseContext = { onTimeout?(entry: LmSoftPurchaseEntry): void, onFailure?(result: unknown, response?: unknown, pendingPurchase?: unknown): void, onSuccess?(response: unknown, pendingPurchase?: unknown): void, [key: string]: unknown };
-type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number };
+type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number, ownerCurrent?: (() => boolean) | null };
 interface Window {
     /* the agar.io master client (master-client.js; the bare global master) */
     master: LmMaster;
@@ -1197,7 +1197,7 @@ interface Window {
     _lmUserGifts?: LmProtoFields | null;
     /* modules/economy/rewards.js: the sender of a gift claim sent and not answered yet (world/proto-economy.js
      * clears it on the answer, agar-auth.js on an account change) */
-    _lmGiftClaimPending?: { from: unknown; at: number } | null;
+    _lmGiftClaimPending?: { from: unknown; at: number; list?: unknown; items?: Array<LmUserGift | null>; sock?: WebSocket | null; seq?: number; epoch?: number; ownerCurrent?: (() => boolean) | null } | null;
     _loginRetryCount: number;
     _lwArmLoginTimeout: (attemptId: number, ms?: number) => void;
     _lwAuth: LmLwAuth;

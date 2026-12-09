@@ -50,6 +50,7 @@
                 var skinUrl = null;
                 var isAnimated = false;
                 var fromName = false;
+                var cfgOrigin: { id: string; kind: 'map' | 'free' } | null = null;
                 var lowerName = y && typeof y === 'string' ? LowerCase(y) : '';
                 var skinRes = _lmSkinRes();
 
@@ -102,13 +103,20 @@
                     else if (gKind === 'level') {
                         isAnimated = true;
                         skinUrl = skinRes.idUrl(g) || skinRes.level(g);
+                        if (skinUrl) cfgOrigin = { id: g, kind: 'map' };
                     }
-                    else if (gKind === 'premium' || gKind === 'spine') skinUrl = skinRes.idUrl(g);
+                    else if (gKind === 'premium' || gKind === 'spine') {
+                        skinUrl = skinRes.idUrl(g);
+                        if (skinUrl) cfgOrigin = { id: g, kind: 'map' };
+                    }
                     if (!skinUrl) {
                         var cleanG = g.replace(/^%|^skin_/i, '').toLowerCase();
                         if (cleanG) {
                             if (resolverCache.flags[cleanG]) skinUrl = skinRes.flag(cleanG);
-                            else if (resolverCache.free[cleanG]) skinUrl = skinRes.vanilla(resolverCache.free[cleanG]);
+                            else if (resolverCache.free[cleanG]) {
+                                skinUrl = skinRes.vanilla(resolverCache.free[cleanG]);
+                                if (skinUrl) cfgOrigin = { id: cleanG, kind: 'free' };
+                            }
                         }
                     }
                 }
@@ -121,15 +129,20 @@
                 else if (!skinUrl && lowerName && resolverCache.free[lowerName]) {
                     skinUrl = skinRes.vanilla(resolverCache.free[lowerName]);
                     fromName = true;
+                    if (skinUrl) cfgOrigin = { id: lowerName, kind: 'free' };
                 }
                 /* 7. Fallback lookup by player nick (y) if neither g nor flag/free resolved */
                 else if (!skinUrl && y && typeof y === 'string' && window.VanillaSkinUrlMap) {
                     var cleanY = lowerName || y.toLowerCase().trim();
+                    var mapKey = window.VanillaSkinUrlMap[cleanY] ? cleanY : ('%' + cleanY);
                     skinUrl = window.VanillaSkinUrlMap[cleanY] || window.VanillaSkinUrlMap['%' + cleanY];
                     fromName = !!skinUrl;
+                    if (skinUrl) cfgOrigin = { id: mapKey, kind: 'map' };
                 }
 
                 if (skinUrl) {
+                    var cfgKeys: string[] = [];
+                    var colForCache = cellColor || '#000000';
                     if (fromName) {
                         /* the name decides this skin: same for everyone with that name. It never
                          * replaces a skin already set for the name (a teammate "bait" with a Legend
@@ -148,10 +161,18 @@
                         }
                         if (y) {
                             window.lastusednameforskin = y;
-                            application.cacheCustomSkin(y, cellColor || '#000000', skinUrl, true);
+                            application.cacheCustomSkin(y, colForCache, skinUrl, true);
+                            _RE_CLAN_TAG.lastIndex = 0;
+                            var _cnY = y.replace(_RE_CLAN_TAG, '').trim();
+                            cfgKeys.push(y, y + '#000000', y + colForCache);
+                            if (_cnY && _cnY !== y) cfgKeys.push(_cnY, _cnY + '#000000');
                         }
                         if (playerKey && playerKey !== y) {
-                            application.cacheCustomSkin(playerKey, cellColor || '#000000', skinUrl, true);
+                            application.cacheCustomSkin(playerKey, colForCache, skinUrl, true);
+                            _RE_CLAN_TAG.lastIndex = 0;
+                            var _cnP = playerKey.replace(_RE_CLAN_TAG, '').trim();
+                            cfgKeys.push(playerKey, playerKey + '#000000', playerKey + colForCache);
+                            if (_cnP && _cnP !== playerKey) cfgKeys.push(_cnP, _cnP + '#000000');
                         }
                     } else if (g) {
                         /* this cell's own skin: keyed strictly by the exact skin id (no nickname aliases) */
@@ -167,6 +188,11 @@
                                 }
                             }
                         }
+                        cfgKeys.push(g);
+                    }
+                    if (cfgOrigin && cfgKeys.length && typeof application._lmSkinMarkConfig === 'function') {
+                        var markedUrl = application.checkSkinURL ? application.checkSkinURL(skinUrl) : skinUrl;
+                        if (markedUrl) application._lmSkinMarkConfig(cfgKeys, markedUrl, cfgOrigin.id, cfgOrigin.kind);
                     }
                     if (y) {
                         if (!(playerKey in seen)) application._lmNickSkinSeenN++;
