@@ -175,8 +175,9 @@
         if (!o || typeof o !== 'object') return state;
         state.items = sanitizeItems(o.items);
         var last = state.items.length ? state.items[state.items.length - 1].id : 0;
-        var n = Number(o.nextId);
-        state.nextId = Number.isFinite(n) && n > last && n < 9e15 ? Math.floor(n) : last + 1;
+        /* compared after flooring: a stored 7.5 after the id 7 gave the next record the id 7 again (#146 B60) */
+        var n = Math.floor(Number(o.nextId));
+        state.nextId = Number.isFinite(n) && n > last && n < 9e15 ? n : last + 1;
         return state;
     }
 
@@ -400,7 +401,7 @@
             try { v.volume = mixVolume(v.volume, 1, 1, DUCK_LEVEL); } catch (e) { }
         }
     }
-    /* a sound ended or failed: its duck ends (others keep theirs) */
+    /* a sound ended, failed or was paused: its duck ends (others keep theirs) */
     /** @param {NfAudio} audio */
     function release(audio: NfAudio) {
         ducks = ducks.filter(function (d) { return d.a !== audio; });
@@ -410,7 +411,11 @@
     function listenEnd(audio: NfAudio) {
         if (audio._lmDuckL || typeof audio.addEventListener !== 'function') return;
         try { audio._lmDuckL = true; } catch (e) { return; }
-        ['ended', 'error'].forEach(function (n) { audio.addEventListener(n, function () { release(audio); }); });
+        /* pause too: a paused sound is silent and kept the video skins low up to DUCK_MAX_MS (#146 B57).
+         * A pause seen after the element plays again (pause(), play() at once) belongs to the old playback. */
+        ['ended', 'error', 'pause'].forEach(function (n) {
+            audio.addEventListener(n, function () { if (n === 'pause' && audio.paused === false) return; release(audio); });
+        });
     }
     /* A chat / alert sound was started with audio.play() (p: its promise). Ducks only when it is
      * heard: volume above 0, not muted, and play() succeeded (a muted channel or a refused play,

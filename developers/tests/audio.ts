@@ -658,9 +658,120 @@ function createAudioEnv(opts?: {
         noFalseSplit && cues.length === 1 && cues[0] === 'split', cues.join(','));
 }
 
-void sourcePaths;
-if (failed > 0) {
-    console.log('\n' + failed + ' FAILED');
-    process.exit(1);
+/* #146 B57, B60: the real notifications.js mixer and store. A paused chat sound ends its duck (the
+ * video skins come back at once, not after the sound's whole length); a pause seen after the element
+ * plays again keeps the new duck. A stored fractional nextId no longer repeats the last id. */
+{
+    let now = 1000;
+    type DuckAudio = { muted: boolean; volume: number; paused: boolean; ended: boolean; duration: number; currentTime: number;
+        _on: Record<string, Array<() => void>>; addEventListener(n: string, f: () => void): void; fire(n: string): void };
+    const mkAudio = (): DuckAudio => {
+        const a: DuckAudio = {
+            muted: false, volume: 1, paused: false, ended: false, duration: 8, currentTime: 0, _on: {},
+            addEventListener(n, f) { (a._on[n] = a._on[n] || []).push(f); },
+            fire(n) { (a._on[n] || []).forEach((f) => f()); }
+        };
+        return a;
+    };
+    const nCtx: Record<string, unknown> = {
+        console, Date: { now: () => now },
+        defaultmapsettings: { audioDucking: true, volMaster: 1, notificationCentre: false },
+        _lmVol01: (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; },
+        lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
+        setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
+    };
+    nCtx.window = nCtx;
+    vm.createContext(nCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'notifications.js'), 'utf8'), nCtx, { filename: 'notifications.js' });
+    const NA = nCtx.LMNotifications as {
+        duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number;
+        _core: { parseStore(raw: unknown): { items: Array<{ id: number }>; nextId: number } };
+    };
+    const a1 = mkAudio();
+    NA.duckPlayback(a1, 'chat');
+    const ducked = NA.videoVolume(1);
+    now = 1100; a1.paused = true; a1.fire('pause');
+    const afterPause = NA.videoVolume(1);
+    /* played again at once: the late pause event of the old playback keeps the new duck */
+    const a2 = mkAudio();
+    NA.duckPlayback(a2, 'chat');
+    a2.fire('pause');
+    const lateKept = NA.videoVolume(1);
+    a2.fire('ended');
+    const ended = NA.videoVolume(1);
+    check('#146 B57: a paused chat sound releases its video-skin duck at once (0.3 -> 1), a late pause after a replay keeps the new duck, ended still releases',
+        ducked === 0.3 && afterPause === 1 && lateKept === 0.3 && ended === 1, [ducked, afterPause, lateKept, ended].join(','));
+    const item = (id: number) => ({ id, t: 5, ty: 'info', c: 'other', m: 'x' + id });
+    const st = (nextId: unknown) => NA._core.parseStore(JSON.stringify({ items: [item(6), item(7)], nextId }));
+    const ids = [st(7.5).nextId, st(7).nextId, st(8).nextId, st(9.9).nextId, st(-1).nextId, st('x').nextId, st(9e15).nextId];
+    check('#146 B60: parseStore gives a nextId above every stored id after flooring (7.5 -> 8, 7 -> 8, 8, 9.9 -> 9, bad -> 8)',
+        ids.join(',') === '8,8,8,9,8,8,8', ids.join(','));
 }
-console.log('\nALL PASSED');
+
+/* #146 B65: the real hudhelpers.js PiP: an exit that settles after a newer PiP opened leaves that
+ * newer stream, its video and the button alone */
+let pipRun: Promise<void> = Promise.resolve();
+{
+    const flush = () => new Promise<void>((r) => setImmediate(r));
+    type Trk = { stopped: number; stop(): void };
+    type PipVid = { muted: boolean; playsInline: boolean; srcObject: unknown; paused: number; play(): Promise<void>; pause(): void;
+        requestPictureInPicture(): Promise<void>; addEventListener(): void; tracks: Trk[] };
+    const vids: PipVid[] = [];
+    let btnOn = false;
+    let resolveExit: () => void = () => { };
+    const btn = { classList: { toggle(_c: string, on: boolean) { btnOn = on; } } };
+    const doc: Record<string, unknown> = {
+        pictureInPictureEnabled: true,
+        pictureInPictureElement: null,
+        exitPictureInPicture: () => new Promise<void>((r) => { resolveExit = r; }),
+        getElementById: (id: string) => id === 'canvas' ? cv : id === 'lm-pip-btn' ? btn : null,
+        createElement: (t: string) => {
+            if (t !== 'video') return { style: {}, setAttribute() { }, addEventListener() { }, appendChild() { } };
+            const v: PipVid = {
+                muted: false, playsInline: false, srcObject: null, paused: 0, tracks: [],
+                play: () => Promise.resolve(), pause() { v.paused++; },
+                requestPictureInPicture: () => Promise.resolve(), addEventListener() { }
+            };
+            vids.push(v);
+            return v;
+        },
+        head: { appendChild() { } },
+        addEventListener() { }
+    };
+    const cv = {
+        captureStream: () => {
+            const tr: Trk = { stopped: 0, stop() { tr.stopped++; } };
+            const s = { tr, getTracks: () => [tr] };
+            return s;
+        }
+    };
+    const hCtx: Record<string, unknown> = { console, document: doc, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { } };
+    hCtx.window = hCtx;
+    vm.createContext(hCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), hCtx, { filename: 'hudhelpers.js' });
+    const toggle = (hCtx.LMHudHelpers as { togglePiP(): void }).togglePiP;
+    const run = async () => {
+        toggle(); await flush();                                 /* A opens */
+        const vA = vids[0];
+        doc.pictureInPictureElement = vA;
+        toggle();                                                /* exit A asked, not settled yet */
+        doc.pictureInPictureElement = null;
+        toggle(); await flush(); await flush();                  /* B opens meanwhile */
+        const vB = vids[1];
+        const bTrack = (vB.srcObject as { tr: Trk }).tr;
+        resolveExit(); await flush(); await flush();             /* A's exit settles late */
+        check('#146 B65: a late PiP exit keeps the newer stream (its track running, srcObject set, the button on)',
+            !!vB && bTrack.stopped === 0 && vB.srcObject !== null && btnOn === true,
+            JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
+    };
+    pipRun = run().catch((e) => check('#146 B65: PiP run', false, String(e)));
+}
+
+void sourcePaths;
+void pipRun.then(() => {
+    if (failed > 0) {
+        console.log('\n' + failed + ' FAILED');
+        process.exit(1);
+    }
+    console.log('\nALL PASSED');
+});

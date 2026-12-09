@@ -746,7 +746,11 @@
         if (typeof document === 'undefined') return;
         var doc = /** @type {PipDoc} */ ((document) as PipDoc);
         if (doc.pictureInPictureElement && typeof doc.exitPictureInPicture === 'function') {
-            Promise.resolve(doc.exitPictureInPicture()).then(stopPipStream, stopPipStream);
+            /* the exit settles for the stream it closed: a newer PiP opened meanwhile keeps its own
+             * stream and button state (#146 B65) */
+            var exiting = _pipState;
+            var settle = function () { if (_pipState === exiting) stopPipStream(); };
+            Promise.resolve(doc.exitPictureInPicture()).then(settle, settle);
             return;
         }
         var cv = /** @type {PipCanvas | null} */ ((document.getElementById('canvas')) as PipCanvas | null);
