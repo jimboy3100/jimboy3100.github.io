@@ -835,6 +835,8 @@ function _lmRoomOpen(tab, code) {
     bCloseRoom.type = 'button';
     var ask = el('div', 'display:none;');
     ask.id = 'lm-room-closeask';
+    /* the room and owner key the shown confirm is for (bCloseRoom), null: none asked */
+    var closeArm = null;
     ask.appendChild(el('div', 'font-size:13px;font-weight:700;margin-bottom:6px;', _lmMhT('roomCloseAsk', 'Close the room for everyone?')));
     var askBtns = el('div', 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
     var bCloseYes = el('button', btnCss + 'background:#d9534f;color:#fff;', _lmMhT('roomCloseYes', 'Yes, close it'));
@@ -1032,10 +1034,14 @@ function _lmRoomOpen(tab, code) {
         }
         var oc = _lmRoomOwnedCode();
         own.style.display = oc ? '' : 'none';
-        if (!oc)
+        /* the confirm asked for another room (or key) than the owned one now: asked again */
+        if (!oc || (closeArm && (closeArm.code !== oc || closeArm.key !== _lmRoomOwnerKey(oc)))) {
             ask.style.display = 'none';
+            closeArm = null;
+        }
         bCloseRoom.style.display = ask.style.display === 'none' ? '' : 'none';
-        ownName.style.display = oc && oc !== s.code ? '' : 'none';
+        /* the room the confirm closes is named while it is asked */
+        ownName.style.display = oc && (oc !== s.code || ask.style.display !== 'none') ? '' : 'none';
         ownName.textContent = oc ? _lmMhT('roomYours', 'Your room') + ' ' + oc : '';
         if (note !== undefined)
             say(note, isErr);
@@ -1228,14 +1234,24 @@ function _lmRoomOpen(tab, code) {
         }, ownsRequest);
     });
     /* close room: 204 room closed (leave it), 404 already gone (leave it), 403 key refused; the key is dropped on all three */
-    bCloseRoom.addEventListener('click', function (e) { e.stopPropagation(); if (busy)
-        return; ask.style.display = ''; paint(); });
-    bCloseNo.addEventListener('click', function (e) { e.stopPropagation(); ask.style.display = 'none'; paint(); });
+    /* the confirm is for the room (and owner key) shown when it was asked: a Yes after another tab
+     * changed the owned rooms closed the newest one instead (#146 LM-MED-ROOM-CONFIRM) */
+    bCloseRoom.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (busy)
+            return;
+        var oc = _lmRoomOwnedCode();
+        closeArm = oc ? { code: oc, key: _lmRoomOwnerKey(oc) } : null;
+        ask.style.display = '';
+        paint();
+    });
+    bCloseNo.addEventListener('click', function (e) { e.stopPropagation(); closeArm = null; ask.style.display = 'none'; paint(); });
     bCloseYes.addEventListener('click', function (e) {
         e.stopPropagation();
-        var c = _lmRoomOwnedCode(), k = c && _lmRoomOwnerKey(c);
+        var c = _lmRoomOwnedCode(), k = c && _lmRoomOwnerKey(c), arm = closeArm;
+        closeArm = null;
         ask.style.display = 'none';
-        if (busy || !k) {
+        if (busy || !k || !arm || arm.code !== c || arm.key !== k) {
             paint();
             return;
         }

@@ -134,6 +134,10 @@ interface LmMbAccount {
     busy?: boolean;
     waiters?: Array<(ok: boolean) => void>;
     failAt?: number;
+    /* the saved token's revision (lmMbAccSave counts it; a refresh started before a newer one saves nothing) */
+    rev?: number;
+    /* queued for a unit's login (lmMbAccRefresh unitWaits): before the background refreshes */
+    unitWaits?: boolean;
 }
 /* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html)
  * without a test: the button is assumed there (master-oauth.js tests it) */

@@ -139,9 +139,9 @@ var _lmMbAcc: LmMbAccount[] | null = null;
 var _lmMbAccReq: LmMbLoginReq | null = null;
 var _lmMbAccOpen = false;
 var _lmMbAccSeq = 0;
-/* the silent refreshes, one at a time (Google has one One Tap prompt) */
-/** @type {Array<() => void>} */
-var _lmMbAccQueue: Array<() => void> = [];
+/* the silent refreshes, one at a time (Google has one One Tap prompt): the accounts waiting for theirs */
+/** @type {LmMbAccount[]} */
+var _lmMbAccQueue: LmMbAccount[] = [];
 var _lmMbAccRunning = false;
 var _lmMbAccWatched = false;
 
@@ -281,6 +281,9 @@ function lmMbAccSave(provider: string, token: string, userID?: string, expiresIn
     a.token = token;
     a.exp = exp;
     a.failAt = 0;
+    /* the token's revision: a silent refresh started before a newer login of this account does not
+     * put its older token back (lmMbAccRefreshRun, #146 LM-ACC-02) */
+    a.rev = (a.rev || 0) + 1;
     if (p) {
         var nm = typeof p.name === 'string' && p.name ? p.name : typeof p.given_name === 'string' ? p.given_name : '';
         if (nm) a.name = nm.slice(0, 80);
@@ -385,17 +388,24 @@ function lmMbAccLogin(unit: Spect): boolean {
     if (unit._lmAccGen === gen) return true;
     var a = lmMbAccPick(unit);
     if (!a) return lmMbAccAskClick(unit);
-    var acc = a;
+    var acc = a, prevUnit = acc.unit || null;
     /* taken by this unit now: no other unit picks it while its refresh runs */
     acc.unit = unit;
-    if (lmMbAccValid(acc, Date.now())) { lmMbAccSend(unit, acc); return true; }
+    if (lmMbAccValid(acc, Date.now())) {
+        if (lmMbAccSend(unit, acc)) return true;
+        /* the token did not go out (the socket closed, no cipher yet, the send refused): this attempt's
+         * reservation goes, the old flow below runs as with no saved account (it was reported as
+         * logged in and the account kept from the other units, #146 LM-ACC-01) */
+        if (acc.unit === unit) acc.unit = prevUnit;
+        return false;
+    }
     unit._lmAccGen = gen;
     lmMbAccRefresh(acc, function (ok: boolean) {
         if (unit._lmAccGen !== gen) return;
         unit._lmAccGen = -1;
         /* a reconnect, a removal, a login or a spawn of this socket since: nothing to do here */
         if (unit.closedByUser || unit.connectionGeneration !== gen || unit.accessTokenSent || unit._lmSpawnGen === gen || !lmMbAccLive(unit)) return;
-        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit)) { lmMbAccSend(unit, acc); return; }
+        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit) && lmMbAccSend(unit, acc)) return;
         if (acc.unit === unit) {
             acc.unit = null;
             /* said, not silent: the unit goes on without its saved account (the old flow below, often
@@ -407,16 +417,21 @@ function lmMbAccLogin(unit: Spect): boolean {
         unit._lmAccSkip = gen;
         if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(unit)) unit._lmSpawn('hello');
         else unit.getTheOppositeSocialToken();
-    });
+    }, true);
     return true;
 }
-/** @param {Spect} unit @param {LmMbAccount} a */
-function lmMbAccSend(unit: Spect, a: LmMbAccount) {
-    lmMbAccUsedBy(a, unit);
-    console.log('[SPECT] Login Tokens - Multi: saved ' + a.provider + ' account');
+/** @param {Spect} unit @param {LmMbAccount} a @returns {boolean} the token went out on unit's socket now
+ * (sendAccessToken: accessTokenSent); false: not sent (not agar.io, the socket closed or without its
+ * cipher, the send refused, or a token sent on it before), and the account is not recorded as unit's */
+function lmMbAccSend(unit: Spect, a: LmMbAccount): boolean {
+    if (unit.accessTokenSent) return false;
     if (a.provider === 'google') unit.sendGplusToken(a.token);
     else unit.sendFbToken(a.token);
+    if (!unit.accessTokenSent) return false;
+    console.log('[SPECT] Login Tokens - Multi: saved ' + a.provider + ' account');
+    lmMbAccUsedBy(a, unit);
     lmMbAccStore();
+    return true;
 }
 
 /* ---- A saved Google account that only a click signs in again ------------------------------------
@@ -547,36 +562,75 @@ function lmMbAccClickDone(unit: Spect) {
         return;
     }
     var a = lmMbAccByToken(master.accessTokenGPlus), user = lmMbAccUser(a, unit);
-    if (a && !user && lmMbAccValid(a, Date.now())) { lmMbAccSend(unit, a); return; }
+    if (a && !user && lmMbAccValid(a, Date.now()) && lmMbAccSend(unit, a)) return;
     if (user) lmMbAccToast('warning', lmT('game2.mbAcc.taken', [user]));
     unit._lmSpawn('hello');
 }
-/** @param {LmMbAccount} a @param {(ok: boolean) => void} cb */
-/* a silent refresh of a's token (one at a time); cb(true): a has a fresh token of the same account */
-function lmMbAccRefresh(a: LmMbAccount, cb: (ok: boolean) => void) {
-    (a.waiters = a.waiters || []).push(cb);
-    if (a.busy) return;
+/** @param {LmMbAccount} a @param {(ok: boolean) => void} cb @param {boolean} [unitWaits] a unit's login waits for it */
+/* a silent refresh of a's token (one at a time); cb(true): a has a fresh token of the same account.
+ * A unit's login (unitWaits) goes before the background refreshes not started yet, and its wait is
+ * bounded from its own request: LM_MB_ACC_WAIT later cb(false) (the unit goes on without the account),
+ * the refresh itself still runs in turn. The 20 s bound of lmMbAccRefreshRun counted only from the
+ * start of the run, so a unit behind other refreshes waited 20 s for each (#146 LM-ACC-03). */
+var LM_MB_ACC_WAIT = 20000;
+function lmMbAccRefresh(a: LmMbAccount, cb: (ok: boolean) => void, unitWaits?: boolean) {
+    var waiter = cb;
+    if (unitWaits) {
+        var settled = false;
+        var bound = setTimeout(function () {
+            if (settled) return;
+            settled = true;
+            var w = a.waiters || [], i = w.indexOf(waiter);
+            if (i >= 0) w.splice(i, 1);
+            cb(false);
+        }, LM_MB_ACC_WAIT);
+        waiter = function (ok: boolean) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(bound);
+            cb(ok);
+        };
+    }
+    (a.waiters = a.waiters || []).push(waiter);
+    if (a.busy) {
+        /* queued behind background refreshes: moved to the front */
+        var at = _lmMbAccQueue.indexOf(a);
+        if (unitWaits && at > 0) { _lmMbAccQueue.splice(at, 1); _lmMbAccQueue.unshift(a); }
+        return;
+    }
     a.busy = true;
-    _lmMbAccQueue.push(function () { lmMbAccRefreshRun(a); });
+    if (unitWaits) {
+        /* after the other unit logins already waiting, before the background ones */
+        var k = 0;
+        while (k < _lmMbAccQueue.length && _lmMbAccQueue[k]!.unitWaits) k++;
+        _lmMbAccQueue.splice(k, 0, a);
+    } else _lmMbAccQueue.push(a);
+    if (unitWaits) a.unitWaits = true;
     lmMbAccNext();
 }
 function lmMbAccNext() {
     if (_lmMbAccRunning) return;
-    var f = _lmMbAccQueue.shift();
-    if (!f) return;
+    var a = _lmMbAccQueue.shift();
+    if (!a) return;
     _lmMbAccRunning = true;
-    f();
+    a.unitWaits = false;
+    lmMbAccRefreshRun(a);
 }
 /** @param {LmMbAccount} a */
 function lmMbAccRefreshRun(a: LmMbAccount) {
-    var settled = false, timer = 0;
+    var settled = false, timer = 0, rev = a.rev || 0;
     var end = function (token: string | null, userID?: string, expiresIn?: number) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        /* a newer login of this account saved its token meanwhile (lmMbAccSave: rev): this older
+         * answer is not saved over it; the waiters get the account as it is now, and this is no
+         * failed refresh (#146 LM-ACC-02) */
+        var superseded = (a.rev || 0) !== rev;
         /* only a token of this very account (One Tap or Facebook may answer with another one) */
-        var ok = !!token && lmMbAccById(a.id) === a && lmMbAccIdOf(a.provider, token, userID) === a.id && !!lmMbAccSave(a.provider, token, userID, expiresIn);
-        if (!ok) a.failAt = Date.now();
+        var ok = superseded ? lmMbAccById(a.id) === a && lmMbAccValid(a, Date.now())
+            : !!token && lmMbAccById(a.id) === a && lmMbAccIdOf(a.provider, token, userID) === a.id && !!lmMbAccSave(a.provider, token, userID, expiresIn);
+        if (!ok && !superseded) a.failAt = Date.now();
         a.busy = false;
         var w = a.waiters || [];
         a.waiters = [];
