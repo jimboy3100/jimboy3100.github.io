@@ -22,6 +22,9 @@
  * - run once, whichever loader comes first. */
 if (document.querySelector('script[src*="/LMmobile/LMmobile.js"]')) return;
 if (document.documentElement.hasAttribute('data-lm-neo-gamepad')) return;
+/* claimed at once, so a second loader's copy returns above while this one waits; given back when this
+ * copy's init() fails or its wait runs out (#133 D2: no claim stays behind after a failure) */
+document.documentElement.setAttribute('data-lm-neo-gamepad', '1');
 var initDone = false;
 setTimeout(function() {
 	if (document.querySelector('script[src*="/LMmobile/LMmobile.js"]')) return;
@@ -418,13 +421,17 @@ function destroyJoystick(): void {
 }
 
 //* LOADER *///
-var timeStep = 300; // 15s bounded poll at 50ms
+/* 60 s bounded poll at 50 ms: a phone may take longer than 15 s to start the Legend page (its boot screen
+ * waits 30 s before it calls the start stalled), and a shorter wait ended in an alert with no gamepad */
+var TIME_STEPS = 1200;
+var timeStep = TIME_STEPS;
 var t123: ReturnType<typeof setInterval> | null = setInterval(function() {
     if (document.querySelector('script[src*="/LMmobile/LMmobile.js"]') || initDone) {
         if (t123) { clearInterval(t123); t123 = null; }
+        if (!initDone) document.documentElement.removeAttribute('data-lm-neo-gamepad');
         return;
     }
-    timeStep == 300 && !document.querySelector('script[src*="nipplejs"]') && ((document.head.appendChild(document.createElement('script')) as HTMLScriptElement).src = 'https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js')
+    timeStep == TIME_STEPS &&!document.querySelector('script[src*="nipplejs"]') && ((document.head.appendChild(document.createElement('script')) as HTMLScriptElement).src = 'https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js')
     if(!!window.master && document.getElementById('animation-slider') && !!window.nipplejs) {
         if (t123) { clearInterval(t123); t123 = null; }
         try {
@@ -438,6 +445,7 @@ var t123: ReturnType<typeof setInterval> | null = setInterval(function() {
     } else {
         if(!--timeStep) {
             if (t123) { clearInterval(t123); t123 = null; }
+            document.documentElement.removeAttribute('data-lm-neo-gamepad');
             /* say what is missing (these tests were inverted: each alert named the part that had loaded) */
             if (!window.master || !document.getElementById('animation-slider')) alert('Legend mod not responding')
             if (!window.nipplejs) alert('nipplejs not responding')

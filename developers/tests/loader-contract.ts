@@ -3617,6 +3617,35 @@ function verifyUserscriptBatch3a(): void {
     const padSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/gamepad.user.js'), 'utf8');
     assert.doesNotMatch(padSrc, /window\.key(Down|Up)\s*=/, 'D2: the gamepad sets no window.keyDown / keyUp');
     assert.match(padSrc, /destroyJoystick\(\)/, 'D2: the joystick is destroyed on teardown');
+    /* D2 (the real gamepad.user.js twice, as post-boot.js and the agar.io/mobile userscript load it: separate
+     * contexts, one page DOM): the first copy claims the page at once, so the second starts no wait of its
+     * own (two joysticks before); the wait lasts 60 s, not 15 s, and a wait that runs out gives the claim back */
+    {
+        const padAttrs = new Set<string>();
+        const padDoc = {
+            documentElement: { hasAttribute: (n: string) => padAttrs.has(n), setAttribute: (n: string) => { padAttrs.add(n); }, removeAttribute: (n: string) => { padAttrs.delete(n); } },
+            querySelector: () => null, getElementById: () => null,
+            head: { appendChild: (el: unknown) => el }, createElement: () => ({})
+        };
+        const padIntervals: Array<() => void> = [];
+        let padAlerts = 0;
+        const runPad = (): void => {
+            const ctx: Record<string, unknown> = {
+                document: padDoc, setInterval: (fn: () => void) => { padIntervals.push(fn); return padIntervals.length; }, clearInterval: () => { },
+                setTimeout: () => 0, alert: () => { padAlerts++; }, addEventListener: () => { }, console
+            };
+            ctx.window = ctx;
+            vm.runInNewContext(padSrc, ctx);
+        };
+        runPad();
+        runPad();
+        assert.equal(padIntervals.length, 1, 'D2: a second copy of the gamepad starts no wait while the first one waits');
+        assert.ok(padAttrs.has('data-lm-neo-gamepad'), 'D2: the waiting copy holds the page claim');
+        for (let i = 0; i < 1199; i++) padIntervals[0]();
+        assert.equal(padAlerts, 0, 'D2: no "not responding" alert before 60 s (1200 checks of 50 ms)');
+        padIntervals[0]();
+        assert.ok(padAlerts > 0 && !padAttrs.has('data-lm-neo-gamepad'), 'D2: the wait that runs out alerts and gives the claim back');
+    }
     assert.match(fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8'), /onGameCanvas\(_self\)/, 'L8: VidMod swaps the placeholder only on the game canvas');
 
     /* D4: VidMod injects serialized JS rather than boolean 'true' */
