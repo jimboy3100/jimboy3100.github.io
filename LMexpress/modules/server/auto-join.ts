@@ -4,7 +4,8 @@
  *
  * Extracted from LMexpress.js (L6612-6988).
  * Depends on: boot/boot-state.js, server/server-search.js, server/snez-relay.js,
- *             utils/clipboard.js, utils/html-escape.js, i18n/i18n-bridge.js
+ *             utils/clipboard.js, utils/html-escape.js, i18n/i18n-bridge.js;
+ *             at call time engine/core/stats/history-badges.js (_lmServerKey)
  */
 (function () {
     'use strict';
@@ -43,11 +44,8 @@
         if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; }
         if (playerCancel) playerCancel();
     }
-    /* a server token as the lookup compares it: no scheme, no trailing slash, lower case (the codec's
-     * canonical host:port and the typed wss://host:port are one server) */
-    function tokenKey(v: unknown) {
-        return String(v == null ? '' : v).trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/+$/, '').toLowerCase();
-    }
+    /* server tokens are compared by _lmServerKey (stats/history-badges.js): the codec's canonical
+     * host:port and the typed wss://host:port are one server */
     if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function (event) {
         if (!event.persisted) cancelLaunchWork();
     });
@@ -189,8 +187,8 @@
      * session is on that server. Another server joined meanwhile, an explicit choice or a page hide
      * (playerCancel) end it without autoplay. @param {string} token @param {object} root */
     function autoplayAt(token: string, root: object) {
-        var want = tokenKey(token), done = false, stop: () => void = function () { }, deadline: ReturnType<typeof setTimeout> | null = null;
-        var onServer = function (t: unknown) { return !launchFailed() && document.documentElement === root && tokenKey(t) === want; };
+        var want = _lmServerKey(token), done = false, stop: () => void = function () { }, deadline: ReturnType<typeof setTimeout> | null = null;
+        var onServer = function (t: unknown) { return !launchFailed() && document.documentElement === root && _lmServerKey(t) === want; };
         function cancelAutoplay() {
             if (done) return;
             done = true;
@@ -278,10 +276,6 @@
         if (window.master) window.master.setRegionCopies($('#region').val(), ['launch']);
         return window.realmode, window.region;
     }
-    /* a server token as the search records and the token box write it, without a ws:// or wss:// */
-    function sameToken(token: unknown) {
-        return String(token == null ? '' : token).trim().replace(/^wss?:\/\//i, '');
-    }
     function joinSERVERfindinfo() {
         if (launchFailed()) return;
         if (infoCancel) infoCancel();
@@ -303,16 +297,17 @@
                 if (launchFailed() || document.documentElement !== root) return;
                 /* #146 LM-B41: the records are the looked-up server's: after a switch to another server
                  * (no new lookup started) they set no region, mode or address of the new one */
-                if (tokenKey($('#server-token').val()) !== tokenKey(searchedtoken)) return;
+                if (_lmServerKey($('#server-token').val()) !== _lmServerKey(searchedtoken)) return;
                 if (!results || results.length === 0) return;
                 var  regionCounts: Record<string, number> = Object.create(null),  modeCounts: Record<string, number> = Object.create(null);
                 var nicknameToIgnore = $('#nick').val() || '';
                 /* only the players on this server vote: the relay also lists a nickname or a longer
-                 * token that contains it, whose region and mode were applied here (#146 LM-SEARCH-09) */
-                var wanted = sameToken(String(searchedtoken));
+                 * token that contains it, whose region and mode were applied here (#146 LM-SEARCH-09); the
+                 * same server in other case or with a trailing slash votes too */
+                var wanted = _lmServerKey(searchedtoken);
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
-                    if (record.nickname === nicknameToIgnore || sameToken(record.token) !== wanted) continue;
+                    if (record.nickname === nicknameToIgnore || _lmServerKey(record.token) !== wanted) continue;
                     if (record.region && record.region !== 'null' && window._lmSelectHasValue('#region', record.region)) {
                         regionCounts[record.region] = (regionCounts[record.region] || 0) + 1;
                     }

@@ -420,6 +420,19 @@ function _lmAddrParts(u) {
     return r;
 }
 window._lmAddrParts = _lmAddrParts;
+/* A server token or address as two of them are compared (one spelling per server; the one owner of
+ * the server search, the launch joins of auto-join.js and the server finder): without ws:// or wss://,
+ * the trailing slash and upper case, so the session's token (the codec's host:port), a typed
+ * wss://host:port/ and a search record's token are one server. The query stays: a private address's
+ * ?key= can name another server. arena: the server finder's key of an arena (server-browser.js), also
+ * without the query, the fragment and the default port :443. */
+function _lmServerKey(u, arena) {
+    var s = String(u == null ? '' : u).trim().replace(/^wss?:\/\//i, '');
+    if (arena)
+        s = s.replace(/[?#].*$/, '').replace(/:443(?=\/|$)/, '');
+    return s.replace(/\/+$/, '').toLowerCase();
+}
+window._lmServerKey = _lmServerKey;
 /* The address's host is one of the domains or a subdomain of one: 'legendmod.ml' takes ffa.legendmod.ml
  * and LEGENDMOD.ML., never legendmod.ml.evil.com, xn--legendmod.ml or a ?sip=legendmod.ml query. */
 function _lmAddrHostIs(u, domains) {

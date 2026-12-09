@@ -5962,7 +5962,7 @@ pending.push((async () => {
         console: quiet, master: master, legendmod: lm,
         lmT: (k: string, a?: unknown[]): string => k + (a ? '(' + a.join(',') + ')' : ''),
         _lmTH: (k: string): string => k, _lmG1e: (v: unknown): string => String(v), _lmG2Tag: (): string => '',
-        lmMbLiving: (): number => living.n,
+        lmMbLiving: (): number => living.n, _lmServerKey: HOST._lmServerKey,
         confirm: (t: string): boolean => { confirms.push(t); return confirmAnswer; },
         toastr: { warning(t: string): void { warnings.push(t); }, info(): void { } },
         _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void): void { hooks[n] = f; } },

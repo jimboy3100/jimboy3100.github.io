@@ -590,9 +590,6 @@
         var app = window.application;
         return app && typeof app.serverToken === 'string' ? app.serverToken : null;
     }
-    function tokenKey(v) {
-        return String(v == null ? '' : v).trim().replace(/^wss?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
-    }
     function joinOutcome(want) {
         var gen = ++joinOutcomeGen, before = sessionToken();
         return function () {
@@ -605,8 +602,8 @@
                         toastr.error(xT('lmx.ex.serverNotAvailable'));
                     return;
                 }
-                if (tokenKey(now) === tokenKey(want) || now !== before)
-                    return;
+                if (_lmServerKey(now) === _lmServerKey(want) || now !== before)
+                    return; /* stats/history-badges.js */
                 toastr.error(xT('lmx.ex.serverNotAvailable'));
             }, 1500);
         };

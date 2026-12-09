@@ -532,9 +532,6 @@
         var app = window.application;
         return app && typeof app.serverToken === 'string' ? app.serverToken : null;
     }
-    function tokenKey(v: unknown): string {
-        return String(v == null ? '' : v).trim().replace(/^wss?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
-    }
     function joinOutcome(want: string): () => void {
         var gen = ++joinOutcomeGen, before = sessionToken();
         return function () {
@@ -545,7 +542,7 @@
                     if ($('#server-token').val() != want) toastr.error(xT('lmx.ex.serverNotAvailable'));
                     return;
                 }
-                if (tokenKey(now) === tokenKey(want) || now !== before) return;
+                if (_lmServerKey(now) === _lmServerKey(want) || now !== before) return; /* stats/history-badges.js */
                 toastr.error(xT('lmx.ex.serverNotAvailable'));
             }, 1500);
         };

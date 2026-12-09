@@ -5866,7 +5866,7 @@ pending.push((async () => {
         console: quiet, master: master, legendmod: lm,
         lmT: (k, a) => k + (a ? '(' + a.join(',') + ')' : ''),
         _lmTH: (k) => k, _lmG1e: (v) => String(v), _lmG2Tag: () => '',
-        lmMbLiving: () => living.n,
+        lmMbLiving: () => living.n, _lmServerKey: HOST._lmServerKey,
         confirm: (t) => { confirms.push(t); return confirmAnswer; },
         toastr: { warning(t) { warnings.push(t); }, info() { } },
         _lmHooks: { on(n, f) { hooks[n] = f; } },

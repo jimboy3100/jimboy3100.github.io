@@ -44,20 +44,12 @@
         return mode.charAt(0) === ':' ? mode : ':' + mode;
     }
 
-    /* One spelling per arena: no scheme, query, :443 or trailing slash. */
-    /** @param {unknown} value @returns {string} */
-    function sbHostKey(value: unknown): string {
-        return String(value == null ? '' : value).trim()
-            .replace(/^wss?:\/\//i, '')
-            .replace(/[?#].*$/, '')
-            .replace(/:443(?=\/|$)/, '')
-            .replace(/\/+$/, '')
-            .toLowerCase();
-    }
+    /* One spelling per arena (no scheme, query, :443 or trailing slash): _lmServerKey(value, true) of
+     * stats/history-badges.js, which loads before this file */
 
     /** @param {string} host @returns {string} */
     function sbHostTail(host: string): string {
-        var parts = sbHostKey(host).split('/');
+        var parts = _lmServerKey(host, true).split('/');
         return parts[parts.length - 1] || String(host || '');
     }
 
@@ -74,7 +66,7 @@
             var parsed = new URL(url);
             return parsed.hostname + parsed.pathname.replace(/\/$/, '');
         } catch (e) {
-            return sbHostKey(url).replace(/:\d+(?=\/|$)/, '');
+            return _lmServerKey(url, true).replace(/:\d+(?=\/|$)/, '');
         }
     }
 
@@ -409,7 +401,7 @@
         ctx.visible = true;
         ctx.scannable = ctx.mode !== ':party';
         if (onArena) {
-            ctx.currentHost = sbHostKey(ws);
+            ctx.currentHost = _lmServerKey(ws, true);
             ctx.connected = !!(lm.socket && lm.socket.readyState === 1);
         }
         return ctx;
@@ -427,7 +419,7 @@
 
     /** @param {LmSbList} list @param {unknown} endpoint @returns {LmSbEntry | null} */
     function sbAddServer(list: LmSbList, endpoint: unknown): LmSbEntry | null {
-        var host = sbHostKey(endpoint);
+        var host = _lmServerKey(endpoint, true);
         if (!host || host === '0.0.0.0:0') return null;
         var entry = list.servers.get(host);
         if (!entry) {
@@ -519,7 +511,7 @@
         /** @type {LmSbEntry | null | undefined} */
         var entry: LmSbEntry | null | undefined = list.servers.get(host);
         var m = window.master;
-        if (!entry && m && m.serverIP && sbHostKey(m.serverIP) === host) entry = sbAddServer(list, m.serverIP);
+        if (!entry && m && m.serverIP && _lmServerKey(m.serverIP, true) === host) entry = sbAddServer(list, m.serverIP);
         if (!entry) return;
         entry.fails = 0;
         entry.offline = false;
@@ -590,7 +582,7 @@
 
     /** @param {string} host @returns {string} */
     function sbArenaKey(host: string): string {
-        return 'agario:' + sbHostKey(host);
+        return 'agario:' + _lmServerKey(host, true);
     }
 
     /* host[:port][/path]: letters, digits, dots and dashes only (no query, credentials or spaces) */
@@ -1219,7 +1211,7 @@
     /* What master.findServer does with an answer: remember the endpoint and connect. */
     /** @param {string} host @returns {boolean} */
     function sbRequestJoin(host: string): boolean {
-        host = sbHostKey(host);
+        host = _lmServerKey(host, true);
         var ctx = sbContext();
         if (!host || !ctx.scannable || host === ctx.currentHost || sbJoin) return false;
         var list = sbLists.get(ctx.key);
@@ -2124,7 +2116,8 @@
         close: sbViewClose,
         helpers: {
             normalizeMode: sbNormalizeMode,
-            hostKey: sbHostKey,
+            /* kept for callers of LMServerBrowser.helpers: the arena key of the one owner */
+            hostKey: function (value: unknown): string { return _lmServerKey(value, true); },
             arenaName: sbArenaName,
             regionLabel: sbRegionLabel,
             murmur2: sbMurmur2,

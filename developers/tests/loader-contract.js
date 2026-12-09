@@ -17,10 +17,14 @@ const inlineFixture = require("./lib/inline-fixture");
 const sourcePaths = require("./lib/source-paths");
 const testHelpers = require("./lib/test-helpers");
 const fakedom = require("./lib/fakedom");
+const hostHelpers = require("./lib/host-helpers");
 const { compileClassic } = require('../tools/build-typescript.js');
 /* developers/audit is outside the tests' rootDir: required at run time, typed here */
 const inventory = require('../audit/inventory');
 const root = path.resolve(__dirname, '../..');
+/* _lmServerKey of stats/history-badges.js (loaded before the engine's UI and the modules): the server
+ * token comparison server-search.js, auto-join.js and server-browser.js read at call time */
+const { _lmServerKey } = hostHelpers.hostHelpers();
 /* the scripts of the Spect unit in their page order, relative to engine/: 'spect/viewport-plan.js',
  * 'spect.js', ...; asserts that no other script sits between them */
 function spectUnit(html) {
@@ -1313,6 +1317,7 @@ function verifyStartupCoordination() {
         _lmxE: (k) => k,
         xE: (k) => k,
         _lmOnLegendWebsite: () => false,
+        _lmServerKey,
         setTimeout: () => 1,
         clearTimeout() { },
         $: (sel) => ({
@@ -2218,6 +2223,7 @@ function verifyAutoJoinLifecycle() {
             clearTimeout(n) { timers.delete(n); },
             getParameterByName: (k) => (k === 'room' ? 'ABC234' : null),
             _lmSelectHasValue: (sel, v) => (sel === '#region' ? ['EU', 'US'] : [':ffa', ':party']).includes(v),
+            _lmServerKey,
             connectto(token, source) { log.push(['connectto', token, source]); },
             connectto2(v) { log.push(['region', v]); },
             connectto3(v) { log.push(['mode', v]); },
@@ -2428,6 +2434,60 @@ function verifyAutoJoinLifecycle() {
     }
     console.log('ok auto-join: ' + cases.length + ' launch lookup, cancel, vote and history cases');
 }
+/* One server token comparison: _lmServerKey (stats/history-badges.js) replaced the copies of
+ * server-search.js (tokenKey: joinOutcome), auto-join.js (tokenKey: the lookup and autoplay guards;
+ * sameToken: the region / mode vote) and server-browser.js (sbHostKey: the arena key, also of the saved
+ * favourites). Each old copy is kept here as it was; the helper gives their outputs on a table of
+ * tokens, except the differences listed below, and no file has its own copy again. */
+function verifyServerKey() {
+    const s = (v) => String(v == null ? '' : v).trim();
+    const oldSearch = (v) => s(v).replace(/^wss?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+    const oldJoinKey = (v) => s(v).replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+    const oldSame = (v) => s(v).replace(/^wss?:\/\//i, '');
+    const oldArena = (v) => s(v).replace(/^wss?:\/\//i, '').replace(/[?#].*$/, '').replace(/:443(?=\/|$)/, '').replace(/\/+$/, '').toLowerCase();
+    const tokens = [
+        'wss://live-arena-abc123.agar.io:443', 'wss://live-arena-abc123.agar.io:443/', 'live-arena-abc123.agar.io:443',
+        'wss://live-arena-abc123.agar.io', 'WSS://Live-Arena-ABC123.AGAR.IO:443/?party_id=ABC123',
+        'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-1/1-2-3-4',
+        'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-central-1/1-2-3-4/?token=x#f',
+        'web-arenas-live-v25-0.agario.miniclippt.com:443/eu-central-1/1-2-3-4', 'abc1234', 'ABC1234',
+        'ws://192.168.1.10:1501', '192.168.1.10:1501/', 'ws://127.0.0.1:443/', '10.0.0.2:4430',
+        'wss://ffa.legendmod.ml:8080/el-teams', 'ffa.legendmod.ml:8080/el-teams/',
+        'wss://expanding.land/el-room/ABC234?t=ticket', 'expanding.land/el-room/ABC234',
+        'wss://legendworld.legendmod.ml:2053/?srv=2', 'legendworld.legendmod.ml:2053/?srv=1',
+        '  wss://Host.Test:8080//  ', 'HOST.test:8080', 'https://host.test:8080', '', null, undefined
+    ];
+    /* intended: auto-join.js's lookup key also took any other scheme (https://h was h); only ws:// and wss:// go now */
+    const otherScheme = ['https://host.test:8080'];
+    for (const t of tokens) {
+        assert.equal(_lmServerKey(t), oldSearch(t), 'server key = server-search.js tokenKey: ' + String(t));
+        assert.equal(_lmServerKey(t, true), oldArena(t), 'arena key = server-browser.js sbHostKey: ' + String(t));
+        if (_lmServerKey(t) !== oldJoinKey(t))
+            assert(otherScheme.includes(String(t)), 'server key = auto-join.js tokenKey: ' + String(t));
+    }
+    for (const t of otherScheme)
+        assert.notEqual(_lmServerKey(t), oldJoinKey(t), 'the listed difference is real: ' + t);
+    /* intended: the vote (sameToken) compared case and a trailing slash; a record of the same server in
+     * another case or with a trailing slash votes now (the lookup guard beside it never compared them) */
+    let voteDiffs = 0;
+    for (const a of tokens)
+        for (const b of tokens) {
+            const was = oldSame(a) === oldSame(b), now = _lmServerKey(a) === _lmServerKey(b);
+            if (was === now)
+                continue;
+            voteDiffs++;
+            assert(now && !was && oldSame(a).toLowerCase().replace(/\/+$/, '') === oldSame(b).toLowerCase().replace(/\/+$/, ''), 'vote: only case and the trailing slash differ: ' + String(a) + ' / ' + String(b));
+        }
+    assert(voteDiffs > 0, 'the vote difference is exercised');
+    /* the query names the server in a token (a private address's ?srv=), not in an arena key */
+    assert.notEqual(_lmServerKey('legendworld.legendmod.ml:2053/?srv=2'), _lmServerKey('wss://legendworld.legendmod.ml:2053/?srv=1'));
+    assert.equal(_lmServerKey('legendworld.legendmod.ml:2053/?srv=2', true), _lmServerKey('wss://legendworld.legendmod.ml:2053/?srv=1', true));
+    for (const [rel, copy] of [['LMexpress/modules/server/server-search.ts', 'function tokenKey('], ['LMexpress/modules/server/auto-join.ts', 'function tokenKey('],
+        ['LMexpress/modules/server/auto-join.ts', 'function sameToken('], ['LMexpress/engine/core/ui/server-browser.ts', 'function sbHostKey(']]) {
+        assert(!fs.readFileSync(path.join(root, rel), 'utf8').includes(copy), rel + ' has no copy of its own (' + copy + ')');
+    }
+    console.log('ok server key: ' + tokens.length + ' tokens, the server search, launch joins and server finder share _lmServerKey');
+}
 /* #146 search flows: the search button and HUD (boot/event-bindings.js), the relay search client and
  * presence (server/snez-relay.js) and the server / player search (server/server-search.js), the real
  * files in one context with a recording jQuery, fake timers and fake sockets. No network. */
@@ -2526,6 +2586,7 @@ function verifyServerSearch() {
         $: Object.assign((sel) => jq(typeof sel === 'string' ? sel : '(node)'), { trim: (s) => String(s).trim() }),
         _lmxT: (k) => k,
         _lmOnLegendWebsite: () => false,
+        _lmServerKey,
         copy: (s) => { copied.push(s); },
         lmMbLiving: () => living.n,
         legendmod: { _connectSeq: 1, integrity: true, play: false },
@@ -5217,6 +5278,7 @@ if (require.main === module) {
     verifyStartupModeRegions();
     verifyStartupCoordination();
     verifyAutoJoinLifecycle();
+    verifyServerKey();
     verifyServerSearch();
     verifyHudToggles();
     verifyRegistrations();
