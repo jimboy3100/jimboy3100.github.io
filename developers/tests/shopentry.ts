@@ -3308,7 +3308,7 @@ async function runRest(): Promise<void> {
          * matching nick, %poland even via resolverCache.free), legendflags (%turkey via g and Greece via nick),
          * UserVanillaSkin (doge in FreeSkins) and a server-sent custom skin set for a nick */
         {
-            interface RelaySock { onerror: ((e: unknown) => void) | null; onclose: ((e: unknown) => void) | null; readyState: number }
+            interface RelaySock { onopen: (() => void) | null; onerror: ((e: unknown) => void) | null; onclose: ((e: unknown) => void) | null; readyState: number }
             interface RelayApp {
                 socket: RelaySock | null; publicIP: string; _lmRelayReconnecting?: boolean; connect(): void;
                 customSkinsMap: Record<string, string>;
@@ -3370,11 +3370,33 @@ async function runRest(): Promise<void> {
             const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');
             const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
                 testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx) as object;
-            const relay: RelayApp = Object.assign(Object.create(app) as RelayApp, partyFns, relayFns, {
-                socket: null as RelaySock | null, publicIP: 'wss://chat.delt.io/ws?040', setParty() { },
+            /* The real relay methods and the game-skin pipeline share application in production. */
+            let handshakeSends = 0, spawnSends = 0;
+            const relay: RelayApp = Object.assign(app as unknown as RelayApp, partyFns, relayFns, {
+                socket: null as RelaySock | null, publicIP: 'wss://chat.delt.io/ws?040', serverToken: '', setParty() { },
+                createView(n: number) { return new DataView(new ArrayBuffer(n)); },
+                sendBuffer() { handshakeSends++; }, sendPartyData() { }, sendPlayerSpawn() { spawnSends++; },
                 flushSkinsMap() { throw new Error('relay flush must not wipe skins'); }
             });
-            relay.customSkinsMap = Object.create(null) as Record<string, string>;
+            const sharedMap = relay.customSkinsMap;
+            const slots = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: unknown[] } | undefined;
+            if (slots) slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 12);
+            const wApp = app as unknown as WorldApp;
+            async function settleSkinJobs(): Promise<void> {
+                for (let i = 0; i < 12; i++) await new Promise<void>((r) => setImmediate(r));
+                const jobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
+                for (const j of jobs) app._lmSkinJobRun(j);
+            }
+            const startupId = 'skin_custom__startup_fixture', onlineId = 'skin_custom__online_fixture';
+            const startupUrl = resolver.officialCustomUrl(startupId), onlineUrl = resolver.officialCustomUrl(onlineId);
+            sCtx.noOgarioSocket = true;
+            world.vanillaskins('StartupFixture', startupId, '#ff4455');
+            await settleSkinJobs();
+            const startupCached = app.customSkinsCache[startupUrl];
+            check('LM-R01: game-provided custom skin loads before any relay socket exists',
+                socks.length === 0 && relay.socket === null && !!startupUrl && !!startupCached && downloads.indexOf(startupUrl) >= 0 &&
+                wApp.customSkinKey('StartupFixture', '#ff4455', startupId, false, false) === startupUrl,
+                { socks: socks.length, startupUrl, cached: !!startupCached });
             relay.customSkinsMap['ExistingCustom'] = 'https://i.imgur.com/alreadyCached.png';
             const fail = (): void => {
                 const s = relay.socket;
@@ -3388,12 +3410,28 @@ async function runRest(): Promise<void> {
             relay._lmRelayReconnecting = true;
             relay.connect();
             fail();
-            const relayDown = socks.length === 2 && sCtx.noOgarioSocket === true &&
-                relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
+            relay._lmRelayReconnecting = true;
+            relay.connect();
+            const opened = relay.socket;
+            if (opened && opened.onopen) {
+                opened.readyState = 1;
+                sCtx.noOgarioSocket = false;
+                opened.onopen();
+            }
+            world.vanillaskins('OnlineFixture', onlineId, '#ff5566');
+            await settleSkinJobs();
+            const onlineCached = app.customSkinsCache[onlineUrl];
+            fail();
+            const relayDown = socks.length === 3 && sCtx.noOgarioSocket === true &&
+                relay.customSkinsMap === sharedMap && relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
                 (sCtx.ogario as { play: boolean }).play === true;
-            const slots = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: unknown[] } | undefined;
-            if (slots) slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 10);
-            const wApp = app as unknown as WorldApp;
+            check('LM-R01: successful relay open then unexpected disconnect preserves previously loaded game skins',
+                relayDown && handshakeSends === 2 && spawnSends === 1 && !!startupCached && !!onlineCached &&
+                app.customSkinsCache[startupUrl] === startupCached && app.customSkinsCache[onlineUrl] === onlineCached &&
+                downloads.indexOf(onlineUrl) >= 0 &&
+                wApp.customSkinKey('StartupFixture', '#ff4455', startupId, false, false) === startupUrl &&
+                wApp.customSkinKey('OnlineFixture', '#ff5566', onlineId, false, false) === onlineUrl,
+                { relayDown, handshakeSends, spawnSends, startupCached: !!startupCached, onlineCached: !!onlineCached });
             world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
             world.vanillaskins('SkinCustom2Player', '%skin_custom_2', '#ff1122');
             world.vanillaskins('IdentityFixture', 'skin_custom_abc', '#ff1122');
@@ -3407,9 +3445,7 @@ async function runRest(): Promise<void> {
             delete (sCtx.VanillaSkinUrlMap as Record<string, string>)['%poland'];
             delete (sCtx.VanillaSkinUrlMap as Record<string, string>)['poland'];
             world.vanillaskins('BABANIz AMED21', '%poland', '#00aa00');
-            for (let i = 0; i < 12; i++) await new Promise<void>((r) => setImmediate(r));
-            const skinJobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
-            for (const j of skinJobs) app._lmSkinJobRun(j);
+            await settleSkinJobs();
             const keys = [
                 wApp.customSkinKey('Davut', '#ff0000', '%custom_aaa_ccc', false, false),
                 wApp.customSkinKey('SkinCustom2Player', '#ff1122', '%skin_custom_2', false, false),
