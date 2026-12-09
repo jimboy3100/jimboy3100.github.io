@@ -115,6 +115,14 @@ var weirdoitem: string | undefined = undefined;
  * /delta7 socket failed (captcha, server disconnect, no handshake, closed before registration) the page
  * stays on /ws (_lmRelayV7Off holds the reason). */
 var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
+function lmRelayV7Url(legacyUrl?: string): string {
+    try {
+        var custom = (window as LmStandbyWindow)._lmRelayV7Url;
+        if (typeof custom === 'string' && /^wss?:\/\/[^\s/]+/.test(custom)) return custom;
+    } catch (e) { }
+    var m = typeof legacyUrl === 'string' ? /^(wss?:\/\/[^/?#]+)/i.exec(legacyUrl) : null;
+    return m ? m[1] + '/delta7?protocol=v1' : LM_RELAY_V7_URL;
+}
 var lmRelayV7Said: Record<string, boolean> = {};
 var LM_RELAY_V7_REASONS: Record<LmRelayV7Reason, string> = {
     captcha: 'captcha requested (opcode 15)',
@@ -344,7 +352,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (_lmClosed) return;
                 var useV7 = i === masterid && lmRelayV7Wanted();
                 /* /delta7 gets no subprotocol: Delta's is its own transformed fingerprint, never imitated */
-                var so = (self.sockets[i] = (useV7 ? new self.WebSocket(LM_RELAY_V7_URL) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)) as unknown as LmInnerSocket);
+                var so = (self.sockets[i] = (useV7 ? new self.WebSocket(lmRelayV7Url(relayUrl)) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)) as unknown as LmInnerSocket);
                 so._lmV7 = useV7 ? v7Transport(so) : null;
                 so.master = (self.sockets.length === 1) || (masterid == i); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
@@ -1294,6 +1302,7 @@ interface LmStandbyWindow extends Window {
     ogarioWS?: LmRelayWrapper | null;
     wsinjected?: boolean;
     lmMbUnits?: () => unknown[];
+    _lmRelayV7Url?: string;
     /* why this page's /delta7 relay fell back to /ws (lmRelayV7Wanted is false then) */
     _lmRelayV7Off?: LmRelayV7Reason;
 }

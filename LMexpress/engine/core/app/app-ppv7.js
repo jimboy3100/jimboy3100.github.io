@@ -2328,5 +2328,18 @@
         },
         /* ─── §4.18 Chat System ─── */
     });
+    if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+        window.LMEvents.on('settingsChange', function (d) {
+            if (!d || d.key !== 'relayDeltaV7')
+                return;
+            try {
+                delete window._lmRelayV7Off;
+            }
+            catch (e) { }
+            if (application && application.socket && typeof application.connect === 'function') {
+                application.connect();
+            }
+        });
+    }
     window._lmCore_app_ppv7 = true;
 })();

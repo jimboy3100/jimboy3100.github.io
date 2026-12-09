@@ -7546,6 +7546,41 @@ pending.push((async () => {
                 cyclesOk && p.made.length === 21 && firstSock.sent.length === firstSent && p.win._lmRelayV7Off === undefined,
                 JSON.stringify({ cyclesOk, made: p.made.length, off: p.win._lmRelayV7Off }));
         }
+
+        /* Agile /delta7 URL override & live toggle re-enable after fallback */
+        {
+            const made: FakeWs[] = [];
+            function CustomWs(this: FakeWs, url: string, protocols?: unknown): void {
+                this.url = String(url); this.protocols = protocols; this.readyState = 0; this.sent = [];
+                this.onopen = this.onmessage = this.onclose = null; made.push(this);
+            }
+            CustomWs.prototype.send = function (this: FakeWs, d: Frame): void { this.sent.push(typeof d === 'number' ? d : d.slice(0)); };
+            CustomWs.prototype.close = function (this: FakeWs): void { this.readyState = 3; };
+            CustomWs.prototype.OPEN = 1;
+            Object.assign(CustomWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+            const settings = { relayDeltaV7: true };
+            const w: Record<string, unknown> = {
+                WebSocket: CustomWs, localStorage: { fnp2: 'fp-test' }, defaultmapsettings: settings,
+                _lmRelayV7Url: 'wss://relay.example.test/delta7?protocol=v2',
+                document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
+                console: { log() { }, warn() { }, error() { } },
+                setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
+            };
+            w.window = w; w.self = w;
+            const ctx = vm.createContext(w);
+            vm.runInContext(rd('LMexpress/engine/core/protocols/ppv7.js'), ctx);
+            vm.runInContext(rd('LMexpress/standby-server.js'), ctx);
+            const Ctor = w.WebSocket as new (u: string) => Relay;
+            const r0 = new Ctor('wss://wss.ogario.eu:3443');
+            w._lmRelayV7Off = undefined;
+            settings.relayDeltaV7 = false;
+            const r1 = new Ctor('wss://wss.ogario.eu:3443');
+            void r0; void r1;
+            check('#168 agile URL & toggle: _lmRelayV7Url overrides /delta7 target when relayDeltaV7=true, toggling false switches to /ws',
+                made.length === 2 && made[0]!.url === 'wss://relay.example.test/delta7?protocol=v2' &&
+                made[1]!.url === 'wss://chat.delt.io/ws?020',
+                JSON.stringify(made.map((m) => m.url)));
+        }
     }
 })();
 

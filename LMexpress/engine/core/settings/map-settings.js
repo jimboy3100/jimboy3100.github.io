@@ -583,7 +583,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     x16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     non16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     agarToolTeam: { owner: 'agartool (modules/agartool)', consumers: ['agartool'] },
-    relayDeltaV7: { owner: 'team relay (standby-server)', consumers: ['standby-server', 'app-settings-storage', 'app-menu-build'] },
+    relayDeltaV7: { owner: 'team relay (standby-server)', consumers: ['standby-server', 'app-ppv7'] },
     volMaster: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['notifications', 'utils/dyinglight', 'video-skins'] },
     volChat: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
     volCommands: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
