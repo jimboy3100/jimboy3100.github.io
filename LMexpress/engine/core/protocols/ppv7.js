@@ -123,8 +123,6 @@ var lmPpv7Codec = {
             records.push(rec);
             if (onRecord)
                 onRecord(rec, start, offset);
-            if (records.length >= 512)
-                return { records: records, malformed: true };
         }
         return { records: records, malformed: false };
     },
@@ -273,78 +271,39 @@ var lmPpv7Codec = {
      * 32 colour (u24), with 1 (the connection id) whenever one is set; top 1 those, 2 i16 x, i16 y, u32
      * mass, 4 u8 alive, 8 i8 quadrant; then the u16 0 end. null when no field is set. */
     v7Players(rec) {
-        return lmPpv7Codec.v7PlayersBatch([rec]);
-    },
-    /** 16, one or more records in a single batch as ppv7.write writes it. Records without any flag set
-     * are skipped; returns null when nothing is left. */
-    v7PlayersBatch(recs) {
-        if (!recs || !recs.length)
+        var down = (rec.nick !== undefined ? 2 : 0) | (rec.customSkin !== undefined ? 4 : 0) | (rec.customColor !== undefined ? 8 : 0) | (rec.pColor !== undefined ? 32 : 0);
+        if (down)
+            down |= 1;
+        var pos = rec.x !== undefined && rec.y !== undefined && rec.mass !== undefined;
+        var top = (down ? 1 : 0) | (pos ? 2 : 0) | (rec.alive !== undefined ? 4 : 0) | (rec.quadrant !== undefined ? 8 : 0);
+        if (!top)
             return null;
-        var items = [];
-        var cap = 3;
-        for (var i = 0; i < recs.length; i++) {
-            var rec = recs[i];
-            if (!rec)
-                continue;
-            var down = (rec.nick !== undefined ? 2 : 0) | (rec.customSkin !== undefined ? 4 : 0) | (rec.customColor !== undefined ? 8 : 0) | (rec.pColor !== undefined ? 32 : 0);
-            if (down)
-                down |= 1;
-            var pos = rec.x !== undefined && rec.y !== undefined && rec.mass !== undefined;
-            var top = (down ? 1 : 0) | (pos ? 2 : 0) | (rec.alive !== undefined ? 4 : 0) | (rec.quadrant !== undefined ? 8 : 0);
-            if (!top)
-                continue;
-            cap += 3;
-            if (down) {
-                cap += 3;
-                if (down & 2)
-                    cap += 1 + 2 * Math.min(rec.nick.length, 255);
-                if (down & 4)
-                    cap += 1 + 2 * Math.min(rec.customSkin.length, 255);
-                if (down & 8)
-                    cap += 3;
-                if (down & 32)
-                    cap += 3;
-            }
-            if (pos)
-                cap += 8;
-            if (top & 4)
-                cap += 1;
-            if (top & 8)
-                cap += 1;
-            items.push({ rec: rec, top: top, down: down, pos: pos });
-        }
-        if (!items.length)
-            return null;
-        var w = lmPpv7Codec._v7Writer(cap);
-        var clamp = function (n) { return Math.max(-32768, Math.min(32767, Math.round(n) || 0)); };
+        var w = lmPpv7Codec._v7Writer(1 + 4 + 1 + 2 + 2 * 511 + 6 + 8 + 2 + 2);
         w.u8(16);
-        for (var k = 0; k < items.length; k++) {
-            var item = items[k];
-            var r = item.rec;
-            w.u16(r.playerID & 0xFFFF);
-            w.u8(item.top);
-            if (item.top & 1) {
-                w.u8(item.down);
-                w.u16(r.clientID & 0xFFFF);
-                if (item.down & 2)
-                    w.s16l(r.nick);
-                if (item.down & 4)
-                    w.s16l(r.customSkin);
-                if (item.down & 8)
-                    w.u24(r.customColor);
-                if (item.down & 32)
-                    w.u24(r.pColor);
-            }
-            if (item.pos) {
-                w.i16(clamp(r.x));
-                w.i16(clamp(r.y));
-                w.u32(Math.max(0, Math.min(0xFFFFFFFF, Math.round(r.mass) || 0)));
-            }
-            if (item.top & 4)
-                w.u8(r.alive ? 1 : 0);
-            if (item.top & 8)
-                w.i8(r.quadrant);
+        w.u16(rec.playerID & 0xFFFF);
+        w.u8(top);
+        if (top & 1) {
+            w.u8(down);
+            w.u16(rec.clientID & 0xFFFF);
+            if (down & 2)
+                w.s16l(rec.nick);
+            if (down & 4)
+                w.s16l(rec.customSkin);
+            if (down & 8)
+                w.u24(rec.customColor);
+            if (down & 32)
+                w.u24(rec.pColor);
         }
+        if (pos) {
+            var clamp = function (n) { return Math.max(-32768, Math.min(32767, Math.round(n) || 0)); };
+            w.i16(clamp(rec.x));
+            w.i16(clamp(rec.y));
+            w.u32(Math.max(0, Math.min(0xFFFFFFFF, Math.round(rec.mass) || 0)));
+        }
+        if (top & 4)
+            w.u8(rec.alive ? 1 : 0);
+        if (top & 8)
+            w.i8(rec.quadrant);
         w.u16(0);
         return w.done();
     },
@@ -399,34 +358,12 @@ var lmPpv7Codec = {
         w.u32(pingID >>> 0);
         return w.done();
     },
-    /** 12 peer removal batch for LM: [12][u16 player id...][u16 0]. null when empty. */
-    v7RemoveList(ids) {
-        if (!ids || !ids.length)
-            return null;
-        var n = Math.min(ids.length, 512);
-        var w = lmPpv7Codec._v7Writer(3 + 2 * n);
-        w.u8(12);
-        for (var i = 0; i < n; i++) {
-            var pid = ids[i] & 0xFFFF;
-            if (pid)
-                w.u16(pid);
-        }
-        w.u16(0);
-        return w.o > 3 ? w.done() : null;
-    },
-    /** an opcode-16 batch without our own player record(s) (playerID or a local pid lookup map); the same
+    /** an opcode-16 batch without the records of playerID (our own, sent back by the relay); the same
      * view when none is ours, null when nothing is left. onRecord sees every kept record. */
-    v7Without16(view, ownPlayerIDs, onRecord) {
+    v7Without16(view, playerID, onRecord) {
         var keep = [], own = false;
-        var isOwn = function (pid) {
-            if (typeof ownPlayerIDs === 'number')
-                return pid === ownPlayerIDs;
-            if (Array.isArray(ownPlayerIDs))
-                return ownPlayerIDs.indexOf(pid) >= 0;
-            return !!(ownPlayerIDs && ownPlayerIDs[pid]);
-        };
         var dec = lmPpv7Codec.walk16(view, function (rec, start, end) {
-            if (isOwn(rec.playerID)) {
+            if (rec.playerID === playerID) {
                 own = true;
                 return;
             }
