@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agario Voice Chat Rooms
 // @namespace    Agar.io Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag
-// @version      2.2
+// @version      2.3
 // @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen on talky.io) per server and password tag, for Vanilla and mods without a voice button. The same room as the Legend Mod voice button (Legend Mod has it already)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
