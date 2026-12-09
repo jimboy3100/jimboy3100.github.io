@@ -5299,7 +5299,9 @@ function verifyBlockedStorage(): void {
         }, { agarioProfileName: 'Jim Boy', _lmSkinEquipId: null, _lmSkinEquipTime: 0 }, true],
         ['startLM: adminstuff, initializeLM (buildDom, bindEvents, triggerLMbtns)', (s) => {
             for (const f of ['admin/admin.js', 'boot/dom-setup.js', 'boot/event-bindings.js', 'boot/init.js']) run(s, js('LMexpress/modules/' + f));
-            (s.adminstuff as () => void)();
+            /* LM.admin.adminStuff: admin.js sets window.adminstuff only when no function is there, and the
+             * scope's stand-in for a missing global is one (s.adminstuff ran the stand-in, not adminstuff) */
+            ((s.LM as { admin: { adminStuff(): void } }).admin.adminStuff)();
             ((s.LM as { boot: { initializeLM(v: string): void } }).boot.initializeLM)('3.7');
         }, {}, false],
         ['voice chat (run without utils/_namespace.js)', (s) => {
@@ -5317,9 +5319,59 @@ function verifyBlockedStorage(): void {
             }
         }
     }
+    /* 3. what runs later: the page handlers these files bind (a click, a key, a blur) that touch storage, the
+     * Discord webhook fields and the shop window's open and its Erase button, with the storage blocked. None
+     * lets a SecurityError out: it stopped the rest of the handler (the Play click's window.lastIP, the reserved
+     * nick notice, the Discord SIP load, the effect erase sent to the server) and, from a jQuery handler, the
+     * event's other handlers. Every function given to the page stand-in ($, document) is kept; the ones whose
+     * text names the storage or lmUtil are called once (other errors of the stand-ins are not counted). */
+    const caught: Array<(...a: unknown[]) => unknown> = [];
+    const recFn = function () { return undefined; };
+    const rec: unknown = new Proxy(recFn, {
+        get: (_t, k) => k === Symbol.toPrimitive ? () => '' : (k === 'then' || k === Symbol.iterator || k === 'prototype') ? undefined : k === 'length' ? 0 : rec,
+        apply: (_t, _self, args: unknown[]) => { for (const a of args) if (typeof a === 'function') caught.push(a as (...a: unknown[]) => unknown); return rec; },
+        construct: () => rec as object, set: () => true
+    });
+    const later: Array<[string, (s: Scope) => number]> = [
+        ['the startLM handlers (admin.js, dom-setup.js, event-bindings.js)', (s) => {
+            for (const f of ['admin/admin.js', 'boot/dom-setup.js', 'boot/event-bindings.js', 'boot/init.js']) run(s, js('LMexpress/modules/' + f));
+            ((s.LM as { admin: { adminStuff(): void } }).admin.adminStuff)();
+            ((s.LM as { boot: { initializeLM(v: string): void } }).boot.initializeLM)('3.7');
+            return 0;
+        }],
+        ['the Bots panel handlers (gui-context-chat.js setGUIEvents)', (s) => {
+            run(s, testHelpers.needBlock(js('LMexpress/engine/core/ui/gui-context-chat.js'), 'function setGUIEvents() {', 'gui-context-chat.js') + '\nsetGUIEvents();');
+            return 0;
+        }],
+        ['the Discord webhook fields (chat-emphasis.js)', (s) => {
+            run(s, js('LMexpress/modules/chat/chat-emphasis.js'));
+            const set = (s.LM as { chat: { setDiscordWebhook(n: number): void } }).chat.setDiscordWebhook;
+            set(1); set(2);
+            return 2;
+        }],
+        ['the shop window open and its buttons (shopscript.js)', (s) => { run(s, js('LMexpress/shop/shopscript.js') + '\nstartSpecialEffectSkin();'); return 1; }]
+    ];
+    let laterRuns = 0;
+    for (const [name, step] of later) {
+        caught.length = 0;
+        const s = scopeFor(true, true, { bots: {}, _lmBotsClampAmount: (v: unknown) => v, $: rec, jQuery: rec, document: rec });
+        let n: number;
+        try { n = step(s); }
+        catch (e) { assert.fail('blocked storage: ' + name + ' (binding) with the storage blocked: ' + String((e as Error).stack || e)); }
+        const handlers = caught.filter(f => /localStorage|sessionStorage|lmUtil/.test(Function.prototype.toString.call(f)));
+        for (const f of handlers) {
+            try { f.call(rec, rec); }
+            catch (e) {
+                if ((e as Error | null)?.name === 'SecurityError') assert.fail('blocked storage: ' + name + ': a handler let the SecurityError out: ' + String((e as Error).stack || e) + '\n' + Function.prototype.toString.call(f).slice(0, 300));
+            }
+        }
+        assert(n + handlers.length > 0, 'blocked storage: ' + name + ': no storage handler found');
+        laterRuns += n + handlers.length;
+    }
     console.log('ok blocked storage (SecurityError): ' + scripts.size + ' page scripts read no storage at load outside a try block; ' + steps.length +
         ' load and boot steps up to the first connect run with the storage blocked as with an empty one (' + runs +
-        ' runs; the files that can load before utils/_namespace.js also without window.lmUtil)');
+        ' runs; the files that can load before utils/_namespace.js also without window.lmUtil); ' + laterRuns +
+        ' later handlers and actions (startLM and Bots panel handlers, Discord webhook fields, shop window) let no SecurityError out');
 }
 
 async function verifyServiceWorkerRetirement(): Promise<void> {
