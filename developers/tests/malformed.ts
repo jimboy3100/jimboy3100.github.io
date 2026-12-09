@@ -1903,6 +1903,92 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         check('bh16: a tile socket opened but never greeted (no hello) is renewed by its tick (' + (closedAt ? closedAt + ' ms after the open' : 'not within 30 s') + '; hello ' + !!t._lmHello + (err ? ' | ' + err : '') + ')',
             !err && !t._lmHello && closedAt > 10000 && closedAt <= 14000);
     }
+    /* bhmb 1 (LM-R01): a Full Map tile quarantined (_lmQuarantineTileDelta) while messages of its own and
+     * of a healthy tile wait in the tile queue, then its close event and its reconnect: the latch, its old
+     * socket's queued messages and its world go, its new generation applies its own; the healthy tile
+     * keeps its socket, generation and every message, in order */
+    {
+        type QTile = FmTile & { _lmQuarantineTileDelta(reason: string): boolean };
+        const ctx = fmEnv(), a = mk(ctx, {}) as QTile, b = mk(ctx, { tile: 4 });
+        const Sp = vm.runInContext('Spect', ctx) as { LM_TILE_Q_MS: number; _lmTQ: { q: unknown[]; head: number; bytes: number; dropped: number }; _lmTQRun(): void };
+        const Q = Sp._lmTQ, drain = (): void => { for (let k = 0; k < 1000 && Q.head < Q.q.length; k++) Sp._lmTQRun(); };
+        Sp.LM_TILE_Q_MS = 2;
+        const sa = a.socket!, sb = b.socket!;
+        sa.onmessage!(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [1, 2, 3], name: 'A' }] }))); sb.onmessage!(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [1, 2, 3], name: 'B' }] })));
+        sa.onmessage!(cam17()); sb.onmessage!(cam17());
+        drain();
+        const genA = a.connectionGeneration, genB = b.connectionGeneration;
+        sa.onmessage!(msg(wu16({ recs: [{ id: 100, x: 20 }] }))); sb.onmessage!(msg(wu16({ recs: [{ id: 100, x: 20 }] })));
+        const latched = a._lmQuarantineTileDelta('probe') && a._lmQuarantineTileDelta('probe again') && sa.closed === 1 && a._lmTileQuarantined() && !b._lmTileQuarantined();
+        const d0 = Q.dropped;
+        sa.onmessage!(msg(wu16({ recs: [{ id: 100, x: 30 }] }))); sb.onmessage!(msg(wu16({ recs: [{ id: 100, x: 30 }] })));
+        const notQueued = Q.dropped - d0 === 1;
+        sa.readyState = 3; sa.onclose!();
+        ctx.lmSpecMode = 'full';
+        ctx._timers.pop()!.fn();
+        Object.assign(a, { mapOffsetFixed: true, _lmSameFrame: true, _lmOri: 'VERIFIED', protocolKey: 0 });
+        a.socket!.onmessage!(msg(wu16({ recs: [{ id: 500, x: 50, rgb: [1, 2, 3], name: 'N' }] })));
+        drain();
+        const bx = of(ctx, b, 100), faults = ctx.lmFmFaultSnapshot();
+        check('bhmb 1 (LM-R01): a quarantined tile drops its queued and later messages, its reconnect clears the latch and starts a new generation with only its own world; the healthy tile keeps its socket, generation and every message (x ' + (bx ? bx.targetX : '-') + ')',
+            latched && notQueued && a._lmTQShut === null && !a._lmTileQuarantined() && a.connectionGeneration > genA && a.socket !== sa && a._lmBadRun === 0 &&
+            !of(ctx, a, 100) && !!of(ctx, a, 500) && !!bx && bx.targetX === 30 && b.connectionGeneration === genB && sb.closed === 0 && b._lmFresh() &&
+            Q.bytes === 0 && faults.length === 1 && faults[0]!.kind === 'delta-gap' && faults[0]!.source === a.number && ctx._warns.length === 1);
+    }
+    /* bhmb 2 (GQ-R01, LM-R01): two tiles and a follow view queued, a playing unit beside them, under an
+     * overload (LM_TILE_Q_MAX 8: every fourth round no slice runs, one slice comes 1.2 s late): each shed
+     * renews one source at most, the playing unit is never queued or renewed, the follow view stays a
+     * passive view through its renewals, and every passive source is served again after its renewal */
+    {
+        const ctx = fmEnv();
+        let clock = 5000;
+        class FakeDate extends Date { static override now(): number { return clock; } }
+        Object.assign(ctx, { performance: { now: () => clock }, Date: FakeDate });
+        ctx.lmSpecMode = 'full';
+        type FTile = FmTile & { _lmFollow?: number; _lmPassiveView(): boolean };
+        const a = mk(ctx, {}), b = mk(ctx, { tile: 4 }), f = mk(ctx, { tile: null }) as FTile, u = mk(ctx, { tile: null, player: true }) as FTile;
+        f._lmFollow = 1;
+        const Sp = vm.runInContext('Spect', ctx) as {
+            LM_TILE_Q_MAX: number; _lmTQRun(): void; _lmTQShed(now: number, force: boolean): boolean;
+            _lmTQ: { q: unknown[]; head: number; bytes: number; renewed: number; port: { postMessage(): void } | null };
+        };
+        const Q = Sp._lmTQ, max0 = Sp.LM_TILE_Q_MAX, shed0 = Sp._lmTQShed;
+        let perShed = 0;
+        Sp._lmTQShed = (now, force) => { const r0 = Q.renewed, v = shed0.call(Sp, now, force); perShed = Math.max(perShed, Q.renewed - r0); return v; };
+        Q.port = { postMessage() { } };
+        Sp.LM_TILE_Q_MAX = 8;
+        const src: Record<string, FmTile> = { a, b, f, u }, keys = Object.keys(src);
+        const handled: Record<string, number> = {}, renew: Record<string, number> = {}, direct: Record<string, number> = {};
+        let inRun = false;
+        const run = (): void => { inRun = true; try { Sp._lmTQRun(); } finally { inRun = false; } };
+        for (const k of keys) {
+            handled[k] = 0; renew[k] = 0; direct[k] = 0;
+            src[k]!.onmessage = () => { handled[k] = (handled[k] || 0) + 1; if (!inRun) direct[k] = (direct[k] || 0) + 1; clock += 1; };
+        }
+        const send = (k: string, n: number): void => { for (let i = 0; i < n; i++) { const s = src[k]!.socket; if (s && s.onmessage) s.onmessage(msg(wu16({ recs: [{ id: 1, x: i }] }))); } };
+        /* a renewed socket's close event, then its reconnect */
+        const settle = (): void => {
+            for (const k of keys) {
+                const s = src[k]!.socket;
+                if (s && s.closed && s.onclose) { renew[k] = (renew[k] || 0) + 1; s.readyState = 3; s.onclose(); const t = ctx._timers.pop(); if (t) t.fn(); }
+            }
+        };
+        let served = '';
+        for (let r = 0; r < 12; r++) {
+            send('a', 3); send('b', 1); send('f', 2); send('u', 1);
+            settle();
+            if (r % 4 !== 3) { clock += r === 6 ? 1200 : 50; run(); settle(); }
+        }
+        for (let k = 0; k < 100 && Q.head < Q.q.length; k++) run();
+        const h0 = Object.assign({}, handled);
+        for (let r = 0; r < 2; r++) { clock += 50; send('a', 3); send('b', 1); send('f', 2); for (let k = 0; k < 100 && Q.head < Q.q.length; k++) run(); settle(); }
+        for (const k of ['a', 'b', 'f']) served += k + ((handled[k] || 0) - (h0[k] || 0)) + ' ';
+        Sp.LM_TILE_Q_MAX = max0; Sp._lmTQShed = shed0;
+        const sum = keys.reduce((n, k) => n + (renew[k] || 0), 0);
+        check('bhmb 2 (GQ-R01): mixed tile and follow-view shedding: one source per shed (' + perShed + '), renewals ' + JSON.stringify(renew) + ', handled ' + JSON.stringify(handled) + ', served after the overload ' + served.trim(),
+            perShed === 1 && sum === Q.renewed && Q.renewed > 0 && renew.u === 0 && handled.u === 12 && direct.u === 12 && u.socket!.closed === 0 && !u._lmPassiveView() &&
+            f._lmPassiveView() && direct.a === 0 && direct.b === 0 && direct.f === 0 && served.trim() === 'a6 b2 f4' && Q.bytes === 0);
+    }
     /* bhmb 3 / 4: the real Spect with the real multibox registry (mb-players.js: lmMbPlayers,
      * lmMbRemoveUnit); a unit made as addBox makes it (a reserved slot, then attach) */
     type MbUnit = FmTile & {
@@ -1933,6 +2019,46 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         return { ctx, unit };
     };
     const p102 = (tag: number): DataView => new DataView(new Uint8Array([102, tag]).buffer);
+    /* bhmb 3: slot reuse. P2 removed (lmMbRemoveUnit) and the next Add Player given its slot and its
+     * source number: a late message and close event of the old socket, the old unit's reconnect timer
+     * and its compressed 102 inflated late reach nothing of the new occupant (its own socket, generation,
+     * epoch and cells). A death (terminate) keeps the slot: a game over of the life before, inflated
+     * after the respawn, ends nothing (MB-R33) */
+    {
+        const { ctx, unit } = mbEnv();
+        const gates: ((v: unknown) => void)[] = [];
+        ctx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(res); });
+        const p2 = unit(), s2 = p2.socket!, late = { msg: s2.onmessage!, close: s2.onclose! };
+        s2.onmessage!(msg(wu16({ recs: [{ id: 100, x: 10, rgb: [1, 2, 3], name: 'old' }] })));
+        const seen: string[] = [];
+        const spy = (u: MbUnit, tag: string): void => { const o = u._lm102; u._lm102 = function (this: MbUnit, t: number, at?: unknown) { const v = o.call(this, t, at); seen.push(tag + t + ':' + v); return v; }; };
+        spy(p2, 'old');
+        p2._lmOnProto102(p102(1));
+        p2._lmReconnectSoon(500);
+        const timer = ctx._timers[ctx._timers.length - 1]!;
+        const removed = ctx.lmMbRemoveUnit(p2, 'removed') && !ctx.spects.includes(p2) && !of(ctx, p2, 100) && s2.closed === 1;
+        const p3 = unit();
+        spy(p3, 'new');
+        p3.socket!.onmessage!(msg(wu16({ recs: [{ id: 200, x: 10, rgb: [1, 2, 3], name: 'new' }] })));
+        const cell = of(ctx, p3, 200), sock = p3.socket, gen = p3.connectionGeneration, nSock = ctx._sockets.length;
+        late.msg(msg(wu16({ recs: [{ id: 300, x: 10 }], removes: [200] })));
+        late.close();
+        timer.fn();
+        gates.shift()!({ type: 62 });
+        /* a death of the new occupant and its respawn, its life-1 game over inflated after it */
+        p3.active = true; p3._lmLife = 1;
+        p3._lmOnProto102(p102(2));
+        p3.terminate();
+        const died = (p3 as { active: boolean | null }).active === false;
+        p3.active = true; p3._lmLife = 2; p3._lmDeadIdle = false;
+        gates.shift()!({ type: 62 });
+        setImmediate(() => {
+            check('bhmb 3: slot reuse: the new occupant has slot 2 and source ' + p3.number + ' again (epoch ' + p3.slotEpoch + ' > ' + p2.slotEpoch + '); the old socket\'s late message and close, its reconnect timer and its late inflate change nothing of it (' + seen.join() + '); a game over of its life before, inflated after its respawn, ends nothing',
+                removed && p3.number === p2.number && p3.slotId === 2 && p3.slotEpoch > p2.slotEpoch && ctx.lmMbPlayers.slots[2] === p3 &&
+                of(ctx, p3, 200) === cell && !!cell && !cell.removed && !of(ctx, p3, 300) && p3.socket === sock && p3.connectionGeneration === gen && ctx._sockets.length === nSock &&
+                died && p3.active === true && p3._lmLife === 2 && !p3._lmDeadIdle && seen.join() === 'new62:false' && ctx.lmCounters.n.obsoleteAsyncProto === 1 && ctx._errs.length === 0);
+        });
+    }
     /* bhmb 4 (LM-R01): a unit removed during its own compressed 102 inflate, through the real shared
      * inflate queue (native-proto.js: 4 at a time, then waiters; each stream held until the test lets it
      * go). Running: its result changes nothing and the queue's slot is given back. Waiting behind four
