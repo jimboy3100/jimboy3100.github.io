@@ -2879,6 +2879,89 @@ async function runRest() {
         const r2 = dr._lmSkinLayerOf(key17, n2, false);
         check('skin upload LM-B16/B16-R1 & LM-B17: hung old-GL decodes trigger bounded CPU fallback without leaking empty generation entries; replacement healthy node retries', gen1AtCap && gen2Queued && gen2Active && b16R1NoLeak && b16FallbackOk && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2, { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
     }
+    /* #146 LM-SOFT-BOOST-01: the boost selector (modules/profile/boost-dropdown.js, the real script) rebuilt its
+     * options only when the product, owned count, price, currency or best deal changed: a new purchase id, boost
+     * type, multiplier or duration at the same price kept the old options until a forced rebuild */
+    {
+        const box = { opts: [], attrs: {}, value: '', empties: 0 };
+        const optApi = (o) => {
+            const api = {
+                _o: o,
+                val(v) { o.value = String(v); return api; },
+                attr(k, v) { o.attrs[k] = String(v); return api; },
+                text(t) { o.text = t; return api; },
+                appendTo() { box.opts.push(o); return api; }
+            };
+            return api;
+        };
+        const selApi = {
+            length: 1,
+            val(v) { if (v === undefined)
+                return box.value; box.value = v; return selApi; },
+            attr(k, v) { if (v === undefined)
+                return box.attrs[k]; box.attrs[k] = v; return selApi; },
+            empty() { box.opts = []; box.empties++; return selApi; },
+            append(x) { box.opts.push(x._o); return selApi; },
+            children() { return { filter(fn) { return { length: box.opts.filter((o) => fn.call(o)).length }; } }; }
+        };
+        let catalog = [{ productId: 'p', purchaseId: 'old', type: 'mass', multiplier: 2, durationMins: 10, price: 1, currency: 'USD' }];
+        const bCtx = {
+            console, JSON, String, Number,
+            $: (s, props) => (s === '#s-boost' ? selApi : optApi({ value: props ? props.value : '', attrs: {}, text: props ? props.text : '' })),
+            LM: { theme: { formatPrice: (p, c) => String(p) + ' ' + String(c) } },
+            _lmUR: (k, a) => k + (a ? '(' + a.join(',') + ')' : ''),
+            getAgarBoostCatalog: () => catalog, _lmGetBoostInventory: () => ({})
+        };
+        bCtx.window = bCtx;
+        vm.createContext(bCtx);
+        vm.runInContext(rd('LMexpress/modules/profile/boost-dropdown.js'), bCtx);
+        const init = bCtx.initBoostDropdown;
+        init(false);
+        const first = box.opts[1] ? box.opts[1].attrs['data-purchase-id'] : '';
+        init(false);
+        const keptSame = box.empties === 1;
+        catalog = [{ productId: 'p', purchaseId: 'new', type: 'xp', multiplier: 3, durationMins: 20, price: 1, currency: 'USD' }];
+        init(false);
+        const o = box.opts[1];
+        check('boost selector (#146 LM-SOFT-BOOST-01): a new purchase id, type, multiplier or duration at the same price rebuilds the options; an unchanged catalog does not', first === 'old' && keptSame && box.empties === 2 && !!o && o.attrs['data-purchase-id'] === 'new' && o.attrs['data-boost-type'] === 'xp' &&
+            o.attrs['data-multiplier'] === '3' && o.attrs['data-duration-mins'] === '20', { first, keptSame, empties: box.empties, attrs: o && o.attrs });
+    }
+    /* #146 LM-SOFT-POPUP-01: the popup queue (modules/ui/popup-queue.js, the real script) waited for any
+     * .lm-modal-overlay in the page, also one hidden by style and left there, and its observer saw only added or
+     * removed nodes: a hidden overlay held every queued popup back for good */
+    {
+        const overlay = { hidden: false, shown: true, getClientRects() { return this.shown ? [{}] : []; } };
+        let observed = null;
+        let observeOpts = null;
+        let opened = 0;
+        const pCtx = {
+            console, Promise, Number, String, Object, Array,
+            document: {
+                body: {},
+                querySelector: (s) => (s === '.lm-modal-overlay' ? overlay : null),
+                querySelectorAll: (s) => (s === '.lm-modal-overlay' ? [overlay] : []),
+                dispatchEvent() { }
+            },
+            CustomEvent: function () { },
+            getComputedStyle: () => ({ visibility: 'visible' }),
+            MutationObserver: function (fn) { observed = fn; return { observe(_t, o) { observeOpts = o; }, disconnect() { } }; },
+            setTimeout: () => 0
+        };
+        pCtx.window = pCtx;
+        pCtx.lmWinGet = (n) => pCtx[n];
+        pCtx.lmWinSet = (n, v) => { pCtx[n] = v; };
+        vm.createContext(pCtx);
+        vm.runInContext(rd('LMexpress/modules/ui/popup-queue.js'), pCtx);
+        const enqueue = pCtx.enqueueAgarConfigPopup;
+        enqueue({ open() { opened++; return true; } });
+        const heldByVisible = opened === 0;
+        overlay.shown = false;
+        if (observed)
+            observed();
+        for (let i = 0; i < 5; i++)
+            await Promise.resolve();
+        check('popup queue (#146 LM-SOFT-POPUP-01): a visible LM modal holds a queued popup back; once it is hidden (not removed) the popup opens, and the observer watches style/class changes', heldByVisible && opened === 1 && !!observeOpts && observeOpts.attributes === true, { heldByVisible, opened, observeOpts });
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

@@ -6930,6 +6930,170 @@ pending.push((async () => {
     }
     check('#141 item 12 old clients: the opcode 30 handler shipped before, the compatibility userscript\'s (real) and the relay wrapper (real) read the second packet as the same position again, with no extra teammate and no error; the wrapper keeps the block', oldOk && libOk && wrapOk, JSON.stringify({ oldOk, both, plain, libOk, libInfo, wrapOk, wrapInfo }));
 })();
+/* #146 LM-TEAM-01..03, the teamboard: the real displayTop5 (both list styles) of app-hud.js, updateTeamPlayers of
+ * app-ppv7.js and lmTeamSkinMap / lmTeamSkinFor / lmTop5TempTeammates of ui/team-panels.js.
+ * 01: of two fresh ghosts with the teammate's nick the first of the list gave its sector (it followed the list's
+ *     order): now neither, the teammate's own relay position; a single ghost of that nick still gives it.
+ * 02: two teammates of one nick with different skins: the exact map kept the first one (by the mass order), now
+ *     none (as the loose map); a skin they share stays.
+ * 03: a temporary (socket 3) teammate 7 s after its last update was expired only by the teamboard with skins, and
+ *     its row already copied into top5 stayed: now updateTeamPlayers drops it whatever the teamboard shows. */
+(function teamboardIdentity() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    let made = null;
+    try {
+        const tp = rd('LMexpress/engine/core/ui/team-panels.js');
+        const timeout = /var LM_TEMP_TEAMMATE_TIMEOUT = \d+;/.exec(tp);
+        if (!timeout)
+            throw new Error('team-panels.js: LM_TEMP_TEAMMATE_TIMEOUT not found');
+        const tpCode = [timeout[0], testHelpers.codeBlock(tp, 'function lmTempTeammateExpired(') || ''].concat(['function lmLooseNick(', 'function lmTeamSkinMap(', 'function lmTeamSkinFor(', 'function lmTop5TempTeammates(']
+            .map((h) => testHelpers.needBlock(tp, h, 'team-panels.js'))).join('\n');
+        const rows = [];
+        const settings = { top5skins: false, showTop5: true, teamboardlimit: 10, showTargeting: false };
+        const ghosts = [];
+        const LMc = { integrity: true, ghostCells: ghosts, mapOffsetX: 0, mapOffsetY: 0, gameMode: ':ffa', delstate: -1 };
+        const g = {
+            console, legendmod: LMc, application: {}, ogario: { play: false }, defaultmapsettings: settings, predictedGhostCells: ghosts,
+            externalScriptMassBar: [], LM_THEME_COLOR: /^#[0-9a-f]{3,8}$/i, lmThemeEffective: () => ({}), lmGhostListExpired: () => false
+        };
+        g.window = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        vm.runInContext(tpCode, ctx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-hud.js'), ctx, { filename: 'app-hud.js' });
+        const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        vm.runInContext('application.updateTeamPlayers = ({' + ppv7.symbol('application/updateTeamPlayers') + '}).updateTeamPlayers;', ctx);
+        const app = g.application;
+        Object.assign(app, {
+            top5: [], teamPlayers: [], targetStatus: 0, targetID: 0, targeting: false,
+            calculateMapSector: (x) => (x < 0 ? 'A1' : 'E5'),
+            escapeHTML: (s) => String(s), shortMassFormat: (m) => String(m),
+            _lmTop5Write(html) { rows.push(html); },
+            _lmTeamboardSkinUrl: () => '', _lmTeamboardSkinSrc: () => '',
+            sendPlayerPosition() { }, updatevnr() { }, isChatUserMuted: () => false, addChatUser() { }, _lmTeamUnitsTick() { }, setTargetStatus() { }, cancelTargeting() { }
+        });
+        made = { g, app, rows, settings, ghosts };
+    }
+    catch (e) {
+        check('#146 LM-TEAM-01..03: the real teamboard scripts load', false, e instanceof Error ? e.message : String(e));
+    }
+    if (!made)
+        return;
+    const { g, app, rows, settings, ghosts } = made;
+    const sectorOf = () => { const m = /\[(A1|E5)\]/.exec(rows[rows.length - 1] || ''); return m ? m[1] : '-'; };
+    const mate = () => ({ id: 7, nick: 'X', x: 100, y: 0, mass: 500, lbgpi: 0 });
+    const sectors = [];
+    for (const skins of [false, true]) {
+        settings.top5skins = skins;
+        for (const list of [[-100, 100], [100, -100], [-100]]) {
+            ghosts.length = 0;
+            for (const x of list)
+                ghosts.push({ nick: 'X', x, y: 0 });
+            app.teamPlayers = [];
+            app.top5 = [mate()];
+            app.displayTop5();
+            sectors.push(sectorOf());
+        }
+    }
+    check('#146 LM-TEAM-01: two ghosts with the teammate\'s nick give no sector by the list\'s order (its own position, both orders, both list styles); a single one still gives it', sectors.join() === 'E5,E5,A1,E5,E5,A1', sectors.join());
+    const map = g.lmTeamSkinMap;
+    const skinFor = g.lmTeamSkinFor;
+    const two = (a, b) => [{ ...mate(), skinURL: a }, { ...mate(), id: 8, skinURL: b }];
+    const ab = map(two('https://s.example/a.png', 'https://s.example/b.png')), ba = map(two('https://s.example/b.png', 'https://s.example/a.png'));
+    const shared = map(two('https://s.example/a.png', 'https://s.example/a.png'));
+    const skinsGot = [skinFor(ab, 'X'), skinFor(ba, 'X'), skinFor(ab, 'X', true), skinFor(shared, 'X'), skinFor(shared, 'X', true)];
+    check('#146 LM-TEAM-02: two teammates of one nick with different skins get neither (exact and loose, any order); a skin they share stays', skinsGot[0] === null && skinsGot[1] === null && skinsGot[2] === null && skinsGot[3] === 'https://s.example/a.png' && skinsGot[4] === 'https://s.example/a.png', JSON.stringify(skinsGot));
+    ghosts.length = 0;
+    const expired = [];
+    for (const skins of [false, true]) {
+        settings.top5skins = skins;
+        const temp = { id: 1, nick: 'T', x: 100, y: 0, mass: 500, alive: true, lbgpi: -2, lastUpdatedTime: Date.now() - 7000, color: '#ffffff' };
+        const fresh = { id: 2, nick: 'F', x: 100, y: 0, mass: 300, alive: true, lbgpi: -2, lastUpdatedTime: Date.now() - 1000, color: '#ffffff' };
+        app.teamPlayers = [temp, fresh];
+        app.updateTeamPlayers();
+        const html = rows[rows.length - 1] || '';
+        expired.push(JSON.stringify({ alive: temp.alive, rows: app.top5.map((r) => r.id), shownT: html.indexOf('T') >= 0 && /\bT\b/.test(html.replace(/<[^>]*>/g, ' ')), freshAlive: fresh.alive }));
+    }
+    const exOk = expired.every((s) => { const v = JSON.parse(s); return v.alive === false && v.rows.join() === '2' && !v.shownT && v.freshAlive === true; });
+    check('#146 LM-TEAM-03: a temporary teammate 7 s after its last update leaves the team list and the teamboard in both list styles; a fresh one stays', exOk, expired.join(' '));
+})();
+/* #146 LM-CONCEPT-PARTY-01..03, the party of the game server's address (the real createServerToken of
+ * app-server-session.js with its server codec, app-party-state.js setParty and the flushes):
+ * 03: another party_id on the same arena kept the old party's roster, chat users, target and skins (only a
+ *     server change reset them); 02: leaving the party on the same arena never sent the relay the empty party
+ *     (its sent-data cache was not marked stale); 01: a draft typed in the party box became the party at the next
+ *     relay update and flushed the skins, chat users and target. The world's cells and the game's life stay. */
+(function partyOfAddress() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const box = { '#party-token': '', '#gamemode': ':party' };
+    const events = [];
+    let app = null;
+    const ogario = { play: true, playerColor: '#ff0000' };
+    try {
+        const g = {
+            console, $: (sel) => ({ length: 1, val: () => (box[sel] !== undefined ? box[sel] : '') }), application: {}, ogario,
+            _lmElTeamsActive: () => false, lmSetGameMode: Object.assign(() => { }, { copy(v, _w, a) { a.gameMode = v; } }),
+            LMEvents: { _has: () => false }, _lmHostOnly: (w) => w, changeUrl: () => { }, RecordedArenasSpecifications: {}
+        };
+        g.window = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        const rg = rd('LMexpress/engine/core/boot/runtime-globals.js'), ss = rd('LMexpress/engine/core/app/app-server-session.js');
+        const ra = rg.indexOf('const ranges'), rb = rg.indexOf('];', rg.indexOf('const awsRegions')) + 2;
+        const ca = ss.indexOf('/* lm-server-codec:begin */'), cb = ss.indexOf('/* lm-server-codec:end */', ca);
+        if (ra < 0 || ca < 0 || cb < ca)
+            throw new Error('the server codec is not found');
+        vm.runInContext(rg.slice(ra, rb) + '\n' + ss.slice(ca, cb) + '\nwindow.deriveServerIdentity = deriveServerIdentity;', ctx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-party-state.js'), ctx, { filename: 'app-party-state.js' });
+        vm.runInContext('application.createServerToken = ({' + sourceAst.symbols(ss, 'app-server-session.js').symbol('application/createServerToken') + '}).createServerToken;', ctx);
+        app = g.application;
+        Object.assign(app, {
+            serverToken: '', partyToken: '', teamPlayers: [], chatUsers: {}, cells: {}, customSkinsMap: {},
+            syncQuickPanels() { }, cancelTargeting() { events.push('cancelTargeting'); }
+        });
+    }
+    catch (e) {
+        check('#146 LM-CONCEPT-PARTY: the real createServerToken and setParty load', false, e instanceof Error ? e.message : String(e));
+    }
+    if (!app)
+        return;
+    const a = app;
+    const join = (ws) => {
+        a.ws = ws;
+        a.createServerToken();
+        box['#party-token'] = a.partyToken;
+    };
+    const fill = () => {
+        a.teamPlayers = [{ id: 1 }];
+        a.chatUsers = { 1: 'mate' };
+        a.customSkinsMap = { mate: 'https://s.example/m.png' };
+        a.cells = { 9: {} };
+        a.lastSentPartyToken = a.partyToken;
+        a._lmRelayStale = null;
+        events.length = 0;
+        ogario.play = true;
+    };
+    join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
+    a.setParty();
+    fill();
+    join('wss://live-arena-abc.agar.io/?party_id=ZZZZZZ');
+    const p03 = { token: a.serverToken + '/' + a.partyToken, roster: a.teamPlayers.length, chat: Object.keys(a.chatUsers).length, skins: Object.keys(a.customSkinsMap).length, cells: Object.keys(a.cells).length, play: ogario.play, events: events.join() };
+    check('#146 LM-CONCEPT-PARTY-03: another party on the same arena resets the old party\'s roster, chat users, target and skins; cells and life stay', p03.token === 'abc/ZZZZZZ' && p03.roster === 0 && p03.chat === 0 && p03.skins === 0 && p03.cells === 1 && p03.play === true && p03.events === 'cancelTargeting', JSON.stringify(p03));
+    fill();
+    join('wss://live-arena-abc.agar.io/?party_id=ZZZZZZ');
+    const same = a.teamPlayers.length === 1 && events.length === 0;
+    join('wss://live-arena-abc.agar.io/');
+    const left = { party: a.partyToken, stale: !!(a._lmRelayStale && a._lmRelayStale.lastSentPartyToken), sent: a.lastSentPartyToken, roster: a.teamPlayers.length };
+    check('#146 LM-CONCEPT-PARTY-02: leaving the party on the same arena marks the relay\'s party stale (the empty party goes out once); a reconnect to the same party resets nothing', same && left.party === '' && left.stale && left.sent === '' && left.roster === 0, JSON.stringify({ same, left }));
+    join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
+    fill();
+    box['#party-token'] = 'XY';
+    a.setParty();
+    const draft = { party: a.partyToken, roster: a.teamPlayers.length, skins: Object.keys(a.customSkinsMap).length, events: events.join() };
+    box['#party-token'] = 'agar.io/#ABCDEF';
+    a.setParty();
+    check('#146 LM-CONCEPT-PARTY-01: a draft in the party box does not replace the party of the server\'s address nor flush its skins, chat users or target', draft.party === 'ABCDEF' && draft.roster === 1 && draft.skins === 1 && draft.events === '' && a.partyToken === 'ABCDEF' && events.length === 0, JSON.stringify(draft));
+})();
 /* RELAY-GOLDEN: today's team relay on /ws, byte for byte (developers/tests/fixtures/relay-ws-golden.json).
  * The real scripts run on a fake window: standby-server.js (the relay wrapper: its socket, cache, keepalive
  * and retry), protocols/ppv7.js, app-core.js, app-party-state.js, app-chat-upload.js (sendChatMessage,
