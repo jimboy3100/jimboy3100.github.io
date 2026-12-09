@@ -94,7 +94,8 @@ setTimeout(function() {
 			//
 			animatedskins[application.lastSentNick] = null
 			//
-			localStorage.removeItem("isActualUsingSpecialEffectsSkin");  /* setItem(null) stored the text "null" */
+			/* setItem(null) stored the text "null"; a blocked storage threw here and the server was not told (no remove helper in lmUtil) */
+			try { localStorage.removeItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
 			window.application.sendSocket3Info("spfc", null)
     });
 	//setTimeout(function() {
@@ -107,7 +108,7 @@ setTimeout(function() {
 });
 })(window._lmShopOpenId);
 function startSpecialEffectSkin(){
-	if (localStorage.getItem("isActualUsingSpecialEffectsSkin")){
+	if (window.lmUtil.lsGet("isActualUsingSpecialEffectsSkin")){ /* null when the storage is blocked (it threw at the shop open) */
 			try {
 			for (var i = 0; i < $(".skins-wrapper").length; i++){
 				if (($(".skins-wrapper")[i] as HTMLElement).style.display != "none"){
