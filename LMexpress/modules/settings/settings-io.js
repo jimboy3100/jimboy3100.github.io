@@ -1125,23 +1125,54 @@
         var writeFailed = false;
         var profilesHeldBy = null, wasProfilesPending;
         try {
-            /* a Theme Workshop preview ends before the pulled theme or sounds apply, as before an
-             * import (#146 LM-ORG-13): its Revert restored each value still equal to the previewed
-             * one, also a pulled value that happened to equal it, and the game showed the old theme
-             * while the new one was stored */
-            var tw = window.LMThemeWorkshop;
-            if (tw && typeof tw.settle === 'function' && (syncKeyDiffers(clean, 'ogarioThemeSettings') || syncKeyDiffers(clean, 'ogarioSettings'))) {
+            /* The profile list is authoritative when the same snapshot contains gameplay
+             * settings. Store it first, so a refused list cannot leave a newly committed count
+             * resizing the old list (#146 RA-16-05). Other independent bags still retry as before. */
+            var pairedProfiles = Object.prototype.hasOwnProperty.call(clean, 'ogarioPlayerProfiles') &&
+                Object.prototype.hasOwnProperty.call(clean, 'ogarioSettings');
+            var profilesAccepted = false;
+            if (pairedProfiles) {
+                keys = keys.filter(function (k) { return k !== 'ogarioPlayerProfiles' && k !== 'ogarioSettings'; });
+                var oldProfiles = null;
+                var oldSettings = null;
+                var wroteProfiles = false;
                 try {
-                    tw.settle();
+                    oldProfiles = localStorage.getItem('ogarioPlayerProfiles');
+                    oldSettings = localStorage.getItem('ogarioSettings');
+                    if (oldProfiles !== clean.ogarioPlayerProfiles) {
+                        localStorage.setItem('ogarioPlayerProfiles', clean.ogarioPlayerProfiles);
+                        wroteProfiles = true;
+                    }
+                    if (oldSettings !== clean.ogarioSettings) {
+                        localStorage.setItem('ogarioSettings', clean.ogarioSettings);
+                        changed = true;
+                        changedKeys.ogarioSettings = true;
+                    }
+                    profilesAccepted = true;
+                    if (wroteProfiles) {
+                        changed = true;
+                        changedKeys.ogarioPlayerProfiles = true;
+                    }
                 }
-                catch (eTw) { }
+                catch (ePair) {
+                    writeFailed = true;
+                    // The list and count are one live dependency. If the second write fails,
+                    // undo only the list value this attempt still owns. Never fit it to the old count.
+                    if (wroteProfiles) {
+                        try {
+                            if (localStorage.getItem('ogarioPlayerProfiles') === clean.ogarioPlayerProfiles) {
+                                if (oldProfiles === null)
+                                    localStorage.removeItem('ogarioPlayerProfiles');
+                                else
+                                    localStorage.setItem('ogarioPlayerProfiles', oldProfiles);
+                            }
+                        }
+                        catch (eRollback) {
+                            console.warn('[Settings] Profile sync rollback incomplete; retry required.');
+                        }
+                    }
+                }
             }
-            var liveG = window.defaultmapsettings;
-            var prevG = liveG ? snapshotHistBag(liveG) : null;
-            /* the player's values before the pull, as the save compares them (lmSettingsCommit) */
-            var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
-            var liveT = window.defaultSettings;
-            var prevT = liveT ? snapshotHistBag(liveT) : null;
             var hotkeysWriteFailed = false;
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
@@ -1150,11 +1181,13 @@
                     prev = localStorage.getItem(k);
                 }
                 catch (e) { }
-                if (prev !== clean[k]) {
+                var accepted = prev === clean[k];
+                if (!accepted) {
                     try {
                         localStorage.setItem(k, clean[k]);
                         changed = true;
                         changedKeys[k] = true;
+                        accepted = true;
                     }
                     catch (eSet) {
                         writeFailed = true;
@@ -1163,6 +1196,21 @@
                     }
                 }
             }
+            /* Settle only a preview whose domain actually committed, before the live loads.
+             * A refused write leaves the preview running. If gameplay was replaced, reverting
+             * its temporary sounds must not save the old gameplay bag over the new one. */
+            var tw = window.LMThemeWorkshop;
+            if (tw && typeof tw.settle === 'function' && (changedKeys.ogarioThemeSettings || changedKeys.ogarioSettings)) {
+                try {
+                    tw.settle(!!changedKeys.ogarioSettings);
+                }
+                catch (eTw) { }
+            }
+            var liveG = window.defaultmapsettings;
+            var prevG = liveG ? snapshotHistBag(liveG) : null;
+            var prevView = liveG && typeof lmSettingsUserView === 'function' ? Object.assign({}, lmSettingsUserView()) : null;
+            var liveT = window.defaultSettings;
+            var prevT = liveT ? snapshotHistBag(liveT) : null;
             /* bindings of a peer that sent no command list (an older version): this device's list
              * does not describe them, so none is kept and the next load binds nothing new, as an
              * import without the list does (app-menu.js importSettings) */
@@ -1200,12 +1248,20 @@
             }
             if (!writeFailed)
                 touchSyncTimestamp(remoteAt, srcOrigin);
+            else if (pairedProfiles && !profilesAccepted) {
+                try {
+                    if (window.toastr)
+                        window.toastr.warning(window._lmxT('lmx.sync.profileRetry'));
+                }
+                catch (eWarn) { }
+            }
             if (changed) {
                 var app = window.application;
                 /* pulled profiles: the profile count's setter (setProfileCount) must not fit this
                  * device's old list to the pulled count and write it over the pulled list before
                  * _lmImportProfilesLive below reads it, as during an import (#146 LM-ORG-10) */
-                if (changedKeys.ogarioPlayerProfiles && app) {
+                var applyProfiles = changedKeys.ogarioPlayerProfiles || (pairedProfiles && profilesAccepted && changedKeys.ogarioSettings);
+                if (applyProfiles && app) {
                     profilesHeldBy = app;
                     wasProfilesPending = app._lmImportProfilesPending;
                     app._lmImportProfilesPending = true;
@@ -1288,7 +1344,7 @@
                     profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
                     profilesHeldBy = null;
                 }
-                if (changedKeys.ogarioPlayerProfiles && app && typeof app._lmImportProfilesLive === 'function') {
+                if (applyProfiles && app && typeof app._lmImportProfilesLive === 'function') {
                     try {
                         app._lmImportProfilesLive(false, false);
                     }
@@ -1299,7 +1355,7 @@
                 for (var b = 0; b < HISTORY_BAGS.length; b++) {
                     _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
                 }
-                if (window.toastr && typeof window._lmxT === 'function') {
+                if (!writeFailed && window.toastr && typeof window._lmxT === 'function') {
                     var msg = window._lmxT('lmx.sync.pulled');
                     if (msg && msg !== 'lmx.sync.pulled') {
                         window.toastr.info(msg.replace('{origin}', srcOrigin.replace(/^https?:\/\//, '')));
@@ -1312,17 +1368,6 @@
                 profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
             _histPaused = false;
             _syncReceiving = false;
-        }
-    }
-    /** @param {Record<string, string>} clean @param {string} k a pulled value that differs from the stored one */
-    function syncKeyDiffers(clean, k) {
-        if (!Object.prototype.hasOwnProperty.call(clean, k))
-            return false;
-        try {
-            return localStorage.getItem(k) !== clean[k];
-        }
-        catch (e) {
-            return true;
         }
     }
     /** @param {'pull' | 'push'} mode */

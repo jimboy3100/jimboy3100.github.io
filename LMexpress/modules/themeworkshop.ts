@@ -756,7 +756,7 @@
      * changed after the preview set them: those are newer than the preview and stay. Nothing
      * stored is written back either: the preview never saves, so a changed stored theme is newer. */
     /** @param {boolean} keep @param {boolean} [quiet] @param {boolean} [auto] @param {boolean} [newer] */
-    function endPreview(keep: boolean, quiet?: boolean, auto?: boolean, newer?: boolean) {
+    function endPreview(keep: boolean, quiet?: boolean, auto?: boolean, newer?: boolean, gameplayReplaced?: boolean) {
         var p = preview;
         if (!p) return;
         preview = null;
@@ -780,7 +780,7 @@
             if (p.sounds.length && s) {
                 /* p: checked at the top */
                 p.sounds.forEach(function (sk) { if (s[sk] === twNeed(p).appliedS[sk]) sback[sk] = twNeed(p).snap.s[sk]; });
-                if (setSounds(sback).length) saveSounds();
+                if (setSounds(sback).length && !gameplayReplaced) saveSounds();
             }
             if (!quiet) toast('info', esc(tx(newer ? 'revertedNewer' : auto ? 'revertedAuto' : 'reverted')));
         }
@@ -1373,7 +1373,13 @@
     /* Before something else changes the settings (a settings preset, import, restore):
      * ends a running preview (back to the theme from before it), so its timer never rolls the
      * newer change back. Returns whether a preview was running. */
-    api.settle = function () { if (!preview) return false; endPreview(false); return true; };
+    /* A sync which has durably replaced gameplay settings will load them immediately after
+     * settling. Reverting the preview's sounds must not save the old gameplay bag over that write. */
+    api.settle = function (gameplayReplaced?: boolean) {
+        if (!preview) return false;
+        endPreview(false, false, false, false, gameplayReplaced === true);
+        return true;
+    };
     api.list = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
     api.importText = importText;
     api.exportPackage = /** @param {string} [id] */ function (id?: string) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };

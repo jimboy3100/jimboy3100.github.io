@@ -2564,7 +2564,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         },
         defaultmapsettings: { settingsAutoSync: true, profileNumber: 10 },
         hotkeys: { SPACE: 'hk-split', W: 'hk-feed' },
-        LMThemeWorkshop: { settle() { settles.push(store.getItem('ogarioThemeSettings')); return true; } }
+        LMThemeWorkshop: { settle(gameplayReplaced) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } }
     };
     sctx.window = sctx;
     sctx.lmWinGet = (n) => sctx[n];
@@ -2602,12 +2602,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     refuse.clear();
     sio.applyPulledSync({ languagemod: 'el', ogarioHotkeys: J({ E: 'hk-feed' }) }, 20, from);
     check('#146 LM-ORG-02 sync: a pulled key the storage refused keeps the old revision; the same snapshot retried completes and takes it', partial && store.getItem('ogarioHotkeys') === J({ E: 'hk-feed' }) && rev() === 20, J([partial, store.getItem('ogarioHotkeys'), rev()]));
-    /* LM-ORG-13: a pulled theme (or gameplay settings) ends a Theme Workshop preview before it is written */
+    /* LM-ORG-13 / RA-16-03: settlement follows a durable write, but precedes the live load. */
     store.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
     sio.applyPulledSync({ languagemod: 'de' }, 21, from);
     const noSettle = settles.length === 0;
+    refuse.add('ogarioThemeSettings');
     sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
-    check('#146 LM-ORG-13 sync: a pulled theme ends the Theme Workshop preview first (before it is stored); a pull of other keys does not', noSettle && J(settles) === J([J({ mainColor: '#111111' })]) && store.getItem('ogarioThemeSettings') === J({ mainColor: '#222222' }), J(settles));
+    check('#146 RA-16-03: refused theme write preserves preview and revision', settles.length === 0 &&
+        store.getItem('ogarioThemeSettings') === J({ mainColor: '#111111' }) && rev() === 21);
+    refuse.clear();
+    sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
+    check('#146 LM-ORG-13 / RA-16-03: successful theme write settles before live load, unrelated pull does not', noSettle && J(settles) === J([[J({ mainColor: '#222222' }), false]]) && rev() === 22, J(settles));
+    refuse.add('ogarioSettings');
+    sio.applyPulledSync({ ogarioSettings: J({ profileNumber: 11 }) }, 23, from);
+    check('#146 RA-16-03: refused gameplay write does not settle preview', settles.length === 1 && rev() === 22);
+    refuse.clear();
     /* LM-ORG-10: pulled profiles with a new count: the count's setter is held off until the pulled list is loaded */
     const dms = sctx.defaultmapsettings;
     const sApp = {
@@ -2620,7 +2629,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     sctx.application = sApp;
     const remote12 = J(Array.from({ length: 12 }, (_, i) => ({ nick: 'remote' + i })));
-    sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 }, 30, from);
+    const oldList = J(Array.from({ length: 10 }, (_, i) => ({ nick: 'local' + i })));
+    const oldSettings = J({ settingsAutoSync: true, profileNumber: 10 });
+    store.setItem('ogarioPlayerProfiles', oldList);
+    store.setItem('ogarioSettings', oldSettings);
+    const paired = { ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 };
+    refuse.add('ogarioPlayerProfiles');
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: refused profile write holds paired count, durable bags, preview and revision', countPending.length === 0 && livePending.length === 0 && dms.profileNumber === 10 && settles.length === 1 &&
+        store.getItem('ogarioSettings') === oldSettings && store.getItem('ogarioPlayerProfiles') === oldList && rev() === 22);
+    refuse.clear();
+    refuse.add('ogarioSettings');
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: refused paired settings write rolls list back without fitting it to old count', countPending.length === 0 && livePending.length === 0 && store.getItem('ogarioPlayerProfiles') === oldList &&
+        store.getItem('ogarioSettings') === oldSettings && rev() === 22);
+    refuse.clear();
+    /* A byte-identical list still owns the count update, so the setter may not resize the old live list. */
+    store.setItem('ogarioPlayerProfiles', remote12);
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: retry with already stored list holds count setter and applies authoritative list', J(countPending) === J([true]) && J(livePending) === J([false]) && dms.profileNumber === 12 &&
+        store.getItem('ogarioPlayerProfiles') === remote12 && rev() === 30 && settles[1]?.[1] === true);
     sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 10 }) }, 31, from);
     check('#146 LM-ORG-10 sync: pulled profiles with a new count: the count setter runs held (it cannot write the old list over the pulled one), the pulled list loads after; a count-only pull is not held', J(countPending) === J([true, false]) && J(livePending) === J([false]) && sApp._lmImportProfilesPending === false, J([countPending, livePending]));
     /* LM-ORG-03: auto-sync switched off after an exchange began: the peer's answer writes nothing and ends it */

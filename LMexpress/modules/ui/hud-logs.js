@@ -112,6 +112,8 @@
     var _fakeObsKeys = 0;
     var _fakeGen = 0;
     var _fakeClearPending = false;
+    var _fakeClearInFlight = false;
+    var _fakeClearWarned = false;
     function fkT(key, vars) {
         var out = typeof window._lmxT === 'function' ? window._lmxT(key) : key;
         if (out === key && typeof window.lmT === 'function')
@@ -248,11 +250,94 @@
     }
     /* no stored rows will be read (no IndexedDB, or it failed): the cache stands as it is */
     function endFakeObs() { _fakeObs = null; _fakeObsKeys = 0; }
+    function warnFakeClear() {
+        if (_fakeClearWarned)
+            return;
+        _fakeClearWarned = true;
+        console.warn('[Fake detector] Clear is not yet durable; retry pending.');
+        try {
+            if (window.toastr)
+                window.toastr.warning(fkT('lmx.fake.clearPending'));
+        }
+        catch (e) { }
+    }
+    /* A pending Clear owns the DB until its transaction completes. While it is pending no old
+     * rows may be read, and new observations are kept in the cache (and local mirror). Retry
+     * on the next ordinary board/read, never on a tight error loop. */
+    function commitFakeClear() {
+        if (!_fakeDb || !_fakeClearPending || _fakeClearInFlight)
+            return;
+        var db = _fakeDb, gen = _fakeGen;
+        _fakeClearInFlight = true;
+        var settled = false, cleared = false;
+        var failed = function () {
+            if (settled)
+                return;
+            settled = true;
+            _fakeClearInFlight = false;
+            warnFakeClear();
+        };
+        try {
+            var tx = db.transaction(FAKE_STORE, 'readwrite');
+            tx.onabort = failed;
+            tx.onerror = warnFakeClear;
+            tx.oncomplete = function () {
+                if (settled)
+                    return;
+                if (!cleared) {
+                    failed();
+                    return;
+                }
+                settled = true;
+                _fakeClearInFlight = false;
+                if (gen !== _fakeGen) {
+                    commitFakeClear();
+                    return;
+                }
+                _fakeClearPending = false;
+                _fakeClearWarned = false;
+                endFakeObs();
+                /* The clear is durable. Replay only this generation's switched records, not
+                 * a snapshot taken before the transaction (new boards may have arrived). */
+                pruneFakeCache();
+                Object.keys(_fakeCache).forEach(function (k) {
+                    if (_fakeCache[k].switches > 0)
+                        putFakeDb(_fakeCache[k]);
+                });
+                saveFakeLocal();
+            };
+            try {
+                var request = tx.objectStore(FAKE_STORE).clear();
+                request.onsuccess = function () { cleared = true; };
+                request.onerror = warnFakeClear;
+            }
+            catch (eClear) {
+                // A failed request creation can leave an empty transaction that completes.
+                // Its terminal callback must not commit this Clear.
+                warnFakeClear();
+                try {
+                    tx.abort();
+                }
+                catch (eAbort) {
+                    failed();
+                }
+            }
+        }
+        catch (e) {
+            failed();
+        }
+    }
     function openFakeDb() {
-        if (_fakeDb || _fakeDbOpening)
+        if (_fakeDb) {
+            commitFakeClear();
+            return;
+        }
+        if (_fakeDbOpening)
             return;
         if (typeof indexedDB === 'undefined') {
             endFakeObs();
+            if (_fakeClearPending)
+                warnFakeClear();
             return;
         }
         _fakeDbOpening = true;
@@ -269,23 +354,21 @@
                 _fakeDbOpening = false;
                 /* a Clear while the store was not open: its rows go before they are read */
                 if (_fakeClearPending) {
-                    _fakeClearPending = false;
-                    try {
-                        _fakeDb.transaction(FAKE_STORE, 'readwrite').objectStore(FAKE_STORE).clear();
-                    }
-                    catch (eClr) { }
+                    commitFakeClear();
+                    return;
                 }
                 var gen = _fakeGen;
                 try {
                     var tx = _fakeDb.transaction(FAKE_STORE, 'readonly');
                     var getAll = tx.objectStore(FAKE_STORE).getAll();
-                    getAll.onerror = endFakeObs;
+                    getAll.onerror = function () { if (gen === _fakeGen)
+                        endFakeObs(); };
                     getAll.onsuccess = function () {
-                        var obs = _fakeObs || Object.create(null);
-                        endFakeObs();
                         /* cleared while this read ran: these rows are the deleted ones */
                         if (gen !== _fakeGen)
                             return;
+                        var obs = _fakeObs || Object.create(null);
+                        endFakeObs();
                         var rows = getAll.result;
                         if (Array.isArray(rows)) {
                             var mergedLive = false;
@@ -336,15 +419,20 @@
                     endFakeObs();
                 }
             };
-            req.onerror = function () { _fakeDbOpening = false; endFakeObs(); };
+            req.onblocked = function () { if (_fakeClearPending)
+                warnFakeClear(); };
+            req.onerror = function () { _fakeDbOpening = false; endFakeObs(); if (_fakeClearPending)
+                warnFakeClear(); };
         }
         catch (e) {
             _fakeDbOpening = false;
             endFakeObs();
+            if (_fakeClearPending)
+                warnFakeClear();
         }
     }
     function putFakeDb(entry) {
-        if (!_fakeDb)
+        if (!_fakeDb || _fakeClearPending)
             return;
         try {
             var tx = _fakeDb.transaction(FAKE_STORE, 'readwrite');
@@ -444,15 +532,13 @@
             localStorage.removeItem(FAKE_LS_KEY);
         }
         catch (e) { }
-        if (_fakeDb) {
-            try {
-                var tx = _fakeDb.transaction(FAKE_STORE, 'readwrite');
-                tx.objectStore(FAKE_STORE).clear();
-            }
-            catch (eDb) { }
-        }
-        else if (typeof indexedDB !== 'undefined') {
+        if (typeof indexedDB !== 'undefined') {
             _fakeClearPending = true;
+            _fakeClearWarned = false;
+            if (_fakeDb)
+                commitFakeClear();
+            else
+                openFakeDb();
         }
     }
     /** The name a row gives its server: the token of the address bar's ?sip= link and the Join box

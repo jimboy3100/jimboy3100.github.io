@@ -1132,16 +1132,34 @@ compressedLimits('');
         const stored = { k: 'srv::7', server: 'srv', wireId: 7, lastNick: 'Beta', switches: 2, updatedAt: 100,
             history: [{ nick: 'Alpha', at: 1 }, { nick: 'Gamma', at: 50 }, { nick: 'Beta', at: 100 }] };
         const env = () => {
-            const st = { rows: [JSON.parse(JSON.stringify(stored))], clears: 0, reads: [] };
-            const store = {
-                getAll() { const r = { result: st.rows.map(x => JSON.parse(JSON.stringify(x))), onsuccess: null, onerror: null }; st.reads.push(r); return r; },
-                put(e) { st.rows = st.rows.filter(x => x.k !== e.k).concat([JSON.parse(JSON.stringify(e))]); },
-                clear() { st.clears++; st.rows = []; }, delete() { }
-            };
-            const db = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }) };
-            const openReq = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null };
+            const st = { rows: [JSON.parse(JSON.stringify(stored))], clears: 0, reads: [],
+                pending: [], refuseTx: false, refuseClear: false, warnings: 0 };
+            const db = { objectStoreNames: { contains: () => true }, transaction: (_name, mode) => {
+                    if (mode === 'readwrite' && st.refuseTx)
+                        throw new Error('transaction refused');
+                    const tx = { onabort: null, onerror: null, oncomplete: null, request: null,
+                        abort() { if (tx.onabort)
+                            tx.onabort(); },
+                        objectStore() {
+                            return {
+                                getAll() { const r = { result: st.rows.map(x => JSON.parse(JSON.stringify(x))), onsuccess: null, onerror: null }; st.reads.push(r); return r; },
+                                put(e) { st.rows = st.rows.filter(x => x.k !== e.k).concat([JSON.parse(JSON.stringify(e))]); },
+                                clear() {
+                                    if (st.refuseClear)
+                                        throw new Error('request refused');
+                                    st.clears++;
+                                    tx.request = { result: undefined, onsuccess: null, onerror: null };
+                                    st.pending.push(tx);
+                                    return tx.request;
+                                }, delete() { }
+                            };
+                        }
+                    };
+                    return tx;
+                } };
+            const openReq = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
             const ls = JSON.stringify([stored]);
-            const c = { console: { log() { }, warn() { } }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
+            const c = { console: { log() { }, warn() { st.warnings++; } }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
                 localStorage: { getItem: (k) => (k === 'lmFakeDetectorCache' ? ls : null), setItem() { }, removeItem() { } },
                 indexedDB: { open: () => openReq } };
             c.window = c;
@@ -1152,6 +1170,27 @@ compressedLimits('');
                 st, ui,
                 open() { if (openReq.onsuccess)
                     openReq.onsuccess(); },
+                blocked() { if (openReq.onblocked)
+                    openReq.onblocked(); },
+                complete() {
+                    const tx = st.pending.shift();
+                    if (tx) {
+                        st.rows = [];
+                        if (tx.request?.onsuccess)
+                            tx.request.onsuccess();
+                        if (tx.oncomplete)
+                            tx.oncomplete();
+                    }
+                },
+                abort() {
+                    const tx = st.pending.shift();
+                    if (tx) {
+                        if (tx.request?.onsuccess)
+                            tx.request.onsuccess(); // success does not imply transaction commit
+                        if (tx.onabort)
+                            tx.onabort();
+                    }
+                },
                 read() { const r = st.reads.shift(); if (r && r.onsuccess)
                     r.onsuccess(); },
                 see(nick) { ui.recordFakeLeaderboard([{ nick, id: 7, wireId: 7, hasWireId: true }], 'wss://srv'); },
@@ -1173,16 +1212,55 @@ compressedLimits('');
         c1.ui.clearFakeHistory();
         c1.see('Delta');
         c1.open();
+        c1.complete();
         c1.read();
         const clearOpen = c1.sw() + '/' + c1.st.clears + '/' + c1.st.rows.length;
         const c2 = env();
         c2.ui.getFakeHistory();
         c2.open();
         c2.ui.clearFakeHistory();
+        c2.complete();
         c2.read();
         const clearRead = c2.sw() + '/' + c2.st.clears;
         check('#146 LM-PERSIST-01/02: fake detector reload keeps 2 switches (' + mirror + '), a switch seen before the read counts once (' + live +
             '), a Clear during the open (' + clearOpen + ') or the first read (' + clearRead + ') brings nothing back', mirror === '2:Alpha>Gamma>Beta' && live === '3:Alpha>Gamma>Beta>Delta/3' && clearOpen === 'none/1/0' && clearRead === 'none/1');
+        const refused = env();
+        refused.ui.getFakeHistory();
+        refused.ui.clearFakeHistory();
+        refused.st.refuseTx = true;
+        refused.open();
+        const hiddenAfterRefusal = refused.sw() === 'none' && refused.st.rows.length === 1 && refused.st.reads.length === 0 && refused.st.warnings === 1;
+        refused.see('NewA');
+        refused.see('NewB');
+        refused.st.refuseTx = false;
+        refused.ui.getFakeHistory();
+        refused.abort();
+        const heldAfterAbort = refused.st.rows[0]?.lastNick === 'Beta' && refused.sw() === '1:NewA>NewB';
+        refused.complete();
+        check('#146 RA-16-04: refused clear and success-then-abort never merge old rows; retry persists new observations', hiddenAfterRefusal && heldAfterAbort && refused.st.rows.length === 1 && refused.st.rows[0]?.lastNick === 'NewB' && refused.sw() === '1:NewA>NewB' && refused.st.warnings === 1);
+        const requestFail = env();
+        requestFail.ui.getFakeHistory();
+        requestFail.ui.clearFakeHistory();
+        requestFail.st.refuseClear = true;
+        requestFail.open();
+        const noRead = requestFail.st.reads.length === 0 && requestFail.st.warnings === 1;
+        requestFail.st.refuseClear = false;
+        requestFail.ui.getFakeHistory();
+        requestFail.complete();
+        check('#146 RA-16-04: synchronous clear request refusal retains retry ownership', noRead && requestFail.st.rows.length === 0 && requestFail.sw() === 'none');
+        const again = env();
+        again.ui.getFakeHistory();
+        again.ui.clearFakeHistory();
+        again.blocked();
+        again.open();
+        again.see('First');
+        again.see('Second');
+        again.ui.clearFakeHistory();
+        again.see('Third');
+        again.see('Fourth');
+        again.complete();
+        again.complete();
+        check('#146 RA-16-04: blocked open and repeated Clear retain only newest generation observations', again.st.clears === 2 && again.st.rows.length === 1 && again.st.rows[0]?.lastNick === 'Fourth' && again.sw() === '1:Third>Fourth');
     }
 }
 /* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */
