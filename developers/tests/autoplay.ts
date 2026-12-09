@@ -69,7 +69,7 @@ interface TLm {
     _lmLastCursorAt?: number; _lmLastCursorX?: number; _lmLastCursorY?: number;
     translateX(x: number): number; translateY(y: number): number;
     sendPosition(cell?: TCell | null, t2?: { x?: number; y?: number } | null): false | void;
-    sendAction(a: number): boolean; sendSplit(): void; sendEject(): void; _senpaCanSend(): boolean;
+    sendAction(a: number): boolean; sendSplit(): boolean; sendEject(): boolean; _senpaCanSend(): boolean;
 }
 interface TWorld { LM: TLm; log: string[]; hud: string[]; logs: string[]; clock: { t: number }; calc(): string; run(code: string): unknown; ctx: Record<string, unknown>; }
 
@@ -107,8 +107,8 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
             return undefined;
         },
         sendAction(a) { log.push('act ' + a); return !opt.actionRefused; },
-        sendSplit() { log.push('split'); },
-        sendEject() { log.push('eject'); },
+        sendSplit() { log.push('split'); return !opt.actionRefused; },
+        sendEject() { log.push('eject'); return !opt.actionRefused; },
         _senpaCanSend() { return true; }
     };
     const $ = (): { html(s: string): void; text(): void; show(): void; hide(): void } => ({ html: (s: string) => { hud.push(s); }, text: () => { }, show: () => { }, hide: () => { } });
@@ -339,7 +339,7 @@ function perms<T>(a: T[]): T[][] {
 // ws-aim-auth.js) with autoplay on; a crazy double split holds autoplay's aim, your held feed its actions
 {
     const aimSrc = _lmReadSource('LMexpress/engine/core/world/ws-aim-auth.js');
-    const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
+    const head = '        sendPosition(cell, target2, specialcommand, periodic, forAction) {';
     const st = aimSrc.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(aimSrc.slice(st + head.length));
     const sendPos = mm ? aimSrc.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;

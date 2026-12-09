@@ -8313,7 +8313,7 @@ pending.push((async () => {
         };
         const lm5: Record<string, unknown> = {
             serverType: 'imsolo', isFreeSpectate: false, play: true, _connectSeq: 1,
-            socket: { readyState: 1 }, isSocketOpen: () => true, sendPosition: () => true,
+            socket: { readyState: 1 }, isSocketOpen: () => true, sendPosition: () => 'sent',
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v: DataView) => { sent.push(v.getUint8(0)); return wireOk; }
         };
@@ -9338,6 +9338,146 @@ pending.push((async () => {
             normal === 'true,true,true|16:1000,17,16:1000,21,16:1000,28' && stale === 'false,false,false|' &&
             refused === 'false,false,false|refused16:1000,refused16:1000,refused16:1000' && held === 'true,true,true|17,21,28',
             JSON.stringify({ normal, stale, refused, held }));
+    }
+
+
+    /* LM-B50 main: actual position and action senders, not a boolean aim mock. */
+    {
+        const aimSrc = rd('LMexpress/engine/core/world/ws-aim-auth.js');
+        const actSrc = rd('LMexpress/engine/core/world/ws-actions.js');
+        const build = (server = 'private') => {
+            const out: number[] = [], coords: number[][] = [], events: string[] = [];
+            const state: { aimOk: boolean; actionOk: boolean; live: boolean; afterAim: (() => void) | null } = { aimOk: true, actionOk: true, live: true, afterAim: null };
+            const lm: Record<string, unknown> = {
+                serverType: server, socket: { readyState: 1 }, _connectSeq: 1, _lmLife: 1,
+                play: true, integrity: false, protocolKey: 0, clientKey: 1,
+                vector: [[false, false]], vnr: 0, cursorX: 100, cursorY: 200,
+                viewXTrue: 0, viewYTrue: 0, targetX: 0, targetY: 0, playerCells: [{}],
+                translateX: (x: number) => -x, translateY: (y: number) => -y,
+                _lmConnIs: () => state.live, isSocketOpen: () => !!lm.socket,
+                _senpaCanSend: () => true
+            };
+            const wire = (v: DataView) => {
+                const op = v.getUint8(0); out.push(op);
+                if (op === (server === 'senpa' ? 20 : 16)) {
+                    const offset = server === 'senpa' || server === 'garix' ? 3 : 1;
+                    coords.push([v.getInt32(offset, true), v.getInt32(offset + 4, true)]);
+                    if (state.afterAim) state.afterAim();
+                    return state.aimOk;
+                }
+                return state.actionOk;
+            };
+            if (server === 'sigmally') lm.sigOpcodeMap = { 16: 16, 17: 17, 21: 21 };
+            const reg = { focusSeq: 1 };
+            const c: Record<string, unknown> = {
+                legendmod: lm, application: {}, lmMbPlayers: reg,
+                _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+                lmSendCipherSequence: (_o: unknown, v: DataView) => wire(v),
+                lmSendViewBytes: (_o: unknown, v: DataView) => wire(v),
+                lmMbFocused: () => null, lmMbInactiveMode: () => 'still', lmAimBackpressure: () => false,
+                userBots: { startedBots: false, isAlive: false },
+                LMEvents: { _has: () => true, emit: (n: string) => { events.push(n); } },
+                _lmHooks: { has: () => true, emit: (n: string) => { events.push(n); } },
+                _lmRecLive: true, _lmRecCur() {}, _lmRecEv: (n: string) => { events.push('rec:' + n); }
+            };
+            c.window = c; vm.createContext(c); vm.runInContext(aimSrc, c); vm.runInContext(actSrc, c);
+            const action = (name: string) => (lm[name] as () => boolean).call(lm);
+            const aim = (target?: { x: number; y: number }, actionAim = false) =>
+                (lm.sendPosition as (a?: unknown, b?: unknown, cc?: unknown, periodic?: boolean, forAction?: boolean) => unknown).call(lm, undefined, target, undefined, false, actionAim);
+            const reset = () => { out.length = 0; coords.length = 0; events.length = 0; lm._lmRecFeedAt = 0; };
+            return { lm, c, reg, state, out, coords, events, action, aim, reset };
+        };
+        for (const [name, op] of [['sendSplit', 17], ['sendEject', 21], ['sendDoubleSplit', 28], ['sendTripleSplit', 26], ['sendQuadSplit', 27]] as const) {
+            const h = build();
+            const ok = h.action(name) === true && h.out.join() === '16,' + op && h.events.length > 0;
+            h.reset(); h.state.aimOk = false;
+            const refusedAim = h.action(name) === false && h.out.join() === '16' && h.events.length === 0;
+            h.reset(); h.state.aimOk = true; h.state.actionOk = false;
+            const refusedAction = h.action(name) === false && h.out.join() === '16,' + op && h.events.length === 0;
+            check('LM-B50 P1 ' + name + ': successful aim first, refused aim no action, refused action no events',
+                ok && refusedAim && refusedAction, [ok, refusedAim, refusedAction].join());
+        }
+        for (const server of ['imsolo', 'agar2', 'agario', 'deltio', 'raga', 'sigmally', 'senpa', 'garix']) {
+            const h = build(server), aimOp = server === 'senpa' ? 20 : 16;
+            const expected = server === 'senpa' ? '20,22' : '16,17';
+            const ok = h.action('sendSplit') === true && h.out.join() === expected;
+            h.reset(); h.state.aimOk = false;
+            const refused = h.action('sendSplit') === false && h.out.join() === String(aimOp) && h.events.length === 0;
+            check('LM-B50 shared protocol split framing preserved: ' + server, ok && refused, h.out.join());
+        }
+        {
+            const h = build('agario'); const normal = h.action('sendQuadSplit') === true && h.out.join() === '16,17,16,17,16,17,16,17';
+            h.reset(); h.state.aimOk = false;
+            check('LM-B50 fallback macro stops at first refused aim', normal && h.action('sendQuadSplit') === false && h.out.join() === '16');
+        }
+        for (const mode of ['crazy', 'autoplay']) {
+            const h = build();
+            if (mode === 'autoplay') h.c.autoPlay = true;
+            const initial = h.aim(mode === 'autoplay' ? { x: 100, y: 200 } : undefined);
+            if (mode === 'crazy') { h.c.lockPosition = true; h.c._lmLockBy = { to: h.lm }; }
+            h.reset();
+            const heldResult = h.aim(undefined, true);
+            const valid = initial === undefined && heldResult === 'held' && h.action('sendSplit') === true && h.out.join() === '17';
+            h.reset(); h.lm._lmLife = 2;
+            const staleLife = h.action('sendSplit') === false && h.out.length === 0;
+            h.lm._lmLife = 1; h.lm._connectSeq = 2;
+            const staleGen = h.action('sendSplit') === false && h.out.length === 0;
+            h.lm._connectSeq = 1; h.lm.socket = {};
+            const staleSocket = h.action('sendSplit') === false && h.out.length === 0;
+            const cold = build(); cold.c.autoPlay = mode === 'autoplay'; cold.c.lockPosition = mode === 'crazy';
+            const noAim = cold.action('sendSplit') === false && cold.out.length === 0;
+            check('LM-B50 ' + mode + ': intentional committed hold accepted; old life/socket/generation and missing aim refused',
+                valid && staleLife && staleGen && staleSocket && noAim, [valid, staleLife, staleGen, staleSocket, noAim].join());
+        }
+        {
+            const h = build(); h.lm.pause = true; h.lm.targetX = 12; h.lm.targetY = 34; h.lm.vector = [[true, true]];
+            const pause = h.action('sendEject') && h.coords[0].join() === '-12,-34';
+            h.reset(); h.lm.pause = false; h.lm.lineSplitActive = true; h.c.followStraight = true;
+            const line = h.action('sendSplit') && h.coords[0].join() === '-100,-200';
+            h.reset(); h.lm.cursorX = NaN;
+            const invalid = h.action('sendSplit') === false && !h.out.length;
+            check('LM-B50 Pause, Rotate Map, Line Split priority and invalid coordinates', pause && line && invalid);
+        }
+        for (const transition of ['socket', 'generation', 'life', 'focus', 'dead', 'closed']) {
+            const h = build();
+            h.state.afterAim = () => {
+                if (transition === 'socket') h.lm.socket = {};
+                else if (transition === 'generation') h.lm._connectSeq = 2;
+                else if (transition === 'life') h.lm._lmLife = 2;
+                else if (transition === 'focus') h.reg.focusSeq++;
+                else if (transition === 'dead') h.lm.play = false;
+                else h.state.live = false;
+            };
+            check('LM-B50 aim accepted but owner changed before action: ' + transition,
+                h.action('sendSplit') === false && h.out.join() === '16' && h.events.length === 0, h.out.join());
+        }
+        {
+            const h = build(); h.c.multiboxPlayerEnabled = 2; h.c.lmFullMapEnabled = true;
+            h.lm.viewXTrue = 33; h.lm.viewYTrue = 44;
+            check('LM-B50 existing inactive main aim path remains available to explicit main action with Full Map flag',
+                h.action('sendEject') === true && h.coords[0].join() === '33,44');
+        }
+        {
+            const h = build(); h.state.live = false;
+            const notLive = h.action('sendSplit') === false && h.out.length === 0;
+            h.state.live = true; h.lm.integrity = true; h.lm.clientKey = 0;
+            const noKey = h.action('sendSplit') === false && h.out.length === 0;
+            check('LM-B50 handshake and non-live socket refuse gameplay action', notLive && noKey);
+        }
+        {
+            const h = build();
+            const legacy = h.aim() === undefined;
+            const actionAim = h.aim(undefined, true) === 'sent';
+            check('LM-B50 legacy cursor return preserved; direct action gets explicit sent outcome', legacy && actionAim);
+        }
+        {
+            const autoSrc = rd('LMexpress/engine/autoplay.js');
+            const i = autoSrc.indexOf('function _apSendAction('), j = autoSrc.indexOf('\n}', i);
+            if (i < 0 || j < 0) throw new Error('missing _apSendAction');
+            const ap = vm.runInNewContext('(' + autoSrc.slice(i, j + 2) + ')') as (lm: unknown, action: number) => boolean;
+            const lm = { serverType: 'senpa', _senpaCanSend: () => true, sendSplit: () => false, sendEject: () => false };
+            check('LM-B50 AutoPlay protocol adapter does not report rejected split/eject as accepted', ap(lm, 17) === false && ap(lm, 21) === false);
+        }
     }
 
     /* pass 11 LM-B44: the real _lmWorldReset (world-session.js) with cell-index.js: a packet flush of the main

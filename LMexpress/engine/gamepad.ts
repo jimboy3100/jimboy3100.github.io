@@ -80,15 +80,15 @@
     var running = false;
     /* per pad index: its buttons' last state, the frame that last saw it; reused each frame (no garbage) */
     var prevPressed: (boolean[] | null)[] = [], padSeen: number[] = [], frameNo = 0, padList: Gamepad[] = [], holdWanted: Record<string, boolean> = {};
-    /** @type {Record<string, boolean>} */
-    var holdActive: Record<string, boolean> = {};     // hotkey id -> keyDown sent, keyUp not yet
-    /** @type {Record<string, number>} */
-    var holdFocus: Record<string, number> = {};       // hotkey id -> lmMbPlayers.focusSeq at its keyDown (isHeld)
-    /* per pad index, per button: its hold press is live (pressed while the game took it). A hold that
-     * the menu, typing or the Gamepad window cut stays cut until the button is let go: after the
-     * menu closes it does not start again, on the player the focus moved to meanwhile, without a
-     * new press (#146 B61). Reused arrays (no garbage). */
-    var holdOwn: (boolean[] | null)[] = [];
+    var padIds: (string | null)[] = [];
+    var holdActive: Record<string, boolean> = {}; // command -> dispatched down, not yet retired
+    var holdFocus: Record<string, number> = {}; // focus generation of the dispatched hold
+    var holdEpoch: Record<string, number> = {}; // ordinary feed life generation
+    type PadHold = { command: string; focus: number; epoch: number };
+    /* A physical press owns its original command and focus, never a later binding or player.
+     * Revoked presses remain physically down in prevPressed until a genuine release. */
+    var holdOwn: ((PadHold | null)[] | null)[] = [];
+    var holdRevision = 0; // invalidates collection if a synchronous callback cuts all holds
     /** @type {[number, number] | null} */
     var lastMove: [number, number] | null = null;
     var aimPt = { x: 0, y: 0, mass: 0 }; // the controlled player on screen, filled each frame (lmPlayerPoint)
@@ -414,21 +414,80 @@
         return /^hk-/.test(action) && /split/i.test(action) && !/^hk-show/.test(action);
     }
 
-    /* held hotkeys: keyUp for the ones let go, keyDown for the newly wanted */
-    /** @param {Record<string, boolean>} wanted */
+    function focusNow(): number {
+        var reg = window.lmMbPlayers;
+        return reg ? +reg.focusSeq || 0 : 0;
+    }
+    function commandFocus(id: string): number {
+        if (typeof window._lmInputHoldFocus === 'function') return window._lmInputHoldFocus(id);
+        /* Compatibility with installed older input-handlers.js: same player-owned commands. */
+        return id === 'hk-macroFeed' || id === 'hk-bots-macrofeed' || id === 'hk-dance' ||
+            id === 'hk-limitposition' || id === 'hk-scanTrick' ? focusNow() : -1;
+    }
+    function feedEpoch(id: string): number {
+        return id === 'hk-macroFeed' ? window._lmFeedInputEpoch || 0 : 0;
+    }
+    function liveOwner(id: string): PadHold | null {
+        var focus = commandFocus(id);
+        for (var pi = 0; pi < holdOwn.length; pi++) {
+            var owners = holdOwn[pi];
+            if (!owners) continue;
+            for (var bi = 0; bi < owners.length; bi++) {
+                var owner = owners[bi];
+                if (owner && owner.command === id && owner.epoch === feedEpoch(id) && (focus < 0 || owner.focus === focus)) return owner;
+            }
+        }
+        return null;
+    }
+    /* A cancelled radial hold closes without executing the selected action. A stale player hold
+     * has already ended in application._lmFocusInputEnd; never send its keyUp to the new player. */
+    function finishHold(id: string, cancelled: boolean) {
+        var focus = commandFocus(id);
+        if (cancelled && id === 'hk-radialMenu') cutRadial();
+        holdActive[id] = false;
+        if (holdEpoch[id] === feedEpoch(id) && (focus < 0 || holdFocus[id] === focus)) hk(id, true);
+    }
+    function gameBlocked(): boolean {
+        return away() || suspended || typing() || menuOpen();
+    }
     function setHolds(wanted: Record<string, boolean>) {
         var id;
         for (id in holdActive) {
-            if (holdActive[id] && !wanted[id]) { holdActive[id] = false; hk(id, true); } // (false, not delete: no dictionary mode)
+            if (!holdActive[id]) continue;
+            if (gameBlocked()) { cancelHolds(); return; }
+            var focus = commandFocus(id);
+            if (!wanted[id] || holdEpoch[id] !== feedEpoch(id) || (focus >= 0 && holdFocus[id] !== focus)) finishHold(id, false);
         }
         for (id in wanted) {
-            if (wanted[id] && !holdActive[id]) {
-                holdActive[id] = true;
-                var reg = window.lmMbPlayers;
-                holdFocus[id] = reg ? +reg.focusSeq || 0 : 0;
-                hk(id, false);
-            }
+            if (!wanted[id] || holdActive[id]) continue;
+            /* Earlier releases may have synchronously changed focus, menu or bindings. */
+            var owner = liveOwner(id);
+            if (!owner) continue;
+            if (gameBlocked()) { cancelHolds(); return; }
+            holdActive[id] = true;
+            holdFocus[id] = owner.focus;
+            holdEpoch[id] = owner.epoch;
+            hk(id, false);
         }
+        if (gameBlocked()) cancelHolds();
+    }
+    /* Revoke admissions as well as dispatch state, retaining physical edge history. */
+    function cancelHolds() {
+        holdRevision++;
+        for (var pi = 0; pi < holdOwn.length; pi++) {
+            var owners = holdOwn[pi];
+            if (owners) owners.length = 0;
+        }
+        for (var id in holdWanted) holdWanted[id] = false;
+        for (var id in holdActive) if (holdActive[id]) finishHold(id, true);
+    }
+    /* A disconnect is not a button release. Retire only commands without a surviving owner,
+     * before a replacement pad can claim that index (including identical-model reconnects). */
+    function dropPad(index: number) {
+        prevPressed[index] = null;
+        holdOwn[index] = null;
+        padIds[index] = null;
+        for (var id in holdActive) if (holdActive[id] && !liveOwner(id)) finishHold(id, true);
     }
 
     function toggleMenu() {
@@ -468,9 +527,10 @@
     }
 
     function release() {
-        cutRadial(); /* the last pad gone (unplugged, its battery) */
-        setHolds({});
+        cancelHolds();
         prevPressed = [];
+        holdOwn = [];
+        padIds = [];
         lastMove = null;
     }
 
@@ -528,16 +588,25 @@
         /* a key field of the Hotkeys window has the focus: a pressed button is bound to its command */
         var field = off ? null : bindField();
         var blockAll = off || !!field || (typing() && !menuOpen());
-        var blockGame = off || typing() || menuOpen();
+        var blockGame = off || !!field || typing() || menuOpen();
         var thr = opt('gamepadTrigger');
-        /* the reused holdWanted: values back to false, keys kept (setHolds reads false as not wanted) */
-        for (var hw in holdWanted) holdWanted[hw] = false;
+        var revision = holdRevision;
         var moved = false;
         var zoomed = false;
         frameNo++;
+        /* Retire missing/replaced pads before admitting any new press in this sample. */
         for (var p = 0; p < list.length; p++) {
             var pad = list[p];
             padSeen[pad.index] = frameNo;
+            if (prevPressed[pad.index] && padIds[pad.index] !== pad.id) dropPad(pad.index);
+            padIds[pad.index] = pad.id;
+        }
+        for (var pi = 0; pi < prevPressed.length; pi++) {
+            if (prevPressed[pi] && padSeen[pi] !== frameNo) dropPad(pi);
+        }
+        if (holdRevision !== revision || gameBlocked()) blockGame = true;
+        for (var p = 0; p < list.length; p++) {
+            var pad = list[p];
             announce(pad);
             var buttons = pad.buttons || [];
             var prev = prevPressed[pad.index] || (prevPressed[pad.index] = []);
@@ -547,17 +616,17 @@
                 var isDown = buttonDown(buttons[bi], bi, thr);
                 var was = !!prev[bi];
                 prev[bi] = isDown;
-                /* a press the game takes owns the hold until let go; blocked meanwhile, it is lost */
-                if (!isDown || blockGame || field) own[bi] = false;
-                else if (!was) own[bi] = true;
+                if (!isDown || blockGame || field) own[bi] = null;
                 if (field) {
                     if (isDown && !was) bindPress(field, bi);
                     continue;
                 }
                 if (!action || action === 'none') continue;
-                if (action.indexOf('hk-') === 0 && isHold(action)) { // (a regex literal here is a new object per button per frame)
-                    if (own[bi]) holdWanted[action] = true;
-                    if (isDown && !was) lastPadIndex = pad.index;
+                if (action.indexOf('hk-') === 0 && isHold(action)) {
+                    if (isDown && !was && !blockGame) {
+                        own[bi] = { command: action, focus: focusNow(), epoch: feedEpoch(action) };
+                        lastPadIndex = pad.index;
+                    }
                     continue;
                 }
                 if (!isDown || was) continue; // edge trigger
@@ -570,7 +639,7 @@
                  * sample: the later buttons, sticks and pads of the same sample, and the holds already
                  * collected, go by the new state. Only ever stricter within one sample, so a menu closed
                  * here does not replay the gameplay presses that were already skipped. */
-                if (MENU_ACTIONS[action] && !blockGame && (typing() || menuOpen())) blockGame = true;
+                if (!blockGame && (holdRevision !== revision || gameBlocked())) blockGame = true;
             }
             var dz = deadZone();
             var axes = pad.axes || [];
@@ -609,23 +678,32 @@
         /* stick back in the dead zone (or blocked): forget the last position, so pushing it to
          * the same place again moves the cell (the mouse may have moved it meanwhile) */
         if (!moved) lastMove = null;
-        /* a pad that is gone: its button states would hide the first press of the pad that
-         * next takes its index */
-        for (var pi = 0; pi < prevPressed.length; pi++) {
-            if (prevPressed[pi] && padSeen[pi] !== frameNo) { prevPressed[pi] = null; holdOwn[pi] = null; }
+        /* Collect after every pad and every synchronous action: the menu may have opened or the
+         * controlled player may have changed after an earlier button was sampled. */
+        if (blockGame || holdRevision !== revision || gameBlocked()) {
+            cancelHolds();
+        } else {
+            for (var id in holdWanted) holdWanted[id] = false;
+            for (var pi = 0; pi < holdOwn.length; pi++) {
+                var owners = holdOwn[pi];
+                if (!owners) continue;
+                for (var bi = 0; bi < owners.length; bi++) {
+                    var owner = owners[bi];
+                    if (!owner) continue;
+                    var focus = commandFocus(owner.command);
+                    if (owner.epoch !== feedEpoch(owner.command) || (focus >= 0 && owner.focus !== focus)) owners[bi] = null;
+                    else holdWanted[owner.command] = true;
+                }
+            }
+            setHolds(holdWanted);
         }
-        /* a hold collected before the menu opened in this sample is not applied (#146 LM-B53) */
-        if (blockGame) for (var hb in holdWanted) holdWanted[hb] = false;
-        if (blockGame || field) cutRadial();
-        setHolds(holdWanted);
         requestAnimationFrame(frame);
     }
 
     /* Focus lost while Feed (or another held hotkey) is held: the frames stop with the tab
      * hidden, so release here (the keyboard and mouse have the same on blur) */
     function leave() {
-        cutRadial();
-        setHolds({});
+        cancelHolds();
         lastMove = null;
         /* P1 fix #74: clear prevPressed so that buttons physically held while the page
          * was unfocused can fire their edge trigger when focus returns. Without this,
@@ -652,8 +730,8 @@
     window.addEventListener('gamepaddisconnected', /** @param {GamepadEvent} e */ function (e: GamepadEvent) {
         if (!e || !e.gamepad) return;
         if (announced[e.gamepad.index] === e.gamepad.id) delete announced[e.gamepad.index];
-        prevPressed[e.gamepad.index] = null;
-        holdOwn[e.gamepad.index] = null;
+        /* Ignore a late disconnect for a different pad already seen at this index. */
+        if (padIds[e.gamepad.index] == null || padIds[e.gamepad.index] === e.gamepad.id) dropPad(e.gamepad.index);
     });
     /* vibration on death (option, off by default). Listens only while the option is on and a
      * pad is read: the game skips building an event nobody listens to. With multibox the death of
@@ -721,7 +799,7 @@
     function freeCommand(cmd: string) {
         if (!map) load();
         var m = /** @type {Record<number, string>} */ ((map) as Record<number, string>);
-        setHolds({});
+        cancelHolds();
         for (var i = 0; i < BUTTON_COUNT; i++) if (m[i] === cmd) m[i] = freed(i);
     }
 
@@ -766,7 +844,7 @@
             var m = /** @type {Record<number, string>} */ ((map) as Record<number, string>);
             if (m[i] === a) return true;
             /* a hotkey held on the button being changed goes up first */
-            setHolds({});
+            cancelHolds();
             m[i] = a;
             save();
             fieldsChanged();
@@ -774,7 +852,7 @@
         },
         /* the default buttons; temp: in memory only (the Hotkeys window's Restore saves them itself) */
         resetMap: function (temp) {
-            setHolds({});
+            cancelHolds();
             map = cleanMap(null);
             if (!temp) { save(); fieldsChanged(); }
         },
@@ -800,7 +878,7 @@
             if (!snap || typeof snap !== 'object') return;
             var m = cleanMap(snap);
             if (map && JSON.stringify(m) === JSON.stringify(map)) return;
-            setHolds({});
+            cancelHolds();
             map = m;
             save();
         },
@@ -818,12 +896,12 @@
         /* Gamepad window open: the buttons are only shown there, not used in the game */
         setSuspended: function (on) {
             suspended = !!on;
-            if (suspended) { cutRadial(); setHolds({}); lastMove = null; }
+            if (suspended) { cancelHolds(); lastMove = null; }
         },
         buttonDown: function (b, i) { return buttonDown(b, i, opt('gamepadTrigger')); },
         /* true while a button holds this hotkey command (the radial menu does not release it); with
          * focus >= 0 only a hold that started at that lmMbPlayers.focusSeq (input-handlers.js _lmInputHeld) */
-        isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
+        isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && holdEpoch[id] === feedEpoch(id) && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
         suggestDeadzone: suggestDeadzone,
         testRumble: function (pad) { return rumble(pad, 250, 0.7, true); },
         canVibrate: canVibrate,

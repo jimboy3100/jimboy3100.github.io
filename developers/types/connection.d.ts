@@ -246,7 +246,7 @@ interface LmConnection {
     sendNick(nick: string): boolean;
     sendNick2(nick: string): boolean;
     /* the mouse target (autoplay: cell / target2, world coordinates); false or nothing when none went out */
-    sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean): false | void;
+    sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean, forAction?: boolean): false | void | 'sent' | 'held';
     /* the login token (opcode oW, default 102; options: 2 Facebook, 4 Google), once per connection */
     sendAccessToken(shapes: string, options: number, oW?: number): boolean;
     sendFbToken(token: string): void;
@@ -344,6 +344,7 @@ interface LmConnection {
     _lmLastCursorAt?: number;
     /* #125 NET-02: the protocol key, connection (_connectSeq) and life (_lmLife) of that last cursor */
     _lmLastCursorK?: number | null | undefined;
+    _lmLastCursorSocket?: WebSocket | null; // actual socket that accepted the last finite aim
     _lmLastCursorGen?: number;
     _lmLastCursorLife?: number;
     /* the last feed (opcode 21) told to Replay Studio */

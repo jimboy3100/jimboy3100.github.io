@@ -697,7 +697,7 @@ function _apCommit(aim: LmApTarget, action: 0 | 17 | 21, splitMs: number): void 
  * sendPosition, a unit's _lmAimHeld), so nothing follows it either.
  * @returns {boolean} */
 function _apMacroBusy(): boolean {
-    return !!(application.macroFeedActive || application.feedIntervalPerm || (application._lmSplitBusyUntil || 0) > performance.now());
+    return !!(application.macroFeedActive || application._lmPermFeedTok || application.feedIntervalPerm || (application._lmSplitBusyUntil || 0) > performance.now());
 }
 /* #137 gap 3: a unit's decision goes out on its own socket: the aim (world coordinates made raw
  * through the unit's transform, convertX / convertY, as its cursor) by its sendPosition, which says
@@ -723,9 +723,7 @@ function _apUnitCommit(u: Spect, x: number, y: number, action: 0 | 17 | 21, spli
 function _apSendAction(LM: LmConnection, action: 17 | 21): boolean {
     if (LM.serverType === 'senpa') {
         if (!LM._senpaCanSend()) return false;
-        if (action === 17) LM.sendSplit();
-        else LM.sendEject();
-        return true;
+        return (action === 17 ? LM.sendSplit() : LM.sendEject()) === true;
     }
     return LM.sendAction(action) === true;
 }
