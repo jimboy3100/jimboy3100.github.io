@@ -571,6 +571,33 @@ function createAudioEnv(opts?: {
         boundedCue && classicMenuAll && hrtfSigned);
 }
 
+/* 10b. A12, the rest: a pack cue the voice limits drop is handled, not unavailable. With Classic
+ * listening and the Retro pack, a burst played the original virus sound instead (outside the
+ * limits); without a running audio context the original sound still plays. */
+{
+    const bEnv = createAudioEnv({ profile: 'classic', pack: 'retro' });
+    bEnv.ctx.Date = { now: () => 50000 }; /* one instant: the burst window does not depend on the machine */
+    bEnv.defaults.virusSoundurl = (bEnv.ctx.LM_SETTINGS_DEFAULTS as { virusSoundurl: string }).virusSoundurl;
+    const bVir = new bEnv.MockAudio();
+    bVir.src = 'data:audio/wav;base64,BURST';
+    (bEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = bVir;
+    for (let b = 0; b < 6; b++) bEnv.app._lmPlayAudioCue('split', b * 10, 0, { priority: 20, family: 'bu' + b });
+    const droppedBefore = bEnv.app._lmAudioStats().dropped;
+    bEnv.app.playSound(bVir, 100, 100, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:77' });
+    const burstNoFallback = bVir.playCalls === 0 && bEnv.app._lmAudioStats().dropped === droppedBefore + 1;
+
+    const nEnv = createAudioEnv({ profile: 'classic', pack: 'retro' });
+    nEnv.ctx.AudioContext = undefined; /* no Web Audio: the pack cannot play it */
+    nEnv.defaults.virusSoundurl = (nEnv.ctx.LM_SETTINGS_DEFAULTS as { virusSoundurl: string }).virusSoundurl;
+    const nVir = new nEnv.MockAudio();
+    nVir.src = 'data:audio/wav;base64,NOCTX';
+    (nEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = nVir;
+    nEnv.app.playSound(nVir, 100, 100, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:78' });
+    const unavailableFallsBack = nVir.playCalls === 1;
+    check('audio audit A12: a pack cue dropped by the voice limits plays no original sound instead; without Web Audio the original still plays',
+        burstNoFallback && unavailableFallsBack, 'burst playCalls=' + bVir.playCalls + ' noCtx playCalls=' + nVir.playCalls);
+}
+
 /* 11. Audit A15-A18: LRU Map cooldown eviction, Classic+Mono reset tracking, Classic->Spatial transition safety, identity-based Full Map dedup */
 {
     /* A15: re-inserting previously evicted keys never leaves orphans outside the 128-entry Map */

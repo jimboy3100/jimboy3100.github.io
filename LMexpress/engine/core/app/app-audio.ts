@@ -803,7 +803,10 @@
             var fam = (opts && opts.family) || cue;
             var prio = opts && typeof opts.priority === 'number' ? opts.priority : (cue === 'x16' || cue === 'non16' || cue === 'mergeReady' ? 95 : cue === 'kill' || cue === 'virusPop' ? 80 : 50);
             var acq = (opts && opts.bypassScheduler) ? null : this._lmVoiceAcquire(st, fam, prio, Math.ceil(spec.dur * 1000) + 40, function () { });
-            if (!(opts && opts.bypassScheduler) && !acq) return false;
+            /* dropped by the voice limits (a burst, a full family): handled, not unavailable. true, so
+             * playSound's pack override does not play the original sound instead, outside the limits
+             * (#144 A12: suppressed is no fallback) */
+            if (!(opts && opts.bypassScheduler) && !acq) return true;
             var rel = acq ? acq.release : null;
             var epochAt = st.epoch;
             try {
