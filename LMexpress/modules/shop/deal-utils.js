@@ -207,23 +207,46 @@
             if (!db)
                 return null;
             return new Promise(function (resolve) {
+                var settled = false, timer = 0;
+                var finish = function (res) {
+                    if (settled)
+                        return;
+                    settled = true;
+                    if (timer)
+                        clearTimeout(timer);
+                    /* A concurrent network result may have populated the cache while IDB waited. */
+                    var current = _libMemCache[ver];
+                    if (current) {
+                        resolve(current);
+                        return;
+                    }
+                    if (res)
+                        _libMemCache[ver] = res;
+                    resolve(res);
+                };
+                var miss = function () { finish(null); };
                 try {
                     var tx = db.transaction(_LIB_STORE, 'readonly');
+                    timer = window.setTimeout(function () {
+                        miss();
+                        try {
+                            tx.abort();
+                        }
+                        catch (eAbort) { }
+                    }, 5000);
+                    tx.onabort = miss;
+                    tx.onerror = miss;
                     var req = tx.objectStore(_LIB_STORE).get(ver);
                     req.onsuccess = function () {
+                        if (settled)
+                            return;
                         var res = req.result;
-                        if (res && res.ver && Array.isArray(res.deals) && Array.isArray(res.skins)) {
-                            _libMemCache[ver] = res;
-                            resolve(res);
-                        }
-                        else {
-                            resolve(null);
-                        }
+                        finish(res && res.ver === ver && Array.isArray(res.deals) && Array.isArray(res.skins) ? res : null);
                     };
-                    req.onerror = function () { resolve(null); };
+                    req.onerror = miss;
                 }
                 catch (e) {
-                    resolve(null);
+                    miss();
                 }
             });
         });
@@ -495,7 +518,9 @@
             }
         }
         function fetchVersion(ver) {
-            return _readLibIdb(ver).then(function (cached) {
+            /* The initial cache drain already missed this version. Do not incur another IDB
+             * timeout before the network fallback; reuse a concurrent memory hit if present. */
+            return Promise.resolve(_libMemCache[ver] || null).then(function (cached) {
                 if (cached || mySeq !== _libSearchSeq)
                     return cached;
                 if (typeof fetch !== 'function')

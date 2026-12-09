@@ -2982,6 +2982,66 @@ async function runRest() {
         const last = updates[updates.length - 1];
         check('#146 LM-PERSIST-03: a library search whose cache open is ' + mode + ' still downloads the version and finishes', opens.length === 1 && fetched.length === 1 && !!last && last.finished, { opens: opens.length, fetched, updates });
     }
+    /* RA-16-04 follow-up / LM-PERSIST-03: open succeeds, but a cache read stalls or aborts. */
+    for (const mode of ['silent-read', 'aborted-read', 'successful-read']) {
+        const timers = new Map();
+        let seq = 0;
+        const reads = [], txs = [], fetched = [];
+        const ver = 'v15/100/';
+        const db = { close() { }, transaction(_n, access) {
+                const tx = { abort() { if (tx.onabort)
+                        tx.onabort(); }, objectStore() {
+                        return {
+                            get() { const r = {}; reads.push(r); return r; }, put() { }
+                        };
+                    } };
+                if (access === 'readonly')
+                    txs.push(tx);
+                return tx;
+            } };
+        const open = { result: db };
+        const ctx = vm.createContext({ AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f, ms) => { timers.set(++seq, { f, ms }); return seq; },
+            clearTimeout: (id) => { timers.delete(id); }, indexedDB: { open: () => open },
+            fetch: (u) => { fetched.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve({ gameConfig: {} }) }); },
+            agarversionDestinations: { 0: ver }, LM: { utils: { escapeHtml: (s) => s } }
+        });
+        ctx.window = ctx;
+        vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx);
+        const updates = [];
+        const run = () => ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '',
+            onUpdate: (u) => updates.push(u) });
+        const tick = async () => { for (let i = 0; i < 10; i++)
+            await new Promise(r => setImmediate(r)); };
+        run();
+        await tick();
+        if (open.onsuccess)
+            open.onsuccess();
+        await tick();
+        if (mode === 'aborted-read')
+            txs[0]?.abort();
+        else if (mode === 'silent-read') {
+            for (const [id, t] of Array.from(timers))
+                if (t.ms === 5000) {
+                    timers.delete(id);
+                    t.f();
+                }
+        }
+        else if (reads[0]) {
+            reads[0].result = { ver, deals: [], skins: [] };
+            reads[0].onsuccess?.();
+        }
+        await tick();
+        const done = updates[updates.length - 1]?.finished && fetched.length === (mode === 'successful-read' ? 0 : 1) && reads.length === 1;
+        if (reads[0] && mode !== 'successful-read') {
+            reads[0].result = { ver, deals: [{ kind: 'test', id: 'old', hay: 'doge' }], skins: [] };
+            reads[0].onsuccess?.();
+        }
+        updates.length = 0;
+        run();
+        await tick();
+        check('LM-PERSIST-03 cache read ' + mode + ': completes once, no duplicate read, late result cannot overwrite network cache', !!done && updates[updates.length - 1]?.finished === true && updates[updates.length - 1]?.deals.length === 0 && reads.length === 1, { reads: reads.length, fetched, updates });
+    }
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
      * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src

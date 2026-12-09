@@ -110,14 +110,17 @@
      * switches): _fakeBase keeps each entry as loaded from it, _fakeObs the nicks this page saw before the
      * rows were read (bounded; null once read or when the store cannot open). The read replays only those
      * on the newest stored copy, so a reload never counts the stored history twice. _fakeGen: bumped by
-     * Clear (a read begun before it is not merged); _fakeClearPending: a Clear while the store was not
-     * open, done on the store before it is read. */
+     * Clear (a read begun before it is not merged); _fakeClearPending: a Clear not yet committed
+     * by IndexedDB, also kept in the local mirror until that transaction succeeds. */
     var FAKE_MAX_OBS = 64;
     var _fakeBase: Record<string, LmUiFakeEntry> = Object.create(null);
     var _fakeObs: Record<string, Array<{ nick: string; at: number }>> | null = Object.create(null);
     var _fakeObsKeys = 0;
     var _fakeGen = 0;
     var _fakeClearPending = false;
+    var _fakeClearRunning = false;
+    var _fakeClearRetryAt = 0;
+    var _fakeClearToken = 0;
 
     function fkT(key: string, vars?: Record<string, string>): string {
         var out = typeof window._lmxT === 'function' ? window._lmxT(key) : key;
@@ -154,6 +157,13 @@
             var raw = localStorage.getItem(FAKE_LS_KEY);
             if (!raw) return;
             var arr = JSON.parse(raw);
+            /* A clear that has not committed must survive a reload. The same record holds only
+             * post-clear observations, so there is no split marker/mirror write window. */
+            if (arr && arr.clearPending === true && Array.isArray(arr.rows)) {
+                _fakeClearPending = true;
+                endFakeObs();
+                arr = arr.rows;
+            }
             if (Array.isArray(arr)) {
                 for (var i = 0; i < arr.length; i++) {
                     var item: LmUiFakeEntry | null = arr[i]; /* a stored entry: its key and wire id checked */
@@ -189,7 +199,8 @@
                 if (_fakeCache[keys[i]].switches > 0) all.push(_fakeCache[keys[i]]);
             }
             all.sort(function (a, b) { return b.updatedAt - a.updatedAt; });
-            localStorage.setItem(FAKE_LS_KEY, JSON.stringify(all.slice(0, 300)));
+            var rows = all.slice(0, 300);
+            localStorage.setItem(FAKE_LS_KEY, JSON.stringify(_fakeClearPending ? { clearPending: true, rows: rows } : rows));
         } catch (e) { }
     }
     /* the localStorage mirror is written at most once per 2 s, not in the leaderboard packet that
@@ -242,8 +253,72 @@
     /* no stored rows will be read (no IndexedDB, or it failed): the cache stands as it is */
     function endFakeObs() { _fakeObs = null; _fakeObsKeys = 0; }
 
+    /* Retry on the next demand, at most once per 2 s after failure. Never read old rows
+     * or put new rows into a store whose previous clear has not committed. */
+    function clearFakeDb() {
+        const db = _fakeDb;
+        if (!db || !_fakeClearPending || _fakeClearRunning || Date.now() < _fakeClearRetryAt) return;
+        _fakeClearRunning = true;
+        var gen = _fakeGen, token = ++_fakeClearToken, settled = false;
+        var tx: IDBTransaction | null = null;
+        var fail = function () {
+            if (settled || token !== _fakeClearToken || db !== _fakeDb) return;
+            settled = true;
+            _fakeClearRunning = false;
+            _fakeClearRetryAt = gen === _fakeGen ? Date.now() + 2000 : 0;
+        };
+        try {
+            tx = db.transaction(FAKE_STORE, 'readwrite');
+            tx.onabort = fail;
+            tx.onerror = fail;
+            tx.oncomplete = function () {
+                if (settled || token !== _fakeClearToken || db !== _fakeDb) return;
+                settled = true;
+                _fakeClearRunning = false;
+                if (gen !== _fakeGen) {
+                    /* A newer Clear owns the store; the earlier completion cannot release it. */
+                    clearFakeDb();
+                    return;
+                }
+                _fakeClearPending = false;
+                _fakeClearRetryAt = 0;
+                /* Reinsert observations made after Clear, including those made while its transaction
+                 * was pending. The local mirror is the existing fallback if these puts fail. */
+                saveFakeLocal();
+                try {
+                    var store = db.transaction(FAKE_STORE, 'readwrite').objectStore(FAKE_STORE);
+                    Object.keys(_fakeCache).forEach(function (k) {
+                        if (_fakeCache[k].switches > 0) store.put(_fakeCache[k]);
+                    });
+                } catch (ePut) { }
+            };
+            var store = tx.objectStore(FAKE_STORE);
+            var req = store.clear();
+            req.onerror = fail;
+            /* The request callback is inside the transaction, not the leaderboard packet. Keep
+             * a post-clear snapshot atomically with the clear, then catch up at commit. */
+            req.onsuccess = function () {
+                if (settled || token !== _fakeClearToken || db !== _fakeDb || gen !== _fakeGen) return;
+                try {
+                    pruneFakeCache();
+                    Object.keys(_fakeCache).forEach(function (k) {
+                        if (_fakeCache[k].switches > 0) store.put(_fakeCache[k]);
+                    });
+                } catch (ePut) {
+                    if (tx) { try { tx.abort(); } catch (eAbort) { } }
+                    fail();
+                }
+            };
+        } catch (eClr) {
+            if (tx) { try { tx.abort(); } catch (eAbort) { } }
+            fail();
+        }
+    }
+
     function openFakeDb() {
-        if (_fakeDb || _fakeDbOpening) return;
+        loadFakeLocal();
+        if (_fakeDb) { clearFakeDb(); return; }
+        if (_fakeDbOpening) return;
         if (typeof indexedDB === 'undefined') { endFakeObs(); return; }
         _fakeDbOpening = true;
         try {
@@ -255,23 +330,35 @@
                 }
             };
             req.onsuccess = function () {
-                _fakeDb = req.result;
+                var db = _fakeDb = req.result;
                 _fakeDbOpening = false;
+                var disconnect = function () {
+                    if (_fakeDb !== db) return;
+                    _fakeDb = null;
+                    _fakeClearToken++;
+                    _fakeClearRunning = false;
+                    _fakeClearRetryAt = 0;
+                };
+                db.onclose = disconnect;
+                db.onversionchange = function () {
+                    disconnect();
+                    try { db.close(); } catch (eClose) { }
+                };
                 /* a Clear while the store was not open: its rows go before they are read */
                 if (_fakeClearPending) {
-                    _fakeClearPending = false;
-                    try { _fakeDb.transaction(FAKE_STORE, 'readwrite').objectStore(FAKE_STORE).clear(); } catch (eClr) { }
+                    clearFakeDb();
+                    return;
                 }
                 var gen = _fakeGen;
                 try {
                     var tx = _fakeDb.transaction(FAKE_STORE, 'readonly');
                     var getAll = tx.objectStore(FAKE_STORE).getAll();
-                    getAll.onerror = endFakeObs;
+                    getAll.onerror = function () { if (gen === _fakeGen && db === _fakeDb) endFakeObs(); };
                     getAll.onsuccess = function () {
+                        /* Stale reads must not merge rows or end another generation's observations. */
+                        if (gen !== _fakeGen || db !== _fakeDb || _fakeClearPending) return;
                         var obs = _fakeObs || Object.create(null) as Record<string, Array<{ nick: string; at: number }>>;
                         endFakeObs();
-                        /* cleared while this read ran: these rows are the deleted ones */
-                        if (gen !== _fakeGen) return;
                         var rows = getAll.result;
                         if (Array.isArray(rows)) {
                             var mergedLive = false;
@@ -316,7 +403,7 @@
     }
 
     function putFakeDb(entry: LmUiFakeEntry) {
-        if (!_fakeDb) return;
+        if (!_fakeDb || _fakeClearPending) return;
         try {
             var tx = _fakeDb.transaction(FAKE_STORE, 'readwrite');
             tx.objectStore(FAKE_STORE).put(entry);
@@ -406,18 +493,15 @@
          * and a store not open yet is cleared when it opens, before it is read (#146 LM-PERSIST-02) */
         _fakeGen++;
         _fakeBase = Object.create(null);
-        if (_fakeObs) { _fakeObs = Object.create(null); _fakeObsKeys = 0; }
+        endFakeObs();
         clearTimeout(_fakeSaveT);
         _fakeSaveT = 0;
-        try { localStorage.removeItem(FAKE_LS_KEY); } catch (e) { }
-        if (_fakeDb) {
-            try {
-                var tx = _fakeDb.transaction(FAKE_STORE, 'readwrite');
-                tx.objectStore(FAKE_STORE).clear();
-            } catch (eDb) { }
-        } else if (typeof indexedDB !== 'undefined') {
-            _fakeClearPending = true;
-        }
+        _fakeClearPending = true;
+        _fakeClearRetryAt = 0;
+        /* Persist the clear intent before attempting IndexedDB. A failed storage write cannot
+         * promise crash/reload durability, but the live generation still remains protected. */
+        saveFakeLocal();
+        openFakeDb();
     }
 
     /** The name a row gives its server: the token of the address bar's ?sip= link and the Join box

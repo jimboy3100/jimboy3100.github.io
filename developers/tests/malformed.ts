@@ -1148,9 +1148,13 @@ compressedLimits('');
             const store = {
                 getAll() { const r: Req = { result: st.rows.map(x => JSON.parse(JSON.stringify(x))), onsuccess: null, onerror: null }; st.reads.push(r); return r; },
                 put(e: FakeE) { st.rows = st.rows.filter(x => x.k !== e.k).concat([JSON.parse(JSON.stringify(e))]); },
-                clear() { st.clears++; st.rows = []; }, delete() { }
+                clear() { st.clears++; st.rows = []; return { onerror: null }; }, delete() { }
             };
-            const db = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }) };
+            const txs: Array<{ oncomplete?: () => void }> = [];
+            const db = { objectStoreNames: { contains: () => true }, transaction: () => {
+                const tx: { objectStore: () => typeof store; oncomplete?: () => void } = { objectStore: () => store };
+                txs.push(tx); return tx;
+            } };
             const openReq: Req & { onupgradeneeded: unknown } = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null };
             const ls = JSON.stringify([stored]);
             const c = { console: { log() { }, warn() { } }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
@@ -1164,7 +1168,10 @@ compressedLimits('');
             return {
                 st, ui,
                 open() { if (openReq.onsuccess) openReq.onsuccess(); },
-                read() { const r = st.reads.shift(); if (r && r.onsuccess) r.onsuccess(); },
+                read() {
+                    txs.splice(0).forEach(tx => { if (tx.oncomplete) tx.oncomplete(); });
+                    const r = st.reads.shift(); if (r && r.onsuccess) r.onsuccess();
+                },
                 see(nick: string) { ui.recordFakeLeaderboard([{ nick, id: 7, wireId: 7, hasWireId: true }], 'wss://srv'); },
                 sw() { const h = ui.getFakeHistory(); return h.length ? h[0]!.switches + ':' + h[0]!.history.map(x => x.nick).join('>') : 'none'; }
             };
@@ -1181,6 +1188,89 @@ compressedLimits('');
             '), a Clear during the open (' + clearOpen + ') or the first read (' + clearRead + ') brings nothing back',
             mirror === '2:Alpha>Gamma>Beta' && live === '3:Alpha>Gamma>Beta>Delta/3' && clearOpen === 'none/1/0' && clearRead === 'none/1');
     }
+}
+
+/* RA-16-04: actual detector, transactional clear failure, stale callbacks and reload. */
+{
+    type E = { k: string; server: string; wireId: number; lastNick: string; switches: number; updatedAt: number; history: Array<{ nick: string; at: number }> };
+    type R = { result?: unknown; onsuccess?: () => void; onerror?: () => void };
+    type Tx = { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; commit(): void; abort(): void; clearing: boolean; objectStore(): unknown };
+    const old: E = { k: 'srv::7', server: 'srv', wireId: 7, lastNick: 'OLD', switches: 1, updatedAt: 100,
+        history: [{ nick: 'old1', at: 1 }, { nick: 'OLD', at: 100 }] };
+    const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+    const persisted = () => ({ rows: [copy(old)], ls: JSON.stringify([old]) as string | null });
+    const env = (disk = persisted()) => {
+        let now = 1000, refuse = false, tries = 0;
+        const reads: R[] = [], clears: Tx[] = [];
+        const db = { objectStoreNames: { contains: () => true }, transaction(_n: string, mode: string) {
+            let ended = false; const writes: E[] = []; let clearReq: R | null = null;
+            const tx: Tx = { clearing: false,
+                objectStore() { return {
+                    getAll() { const req: R = { result: copy(disk.rows) }; reads.push(req); return req; },
+                    clear() { tries++; if (refuse) throw new Error('InvalidStateError'); tx.clearing = true; clears.push(tx); clearReq = {}; return clearReq; },
+                    put(row: E) {
+                        if (tx.clearing) writes.push(copy(row));
+                        else disk.rows = disk.rows.filter(x => x.k !== row.k).concat([copy(row)]);
+                        return {};
+                    }, delete() { }
+                }; },
+                commit() { if (ended) return; if (clearReq?.onsuccess) clearReq.onsuccess(); if (ended) return; ended = true; if (tx.clearing) disk.rows = writes.slice(); if (tx.oncomplete) tx.oncomplete(); },
+                abort() { if (ended) return; ended = true; if (tx.onabort) tx.onabort(); }
+            };
+            if (mode === 'readonly') tx.clearing = false;
+            return tx;
+        } };
+        const opens: R[] = [];
+        type Conn = typeof db & { onclose?: () => void; close(): void };
+        const c = { console, Date: { now: () => now }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
+            indexedDB: { open: () => { const r: R = { result: Object.assign({}, db, { close() { } }) }; opens.push(r); return r; } }, localStorage: {
+                getItem: (k: string) => k === 'lmFakeDetectorCache' ? disk.ls : null,
+                setItem(k: string, v: string) { if (k === 'lmFakeDetectorCache') disk.ls = v; },
+                removeItem(k: string) { if (k === 'lmFakeDetectorCache') disk.ls = null; }
+            } } as unknown as vm.Context & { window: unknown; LM: { ui: {
+                getFakeHistory(): E[]; clearFakeHistory(): void; recordFakeLeaderboard(rows: unknown[], ws: string): unknown } } };
+        c.window = c; vm.createContext(c);
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/ui/hud-logs.js')), c);
+        const u = c.LM.ui;
+        return { disk, u, reads, clears, opened() { opens[opens.length - 1]?.onsuccess?.(); },
+            disconnect() { (opens[opens.length - 1]?.result as Conn | undefined)?.onclose?.(); },
+            refuse(v: boolean) { refuse = v; }, tries: () => tries, tick() { now += 2100; },
+            deliver() { reads.splice(0).forEach(r => { if (r.onsuccess) r.onsuccess(); }); },
+            see(nick: string) { now++; u.recordFakeLeaderboard([{ nick, id: 7, wireId: 7, hasWireId: true }], 'wss://srv'); },
+            history() { return u.getFakeHistory().map(e => e.history.map(h => h.nick).join('>')).join(','); },
+            pending() { return !!disk.ls && JSON.parse(disk.ls).clearPending === true; } };
+    };
+    const a = env(); a.u.getFakeHistory(); a.u.clearFakeHistory(); a.refuse(true); a.opened(); a.deliver();
+    const noResurrection = a.history() === '' && a.pending(), bounded = a.tries() === 1;
+    a.refuse(false); a.tick(); a.u.getFakeHistory(); a.clears[0]?.commit(); a.deliver();
+    check('RA-16-04: refused deferred clear never reads deleted rows, retries after backoff and commits',
+        noResurrection && bounded && a.tries() === 2 && a.history() === '' && a.disk.rows.length === 0 && !a.pending());
+    const b = env(); b.u.getFakeHistory(); b.opened(); b.u.clearFakeHistory(); b.clears[0]?.abort(); b.deliver();
+    b.see('freshA'); b.see('freshB');
+    const abortKeepsIntent = b.pending() && b.history() === 'freshA>freshB' && b.disk.rows[0]?.lastNick === 'OLD';
+    b.tick(); b.u.getFakeHistory(); b.see('freshC'); b.clears[1]?.commit();
+    check('RA-16-04: asynchronous abort retains clear intent, stale read is ignored, post-clear switches replay after retry',
+        abortKeepsIntent && b.history() === 'freshA>freshB>freshC' && b.disk.rows[0]?.lastNick === 'freshC' && !b.pending());
+    const c = env(); c.u.getFakeHistory(); c.u.clearFakeHistory(); c.opened(); c.see('firstA'); c.see('firstB');
+    c.u.clearFakeHistory(); c.see('secondA'); c.see('secondB'); c.clears[0]?.commit();
+    const secondStillOwns = c.pending() && c.clears.length === 2;
+    c.clears[1]?.commit();
+    check('RA-16-04: earlier clear completion cannot release newer clear or restore its observations',
+        secondStillOwns && c.history() === 'secondA>secondB' && c.disk.rows[0]?.lastNick === 'secondB' && !c.pending());
+    const d = env(); d.u.getFakeHistory(); d.u.clearFakeHistory(); d.refuse(true); d.opened();
+    const reload = env(d.disk); reload.u.getFakeHistory(); reload.opened(); reload.deliver();
+    const blockedOnReload = reload.pending() && reload.history() === '';
+    reload.clears[0]?.commit();
+    check('RA-16-04: durable pending-clear mirror suppresses stale IndexedDB rows after reload',
+        blockedOnReload && reload.history() === '' && reload.disk.rows.length === 0 && !reload.pending());
+    const f = env(); f.u.getFakeHistory(); f.u.clearFakeHistory(); f.opened(); f.disconnect();
+    f.u.getFakeHistory(); f.opened(); f.clears[0]?.commit();
+    const reopenedOwnsClear = f.pending() && f.clears.length === 2;
+    f.clears[1]?.commit();
+    check('RA-16-04: connection close permits reopening and an old transaction cannot complete the new clear',
+        reopenedOwnsClear && !f.pending() && f.disk.rows.length === 0 && f.history() === '');
+    const e = env(); e.u.getFakeHistory(); e.opened(); e.deliver();
+    check('RA-16-04 control: ordinary mirror and IndexedDB read keeps existing history once', e.history() === 'old1>OLD');
 }
 
 /* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */
