@@ -202,7 +202,8 @@
             if (!r || r.readyState !== 1) return false;
             if (!r.isFake || !Array.isArray(r.sockets)) return true;
             for (var i = 0; i < r.sockets.length; i++) {
-                var s = r.sockets[i];
+                /* Array.isArray narrows the readonly sockets list to any[]: the element type is named here */
+                var s: NonNullable<LmOgarioWs['sockets']>[number] = r.sockets[i];
                 if (s && typeof s === 'object' && s.readyState === 1) return true;
             }
             return false;

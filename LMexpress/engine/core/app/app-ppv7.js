@@ -225,6 +225,7 @@
             if (!r.isFake || !Array.isArray(r.sockets))
                 return true;
             for (var i = 0; i < r.sockets.length; i++) {
+                /* Array.isArray narrows the readonly sockets list to any[]: the element type is named here */
                 var s = r.sockets[i];
                 if (s && typeof s === 'object' && s.readyState === 1)
                     return true;
