@@ -1022,13 +1022,18 @@
         return o;
     }
     /** @param {RsCarry | null | undefined} o (the game mode goes back through its writer world-state.js lmSetGameMode: a change sends gameModeChange, EV-10a) */
-    /* RP-CARRY: false (nothing changed) for a checkpoint that cannot be put back (lmReplayCarryRestore: its orientation, bounds) */
-    function putBack(o: RsCarry | null | undefined) {
+    /* RP-CARRY: false (nothing changed) for a checkpoint that cannot be put back (lmReplayCarryRestore: its orientation, bounds).
+     * null: superseded. The game mode writer sends gameModeChange synchronously; a listener that
+     * changed the connection (socket, generation), ended the session or started another seek
+     * (playEpoch) owns the client now: the rest of this checkpoint is not written over it (#146 B69) */
+    function putBack(o: RsCarry | null | undefined): boolean | null {
         var l = LM();
         if (!l || !o) return false;
         /** @type {RsCarry} */ var u: RsCarry = {}; for (var i = 0; i < CARRY.length; i++) u[CARRY[i]] = copy1(o[CARRY[i]]);
         if (typeof lmReplayCarryRestore === 'function' && !lmReplayCarryRestore(l, o, u, originMatches(l))) return false;
+        var sock = l.socket, seq = l._connectSeq || 0, ep = playEpoch;
         if (typeof u.gameMode === 'string' && typeof window.lmSetGameMode === 'function') { window.lmSetGameMode(u.gameMode, 'replay seek'); delete u.gameMode; }
+        if (LM() !== l || l.socket !== sock || (l._connectSeq || 0) !== seq || playEpoch !== ep) return null;
         Object.assign(l, u);
         return true;
     }
@@ -1042,11 +1047,17 @@
     }
     /* an empty world as it was before the newest complete starting point for target; returns it */
     /* RP-CARRY: a checkpoint that cannot be put back is dropped and an older one tried; without P.base
-     * (or one that cannot be put back) the reset world itself is the start (the neutral origin, packet 0) */
+     * (or one that cannot be put back) the reset world itself is the start (the neutral origin, packet 0).
+     * -1: superseded while a checkpoint was put back (putBack null): no older checkpoint is tried, no
+     * position written, the caller stops (#146 B69) */
     function rebuildAt(target: number) {
         if (window.lmReplayResetWorld) window.lmReplayResetWorld();
-        for (var c = target > 0 ? startFor(target - 1) : 0; c > 0 && !putBack(rsNeed(P.cpRec)[c]); c = startFor(target - 1)) { delete rsNeed(P.cpRec)[c]; P.cpN--; }
-        if (!c) putBack(P.base);
+        var r: boolean | null = true;
+        for (var c = target > 0 ? startFor(target - 1) : 0; c > 0 && !(r = putBack(rsNeed(P.cpRec)[c])); c = startFor(target - 1)) {
+            if (r === null) return -1;
+            delete rsNeed(P.cpRec)[c]; P.cpN--;
+        }
+        if (!c && putBack(P.base) === null) return -1;
         P.pos = c; /* the replay bar follows the rebuild (setPos) */
         return c;
     }
@@ -1228,7 +1239,7 @@
          * complete starting point (cells of the later position would stay as ghosts) */
         /* the chat lines of the packets from target on go too (they come again when played) */
         if (target < P.pos) {
-            rebuildAt(target);
+            if (rebuildAt(target) < 0) return;
             if (target < P.chatTo) { if (window.lmReplayChatCut) window.lmReplayChatCut(+window._lmRpSess || 0, target); P.chatTo = target; }
         }
         var job = P.ff = { target: target, resume: wasPlaying, timer: 0, from: P.pos, rev: !!rev, t0: performance.now() };
@@ -1947,7 +1958,7 @@
             P.resumeT = null;
             P.cpRec = {};
             P.cpN = 0;
-            rebuildAt(0);
+            if (rebuildAt(0) < 0) { ui(); return; }
             window.lmReplayApplyType(rec.key);
             if (REC !== rec || !active()) { ui(); return; }
             setPos(0);
