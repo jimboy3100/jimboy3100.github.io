@@ -6319,6 +6319,7 @@ async function main(): Promise<void> {
                 { scale: 0.6, dpr: 3, sizes: [45, 120, 300] }, { scale: 2, dpr: 1, sizes: [45, 150, 300] }, { scale: 1, dpr: 1, sizes: [60, 250], map: { namesStroke: false, massStroke: false } },
                 { scale: 1, dpr: 2, sizes: [60, 250], settings: { namesScale: 1.5, massScale: 4, strokeScale: 2 } }, { scale: 1, dpr: 1, sizes: [60, 250], settings: { namesFontFamily: 'Arial', massFontFamily: 'Arial' } },
                 { scale: 1, dpr: 1, sizes: [60, 250], map: { noNames: true } }, { scale: 0.8, dpr: 1.25, sizes: [45, 140, 400] }, { scale: 0.7, dpr: 1.5, sizes: [45, 140, 400] },
+                { scale: 1, dpr: 1, sizes: [60, 250], settings: { textAlpha: 0.7 } },
                 { scale: 1, dpr: 1, sizes: [100, 150], virus: true }, { scale: 0.5, dpr: 2, sizes: [100, 150], virus: true }] as Array<{
                 scale: number; dpr: number; sizes: number[]; map?: Record<string, unknown>; settings?: Record<string, unknown>; virus?: boolean;
             }>) {
