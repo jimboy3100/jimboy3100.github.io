@@ -2457,5 +2457,45 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     page.forEach((f) => f());
     check('theme tab: nothing pending, or the wait cancelled (Restore theme): the page leaving saves nothing', saves === 1, saves);
 }
+/* #146 B58 (theme sync): the real theme-sync.js answers a Legend frame's 'lm-theme-ready' with the
+ * theme. The ask limit is per 10 s window, not for the frame's whole life: a frame that reloaded
+ * 51 times, or navigated to another Legend origin, is answered again and later sends go to its
+ * current origin. A burst is still cut at 50. */
+{
+    let now = 1000;
+    const onMsg = [];
+    const tCtx = {
+        console, URL, Date: { now: () => now },
+        location: { href: 'https://www.legendmod.ml/play.html', origin: 'https://www.legendmod.ml', protocol: 'https:' },
+        LM: { theme: { ORIGINS: ['https://www.legendmod.ml', 'https://jimboy3100.github.io'], themeData: () => ({ pc: '#fff' }), themeUrl: (u) => u } },
+        document: { addEventListener() { }, documentElement: { style: { setProperty() { } } } },
+        addEventListener: (t, f) => { if (t === 'message')
+            onMsg.push(f); },
+        setTimeout: () => 0, clearTimeout() { },
+        lmWinGet: () => undefined, lmWinSet() { }
+    };
+    tCtx.window = tCtx;
+    vm.createContext(tCtx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'theme', 'theme-sync.js'), 'utf8'), tCtx, { filename: 'theme-sync.js' });
+    const sent = [];
+    const peer = { closed: false, postMessage: (_m, o) => { sent.push(o); } };
+    const ask = (origin) => onMsg.forEach((f) => f({ data: { type: 'lm-theme-ready' }, source: peer, origin }));
+    for (let i = 0; i < 50; i++) {
+        now += 20000;
+        ask('https://www.legendmod.ml');
+    }
+    now += 20000;
+    ask('https://jimboy3100.github.io'); /* the 51st, after a navigation */
+    const answered51 = sent.length === 51 && sent[50] === 'https://jimboy3100.github.io';
+    const iframe = { contentWindow: peer, src: '' };
+    tCtx.LM.theme.themeSend(iframe);
+    const sendsToNew = sent[sent.length - 1] === 'https://jimboy3100.github.io';
+    const burstStart = sent.length;
+    now += 20000;
+    for (let i = 0; i < 60; i++)
+        ask('https://jimboy3100.github.io');
+    const burst = sent.length - burstStart;
+    check('#146 B58 (theme sync): the 51st theme ask of a frame (after a navigation) is answered and later sends go to its new origin; a burst is still cut at 50', answered51 && sendsToNew && burst === 50, JSON.stringify({ answered51, sendsToNew, burst, n: sent.length }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

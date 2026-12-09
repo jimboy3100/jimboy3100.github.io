@@ -1362,6 +1362,44 @@ S.SPLIT_MODES.forEach(mode => {
             rOnBefore && rFired && !rErr && R.P.state().on === false && !R.P.on && rTimers === 0 && !rLm.socket && rLm.serverType !== 'private' && (!rApp || rMenu === 1),
             JSON.stringify({ rOnBefore, rFired, rErr, on: R.P.state().on, rTimers, sock: !!rLm.socket, serverType: rLm.serverType, rMenu, hasApp: !!rApp }));
     }
+
+    /* #146 LM-B68: a listener of the stop's world flush starts a new live connection (generation 2, its own
+     * socket and server state): the old session's stop writes nothing over it (play, server type,
+     * integrity, game mode, token) and neither shows the menu nor rejoins; a normal stop still restores
+     * the previous server and shows the menu */
+    {
+        type B68Lm = { play: boolean; socket: unknown; ws: string; serverType?: string; integrity?: boolean; connectionIntegrity?: boolean;
+            connectionOpened?: boolean; gameMode?: string; _connectSeq?: number; flushCellsData(): void };
+        const rows: string[] = [];
+        for (const sc of ['normal', 'replaced-menu', 'replaced-rejoin']) {
+            const log: string[] = [];
+            const A = mkArena({
+                application: { showMenu() { log.push('menu'); }, gameServerJoin(ws: string) { log.push('join:' + ws); } },
+                _lmJoinPrevServer: () => { log.push('prevServer'); return true; }
+            });
+            const lm = A.lm as unknown as B68Lm;
+            Object.assign(lm, { serverType: 'agario', integrity: true, connectionIntegrity: true, gameMode: ':teams', _connectSeq: 1, ws: 'wss://live.example:443' });
+            let out = '';
+            try {
+                A.P.start({}, { confirm: true });
+                if (sc !== 'normal') {
+                    const flush0 = lm.flushCellsData;
+                    const repl = { readyState: 1, send() { }, close() { } };
+                    lm.flushCellsData = function () {
+                        flush0.call(lm);
+                        Object.assign(lm, { _connectSeq: (lm._connectSeq || 0) + 1, socket: repl, ws: 'wss://garix.example', serverType: 'garix',
+                            integrity: false, connectionIntegrity: false, connectionOpened: true, play: true });
+                    };
+                }
+                A.P.stop(sc === 'replaced-rejoin');
+                out = [lm.play, lm.serverType, lm.integrity, lm.connectionIntegrity, lm.gameMode, log.join() || '-', A.P.state().on].join(' ');
+            } catch (e) { out = 'threw ' + String(e); }
+            rows.push(sc + ': ' + out);
+        }
+        check('practice LM-B68: a connection started from the stop\'s world flush keeps its state, no menu and no rejoin; a normal stop restores and shows the menu',
+            rows.join(' || ') === 'normal: false agario true true :teams menu false || replaced-menu: true garix false false :ffa - false || replaced-rejoin: true garix false false :ffa - false',
+            rows.join(' || '));
+    }
 }
 
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */

@@ -316,16 +316,20 @@
         var prev = ses ? ses.prev : null, first = !prev;
         if (ses) {
             /* a stop inside this teardown (a listener of its flush) finds no session: it ends the restart
-             * (it was lost: the new run started anyway, #146 LM-B08) */
-            var rq = restarting = { stop: 0 };
+             * (it was lost: the new run started anyway, #146 LM-B08); a teardown superseded by a connection
+             * or another run started from its world flush is not made over that newer one (#146 B68) */
+            var rq = restarting = { stop: 0 }, tdOk = true;
             try {
-                teardown(false, true);
+                tdOk = teardown(false, true);
             }
             finally {
                 restarting = null;
             }
+            if (!tdOk)
+                return !!ses;
             if (rq.stop && prev) {
-                restorePrev(l, prev, false);
+                if (!restorePrev(l, prev, false))
+                    return !!ses;
                 hud(false);
                 overlayRemove();
                 ui();
@@ -471,10 +475,14 @@
     }
     /* ends the session; byClose: a new connection is already replacing the stand-in socket;
      * again: a restart follows at once */
-    /** @param {boolean} byClose @param {boolean} [again] */
+    /* Returns false when superseded: a listener of the world flush or of the game mode change (both
+     * synchronous events) started a connection or a new Practice run meanwhile. The old session's own
+     * parts (timer, stand-in socket, recording) are released either way; the connection's state, the
+     * server token and the HUD then belong to the newer one and are not written (#146 B68). */
+    /** @param {boolean} byClose @param {boolean} [again] @returns {boolean} */
     function teardown(byClose, again) {
         if (!ses)
-            return;
+            return true;
         var l = LM(), s = ses;
         if (s.timer) {
             clearInterval(s.timer);
@@ -485,6 +493,14 @@
         setRecording(false);
         ses = null;
         P.on = false;
+        var gen = l ? l._connectSeq : 0;
+        /* a newer Practice run, a new connection (its generation) or another socket on the client */
+        var superseded = function () { return !!ses || !!(l && (l._connectSeq !== gen || (l.socket && l.socket !== s.sock))); };
+        /* superseded: this session's HUD and overlay go unless a newer Practice run has them now */
+        var yieldTo = function () { if (!ses && !again) {
+            hud(false);
+            overlayRemove();
+        } ui(); return false; };
         if (l) {
             if (s.sock && l.socket === s.sock) {
                 l.socket = null;
@@ -499,34 +515,42 @@
                 }
                 catch (e) { }
             }
+            if (!byClose && superseded())
+                return yieldTo();
             l.play = false;
-            if (!again)
-                restorePrev(l, s.prev, byClose);
+            if (!again && !restorePrev(l, s.prev, byClose, superseded))
+                return yieldTo();
         }
         if (!again) {
             hud(false);
             overlayRemove();
         }
         ui();
+        return true;
     }
-    /* the connection's settings of before the session back (teardown, a restart stopped in its teardown) */
-    /** @param {LmConnection} l @param {PrPrev} prev @param {boolean} byClose */
-    function restorePrev(l, prev, byClose) {
+    /* the connection's settings of before the session back (teardown, a restart stopped in its teardown);
+     * false when superseded by the game mode change (a listener started a connection or run, #146 B68) */
+    /** @param {LmConnection} l @param {PrPrev} prev @param {boolean} byClose @param {() => boolean} [superseded] @returns {boolean} */
+    function restorePrev(l, prev, byClose, superseded) {
         if (!byClose || l.serverType === 'private') {
             l.serverType = prev.serverType;
             l.integrity = prev.integrity;
             l.connectionIntegrity = prev.connectionIntegrity;
         }
         if (!byClose) {
+            var gen = l._connectSeq, sock = l.socket;
             if (prev.gameMode && l.gameMode === ':ffa')
                 window.lmSetGameMode(prev.gameMode, 'practice end');
+            if (superseded ? superseded() : (l._connectSeq !== gen || l.socket !== sock || !!ses))
+                return false;
             var tok = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
             if (tok && tok.value === '')
                 tok.value = prev.token || '';
         }
+        return true;
     }
-    /* stop the session; rejoin: go back to the server played before */
-    /** @param {boolean} rejoin */
+    /* stop the session; rejoin: go back to the server played before. Superseded meanwhile (teardown):
+     * no menu and no rejoin, the newer connection or run stays */ /** @param {boolean} rejoin */
     function stop(rejoin) {
         /* inside a restart's teardown: the restart ends there (start) */
         if (!ses && restarting) {
@@ -539,7 +563,8 @@
             return;
         }
         var prev = ses.prev;
-        teardown(false);
+        if (!teardown(false))
+            return;
         if (rejoin)
             rejoinPrev(prev);
         else

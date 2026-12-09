@@ -1939,6 +1939,160 @@ async function runRest() {
             skinsApi.parseCellColor(-5) === '' && seen.length === 1;
         uCtx.LM.utils.hexToRgb = hex;
         check('DUP-01: LM.skins.parseCellColor converts through LM.utils.hexToRgb over ' + colorRows.length + ' rows, \'\' for no value or an invalid one', colorBad.length === 0 && delegated, { colorBad, delegated, seen });
+        /* #146 B66: an explicit alpha 0 stays transparent; only an omitted or non-finite one is 1 */
+        const rgba = uCtx.LM.utils.hexToRgba;
+        const rgbaRows = [
+            [0xff0000, 0, 'rgba(255,0,0,0)'], [0xff0000, 0.5, 'rgba(255,0,0,0.5)'], [0xff0000, 1, 'rgba(255,0,0,1)'],
+            [0xff0000, undefined, 'rgba(255,0,0,1)'], [0xff0000, NaN, 'rgba(255,0,0,1)'], [0xff0000, 2, 'rgba(255,0,0,1)'],
+            [0xff0000, -1, 'rgba(255,0,0,0)'], ['zz', 0, 'rgba(0,0,0,0)'], ['zz', undefined, 'rgba(0,0,0,1)']
+        ];
+        const rgbaBad = [];
+        for (const [h, a, want] of rgbaRows) {
+            const got = a === undefined ? rgba(h) : rgba(h, a);
+            if (got !== want)
+                rgbaBad.push({ h, a, got, want });
+        }
+        check('#146 B66: LM.utils.hexToRgba keeps an explicit alpha 0, defaults only an omitted/non-finite alpha, clamps to 0..1 (' + rgbaRows.length + ' rows)', rgbaBad.length === 0, rgbaBad);
+    }
+    /* #146 B67: the real clipboard.js fallback copy (select() focuses its hidden box, the removal leaves
+     * the body focused) gives the focus and the caret back to the field that had them */
+    {
+        const doc = {
+            activeElement: null,
+            body: null,
+            createElement: (t) => mk(t.toUpperCase()),
+            execCommand: () => true
+        };
+        const mk = (tag) => {
+            const e = {
+                tagName: tag, isConnected: true, value: '', style: { cssText: '' }, selectionStart: 0, selectionEnd: 0,
+                focus() { doc.activeElement = e; },
+                select() { doc.activeElement = e; e.selectionStart = 0; e.selectionEnd = e.value.length; },
+                remove() { e.isConnected = false; if (doc.activeElement === e)
+                    doc.activeElement = doc.body; },
+                setSelectionRange(s, en) { e.selectionStart = s; e.selectionEnd = en; }
+            };
+            return e;
+        };
+        doc.body = Object.assign(mk('BODY'), { appendChild(c) { c.isConnected = true; } });
+        const cCtx = { document: doc, navigator: {} };
+        cCtx.window = cCtx;
+        vm.createContext(cCtx);
+        vm.runInContext(rd('LMexpress/modules/utils/clipboard.js'), cCtx, { filename: 'clipboard.js' });
+        const chat = mk('INPUT');
+        chat.value = 'hello world';
+        chat.focus();
+        chat.setSelectionRange(3, 5);
+        const okFocused = cCtx.LM.utils.copySync('copied text');
+        const restored = doc.activeElement === chat && chat.selectionStart === 3 && chat.selectionEnd === 5;
+        /* nothing focused before: the body stays focused, no field is focused for it */
+        doc.activeElement = doc.body;
+        const okIdle = cCtx.LM.utils.copySync('x');
+        /* a removed field is not focused again */
+        const gone = mk('INPUT');
+        gone.focus();
+        gone.isConnected = false;
+        cCtx.LM.utils.copySync('y');
+        check('#146 B67: the fallback copy gives the focus and caret back to the focused field (body stays body, a removed field is not refocused)', okFocused === true && restored && okIdle === true && doc.activeElement !== gone, { okFocused, restored, active: doc.activeElement && doc.activeElement.tagName, sel: [chat.selectionStart, chat.selectionEnd] });
+    }
+    /* #146 B63: the real promo-banner.js claim says 'sent' only when activateRewardLink returned true;
+     * a refused, missing or throwing send gives the banner text back at once */
+    {
+        const timers = [];
+        const title = { textContent: '🎁 redeem', isConnected: true };
+        const banner = { dataset: { token: 'tok123' } };
+        let answer = false;
+        let calls = 0;
+        const pCtx = {
+            currentPromoToken: 'tok123',
+            location: { href: 'https://x.test/' },
+            setTimeout: (f) => { timers.push(f); return timers.length; },
+            document: { getElementById: (id) => id === 'lm-promo-banner-title' ? title : id === 'lm-promo-reward-banner' ? banner : null },
+            activateRewardLink: () => { calls++; if (answer === 'throw')
+                throw new Error('no app'); return answer; }
+        };
+        pCtx.window = pCtx;
+        vm.createContext(pCtx);
+        vm.runInContext(rd('LMexpress/modules/profile/promo-banner.js'), pCtx, { filename: 'promo-banner.js' });
+        const claim = pCtx.LM.profile.claimPromoBannerReward;
+        const rows = [];
+        for (const a of [false, undefined, 'throw']) {
+            answer = a;
+            timers.length = 0;
+            title.textContent = '🎁 redeem';
+            try {
+                claim();
+            }
+            catch (e) {
+                title.textContent = 'threw';
+            }
+            timers.forEach(f => f());
+            rows.push([a, title.textContent]);
+        }
+        delete pCtx.activateRewardLink;
+        title.textContent = '🎁 redeem';
+        timers.length = 0;
+        claim();
+        timers.forEach(f => f());
+        rows.push(['missing', title.textContent]);
+        const refusedOk = rows.every(r => r[1] === '🎁 redeem') && calls === 3;
+        pCtx.activateRewardLink = () => true;
+        timers.length = 0;
+        claim();
+        const pending = title.textContent;
+        timers.forEach(f => f());
+        const sentText = title.textContent;
+        /* a newer token's banner: the old claim's delayed 'sent' does not write it */
+        title.textContent = '🎁 redeem';
+        timers.length = 0;
+        claim();
+        banner.dataset.token = 'newer';
+        title.textContent = '🎁 newer';
+        timers.forEach(f => f());
+        check('#146 B63: the promo banner says sent only after a dispatched request (refused/undefined/throwing/missing sends restore the banner; a newer token is not overwritten)', refusedOk && pending.indexOf('claimingPromo') !== -1 && sentText.indexOf('promoSent') !== -1 && title.textContent === '🎁 newer', { rows, calls, pending, sentText, newer: title.textContent });
+    }
+    /* #146 B58 (winstack): the real winstack.js observes a window (a shop window, a module window)
+     * that was already in the page, hidden, when it loaded: shown later it comes in front of the
+     * window already open */
+    {
+        const body = { children: [] };
+        const mk = (id, z, display) => {
+            const props = {};
+            const e = {
+                id, nodeType: 1, parentElement: body, isConnected: true, display, z,
+                style: {
+                    props,
+                    getPropertyValue: (k) => (props[k] ? props[k][0] : ''),
+                    getPropertyPriority: (k) => (props[k] ? props[k][1] : ''),
+                    setProperty: (k, v, p) => { props[k] = [v, p || '']; },
+                    removeProperty: (k) => { delete props[k]; }
+                },
+                classList: { contains: (c) => c === 'lm-modal-container' },
+                querySelector: () => null,
+                getClientRects: () => (e.display === 'none' ? [] : [1])
+            };
+            return e;
+        };
+        const zOf = (e) => (e.style.props['z-index'] ? parseInt(e.style.props['z-index'][0], 10) : e.z);
+        const observed = [];
+        let moCb = null;
+        const old = mk('old', 999992, 'block'), late = mk('late', 999990, 'none');
+        body.children.push(old, late);
+        const wCtx = {
+            document: { body, documentElement: {}, addEventListener() { } },
+            getComputedStyle: (e) => ({ zIndex: String(zOf(e)), position: 'fixed', display: e.display, visibility: 'visible', pointerEvents: 'auto' }),
+            MutationObserver: function (cb) { moCb = cb; this.observe = (t) => { observed.push(t); }; },
+            addEventListener() { }
+        };
+        wCtx.window = wCtx;
+        vm.createContext(wCtx);
+        vm.runInContext(rd('LMexpress/modules/winstack.js'), wCtx, { filename: 'winstack.js' });
+        const watched = observed.indexOf(late) !== -1;
+        late.display = 'block';
+        if (moCb)
+            moCb([{ type: 'attributes', target: late }]);
+        const stackIds = wCtx.LMWinStack._stack().map((e) => e.id);
+        check('#146 B58 (winstack): a window hidden in the page when winstack.js loads is observed and, shown later, comes in front of the open one', watched && stackIds.join(',') === 'old,late' && zOf(late) > zOf(old), { watched, stackIds, zOld: zOf(old), zLate: zOf(late) });
     }
     /* ═══ 15. the deals search: the real shop-deals-grid.js filters the deal cards by their text and
      *     skin names, folded by the skins search's LM.shop.foldSkinName (skin-shop-core.js) ═══ */
