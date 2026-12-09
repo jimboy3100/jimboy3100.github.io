@@ -1357,7 +1357,7 @@ function verifyStartupCoordination() {
     curDomTok = 'host.test:8080'; /* codec canonicalization must NOT abort valid lookup (AR5) */
     srvCtx._lmSelectHasValue = () => true;
     srvCtx.$ = (sel) => ({ val: () => (sel === '#server-token' ? curDomTok : (sel === '#nick' ? '' : (sel === '#region' ? 'US-Atlanta' : ':ffa'))), length: 0 });
-    srvClients[0].onDataReady(1, [{ nickname: 'other', region: 'EU-London', mode: ':ffa' }]);
+    srvClients[0].onDataReady(1, [{ nickname: 'other', token: 'host.test:8080', region: 'EU-London', mode: ':ffa' }]);
     assert(histWrites.some((u) => /r=EU-London&m=:ffa/.test(u)), 'AR5: canonicalized token retains valid SNEZ info write');
     console.log('ok boot: core readiness inventory, degraded skinresolver, master/engine coordination, and AI-AR invariants');
 }
@@ -2310,6 +2310,15 @@ function verifyAutoJoinLifecycle() {
                 assert.equal(f.values['#searchInput'], 'original');
                 assert.deepEqual(histories(f), [['history', '?sip=arena&r=EU&m=:ffa']]);
             }],
+        /* #146 LM-SEARCH-09: a nickname or a longer token that contains the token is listed too; only
+         * the players on this server vote (before: EU/:ffa won 2-1 from the other arenas) */
+        ['other arenas do not vote', {}, (f) => {
+                f.ctx.joinSERVERfindinfo();
+                f.clients[0].finish([record('arenaFan', 'other', 'EU', ':ffa'), record('b', 'arena1234', 'EU', ':ffa'), record('real', 'arena', 'US', ':party')]);
+            }, (f) => {
+                assert.deepEqual([f.values['#region'], f.values['#gamemode']], ['US', ':party'], 'LM-SEARCH-09: the region and mode of this arena');
+                assert.deepEqual(histories(f), [['history', '?sip=arena&r=US&m=:party']]);
+            }],
         ['invalid votes', {}, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record('a', 'arena', 'null', ':invalid')]); }, (f) => assert.equal(histories(f).length, 0)],
         ['vote tie keeps the first', {}, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record('a'), record('b', 'arena', 'US', ':party')]); }, (f) => assert.equal(f.values['#region'], 'EU')],
         ['github history', { url: 'https://jimboy3100.github.io/play' }, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record()]); }, (f) => assert.deepEqual(histories(f), [['history', '/play?sip=arena']])],
@@ -2353,6 +2362,226 @@ function verifyAutoJoinLifecycle() {
         }
     }
     console.log('ok auto-join: ' + cases.length + ' launch lookup, cancel, vote and history cases');
+}
+/* #146 search flows: the search button and HUD (boot/event-bindings.js), the relay search client and
+ * presence (server/snez-relay.js) and the server / player search (server/server-search.js), the real
+ * files in one context with a recording jQuery, fake timers and fake sockets. No network. */
+function verifyServerSearch() {
+    const handlers = {};
+    const values = {};
+    const texts = {};
+    const clicks = [];
+    const toasts = [];
+    const copied = [];
+    let searchCalls = [];
+    const timers = new Map();
+    let timerId = 0;
+    /* runs (once) the timers of this delay */
+    const fire = (ms) => { for (const [id, t] of [...timers])
+        if (t.ms === ms) {
+            if (!t.every)
+                timers.delete(id);
+            t.fn();
+        } };
+    const sockets = [];
+    class FakeWs {
+        constructor(url) {
+            this.url = url;
+            this.OPEN = 1;
+            this.readyState = 0;
+            this.sent = [];
+            this.closed = false;
+            this.onopen = null;
+            this.onclose = null;
+            this.onerror = null;
+            this.onmessage = null;
+            sockets.push(this);
+        }
+        send(d) { this.sent.push(d); }
+        close() { this.closed = true; this.readyState = 3; }
+        open() { this.readyState = 1; if (this.onopen)
+            this.onopen(); }
+        reply(type, data) { if (this.onmessage)
+            this.onmessage({ data: JSON.stringify({ type, data }) }); }
+    }
+    FakeWs.OPEN = 1;
+    const jq = (sel) => {
+        const self = new Proxy(function () { }, {
+            get(_t, k) {
+                if (k === 'length')
+                    return 1;
+                if (k === '0')
+                    return { style: { setProperty() { } } };
+                if (k === 'val')
+                    return (...a) => { if (a.length) {
+                        values[sel] = String(a[0]);
+                        return self;
+                    } return values[sel] ?? ''; };
+                if (k === 'text')
+                    return () => texts[sel] ?? '';
+                if (k === 'click' || k === 'bind' || k === 'on' || k === 'keyup' || k === 'mouseenter' || k === 'mouseleave' || k === 'blur') {
+                    return (...a) => {
+                        const fn = a.find((x) => typeof x === 'function');
+                        const ev = typeof a[0] === 'string' ? a[0] : String(k);
+                        if (fn) {
+                            (handlers[sel + ' ' + ev] = handlers[sel + ' ' + ev] || []).push(fn);
+                            return self;
+                        }
+                        if (k === 'click') {
+                            clicks.push(sel);
+                            for (const h of handlers[sel + ' click'] || [])
+                                h({});
+                        }
+                        return self;
+                    };
+                }
+                return () => self;
+            }
+        });
+        return self;
+    };
+    const toast = new Proxy({}, { get: (_t, k) => (s) => { toasts.push(String(k) + ':' + String(s)); return { css() { return this; } }; } });
+    const elements = {};
+    for (const id of ['nick', 'server-token', 'clantag', 'server-reconnect'])
+        elements[id] = { value: id === 'nick' ? 'Me' : '', addEventListener() { } };
+    const living = { n: 0 };
+    const store = {};
+    const ctx = {
+        console: { log() { }, warn() { } },
+        URL, WebSocket: FakeWs, toastr: toast,
+        document: { documentElement: {}, cookie: '', URL: 'https://legendmod.ml/play', getElementById: (id) => elements[id] || null, addEventListener() { } },
+        location: { pathname: '/', href: 'https://legendmod.ml/play' },
+        history: { replaceState() { }, pushState() { } },
+        localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
+        addEventListener() { },
+        setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms, every: false }); return timerId; },
+        clearTimeout: (id) => { timers.delete(id); },
+        setInterval: (fn, ms) => { timers.set(++timerId, { fn, ms, every: true }); return timerId; },
+        clearInterval: (id) => { timers.delete(id); },
+        $: Object.assign((sel) => jq(typeof sel === 'string' ? sel : '(node)'), { trim: (s) => String(s).trim() }),
+        _lmxT: (k) => k,
+        _lmOnLegendWebsite: () => false,
+        copy: (s) => { copied.push(s); },
+        lmMbLiving: () => living.n,
+        legendmod: { _connectSeq: 1, integrity: true, play: false },
+        deleteGamemode() { },
+        LM: {}
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    testHelpers.loadNamespace(ctx);
+    const js = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+    /* the page's query reader (gui-context-chat.js) */
+    vm.runInContext(testHelpers.needBlock(js('LMexpress/engine/core/ui/gui-context-chat.js'), 'function getParameterByName(name, url) {', 'gui-context-chat.js') + '\nwindow.getParameterByName = getParameterByName;', ctx);
+    vm.runInContext(js('LMexpress/modules/server/snez-relay.js'), ctx);
+    vm.runInContext(sourcePaths.readWorldSetters(root) + js('LMexpress/modules/server/server-search.js'), ctx);
+    vm.runInContext(js('LMexpress/modules/boot/event-bindings.js'), ctx);
+    ctx.LM.boot.bindEvents();
+    const realSearch = ctx.LM.server.searchHandler;
+    ctx.searchHandler = (q) => { searchCalls.push(q); };
+    const search = (q) => { values['#searchInput'] = q; (handlers['#searchBtn click'] || []).forEach((h) => h({})); return sockets[sockets.length - 1]; };
+    const reset = () => { searchCalls = []; toasts.length = 0; clicks.length = 0; ctx.showonceusers3 = undefined; ctx.searching = false; timers.clear(); };
+    /* LM-SEARCH-01: closing the HUD before the relay opened cancels its fallback (before: the fallback
+     * searched 'Alice' with server hops 8 s later, the HUD gone) */
+    let s = search('Alice');
+    (handlers['#closeBtn click'] || []).forEach((h) => h({}));
+    assert.equal(s.closed, true, 'LM-SEARCH-01: closing the HUD closes the relay search');
+    fire(8000);
+    assert.deepEqual(searchCalls, [], 'LM-SEARCH-01: no fallback search after the HUD closed');
+    /* a link searched meanwhile replaces it (before: 'Alice' was searched too) */
+    reset();
+    s = search('Alice');
+    search('wss://x.test:1');
+    fire(8000);
+    assert.deepEqual(searchCalls, ['wss://x.test:1'], 'LM-SEARCH-01: a link search cancels the pending relay search');
+    /* LM-SEARCH-02: an open relay that never answers falls back once, and the socket is closed (before: nothing) */
+    reset();
+    s = search('Bob');
+    s.open();
+    assert.deepEqual(JSON.parse(s.sent[0]), { type: 'search', data: 'Bob' });
+    fire(8000);
+    assert.deepEqual(searchCalls, ['Bob'], 'LM-SEARCH-02: an open relay without an answer falls back');
+    assert.equal(s.closed, true, 'LM-SEARCH-02: the unanswered relay search is closed');
+    assert(toasts.includes('warning:lmx.ex.searchServerDown'));
+    /* an answer settles it: no fallback */
+    reset();
+    s = search('Carol');
+    s.open();
+    s.reply('players_list', []);
+    fire(8000);
+    assert.deepEqual(searchCalls, [], 'an answered relay search does not fall back');
+    /* LM-SEARCH-03: the request and the matching use the query of the click (before: the box at open
+     * and again at the answer) */
+    reset();
+    s = search('Alice');
+    values['#searchInput'] = 'Bob';
+    s.open();
+    assert.equal(JSON.parse(s.sent[0]).data, 'Alice', 'LM-SEARCH-03: the relay sends the submitted query');
+    s.reply('players_list', [{ nickname: 'Alice', server: 'live-arena-abc1234.agar.io' }]);
+    assert.equal(ctx.showonceusers3, 1, 'LM-SEARCH-03: the answer is matched with the submitted query');
+    /* LM-SEARCH-06: the server info lookup does not close the player's search (before: it was closed) */
+    reset();
+    s = search('Dave');
+    ctx.getSNEZServers('NoText', 'arena123').connect();
+    assert.equal(s.closed, false, 'LM-SEARCH-06: a lookup leaves the player search open');
+    s.open();
+    s.reply('players_list', [{ nickname: 'Dave', server: 'live-arena-zzz.agar.io' }]);
+    assert.equal(ctx.showonceusers3, 1, 'LM-SEARCH-06: the player search still gets its answer');
+    fire(8000);
+    assert.deepEqual(searchCalls, []);
+    /* LM-SEARCH-07: an address keeps its port and path (before: both were 'example.test') */
+    assert.equal(ctx.parseSnezServer('wss://example.test:8443/arena-a').token, 'example.test:8443/arena-a', 'LM-SEARCH-07: port and path kept');
+    assert.equal(ctx.parseSnezServer('wss://example.test:9443/arena-b').token, 'example.test:9443/arena-b');
+    assert.equal(ctx.parseSnezServer('live-arena-abc1234.agar.io&r=EU&m=:ffa').token, 'abc1234');
+    /* LM-DEEP-SEARCH-01: a search retry does not move a living multibox player (P1 dead) */
+    reset();
+    living.n = 1;
+    ctx.LM.server.changeServer(true);
+    assert(!clicks.includes('#server-reconnect'), 'LM-DEEP-SEARCH-01: no server hop while a multibox player lives');
+    living.n = 0;
+    ctx.LM.server.changeServer(true);
+    assert.equal(clicks.filter((c) => c === '#server-reconnect').length, 1, 'a retry hops when nobody of ours lives');
+    /* LM-SEARCH-04 / LM-DEEP-SEARCH-02: two copied names can match; one name repeated is one vote */
+    reset();
+    texts['#leaderboard-positions'] = '1. Alice2. Bob';
+    ctx.searchPlayer('1. Alice 2. Bob');
+    assert(!clicks.includes('#server-reconnect') && !ctx.searching, 'LM-SEARCH-04: both of two names found: this server');
+    reset();
+    texts['#leaderboard-positions'] = '1. Alice 2. Carol';
+    ctx.searchPlayer('1. Alice 2. Alice 3. Alice 4. Bob');
+    assert(clicks.includes('#server-reconnect'), 'LM-DEEP-SEARCH-02: Alice three times is one name, Bob is missing');
+    /* LM-SEARCH-05: an address is connected, not searched as a nickname with server hops */
+    reset();
+    realSearch('wss://example.test:8443/arena-a');
+    assert.equal(values['#server-ws'], 'wss://example.test:8443/arena-a');
+    assert(clicks.includes('#server-connect') && !clicks.includes('#server-reconnect') && !ctx.searching, 'LM-SEARCH-05: the address is connected');
+    assert.equal(ctx.isValidIpAndPort('192.0.2.1:443:garbage'), false, 'LM-SEARCH-05: IPv4:port only');
+    assert.equal(ctx.isValidIpAndPort('192.0.2.1:443'), true);
+    /* LM-SEARCH-11: a copied link keeps the whole token (before: &variant=2 became a parameter of its own) */
+    reset();
+    values['#server-token'] = 'example.test:8443/arena?mode=1&variant=2';
+    values['#region'] = 'EU';
+    ctx.realmode = ':ffa';
+    ctx.region = 'EU';
+    (handlers['#copySIPBtn click'] || []).forEach((h) => h({}));
+    assert.equal(ctx.getParameterByName('sip', copied[0]), 'example.test:8443/arena?mode=1&variant=2', 'LM-SEARCH-11: the token is one value');
+    assert.equal(ctx.getParameterByName('m', copied[0]), ':ffa');
+    /* LM-SEARCH-08: the presence names the current server, not a token typed and not joined */
+    reset();
+    ctx.realmode = null;
+    ctx.region = null;
+    values['#server-token'] = 'typed-not-joined';
+    ctx._lmTokenBoxValue = (id) => (id === 'server-token' ? 'actual-arena' : '');
+    ctx.SNEZServers();
+    fire(100);
+    const presence = sockets[sockets.length - 1];
+    assert.equal(presence.url, 'wss://api.legendmod.ml/lm-ws');
+    presence.open();
+    const sentPresence = JSON.parse(presence.sent[0]);
+    assert.equal(sentPresence.type, 'update_details');
+    assert.equal(sentPresence.data.server, 'live-arena-actual-arena.agar.io', 'LM-SEARCH-08: the presence names the joined server');
+    timers.clear();
+    console.log('ok search flows: relay search cancel, fallback, query, lookup isolation, endpoint, presence server, retry guard, name quorum, address, share link (#146)');
 }
 /* The userscript's @connect list is its cross-origin allow-list, also for the hslo and agartool scripts it runs
  * with its own GM_xmlhttpRequest: every host there is one a mode (page, script, extra) or the shared bootstrap
@@ -4549,6 +4778,7 @@ if (require.main === module) {
     verifyStartupModeRegions();
     verifyStartupCoordination();
     verifyAutoJoinLifecycle();
+    verifyServerSearch();
     verifyRegistrations();
     verifyLoaderSources();
     verifyUserscriptConnect();

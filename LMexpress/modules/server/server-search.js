@@ -131,16 +131,17 @@
                     if (window.master)
                         window.master.setRegionCopies(!thisregion ? $('#region').val() : thisregion, ['launch']);
                     var prefix = _lmOnLegendWebsite() ? '/play' : '';
+                    /* the token is one query value: a private address with its own ?a=1&b=2 lost b (#146 LM-SEARCH-11) */
                     if (window.currentIPopened === true) {
-                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
+                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv(window.realmode));
                         window.currentIPopened = false;
                         return; /* the address callback's value is not read */
                     }
                     else if (thismode != null && thisregion != null) {
-                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
+                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv(window.realmode));
                     }
                     else {
-                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP);
+                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP));
                         window.realmode = null;
                         if (window.master)
                             window.master.setRegionCopies(null, ['launch']);
@@ -221,7 +222,10 @@
     }
     /** @param {boolean} [fromSearchTimer] */
     function changeServer(fromSearchTimer) {
-        if (fromSearchTimer && window.legendmod && window.legendmod.play) {
+        /* a search retry never moves a living player of ours: P1 or a multibox unit (lmMbLiving of
+         * mb-players.js, the one rule; P1's play without the multibox core) (#146 LM-DEEP-SEARCH-01) */
+        var alive = typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : !!(window.legendmod && window.legendmod.play);
+        if (fromSearchTimer && alive) {
             if (window.timerId)
                 clearInterval(window.timerId);
             window.searching = false;
@@ -243,7 +247,8 @@
         var parts = input.split(':');
         var ip = parts[0].split('.');
         var port = parts[1];
-        return validateNum(port, 1, 65535) && ip.length === 4 && ip.every(function (s) { return validateNum(s, 0, 255); });
+        /* exactly IPv4:port: '1.2.3.4:443:x' was valid and searched for (#146 LM-SEARCH-05) */
+        return parts.length === 2 && validateNum(port, 1, 65535) && ip.length === 4 && ip.every(function (s) { return validateNum(s, 0, 255); });
     }
     /** @param {string} token */
     function joinToken(token) {
@@ -264,9 +269,26 @@
         }
         else if (searchTKHandler(str)) {
         }
+        else if (searchWsHandler(str)) {
+        }
         else {
             searchPlayer(str);
         }
+    }
+    /* a ws:// or wss:// address that is no IPv4:port (those keep the arena scan of findIP): the
+     * address is connected (#server-connect, which also opens a private room), never searched for as
+     * a nickname with server hops (#146 LM-SEARCH-05) @param {string} str */
+    function searchWsHandler(str) {
+        if (!/^wss?:\/\/[^\s\/?#]+/i.test(str))
+            return false;
+        $('#server-ws').val(str);
+        $('#server-connect').click();
+        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+        if (typeof window.hideSearchHud === 'function')
+            window.hideSearchHud();
+        if (typeof window.showMenu2 === 'function')
+            window.showMenu2();
+        return true;
     }
     /** @param {string} str */
     function _lmSearchSipHandler(str) {
@@ -456,8 +478,13 @@
                 var interval = 1800, maxTries = 8, numTries = 0, minNamesFound = 3, numAttempts = 0, maxAttempts = 2;
                 toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...").css('width', '210px');
                 var leaderboard = $('#leaderboard-positions').text();
-                var names = searchString.split(/[1-9]\.\s|10\.\s/g).filter(function (el) { return el.length !== 0; });
-                var numNames = names.length;
+                var numNames = searchString.split(/[1-9]\.\s|10\.\s/g).filter(function (el) { return el.length !== 0; }).length;
+                /* a copied leaderboard: its names trimmed, each name once; the quorum (3) is at most the
+                 * names given: two names never matched, one name three times made three (#146
+                 * LM-SEARCH-04, LM-DEEP-SEARCH-02) */
+                var names = searchString.split(/[1-9]\.\s|10\.\s/g).map(function (el) { return el.trim(); })
+                    .filter(function (el, i, all) { return el.length !== 0 && all.indexOf(el) === i; });
+                minNamesFound = Math.max(1, Math.min(minNamesFound, names.length));
                 var found = false;
                 numTries++;
                 toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
@@ -565,6 +592,7 @@
     LM.server.changeServer = changeServer;
     LM.server.searchHandler = searchHandler;
     LM.server.connectTo = connectto;
+    LM.server.queryValue = _lmQv;
     /** @type {Record<string, (...args: never[]) => unknown>} */
     var globals = {
         enableshortcuts: enableshortcuts,
@@ -581,6 +609,7 @@
         searchHandler: searchHandler,
         _lmSearchSipHandler: _lmSearchSipHandler,
         searchTKHandler: searchTKHandler,
+        searchWsHandler: searchWsHandler,
         realmodereturn: realmodereturn,
         realmodereturnfromStart: realmodereturnfromStart,
         searchIPHandler: searchIPHandler,

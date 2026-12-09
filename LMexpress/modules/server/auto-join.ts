@@ -213,6 +213,10 @@
         if (window.master) window.master.setRegionCopies($('#region').val(), ['launch']);
         return window.realmode, window.region;
     }
+    /* a server token as the search records and the token box write it, without a ws:// or wss:// */
+    function sameToken(token: unknown) {
+        return String(token == null ? '' : token).trim().replace(/^wss?:\/\//i, '');
+    }
     function joinSERVERfindinfo() {
         if (launchFailed()) return;
         if (infoCancel) infoCancel();
@@ -235,9 +239,12 @@
                 if (!results || results.length === 0) return;
                 var  regionCounts: Record<string, number> = Object.create(null),  modeCounts: Record<string, number> = Object.create(null);
                 var nicknameToIgnore = $('#nick').val() || '';
+                /* only the players on this server vote: the relay also lists a nickname or a longer
+                 * token that contains it, whose region and mode were applied here (#146 LM-SEARCH-09) */
+                var wanted = sameToken(String(searchedtoken));
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
-                    if (record.nickname === nicknameToIgnore) continue;
+                    if (record.nickname === nicknameToIgnore || sameToken(record.token) !== wanted) continue;
                     if (record.region && record.region !== 'null' && window._lmSelectHasValue('#region', record.region)) {
                         regionCounts[record.region] = (regionCounts[record.region] || 0) + 1;
                     }
@@ -256,12 +263,14 @@
                 if (!maxRegion || !maxMode) return;
                 window.realmode = maxMode;
                 if (window.master) window.master.setRegionCopies(maxRegion, ['launch']);
+                /* one query value each (server-search.js queryValue, #146 LM-SEARCH-11) */
+                var qv = (LM.server && LM.server.queryValue) || String;
                 if (document.URL.includes('jimboy3100.github.io')) {
-                    history.pushState(launch.stateObj, 'page 2', '/play?sip=' + window.currentIP);
+                    history.pushState(launch.stateObj, 'page 2', '/play?sip=' + qv(window.currentIP));
                 } else if (window.legendmod && window.legendmod.integrity) {
-                    history.pushState(launch.stateObj, 'page 2', '?sip=' + window.currentIP + '&r=' + maxRegion + '&m=' + maxMode);
+                    history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(window.currentIP) + '&r=' + qv(maxRegion) + '&m=' + qv(maxMode));
                 } else {
-                    history.pushState(launch.stateObj, 'page 2', '?sip=' + window.currentIP);
+                    history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(window.currentIP));
                 }
                 ModeRegionregion();
                 if ($('#region').val() !== maxRegion || $('#gamemode').val() !== maxMode) {

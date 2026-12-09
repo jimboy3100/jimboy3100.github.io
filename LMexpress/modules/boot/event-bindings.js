@@ -62,15 +62,19 @@
             callUi('showBotNameHud');
         });
         $('#copyIPBtn').click(function () {
+            var qv = (LM.server && LM.server.queryValue) || String; /* one query value each (#146 LM-SEARCH-11) */
             var q = window.searchSip != null
-                ? 'https://agar.io/?r=' + window.region + '&m=' + window.realmode + '&search=wss://' + window.searchSip
-                : 'https://agar.io/?r=' + $('#region').val() + '&m=' + window.realmode + '&search=wss://' + window.currentIP;
+                ? 'https://agar.io/?r=' + qv(window.region) + '&m=' + qv(window.realmode) + '&search=wss://' + qv(window.searchSip)
+                : 'https://agar.io/?r=' + qv($('#region').val()) + '&m=' + qv(window.realmode) + '&search=wss://' + qv(window.currentIP);
             if (typeof window.copy === 'function')
                 window.copy(q);
         });
         /** @param {boolean} withPass */
         function buildSipUrl(withPass) {
-            var token = $('#server-token').val();
+            /* the token is one query value (server-search.js queryValue): a private address with its
+             * own ?a=1&b=2 lost b in the copied link (#146 LM-SEARCH-11) */
+            var qv = (LM.server && LM.server.queryValue) || String;
+            var token = qv($('#server-token').val());
             var passPart = withPass ? '&pass=' + encodeURIComponent($('#clantag').val()) : '';
             if (window.realmode === ':party')
                 return 'https://agar.io/?sip=' + token + passPart;
@@ -78,7 +82,7 @@
                 var base = (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite())
                     ? 'https://agar.io/play?sip='
                     : 'https://agar.io/?sip=';
-                return base + token + passPart + '&r=' + $('#region').val() + '&m=' + window.realmode;
+                return base + token + passPart + '&r=' + qv($('#region').val()) + '&m=' + qv(window.realmode);
             }
             return 'https://agar.io/?sip=' + token + passPart;
         }
@@ -116,6 +120,14 @@
             $('#copySIPBtn').text(xT('pack.copy'));
         });
     }
+    /* the relay search the search button started and has not settled: its cancel (one at a time) */
+    var pendingRelaySearch = null;
+    function cancelRelaySearch() {
+        var cancel = pendingRelaySearch;
+        pendingRelaySearch = null;
+        if (cancel)
+            cancel();
+    }
     function bindSearchHandlers() {
         $('#searchInput').bind('paste', /** @param {{ originalEvent: { clipboardData: DataTransfer } }} e jQuery's event (a paste always has clipboardData) */ function (e) {
             if (!window.searching) {
@@ -127,6 +139,9 @@
         });
         $('#searchBtn').click(function () {
             if (!window.searching) {
+                /* a new search (a link, an address or a name) replaces the relay search still pending:
+                 * its fallback no longer starts the old query's server search (#146 LM-SEARCH-01) */
+                cancelRelaySearch();
                 var q = String($('#searchInput').val() || '').trim();
                 var ql = q.toLowerCase();
                 var isLink = ql.indexOf('agar.io/#') >= 0 || ql.indexOf('ws://') === 0 || ql.indexOf('wss://') === 0 ||
@@ -141,21 +156,50 @@
                         window.searchHandler(q);
                     return;
                 }
+                /* the relay searches q (snez-relay.js reads the box once, now) */
                 var client = window.getSNEZServers();
-                var opened = false, fellBack = false;
-                var fallback = function () {
-                    /* a newer search replaced this client (snez-relay.js drops its onopen): that search reports */
-                    if (opened || fellBack || !client.isCurrent())
+                var settled = false;
+                var timer = null;
+                /* one outcome: the relay's list, the fallback, or a cancel (the HUD closed, a new search) */
+                var settle = function () {
+                    if (settled)
+                        return false;
+                    settled = true;
+                    if (timer !== null) {
+                        clearTimeout(timer);
+                        timer = null;
+                    }
+                    if (pendingRelaySearch === cancel)
+                        pendingRelaySearch = null;
+                    return true;
+                };
+                var cancel = function () {
+                    if (!settle())
                         return;
-                    fellBack = true;
+                    client.onDataReady = null;
+                    client.onCloseCallback = null;
+                    client.disconnect();
+                };
+                /* no list within 8 s (an open socket that never answers too: #146 LM-SEARCH-02) or the
+                 * socket closed first: the server search of server-search.js, once */
+                var fallback = function () {
+                    if (!settle())
+                        return;
+                    /* a newer relay search replaced this client: that search reports */
+                    if (!client.isCurrent())
+                        return;
+                    client.onDataReady = null;
+                    client.onCloseCallback = null;
+                    client.disconnect();
                     if (window.toastr)
                         toastr.warning(xT('lmx.ex.searchServerDown'));
                     if (q && typeof window.searchHandler === 'function')
                         window.searchHandler(q);
                 };
-                client.onOpenCallback = function () { opened = true; };
+                client.onDataReady = function () { settle(); };
                 client.onCloseCallback = fallback;
-                setTimeout(fallback, 8000);
+                pendingRelaySearch = cancel;
+                timer = setTimeout(fallback, 8000);
                 client.connect();
             }
             else {
@@ -170,6 +214,9 @@
                 $('#searchBtn').click();
         });
         $('#closeBtn').click(function () {
+            /* closing the HUD cancels the relay search too: its fallback started a server search with
+             * server hops after the HUD was gone (#146 LM-SEARCH-01) */
+            cancelRelaySearch();
             if (window.searching) {
                 clearInterval(window.timerId);
                 window.searching = false;

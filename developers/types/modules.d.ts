@@ -495,6 +495,8 @@ interface LmServer {
     changeServer?: (fromSearchTimer?: boolean) => void;
     searchHandler?: (str: string) => void;
     connectTo?: (message2: string, origin?: 'lm-launch') => void;
+    /* a value of an address bar or share link query (encoded; ':' and '/' stay readable) */
+    queryValue?: (v: unknown) => string;
     /* server/snez-api.js: the SNEZ relay HTTP API */
     postSNEZ?: (server: string, username: string, password: string, data: string) => void;
     getSNEZ?: (server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void, timeoutMs?: number) => void;

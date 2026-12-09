@@ -12,7 +12,10 @@
     window._lmSnezRelayLoaded = true;
     var LM = window.LM = window.LM || {};
     LM.server = LM.server || {};
-    var activeSnezClient = null;
+    /* the current relay search client of each purpose: 'search' (a player search, the search box)
+     * and 'lookup' (a term of its own: auto-join.js's server info). A lookup closed the player's
+     * search and its fallback never ran (#146 LM-SEARCH-06); a newer one of a purpose replaces the older */
+    var activeSnezClients = { search: null, lookup: null };
     var snezClientGeneration = 0;
     var presenceStarted = false;
     function _lmPresenceSkinURL() {
@@ -268,9 +271,12 @@
                 if (suspended)
                     return;
                 var nick = (document.getElementById(elements.nickname));
+                /* the current server's token, not the player's typing in the box (runtime-globals.js
+                 * _lmTokenBoxValue): a typed, not joined token was sent as where the player is (#146 LM-SEARCH-08) */
+                var serverToken = typeof _lmTokenBoxValue === 'function' ? _lmTokenBoxValue('server-token') : $('#server-token').val();
                 var servertemp = (window.realmode != null && window.region != null)
-                    ? 'live-arena-' + $('#server-token').val() + '.agar.io&r=' + $('#region').val() + '&m=' + window.realmode
-                    : 'live-arena-' + $('#server-token').val() + '.agar.io';
+                    ? 'live-arena-' + serverToken + '.agar.io&r=' + $('#region').val() + '&m=' + window.realmode
+                    : 'live-arena-' + serverToken + '.agar.io';
                 var tag = (document.getElementById(elements.tag));
                 if (!nick || !tag)
                     return;
@@ -505,7 +511,10 @@
             var parsedUrl = new URL(server.indexOf('://') === -1 ? 'wss://' + server : server);
             var host = parsedUrl.hostname;
             var arenaMatch = host.match(/^live-arena-([A-Za-z0-9._-]+)\.agar\.io$/i);
-            token = arenaMatch ? arenaMatch[1] : host;
+            /* another address keeps its port and path, as a token of the presence string: two servers
+             * of one host were one token, the default port's (#146 LM-SEARCH-07) */
+            var path = parsedUrl.pathname && parsedUrl.pathname !== '/' ? parsedUrl.pathname : '';
+            token = arenaMatch ? arenaMatch[1] : parsedUrl.host + path;
             where = snezRegionMode(parsedUrl.searchParams.get('r'), parsedUrl.searchParams.get('m'));
         }
         catch (error) {
@@ -517,7 +526,7 @@
                 where = snezRegionMode(window.getParameterByName('r', server), window.getParameterByName('m', server));
             }
         }
-        if (!token || token.length > 200 || !/^[A-Za-z0-9._:-]+$/.test(token))
+        if (!token || token.length > 200 || !/^[A-Za-z0-9._:\/-]+$/.test(token))
             return null;
         return { token: token, region: where.region, mode: where.mode };
     }
@@ -611,9 +620,14 @@
  * and adds no line to the search log, so the player's search box and results stay as they are */
     function getSNEZServers(ifcalled, term) {
         var lookup = term == null ? null : String(term);
+        var purpose = lookup == null ? 'search' : 'lookup';
+        /* the query, read once: the request sends it and the reply is matched with it (an edit of
+         * the box before the socket opened or before the reply changed them: #146 LM-SEARCH-03) */
+        var query = lookup != null ? lookup : String($('#searchInput').val() || '').trim();
         var generation = ++snezClientGeneration;
-        if (activeSnezClient)
-            activeSnezClient.disconnect();
+        var previous = activeSnezClients[purpose];
+        if (previous)
+            previous.disconnect();
         var client = {
             server: 'wss://api.legendmod.ml/lm-ws',
             ws: null,
@@ -623,7 +637,7 @@
             onCloseCallback: null,
             onDataReady: null,
             isCurrent: function () {
-                return activeSnezClient === client && client.generation === snezClientGeneration;
+                return activeSnezClients[purpose] === client && client.generation === generation;
             },
             connect: function () {
                 if (!client.isCurrent())
@@ -641,7 +655,7 @@
                     if (!client.isCurrent() || client.ws !== socket)
                         return;
                     client.isOpen = true;
-                    client.send({ type: 'search', data: lookup != null ? lookup : String($('#searchInput').val() || '') });
+                    client.send({ type: 'search', data: query });
                     if (typeof client.onOpenCallback === 'function')
                         client.onOpenCallback();
                 };
@@ -719,7 +733,7 @@
                     client.finish([]);
                     return client;
                 }
-                var searchValue = lookup != null ? lookup : String($('#searchInput').val() || '');
+                var searchValue = query;
                 var results = [];
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
                     /* a players_list entry: any JSON value (the test below keeps the objects) */
@@ -767,7 +781,7 @@
                 }
             }
         };
-        activeSnezClient = client;
+        activeSnezClients[purpose] = client;
         window.client2 = client;
         return client;
     }
