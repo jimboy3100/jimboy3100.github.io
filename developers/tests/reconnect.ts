@@ -4028,6 +4028,100 @@ pending.push((async () => {
 })();
 
 
+/* #146 foundation, RA-01-03 / RA-04-02 / RA-04-03: exercise the emitted production
+ * receive→stream→guard→dispatch→world orchestration and real LZ4 JS decoder.
+ * Controlled callbacks model same-socket and replacement-socket world changes. */
+(function foundationPacketReadiness(): void {
+    const files = [
+        'world/byte-reader.js', 'protocols/world-reader.js', 'protocols/registry.js', 'protocols/agario.js',
+        'world/ws-receive.js', 'world/ws-codec.js', 'world/ws-packet-guard.js',
+        'world/packet-dispatcher.js', 'world/proto-arena.js', 'world/private-world-updates.js',
+        'world/cell-identity-scan.js', 'world/agar-world-updates.js', 'world/ws-lifecycle.js'
+    ];
+    const code = files.map(f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8')).join('\n');
+    const install = new Function('window', 'performance', 'Date', 'clearTimeout', 'console', 'consoleMsgLM',
+        '_rememberExpandingLandPlayerVisual', '_isExpandingLandClient', 'legendmod', 'calcTarget', 'lmMbWorldPacket', code) as (...args: unknown[]) => void;
+    const scenarios = ['normal', 'same-world-eat-reset', 'same-world-commit-reset', 'new-socket-eat', 'new-socket-commit',
+        'own-death-index', 'short-world', 'range-after-new-socket', 'error-after-new-socket', 'counted-false',
+        'held-good', 'held-short', 'unknown-inner', 'short-border', 'invalid-border', 'valid-border', 'corrupt-lz4'];
+    for (const mode of ['raw', 'lz4']) for (const scenario of scenarios) {
+        if (mode === 'raw' && ['unknown-inner', 'short-border', 'invalid-border', 'valid-border', 'corrupt-lz4'].includes(scenario)) continue;
+        const lm: Record<string, unknown> = {}, origin = {}, world = {};
+        const timerClears: number[] = [];
+        const marks: string[] = [];
+        const win: Record<string, unknown> = {
+            legendmod: lm, application: {}, drawRender: {}, _lz4wasmLoading: true, mainPlayerDeadMbActive: false,
+            _lmMergeDescriptors: (a: object, b: object) => Object.defineProperties(a, Object.getOwnPropertyDescriptors(b))
+        };
+        install(win, { now: () => 20000, mark: (n: string) => marks.push(n) }, { now: () => 20000 }, (n: number) => timerClears.push(n),
+            { log() {}, warn() {} }, '[LM]', () => {}, () => false, lm, () => {}, () => {});
+        const replaceOwner = (): void => {
+            Object.assign(lm, { socket: {}, _connectSeq: 2, indexedCells: {}, lastValidPacket: 777,
+                _lmConnWatchTimer: 88, _lmBadPktN: 0, _lmWuBadN: 0, _lmIgnPktN: 0,
+                _lmND: {live: true, seq: 2, worldApplied: false} });
+        };
+        Object.assign(lm, {
+            socket: origin, _connectSeq: 1, serverType: 'private', connectionIntegrity: false, protocolKey: 0,
+            indexedCells: world, lastValidPacket: 123, _lmConnWatchTimer: 77, _lmConnState: 'handshaking',
+            _lmWuBadN: 0, _lmBadPktN: 0, _lmIgnPktN: 0, _lmND: {live: true, seq: 1, worldApplied: false},
+            _reconnAttempts: 6, _reconnStartTime: 1000, _connOpenTime: 10000, _lmLqRt: null, playerCells: [],
+            megaFFAscore() {}, _lmWuOwnIds() {}, _lmWuTeamColours() {},
+            _lmWuEats() {
+                if (scenario === 'same-world-eat-reset') lm.indexedCells = {};
+                if (scenario === 'new-socket-eat') replaceOwner();
+                if (scenario === 'range-after-new-socket') { replaceOwner(); throw new RangeError('obsolete'); }
+                if (scenario === 'error-after-new-socket') { replaceOwner(); throw new Error('unexpected'); }
+                return false;
+            },
+            _lmWuRecords(_v: unknown, o: number) { return o + 4; }, _lmWuRemovals() {},
+            _lmOwnDeathCheck() { if (scenario === 'own-death-index') lm.indexedCells = {}; },
+            _lmConnRx() { lm._lmConnState = 'ready'; },
+            _lmKeepMainSuppressed() { return true; },
+            _lmOnServerBorder(x1: number, y1: number, x2: number, y2: number) { return x1 < x2 && y1 < y2; }
+        });
+        win._lmHooks = { has: (n: string) => n === 'worldCommitted', emit() {
+            if (scenario === 'same-world-commit-reset') lm.indexedCells = {};
+            if (scenario === 'new-socket-commit') replaceOwner();
+        } };
+        if (scenario === 'counted-false') lm.updateCells = () => { lm._lmWuBadN = Number(lm._lmWuBadN) + 1; return false; };
+        if (scenario.startsWith('held')) lm._spawnTransitGate = true;
+        let inner = new Uint8Array(scenario === 'short-world' || scenario === 'held-short' ? [16] : [16,0,0,0,0,0,0,0,0]);
+        if (scenario === 'unknown-inner') inner = new Uint8Array([99]);
+        if (scenario === 'short-border') inner = new Uint8Array([64,0]);
+        if (scenario === 'valid-border' || scenario === 'invalid-border') {
+            inner = new Uint8Array(33); inner[0] = 64;
+            const dv = new DataView(inner.buffer);
+            dv.setFloat64(1, 0, true); dv.setFloat64(9, 0, true);
+            dv.setFloat64(17, scenario === 'valid-border' ? 100 : 0, true); dv.setFloat64(25, 100, true);
+        }
+        let packet = inner;
+        if (mode === 'lz4') {
+            const ext = inner.length >= 15 ? 1 : 0;
+            packet = new Uint8Array(6 + ext + inner.length); packet[0] = 255;
+            new DataView(packet.buffer).setUint32(1, inner.length, true);
+            packet[5] = Math.min(15, inner.length) << 4;
+            if (ext) packet[6] = inner.length - 15;
+            packet.set(inner, 6 + ext);
+            if (scenario === 'corrupt-lz4') packet[5] = 0xf0;
+        }
+        let thrown = '';
+        try { (lm.onMessage as (this: unknown, m: {data: ArrayBuffer}) => void).call(lm, { data: packet.buffer as ArrayBuffer }); }
+        catch (err) { thrown = err instanceof Error ? err.message : String(err); }
+        const replaced = lm.socket !== origin;
+        const valid = ['normal', 'own-death-index', 'held-good', 'valid-border'].includes(scenario);
+        const expectedLast = replaced ? 777 : valid ? 20000 : 123;
+        const expectedTimer = replaced ? 88 : valid ? null : 77;
+        const expectedApplied = ['normal', 'own-death-index', 'held-good'].includes(scenario);
+        const applied = (lm._lmND as {worldApplied: boolean}).worldApplied;
+        const pass = lm.lastValidPacket === expectedLast && lm._lmConnWatchTimer === expectedTimer && applied === expectedApplied &&
+            lm._reconnAttempts === (expectedApplied ? 0 : 6) && marks.length === (expectedApplied ? 1 : 0) &&
+            (!replaced || lm._lmBadPktN === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
+            (scenario !== 'counted-false' || (lm._lmWuBadN === 1 && lm._lmIgnPktN === 0));
+        check('#146 foundation packet ' + mode + ' ' + scenario, pass, JSON.stringify({ last: lm.lastValidPacket,
+            watchdog: lm._lmConnWatchTimer, worldApplied: applied, attempts: lm._reconnAttempts, marks, counts: [lm._lmWuBadN, lm._lmBadPktN, lm._lmIgnPktN], thrown, timerClears }));
+    }
+})();
+
 /* #146 RA-01-01/02: real flush continuation and real connect/link reset, with synchronous replacement. */
 (() => {
     for (const packet of [true, false]) {
