@@ -3223,6 +3223,24 @@ async function runRest(): Promise<void> {
             check('bhskinurl: past 500 skin URLs that failed within 10 minutes, a new failure forgets the oldest (the newest 500 stay, itself included; their retry counts go with them)',
                 failKeys.length === 500 && !!fails[drawn2] && !fails['https://skins.example/flood0.png'] && !!fails['https://skins.example/flood699.png'] && retryKeys.length === failKeys.filter((k) => k.indexOf('/flood') > 0).length,
                 { failed: failKeys.length, has: !!fails[drawn2], retries: retryKeys.length });
+
+            /* bhsmall: a URL past its cooldown is asked again (its failure entry taken, one more retry counted) and
+             * the download is dropped from the queue before it starts (a server change, the 200 cap): the retry
+             * count stayed without its failure entry (the 500 bound never removed it; the next failure's cooldown
+             * doubled once more). Now both are as before the retry, and the URL is no longer pending */
+            const sqq = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: unknown[]; cancelAll(l: unknown[]): void };
+            const retried = 'https://skins.example/retriedThenDropped.png', failedAt = now - 700000; /* past the longest cooldown (10 min) */
+            fails[retried] = failedAt; cApp._failedSkinRetries![retried] = 1;
+            const maxWas = sqq.maxConcurrent;
+            sqq.maxConcurrent = sqq.activeCount; /* no free slot: the download waits in the queue */
+            const queuedBefore = sqq.queue.length;
+            app.loadSkin(app.customSkinsCache, retried, undefined, false);
+            const askedAgain = fails[retried] === undefined && cApp._failedSkinRetries![retried] === 2 && sqq.queue.length === queuedBefore + 1;
+            sqq.cancelAll(sqq.queue.splice(sqq.queue.length - 1, 1));
+            sqq.maxConcurrent = maxWas;
+            const after = { fail: fails[retried], retries: cApp._failedSkinRetries![retried], pending: !!(app._pendingSkinLoads && app._pendingSkinLoads.has(retried)) };
+            check('bhsmall: a skin retry dropped from the queue before it starts leaves no retry count without its failure entry (both as before the retry; no longer pending)',
+                askedAgain && after.fail === failedAt && after.retries === 1 && !after.pending, { askedAgain, after });
         }
 
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails

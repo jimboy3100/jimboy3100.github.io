@@ -980,7 +980,20 @@
                     if (req.queued !== q)
                         return;
                     req.queued = null;
-                    invalidate('cancelled', true);
+                    if (!invalidate('cancelled', true) || !failTime)
+                        return;
+                    /* a retry after the cooldown (failTime) took the URL's failure entry and counted one more
+                     * retry; dropped, it failed nothing: both are put back as they were (past the cooldown, so the
+                     * next ask retries at once). The count stayed without its failure entry, so the 500 bound
+                     * never removed it and the next failure's cooldown doubled once more */
+                    if (app._failedSkinURLs && app._failedSkinURLs[url] === undefined)
+                        app._failedSkinURLs[url] = failTime;
+                    if (app._failedSkinRetries) {
+                        if (failRetries)
+                            app._failedSkinRetries[url] = failRetries;
+                        else
+                            delete app._failedSkinRetries[url];
+                    }
                 });
             };
             /* an IndexedDB copy gave nothing usable: with the network already exhausted, the request fails */
