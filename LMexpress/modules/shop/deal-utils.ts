@@ -128,12 +128,26 @@
         return out;
     }
 
+    /* the cache is optional: an open that is blocked (another tab's upgrade) or takes over 5 s settles
+     * as no cache, so the search goes on to the network; a late success is closed, and the next search
+     * after 30 s tries again; a connection closed later (versionchange) is dropped (#146 LM-PERSIST-03) */
+    var _libDbFailedAt = 0;
     function _openLibDb(): Promise<IDBDatabase | null> {
-        if (_libDbPromise) return _libDbPromise;
-        _libDbPromise = new Promise(function (resolve) {
+        if (_libDbPromise && !(_libDbFailedAt && Date.now() - _libDbFailedAt > 30000)) return _libDbPromise;
+        _libDbFailedAt = 0;
+        var mine: Promise<IDBDatabase | null> = _libDbPromise = new Promise<IDBDatabase | null>(function (resolve) {
+            var settled = false, timer = 0;
+            var fail = function () {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                _libDbFailedAt = Date.now();
+                resolve(null);
+            };
             try {
-                if (typeof indexedDB === 'undefined' || !indexedDB.open) { resolve(null); return; }
+                if (typeof indexedDB === 'undefined' || !indexedDB.open) { fail(); return; }
                 var req = indexedDB.open(_LIB_DB_NAME, 1);
+                timer = window.setTimeout(fail, 5000);
                 req.onupgradeneeded = function () {
                     try {
                         var db = req.result;
@@ -142,11 +156,23 @@
                         }
                     } catch (e) { }
                 };
-                req.onsuccess = function () { resolve(req.result); };
-                req.onerror = function () { resolve(null); };
-            } catch (e) { resolve(null); }
+                req.onsuccess = function () {
+                    var db = req.result;
+                    if (settled) { try { db.close(); } catch (e) { } return; }
+                    settled = true;
+                    if (timer) clearTimeout(timer);
+                    db.onversionchange = function () {
+                        try { db.close(); } catch (e) { }
+                        if (_libDbPromise === mine) _libDbPromise = null;
+                    };
+                    db.onclose = function () { if (_libDbPromise === mine) _libDbPromise = null; };
+                    resolve(db);
+                };
+                req.onblocked = fail;
+                req.onerror = fail;
+            } catch (e) { fail(); }
         });
-        return _libDbPromise;
+        return mine;
     }
 
     function _readLibIdb(ver: string): Promise<LmLibVersionSummary | null> {

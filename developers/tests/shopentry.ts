@@ -3275,6 +3275,35 @@ async function runRest(): Promise<void> {
             armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
     }
 
+    /* #146 LM-PERSIST-03: the library search with an IndexedDB cache whose open is blocked (another tab's
+     * upgrade) or never answers: the cache is optional, so the search downloads and finishes anyway */
+    for (const mode of ['blocked', 'silent'] as const) {
+        const timers: ((() => void) | null)[] = [];
+        const opens: Array<{ onblocked: (() => void) | null; onsuccess: unknown; onerror: unknown; onupgradeneeded: unknown }> = [];
+        const fetched: string[] = [];
+        const ctx = vm.createContext({
+            AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f: () => void) => timers.push(f), clearTimeout: (id: number) => { timers[id - 1] = null; },
+            indexedDB: { open: () => { const r = { onblocked: null, onsuccess: null, onerror: null, onupgradeneeded: null }; opens.push(r); return r; } },
+            fetch: (u: string) => { fetched.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve({}) }); },
+            agarversionDestinations: { 0: 'v15/100/' },
+            LM: { utils: { escapeHtml: (s: string) => s } }
+        }) as vm.Context & Record<string, unknown> & { window: unknown; LM: { shop: { searchLibraryVersions(q: string, o: unknown): () => void } } };
+        ctx.window = ctx;
+        vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx, { filename: 'deal-utils.js' });
+        const updates: { finished: boolean }[] = [];
+        ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '', onUpdate: (u: { finished: boolean }) => { updates.push(u); } });
+        const tick = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
+        for (let i = 0; i < 3; i++) await tick();
+        const o = opens[0];
+        if (mode === 'blocked') { if (o && o.onblocked) o.onblocked(); }
+        else timers.forEach((f, i) => { if (f) { timers[i] = null; f(); } });   /* the open's 5 s deadline */
+        for (let i = 0; i < 10; i++) await tick();
+        const last = updates[updates.length - 1];
+        check('#146 LM-PERSIST-03: a library search whose cache open is ' + mode + ' still downloads the version and finishes',
+            opens.length === 1 && fetched.length === 1 && !!last && last.finished, { opens: opens.length, fetched, updates });
+    }
+
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
      * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src
