@@ -2743,10 +2743,12 @@ async function runRest() {
                 sCtx.ogario.play === true;
             const slots = sCtx._skinLoadQueue;
             if (slots)
-                slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 8);
+                slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 10);
             const wApp = app;
             world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
             world.vanillaskins('SkinCustom2Player', '%skin_custom_2', '#ff1122');
+            world.vanillaskins('IdentityFixture', 'skin_custom_abc', '#ff1122');
+            world.vanillaskins('IdentityFixture', 'skin_custom__abc', '#ff1122');
             world.vanillaskins('SilopiLi_73', '%doge', '#00ff00');
             world.vanillaskins('ADIYAMANLI', '%turkey', '#aa0000');
             world.vanillaskins('Greece', null, '#0000ff');
@@ -2764,6 +2766,8 @@ async function runRest() {
             const keys = [
                 wApp.customSkinKey('Davut', '#ff0000', '%custom_aaa_ccc', false, false),
                 wApp.customSkinKey('SkinCustom2Player', '#ff1122', '%skin_custom_2', false, false),
+                wApp.customSkinKey('IdentityFixture', '#ff1122', 'skin_custom_abc', false, false),
+                wApp.customSkinKey('IdentityFixture', '#ff1122', 'skin_custom__abc', false, false),
                 wApp.customSkinKey('SilopiLi_73', '#00ff00', '%doge', false, false),
                 wApp.customSkinKey('ADIYAMANLI', '#aa0000', '%turkey', false, false),
                 wApp.customSkinKey('Greece', '#0000ff', null, false, false),
@@ -2774,6 +2778,8 @@ async function runRest() {
             const want = [
                 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_aaa_ccc.png',
                 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_2.png',
+                'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_abc.png',
+                'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom__abc.png',
                 'https://jimboy3000.github.io/vanillaskins/Doge.png',
                 'https://www.legendmod.ml/agario/live/flags/turkey.png',
                 'https://www.legendmod.ml/agario/live/flags/greece.png',
@@ -2784,6 +2790,11 @@ async function runRest() {
             const ownNotPolluted = !relay.customSkinsMap['ADIYAMANLI'] && !relay.customSkinsMap['SilopiLi_73'] && !relay.customSkinsMap['BABANIz AMED21'];
             const allCached = want.every((u) => !!app.customSkinsCache[u]);
             const official2Ok = resolver.officialCustomUrl('%skin_custom_2') === want[1];
+            const suffixCases = ['skin_custom__abc', '%custom__abc', '%skin_custom__abc'];
+            const suffixOk = suffixCases.every((id) => resolver.officialCustomUrl(id) === want[3]) &&
+                resolver.officialCustomUrl('skin_custom___') === 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom___.png' &&
+                resolver.officialCustomUrl('skin_custom_') === '' && resolver.officialCustomUrl('skin_custom_../x') === '';
+            check('INT-RUNTIME-01: preserve opaque custom skin suffixes and distinct same-name cells with relay down', suffixOk && keys[2] === want[2] && keys[3] === want[3] && keys[2] !== keys[3], { suffixOk, keys: keys.slice(2, 4) });
             check('skinoff: with the team relay down (real _lmRelayFlush, error+close, failed retry), game FreeSkins (%doge, %poland), %skin_custom_*, flags (%turkey, nick Greece), UserVanillaSkin and nick skins resolve without nick pollution and finish loading into customSkinsCache (LM-R01)', relayDown && official2Ok && ownNotPolluted && want.every((u, i) => keys[i] === u && downloads.indexOf(u) >= 0) && allCached, { relayDown, official2Ok, ownNotPolluted, socks: socks.length, keys, downloads, allCached });
         }
     }
