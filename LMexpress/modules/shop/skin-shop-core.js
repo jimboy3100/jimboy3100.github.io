@@ -491,7 +491,8 @@
                     skinShopPerPage, skinShopFiltered
                     .length);
         }
-        var currentEquippedId = localStorage.getItem('equippedSkinId');
+        /* lmUtil.lsGet: null when the storage is blocked (a read that threw left the grid empty) */
+        var currentEquippedId = window.lmUtil.lsGet('equippedSkinId');
         var ownedSkinsObj = (window.application &&
             window.application.user &&
             window.application.user

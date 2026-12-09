@@ -146,9 +146,17 @@
             ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
             : 'skin_empty';
         if (serverSkinId === '' || serverSkinId === configuredUnequippedSkinTag) {
-            if (localStorage.getItem('equippedSkinId')) {
-                localStorage.removeItem('equippedSkinId');
-                localStorage.removeItem('equippedSkinImage');
+            /* lmUtil.lsGet: null when the storage is blocked (a read that threw stopped the banner
+             * and the skin grid, renderSkinPage) */
+            if (window.lmUtil.lsGet('equippedSkinId')) {
+                try {
+                    localStorage.removeItem('equippedSkinId');
+                }
+                catch (e) { }
+                try {
+                    localStorage.removeItem('equippedSkinImage');
+                }
+                catch (e) { }
                 console.log('[SKIN] Server says no skin equipped, cleared localStorage');
             }
             return;
@@ -177,8 +185,8 @@
     function updateEquippedSkinUI() {
         syncEquippedSkinFromServer();
         var t = getShopTheme();
-        var equippedId = localStorage.getItem('equippedSkinId');
-        var equippedImg = localStorage.getItem('equippedSkinImage');
+        var equippedId = window.lmUtil.lsGet('equippedSkinId');
+        var equippedImg = window.lmUtil.lsGet('equippedSkinImage');
         var bannerName = $('#activeSkinName');
         var bannerImg = $('#activeSkinImg');
         var unequipBtn = $('#unequipSkinBtn');

@@ -492,8 +492,9 @@
                         .length
                 );
         }
+        /* lmUtil.lsGet: null when the storage is blocked (a read that threw left the grid empty) */
         var currentEquippedId =
-            localStorage.getItem(
+            window.lmUtil.lsGet(
                 'equippedSkinId'
             );
         var ownedSkinsObj =

@@ -2160,6 +2160,7 @@ async function runRest(): Promise<void> {
         sCtx.window = sCtx;
         sCtx.self = sCtx;
         vm.createContext(sCtx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sCtx);
         vm.runInContext(coreSrc, sCtx, { filename: 'skin-shop-core.js' });
         sCtx.LM.shop.populateSkins!();
         const timerCleared = cleared.includes(999) && sCtx._skinSearchTimer === null;
@@ -2185,6 +2186,13 @@ async function runRest(): Promise<void> {
         check('#78 C25: populateSkins clears _skinSearchTimer and #skinLoadMore rebuilds once on prefix shift without card duplication',
             timerCleared && initialTwo && mismatchOk && matchAppendOk,
             { timerCleared, initialTwo, mismatchOk, matchAppendOk, cleared, pages: sCtx.LM.shop._skinShopLoadedPages, cards: cardNodes.length, resets, rebuilds });
+        /* bhshop: a blocked storage (reading window.localStorage throws a SecurityError): the grid's read of
+         * the equipped id threw and the rebuilt skin grid stayed empty */
+        Object.defineProperty(sCtx, 'localStorage', { get() { throw new Error('SecurityError: access denied'); }, configurable: true });
+        let blockedGridThrow = '';
+        try { sCtx._skinShopRefresh!(); } catch (e) { blockedGridThrow = String(e); }
+        check('bhshop: a blocked storage still draws the skin grid (renderSkinPage reads the equipped id through lmUtil.lsGet)',
+            !blockedGridThrow && cardNodes.length === 6, { blockedGridThrow, cards: cardNodes.length });
     }
 
     /* Lifecycle guards for the real lazy-image module and login interval. */
@@ -3602,6 +3610,20 @@ async function runRest(): Promise<void> {
         try { (sctx.equipSkin as (id: string, img?: string) => void)('skin_bh21', 'bh21.png'); } catch (e) { thrown = (e as Error).name; }
         check('bh21: a full storage: equipping a skin still sends the equip request (changeSkin) and does not throw',
             !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
+        /* bhshop: a blocked storage (reading window.localStorage throws a SecurityError): the banner sync and
+         * the server sync read it directly and threw out of equipSkin, unequipSkin and the shop's refreshes */
+        Object.defineProperty(sctx, 'localStorage', { get() { throw new Error('SecurityError: access denied'); }, configurable: true });
+        const blockedThrows: string[] = [];
+        const tryRun = (name: string, f: () => void): void => { try { f(); } catch (e) { blockedThrows.push(name + ': ' + String(e)); } };
+        changed.length = 0;
+        tryRun('equip', () => (sctx.equipSkin as (id: string, img?: string) => void)('skin_bh22', 'bh22.png'));
+        tryRun('unequip', () => (sctx.unequipSkin as () => void)());
+        sctx._lmSkinEquipId = ''; sctx._lmSkinEquipTime = 0; sctx.serverEquippedSkinId = '';
+        tryRun('banner (server: none)', () => (sctx.updateEquippedSkinUI as () => void)());
+        sctx.serverEquippedSkinId = 'skin_bh23';
+        tryRun('banner (server: a skin)', () => (sctx.updateEquippedSkinUI as () => void)());
+        check('bhshop: a blocked storage: equip, unequip and the equipped-skin banner (both server syncs) do not throw; both requests are sent',
+            !blockedThrows.length && changed.join() === 'skin_bh22,skin_empty', { blockedThrows, changed });
     }
 
     /* #146 LM-CONCEPT-SKIN-01..04: the real modules/shop/skin-equip.js, window.changeSkin of
