@@ -40,16 +40,12 @@ interface LmRecDlState { on: number; i: string; cy: number; ck?: number; ps?: nu
 interface LmRecDlEntry { t: number; on: number; i?: string; cy?: number; ck?: number; ps?: number; }
 
 /* the server / party token boxes: typed since the last write (_lmTyped), the value written there
- * (_lmWrote) and the one kept while the player types (_lmHeld); _lmValWatch: its value setter
- * counts writes (_lmRecTokenOk) */
+ * (_lmWrote) and the one kept while the player types (_lmHeld) */
 interface LmTokenBox extends HTMLInputElement {
     _lmTyped?: boolean;
     _lmWrote?: string;
     _lmHeld?: string | null;
-    _lmValWatch?: boolean;
 }
-/* the value accessors of an input's prototype (Object.getOwnPropertyDescriptor(..., 'value')) */
-interface LmValueAccessors { get(this: unknown): unknown; set(this: unknown, v: unknown): void; enumerable: boolean; }
 
 /* window.LMDyingLight while it is on (modules/dyinglight/dyinglight.js): the calls the world
  * renderers make, each checked with typeof before it is called */

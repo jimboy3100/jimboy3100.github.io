@@ -709,15 +709,12 @@ function changeregion() {
 document.addEventListener('input', function (e) {
     /* any element (or none): t.matches below tells an element, the selector a token box */
     var t = /** @type {LmTokenBox | null} */ (e.target);
-    if (t && t.matches && t.matches('#server-ws, #server-token, #party-token, .party-token')) {
+    if (t && t.matches && t.matches('#server-ws, #server-token, #party-token, .party-token'))
         t._lmTyped = true;
-        _lmTokGen++;
-    }
 }, true);
 /** @param {string} sel */
 function _lmTokenBoxDone(sel) {
     $(sel).each(/** @this {LmTokenBox} */ function () { this._lmTyped = false; });
-    _lmTokGen++;
 }
 /** @param {string} sel @param {unknown} value */
 function _lmSetTokenBox(sel, value) {
@@ -733,37 +730,6 @@ function _lmSetTokenBox(sel, value) {
         this._lmHeld = null;
         $(this).val(value);
     });
-    _lmTokGen++;
-}
-/* Replay recording asks on every packet whether the server-token box names a recordable server.
- * The answer is kept until the box can give another value (written by code or _lmSetTokenBox,
- * typed in, focus moved, the box gone), instead of a DOM lookup and a jQuery object per packet. */
-var _lmTokGen = 0, _lmRecTokMemo = { gen: -1, el: null, ok: false };
-function _lmTokChanged() { _lmTokGen++; }
-document.addEventListener('focusin', _lmTokChanged, true);
-document.addEventListener('focusout', _lmTokChanged, true);
-/** @returns {boolean} */
-function _lmRecTokenOk() {
-    /** @type {{ gen: number, el: LmTokenBox | null, ok: boolean }} */
-    var m = _lmRecTokMemo;
-    if (m.gen === _lmTokGen && m.el && m.el.isConnected)
-        return m.ok;
-    var el = /** @type {LmTokenBox | null} */ (document.getElementById('server-token')), v = _lmTokenBoxValue('server-token');
-    /* code writes the box with .value / .val() too: such a write changes the answer */
-    if (el && !el._lmValWatch) {
-        /* get and set are used only after the d && d.get && d.set test (the closures cannot see
-         * that narrowing of a var) */
-        var d = /** @type {LmValueAccessors} */ (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'));
-        if (d && d.get && d.set) {
-            Object.defineProperty(el, 'value', { configurable: true, enumerable: d.enumerable, get: function () { return d.get.call(this); }, set: function (x) { d.set.call(this, x); _lmTokGen++; } });
-            el._lmValWatch = true;
-        }
-    }
-    m.gen = _lmTokGen;
-    m.el = el && el._lmValWatch ? el : null;
-    var _tv = v.trim();
-    return (m.ok = !/^(?:replay(?:\^|$)|(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$))/i.test(_tv) &&
-        !/^(?:wss?:\/\/)?imsolo\.pro:2109(?:\/|$)/i.test(_tv));
 }
 /* The box's value, or the current server's while the box keeps the player's typing. */
 /** @param {string} id @returns {string} */
