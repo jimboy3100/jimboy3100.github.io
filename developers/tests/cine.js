@@ -7,6 +7,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const crypto = require("crypto");
 const ROOT = path.resolve(__dirname, '..', '..');
 let failed = 0;
 function check(name, ok, detail) {
@@ -1016,6 +1017,8 @@ void (async function () {
         audInp._ch.forEach((f) => f());
     await new Promise((r) => origSetTimeout(() => r(undefined), 15));
     const afterB = Object.assign({}, stored[key].audio);
+    const expectedSig = (fill) => 'sha256:' + crypto.createHash('sha256').update(Buffer.alloc(111, fill)).digest('hex') + ':111';
+    check('RA-11-03 fallback SHA256 agrees with Node oracle', afterA.assetSig === expectedSig(1) && afterB.assetSig === expectedSig(2));
     undoBtn.click();
     const undoMetaA = Object.assign({}, stored[key].audio);
     const undoShowsMissing = String(infoSpan ? infoSpan.textContent : '').includes('cineMusicMissingInfo');
@@ -1048,6 +1051,25 @@ void (async function () {
     if (!b29Ok)
         console.log('LM-B29 diag:', JSON.stringify({ afterA, afterB, undoMetaA, undoShowsMissing, undoExpWarned, redoMatchesB, legacyDeclinedMissing, info: infoSpan ? infoSpan.textContent : '', busy: env.cine.isBusy() }));
     check('audit guard LM-B29: content digest prevents same-name/size/duration collisions and legacy import declines unverified filename match', b29Ok);
+    // Same import with an unavailable WebCrypto backend still produces the canonical digest.
+    env.ctx.crypto = { subtle: { digest: () => Promise.reject(new Error('unsupported')) } };
+    audInp.files = [mkAudFile('sameTrack.wav', 2, 111)];
+    if (audInp._ch)
+        audInp._ch.forEach(f => f());
+    await new Promise(r => origSetTimeout(() => r(undefined), 15));
+    check('RA-11-03 rejected WebCrypto falls back to the same canonical identity', stored[key].audio.assetSig === expectedSig(2));
+    let closed = 0;
+    env.ctx.AudioContext = class {
+        decodeAudioData() { throw new Error('injected sync decode refusal'); }
+        close() { closed++; return Promise.reject(new Error('injected close refusal')); }
+    };
+    const warnsBeforeDecode = env.tracked.warnCalls;
+    audInp.files = [mkAudFile('failed.wav', 3, 111)];
+    if (audInp._ch)
+        audInp._ch.forEach(f => f());
+    await new Promise(r => origSetTimeout(() => r(undefined), 15));
+    check('RA-11-03 synchronous decode and rejected close settle without replacing current audio', closed === 1 && env.tracked.warnCalls > warnsBeforeDecode &&
+        stored[key].audio.assetSig === expectedSig(2));
     /* 15. Interactive timeline seek/selection, manual Speed key, Keyframe inspector, Audio mix controls, Scoped shortcuts & Bounds warning */
     {
         const stored15 = {

@@ -3235,7 +3235,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmRecDrop?: ((k: string) => void) | undefined;
         liveKey: () => string | null;
         recArr: (k: string) => MemEntry | null;
-        readSidecar: () => Record<string, unknown>;
+        readSidecar: (side: unknown, n: number) => RsSidecar;
         recKeys: () => string[];
         sortRecords: <T>(x: T) => T;
         searchRecords: <T>(x: T) => T;
@@ -3286,7 +3286,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         tab: 'library', uiTimer: 0, libCache: [], libState: 'idle', delArm: null, VIEWS: {},
         W: { style: { display: 'flex' }, usage: makeNode(), mem: makeNode(), list: makeNode(), q: { value: '' }, sort: { value: 'new' } },
         P: { driving: false }, REC: null, LIMITS: { fileBytes: 100 }, urlJob: { cancel() { } },
-        liveKey: () => c.live || null, recArr: (k) => c.RecordedProtocol[k] || null, readSidecar: () => ({}),
+        liveKey: () => c.live || null, recArr: (k) => c.RecordedProtocol[k] || null, readSidecar: (side, n) => L.readSidecar(side, n),
         recKeys: () => [], sortRecords: (x) => x, searchRecords: (x) => x, fmtBytes: String, fmtTime: String, fmtMass: String, serverLabel: String,
         T: (k) => k, toast: (...a) => { notices.push(a); }, importError: (e) => { notices.push(e); }, limitErr: (x) => Error(x),
         libList: () => deferred(requests), libGet: () => deferred(gets), libPut: () => deferred(saves),
@@ -3318,6 +3318,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const evictionSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
     vm.runInContext(evictionSrc.slice(evictionSrc.indexOf('function lmRecCanEvict('), evictionSrc.indexOf('/* called every MiB of recorded packets')), c);
     vm.runInContext([
+        lmRsAst.symbol('savedSpec'),
+        lmRsAst.symbol('/findSidecar'),
         withNeed(lmRsSrc, lmRsAst.span('addMemory', 'memoryFile')),
         withNeed(lmRsSrc, lmRsAst.span('keepLm', 'importText')),
         withNeed(lmRsSrc, lmRsAst.span('selectionGeneration', 'urlJob')),
@@ -3390,6 +3392,29 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         c.RecordedProtocol[saved] = replacement;
         saves.at(-1)!.resolve({ id: 'saved' }); await tick();
         check('replay import: late save cannot label replacement recording under same key', !owner._lmSaving && !replacement._lmLib);
+        // Materialization identity is content, not merely the persistent library key.
+        c.RecordedProtocol = {}; c.RecordedArenasSpecifications = {}; c.RecordedProtocolArenas = [];
+        c.live = null; c.temporaryRecordedProtocol = null; c.legendmod.playingReplayServer = null;
+        const framed = (value: number) => [new DataView(Uint8Array.from([99, value, 88]).buffer, 1, 1), new DataView(Uint8Array.from([7]).buffer)];
+        const spec = ['server', 1], side = { lmrs: 1, t: [0, 1], start: 0 };
+        const firstKey = c.addMemory!('identity', framed(1), spec, side, 'identity')!;
+        const orig = c.RecordedProtocol[firstKey];
+        c.legendmod.playingReplayServer = firstKey;
+        check('RA-11-01 equal packet window, spec and sidecar reuse identity',
+            c.addMemory!('other-name', [new DataView(Uint8Array.from([1]).buffer), new DataView(Uint8Array.from([7]).buffer)], spec, side, 'identity') === firstKey);
+        const changed = c.addMemory!('identity', framed(2), spec, side, 'identity')!;
+        check('RA-11-01 changed bytes detach stale playing identity without replacing its packets',
+            changed !== firstKey && c.RecordedProtocol[firstKey] === orig && !orig._lmLib && c.RecordedProtocol[changed]._lmLib === 'identity');
+        const changedSpec = c.addMemory!('identity', framed(2), ['server', 2], side, 'identity')!;
+        const changedSide = c.addMemory!('identity', framed(2), ['server', 2], { ...side, start: 1 }, 'identity')!;
+        check('RA-11-01 changed effective specification and sidecar each require new materialization',
+            changedSpec !== changed && changedSide !== changedSpec && !c.RecordedProtocol[changedSpec]._lmLib);
+        while (c.RecordedProtocolArenas.length < 10) c.addMemory!('fill', packets, [], {}, null);
+        c.RecordedProtocolArenas.forEach(rk => { c.RecordedProtocol[rk]._lmSaving = true; });
+        const full = c.RecordedProtocolArenas.join(',');
+        check('RA-11-01 refusal detaches stale ID but leaves all protected recordings intact',
+            c.addMemory!('identity', framed(3), ['server', 2], { ...side, start: 1 }, 'identity') === null &&
+            c.RecordedProtocolArenas.join(',') === full && !c.RecordedProtocol[changedSide]._lmLib);
         // New lazy module on an older page: the prior eviction rule still works.
         c.lmRecCanEvict = undefined; c.lmRecDrop = undefined;
         c.RecordedProtocol = {}; c.RecordedArenasSpecifications = {}; c.RecordedProtocolArenas = [];
@@ -3733,27 +3758,38 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const recs: Rec[] = [];
     const live = new Set<number>();
     let tid = 0, downloads = 0, toasts = 0;
+    class MockCanvasElement {
+        isConnected = true;
+        width = 100;
+        height = 100;
+        style: Record<string, string> = {};
+        captureStream() { captures.push(this); const tr: Trk = { stopped: 0, stop() { tr.stopped++; } }; return { tracks: [tr], getTracks: () => [tr] }; }
+    }
+    const mockCanvas = new MockCanvasElement(), pixiCanvas = new MockCanvasElement();
+    let captures: MockCanvasElement[] = [], interval: (() => void) | null = null;
     const cx: Record<string, unknown> = {
         console, Date, Array, Object, String,
+        HTMLCanvasElement: MockCanvasElement,
         MediaRecorder: Object.assign(function (this: Rec, s: { tracks: Trk[] }) {
             this.state = 'inactive'; this.ondataavailable = null; this.onstop = null; this.onerror = null; this.tracks = s.tracks;
             this.start = () => { this.state = 'recording'; };
             this.stop = () => { this.state = 'inactive'; };            /* onstop is delivered later by the test */
             recs.push(this);
         }, { isTypeSupported: () => true }),
-        Blob: function () { }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
+        Blob: function () { return { size: 5 }; }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
         document: {
-            getElementById: () => ({ captureStream: () => { const tr: Trk = { stopped: 0, stop() { tr.stopped++; } }; return { tracks: [tr], getTracks: () => [tr] }; } }),
+            getElementById: (id: string) => (id === 'canvas' ? mockCanvas : null),
             createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }), body: { appendChild() { } }
         },
         /* the clip's timers come from window.setTimeout / setInterval and are cleared by the globals */
         setTimeout: () => 0, clearTimeout: (h: number) => { live.delete(h); }, clearInterval: (h: number) => { live.delete(h); },
         toast: () => { toasts++; }, T: (k: string) => k, ui() { }, paint() { }
     };
-    cx.window = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
+    const px = { state: 'ready', lost: false, canvas: pixiCanvas };
+    cx.window = { drawRender: { _lmPixi: px }, setTimeout: () => { live.add(++tid); return tid; }, setInterval: (fn: () => void) => { interval = fn; live.add(++tid); return tid; } };
     vm.createContext(cx);
     vm.runInContext('var W = null, clipCap = null, CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
-        uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
+        uiAst.symbol('presentedClipCanvas') + '\n' + uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
     const toggle = cx.toggleVideoClip as () => void, busy = cx.busy as () => boolean;
     toggle();                                             /* A records */
     const A = recs[0]!;
@@ -3769,6 +3805,21 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const restartOk = recs.length === 3 && busy();
     check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again',
         ownerOk && endOk && restartOk);
+    mockCanvas.style.filter = 'opacity(0)';
+    (interval as unknown as () => void)();
+    check('RA-11-02 renderer replacement ends old capture and releases timers', !busy() && live.size === 0 && recs[2]!.state === 'inactive');
+    recs[2]!.onstop!();
+    toggle();
+    check('RA-11-02 active Pixi presentation uses Pixi canvas, not bridge', busy() && captures.at(-1) === pixiCanvas);
+    px.lost = true;
+    (interval as unknown as () => void)();
+    recs[3]!.onstop!();
+    const prior = recs.length; toggle();
+    check('RA-11-02 lost renderer cannot start a hidden bridge capture', !busy() && recs.length === prior);
+    mockCanvas.style.filter = '';
+    toggle();
+    check('RA-11-02 restored canvas can record again', busy() && captures.at(-1) === mockCanvas);
+    toggle(); recs.at(-1)!.onstop!();
 }
 Promise.all(pending).catch((e: Error) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');

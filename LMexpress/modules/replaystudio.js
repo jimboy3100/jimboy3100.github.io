@@ -2452,11 +2452,52 @@
         var rp = window.RecordedProtocol, specs = window.RecordedArenasSpecifications, list = window.RecordedProtocolArenas;
         if (!rp || !specs || !list)
             return null;
-        for (var i = 0; i < list.length; i++) {
-            var a0 = rp[list[i]];
-            if (libId && a0 && a0._lmLib === libId)
-                return list[i];
+        var incomingSpec = spec.filter(function (v) { return !(v && typeof v === 'object'); });
+        var incomingSide = readSidecar(sideObj, packets.length);
+        var match = null;
+        for (var i = 0; libId && i < list.length; i++) {
+            var oldKey = list[i], a0 = rp[oldKey];
+            if (!a0 || a0._lmLib !== libId)
+                continue;
+            var equal = false;
+            try {
+                var oldSide = a0._lm ? readSidecar(makeSidecar(a0._lm, a0.length), a0.length)
+                    : a0._lmSide || readSidecar(findSidecar(specs[oldKey]), a0.length);
+                var fields = function (rs) {
+                    return [rs.est ? null : rs.t, !!rs.est, rs.s || [], rs.e || [],
+                        rs.c || [], rs.start || 0, rs.p || '', rs.dl || []];
+                };
+                equal = oldKey !== liveKey() && a0.length === packets.length &&
+                    JSON.stringify(savedSpec(oldKey, specs[oldKey]).filter(function (v) {
+                        return !(v && typeof v === 'object');
+                    })) === JSON.stringify(incomingSpec) &&
+                    JSON.stringify(fields(oldSide)) === JSON.stringify(fields(incomingSide));
+                for (var j0 = 0; equal && j0 < packets.length; j0++) {
+                    var x = a0[j0], y = packets[j0];
+                    if (!x || x.byteLength !== y.byteLength) {
+                        equal = false;
+                        break;
+                    }
+                    var u = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+                    var w = new Uint8Array(y.buffer, y.byteOffset, y.byteLength);
+                    for (var k0 = 0; k0 < u.length; k0++) {
+                        if (u[k0] !== w[k0]) {
+                            equal = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                equal = false;
+            }
+            if (equal && match === null)
+                match = oldKey;
+            else if (!equal)
+                delete a0._lmLib;
         }
+        if (match !== null)
+            return match;
         /* Plan the eviction before mutating anything. Match the recorder's
          * protection for playing and saving entries; never evict a pending save
          * just to satisfy the count cap. */
@@ -2482,7 +2523,7 @@
         for (i = 1; rp[key] || specs[key]; i++)
             key = root + '(' + i + ')' + ext;
         var arr = packets.slice();
-        arr._lmSide = readSidecar(sideObj, packets.length);
+        arr._lmSide = incomingSide;
         if (libId)
             arr._lmLib = libId;
         evict.forEach(function (old) {
@@ -2499,7 +2540,7 @@
             }
         });
         rp[key] = arr;
-        specs[key] = spec.filter(function (v) { return !(v && typeof v === 'object'); });
+        specs[key] = incomingSpec;
         list.push(key);
         return key;
     }
