@@ -66,8 +66,13 @@
                     }
                     var _tPkt = performance.now();
                     var accepted = this.updateCells(message, e);
-                    /* #146 RA-01-03: a superseded update returned without committing. */
-                    if (!accepted || this.socket !== wuSock || this._connectSeq !== wuSeq)
+                    /* #146 RA-01-03 / RA-04-02: a superseded or aborted update returned without committing. */
+                    if (!accepted) {
+                        if (this.socket === wuSock && this._connectSeq === wuSeq && this._lmAbortPkt)
+                            this._lmAbortPkt();
+                        break;
+                    }
+                    if (this.socket !== wuSock || this._connectSeq !== wuSeq)
                         break;
                     if (this._lmND)
                         this._lmWuRx();
@@ -79,12 +84,17 @@
                         window.clientProfiler.net.apply(this, _tPkt);
                     break;
                 case 64:
-                    /* a cut-short border is dropped whole instead of half-stored */
-                    if (message.length < e + 32)
+                    /* a cut-short or invalid border is rejected whole instead of half-stored (#146 RA-04-03) */
+                    if (message.length < e + 32 ||
+                        !this._lmOnServerBorder(message.readDoubleLE(e), message.readDoubleLE(e + 8), message.readDoubleLE(e + 16), message.readDoubleLE(e + 24), 'compressed')) {
+                        if (this._lmRejectPkt)
+                            this._lmRejectPkt();
                         break;
-                    this._lmOnServerBorder(message.readDoubleLE(e), message.readDoubleLE(e + 8), message.readDoubleLE(e + 16), message.readDoubleLE(e + 24), 'compressed');
+                    }
                     break;
                 default:
+                    if (this._lmIgnorePkt)
+                        this._lmIgnorePkt();
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Unknown sub opcode:', message.readUInt8(0));
             }
         },

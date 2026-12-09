@@ -122,16 +122,17 @@
         /* Send opcode 206 to the Expanding Land server requesting a full view resync.
          * Called when the tab becomes visible after being backgrounded. The server
          * responds with ClearAll + fresh ADD packets for all visible cells. */
-        sendResyncRequest() {
-            if (!legendmod.isSocketOpen || !legendmod.isSocketOpen()) return;
+        sendResyncRequest(): boolean {
+            if (!legendmod.isSocketOpen || !legendmod.isSocketOpen()) return false;
             /* 206 exists only on Expanding Land; agar.io and the other servers never get it. */
-            if (!_isExpandingLandClient(legendmod)) return;
+            if (!_isExpandingLandClient(legendmod)) return false;
             try {
                 var view = legendmod.createView(1);
                 view.setUint8(0, 206); /* 0xCE = resync request */
-                legendmod.sendMessage(view);
+                return legendmod.sendMessage(view) === true;
 
             } catch (e) { /* ignore if socket not ready */ }
+            return false;
         },
         flushSkinsMap() {
             //

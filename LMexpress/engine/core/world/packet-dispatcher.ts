@@ -2393,8 +2393,11 @@
                 _d241.keyReady = !_lmKeyFailed && this.clientKey != null;
             }
             //legendmod.generateClientKey("wss://live-arena-19y1u3v.agar.io:443",new Uint8Array(window.testobjectsOpcode241['buffer'], 5))
-            if (_lmKeyFailed && this.connectionIntegrity && this.socket) {
-                try { this.socket.close(); } catch (eClose) { }
+            if (_lmKeyFailed && this.connectionIntegrity) {
+                if (this._lmRejectPkt) this._lmRejectPkt();
+                if (this.socket) {
+                    try { this.socket.close(); } catch (eClose) { }
+                }
                 return;
             }
             /* a World Spectate the open could not send yet (no key then): now (#146 LM-B75) */
@@ -2463,8 +2466,9 @@
                     throw e;
                 }
             }
-            /* An update may return uncommitted after a synchronous session replacement. */
+            /* An update may return uncommitted after a synchronous session replacement or same-socket abort. */
             if (this.socket !== wuSock || this._connectSeq !== wuSeq) return;
+            if (!accepted && this._lmAbortPkt) this._lmAbortPkt();
             if (accepted && this._lmND) this._lmWuRx();
             this.countPps();
         },
