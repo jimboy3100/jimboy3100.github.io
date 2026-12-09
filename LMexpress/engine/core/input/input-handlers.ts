@@ -336,6 +336,12 @@
     var _lmKeyFocus: Record<string, number> = {};
     /** @type {Record<number, number>} */
     var _lmMouseFocus: Record<number, number> = {};
+    var _lmKeyFeedEpoch: Record<string, number> = {};
+    var _lmMouseFeedEpoch: Record<number, number> = {};
+    /* Ordinary feed alone is life-scoped: Dance and view commands keep their existing semantics. */
+    function _lmFeedPressValid(command: string, epoch: number | undefined): boolean {
+        return command !== 'hk-macroFeed' || (epoch || 0) === (window._lmFeedInputEpoch || 0);
+    }
     /* hotkey name -> command its keydown ran: the keyup releases that one, also when the key
      * was unbound or bound to another command while held (a hold such as Scan Trick or macro
      * feed stayed on until the window lost focus) */
@@ -434,6 +440,7 @@
             _lmHeldByCode[event.keyCode] = pressedKey;
             _lmKeyPressId[pressedKey] = ++_lmPressSeq;
             _lmKeyFocus[pressedKey] = _lmFocusNow();
+            _lmKeyFeedEpoch[pressedKey] = window._lmFeedInputEpoch || 0;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
                 /* the menu opened by hand is the player's: no unit's spawn hides it (the death
                  * menu's latch, Spect.beforecalculation) */
@@ -555,6 +562,7 @@
         if (!hotkeysCommand[command] || !hotkeysCommand[command].keyDown) return;
         _lmMouseCmdHeld[which] = command;
         _lmMouseFocus[which] = _lmFocusNow();
+        _lmMouseFeedEpoch[which] = window._lmFeedInputEpoch || 0;
         hotkeysCommand[command].keyDown();
     }
     /* true while a key, mouse button or gamepad button holds this hotkey command: the input
@@ -565,7 +573,7 @@
         for (var k in keyBlind) {
             if (!keyBlind[k]) continue;
             var cmd = Object.prototype.hasOwnProperty.call(_lmHeldCmd, k) ? _lmHeldCmd[k] : hotkeys[k];
-            if (cmd === command && (focus < 0 || _lmKeyFocus[k] === focus)) return true;
+            if (cmd === command && _lmFeedPressValid(command, _lmKeyFeedEpoch[k]) && (focus < 0 || _lmKeyFocus[k] === focus)) return true;
         }
         return false;
     }
@@ -578,7 +586,7 @@
         var f = _lmInputHoldFocus(command);
         if (_lmHeldKeyboardCommand(command, f)) return true;
         for (var w in _lmMouseCmdHeld) {
-            if (_lmMouseCmdHeld[w] === command && (f < 0 || _lmMouseFocus[w] === f)) return true;
+            if (_lmMouseCmdHeld[w] === command && _lmFeedPressValid(command, _lmMouseFeedEpoch[w]) && (f < 0 || _lmMouseFocus[w] === f)) return true;
         }
         try { if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld(command, f)) return true; } catch (e) { }
         return false;

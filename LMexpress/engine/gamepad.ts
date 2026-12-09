@@ -83,7 +83,8 @@
     var padIds: (string | null)[] = [];
     var holdActive: Record<string, boolean> = {}; // command -> dispatched down, not yet retired
     var holdFocus: Record<string, number> = {}; // focus generation of the dispatched hold
-    type PadHold = { command: string; focus: number };
+    var holdEpoch: Record<string, number> = {}; // ordinary feed life generation
+    type PadHold = { command: string; focus: number; epoch: number };
     /* A physical press owns its original command and focus, never a later binding or player.
      * Revoked presses remain physically down in prevPressed until a genuine release. */
     var holdOwn: ((PadHold | null)[] | null)[] = [];
@@ -423,6 +424,9 @@
         return id === 'hk-macroFeed' || id === 'hk-bots-macrofeed' || id === 'hk-dance' ||
             id === 'hk-limitposition' || id === 'hk-scanTrick' ? focusNow() : -1;
     }
+    function feedEpoch(id: string): number {
+        return id === 'hk-macroFeed' ? window._lmFeedInputEpoch || 0 : 0;
+    }
     function liveOwner(id: string): PadHold | null {
         var focus = commandFocus(id);
         for (var pi = 0; pi < holdOwn.length; pi++) {
@@ -430,7 +434,7 @@
             if (!owners) continue;
             for (var bi = 0; bi < owners.length; bi++) {
                 var owner = owners[bi];
-                if (owner && owner.command === id && (focus < 0 || owner.focus === focus)) return owner;
+                if (owner && owner.command === id && owner.epoch === feedEpoch(id) && (focus < 0 || owner.focus === focus)) return owner;
             }
         }
         return null;
@@ -441,7 +445,7 @@
         var focus = commandFocus(id);
         if (cancelled && id === 'hk-radialMenu') cutRadial();
         holdActive[id] = false;
-        if (focus < 0 || holdFocus[id] === focus) hk(id, true);
+        if (holdEpoch[id] === feedEpoch(id) && (focus < 0 || holdFocus[id] === focus)) hk(id, true);
     }
     function gameBlocked(): boolean {
         return away() || suspended || typing() || menuOpen();
@@ -452,7 +456,7 @@
             if (!holdActive[id]) continue;
             if (gameBlocked()) { cancelHolds(); return; }
             var focus = commandFocus(id);
-            if (!wanted[id] || (focus >= 0 && holdFocus[id] !== focus)) finishHold(id, false);
+            if (!wanted[id] || holdEpoch[id] !== feedEpoch(id) || (focus >= 0 && holdFocus[id] !== focus)) finishHold(id, false);
         }
         for (id in wanted) {
             if (!wanted[id] || holdActive[id]) continue;
@@ -462,6 +466,7 @@
             if (gameBlocked()) { cancelHolds(); return; }
             holdActive[id] = true;
             holdFocus[id] = owner.focus;
+            holdEpoch[id] = owner.epoch;
             hk(id, false);
         }
         if (gameBlocked()) cancelHolds();
@@ -619,7 +624,7 @@
                 if (!action || action === 'none') continue;
                 if (action.indexOf('hk-') === 0 && isHold(action)) {
                     if (isDown && !was && !blockGame) {
-                        own[bi] = { command: action, focus: focusNow() };
+                        own[bi] = { command: action, focus: focusNow(), epoch: feedEpoch(action) };
                         lastPadIndex = pad.index;
                     }
                     continue;
@@ -686,7 +691,7 @@
                     var owner = owners[bi];
                     if (!owner) continue;
                     var focus = commandFocus(owner.command);
-                    if (focus >= 0 && owner.focus !== focus) owners[bi] = null;
+                    if (owner.epoch !== feedEpoch(owner.command) || (focus >= 0 && owner.focus !== focus)) owners[bi] = null;
                     else holdWanted[owner.command] = true;
                 }
             }
@@ -896,7 +901,7 @@
         buttonDown: function (b, i) { return buttonDown(b, i, opt('gamepadTrigger')); },
         /* true while a button holds this hotkey command (the radial menu does not release it); with
          * focus >= 0 only a hold that started at that lmMbPlayers.focusSeq (input-handlers.js _lmInputHeld) */
-        isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
+        isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && holdEpoch[id] === feedEpoch(id) && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
         suggestDeadzone: suggestDeadzone,
         testRumble: function (pad) { return rumble(pad, 250, 0.7, true); },
         canVibrate: canVibrate,

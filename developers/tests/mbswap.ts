@@ -4239,6 +4239,67 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             h.log.join() === 'radial:open,radial:close', h.log.join());
     }
 
+    /* Owner decision: ordinary held feed belongs to the physical press's life. Use the actual
+     * input handlers, application feed loop and life-end owner, with a stub bound transport. */
+    const lifeFeed = (old: 'key' | 'mouse' | 'pad', fresh: 'key' | 'mouse' | 'pad', endOldFirst: boolean) => {
+        const h = build(null), app = h.ctx.application as Record<string, unknown>;
+        const t = { target: {}, life: 1 };
+        let sends = 0;
+        h.ctx.lmActiveUnit = () => ({ ...t });
+        h.ctx.core = { eject: () => { sends++; return true; } };
+        h.ctx.lmClockMs = () => 0;
+        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
+        vm.runInContext(rd('app-input-actions.js'), h.ctx);
+        vm.runInContext(rd('app-life-events.js'), h.ctx);
+        /* The complete application descriptor replaces the fixture's dance stub. */
+        const lm = h.ctx.legendmod as { dance?: boolean };
+        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
+        const physical = (kind: 'key' | 'mouse' | 'pad', down: boolean) => {
+            if (kind === 'key') h.key(69, down);
+            else if (kind === 'pad') { h.btn(1, down); h.frame(); }
+            else (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
+                which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() {}
+            });
+        };
+        const end = app._lmLifeInputEnd as (lost?: boolean) => void;
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        physical(old, true); const initial = sends === 1 && app.macroFeedActive && fed();
+        h.key(68, true);
+        end.call(app, false); t.life++;
+        const oldExpired = !fed() && !app.macroFeedActive && lm.dance === true;
+        physical(fresh, true);
+        const newStarted = sends === 2 && app.macroFeedActive && fed();
+        physical(endOldFirst ? old : fresh, false);
+        const correct = !!app.macroFeedActive === endOldFirst && fed() === endOldFirst;
+        physical(endOldFirst ? fresh : old, false);
+        check('life-scoped feed: ' + old + '→' + fresh + ', old released first=' + endOldFirst,
+            initial && oldExpired && newStarted && correct && !app.macroFeedActive && !fed() && lm.dance === true,
+            [initial, oldExpired, newStarted, correct, app.macroFeedActive, fed(), lm.dance, sends].join());
+    };
+    for (const old of ['key', 'mouse', 'pad'] as const) {
+        for (const fresh of ['key', 'mouse', 'pad'] as const) {
+            if (old !== fresh) for (const oldFirst of [true, false]) lifeFeed(old, fresh, oldFirst);
+        }
+    }
+    {
+        const h = build(null), app = h.ctx.application as Record<string, unknown>;
+        let phone = true;
+        h.ctx._lmMobileFeedHeld = () => phone;
+        h.ctx.lmActiveUnit = () => ({ target: {} });
+        h.ctx.core = { eject: () => true };
+        h.ctx.lmClockMs = () => 0;
+        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
+        vm.runInContext(rd('app-input-actions.js'), h.ctx); vm.runInContext(rd('app-life-events.js'), h.ctx);
+        const call = (name: string, arg: boolean) => (app[name] as (v: boolean) => void)(arg);
+        call('macroFeed', true); call('_lmLifeInputEnd', false);
+        const survives = app.macroFeedActive === true;
+        phone = false; call('macroFeed', false);
+        check('life-scoped physical feed leaves intentional phone continuation unchanged', survives && !app.macroFeedActive);
+    }
+
 }
 
 
