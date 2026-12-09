@@ -104,6 +104,11 @@
                                             if (window.LMSkinStorage) {
                                                 window.LMSkinStorage.putAudio(audioUrl, reader.result);
                                             }
+                                        } else {
+                                            /* a failed or aborted read (result null) plays from the address,
+                                             * like a failed download, and caches nothing (#146 LM-MED-AUDIO-READ) */
+                                            if (!canCors) audioObj.removeAttribute('crossorigin');
+                                            audioObj.src = audioUrl;
                                         }
                                     };
                                     reader.readAsDataURL(blob);
