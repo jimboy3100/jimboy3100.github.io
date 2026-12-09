@@ -519,7 +519,15 @@
         var query = lookup != null ? lookup : String($('#searchInput').val() || '').trim();
         var generation = ++snezClientGeneration;
         var previous = activeSnezClients[purpose];
-        if (previous) previous.disconnect();
+        /* A transport failure is not an authoritative empty players list. The same
+         * terminal callback also settles a superseded owner (after it is no longer current). */
+        function settleFailure(owner: LmSnezClient) {
+            var callback = owner.onCloseCallback;
+            owner.onCloseCallback = null;
+            owner.onDataReady = null;
+            owner.disconnect();
+            if (typeof callback === 'function') callback();
+        }
         var client: LmSnezClient = {
             server: 'wss://api.legendmod.ml/lm-ws',
             ws: null,
@@ -535,21 +543,22 @@
                 if (!client.isCurrent()) return;
                 var socket: WebSocket;
                 try { socket = new WebSocket(client.server); }
-                catch (error) { console.warn('[SNEZ] WebSocket creation failed:', error); return; }
+                catch (error) { console.warn('[SNEZ] WebSocket creation failed:', error); settleFailure(client); return; }
                 client.ws = socket;
                 socket.onopen = function () {
                     if (!client.isCurrent() || client.ws !== socket) return;
                     client.isOpen = true;
                     client.send({ type: 'search', data: query });
-                    if (typeof client.onOpenCallback === 'function') client.onOpenCallback();
+                    if (client.isCurrent() && client.ws === socket && typeof client.onOpenCallback === 'function') client.onOpenCallback();
                 };
                 socket.onclose = function () {
-                    if (client.ws === socket) { client.ws = null; client.isOpen = false; }
-                    if (client.isCurrent() && typeof client.onCloseCallback === 'function') client.onCloseCallback();
+                    if (!client.isCurrent() || client.ws !== socket) return;
+                    settleFailure(client);
                 };
                 socket.onerror = function (error) {
-                    if (!client.isCurrent()) return;
+                    if (!client.isCurrent() || client.ws !== socket) return;
                     console.warn('[SNEZ] WebSocket error:', error);
+                    settleFailure(client);
                 };
                 socket.onmessage = function (event) {
                     if (!client.isCurrent() || client.ws !== socket) return;
@@ -578,11 +587,12 @@
                 var data = rawData;
                 if (typeof data === 'string') {
                     try { data = JSON.parse(data); }
-                    catch (error) { console.warn('[SNEZ] Invalid players_list JSON:', error); client.finish([]); return client; }
+                    catch (error) { console.warn('[SNEZ] Invalid players_list JSON:', error); settleFailure(client); return client; }
                 }
-                if (!Array.isArray(data)) { client.finish([]); return client; }
+                if (!Array.isArray(data)) { settleFailure(client); return client; }
                 var searchValue = query;
                 var results: LmSnezRecord[] = [];
+                var malformedMatch = false;
                 for (var playerIndex = 0; playerIndex < data.length; playerIndex++) {
                     /* a players_list entry: any JSON value (the test below keeps the objects) */
                     var player: { nickname?: unknown, server?: unknown } | null = data[playerIndex];
@@ -593,10 +603,12 @@
                     var matchesServer = searchValue.length >= 4 && server.indexOf(searchValue) !== -1;
                     if (!matchesNickname && !matchesServer) continue;
                     var record = parseSnezPlayerRecord(player);
-                    if (!record) continue;
+                    if (!record) { malformedMatch = true; continue; }
                     results.push(record);
                     if (lookup == null) appendSafeSnezLog(record);
                 }
+                /* A matching record without a usable destination is not proof of absence. */
+                if (malformedMatch && ifcalled === 'NoText') { settleFailure(client); return client; }
                 window.showonceusers3 = results.length;
                 if (results.length > 0 && ifcalled == null) toastr.info(window._lmxT('lmx.ex.resultFound'));
                 if (results.length === 0 && ifcalled == null) toastr.warning(window._lmxT('lmx.ex.notFound'));
@@ -613,11 +625,12 @@
             send: function (data) {
                 if (!client.isCurrent() || !client.ws || client.ws.readyState !== WebSocket.OPEN) return;
                 try { client.ws.send(JSON.stringify(data)); }
-                catch (error) { console.warn('[SNEZ] Send failed:', error); }
+                catch (error) { console.warn('[SNEZ] Send failed:', error); if (client.isCurrent()) settleFailure(client); }
             }
         };
         activeSnezClients[purpose] = client;
         window.client2 = client;
+        if (previous) settleFailure(previous);
         return client;
     }
     LM.server.presenceSkinURL   = _lmPresenceSkinURL;

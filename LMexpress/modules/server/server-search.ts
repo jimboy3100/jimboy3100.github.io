@@ -99,7 +99,7 @@
     function adres(_info: unknown, thismode?: string | null, thisregion?: string | null) {
         if (addressFailed()) { cancelAddressWaits(); return; }
         if (thismode == null || thisregion == null) {
-            if (typeof window.joinSERVERfindinfo === 'function') window.joinSERVERfindinfo();
+            if (typeof window.joinSERVERfindinfo === 'function') window.joinSERVERfindinfo(_info === 'lm-join');
         }
         if (_lmAdresCancelWait) {
             _lmAdresCancelWait();
@@ -240,6 +240,12 @@
     /** @param {string} str */
     function searchHandler(str: string) {
         str = str.trim();
+        /* An explicit WebSocket URL owns its query. Only the exact legacy wss://IPv4:port
+         * spelling remains an arena scan; outer share/search links are handled below. */
+        if (/^wss?:\/\//i.test(str) && !(/^wss:\/\//.test(str) && isValidIpAndPort(str.slice(6)))) {
+            searchWsHandler(str);
+            return;
+        }
         if (_lmSearchSipHandler(str)) {
         } else if (searchIPHandler(str)) {
         } else if (searchTKHandler(str)) {
@@ -253,8 +259,20 @@
      * address is connected (#server-connect, which also opens a private room), never searched for as
      * a nickname with server hops (#146 LM-SEARCH-05) @param {string} str */
     function searchWsHandler(str: string) {
-        if (!/^wss?:\/\/[^\s\/?#]+/i.test(str)) return false;
-        $('#server-ws').val(str);
+        if (!/^wss?:\/\//i.test(str)) return false;
+        /* Reject an invalid explicit address without treating it as a player or an outer link.
+         * Do not serialize URL: the endpoint's case, escaping, path and query are significant. */
+        try {
+            var parsed = new URL(str);
+            if (!/^wss?:\/\/[^\s\/?#\\]+/i.test(str) || /[\s\\#]/.test(str) ||
+                !parsed.hostname || parsed.username || parsed.password) throw new Error('Invalid WebSocket address');
+        } catch (_error) {
+            toastr.error(xT('lmx.ex.serverNotFound'));
+            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+            return true;
+        }
+        /* gameServerAddress accepts lowercase schemes; preserve every byte after the scheme. */
+        $('#server-ws').val(str.replace(/^wss?:\/\//i, function (scheme) { return scheme.toLowerCase(); }));
         $('#server-connect').click();
         $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
         if (typeof window.hideSearchHud === 'function') window.hideSearchHud();

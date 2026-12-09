@@ -481,7 +481,7 @@ interface LmServer {
     joinROOMonstart?: () => void;
     joinreplayURLonstart?: () => void;
     autoplayplaying?: () => void;
-    joinSERVERfindinfo?: () => void;
+    joinSERVERfindinfo?: (waitForReady?: boolean) => void;
     ModeRegionregion?: () => string | null | undefined;
     /* cancels the pending launch joins (boot/init.js on a failed start) */
     cancelLaunchWork?: () => void;
@@ -1547,7 +1547,7 @@ interface Window {
     joinPLAYERonstart?: () => void;
     joinreplayURLonstart?: () => void;
     joinROOMonstart?: () => void;
-    joinSERVERfindinfo?: () => void;
+    joinSERVERfindinfo?: (waitForReady?: boolean) => void;
     joinSIPonstart?: () => void;
     /* modules/server/server-search.js */
     _lmSelectHasValue: (sel: string, value: unknown) => boolean;

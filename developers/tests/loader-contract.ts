@@ -1496,7 +1496,7 @@ function verifyStartupCoordination(): void {
     const srvHandlers: Record<string, (ev: unknown, tok: string) => void> = {};
     let curDomTok = 'USER_TYPING';
     const histWrites: string[] = [];
-    const srvClients: Array<{ connect(): void; disconnect(): void; disc?: boolean; onDataReady: ((a: number, b: unknown[]) => void) | null }> = [];
+    const srvClients: Array<{ connect(): void; disconnect(): void; isCurrent(): boolean; disc?: boolean; onCloseCallback: (() => void) | null; onDataReady: ((a: number, b: unknown[]) => void) | null }> = [];
     interface SrvCtx extends vm.Context {
         window: SrvCtx;
         LM: {
@@ -1531,9 +1531,11 @@ function verifyStartupCoordination(): void {
             option() { }
         }),
         getSNEZServers: () => {
-            const cl: { connect(): void; disconnect(): void; disc?: boolean; onDataReady: ((a: number, b: unknown[]) => void) | null } = {
+            const cl: (typeof srvClients)[number] = {
                 connect() { },
                 disconnect() { this.disc = true; },
+                isCurrent() { return srvClients[srvClients.length - 1] === this; },
+                onCloseCallback: null,
                 onDataReady: null
             };
             srvClients.push(cl);
@@ -2531,7 +2533,7 @@ function verifyAutoJoinLifecycle(): void {
      * modules/boot/launch-params.js over the window aliases (a changed alias is seen) */
     const launchParams = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/launch-params.js'), 'utf8');
     type Rec = { nickname: string; token: string; region: string; mode: string; country: string };
-    type Client = { onDataReady: ((count: number, results: Rec[]) => void) | null; connect(): void; disconnect(): void; finish(records: Rec[]): void };
+    type Client = { onDataReady: ((count: number, results: Rec[]) => void) | null; onCloseCallback: (() => void) | null; isCurrent(): boolean; connect(): void; disconnect(): void; finish(records: Rec[]): void };
     type Entry = Array<string | boolean>;
     interface Opts { url?: string; integrity?: boolean; connectFail?: boolean }
     interface AutoJoinCtx extends vm.Context {
@@ -2541,15 +2543,19 @@ function verifyAutoJoinLifecycle(): void {
         searchedplayer: string | null;
         autoplayplayer?: string;
         autoPlay?: boolean;
-        legendmod: { integrity: boolean; gameMode: string };
+        legendmod: { integrity: boolean; gameMode: string; _connectSeq?: number };
         master: { region?: string; gameMode?: string };
+        application?: { serverToken: string; ws: string };
+        currentIP: string;
+        getSNEZServers(...args: string[]): Client;
         joinPLAYERonstart(): void;
-        joinSERVERfindinfo(): void;
+        joinSERVERfindinfo(waitForReady?: boolean): void;
         joinROOMonstart(): void;
     }
     const record = (nickname = 'alice', token = 'arena', region = 'EU', mode = ':ffa'): Rec => ({ nickname, token, region, mode, country: '' });
     function fixture(o: Opts = {}) {
         const log: Entry[] = [], clients: Client[] = [], listeners: Record<string, (e: { persisted: boolean }) => void> = {};
+        const activeClients: Record<string, Client> = {};
         const timers = new Map<number, { fn: () => void; ms: number }>();
         const values: Record<string, unknown> = { '#searchInput': 'original', '#server-token': ' arena ', '#nick': 'me', '#region': 'US', '#gamemode': ':party' };
         let id = 0;
@@ -2576,13 +2582,25 @@ function verifyAutoJoinLifecycle(): void {
             _lmxE: (k: string, v: unknown) => k + ':' + JSON.stringify(v),
             getSNEZServers(...args: string[]): Client {
                 log.push(['lookup', ...args]);
+                const purpose = args.length > 1 ? 'lookup' : 'search';
+                const previous = activeClients[purpose];
                 const c: Client = {
                     onDataReady: null,
+                    onCloseCallback: null,
+                    isCurrent() { return activeClients[purpose] === c; },
                     connect() { log.push(['connect', this === c]); if (o.connectFail) throw new Error('failed'); },
                     disconnect() { log.push(['disconnect', this === c]); },
                     finish(records: Rec[]) { const cb = this.onDataReady; this.onDataReady = null; this.disconnect(); if (cb) cb(records.length, records); }
                 };
                 clients.push(c);
+                activeClients[purpose] = c;
+                if (previous) {
+                    const close = previous.onCloseCallback;
+                    previous.onCloseCallback = null;
+                    previous.onDataReady = null;
+                    previous.disconnect();
+                    if (close) close();
+                }
                 return c;
             },
             $(sel: string) {
@@ -2674,6 +2692,80 @@ function verifyAutoJoinLifecycle(): void {
             assert.equal(histories(f).length, 0);
             assert.deepEqual([f.values['#region'], f.values['#gamemode'], f.ctx.master.region], ['US', ':party', 'US']);
         }],
+        /* RA-14-03: the input can stay on A while the authoritative connection has moved to B. */
+        ['actual session changed, draft unchanged', {}, (f) => {
+            f.ctx.application = { serverToken: 'arena', ws: 'wss://arena-a.test' };
+            f.ctx.joinSERVERfindinfo();
+            f.ctx.application.serverToken = 'arenaB';
+            f.ctx.application.ws = 'wss://arena-b.test';
+            f.ctx.currentIP = 'arenaB';
+            f.clients[0]!.finish([record()]);
+        }, (f) => {
+            assert.equal(histories(f).length, 0);
+            assert.deepEqual([f.values['#region'], f.values['#gamemode'], f.ctx.master.region], ['US', ':party', 'US']);
+        }],
+        ['private routing query is not sent for optional metadata', {}, (f) => {
+            f.ctx.application = { serverToken: 'example.test/arena?ticket=synthetic', ws: 'wss://example.test/arena?ticket=synthetic' };
+            f.ctx.joinSERVERfindinfo();
+        }, (f) => {
+            assert.equal(f.clients.length, 0);
+            assert.equal(f.timers.size, 0);
+            assert.equal(histories(f).length, 0);
+        }],
+        ['same token on a newer connection generation', {}, (f) => {
+            f.ctx.application = { serverToken: 'arena', ws: 'wss://arena-a.test' };
+            f.ctx.legendmod._connectSeq = 1;
+            f.ctx.joinSERVERfindinfo();
+            f.ctx.legendmod._connectSeq = 2;
+            f.clients[0]!.finish([record()]);
+        }, (f) => assert.equal(histories(f).length, 0)],
+        ['explicit choice cancels metadata', {}, (f) => {
+            f.ctx.joinSERVERfindinfo();
+            const cb = f.clients[0]!.onDataReady!;
+            f.ctx.LM.server!.supersedeLaunchWork!();
+            cb(1, [record()]);
+        }, (f) => {
+            assert.equal(histories(f).length, 0);
+            assert.equal(f.timers.size, 0);
+            assert.deepEqual(active(f), [false]);
+        }],
+        ['button lookup waits for confirmed new session', {}, (f) => {
+            const ready: Array<(t: string) => void> = [];
+            f.ctx.application = { serverToken: 'arena', ws: 'wss://arena-a.test' };
+            f.ctx.LM.server!.whenServerTokenReady = (cb: (t: string) => void) => { ready.push(cb); return () => { }; };
+            f.ctx.joinSERVERfindinfo(true);
+            assert.equal(f.clients.length, 0, 'no metadata lookup of the old session');
+            f.ctx.application.serverToken = 'arenaB';
+            f.ctx.application.ws = 'wss://arena-b.test';
+            f.ctx.currentIP = 'arenaB';
+            ready[0]!('arenaB');
+            assert.deepEqual(f.log.filter((x) => x[0] === 'lookup'), [['lookup', 'NoText', 'arenaB']]);
+            f.clients[0]!.finish([record('other', 'arenaB')]);
+        }, (f) => {
+            assert.deepEqual(histories(f), [['history', '?sip=arenaB&r=EU&m=:ffa']]);
+            assert.equal(f.timers.size, 0);
+        }],
+        ['metadata ready timeout removes waiter', {}, (f) => {
+            let removed = false;
+            f.ctx.LM.server!.whenServerTokenReady = () => () => { removed = true; };
+            f.ctx.joinSERVERfindinfo(true);
+            const deadline = [...f.timers.values()].find((t) => t.ms === 10000);
+            assert(deadline, 'metadata readiness has a deadline');
+            deadline.fn();
+            assert(removed);
+        }, (f) => { assert.equal(f.clients.length, 0); assert.equal(f.timers.size, 0); }],
+        ['metadata relay timeout ignores late reply', {}, (f) => {
+            f.ctx.joinSERVERfindinfo();
+            const cb = f.clients[0]!.onDataReady!;
+            const deadline = [...f.timers.values()].find((t) => t.ms === 8000);
+            assert(deadline, 'metadata lookup has a deadline');
+            deadline.fn();
+            cb(1, [record()]);
+        }, (f) => {
+            assert.equal(histories(f).length, 0);
+            assert.deepEqual(active(f), [false]);
+            assert.equal(f.timers.size, 0);
+        }],
         /* #146 LM-B40: a newer explicit Join / Connect (app-ui-bindings.js supersedeRoomRequest) ends the
          * pending launch joins: the player search's result and the room timer connect nothing; a later
          * lookup still works (nothing abandoned for good) */
@@ -2739,6 +2831,72 @@ function verifyAutoJoinLifecycle(): void {
         ['autoplay: player not found plays here', {}, (f) => { f.ctx.autoplayplayer = 'yes'; f.ctx.joinPLAYERonstart(); f.clients[0]!.finish([]); }, (f) => {
             assert.equal(f.ctx.autoPlay, true);
         }],
+        /* RA-14-05: lookup and destination readiness are owned by one bounded player launch. */
+        ['silent relay timeout is not player absent', {}, (f) => {
+            f.ctx.autoplayplayer = 'yes';
+            f.ctx.joinPLAYERonstart();
+            const cb = f.clients[0]!.onDataReady!;
+            const deadline = [...f.timers.values()].find((t) => t.ms === 8000);
+            assert(deadline, 'initial player lookup has a deadline');
+            deadline.fn();
+            cb(1, [record()]);
+        }, (f) => {
+            assert.equal(connections(f).length, 0);
+            assert.equal(f.ctx.autoPlay, undefined);
+            assert.deepEqual(active(f), [false]);
+            assert.equal(f.timers.size, 0);
+        }],
+        ['relay close is not an authoritative empty list', {}, (f) => {
+            f.ctx.autoplayplayer = 'yes';
+            f.ctx.joinPLAYERonstart();
+            const close = f.clients[0]!.onCloseCallback;
+            assert(close, 'player lookup has a close callback');
+            close();
+        }, (f) => {
+            assert.equal(f.ctx.autoPlay, undefined);
+            assert.deepEqual(active(f), [false]);
+            assert.equal(f.timers.size, 0);
+        }],
+        ['synchronous destination event waits until join metadata is applied', {}, (f) => {
+            let ready: ((t: string) => void) | undefined;
+            f.ctx.LM.server!.whenServerTokenReady = (cb: (t: string) => void) => { ready = cb; return () => { }; };
+            f.ctx.application = { serverToken: 'old', ws: 'wss://old.test' };
+            f.ctx.autoplayplayer = 'yes';
+            Object.assign(f.ctx, { connectto(token: string, origin: string) {
+                f.log.push(['connectto', token, origin]);
+                f.ctx.application = { serverToken: token, ws: 'wss://new.test' };
+                ready!(token);
+                assert.equal(f.ctx.autoPlay, undefined, 'autoplay does not run inside the join click');
+            } });
+            f.ctx.joinPLAYERonstart();
+            f.clients[0]!.finish([record()]);
+        }, (f) => {
+            assert.equal(f.ctx.autoPlay, true);
+            assert.equal(f.timers.size, 0);
+            const modeAt = f.log.findIndex((x) => x[0] === 'mode');
+            const playAt = f.log.findIndex((x) => x[0] === 'click' && String(x[1]).includes('btn-play-guest'));
+            assert(modeAt >= 0 && playAt > modeAt, 'mode is applied before autoplay');
+        }],
+        ['competing search cancels destination waiter', {}, (f) => {
+            const ready: Array<(t: string) => void> = [];
+            let removed = false;
+            f.ctx.LM.server!.whenServerTokenReady = (cb: (t: string) => void) => { ready.push(cb); return () => { removed = true; }; };
+            f.ctx.autoplayplayer = 'yes';
+            f.ctx.joinPLAYERonstart();
+            f.clients[0]!.finish([record()]);
+            f.ctx.getSNEZServers();
+            ready[0]!('arena');
+            assert(removed, 'superseding query removes destination readiness waiter');
+        }, (f) => {
+            assert.equal(connections(f).length, 1);
+            assert.equal(f.ctx.autoPlay, undefined);
+            assert.equal(f.timers.size, 0);
+        }],
+        ['requested player without relay does not autoplay here', {}, (f) => {
+            f.ctx.autoplayplayer = 'yes';
+            Object.assign(f.ctx, { getSNEZServers: undefined });
+            f.ctx.joinPLAYERonstart();
+        }, (f) => assert.equal(f.ctx.autoPlay, undefined)],
         ['duplicate script', {}, (f) => {
             const before = f.ctx.joinPLAYERonstart;
             vm.runInContext(script, f.ctx);
@@ -3022,6 +3180,51 @@ function verifyServerSearch(): void {
     assert(clicks.includes('#server-connect') && !clicks.includes('#server-reconnect') && !ctx.searching, 'LM-SEARCH-05: the address is connected');
     assert.equal(ctx.isValidIpAndPort('192.0.2.1:443:garbage'), false, 'LM-SEARCH-05: IPv4:port only');
     assert.equal(ctx.isValidIpAndPort('192.0.2.1:443'), true);
+    /* RA-14-02: direct endpoint routing values belong to the endpoint, not the outer search form. */
+    for (const endpoint of [
+        'wss://example.test/arena?sip=Other',
+        'wss://example.test/arena?search=Other',
+        'wss://[2001:db8::1]:8443/Arena?key=ABC%2Fdef',
+        'wss://example.test/arena?r=EU&m=:ffa'
+    ]) {
+        reset();
+        ctx.realmode = ':party'; ctx.region = 'US';
+        realSearch(endpoint);
+        assert.equal(values['#server-ws'], endpoint, 'RA-14-02: exact endpoint preserved');
+        assert(clicks.includes('#server-connect') && !clicks.includes('#server-join') && !clicks.includes('#server-reconnect') && !ctx.searching);
+        assert.deepEqual([ctx.region, ctx.realmode], ['US', ':party'], 'endpoint query is not launch metadata');
+    }
+    reset();
+    realSearch('WSS://Example.test/Arena?key=ABC');
+    assert.equal(values['#server-ws'], 'wss://Example.test/Arena?key=ABC', 'only the scheme is normalized');
+    for (const invalid of ['wss://example.test:99999/?sip=Other', 'wss://', 'wss://example.test/#fragment', 'wss://user:pass@example.test/a']) {
+        reset();
+        realSearch(invalid);
+        assert(!clicks.includes('#server-connect') && !clicks.includes('#server-join') && !clicks.includes('#server-reconnect'), 'invalid explicit URL never becomes a join or scan');
+        assert(toasts.includes('error:lmx.ex.serverNotFound'));
+    }
+    for (const legacy of ['192.0.2.1:443', 'wss://192.0.2.1:443', 'https://agar.io/?search=wss://192.0.2.1:443']) {
+        reset();
+        realSearch(legacy);
+        assert(clicks.includes('#server-reconnect') && !clicks.includes('#server-connect'), 'legacy arena scan preserved');
+    }
+    /* RA-14-05: a malformed players_list and a closed transport are not successful empty lists.
+     * The manual search retains its existing single fallback on transport failure. */
+    reset();
+    s = search('Malformed');
+    s.open();
+    s.reply('players_list', { invalid: true });
+    assert(s.closed);
+    assert.deepEqual(searchCalls, ['Malformed']);
+    fire(8000);
+    assert.deepEqual(searchCalls, ['Malformed'], 'malformed relay response falls back once');
+    reset();
+    s = search('Closed');
+    s.open();
+    s.onclose?.();
+    assert.deepEqual(searchCalls, ['Closed']);
+    fire(8000);
+    assert.deepEqual(searchCalls, ['Closed'], 'relay close falls back once');
     /* LM-SEARCH-11: a copied link keeps the whole token (before: &variant=2 became a parameter of its own) */
     reset();
     values['#server-token'] = 'example.test:8443/arena?mode=1&variant=2';
