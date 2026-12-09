@@ -178,7 +178,8 @@ whole. Then, per requested family:
 Owners are the earning life's token or `null`: `null` is unknown, never "independent" (a day proves
 independence with `ownership` and `combat`). An input is an intent: nothing proves that the server
 acted on it. A family is never derived from another, and a position is never a drawing.
-Counterexamples: a `removed` cell was not eaten (it left the view); `relayClaims` never proves a party
+Counterexamples: a `removed` cell was not eaten (it left the view or ended: a source that cannot tell
+them apart, as Agar.io, never says which); `relayClaims` never proves a party
 member; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
 cell when the frame's `ownedLives` lists units.
 
