@@ -133,7 +133,7 @@
     /** @param {unknown} a stored tuples (untrusted) @param {number} stride @param {number} max @param {number} [typeAt] @returns {RsFlat} */
     function cleanFlat(a: unknown, stride: number, max: number, typeAt?: number): RsFlat {
         if (!Array.isArray(a)) return [];
-        var out = [];
+        var out: RsFlat = [], sorted = true;
         for (var i = 0; i + stride <= a.length && out.length < max * stride; i += stride) {
             var ok = true;
             for (var j = 0; j < stride; j++) {
@@ -141,9 +141,19 @@
                 if (j === typeAt) { if (typeof v !== 'string' || v.length !== 1 || EV_TYPES.indexOf(v) === -1) { ok = false; break; } }
                 else if (!isNum(v) || Math.abs(v) > 1e9) { ok = false; break; }
             }
-            if (ok && a[i] >= 0) for (j = 0; j < stride; j++) out.push(a[i + j]);
+            if (!ok || !(a[i] >= 0)) continue;
+            if (out.length && a[i] < out[out.length - stride]) sorted = false;
+            for (j = 0; j < stride; j++) out.push(a[i + j]);
         }
-        return out;
+        if (sorted) return out;
+        /* the readers look times up by binary search (lastIdx) and walk them in order: whole tuples
+         * in time order, those of one time as they came (#146 LM-DEEP-REPLAY-04) */
+        var order: number[] = [];
+        for (i = 0; i < out.length; i += stride) order.push(i);
+        order.sort(function (x, y) { return (out[x] as number) - (out[y] as number) || x - y; });
+        var res: RsFlat = [];
+        for (i = 0; i < order.length; i++) for (j = 0; j < stride; j++) res.push(out[order[i] + j]);
+        return res;
     }
     /* Studio data for a file or library entry: { t (deltas), s, e, c, start } */
     function makeSidecar(meta: RsLive | null | undefined, n: number, extra?: { start: number }): RsStored {
@@ -1165,6 +1175,10 @@
     function play(dir?: number) {
         cancelPendingSelection();
         urlJob.cancel();
+        /* a turn while playing goes on from the playback's time now (the clock of the old direction,
+         * between the packet handled and the next one), not from the last packet's time: no time
+         * repeated or skipped (#146 LM-DEEP-REPLAY-06) */
+        if (dir && P.playing && P.resumeT == null && P.driving && active()) P.resumeT = Math.max(tAt(P.pos), Math.min(tAt(P.pos + 1), committedTime()));
         if (dir) P.dir = dir < 0 ? -1 : 1;
         if (!REC) return;
         if (!P.driving || !active()) {
@@ -1301,7 +1315,18 @@
         }
         else seekTo(at + (dir > 0 ? 1 : -1), false);
     }
-    var leaveAt = 0;
+    /* the leave notice's confirmation (#146 LM-DEEP-REPLAY-05): one request, for 4 s, of this recording
+     * (its array) on the live connection it was given on; another recording, a replaced array, another
+     * connection or socket, a close or its use ends it */
+    var leaveOk: { at: number, key: string, arr: RsRecording, lm: LmConnection, socket: unknown, seq: number } | null = null;
+    function confirmLeave(key: string) {
+        var l = LM(), arr = recArr(key);
+        leaveOk = l && arr ? { at: Date.now(), key: key, arr: arr, lm: l, socket: l.socket, seq: l._connectSeq || 0 } : null;
+    }
+    function leaveConfirmed(key: string, arr: RsRecording, l: LmConnection) {
+        var c = leaveOk;
+        return !!c && Date.now() - c.at <= 4000 && c.key === key && c.arr === arr && c.lm === l && c.socket === l.socket && c.seq === (l._connectSeq || 0);
+    }
     /* opens the replay connection (the live server is left) and takes over in takeOver() */
     /* quiet: joined for the player (a link, Death recap), not added to the recent servers */
     function startReplay(key: string, pos: number, autoplay: boolean, quiet?: boolean) {
@@ -1314,12 +1339,12 @@
             return;
         }
         /* a live game played (also by a multibox unit only): the first Play asks before leaving it */
-        if (urlPlan(l, inReplay()) === 'ask' && Date.now() - leaveAt > 4000) {
-            leaveAt = Date.now();
+        if (urlPlan(l, inReplay()) === 'ask' && !leaveConfirmed(key, arr, l)) {
+            confirmLeave(key);
             toast('info', T('leave'));
             return;
         }
-        leaveAt = 0;
+        leaveOk = null;
         var tj: RsPending = P.pending = { key: key, arr: arr, pos: pos, autoplay: autoplay, at: Date.now() };
         /* the app's join request carries it to playReplayLM (its 500 ms timer) */
         if (window.application && typeof application.offerReplayTicket === 'function') application.offerReplayTicket('replay^' + key, tj);
@@ -1335,7 +1360,7 @@
         P.dir = 1;
         pos = Math.max(0, pos | 0);
         if (active() && rsNeed(REC).key === key) { seekTo(pos, true); return true; }
-        leaveAt = Date.now(); /* asked for: no "leaves the game" notice */
+        confirmLeave(key); /* asked for: no "leaves the game" notice */
         startReplay(key, pos, true, true);
         return true;
     }
@@ -1706,6 +1731,17 @@
         };
         return { meta: meta, data: { buf: packed.buf, lens: packed.lens, spec: spec, side: side } };
     }
+    /* a stored entry's data (untrusted) is b's: the same packet bytes and lengths, game info and Studio data */
+    function sameEntryData(a: unknown, b: RsData) {
+        var d = a && typeof a === 'object' ? a as Partial<RsData> : null;
+        var sameBytes = function (x: unknown, y: ArrayBufferLike) {
+            if (!(x instanceof ArrayBuffer) || x.byteLength !== y.byteLength) return false;
+            var u = new Uint8Array(x), v = new Uint8Array(y);
+            for (var i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
+            return true;
+        };
+        try { return !!d && sameBytes(d.buf, b.buf) && sameBytes(d.lens, b.lens) && JSON.stringify(d.spec) === JSON.stringify(b.spec) && JSON.stringify(d.side) === JSON.stringify(b.side); } catch (e) { return false; }
+    }
     function defaultName(key: string, spec: RsSpec) {
         var d = new Date(Number(spec[0]) > 0 ? Number(spec[0]) : Date.now());
         var p = window.lmUtil.pad2;
@@ -1731,8 +1767,8 @@
         if (arr._lm) side = makeSidecar(arr._lm, arr.length);
         else if (arr._lmSide) side = sideOut(arr._lmSide, arr.length);
         else side = { lmrs: 1, s: [], e: [], c: [] };
-        var entry;
-        try { entry = buildEntry({ packets: arr.slice(0, arr.length), spec: spec, side: side, key: key, name: defaultName(key, spec) }); } catch (e) {
+        var entry, n = arr.length;
+        try { entry = buildEntry({ packets: arr.slice(0, n), spec: spec, side: side, key: key, name: defaultName(key, spec) }); } catch (e) {
             /* over the size budget (LIMITS): nothing was allocated */
             arr._lmSaving = false;
             importError(e);
@@ -1741,8 +1777,10 @@
         /* arr: checked at the top */
         return libPut(entry.meta, entry.data).then(function (m) {
             rsNeed(arr)._lmSaving = false;
-            /* a recording still in progress can be saved again later (it keeps growing) */
-            if (key !== liveKey()) rsNeed(arr)._lmLib = m.id;
+            /* a recording still in progress can be saved again later (it keeps growing); one that
+             * grew or was replaced while the copy was stored is not the stored copy: it stays
+             * unsaved (#146 LM-DEEP-REPLAY-02) */
+            if (key !== liveKey() && recArr(key) === arr && rsNeed(arr).length === n) rsNeed(arr)._lmLib = m.id;
             toast('success', T('saved') + ': ' + m.name);
             refreshLibrary();
             ui();
@@ -1890,9 +1928,16 @@
              * library entry (same name, packets and size) is the one used, no other copy is stored */
             var got = r, me = validateRecord(r.entry.meta);
             libList().then(function (list) {
-                for (var i = 0; me && i < list.length; i++) if (list[i].key === me.key && list[i].packets === me.packets && list[i].bytes === me.bytes) return list[i].id;
-                return null;
-            }, function () { return null; }).then(function (id) {
+                /* name, packets and size only find the candidates; the one used has the same packets
+                 * and Studio data, byte for byte (#146 LM-DEEP-REPLAY-01) */
+                var ids: string[] = [];
+                for (var i = 0; me && i < list.length; i++) if (list[i].key === me.key && list[i].packets === me.packets && list[i].bytes === me.bytes) ids.push(list[i].id);
+                var next = function (k: number): Promise<string | null> {
+                    if (k >= ids.length || !cur()) return Promise.resolve(null);
+                    return libGet(ids[k]).then(function (o) { return sameEntryData(o.data, got.entry.data) ? ids[k] : next(k + 1); });
+                };
+                return next(0);
+            }).then(null, function () { return null; }).then(function (id) {
                 /* a newer link, closing the Studio or another replay since: not opened */
                 if (!cur()) return;
                 var key = keepLm(name, got, id);
@@ -1926,7 +1971,7 @@
              * usual notice, and Play (within a few seconds) watches from Start */
             P.pos = a;
             P.stopAt = b ? b + 1 : 0;
-            leaveAt = 0;
+            leaveOk = null;
             startReplay(key, a, true, true);
             ui();
             return;
@@ -1998,7 +2043,11 @@
             }
             return false;
         };
-        var cut = cutInterval(REC.t, a, b, { checkpoints: REC.cps, carry: REC.carry, own: ownBefore(checkpointBefore(REC.cps, a)), compact: OPT.compact, isCell: isCell, warmMs: 10000 });
+        /* Expanding Land: a clip starts only at a "clear all" whose own cells are known (a starting state
+         * the playback took there, ownBefore), else at an earlier one or packet 0, so it never loses the
+         * opcode 32 of an own cell kept by the resync, whatever was watched before (#146 LM-DEEP-REPLAY-03) */
+        var cps = REC.carry.indexOf('el') === -1 ? REC.cps : REC.cps.filter(function (c) { return c === 0 || !!(P.cpRec && P.cpRec[c]); });
+        var cut = cutInterval(REC.t, a, b, { checkpoints: cps, carry: REC.carry, own: ownBefore(checkpointBefore(cps, a)), compact: OPT.compact, isCell: isCell, warmMs: 10000 });
         var cs = cutSide(REC.side, cut.base, cut.base, cut.endT);
         var side: RsStored = { lmrs: 1, t: encodeTimes(cut.times), s: cs.s, e: cs.e, c: cs.c };
         if (cs.dl.length) side.dl = cs.dl;
@@ -2050,6 +2099,7 @@
     }
     function close() {
         if (RS.ui) RS.ui.hide();
+        leaveOk = null;
         cancelPendingSelection();
         /* a ?replay= download still running would open the Studio again when it arrives */
         urlJob.cancel();

@@ -191,7 +191,9 @@
         if (rsP && rsP.cine && rsP.cine.isBusy()) return;
         if (!smartRamp || !C.REC) return;
         var playing = P.playing || !!(P.ff && P.ff.resume);
-        if (!playing || P.dir <= 0) return;
+        if (!playing) return;
+        /* forwards only: backwards plays at the chosen speed, not the one of the last forward frame (#146 LM-DEEP-REPLAY-07) */
+        if (P.dir <= 0) { if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true); return; }
         var cur = tAt(shownPos());
         var target = computeSmartSpeed(C.REC.marks, cur, rampSavedSpeed);
         if (P.speed !== target) setSpeed(target, true);
