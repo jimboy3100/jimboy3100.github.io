@@ -245,8 +245,8 @@
         },
         /* A teammate's skin from the team list (lmTeamSkinMap, rebuilt per leaderboard): exact
          * nick first in every renderer; loose (nick without symbols) only after the name map. */
-        teamSkinUrl(nick, loose) {
-            return lmTeamSkinFor(window._lmTeamSkins, nick, loose, this._lmLooseNickMemo || (this._lmLooseNickMemo = new Map()));
+        teamSkinUrl(nick, loose, skinId, color) {
+            return lmTeamSkinFor(window._lmTeamSkins, nick, loose, this._lmLooseNickMemo || (this._lmLooseNickMemo = new Map()), skinId, color);
         },
         /* A skin URL another player sent (the team relay, the team list): the checked URL
          * (checkSkinURL) when loadSkin can fetch it (http(s) with a host that has a dot: loadSkin's own
@@ -416,15 +416,19 @@
                 }
             }
             var serverSkinUrl = explicitKeyUrl || vanillaLookup;
-            /* Chat socket / own LM custom skins take priority over agar.io server skins, but
-             * vanilla flag/free/name fallbacks never override an explicit server skin on this cell. */
+            /* A remote cell's explicit game skin is authoritative over generic relay/name aliases.
+             * A deliberate teammate override needs an exact, unambiguous matching game identity;
+             * our own profile URL remains first. Name-only cells retain the existing fallback. */
+            var identifiedTeamUrl = useC && !own && serverSkinUrl ?
+                this.teamSkinUrl(nick, false, skinKey, color ? hexColor : null) : null;
             var allowNameVanilla = useV && !serverSkinUrl;
             /* Party: several players can share a nick, so the nick+colour entry comes first,
              * as in the WebGL renderer (the canvas renderer showed the last cached nick's skin
              * for both and could switch skin whenever a frame changed renderer). */
             var partyUrl = (nick && color && typeof LM !== 'undefined' && LM && LM.gameMode === ':party') ?
                 (this._lmSkinAt(_k.nc, useC, allowNameVanilla) || this._lmSkinAt(_k.nh, useC, allowNameVanilla)) : null;
-            var skinUrl = ownUrl || partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
+            var skinUrl = ownUrl || identifiedTeamUrl || (!own && serverSkinUrl) ||
+                partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
                 (nick ? (this._lmSkinAt(nick, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.nh, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.n0, useC, allowNameVanilla) ||

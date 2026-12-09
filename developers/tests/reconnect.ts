@@ -7615,7 +7615,7 @@ pending.push((async () => {
  *     its row already copied into top5 stayed: now updateTeamPlayers drops it whatever the teamboard shows. */
 (function teamboardIdentity(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
-    interface Row { id: number; nick: string; x: number; y: number; mass: number; alive?: boolean; lbgpi: number; lastUpdatedTime?: number; color?: string; skinURL?: string }
+    interface Row { id: number; nick: string; x: number; y: number; mass: number; alive?: boolean; lbgpi: number; lastUpdatedTime?: number; color?: string; skinURL?: string; skin?: string; gameSkin?: string }
     interface HudApp { top5: Row[]; teamPlayers: Row[]; displayTop5(): void; updateTeamPlayers(): void }
     type SkinMap = { exact: Map<string, string>; loose: Map<string, string> };
     let made: { g: Record<string, unknown>; app: HudApp; rows: string[]; settings: Record<string, unknown>; ghosts: Array<{ nick: string; x: number; y: number }> } | null = null;
@@ -7638,6 +7638,9 @@ pending.push((async () => {
         vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
         vm.runInContext(tpCode, ctx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-hud.js'), ctx, { filename: 'app-hud.js' });
+        vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), ctx, { filename: 'app-skin-lookup.js' });
+        vm.runInContext(rd('LMexpress/engine/core/app/app-party-state.js'), ctx, { filename: 'app-party-state.js' });
+        g.LM = LMc; g._RE_CLAN_TAG = /\{[^}]*\}/g;
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         vm.runInContext('application.updateTeamPlayers = ({' + ppv7.symbol('application/updateTeamPlayers') + '}).updateTeamPlayers;', ctx);
         const app = g.application as HudApp;
@@ -7679,6 +7682,50 @@ pending.push((async () => {
     const skinsGot = [skinFor(ab, 'X'), skinFor(ba, 'X'), skinFor(ab, 'X', true), skinFor(shared, 'X'), skinFor(shared, 'X', true)];
     check('#146 LM-TEAM-02: two teammates of one nick with different skins get neither (exact and loose, any order); a skin they share stays',
         skinsGot[0] === null && skinsGot[1] === null && skinsGot[2] === null && skinsGot[3] === 'https://s.example/a.png' && skinsGot[4] === 'https://s.example/a.png', JSON.stringify(skinsGot));
+
+    /* RA-13-02: actual shared renderer lookup, not a second implementation. The relay's
+     * name aliases cannot mask an independently resolved explicit game identity. */
+    const skinA = 'https://s.example/game-a.png', skinB = 'https://s.example/game-b.png';
+    const relaySkin = 'https://s.example/relay.png', ownSkin = 'https://s.example/own.png';
+    const lookup = app as HudApp & {
+        customSkinsMap: Record<string, string>; vanillaSkinKeys: Record<string, string>;
+        customSkinsCache: Record<string, object>;
+        customSkinKey(nick: string, color: string, id: string | null, nameOnly?: boolean, own?: boolean): string | null;
+        flushPartyData(): void; flushSkinsMap(): void;
+    };
+    Object.assign(lookup, {
+        customSkinsMap: { '%a': skinA, '%b': skinB, X: relaySkin, 'X#ff0000': relaySkin },
+        vanillaSkinKeys: { '%a': skinA, '%b': skinB },
+        customSkinsCache: { [skinA]: {}, [skinB]: {}, [relaySkin]: {}, [ownSkin]: {} },
+        checkSkinURL: (u: string) => u, loadSkin() { }
+    });
+    settings.customSkins = true; settings.vanillaSkins = true;
+    const row = { ...mate(), skin: relaySkin, gameSkin: '%a', color: '#ff0000' };
+    const get = (id: string | null, color = '#ff0000', own = false): string | null => lookup.customSkinKey('X', color, id, !id, own);
+    g._lmTeamSkins = map([{ ...row, gameSkin: '' }]);
+    const generic = [get('%a'), get('%b'), get(null)];
+    g._lmTeamSkins = map([row]);
+    const matched = [get('%a'), get('%b'), get('%a', '#00ff00'), get(ownSkin, '#ff0000', true)];
+    g._lmTeamSkins = map([{ ...row, skin: '', skinURL: relaySkin }]);
+    const derivedOnly = get('%a');
+    g._lmTeamSkins = map([row, { ...mate(), id: 8 }]);
+    const ambiguous = get('%a');
+    g._lmTeamSkins = map([row]);
+    settings.customSkins = false;
+    const vanillaOnly = get('%a');
+    settings.customSkins = true;
+    check('RA-13-02: explicit game IDs win over generic aliases; only matching unambiguous relay evidence may override; own URL and name-only behavior stay',
+        generic.join() === [skinA, skinB, relaySkin].join() && matched.join() === [relaySkin, skinB, skinA, ownSkin].join() && ambiguous === skinA && derivedOnly === skinA && vanillaOnly === skinA,
+        JSON.stringify({ generic, matched, ambiguous, derivedOnly, vanillaOnly }));
+    lookup.top5 = [row]; g._lmTeamSkins = map(lookup.top5);
+    const liveMap = lookup.customSkinsMap, liveCache = lookup.customSkinsCache;
+    lookup.flushPartyData();
+    const relayReset = !g._lmTeamSkins && lookup.top5.length === 0 && lookup.customSkinsMap === liveMap && lookup.customSkinsCache === liveCache && get('%a') === skinA;
+    lookup.top5 = [row]; g._lmTeamSkins = map(lookup.top5);
+    lookup.flushSkinsMap();
+    check('RA-13-02: relay roster reset invalidates derived aliases without dropping game bindings or image cache; skin-map reset invalidates derived aliases',
+        relayReset && !g._lmTeamSkins && lookup.top5.length === 0 && lookup.customSkinsCache === liveCache,
+        JSON.stringify({ relayReset, derived: !!g._lmTeamSkins }));
 
     ghosts.length = 0;
     const expired: string[] = [];

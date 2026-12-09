@@ -111,6 +111,10 @@
         },
         flushPartyData() {
             this.teamPlayers = [];
+            /* These derived rows/skin aliases belong to the old relay roster. Do not let a
+             * later leaderboard rebuild resurrect them before the new roster arrives. */
+            this.top5 = [];
+            delete window._lmTeamSkins;
             /* their multibox players (#141 item 12) and whether our last position block had any */
             this._lmTeamUnits = [];
             this._lmTeamUnitsSent = false;
@@ -147,6 +151,8 @@
                 window.RecordedArenasSpecifications[window.temporaryRecordedProtocol].push(JSON.stringify(this.customSkinsMap));
             this.customSkinsMap = Object.create(null);
             this.vanillaSkinKeys = Object.create(null);
+            this.top5 = [];
+            delete window._lmTeamSkins;
             /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
              * of every server and gave name-only lookups (ghost cells) a skin from an earlier server */
             this.nickSkinSeen = Object.create(null);

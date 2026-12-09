@@ -695,7 +695,7 @@ interface LmApplication {
     /* a ready picture of url (thumbnail, cell canvas or the picture); makes nothing */
     _lmSkinShown(url: string): LmSkinPic | null;
     clearOwnCustomSkin(nick: string, color?: string | null): void;
-    teamSkinUrl(nick: string, loose?: boolean): string | null;
+    teamSkinUrl(nick: string, loose?: boolean, skinId?: string | null, color?: string | null): string | null;
     /* a skin URL another player sent, checked, when loadSkin can fetch it (http(s), host with a dot, not blank); else '' */
     _lmTeamSkinUrl(url: unknown): string;
     cacheCustomSkin(nick: string, color: string | null | undefined, skinUrl: string, vanilla?: boolean): void;
@@ -1069,7 +1069,8 @@ type LmBadgeMetrics = Record<string, number | null>;
 interface LmBadgeRec { e: string[]; f: string[]; t?: number }
 
 /* ui/team-panels.js: teammates' skins by nick (lmTeamSkinMap; loose: nick without spaces and symbols) */
-interface LmTeamSkins { exact: Map<string, string>; loose: Map<string, string> }
+interface LmTeamSkinEvidence { skinId: string; color: string; url: string }
+interface LmTeamSkins { exact: Map<string, string>; loose: Map<string, string>; gameExact: Map<string, LmTeamSkinEvidence | null> }
 /* the browsers' prefixed fullscreen API (older Safari, Firefox, IE) */
 interface Document {
     webkitFullscreenElement?: Element | null; mozFullScreenElement?: Element | null; msFullscreenElement?: Element | null;
