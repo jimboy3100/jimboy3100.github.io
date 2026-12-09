@@ -180,12 +180,23 @@ window.lmReplayGuessType = lmReplayGuessType;
 window.lmReplayApplyType = lmReplayApplyType;
 /* RP-HOST: the connection is the replay connection: its state says so, or (a Spect unit has no state,
  * the main client while it connects) its address's host is exactly imsolo.pro.replay. A live address
- * with "replay" in its path (wss://x/replay, wss://live.example/replay?x=1) is not one. */
+ * with "replay" in its path (wss://x/replay, wss://live.example/replay?x=1) is not one.
+ * The address's answer is kept for the last address read with the same parser (_lmIrcWs, _lmIrcFn):
+ * it is asked for every own cell of every world update and every frame (lmPlayGate), and each
+ * answer was one URL parse of the same address. */
+var _lmIrcWs = '', _lmIrcFn: typeof _lmAddrParts | null = null, _lmIrcHit = false;
 function lmIsReplayConn(lm: { readonly _lmConnState?: LmConnState | undefined, readonly ws?: string | null | undefined } | null | undefined): boolean {
     if (!lm) return false;
     if (lm._lmConnState === 'replay') return true;
-    if (typeof lm.ws !== 'string' || !lm.ws) return false;
-    return typeof _lmAddrParts === 'function' ? _lmAddrParts(lm.ws).host === 'imsolo.pro.replay' : /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(lm.ws);
+    var ws = lm.ws;
+    if (typeof ws !== 'string' || !ws) return false;
+    if (typeof _lmAddrParts !== 'function') return /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(ws);
+    if (ws !== _lmIrcWs || _lmAddrParts !== _lmIrcFn) {
+        _lmIrcHit = _lmAddrParts(ws).host === 'imsolo.pro.replay';
+        _lmIrcWs = ws;
+        _lmIrcFn = _lmAddrParts;
+    }
+    return _lmIrcHit;
 }
 window.lmIsReplayConn = lmIsReplayConn;
 /* RP-CARRY: what a Replay Studio checkpoint (its grab) keeps besides the copied fields, read here so
