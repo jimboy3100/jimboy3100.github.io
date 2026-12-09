@@ -433,7 +433,8 @@ function createAudioEnv(opts) {
         chJs.includes('teammatePingSound') && chJs.includes('_lmTm.id == plId') &&
         wsJs.includes('_lmResetAudioSession') &&
         clJs.includes('this.x, this.y') &&
-        hhJs.includes('LM.viewX, LM.viewY') &&
+        /* merge ready: a notification of any owner, not positional (Classic parity) */
+        hhJs.includes("app.playSound(app._lmOptSound('mergeReady'));") && !hhJs.includes('LM.viewX, LM.viewY') &&
         mbJs.includes('wx, wy'));
 }
 /* 10. Audit A02-A14 behaviors: non-Classic pack + dedup, delayed rejection, burst drop on reuse, 10s lifetime, Classic menu parity, HRTF sign, secondary unit fallback, bounded cueAt */

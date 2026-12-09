@@ -346,8 +346,10 @@
         if (beepNow && now - _lastBeep > 1500) {
             _lastBeep = now;
             var app = window.application;
+            /* a notification for any of the owners (main player or a unit): not positional, as
+             * before #144 (at the main player's position it panned a unit's beep away from it) */
             if (app && app._lmOptSound && app.playSound)
-                app.playSound(app._lmOptSound('mergeReady'), LM.viewX, LM.viewY);
+                app.playSound(app._lmOptSound('mergeReady'));
         }
     }
     /* ───────────────────────── 3. mass text (called by both renderers) ───────────────────────── */

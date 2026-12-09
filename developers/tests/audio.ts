@@ -491,7 +491,8 @@ function createAudioEnv(opts?: {
         chJs.includes('teammatePingSound') && chJs.includes('_lmTm.id == plId') &&
         wsJs.includes('_lmResetAudioSession') &&
         clJs.includes('this.x, this.y') &&
-        hhJs.includes('LM.viewX, LM.viewY') &&
+        /* merge ready: a notification of any owner, not positional (Classic parity) */
+        hhJs.includes("app.playSound(app._lmOptSound('mergeReady'));") && !hhJs.includes('LM.viewX, LM.viewY') &&
         mbJs.includes('wx, wy'));
 }
 
