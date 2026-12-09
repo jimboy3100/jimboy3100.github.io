@@ -391,9 +391,9 @@ function verifyTouchLaptopHud(): void {
     const hud = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-hud.js'), 'utf8');
     assert(hud.indexOf("document.querySelector('#lm-mobile-css[data-lm-phone]')") >= 0 && hud.indexOf("document.getElementById('lm-mobile-css')") < 0,
         'app-hud.js: the stats line is skipped only under the phone stylesheet, not on a touch laptop');
-    for (const fn of ['compactStats', 'tabletAware'])
-        assert(new RegExp('if \\(_lmmTouchOnly\\)\\s*\\(function ' + fn + '\\(').test(code), 'LMmobile.js: ' + fn + ' runs on phones only');
-    for (const fn of ['fitLeaderboard', 'hudTaps'])
+    /* compactStats is called only on phones; tabletAware runs again on resize and returns at once on a touch laptop (#146 LM-C07) */
+    assert(/if \(_lmmTouchOnly\)\s*\(function compactStats\(/.test(code), 'LMmobile.js: compactStats runs on phones only');
+    for (const fn of ['tabletAware', 'fitLeaderboard', 'hudTaps'])
         assert(new RegExp('function ' + fn + '\\(\\) \\{\\s*(/\\*[^*]*\\*/\\s*)?if \\(!_lmmTouchOnly\\)\\s*return;').test(code), 'LMmobile.js: ' + fn + ' does nothing on a touch laptop');
     console.log('ok LMmobile.js: a touch laptop keeps its desktop HUD (controls\' own styles only; ' + ids.length + ' #lm- selectors), phones keep theirs');
 }
