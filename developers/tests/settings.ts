@@ -344,6 +344,15 @@ const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSett
             A('https://example.com/banners/dyinglightback0.jpg') === 'https://example.com/banners/dyinglightback0.jpg' &&
             V('commandSound', 'https://example.com/s.mp3') === 'https://example.com/s.mp3');
     }
+    /* a stored or imported theme colour is at most 60 characters (the Theme Workshop's limit): one of any
+     * length of letters ("x" x 100000) or of an rgba() was kept, saved and put into the CSS */
+    if (typeof TV === 'function') {
+        const long = 'rgba(' + '1,'.repeat(40) + '1)';
+        check('theme colour: one longer than 60 characters is refused (the default stays), colours up to 60 are kept',
+            TV('mainColor', 'x'.repeat(100000)) === undefined && TV('mainColor', long) === undefined && TV('mainColor', 'a'.repeat(61)) === undefined &&
+            TV('mainColor', 'rgba(255, 255, 255, 0.30000000000000004)') === 'rgba(255, 255, 255, 0.30000000000000004)' &&
+            TV('mainColor', 'lightgoldenrodyellow') === 'lightgoldenrodyellow' && TV('mainColor', '#01020304') === '#01020304');
+    }
 }
 
 // ── #80 AY / BD1 the one JSON reader (agar-identity.js readLocalStorageJSON): a refused read is never

@@ -1111,8 +1111,10 @@ function lmThemeValue(key, value) {
         var s = lmAssetAddress(value);
         if (rule && rule.choices)
             return rule.choices.indexOf(s) >= 0 ? s : undefined;
+        /* at most 60 characters, as the Theme Workshop takes (no colour value is longer): a stored or
+         * imported "colour" of any length of letters or digits was kept, saved and put into the CSS */
         if (rule && rule.color)
-            return LM_THEME_COLOR.test(s) ? s : undefined;
+            return s.length <= 60 && LM_THEME_COLOR.test(s) ? s : undefined;
         if (/^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none')
             return undefined;
         return s;
