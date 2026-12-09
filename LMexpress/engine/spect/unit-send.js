@@ -152,7 +152,7 @@
         _lmAimSend() {
             if (this.player === true && !this._lmCentreOk())
                 return false;
-            var lined = (window.followStraight || legendmod.dance) && !legendmod.lineSplitActive && window.multiboxPlayerEnabled === this.number;
+            var lined = this._lmAimLined();
             /* a crazy double split holds the position: nothing goes out, the keep-moving offset stays */
             if (!lined && this._lmAimHeld())
                 return false;
@@ -182,6 +182,21 @@
             if (ok === true)
                 this._lmKeepAim(rx, ry);
             return ok;
+        },
+        /** @returns {boolean} */
+        _lmAimLined() {
+            return !!((window.followStraight || legendmod.dance) && !legendmod.lineSplitActive && window.multiboxPlayerEnabled === this.number);
+        },
+        /** @returns {boolean} */
+        /* The aim a split or feed goes with (#146 LM-B50): it went out, or a crazy double split holds it on
+         * purpose (no packet needed: the server keeps the held target). A unit without the centre of this
+         * life, or an aim that was refused, sends no split or feed: it would go toward the old target. */
+        _lmAimForAct() {
+            if (this.player === true && !this._lmCentreOk())
+                return false;
+            if (!this._lmAimLined() && this._lmAimHeld())
+                return true;
+            return this._lmAimSend() === true;
         },
         /** @returns {boolean} */
         /* Is the aim of this unit held by a crazy double split (window.lockPosition): the one pressed
@@ -352,12 +367,14 @@
         },
         sendEject() {
             /* aim like the split (it sent the raw cursor: no line lock / dance, no held position) */
-            this._lmAimSend();
+            if (!this._lmAimForAct())
+                return false;
             return this.sendAction(21);
         },
         sendSplit() {
             /* aim like the cursor loop (line lock / dance); a crazy split keeps the held position */
-            this._lmAimSend();
+            if (!this._lmAimForAct())
+                return false;
             if (!this.sendAction(17))
                 return false;
             this._lmEmitSplit(1);
@@ -377,7 +394,8 @@
          * event for all pieces, as the main player's; the fallback's single splits send their own */
         sendDoubleSplit() {
             if (this._usesMultiSplitOpcodes()) {
-                this._lmAimSend();
+                if (!this._lmAimForAct())
+                    return false;
                 if (!this.sendAction(28))
                     return false;
                 this._lmEmitSplit(2);
@@ -387,7 +405,8 @@
         },
         sendTripleSplit() {
             if (this._usesMultiSplitOpcodes()) {
-                this._lmAimSend();
+                if (!this._lmAimForAct())
+                    return false;
                 if (!this.sendAction(26))
                     return false;
                 this._lmEmitSplit(3);
@@ -397,7 +416,8 @@
         },
         sendQuadSplit() {
             if (this._usesMultiSplitOpcodes()) {
-                this._lmAimSend();
+                if (!this._lmAimForAct())
+                    return false;
                 if (!this.sendAction(27))
                     return false;
                 this._lmEmitSplit(4);

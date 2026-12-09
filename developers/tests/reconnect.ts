@@ -7472,13 +7472,15 @@ pending.push((async () => {
         uCtx.window = uCtx;
         vm.createContext(uCtx);
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
-        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze']
+        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
+            '_lmAimForAct', '_lmAimLined', '_lmAimHeld']
             .map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n');
         const unit = vm.runInContext('({' + protoMethods + '})', uCtx) as {
             sendEject(): boolean; sendSplit(): boolean; sendDoubleSplit(): boolean;
-            _lmAimSend(): void; _lmEmitSplit(): void; sendAction(op: number): boolean;
+            _lmAimSend(): boolean; _lmEmitSplit(): void; sendAction(op: number): boolean;
         };
-        unit._lmAimSend = () => { };
+        /* the aim went out (#146 LM-B50: a split or feed goes only with its aim) */
+        unit._lmAimSend = () => true;
         unit._lmEmitSplit = () => { uEmits++; };
         unit.sendAction = () => uWire;
         const uf1 = unit.sendSplit(), uf2 = unit.sendDoubleSplit(), uf3 = unit.sendEject();
@@ -8152,6 +8154,48 @@ pending.push((async () => {
         check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind',
             solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:',
             JSON.stringify({ solo, hidden, replay }));
+    }
+
+    /* pass 13 LM-B50: a unit's split, feed and atomic double split go only with their aim (the real unit-send.js
+     * methods; sendPosition and sendAction record): normal, a centre of another life, a refused aim, and the
+     * crazy split's intentional hold (no new aim packet, the action goes) */
+    {
+        const usSrc = rd('LMexpress/engine/spect/unit-send.js');
+        const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
+        const uCtx: Record<string, unknown> = { console: quiet, Date, Math, Object, Array, Number, legendmod: { serverType: 'imsolo', pause: false, dance: false } };
+        uCtx.window = uCtx;
+        vm.createContext(uCtx);
+        type AimUnit = {
+            sendEject(): boolean; sendSplit(): boolean; sendDoubleSplit(): boolean;
+            player: boolean; active: boolean; number: number; playerX: number; playerY: number; _lmLife: number; _lmCentreLife: number;
+            _lmAimTarget(): number[]; convertX(v: number): number; convertY(v: number): number; transformReady(): boolean;
+            _lmKeepAim(): void; _lmEmitSplit(): void; sendPosition(x: number): boolean; sendAction(op: number): boolean;
+        };
+        const mkUnit = (posOk: boolean, centreLife: number, out: string[]): AimUnit => {
+            const u = vm.runInContext('({' + names.map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n') + '})', uCtx) as AimUnit;
+            Object.assign(u, {
+                player: true, active: true, number: 2, playerX: 0, playerY: 0, _lmLife: 2, _lmCentreLife: centreLife,
+                _lmAimTarget: () => [1000, 200], convertX: (v: number) => v, convertY: (v: number) => v, transformReady: () => true,
+                _lmKeepAim() { }, _lmEmitSplit() { },
+                sendPosition: (x: number) => { out.push((posOk ? '16:' : 'refused16:') + x); return posOk; },
+                sendAction: (op: number) => { out.push(String(op)); return true; }
+            });
+            return u;
+        };
+        const runAll = (posOk: boolean, centreLife: number, hold: boolean): string => {
+            uCtx.lockPosition = hold;
+            const out: string[] = [];
+            const u = mkUnit(posOk, centreLife, out);
+            uCtx._lmLockBy = hold ? { to: u } : null;
+            const r = [u.sendSplit(), u.sendEject(), u.sendDoubleSplit()].join();
+            uCtx.lockPosition = false; uCtx._lmLockBy = null;
+            return r + '|' + out.join();
+        };
+        const normal = runAll(true, 2, false), stale = runAll(true, 1, false), refused = runAll(false, 2, false), held = runAll(true, 2, true);
+        check('multibox LM-B50 (pass 13): a unit\'s split, feed and double split go with their aim; a centre of another life or a refused aim sends no action; the crazy split hold sends the action without an aim',
+            normal === 'true,true,true|16:1000,17,16:1000,21,16:1000,28' && stale === 'false,false,false|' &&
+            refused === 'false,false,false|refused16:1000,refused16:1000,refused16:1000' && held === 'true,true,true|17,21,28',
+            JSON.stringify({ normal, stale, refused, held }));
     }
 })();
 

@@ -457,6 +457,10 @@ interface Spect {
     sendCursor(): void;
     _lmAimSend(): boolean;
     _lmAimHeld(): boolean;
+    /* a held Limit position / dance key steers this unit (#146 LM-B50: one owner of that test) */
+    _lmAimLined(): boolean;
+    /* before a split or feed: the aim went out or is held on purpose (#146 LM-B50) */
+    _lmAimForAct(): boolean;
     _lmKeepAim(rx: number, ry: number): void;
     _lmAimPtOk(): LmAimPoint | null;
     _lmCentreOk(): boolean;

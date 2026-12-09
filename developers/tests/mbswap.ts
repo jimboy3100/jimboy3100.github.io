@@ -345,7 +345,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
     const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
     /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
-    const aimM = ['    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
+    const aimM = ['    _lmAimSend() {', '    _lmAimLined() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
     if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves / lmMbInactiveMode / lmAimBackpressure found', false);
     else {
         /* P1 (legendmod) and one unit (P2) with the real send code; the tick of P2's cursor loop is
@@ -362,7 +362,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 ' playerX: 1000, playerY: 1000, viewXTrue: 1000, viewYTrue: 1000, cursorX: 4000, cursorY: 1000, distX: 0, distY: 0 });\n' +
                 'window.userBots = {};\n' +
                 'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype; Unit.prototype.sendCursor = _lmC.sendCursor;\n' +
-                'Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim; Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk; Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                'Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimLined = _lmC._lmAimLined; Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim; Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk; Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
                 ' legendmod.translateX = function (x) { return 10000 - x; }; legendmod.translateY = function (y) { return 10000 - y; };\n' +
                 'Object.assign(Unit.prototype, { convertX(x) { return x; }, convertY(y) { return y; }, rawToWorldX(x) { return x; }, rawToWorldY(y) { return y; },\n' +
                 ' worldToRawX(x) { return x; }, worldToRawY(y) { return y; }, sendPosition(x, y) { sent.push("P2 " + Math.round(x) + "," + Math.round(y)); return true; } });', c);
@@ -610,7 +610,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             c.sent = sent; c.setInterval = (f: () => void) => { c.tick = f; return 1; }; c.clearInterval = () => { };
             vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\n' +
                 'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype;\n' +
-                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend;\n' +
+                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimLined = _lmC._lmAimLined;\n' +
                 'Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim;\n' +
                 'Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
                 'Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
@@ -671,7 +671,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             const createV = block(sp, '    createView(value) {');
             vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\nwindow.__views = [];\n' +
                 'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + '\n' + createV + '\n' + realSendPos + ' }).prototype;\n' +
-                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend;\n' +
+                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimLined = _lmC._lmAimLined;\n' +
                 'Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim;\n' +
                 'Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
                 'Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
