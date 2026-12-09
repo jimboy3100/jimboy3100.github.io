@@ -59,6 +59,8 @@
             yt5url: DEFAULT_MEDIA.yt5url, yt6url: DEFAULT_MEDIA.yt6url
         };
     }
+    /* a video id as the chat shows it ([yt]id[/yt]: app-chat-upload.js parseMessage) */
+    var YT_ID = /^[\w-]{11}$/;
     /** @param {number | string} n slot 1-6 */
     function sendIcon(n) {
         var url = window.lmWinGet('pic' + n + 'urlimg');
@@ -92,7 +94,8 @@
         var clantag = $ ? $('#clantag').val() : '';
         if (clantag !== '') {
             var url = window.lmWinGet('yt' + n + 'url');
-            if (url && window.application && typeof window.application.sendChatMessage === 'function') {
+            /* only a video id the chat shows (YT_ID), as setYtUrl keeps it */
+            if (url && YT_ID.test(String(url)) && window.application && typeof window.application.sendChatMessage === 'function') {
                 window.application.sendChatMessage(101, '[yt]' + url + '[/yt]');
             }
         }
@@ -123,7 +126,17 @@
          * which no chat shows as a video (parseMessage takes an 11-character id) */
         var ytId = LM.chat && typeof LM.chat.youtubeId === 'function' ? LM.chat.youtubeId : null;
         var parsed = ytId ? ytId(raw) : (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
-        var val = parsed || raw || defaults['yt' + n + 'url'] || '';
+        /* only an id the chat shows as a video (YT_ID: exactly 11 characters) is kept (#146
+         * LM-SOFT-MEDIA-01): any other text (an id of 6 or 20 characters, another site's link) was stored
+         * and sent as [yt]text[/yt], which every chat shows as that text. It changes nothing: the slot
+         * keeps the video it had (also when the value stored before is read at start) */
+        var val = YT_ID.test(String(parsed || '')) ? String(parsed) : YT_ID.test(raw) ? raw : '';
+        if (!val) {
+            var kept = String(window.lmWinGet('yt' + n + 'url') || '');
+            if (window.toastr && typeof window.toastr.warning === 'function' && typeof window.lmT === 'function')
+                window.toastr.warning(window.lmT('modules.chat.ytInvalid'));
+            return YT_ID.test(kept) ? kept : defaults['yt' + n + 'url'] || '';
+        }
         window.lmWinSet('yt' + n + 'url', val);
         window.lmUtil.lsSet('yt' + n + 'urlimg', val);
         return val;
