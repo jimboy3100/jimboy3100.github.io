@@ -428,17 +428,57 @@ if (!(window as LmStandbyWindow).recovery) {
              * Delta's. Never: server-sent code (248/252), the freeze (253), the local IP (133), the mod
              * detector (134), WebRTC. Every handler and timer checks that so is still this relay's
              * socket (live), so a replaced socket writes nothing. */
+            var v7NextGen = 0;
             function v7Transport(so: LmInnerSocket): LmRelayV7 {
                 var C = lmPpv7Codec;
-                var sent: LmRelayV7Sent = {};
+                var gen = ++v7NextGen;
                 var peers: Record<number, number> = {}, peerCount = 0;
+                var units: Record<number, LmV7Unit> = {};
+                var pendingTabs: Record<number, { slot: number; roomGen: number }> = {};
+                var ownPids: Record<number, number> = {};
+                var tabSeq = 1;
+                var tabBase = Math.floor(Math.random() * 2000000000) + 1;
+                function allocTab(): number {
+                    var t = ((tabBase + (tabSeq++)) % 2147483646) + 1;
+                    while (t in pendingTabs) t = ((tabBase + (tabSeq++)) % 2147483646) + 1;
+                    return t;
+                }
+                var chatRecent: { u: number; p: number; t: number; n: string; m: string; at: number }[] = [];
                 var st: LmRelayV7 = {
-                    conn: -1, tab: Math.floor(Math.random() * 2147483647) + 1, pid: 0,
+                    gen: gen, roomGen: 1, activeSlot: 1, appJoined: false, appPid: 0,
+                    conn: -1, tab: allocTab(), pid: 0,
                     nick: '', skin: '', cColor: null, pColor: null, x: null, y: null, mass: 0, alive: false,
-                    room: ['', '', '', 'FFA', ''], token16: false, roomSent: '',
+                    room: ['', '', '', 'FFA', ''], token16: false, seen16Since9: false, lastRawToken9: '', roomSent: '',
                     timer: null, roomTimer: null, openedAt: 0, firstOp: -1,
-                    stop: stop, onOpen: onOpen, onClose: onClose, onData: onData, fromApp: fromApp
+                    stop: stop, onOpen: onOpen, onClose: onClose, onData: onData, fromApp: fromApp,
+                    updateUnit: updateUnit, removeUnit: retireUnit, setActiveSlot: setActiveSlot
                 };
+                function ensureUnit(slot: number, seedMain?: boolean): LmV7Unit {
+                    if (slot < 1 || slot > 6) slot = 1;
+                    if (units[slot]) return units[slot]!;
+                    var isFirst = slot === 1 && seedMain !== false && !units[1];
+                    var u: LmV7Unit = {
+                        slot: slot,
+                        tab: isFirst ? st.tab : allocTab(),
+                        pid: 0,
+                        roomGen: st.roomGen,
+                        pending: false,
+                        retired: false,
+                        fromBlock: false,
+                        nick: slot === 1 ? st.nick : '',
+                        skin: slot === 1 ? st.skin : '',
+                        cColor: slot === 1 ? st.cColor : null,
+                        pColor: slot === 1 ? st.pColor : null,
+                        x: slot === 1 ? st.x : null,
+                        y: slot === 1 ? st.y : null,
+                        mass: slot === 1 ? st.mass : 0,
+                        alive: slot === 1 ? st.alive : false,
+                        sent: {}
+                    };
+                    units[slot] = u;
+                    return u;
+                }
+                ensureUnit(1, true);
                 /* no handshake and registration within 8 s: fall back */
                 st.timer = setTimeout(function () {
                     st.timer = null;
@@ -447,12 +487,42 @@ if (!(window as LmStandbyWindow).recovery) {
                 return st;
 
                 function live(): boolean {
-                    return !_lmClosed && self.sockets[i] === so && so._lmV7 === st;
+                    return !_lmClosed && self.sockets[i] === so && so._lmV7 === st && st.gen === gen;
                 }
                 function stop(): void {
                     if (st.timer !== null) clearTimeout(st.timer);
                     if (st.roomTimer !== null) clearTimeout(st.roomTimer);
                     st.timer = st.roomTimer = null;
+                }
+                function currentActiveSlot(): number {
+                    try {
+                        var reg = (window as LmStandbyWindow).lmMbPlayers;
+                        if (reg && typeof reg.activeSlot === 'number' && reg.activeSlot >= 1 && reg.activeSlot <= 6) {
+                            st.activeSlot = reg.activeSlot;
+                        }
+                    } catch (e) { }
+                    return st.activeSlot;
+                }
+                function hasRegistered(): boolean {
+                    for (var k in ownPids) if (ownPids[k]) return true;
+                    return false;
+                }
+                function syncPrimaryPid(): void {
+                    var act = units[currentActiveSlot()];
+                    if (act && act.pid) {
+                        st.pid = act.pid;
+                        so.playerID = act.pid;
+                        return;
+                    }
+                    for (var s = 1; s <= 6; s++) {
+                        if (units[s] && units[s]!.pid) {
+                            st.pid = units[s]!.pid;
+                            so.playerID = st.pid;
+                            return;
+                        }
+                    }
+                    st.pid = 0;
+                    so.playerID = 0;
                 }
                 function out(buf: ArrayBuffer): void {
                     if (!live() || so.readyState !== 1) return;
@@ -471,6 +541,19 @@ if (!(window as LmStandbyWindow).recovery) {
                         self.settedOnmsg({ data: buf } as MessageEvent<ArrayBuffer>);
                     } catch (e) { }
                 }
+                function clearPeers(notify: boolean): void {
+                    var ids: number[] = [];
+                    for (var k in peers) {
+                        var id = +k;
+                        if (id > 0) ids.push(id);
+                    }
+                    peers = {};
+                    peerCount = 0;
+                    if (notify && ids.length) {
+                        var rm = C.v7RemoveList(ids);
+                        if (rm) deliver(rm);
+                    }
+                }
                 /* why it fell back, for the console line: the close (code, reason, wasClean), the stage
                  * reached, how long the socket was open and the first server opcode */
                 function diag(ev?: CloseEvent): string {
@@ -488,6 +571,7 @@ if (!(window as LmStandbyWindow).recovery) {
                  * /ws socket at once (lmRelayV7Wanted is false from now on) */
                 function fallback(reason: LmRelayV7Reason, ev?: CloseEvent): void {
                     if (!live()) return;
+                    clearPeers(true);
                     var w = window as LmStandbyWindow;
                     if (!w._lmRelayV7Off) {
                         w._lmRelayV7Off = reason;
@@ -501,6 +585,9 @@ if (!(window as LmStandbyWindow).recovery) {
                         } catch (e) { }
                     }
                     stop();
+                    pendingTabs = {};
+                    ownPids = {};
+                    units = {};
                     so.onopen = so.onmessage = so.onclose = so.onerror = null;
                     so.queue.length = 0;
                     so.playerID = 0;
@@ -515,14 +602,16 @@ if (!(window as LmStandbyWindow).recovery) {
                 }
                 /* true: handled (the fallback); else the usual reconnect, again to /delta7 */
                 function onClose(ev?: CloseEvent): boolean {
-                    if (!st.pid) {
+                    if (!hasRegistered()) {
                         fallback('closed', ev);
                         return true;
                     }
                     stop();
+                    pendingTabs = {};
                     return false;
                 }
                 function peer(pid: number, conn: number): void {
+                    if (ownPids[pid]) return;
                     if (!(pid in peers)) {
                         if (peerCount >= 256) {
                             peers = {};
@@ -542,26 +631,108 @@ if (!(window as LmStandbyWindow).recovery) {
                     for (var k = 0; k < line.length; k++) v.setUint16(10 + 2 * k, line.charCodeAt(k), true);
                     return v.buffer;
                 }
-                /* our 16 record: what changed since the last one (all of it after the registration) */
-                function players(full: boolean): void {
-                    if (!st.pid || st.conn < 0 || !live()) return;
+                function requestUnitReg(u: LmV7Unit): void {
+                    if (!live() || st.conn < 0 || u.retired || u.pid || u.pending) return;
+                    u.pending = true;
+                    u.roomGen = st.roomGen;
+                    pendingTabs[u.tab] = { slot: u.slot, roomGen: st.roomGen };
+                    out(C.v7RegisterTab(u.tab));
+                }
+                function retireUnit(slot: number): void {
+                    var u = units[slot];
+                    if (!u) return;
+                    u.retired = true;
+                    delete pendingTabs[u.tab];
+                    u.pending = false;
+                    delete units[slot];
+                    if (u.pid) {
+                        var oldPid = u.pid;
+                        delete ownPids[oldPid];
+                        out(C.v7RemoveTab(oldPid));
+                        if (st.pid === oldPid) syncPrimaryPid();
+                    }
+                }
+                function buildUnitOut(u: LmV7Unit, full: boolean): LmV7Out | null {
+                    if (!u || u.retired || !u.pid || st.conn < 0 || !live()) return null;
                     /* quadrant: always -1 (unknown), as Delta when it cannot tell. Delta's quadrant is its own
                      * orientation vote (4 slots); LM computes none of that kind and never votes in it */
-                    var q = -1;
-                    var rec: LmV7Out = { playerID: st.pid, clientID: st.conn };
-                    if (full || sent.nick !== st.nick) rec.nick = sent.nick = st.nick;
-                    if (full || sent.skin !== st.skin) rec.customSkin = sent.skin = st.skin;
-                    if (st.cColor !== null && (full || sent.cColor !== st.cColor)) rec.customColor = sent.cColor = st.cColor;
-                    if (st.pColor !== null && (full || sent.pColor !== st.pColor)) rec.pColor = sent.pColor = st.pColor;
-                    if (st.x !== null && st.y !== null && (full || sent.x !== st.x || sent.y !== st.y || sent.mass !== st.mass)) {
-                        rec.x = sent.x = st.x;
-                        rec.y = sent.y = st.y;
-                        rec.mass = sent.mass = st.mass;
+                    var q = -1, s = u.sent;
+                    var rec: LmV7Out = { playerID: u.pid, clientID: st.conn };
+                    if (full || s.nick !== u.nick) rec.nick = s.nick = u.nick;
+                    if (full || s.skin !== u.skin) rec.customSkin = s.skin = u.skin;
+                    if (u.cColor !== null && (full || s.cColor !== u.cColor)) rec.customColor = s.cColor = u.cColor;
+                    if (u.pColor !== null && (full || s.pColor !== u.pColor)) rec.pColor = s.pColor = u.pColor;
+                    if (u.x !== null && u.y !== null && (full || s.x !== u.x || s.y !== u.y || s.mass !== u.mass)) {
+                        rec.x = s.x = u.x;
+                        rec.y = s.y = u.y;
+                        rec.mass = s.mass = u.mass;
                     }
-                    if (full || sent.alive !== st.alive) rec.alive = sent.alive = st.alive;
-                    if (full || sent.quad !== q) rec.quadrant = sent.quad = q;
-                    var b = C.v7Players(rec);
+                    if (full || s.alive !== u.alive) rec.alive = s.alive = u.alive;
+                    if (full || s.quad !== q) rec.quadrant = s.quad = q;
+                    if (u.slot === currentActiveSlot()) {
+                        st.nick = u.nick; st.skin = u.skin; st.cColor = u.cColor; st.pColor = u.pColor;
+                        st.x = u.x; st.y = u.y; st.mass = u.mass; st.alive = u.alive;
+                    }
+                    return rec;
+                }
+                /* our 16 record(s): what changed since the last one (all of it after the registration) */
+                function players(full: boolean, targetUnit?: LmV7Unit): void {
+                    var u = targetUnit || ensureUnit(currentActiveSlot());
+                    var rec = buildUnitOut(u, full);
+                    if (!rec) return;
+                    var b = C.v7PlayersBatch([rec]);
                     if (b) out(b);
+                }
+                function publishUnitsBatch(list: LmV7Unit[], full: boolean): void {
+                    if (!live() || st.conn < 0 || !list.length) return;
+                    var recs: LmV7Out[] = [];
+                    for (var idx = 0; idx < list.length; idx++) {
+                        var rec = buildUnitOut(list[idx]!, full);
+                        if (rec) recs.push(rec);
+                    }
+                    var b = C.v7PlayersBatch(recs);
+                    if (b) out(b);
+                }
+                function setActiveSlot(slot: number): void {
+                    if (!(slot >= 1 && slot <= 6) || !live()) return;
+                    st.activeSlot = slot;
+                    var u = ensureUnit(slot);
+                    if (st.conn >= 0) {
+                        if (u.pid) syncPrimaryPid();
+                        else if (!u.pending) requestUnitReg(u);
+                    }
+                }
+                function updateUnit(slot: number, patch: LmV7UnitPatch): void {
+                    if (!(slot >= 1 && slot <= 6) || !live()) return;
+                    var u = ensureUnit(slot);
+                    if (patch.nick !== undefined) u.nick = patch.nick;
+                    if (patch.skin !== undefined) u.skin = patch.skin;
+                    if (patch.cColor !== undefined) u.cColor = patch.cColor;
+                    if (patch.pColor !== undefined) u.pColor = patch.pColor;
+                    if (patch.x !== undefined) u.x = patch.x;
+                    if (patch.y !== undefined) u.y = patch.y;
+                    if (patch.mass !== undefined) u.mass = patch.mass;
+                    if (patch.alive !== undefined) u.alive = patch.alive;
+                    if (st.conn >= 0) {
+                        if (u.pid) players(false, u);
+                        else if (!u.pending) requestUnitReg(u);
+                    }
+                }
+                function onRoomFieldChange(prevKey: string): void {
+                    var nextKey = st.room.join('\n');
+                    if (nextKey === prevKey) return;
+                    /* A room change after an in-flight tab registration or previous room advances roomGen
+                     * so stale pre-change opcode 1 callbacks cannot resurrect/bind to the new room. */
+                    if (st.roomSent !== '' || Object.keys(pendingTabs).length > 0) {
+                        st.roomGen++;
+                        for (var s = 1; s <= 6; s++) {
+                            var u = units[s];
+                            if (u && u.pending) {
+                                u.pending = false;
+                                u.tab = allocTab();
+                            }
+                        }
+                    }
                 }
                 /* the room once the connection is established, at most once per turn (LM sends its parts
                  * one by one: 11, 15, 16, then 9) and only when it changed, unless forced */
@@ -569,8 +740,16 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!live() || st.conn < 0) return;
                     var r = st.room, key = r.join('\n');
                     if (!force && key === st.roomSent) return;
+                    var changedRoom = st.roomSent !== '' && key !== st.roomSent;
                     st.roomSent = key;
+                    if (changedRoom) clearPeers(true);
                     out(C.v7Room(r[0], r[1], r[2], r[3], r[4]));
+                    if (changedRoom) {
+                        for (var s = 1; s <= 6; s++) {
+                            var u = units[s];
+                            if (u && !u.retired && !u.pid && !u.pending) requestUnitReg(u);
+                        }
+                    }
                 }
                 function queueRoom(): void {
                     if (st.roomTimer !== null) return;
@@ -580,7 +759,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     }, 0);
                 }
                 /* UTF-16 units from byte at to the end (strToBuff, no end mark), at most 1024 */
-                function units(v: DataView, at: number): string {
+                function unitsText(v: DataView, at: number): string {
                     var s = '';
                     for (var o = at; o + 1 < v.byteLength && s.length < 1024; o += 2) s += String.fromCharCode(v.getUint16(o, true));
                     return s;
@@ -588,29 +767,70 @@ if (!(window as LmStandbyWindow).recovery) {
                 function color(s: string): number | null {
                     return /^#[0-9a-fA-F]{6}$/.test(s) ? parseInt(s.slice(1), 16) : null;
                 }
+                function mbSlotActive(slot: number): boolean {
+                    try {
+                        var list = (window as LmStandbyWindow).lmMbUnits && (window as LmStandbyWindow).lmMbUnits!();
+                        if (!Array.isArray(list)) return false;
+                        for (var k = 0; k < list.length; k++) {
+                            var item = list[k] as { slotId?: number } | null;
+                            if (item && (item.slotId || 2) === slot) return true;
+                        }
+                    } catch (e) { }
+                    return false;
+                }
                 function fromApp(data: ArrayBuffer): void {
                     if (!live() || !data || !data.byteLength) return;
                     try {
                         var v = new DataView(data), op = v.getUint8(0);
+                        var act = ensureUnit(currentActiveSlot());
                         switch (op) {
                             case 1: /* spawn */
                             case 2: /* death */
-                                st.alive = op === 1;
-                                players(false);
+                                act.alive = op === 1;
+                                st.alive = act.alive;
+                                players(false, act);
                                 return;
-                            case 10: st.nick = units(v, 1); players(false); return;
-                            case 12: st.skin = units(v, 1); players(false); return;
-                            case 13: st.cColor = color(units(v, 1)); players(false); return;
-                            case 14: st.pColor = color(units(v, 1)); players(false); return;
-                            case 11: st.room[1] = units(v, 1).substring(0, 255); queueRoom(); return;
-                            case 15: st.room[4] = units(v, 1).substring(0, 255); queueRoom(); return;
-                            case 16: /* the server token as Delta's token (base64 where Delta's is) */
-                                st.room[0] = units(v, 1).substring(0, 255);
-                                st.token16 = true;
+                            case 10: act.nick = unitsText(v, 1); st.nick = act.nick; players(false, act); return;
+                            case 12: act.skin = unitsText(v, 1); st.skin = act.skin; players(false, act); return;
+                            case 13: act.cColor = color(unitsText(v, 1)); st.cColor = act.cColor; players(false, act); return;
+                            case 14: act.pColor = color(unitsText(v, 1)); st.pColor = act.pColor; players(false, act); return;
+                            case 11: {
+                                var pk11 = st.room.join('\n');
+                                st.room[1] = unitsText(v, 1).substring(0, 255);
+                                onRoomFieldChange(pk11);
                                 queueRoom();
                                 return;
-                            case 17: st.room[2] = units(v, 1).substring(0, 255); queueRoom(); return;
-                            case 18: st.room[3] = units(v, 1).substring(0, 255); queueRoom(); return;
+                            }
+                            case 15: {
+                                var pk15 = st.room.join('\n');
+                                st.room[4] = unitsText(v, 1).substring(0, 255);
+                                onRoomFieldChange(pk15);
+                                queueRoom();
+                                return;
+                            }
+                            case 16: { /* the server token as Delta's token (base64 where Delta's is) */
+                                var pk16 = st.room.join('\n');
+                                st.room[0] = unitsText(v, 1).substring(0, 255);
+                                st.token16 = true;
+                                st.seen16Since9 = true;
+                                onRoomFieldChange(pk16);
+                                queueRoom();
+                                return;
+                            }
+                            case 17: {
+                                var pk17 = st.room.join('\n');
+                                st.room[2] = unitsText(v, 1).substring(0, 255);
+                                onRoomFieldChange(pk17);
+                                queueRoom();
+                                return;
+                            }
+                            case 18: {
+                                var pk18 = st.room.join('\n');
+                                st.room[3] = unitsText(v, 1).substring(0, 255);
+                                onRoomFieldChange(pk18);
+                                queueRoom();
+                                return;
+                            }
                             case 9: { /* LM's room: 5 x (u8 length, UTF-16): token, tag, region, raw mode, party */
                                 var f: string[] = [], o = 1;
                                 for (var n = 0; n < 5; n++) {
@@ -620,34 +840,95 @@ if (!(window as LmStandbyWindow).recovery) {
                                     for (var k = 0; k < len; k++, o += 2) s += String.fromCharCode(v.getUint16(o, true));
                                     f.push(s);
                                 }
+                                var pk9 = st.room.join('\n');
+                                if (!st.seen16Since9 && f[0] !== st.lastRawToken9) st.token16 = false;
+                                st.lastRawToken9 = f[0]!;
+                                st.seen16Since9 = false;
                                 if (!st.token16) st.room[0] = f[0]!;
                                 st.room[1] = f[1]!;
                                 if (f[2]) st.room[2] = f[2];
                                 st.room[3] = C.modeLabel(f[3]!);
                                 st.room[4] = f[4]!;
+                                onRoomFieldChange(pk9);
                                 queueRoom();
                                 return;
                             }
                             case 20: {
                                 var d = C.read20(v);
                                 if (!d) return;
-                                st.nick = d.nick;
-                                st.skin = d.skinURL;
-                                st.cColor = color(d.customColor);
-                                st.pColor = color(d.defaultColor);
-                                players(false);
+                                act.nick = d.nick;
+                                act.skin = d.skinURL;
+                                act.cColor = color(d.customColor);
+                                act.pColor = color(d.defaultColor);
+                                st.nick = act.nick; st.skin = act.skin; st.cColor = act.cColor; st.pColor = act.pColor;
+                                players(false, act);
                                 return;
                             }
-                            case 30: /* the 17 bytes of our position; Legend Mod's multibox block behind them has no /delta7 form */
+                            case 30: { /* active player's 17 bytes + optional 0x4C Multibox units block */
                                 if (v.byteLength < 17) return;
-                                st.x = v.getInt32(5, true);
-                                st.y = v.getInt32(9, true);
-                                st.mass = v.getUint32(13, true);
-                                players(false);
+                                var dirty: LmV7Unit[] = [];
+                                var actSlot = act.slot;
+                                act.x = v.getInt32(5, true);
+                                act.y = v.getInt32(9, true);
+                                act.mass = v.getUint32(13, true);
+                                st.x = act.x; st.y = act.y; st.mass = act.mass;
+                                dirty.push(act);
+                                if (v.byteLength >= 20 && v.getUint8(17) === 0x4C && v.getUint8(18) === 1) {
+                                    var cnt = v.getUint8(19), off = 20, bi = 0;
+                                    if (cnt <= 5) {
+                                        var blockOk = true;
+                                        var parsed: { slot: number; x: number; y: number; mass: number; nick: string }[] = [];
+                                        for (bi = 0; bi < cnt; bi++) {
+                                            if (off + 14 > v.byteLength) { blockOk = false; break; }
+                                            var bLen = v.getUint8(off + 13);
+                                            if (bLen > 15 || off + 14 + bLen * 2 > v.byteLength) { blockOk = false; break; }
+                                            var bNick = '';
+                                            for (var ci = 0; ci < bLen; ci++) bNick += String.fromCharCode(v.getUint16(off + 14 + ci * 2, true));
+                                            parsed.push({
+                                                slot: v.getUint8(off),
+                                                x: v.getInt32(off + 1, true),
+                                                y: v.getInt32(off + 5, true),
+                                                mass: v.getUint32(off + 9, true),
+                                                nick: bNick
+                                            });
+                                            off += 14 + bLen * 2;
+                                        }
+                                        if (blockOk && off === v.byteLength) {
+                                            var seenSlots: Record<number, boolean> = {};
+                                            for (bi = 0; bi < parsed.length; bi++) {
+                                                var pr = parsed[bi]!;
+                                                if (!(pr.slot >= 1 && pr.slot <= 6) || pr.slot === actSlot || seenSlots[pr.slot]) continue;
+                                                seenSlots[pr.slot] = true;
+                                                var mu = ensureUnit(pr.slot, false);
+                                                mu.fromBlock = true;
+                                                mu.x = pr.x;
+                                                mu.y = pr.y;
+                                                mu.mass = pr.mass;
+                                                mu.alive = true;
+                                                mu.nick = pr.nick;
+                                                if (st.conn >= 0 && !mu.pid && !mu.pending) requestUnitReg(mu);
+                                                dirty.push(mu);
+                                            }
+                                            for (var slotNum = 1; slotNum <= 6; slotNum++) {
+                                                if (slotNum === actSlot || seenSlots[slotNum]) continue;
+                                                var rem = units[slotNum];
+                                                if (!rem || !rem.fromBlock) continue;
+                                                if (mbSlotActive(slotNum)) {
+                                                    rem.alive = false;
+                                                    dirty.push(rem);
+                                                } else {
+                                                    retireUnit(slotNum);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                publishUnitsBatch(dirty, false);
                                 return;
+                            }
                             case 100: {
                                 if (v.byteLength < 10) return;
-                                var type = v.getUint8(1), target = v.getUint32(6, true), line = units(v, 10);
+                                var type = v.getUint8(1), target = v.getUint32(6, true), line = unitsText(v, 10);
                                 if (target !== 0) {
                                     lmRelayV7Once('target', 'has no targeted chat: the line was not sent');
                                     return;
@@ -658,17 +939,20 @@ if (!(window as LmStandbyWindow).recovery) {
                                     deliver(lmChat(type, so.playerID, 0, line));
                                     return;
                                 }
-                                if (!st.pid || st.conn < 0) return;
+                                var senderPid = act.pid || st.pid;
+                                if (!senderPid || st.conn < 0) return;
                                 /* Delta shows no line whose nick is empty or over 15 characters */
                                 var sep = line.indexOf(': ');
                                 var nick = Array.from(sep >= 0 ? line.slice(0, sep) : '').slice(0, 15).join('') || 'Unnamed';
-                                out(C.v7Chat(1, st.conn, st.pid, 0, nick, sep >= 0 ? line.slice(sep + 2) : line));
+                                out(C.v7Chat(1, st.conn, senderPid, 0, nick, sep >= 0 ? line.slice(sep + 2) : line));
                                 return;
                             }
-                            case 45:
-                                if (v.byteLength < 14 || !st.pid || st.conn < 0) return;
-                                out(C.v7Wave(st.conn, st.pid, v.getUint8(5), v.getInt32(6, true), v.getInt32(10, true)));
+                            case 45: {
+                                var wavePid = act.pid || st.pid;
+                                if (v.byteLength < 14 || !wavePid || st.conn < 0) return;
+                                out(C.v7Wave(st.conn, wavePid, v.getUint8(5), v.getInt32(6, true), v.getInt32(10, true)));
                                 return;
+                            }
                         }
                         /* 0 and 5 (LM's handshake), 3 (join), 41 and 42 (LM's sector request and answer, not
                          * Delta's orientation vote): no /delta7 form */
@@ -684,34 +968,60 @@ if (!(window as LmStandbyWindow).recovery) {
                                 if (v.byteLength < 3 || st.conn >= 0) return;
                                 st.conn = v.getUint16(1, true);
                                 console.log('[Relay] /delta7 connected id=' + st.conn);
-                                out(C.v7RegisterTab(st.tab));
+                                for (var s = 1; s <= 6; s++) {
+                                    var reqU = units[s];
+                                    if (reqU && !reqU.retired && !reqU.pid) requestUnitReg(reqU);
+                                }
                                 sendRoom(true);
                                 return;
                             case 1: { /* a tab registered: our player id */
                                 if (v.byteLength < 7) return;
                                 var cb = v.getUint32(1, true), pid = v.getUint16(5, true);
-                                if (cb !== st.tab || st.pid || !pid) {
-                                    if (pid && pid !== st.pid) out(C.v7RemoveTab(pid));
+                                var pend = pendingTabs[cb];
+                                if (pend) delete pendingTabs[cb];
+                                var regU = pend ? units[pend.slot] : undefined;
+                                if (!pend || !regU || regU.retired || regU.tab !== cb || pend.roomGen !== st.roomGen || regU.pid || !pid || ownPids[pid]) {
+                                    if (pid && !ownPids[pid]) out(C.v7RemoveTab(pid));
                                     return;
                                 }
-                                st.pid = pid;
-                                so.playerID = pid;
+                                regU.pending = false;
+                                regU.pid = pid;
+                                ownPids[pid] = regU.slot;
+                                if (!st.pid || regU.slot === currentActiveSlot()) {
+                                    st.pid = pid;
+                                    so.playerID = pid;
+                                }
                                 if (st.timer !== null) clearTimeout(st.timer);
                                 st.timer = null;
-                                var id = new DataView(new ArrayBuffer(5));
-                                id.setUint8(0, 0);
-                                id.setUint32(1, pid, true);
-                                deliver(id.buffer);
-                                players(true);
-                                /* the application answers LM's 1 with its player data (20) */
-                                deliver(new Uint8Array([1]).buffer);
+                                if (!st.appJoined) {
+                                    st.appJoined = true;
+                                    st.appPid = pid;
+                                    var id = new DataView(new ArrayBuffer(5));
+                                    id.setUint8(0, 0);
+                                    id.setUint32(1, pid, true);
+                                    deliver(id.buffer);
+                                    /* the application answers LM's 1 with its player data (20) */
+                                    deliver(new Uint8Array([1]).buffer);
+                                }
+                                players(true, regU);
                                 return;
                             }
-                            case 12:
-                                deliver(buf);
+                            case 12: {
+                                if (v.byteLength < 3) return;
+                                var rmIds: number[] = [], rOff = 1;
+                                while (rOff + 1 < v.byteLength && rmIds.length < 512) {
+                                    var rp = v.getUint16(rOff, true);
+                                    rOff += 2;
+                                    if (!rp) break;
+                                    if (rp in peers) { delete peers[rp]; if (peerCount > 0) peerCount--; }
+                                    if (!ownPids[rp]) rmIds.push(rp);
+                                }
+                                var rmOut = C.v7RemoveList(rmIds);
+                                if (rmOut) deliver(rmOut);
                                 return;
+                            }
                             case 16: {
-                                var kept = C.v7Without16(v, st.pid, function (rec) {
+                                var kept = C.v7Without16(v, ownPids, function (rec) {
                                     if (rec.clientID !== undefined) peer(rec.playerID, rec.clientID);
                                 });
                                 if (kept) deliver(kept === v ? buf : kept.buffer as ArrayBuffer);
@@ -719,7 +1029,16 @@ if (!(window as LmStandbyWindow).recovery) {
                             }
                             case 25: {
                                 var c = C.v7ReadChat(v);
-                                if (c) deliver(lmChat(c.type === 2 ? 102 : 101, c.playerID, c.targetID, c.nick + ': ' + c.text));
+                                if (!c) return;
+                                var nowC = Date.now();
+                                for (var ci = 0; ci < chatRecent.length; ci++) {
+                                    var cr = chatRecent[ci]!;
+                                    if (nowC - cr.at < 400 && cr.u === c.userID && cr.p === c.playerID && cr.t === c.type && cr.n === c.nick && cr.m === c.text) return;
+                                }
+                                if (chatRecent.length >= 8) chatRecent.shift();
+                                chatRecent.push({ u: c.userID, p: c.playerID, t: c.type, n: c.nick, m: c.text, at: nowC });
+                                var chatPid = ownPids[c.playerID] ? (st.appPid || st.pid || c.playerID) : c.playerID;
+                                deliver(lmChat(c.type === 2 ? 102 : 101, chatPid, c.targetID, c.nick + ': ' + c.text));
                                 return;
                             }
                             /* 41 (someone asks for our quadrant): not answered, LM has no Delta quadrant */
@@ -739,7 +1058,12 @@ if (!(window as LmStandbyWindow).recovery) {
                                 if (v.byteLength < 14) return;
                                 var w = buf.slice(0);
                                 var wv = new DataView(w);
-                                if (st.pid && wv.getUint16(1, true) === st.conn && wv.getUint16(3, true) === st.pid) wv.setUint16(1, st.pid, true);
+                                var wConn = wv.getUint16(1, true), wPid = wv.getUint16(3, true);
+                                if (wConn === st.conn && ownPids[wPid]) {
+                                    var echoPid = st.appPid || st.pid || wPid;
+                                    wv.setUint16(1, echoPid, true);
+                                    wv.setUint16(3, echoPid, true);
+                                }
                                 deliver(w);
                                 return;
                             }
@@ -856,8 +1180,41 @@ interface LmInnerSocket {
     _lmV7?: LmRelayV7 | null;
 }
 type LmRelayV7Reason = 'captcha' | 'disconnect' | 'timeout' | 'closed';
-/* one /delta7 socket's state (v7Transport): ids, what LM's packets said, the room */
+interface LmV7UnitPatch {
+    nick?: string;
+    skin?: string;
+    cColor?: number | null;
+    pColor?: number | null;
+    x?: number | null;
+    y?: number | null;
+    mass?: number;
+    alive?: boolean;
+}
+interface LmV7Unit {
+    slot: number;
+    tab: number;
+    pid: number;
+    roomGen: number;
+    pending: boolean;
+    retired: boolean;
+    fromBlock: boolean;
+    nick: string;
+    skin: string;
+    cColor: number | null;
+    pColor: number | null;
+    x: number | null;
+    y: number | null;
+    mass: number;
+    alive: boolean;
+    sent: LmRelayV7Sent;
+}
+/* one /delta7 socket's state (v7Transport): generation, per-unit ownership, what LM's packets said, the room */
 interface LmRelayV7 {
+    gen: number;
+    roomGen: number;
+    activeSlot: number;
+    appJoined: boolean;
+    appPid: number;
     conn: number;
     tab: number;
     pid: number;
@@ -872,6 +1229,8 @@ interface LmRelayV7 {
     /* server token, clan tag, region, mode label, party token */
     room: [string, string, string, string, string];
     token16: boolean;
+    seen16Since9: boolean;
+    lastRawToken9: string;
     roomSent: string;
     timer: ReturnType<typeof setTimeout> | null;
     roomTimer: ReturnType<typeof setTimeout> | null;
@@ -883,6 +1242,9 @@ interface LmRelayV7 {
     onClose(ev?: CloseEvent): boolean;
     onData(buf: ArrayBuffer): void;
     fromApp(data: ArrayBuffer): void;
+    updateUnit(slot: number, patch: LmV7UnitPatch): void;
+    removeUnit(slot: number): void;
+    setActiveSlot(slot: number): void;
 }
 /* the values of our last 16 record */
 interface LmRelayV7Sent {
@@ -931,6 +1293,7 @@ interface LmStandbyWindow extends Window {
     recovery?: boolean;
     ogarioWS?: LmRelayWrapper | null;
     wsinjected?: boolean;
+    lmMbUnits?: () => unknown[];
     /* why this page's /delta7 relay fell back to /ws (lmRelayV7Wanted is false then) */
     _lmRelayV7Off?: LmRelayV7Reason;
 }

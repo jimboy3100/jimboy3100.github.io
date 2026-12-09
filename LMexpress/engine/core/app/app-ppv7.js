@@ -501,7 +501,7 @@
                         }
                     }
                 }
-                else if (activeNick) {
+                else if (playerID && (activeNick || nick !== undefined)) {
                     var skinName = ":party" ===
                         this.gameMode
                         ? activeNick +
