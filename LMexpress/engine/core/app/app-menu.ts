@@ -24,8 +24,8 @@
              * language it brought, switched to once the import is written, as the plugins of the user
              * script slots it switched off are stopped then */
             var _impIo = window.LM && window.LM.settings;
-            /** @type {{ backup: Record<string, string | null>, touched: string[], lang?: string | null, off?: number[] } | null} */
-            var _impLegend: { backup: Record<string, string | null>, touched: string[], lang?: string | null, off?: number[] } | null = null;
+            /** @type {{ backup: Record<string, string | null>, touched: string[], writtenValues?: Record<string, string | null>, lang?: string | null, off?: number[] } | null} */
+            var _impLegend: { backup: Record<string, string | null>, touched: string[], writtenValues?: Record<string, string | null>, lang?: string | null, off?: number[] } | null = null;
             var _impAbort = function () {
                 if (_impIo && typeof _impIo.importTx === 'function') _impIo.importTx(true);
                 window._lmImportReload = null;
@@ -130,6 +130,10 @@
                 var _impTouched: string[] = [];
                 /** @type {string[]} */
                 var _impWritten: string[] = [];
+                /** @type {Record<string, string | null>} */
+                var _impWrittenValues: Record<string, string | null> = Object.create(null);
+                /** @type {Record<string, boolean>} */
+                var _impHasOwner: Record<string, boolean> = Object.create(null);
                 _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
                 /* the Legend Mod part is in it too: "all changes rolled back" is then true */
                 if (_impLegend) _impLegend.touched.forEach(function (k) {
@@ -137,6 +141,10 @@
                     _impBackup[k] = /** @type {NonNullable<typeof _impLegend>} */ ((_impLegend) as NonNullable<typeof _impLegend>).backup[k];
                     _impTouched.push(k);
                     _impWritten.push(k);
+                    if (_impLegend && _impLegend.writtenValues && Object.prototype.hasOwnProperty.call(_impLegend.writtenValues, k)) {
+                        _impWrittenValues[k] = _impLegend.writtenValues[k];
+                        _impHasOwner[k] = true;
+                    }
                 });
                 /** @param {string} key */
                 var _impKeep = function (key: string) {
@@ -147,14 +155,30 @@
                 /** @param {string} key @param {string} text */
                 var _impSet = function (key: string, text: string) {
                     _impKeep(key);
+                    if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
+                        if (!_impHasOwner[key]) throw new Error('Missing import ownership for ' + key);
+                        if (window.localStorage.getItem(key) !== _impWrittenValues[key]) {
+                            throw new Error('Peer modified ' + key + ' during import');
+                        }
+                    }
                     window.localStorage.setItem(key, text);
                     if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
+                    _impWrittenValues[key] = text;
+                    _impHasOwner[key] = true;
                 };
                 /** @param {string} key */
                 var _impRemove = function (key: string) {
                     _impKeep(key);
+                    if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
+                        if (!_impHasOwner[key]) throw new Error('Missing import ownership for ' + key);
+                        if (window.localStorage.getItem(key) !== _impWrittenValues[key]) {
+                            throw new Error('Peer modified ' + key + ' during import');
+                        }
+                    }
                     window.localStorage.removeItem(key);
                     if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
+                    _impWrittenValues[key] = null;
+                    _impHasOwner[key] = true;
                 };
                 /** @param {string} key @returns {boolean} */
                 var _impSelected = function (key: string): boolean {
@@ -235,15 +259,36 @@
                      * A failed individual write did not mutate its key. */
                     /** @type {string[]} */
                     var _rbFailed: string[] = [];
+                    /** @type {string[]} */
+                    var _rbConflict: string[] = [];
                     var _rbKeys = _impWritten.slice().reverse();
+                    var _rbCanRestore = function (k: string): boolean {
+                        if (!_impHasOwner[k]) {
+                            _rbConflict.push(k);
+                            return false;
+                        }
+                        var cur: string | null = null;
+                        try { cur = window.localStorage.getItem(k); } catch (rbGetErr) { _rbFailed.push(k); return false; }
+                        if (cur !== _impWrittenValues[k]) {
+                            _rbConflict.push(k);
+                            return false;
+                        }
+                        return true;
+                    };
                     _rbKeys.forEach(function (k) {
                         if (_impBackup[k] !== null) return;
+                        if (!_rbCanRestore(k)) return;
                         try { window.localStorage.removeItem(k); } catch (rbErr) { _rbFailed.push(k); }
                     });
                     _rbKeys.forEach(function (k) {
                         if (_impBackup[k] === null) return;
+                        if (!_rbCanRestore(k)) return;
                         try { window.localStorage.setItem(k, /** @type {string} */ ((_impBackup[k]) as string)); } catch (rbErr) { _rbFailed.push(k); }
                     });
+                    if (_rbConflict.length) {
+                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.notRestored', [_lmG1e(_rbFailed.concat(_rbConflict).join(', '))]));
+                        return;
+                    }
                     if (_rbFailed.length) {
                         toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullNoRestore', [_lmG1e(_rbFailed.join(', '))]));
                         return;

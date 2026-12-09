@@ -734,6 +734,8 @@ function createAudioEnv(opts?: {
     const ids = [st(7.5).nextId, st(7).nextId, st(8).nextId, st(9.9).nextId, st(-1).nextId, st('x').nextId, st(9e15).nextId];
     check('#146 B60: parseStore gives a nextId above every stored id after flooring (7.5 -> 8, 7 -> 8, 8, 9.9 -> 9, bad -> 8)',
         ids.join(',') === '8,8,8,9,8,8,8', ids.join(','));
+    const unsafe = NA._core.parseStore(JSON.stringify({ items: [item(7), item(Number.MAX_SAFE_INTEGER + 1)], nextId: Number.MAX_SAFE_INTEGER + 1 }));
+    check('#146 RA-16-06: invalid unsafe IDs do not poison the valid notification sequence', unsafe.items.length === 1 && unsafe.nextId === 8);
     /* #146 LM-C10, LM-C11: the bell's place (notifications.js pickSpot, what ui.place writes) */
     type Spot = { x: number; y: number; free: boolean } | null;
     type Rc = { left: number; top: number; right: number; bottom: number };
@@ -754,6 +756,51 @@ function createAudioEnv(opts?: {
         check('#146 LM-C11: a free gap the 36px steps miss is found (' + S(gapSpot) + ', it took 260,8 over an obstacle); a fully covered screen still says covered (' + S(blocked) + ')',
             !!gapSpot && gapSpot.free && clear && gapSpot.x >= 96 && gapSpot.x <= 104 && gapSpot.y === 8 && !!blocked && !blocked.free);
     }
+}
+
+/* #146 INT-RUNTIME-06 / RA-16-06: exercise the complete notification module and its persisted preferences. */
+{
+    const data: Record<string, string> = {
+        lmNotificationPrefs: JSON.stringify({ readId: Number.MAX_SAFE_INTEGER - 1, muted: { chat: true } }),
+        lmNotifications: JSON.stringify({ nextId: Number.MAX_SAFE_INTEGER + 1, items: [
+            { id: Number.MAX_SAFE_INTEGER - 1, t: 10, ty: 'info', c: 'other', m: 'old read' },
+            { id: Number.MAX_SAFE_INTEGER, t: 11, ty: 'info', c: 'other', m: 'old unread' }
+        ] })
+    };
+    let blocked = false;
+    const nc: Record<string, unknown> = {
+        console, defaultmapsettings: { notificationCentre: false },
+        lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+        localStorage: {
+            getItem(k: string) { if (blocked && k === 'lmNotificationPrefs') throw new Error('refused'); return data[k] ?? null; },
+            setItem(k: string, v: string) { data[k] = String(v); }
+        },
+        setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+    };
+    nc.window = nc;
+    vm.createContext(nc);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), nc);
+    const nt = nc.LMNotifications as {
+        record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; unread(): number;
+        isMuted(c: string): boolean; setMuted(c: string, on: boolean): void; reloadPrefs(): void; _core: { saveNow(): void };
+    };
+    nt.record('info', 'new one'); nt.record('info', 'new two'); nt._core.saveNow();
+    const rows = nt.items();
+    check('#146 RA-16-06: exhaustion compacts safely, preserves messages and read boundary',
+        rows.length === 4 && new Set(rows.map(r => r.id)).size === 4 && rows.every(r => Number.isSafeInteger(r.id)) && nt.unread() === 3);
+    blocked = true;
+    const before = data.lmNotificationPrefs;
+    let refused = false;
+    try { nt.reloadPrefs(); } catch (e) { refused = true; }
+    nt._core.saveNow();
+    check('#146 INT-RUNTIME-06: refused reload retains live mutes and does not overwrite persisted prefs',
+        refused && nt.isMuted('chat') && data.lmNotificationPrefs === before);
+    nt.setMuted('replay', true);
+    data.lmNotificationPrefs = JSON.stringify({ readId: 1, muted: { party: true } });
+    blocked = false;
+    nt._core.saveNow();
+    check('#146 INT-RUNTIME-06: recovery preserves peer mute and explicit local edit, without resurrecting stale mute',
+        nt.isMuted('party') && nt.isMuted('replay') && !nt.isMuted('chat'));
 }
 
 /* 13. #146 group D: the troll effect's sound (modules/ui/effects.js, LM-B79) and the HUD threat arrows

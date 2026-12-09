@@ -652,6 +652,7 @@ interface LmI18nModule {
 interface LmSettingsImportTx {
     backup: Record<string, string | null>;
     touched: string[];
+    writtenValues?: Record<string, string | null>; /* exact values owned by this import, for conditional rollback */
     lang: string | null;
     off: number[];
 }
