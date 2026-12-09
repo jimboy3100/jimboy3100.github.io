@@ -13,13 +13,12 @@
         document.write('<script>window.LMi18n && window.LMi18n.setLang("' + code + '", { save: false });<\/script>');
         return;
     }
-    var next = function (i) {
-        if (i >= files.length) { use(); return; }
-        var s = document.createElement('script');
-        s.charset = 'utf-8';
-        s.src = base + files[i] + v;
-        s.onload = s.onerror = function () { next(i + 1); };
-        (document.head || document.documentElement).appendChild(s);
-    };
-    next(0);
+    /* later: the language is asked for now, and the runtime loads its files (a choice made in the menu
+     * while they load is newer and stays; asked after they loaded, this older request undid it) */
+    if (W.LMi18n) { use(); return; }
+    var s = document.createElement('script');
+    s.charset = 'utf-8';
+    s.src = base + 'lm-i18n.js' + v;
+    s.onload = s.onerror = function () { s.onload = s.onerror = null; use(); };
+    (document.head || document.documentElement).appendChild(s);
 })();

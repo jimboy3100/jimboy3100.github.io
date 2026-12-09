@@ -124,11 +124,14 @@
             if (s !== undefined) W[name] = s;
         }
     }
-    /* listeners get (code, prev, from): from is 'peer' when another Legend site passed this language (see echo) */
-    function fire(prev: string): void {
-        var list = listeners.slice(), from = echo && echo.code === current ? 'peer' : '';
-        for (var i = 0; i < list.length; i++) {
-            try { list[i](current, prev, from); } catch (e) { if (W.console) console.error('[LMi18n] onChange', e); }
+    /* listeners get (code, prev, from): from is 'peer' when another Legend site passed this language (see echo).
+     * seq: the setLang request that applied code; a listener that asks for another language (a newer request)
+     * ends this delivery: the rest heard the newer change already (#146 LM-B87: they got the newer
+     * language with this change's prev, a second change that did not happen) */
+    function fire(code: string, prev: string, seq: number): void {
+        var list = listeners.slice(), from = echo && echo.code === code ? 'peer' : '';
+        for (var i = 0; i < list.length && seq === langReqSeq; i++) {
+            try { list[i](code, prev, from); } catch (e) { if (W.console) console.error('[LMi18n] onChange', e); }
         }
     }
 
@@ -229,14 +232,19 @@
 
     /* setLang(numberOrCode, { save: false }): switches the language, loads its file when needed,
      * then updates the old globals, runs the onChange listeners and LMi18n.apply(document).
-     * Saved to localStorage 'languagemod' unless save is false. cb runs when everything is applied. */
-    function setLang(x: unknown, opts?: LmSetLangOpts | ((code: string) => void) | null, cb?: (code: string) => void): boolean {
+     * Saved to localStorage 'languagemod' unless save is false. cb runs when everything is applied:
+     * cb(code, ok), ok false when a file of code could not be loaded (both hosts failed or timed out:
+     * its texts show in English; the next setLang of it tries again) (#146 LM-SOFT-LANG-01). */
+    function setLang(x: unknown, opts?: LmSetLangOpts | ((code: string, ok?: boolean) => void) | null, cb?: (code: string, ok?: boolean) => void): boolean {
         var options: LmSetLangOpts | null | undefined;
         if (typeof opts === 'function') { cb = opts; options = null; }
         else { options = opts; }
         var maybeCode = toCode(x);
         if (!maybeCode) return false;
         var code: string = maybeCode;
+        /* an explicit choice that is new (none saved, or another one): told to the other Legend windows also
+         * when it is the language shown already (#146 LM-B88: only a change of the shown language was) */
+        var newChoice = (!options || options.save !== false) && chosen() !== String(CODES.indexOf(code) + 1);
         if (!options || options.save !== false) save(code);
         wanted = code;
         var mySeq = ++langReqSeq;
@@ -248,9 +256,13 @@
             current = code;
             setDocLang();
             exportGlobals();
-            if (prev !== code || (options && options.force) || (incomplete && bundles.every(function (b) { return loaded(code!, b) && loaded('en', b); }))) fire(prev);
+            var ok = bundles.every(function (b) { return loaded(code!, b); });
+            if (prev !== code || (options && options.force) || (incomplete && ok && bundles.every(function (b) { return loaded('en', b); }))) fire(code, prev, mySeq);
+            else if (newChoice) publishChoice(code);
+            /* a listener asked for another language (#146 LM-B87): that request applies and calls back, not this one */
+            if (mySeq !== langReqSeq) return;
             if (document.body) apply(document);
-            if (cb) cb(code);
+            if (cb) cb(code, ok);
         });
         return true;
     }
@@ -478,12 +490,17 @@
         });
         /* a choice made here goes to the other windows (not the start-up language, not a browser fallback) */
         onChange(function (code, prev) {
-            var n = chosen(), from = echo && echo.code === code ? echo.win : null;
-            echo = null;
-            if (code === prev || !n || CODES[Number(n) - 1] !== code) return;
-            if (W.parent !== W && W.parent !== from) tell(W.parent, parentOrigin(), n);
-            if (SITE) { var list = frames(); for (var i = 0; i < list.length; i++) if (list[i].contentWindow !== from) tellFrame(list[i], n); }
+            if (code === prev) { echo = null; return; }
+            publishChoice(code);
         });
+    }
+    /* the chosen language code to the other windows: not back to the window it came from (echo) */
+    function publishChoice(code: string): void {
+        var n = chosen(), from = echo && echo.code === code ? echo.win : null;
+        echo = null;
+        if (!n || CODES[Number(n) - 1] !== code) return;
+        if (W.parent !== W && W.parent !== from) tell(W.parent, parentOrigin(), n);
+        if (SITE) { var list = frames(); for (var i = 0; i < list.length; i++) if (list[i].contentWindow !== from) tellFrame(list[i], n); }
     }
     crossSite();
     api._peers = PEERS.slice();
@@ -593,7 +610,9 @@
             /* the visitor chose Restore website theme in this tab: the game no longer changes the page */
             if (W.lmThemeBridge && typeof W.lmThemeBridge.isOff === 'function' && W.lmThemeBridge.isOff()) return;
             var c = toCode(d.theme.lang);
-            if (c && c !== current) setLang(c, { save: false });
+            /* against the language asked for last (still loading), as the lm-lang message does (#146 LM-B89:
+             * the shown one let a pending older choice win over the theme's newer language) */
+            if (c && c !== (wanted || current)) setLang(c, { save: false });
         });
     };
     api._startSite();

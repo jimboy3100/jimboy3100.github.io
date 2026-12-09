@@ -226,10 +226,15 @@
             try { localStorage.setItem('languagemod', String(window.languagemod)); } catch (err) { }
             return;
         }
-        window.LMi18n.setLang(window.languagemod, function () {
+        window.LMi18n.setLang(window.languagemod, function (_code: string, ok?: boolean) {
             runLanguageHandler();
             if (window.LM && window.LM.theme && typeof window.LM.theme.themeChanged === 'function') window.LM.theme.themeChanged();
-            if (fromUser === true && window.toastr) window.toastr.info(escapeBasic(window.lmT('pkg.r23w.langChanged')));
+            /* a language whose file could not be loaded is not "changed": its texts show in English
+             * until it is chosen again (#146 LM-SOFT-LANG-01) */
+            if (fromUser === true && window.toastr) {
+                if (ok === false) window.toastr.warning(escapeBasic(window.lmT('modules.i18n.langLoadFailed')));
+                else window.toastr.info(escapeBasic(window.lmT('pkg.r23w.langChanged')));
+            }
         });
     }
 

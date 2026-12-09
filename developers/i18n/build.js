@@ -150,15 +150,14 @@ function shim(c) {
         "        document.write('<script>window.LMi18n && window.LMi18n.setLang(\"' + code + '\", { save: false });<\\/script>');\n" +
         '        return;\n' +
         '    }\n' +
-        '    var next = function (i) {\n' +
-        '        if (i >= files.length) { use(); return; }\n' +
-        "        var s = document.createElement('script');\n" +
-        "        s.charset = 'utf-8';\n" +
-        '        s.src = base + files[i] + v;\n' +
-        '        s.onload = s.onerror = function () { next(i + 1); };\n' +
-        '        (document.head || document.documentElement).appendChild(s);\n' +
-        '    };\n' +
-        '    next(0);\n' +
+        '    /* later: the language is asked for now, and the runtime loads its files (a choice made in the menu\n' +
+        '     * while they load is newer and stays; asked after they loaded, this older request undid it) */\n' +
+        '    if (W.LMi18n) { use(); return; }\n' +
+        "    var s = document.createElement('script');\n" +
+        "    s.charset = 'utf-8';\n" +
+        "    s.src = base + 'lm-i18n.js' + v;\n" +
+        '    s.onload = s.onerror = function () { s.onload = s.onerror = null; use(); };\n' +
+        '    (document.head || document.documentElement).appendChild(s);\n' +
         '})();\n';
 }
 /* the one boot.loading row of all areas (a missing or second row is an error) */

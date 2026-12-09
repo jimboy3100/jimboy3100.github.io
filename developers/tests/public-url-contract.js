@@ -3551,6 +3551,92 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
     await new Promise(r => setImmediate(r));
     assert.equal(dbEnv.elems.get('status')?.textContent, 'site.skins.skinchecker.backupInvalid', 'WEB-053: structurally invalid 33-byte PNG rejected by collection restore');
 });
+/* #146: the translation runtime of the game (languages/lm-i18n.js) and the pages (lib/lm-i18n.js), the real
+ * built files in a vm: a fake document whose script tags are loaded or fail by hand, an in-memory storage,
+ * the embedding window's postMessage recorded */
+check('#146 i18n runtime: LM-SOFT-LANG-01, LM-B87, LM-B88, LM-B89, LM-B90', () => {
+    const make = (file) => {
+        const scripts = [], posts = [], msg = [], store = {};
+        const parentWin = { postMessage: (m, o) => { posts.push([m, o]); } };
+        const ctx = {
+            document: {
+                readyState: 'complete', currentScript: null, referrer: 'https://expanding.land/', body: null,
+                getElementById: () => null, querySelectorAll: () => [], addEventListener: () => undefined,
+                head: { appendChild: (s) => { scripts.push(s); } },
+                documentElement: { setAttribute: () => undefined, appendChild: () => undefined },
+                createElement: () => ({ src: '', charset: '', onload: null, onerror: null, parentNode: { removeChild: () => undefined }, setAttribute: () => undefined, appendChild: () => undefined })
+            },
+            location: { href: 'https://www.legendmod.ml/play.html', origin: 'https://www.legendmod.ml', pathname: '/play.html', search: '', hash: '' },
+            navigator: { languages: ['en'], language: 'en' },
+            localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+            URL, atob, btoa, console: { error: () => undefined },
+            parent: parentWin, opener: null,
+            setTimeout: () => 0, clearTimeout: () => undefined,
+            addEventListener: (ev, fn) => { if (ev === 'message')
+                msg.push(fn); }
+        };
+        ctx.window = ctx;
+        vm.runInNewContext(readRepo(file), ctx);
+        /* the script tags not loaded yet: loaded (their file ran) or failed */
+        const settle = (how) => {
+            for (let i = 0; i < scripts.length; i++) {
+                const s = scripts[i];
+                if (s.fired)
+                    continue;
+                s.fired = true;
+                const f = s[how];
+                if (f)
+                    f();
+            }
+        };
+        return { ctx, api: ctx.LMi18n, scripts, posts, msg, parentWin, settle };
+    };
+    /* the game's runtime */
+    const g = make('languages/lm-i18n.js');
+    g.api.add('en', { 'x.hello': 'Hello' }, 'mod');
+    /* LM-B88: the first explicit choice of the language shown (English, the browser's) is told to the embedding window once */
+    g.api.setLang('en');
+    const firstPosts = g.posts.length;
+    g.api.setLang('en');
+    assert.deepEqual([firstPosts, g.posts.length, JSON.stringify(g.posts[0])], [1, 1, JSON.stringify([{ type: 'lm-lang', lang: 1 }, 'https://expanding.land'])], 'LM-B88: a first explicit choice of the shown language is told once to the embedding window, a repeat is not');
+    /* LM-B87: a listener that switches on to German while Greek is applied: the later listeners hear German once
+     * (de after el), not a second change de after en; Greek's callback (superseded) does not run */
+    g.api.add('el', { 'x.hello': 'Geia' }, 'mod');
+    g.api.add('de', { 'x.hello': 'Hallo' }, 'mod');
+    const heard = [];
+    const offA = g.api.onChange((c) => { if (c === 'el')
+        g.api.setLang('de'); });
+    const offB = g.api.onChange((c, p) => { heard.push(c + '/' + p); });
+    let outer = 0;
+    g.api.setLang('el', null, () => { outer++; });
+    offA();
+    offB();
+    assert.deepEqual([heard.join(), outer, g.api.lang()], ['de/el', 0, 'de'], 'LM-B87: a nested change ends the outer delivery and its callback');
+    /* LM-SOFT-LANG-01: both hosts fail: the callback says so (ok false); the file registered: ok true */
+    let res = '';
+    g.api.setLang('fr', null, (c, ok) => { res += c + ':' + ok + ','; });
+    g.settle('onerror');
+    g.settle('onerror');
+    g.api.setLang('es', null, (c, ok) => { res += c + ':' + ok; });
+    g.api.add('es', { 'x.hello': 'Hola' }, 'mod');
+    assert.equal(res, 'fr:false,es:true', 'LM-SOFT-LANG-01: a language whose file failed on both hosts is reported as not loaded');
+    /* LM-B90: the old Italian pack address loads while the player chooses German in the menu: German stays */
+    g.api.setLang('en');
+    vm.runInNewContext(readRepo('languages/LanguagePackItalian.js'), g.ctx);
+    g.api.setLang('de');
+    g.api.add('it', { 'x.hello': 'Ciao' }, 'mod');
+    for (let i = 0; i < 4; i++)
+        g.settle('onload');
+    assert.equal(g.api.lang(), 'de', 'LM-B90: an old language pack that finished loading after a newer menu choice does not undo it');
+    /* LM-B89 (the pages): the Theme Bridge's language equal to the one shown cancels a choice still loading */
+    const s = make('lib/lm-i18n.js');
+    s.api.add('en', { 'x.hello': 'Hello' }, 'site');
+    s.api.setLang('de');
+    for (const fn of s.msg)
+        fn({ origin: 'https://www.legendmod.ml', source: s.parentWin, data: { type: 'lm-theme', theme: { lang: 1 } } });
+    s.api.add('de', { 'x.hello': 'Hallo' }, 'site');
+    assert.equal(s.api.lang(), 'en', 'LM-B89: the newest theme language wins over an older choice still loading');
+});
 checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (WEB-033..039, 046..049, 059, 075, 091..094, 110..116)', async () => {
     // 1. i18n runtime (WEB-036, 038, 039, 091..094)
     const i18nJs = readRepo('lib/lm-i18n.js');

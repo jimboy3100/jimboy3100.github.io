@@ -99,7 +99,8 @@ interface LmI18nWindowApi {
     load(code?: unknown, cb?: () => void): void;
     loaded(code: string, bundle?: string): boolean;
     url(code?: string, bundle?: string): string;
-    setLang(x: unknown, opts?: LmI18nSetLangOpts | ((code: string) => void) | null, cb?: (code: string) => void): boolean;
+    /* cb(code, ok): ok false when a file of code could not be loaded (its texts show in English) */
+    setLang(x: unknown, opts?: LmI18nSetLangOpts | ((code: string, ok?: boolean) => void) | null, cb?: (code: string, ok?: boolean) => void): boolean;
     apply(root?: ParentNode | Element | Document | null): number;
     onChange(fn: (code: string, prev: string, from: string) => void): () => void;
     prefixed(prefix: string, code?: string): Record<string, string>;
