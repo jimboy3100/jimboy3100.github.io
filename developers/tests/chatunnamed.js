@@ -1407,7 +1407,11 @@ const msgText = (html) => {
     mObj.lmWinGet = (k) => store[k];
     mObj.lmWinSet = (k, v) => { store[k] = v; };
     mObj.lmUtil = { lsSet: () => { } };
-    mObj.jQuery = mObj.$ = (sel) => ({ val: () => (sel === '#yt1url' ? input.value : ''), length: 0 });
+    mObj.jQuery = mObj.$ = (sel) => ({ val: () => (sel === '#yt1url' ? input.value : sel === '#clantag' ? 'TAG' : ''), length: 0 });
+    const warned = [], chat = [];
+    mObj.toastr = { warning: (m) => { warned.push(m); }, info: () => { } };
+    mObj.lmT = (k) => k;
+    mObj.application = { sendChatMessage: (_op, s) => { chat.push(s); } };
     const mctx = vm.createContext(mObj);
     vm.runInContext(mainAst.symbol('getParameterByName') + '\nwindow.getParameterByName = getParameterByName;', mctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), mctx);
@@ -1416,6 +1420,16 @@ const msgText = (html) => {
     const got = [setYt('https://youtu.be/dQw4w9WgXcQ?si=abc'), setYt('https://www.youtube.com/watch?v=btPJPFnesV4&t=3'),
         setYt('https://youtube.com/shorts/UD-MkihnOXg'), setYt('vpoqWs6BuIY')];
     check('video slot: the id of a youtu.be, watch?v= or shorts link, or the id typed, is what goes into [yt]', got.join() === 'dQw4w9WgXcQ,btPJPFnesV4,UD-MkihnOXg,vpoqWs6BuIY', JSON.stringify(got));
+    /* #146 LM-SOFT-MEDIA-01: only an id the chat shows as a video (11 characters, parseMessage) is kept: a 6, 10, 12
+     * or 20 character id or plain text was stored and sent as [yt]text[/yt], shown as text; it changes nothing
+     * (the slot keeps its video, one warning each); an empty field is the slot's default; a value stored by an
+     * older version that no chat shows is not sent */
+    const bad = ['https://youtu.be/abcdef', 'abcdefghij', 'abcdefghijkl', 'https://youtu.be/abcdefghijklmnopqrst', 'not a video'].map(setYt);
+    const empty = setYt('');
+    store['yt2url'] = 'abcdef';
+    store['sendyt2']();
+    store['sendyt1']();
+    check('#146 LM-SOFT-MEDIA-01 video slot: an id of 6, 10, 12 or 20 characters or plain text keeps the slot\'s video (a warning each); an empty field gives the default; a stored value no chat shows is not sent', bad.every((v) => v === 'vpoqWs6BuIY') && warned.length === 5 && warned.every((w) => w === 'modules.chat.ytInvalid') && empty === 'dQw4w9WgXcQ' && chat.join() === '[yt]dQw4w9WgXcQ[/yt]', JSON.stringify({ bad, warned, empty, chat }));
 }
 /* chat pictures (parseMessage of app-chat-upload.js): the skin hosts (Imgur, Hizliresim, ImgBB,
  * Postimages) also as webp, the text around the picture kept and escaped; pictures off keeps only

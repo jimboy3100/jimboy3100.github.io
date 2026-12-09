@@ -2043,7 +2043,7 @@ const p1Lobby = (c) => {
  * a new press acts on P2. Away and back before the next feed or split ends it too. */
 {
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
-    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', '_lmStartMacroFeedLoop(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
+    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', '_lmStartMacroFeedLoop(', 'macroFeed(', 'macrobotFeed(', 'macroFeedPerm(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
         'split(', 'split16(', 'setPause(', 'dance('].map((m) => block(v4, '\n        ' + m));
     const au = block(v4, 'function lmActiveUnit(');
     /* (a file without _lmFocusInputEnd runs the same checks without it) */
@@ -2118,6 +2118,29 @@ const p1Lobby = (c) => {
             const at = t.sent.length;
             t.run(300);
             check('macro feed held on P1, switched to P2 and back before the next feed: it does not go on (a new press needed)', t.c.multiboxPlayerEnabled == null && t.sent.length === at && !t.app.macroFeedActive, 'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
+        }
+        /* #146 LM-B91: the focus left on a unit that is gone (removed: lmMbFocusCheck moves it to P1 at the
+         * press's lookup, which then gives no target): the held, bot and permanent macro feeds start nothing
+         * (no feed to P1, no timer), as a single feed; the next press feeds P1 */
+        for (const kind of ['held', 'bot', 'perm']) {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true;
+            t.c.multiboxPlayerEnabled = 1;
+            t.e.unit(1)._lmRemoved = true;
+            const press = () => { if (kind === 'held')
+                t.app.macroFeed(true);
+            else if (kind === 'bot')
+                t.app.macrobotFeed(true);
+            else
+                t.app.macroFeedPerm(true); };
+            press();
+            const timersAt = t.clk.timers.length;
+            t.run(300);
+            const quiet = t.sent.length === 0 && timersAt === 0 && !t.app.macroFeedActive && !t.app.macrobotFeedActive && !t.app.feedIntervalPerm;
+            const focusP1 = t.c.multiboxPlayerEnabled == null, sentStale = t.sent.length;
+            press();
+            t.run(100);
+            check('#146 LM-B91 ' + kind + ' macro feed pressed with the focus on a removed unit: nothing sent, no timer (' + sentStale + ' / ' + timersAt + '); the next press feeds P1', quiet && focusP1 && t.n('P1') >= 2 && t.n('P2') === 0, 'sent ' + t.sent.join() + ', focus ' + t.c.multiboxPlayerEnabled);
         }
         /* #120: the life or the socket the held feed started on ends while E stays held (a death and its
          * respawn, a reconnect): the feed loop ends at its next tick without a feed, and the new life or
@@ -3989,6 +4012,34 @@ const p1Lobby = (c) => {
         rows.push(order + ':' + both + ',' + oneLeft + ',' + h.st.dance);
     }
     check('#146 B62: Dance held by a key and a pad button stays on until the last of them is let go (both orders)', rows.join(' ') === 'key-first:true,true,false pad-first:true,true,false', rows.join(' '));
+}
+/* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
+ * real code, with the real account test _lmMbAccountConflict of mb-feed-match.js): a copy linked to a unit's live
+ * own cell (_lmMbTwin) whose account turns out to be another one (agar.io) is not that unit's cell any more
+ * (the eats then report it as an enemy: 'kill', the recap, the bookmark); the same or an unknown account keeps the link */
+{
+    const fns = ['function _lmMbOwnLive(', 'function lmMbOwnUnitCell(', 'function _lmMbAccountConflict('].map((s) => block(v4, s));
+    if (fns.some((f) => !f))
+        check('#146 LM-COMBO-OWN-EVIDENCE: ownership code found', false);
+    else {
+        const unit = { player: true, number: 1, connectionGeneration: 5, _lmOwnsId: (id) => id === 80 };
+        const ctx = { console, spects: [unit], legendmod: { integrity: true, serverType: 'agario', indexedCells: {} } };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fns.join('\n') + '\nfunction lmMbUnitValid() { return true; }\nfunction lmUnitCellId(raw, n) { return raw + n * 4294967296; }\n' +
+            'window.own = lmMbOwnUnitCell;', ctx);
+        const own = ctx.own;
+        const twin = { id: 80, spectator: 1, isPlayerCellMulti: true, _lmOwner: unit, _lmGen: 5, accID: 111 };
+        const main = { id: 50, spectator: 0, _lmMbTwin: twin, accID: 0 };
+        const unknown = own(main, 50);
+        main.accID = 111;
+        const same = own(main, 50);
+        main.accID = 222;
+        const other = own(main, 50);
+        ctx.legendmod.serverType = 'private';
+        const otherPrivate = own(main, 50);
+        check('#146 LM-COMBO-OWN-EVIDENCE: a copy linked to a unit\'s own cell is ours with an unknown or the same account, not once its account is another (agar.io)', unknown && same && !other && otherPrivate, [unknown, same, other, otherPrivate].join());
+    }
 }
 {
     const e = LCW.end();
