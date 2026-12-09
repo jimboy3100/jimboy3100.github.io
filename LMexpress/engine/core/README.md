@@ -180,7 +180,7 @@ The version stamp: `node --test developers/tests/release-bump.test.cjs`.
   share card and their timers (`showSessionStats`).
 - `ui/gui-context-chat.js` (after `boot/core-init.js`): the Bots panel events (`setGUIEvents`), context
   menus (`openContextMenu`), the animated skin scheduler, `consoleNotice`, `getParameterByName`.
-- `ui/team-panels.js`: the Socket3 team relay (`Socket3enabler`, `Socket3handler`), menu panel hide and
+- `ui/team-panels.js`: the invisible chat data (`encodeLMInvisibleData`, `decodeLMInvisibleData`), menu panel hide and
   restore (`lmMenuPanelsHide`, `lmMenuPanelsRestore`), the helper and name characters windows, the
   minimap sector rotation, full screen.
 - `ui/server-browser.js`: the live server browser and its latency scanner (`window.LMServerBrowser`).

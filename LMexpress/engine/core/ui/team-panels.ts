@@ -1,20 +1,7 @@
 // @ts-check
-/* team-panels.js — Socket3 team relay, menu panel hide/restore, helper/namechars modals, minimap sectors.
+/* team-panels.js — invisible chat data, menu panel hide/restore, helper/namechars modals, minimap sectors.
  * Extracted from LMexpress/engine/ogario.v4.js (L91794-L92436).
  */
-/** @param {unknown} [_srv] */
-function Socket3enabler(_srv?: unknown) {
-    if (!window.socket3Opened && window.noOgarioSocket) {
-        $("#message").keydown(/** @param {KeyboardEvent} event */ function (event: KeyboardEvent) {
-            if (event.keyCode === 13) {
-                enterChatMessage2();
-            }
-        });
-        window.socket3Opened = true;
-    }
-    return null;
-}
-
 /** @param {unknown} dataObj */
 window.encodeLMInvisibleData = function (dataObj: unknown) {
     try {
@@ -50,41 +37,6 @@ window.decodeLMInvisibleData = function (str: unknown) {
         return JSON.parse(decoded);
     } catch (e) { return null; }
 };
-
-/** @param {unknown} message a socket 3 relay message: its JSON text or the parsed object (server JSON) */
-function Socket3handler(message: unknown) {
-    var Socket3data: unknown;
-    try {
-        if (typeof message === 'object') {
-            Socket3data = message;
-        } else {
-            var parsed: { msg?: unknown } = JSON.parse(message as string);
-            Socket3data = parsed.msg || parsed;
-        }
-    } catch (err) { return; }
-
-    if (Socket3data == null) {
-        return;
-    } else if ((Socket3data as {com: unknown}).com == "chat") {
-        Socket3DisplaychatMsg((Socket3data as {chattype: number}).chattype, (Socket3data as {tid: LmChatUserId}).tid, (Socket3data as {nick: string}).nick, (Socket3data as {chat: string}).chat);
-    } else if ((Socket3data as {com: unknown}).com == "info") {
-        if ((Socket3data as {com2: unknown}).com2 == "spfc" || (Socket3data as {com2: unknown}).com2 === "spfc") {
-            Socket3updateTeamPlayerSpfc(Socket3data);
-        }
-    }
-}
-
-
-/** @param {unknown} Socket3data a socket 3 relay message (server JSON) */
-function Socket3updateTeamPlayerSpfc(Socket3data: unknown) {
-    var h = window.decodeURIComponent(escape((Socket3data as {id: string}).id));
-    var message = (Socket3data as {x: string}).x;
-    //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Player ', h, 'uses Special Effect ', message);
-    if (h && message) {
-        SpecialEffectPlayers[h] = message;
-        animateCustomSkin(h, message)
-    }
-}
 
 /* Teammates' skins as the team list shows them (top5: .skinURL or .skin), by nick, for their
  * cells. The nick entries of customSkinsMap can lose them while the team list still has them:
@@ -180,65 +132,6 @@ function lmTop5TempTeammates(teamPlayers: Record<string, LmTeamMate> | LmTeamMat
             if (top5[j] === p || (top5[j] && top5[j].id === p.id)) { listed = true; break; }
         }
         if (!listed) top5.push(p);
-    }
-}
-
-
-
-//Socket3.send(JSON.stringify({ com: "death", id: customLMID}));
-//Socket3.send(JSON.stringify({ com: "sendPlayerSkinURL", nick: ogarcopythelb.nick, token: application.serverToken, tag: ogarcopythelb.clanTag, skin: ogarcopythelb.skinURL, color: ogarcopythelb.color, id: customLMID, x: application.getPlayerX(), y: application.getPlayerY(), mass: legendmod.playerMass}));
-//Socket3.send(JSON.stringify({ com: "pos", id: customLMID, x: application.getPlayerX(), y: application.getPlayerY(), mass: legendmod.playerMass}));
-
-//sending commands
-/**
- * @param {number} chattypemsg
- * @param {string} chatreader
- */
-function Socket3MessageChat(chattypemsg: number, chatreader: string) {
-    var temp = {
-        com: "chat",
-        //id: customLMID,
-        //id: application.playerID,
-        id: window.unescape(window.encodeURIComponent(application.lastSentNick)),
-        nick: ogarcopythelb.nick,
-        chat: chatreader,
-        chattype: chattypemsg
-    };
-    //Socket3.send(JSON.stringify({ "toH": "legendmod", "msg": temp}));
-    Socket3!.send(JSON.stringify({
-        "toH": $("#server-token").val() + "3",
-        "msg": temp
-    }));
-    Socket3DisplaychatMsg(chattypemsg, customLMID, ogarcopythelb.nick, chatreader)
-    //Socket3DisplaychatMsg(chattypemsg, application.playerID, ogarcopythelb.nick, chatreader)
-}
-
-/**
- * @param {number} b chat type
- * @param {LmChatUserId} c sender id
- * @param {string} x nick
- * @param {string} d text
- */
-function Socket3DisplaychatMsg(b: number, c: LmChatUserId, x: string, d: string) {
-    /* the time of the line, as the other chat lines show it (HH:MM); timernow()'s value was thrown away */
-    var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
-    application.displayChatMessage(time, b, c, x + ": " + d);
-}
-
-//enterChatMessage();					
-function enterChatMessage2() {
-    var t = $('#message-box');
-    var e = $('#message');
-    if (t.is(':visible')) {
-        var o = e.val() as string;
-        o.length ? (Socket3MessageChat(101, o), legendmod.play && (e.blur(), t.hide())) : (e.blur(), t.hide()), e.val('');
-        setTimeout(function () {
-            t.hide();
-        }, 10);
-    } else {
-        t.show();
-        e.focus();
-        e.val('');
     }
 }
 

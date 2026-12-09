@@ -297,7 +297,7 @@ var lmPpv7Codec = {
         w.s16l(nick); w.s16l(text);
         return w.done();
     },
-    /** opcode 25 as read (also application.readDeltaChatMessage's bytes); null when it is cut short */
+    /** opcode 25 as read; null when it is cut short */
     v7ReadChat(view: DataView): LmV7Chat | null {
         if (!view || view.byteLength < 9) return null;
         var o = 8;

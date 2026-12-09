@@ -1795,9 +1795,7 @@ window.bots = {
 SpecialEffectPlayers = Object.create(null);
 
 var Socket3: LmTeamRelaySocket | null | undefined;
-window.socket3Opened = false;
 window.socket3NumberTries = 0;
-var customLMID = Math.floor(Math.random() * 100000);
 
 
 window.agarversion = "v15/10935/";

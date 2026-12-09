@@ -87,8 +87,6 @@ interface LmAudioPackSpec {
  * a runtime flag that is no setting of the schema, so not in LmSettingsValues */
 type LmDebugSettings = LmSettingsValues & { debug?: boolean };
 interface LmApplication {
-    /* t: a relay packet (Delta chat, type 1 / 2) */
-    readDeltaChatMessage(t: DataView): void;
     /* t: a relay chat packet (101 chat, 102 command) */
     readChatMessage(t: DataView): void;
     /* true: sent; false: rate limit, empty or no chat socket; undefined: Expanding Land's 2 s limit */
@@ -1082,7 +1080,7 @@ interface LmFullscreenElement extends HTMLElement {
  * or set by the language packs; strings / objects of no contract (the page's compatibility boundary) */
 /* engine/core/agar-config/agar-actions.js: the team relay socket. No writer assigns a socket since
  * Socket3connect became a stub (0b5958212): app-ppv7.js closes and nulls it, the readers keep their null
- * checks; team-panels.js Socket3MessageChat sends without one (it throws as before when there is no socket) */
+ * checks */
 interface LmTeamRelaySocket {
     readyState: number;
     send(data: string): void;
@@ -1090,7 +1088,6 @@ interface LmTeamRelaySocket {
     onmessage: ((ev: MessageEvent) => void) | null;
 }
 declare var Socket3: LmTeamRelaySocket | null | undefined;
-declare var customLMID: number;           /* engine/core/agar-config/agar-actions.js */
 declare var clanpass: string | null;      /* modules/boot/boot-state.js (?pass=) */
 declare var MSGCOMMANDS: string;          /* modules/boot/boot-state.js, modules/chat/chat-embeds.js */
 declare var MSGCOMMANDS2: string;         /* modules/chat/chat-embeds.js */
@@ -1297,12 +1294,11 @@ interface Window {
     celebrationDay: string;
     /* utils/ModAnniversary/ModAnniversaryBanner.js (#138): the banner script ran on this page (once at most) */
     _lmModAnniversaryRan?: boolean;
-    /* ui/team-panels.js: the invisible team data in chat, the team socket is open (agar-actions.js
-     * resets it), the fullscreen state, the embed passed once, the Team panel's rotation (manual
-     * choice, locked: world/ws-client.js resets both) and the menu panels a window hid */
+    /* ui/team-panels.js: the invisible team data in chat, the fullscreen state, the embed passed
+     * once, the Team panel's rotation (manual choice, locked: world/ws-client.js resets both) and the
+     * menu panels a window hid */
     encodeLMInvisibleData: (dataObj: unknown) => string | null;
     decodeLMInvisibleData: (str: unknown) => unknown;
-    socket3Opened: boolean;
     fullornot: boolean;
     preEmbPass: boolean;
     manualRotation: number | undefined;

@@ -8,58 +8,6 @@
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
 
     window._lmMergeDescriptors(application, {
-        readDeltaChatMessage(t) {
-            if (defaultmapsettings.disableChat) {
-                return;
-            }
-
-            if (!t || t.byteLength < 8) {
-                return;
-            }
-
-            /* the bytes: protocols/ppv7.js (v7ReadChat, also the /delta7 relay's reader) */
-            var dc = lmPpv7Codec.v7ReadChat(t);
-            if (!dc) {
-                console.warn("[Delta] Rejected malformed chat packet");
-                return;
-            }
-            var typeNum = dc.type;
-            var msgType = typeNum === 1 ? 1 : typeNum === 2 ? 102 : typeNum;
-            var playerID = dc.playerID, targetID = dc.targetID, nick = dc.nick, text = dc.text;
-
-            var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
-
-            if (
-                this.isChatUserMuted(playerID) ||
-                this.isChatNickMuted(playerID, nick) ||
-                (
-                    targetID !== 0 &&
-                    targetID !== this.playerID &&
-                    playerID !== this.playerID
-                )
-            ) {
-                return;
-            }
-
-            var msg = nick + ': ' + text;
-            /* Advert filter: the word must start at a word boundary and only the text is
-             * checked. It hid ordinary lines ("Tom is tired" holds "m is ti", "bus en paris")
-             * and every line from a player whose nick contains "misti". */
-            var pattern = /(^|[^a-z])s[^a-z]*e[^a-z]*n[^a-z]*p[^a-z]*a/i;
-            var pattern2 = /(^|[^a-z])m[^a-z]*i[^a-z]*s[^a-z]*t[^a-z]*i/i;
-
-            if (pattern.test(text) || pattern2.test(text)) {
-                return;
-            }
-
-            if (
-                legendmod.integrity ||
-                !LM.chatableServer ||
-                (!legendmod.integrity && $("#clantag").val() !== "")
-            ) {
-                this.displayChatMessage(time, msgType, playerID, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
-            }
-        },
         readChatMessage(t) {
             /* a short packet threw a RangeError on getUint32(6) */
             if (!t || t.byteLength < 10) return;
