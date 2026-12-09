@@ -2605,6 +2605,36 @@ interface PoolCtx {
         reset(L, 'agario');
     }
 }
+/* Same-socket worldFlush reentry, using the real flush and ClearAll methods. */
+{
+    reset(L, 'expandingland');
+    const oldDr = L.g.drawRender, oldHooks = L.g._lmHooks;
+    const dr = { camX: 7, camY: 8 };
+    L.g.drawRender = dr;
+    L.socket = {}; L._connectSeq = 1; L.play = true;
+    L.playerCellIDs = [11]; L._playerCellIDSet = new Set([11]);
+    L._lmCellIdentity = new Map([[11, { name: 'old' }]]);
+    const resetWorld = L._lmWorldReset as (scope: string, why: string) => void;
+    L.g._lmHooks = { has: () => false, emit(n: string) {
+        if (n !== 'worldFlush') return;
+        resetWorld.call(L, 'replay', 'nested same-socket reset');
+        L.playerCellIDs = [22]; L._playerCellIDSet = new Set([22]);
+        L._lmCellIdentity = new Map([[22, { name: 'new' }]]);
+        L.ghostCells = [{ id: 22 }]; L.Waves = [22]; L.srvViewMinX = 123;
+        dr.camX = 99; dr.camY = 100;
+    } };
+    try {
+        feed([18]);
+        check('#146 re-audit: real ClearAll and flush stop at a nested same-socket world reset',
+            L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) &&
+            (L.ghostCells as unknown[]).length === 1 && (L.Waves as unknown[]).length === 1 &&
+            L.srvViewMinX === 123 && dr.camX === 99 && dr.camY === 100);
+    } finally {
+        L.g.drawRender = oldDr; L.g._lmHooks = oldHooks;
+        delete L.socket; delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
 /* Removal callbacks can replace the index on the same socket (replay reset) or a new connection.
  * Both the normal remove loop and the shared fault loop must stop before touching a reused id. */
 {
