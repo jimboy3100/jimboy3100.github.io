@@ -798,11 +798,13 @@
             var v = window.videoSkinPlayer && window.videoSkinPlayer[url];
             if (!v || v.readyState < 2 || v.seeking || !(v.videoWidth > 0 && v.videoHeight > 0))
                 return -1;
-            /* (#74 NV-V1) a layer holds the video at glSkinTexSize (_lmPixiVideoSized): a cell wider
-             * than that on screen (2 size, world units, x scale x DPR in device pixels) declines it and
-             * goes to its ordered slot, where Cell.draw draws the video at full resolution as Canvas2D */
+            /* (#74 NV-V1 / #142) a layer holds the video at glSkinTexSize: only decline to the
+             * ordered Canvas2D slot when BOTH screen size and the video's native resolution exceed
+             * glSkinTexSize (otherwise the GPU layer already captures 100% of source pixels). */
+            var texSz = this.glSkinTexSize || 512;
             var onScreen = 2 * (+cell.size) * (this.scale || 1) * (this.dpr || 1);
-            if (Number.isFinite(onScreen) && onScreen > (this.glSkinTexSize || 512))
+            var nativeW = defaultmapsettings.videoDestorted ? Math.max(v.videoWidth, v.videoHeight) : Math.min(v.videoWidth, v.videoHeight);
+            if (Number.isFinite(onScreen) && onScreen > texSz && nativeW > texSz)
                 return -1;
             var gen = this._lmGlGen || 0, arr = this.glSkinArray;
             var cover = !!defaultmapsettings.videoDestorted;

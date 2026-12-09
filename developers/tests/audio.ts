@@ -954,9 +954,15 @@ void sourcePaths;
     def.dyingLight = false;
     e.ctx._lmDl = false;
     const pAfterOff = packFn.call(e.app);
-    check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack, restores classic when off',
-        pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic',
-        JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff }));
+    /* With LMDyingLightDirector present, explicit user switch back to classic is respected even while theme is active */
+    e.ctx.LMDyingLightDirector = {};
+    def.dyingLight = true;
+    e.ctx._lmDl = true;
+    def.audioPack = 'classic';
+    const pUserClassic = packFn.call(e.app);
+    check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack (including explicit classic under director), restores classic when off',
+        pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic' && pUserClassic === 'classic',
+        JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff, pUserClassic }));
 }
 
 void Promise.all([pipRun, audioReadRun]).then(() => {

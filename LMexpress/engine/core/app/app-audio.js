@@ -452,8 +452,10 @@
             var p = s ? s.audioPack : undefined;
             if (p === 'competitive' || p === 'minimal' || p === 'retro' || p === 'dyinglight')
                 return p;
-            /* Tie Dying Light theme to its synthesized audio pack when the user kept Classic default (#144). */
-            if (s && s.dyingLight && typeof window !== 'undefined' && window._lmDl && (!p || p === 'classic')) {
+            /* Tie Dying Light theme to its synthesized audio pack when the user kept Classic default
+             * and dyinglight.ts's override manager isn't present to manage explicit user overrides (#144). */
+            if (s && s.dyingLight && typeof window !== 'undefined' && window._lmDl &&
+                typeof window.LMDyingLightDirector === 'undefined' && (!p || p === 'classic')) {
                 return 'dyinglight';
             }
             return 'classic';
