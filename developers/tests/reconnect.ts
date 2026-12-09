@@ -8111,6 +8111,48 @@ pending.push((async () => {
             r1 && normal === '18,19' && spawned === '18' && rapid === '18,19|true,false' && after === '18,19|true',
             JSON.stringify({ normal, spawned, rapid, after }));
     }
+
+    /* pass 13 LM-B49: the death menu auto-respawn put off (showMenu within 1 s of autoResp, shown 3 s later if
+     * still dead) is dropped by a hideMenu since (a replay, Practice, Spectate or a Play started) and by a
+     * session of another kind; a still-dead solo player gets it (the real app-menu-visibility.js) */
+    {
+        let now = 10000, sess = '';
+        const timers = new Map<number, () => void>();
+        let tid = 0;
+        const shown: string[] = [];
+        const jq = (sel: string) => ({
+            fadeIn: () => { shown.push('fadeIn:' + sel); }, show: () => { shown.push('show:' + sel); },
+            fadeOut() { }, hide() { }, is: () => false
+        });
+        const app: Record<string, unknown> = { _lmAutoRespAt: 0 };
+        const og = { play: false };
+        const mCtx: Record<string, unknown> = {
+            console: quiet, Date: { now: () => now }, Math, Object, Number, String, Map,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            application: app, ogario: og, defaultmapsettings: { autoResp: true }, $: jq,
+            setTimeout: (f: () => void) => { timers.set(++tid, f); return tid; }, clearTimeout: (id: number) => { timers.delete(id); },
+            lmSessionType: () => sess,
+            document: { getElementById: () => null, addEventListener() { } }
+        };
+        mCtx.window = mCtx;
+        vm.createContext(mCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-menu-visibility.js'), mCtx);
+        const A = app as { showMenu(v?: number): void; hideMenu(v?: number): void; _lmAutoRespAt: number };
+        const fire = (): void => { const fs2 = Array.from(timers.values()); timers.clear(); fs2.forEach((f) => f()); };
+        const death = (between: () => void): string => {
+            shown.length = 0; now += 10000; A._lmAutoRespAt = now; sess = '';
+            A.showMenu(300);
+            const deferred = shown.length === 0;
+            now += 500; between(); now += 2500; fire();
+            return (deferred ? 'deferred' : 'shown-at-once') + ':' + shown.join('+');
+        };
+        const solo = death(() => { });
+        const hidden = death(() => { sess = 'replay'; A.hideMenu(); });
+        const replay = death(() => { sess = 'replay'; });
+        check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind',
+            solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:',
+            JSON.stringify({ solo, hidden, replay }));
+    }
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {

@@ -19,9 +19,15 @@
             * respawn did not happen within 3 s, show the menu after all. */
             if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
                 var _lmApp = this;
+                /* the death's menu, of this kind of session: hideMenu (a spawn, Spectate, a Play, a replay
+                 * or Practice started) drops it, and a session of another kind does not get it (#146 LM-B49) */
+                var _lmSess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
                 clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (this._lmAutoRespMenuT));
                 this._lmAutoRespMenuT = setTimeout(function () {
                     _lmApp._lmAutoRespAt = 0;
+                    _lmApp._lmAutoRespMenuT = null;
+                    if ((typeof window.lmSessionType === 'function' ? window.lmSessionType() : '') !== _lmSess)
+                        return;
                     if (!ogario.play)
                         _lmApp.showMenu(value);
                 }, 3000);
@@ -70,6 +76,11 @@
             /* not for a spawn Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet)
                 return;
+            /* a death's menu auto-respawn put off (showMenu above) is not shown over what hid the menu since */
+            if (this._lmAutoRespMenuT != null) {
+                clearTimeout(/** @type {number} */ (this._lmAutoRespMenuT));
+                this._lmAutoRespMenuT = null;
+            }
             if (typeof this._lmCloseMbSlotMenu === 'function')
                 this._lmCloseMbSlotMenu();
             if (window.MC && window.MC.showNickDialog) {
