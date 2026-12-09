@@ -2679,6 +2679,39 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 LM-ORG-01 cloud: two downloads answered newest first: the newer is imported once, the older one\'s late answer imports nothing',
         xhrs.length === 2 && J(clicks) === J([J({ note: 'new' })]) && field === J({ note: 'new' }), J([xhrs.length, clicks]));
 }
+/* the cloud upload and download on www.legendmod.ml with a full or blocked storage: the account number is
+ * kept for the page only and a download's user scripts are compared with nothing stored (both threw, and
+ * the upload sent nothing, the download imported nothing) */
+{
+    const xhrs: Array<{ onload: () => void; status: number; response: string }> = [];
+    const fields: Record<string, string> = { '#UserProfileID2a': '42', '#export-settings': J({ ogarioSettings: {} }) };
+    const clicks: string[] = [];
+    const refuse = () => { throw new Error('SecurityError'); };
+    const blocked = { getItem: refuse, setItem: refuse, removeItem: refuse };
+    const cctx4: Record<string, unknown> = {
+        JSON, Object, String, encodeURIComponent, decodeURIComponent, unescape,
+        master: { accessToken: 'tok', context: 'facebook' }, userid: 'u1', _lmOnLegendWebsite: () => true,
+        /* lmUtil (utils/_namespace.js) over a blocked storage: nothing read, nothing written */
+        lmUtil: { lsGet: () => null, lsSet: () => false },
+        localStorage: blocked,
+        toastr: { warning() { }, error() { }, info() { } }, _lmxT: (k: string) => k, confirm: () => true,
+        XMLHttpRequest: class { onload = () => { }; onerror = () => { }; status = 0; response = ''; open() { } setRequestHeader() { } send() { xhrs.push(this); } },
+        $: (sel: string) => ({ val(v?: string) { if (v === undefined) return fields[sel] || ''; fields[sel] = v; return this; }, click() { if (sel === '#import-settings-btn2') clicks.push(fields['#import-settings']); } })
+    };
+    cctx4.window = cctx4;
+    cctx4.lmWinGet = (n: string) => cctx4[n];
+    cctx4.lmWinSet = (n: string, v: unknown) => { cctx4[n] = v; };
+    vm.createContext(cctx4);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/cloud-settings.js'), 'utf8'), cctx4, { filename: 'cloud-settings.js' });
+    let threw = '';
+    try { (cctx4.SNEZOgarUpload as () => void)(); } catch (e) { threw += 'upload '; }
+    const sent = xhrs.length;
+    try { (cctx4.SNEZOgarDownload as () => void)(); } catch (e) { threw += 'download '; }
+    const body = J({ legendSettings: { Userscript1: 'x' } });
+    try { const x = xhrs[xhrs.length - 1]; x.status = 200; x.response = encodeURIComponent(body); x.onload(); } catch (e) { threw += 'answer'; }
+    check('cloud with a full or blocked storage: the upload is sent, the download imports (the account number kept for the page only)',
+        !threw && sent === 1 && cctx4.userid === '42' && J(clicks) === J([body]), J([threw, sent, cctx4.userid, clicks]));
+}
 
 // ── the big minimap hotkey (settings-theme.js lmToggleBigMinimap) is temporary: the theme applied again
 //    (setTheme -> setMiniMap: a Theme workshop preset, a sync pull, an Undo) keeps it, the save writes the

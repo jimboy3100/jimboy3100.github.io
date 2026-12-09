@@ -20,7 +20,9 @@
     function IdfromLegendmod() {
         if (typeof _lmOnLegendWebsite === 'function' && _lmOnLegendWebsite() && $("#UserProfileID2a").val() != "") {
             window.userid = /** @type {string} */ (($("#UserProfileID2a").val()) as string);
-            localStorage.setItem("userid", window.userid);
+            /* a full or blocked storage keeps it for this page only: it threw, and the cloud upload
+             * and download (which need no storage) did nothing at all */
+            window.lmUtil.lsSet("userid", window.userid);
         }
     }
 
@@ -125,7 +127,8 @@
         for (var i = 0; i < keys.length; i++) {
             var v = ls[keys[i]];
             if (v === undefined || v === null || v === "" || v === "null") continue;
-            if (String(v) === String(localStorage.getItem(keys[i]))) continue;
+            /* a blocked storage reads as nothing stored (it threw out of the download's answer) */
+            if (String(v) === String(window.lmUtil.lsGet(keys[i]))) continue;
             changed.push(keys[i]);
         }
         if (!changed.length) return text;
