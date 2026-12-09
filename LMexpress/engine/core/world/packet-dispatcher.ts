@@ -797,6 +797,12 @@
              * change or reconnect is dropped (the new socket has its own client key), as the
              * 102 inflation drops its stale reply */
             var _lmCaptchaSeq = this._connectSeq || 0, _lmCaptchaSock = this.socket;
+            /* #136 DEP-01/DEP-02 (as the v2 challenge's _lmV2CaptchaReq, #146 LM-B51): this socket's v3
+             * challenge is open until its token or failure settles it; while open, the 1800 ms retry of an
+             * ordinary Play (ws-spawn.js) sends no second spawn under it (reCAPTCHA still loading: a second
+             * spawn, a second challenge, two tokens or two failure toasts) */
+            var _lmV3Req = { seq: _lmCaptchaSeq, sock: _lmCaptchaSock, settled: false };
+            this._lmV3CaptchaReq = _lmV3Req;
             /* a pending Quick Respawn of this connection waits for the token (auth-pending) */
             var _lmQ87: LmHookMap['captchaPending'] = { conn: this, done: null };
             if (this === window.legendmod && window._lmHooks) window._lmHooks.emit('captchaPending', _lmQ87);
@@ -820,8 +826,9 @@
                 alive: function () { return (_lmCaptchaSelf._connectSeq || 0) === _lmCaptchaSeq && _lmCaptchaSelf.socket === _lmCaptchaSock; },
                 prio: function () { return +(window.multiboxPlayerEnabled || 0) ? 1 : 0; }
             };
-            if (_lmAuth87) _lmOwn87.failed = function () { if (_lmAuth87) _lmAuth87(false); };
+            _lmOwn87.failed = function () { _lmV3Req.settled = true; if (_lmAuth87) _lmAuth87(false); };
             window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a: string) {
+                _lmV3Req.settled = true;
                 if ((_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                 if (!a) {
                     if (_lmAuth87) _lmAuth87(false);

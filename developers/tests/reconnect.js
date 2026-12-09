@@ -4257,6 +4257,23 @@ pending.push((async () => {
         const settled = run1800({ seq, sock: lv.socket, settled: true });
         const oldSock = run1800({ seq, sock: { readyState: 3 }, settled: false });
         check('#146 LM-B51 (pass 13) ws-spawn: a pending v2 challenge of this socket holds the 1800 ms retry of an ordinary Play; a settled one or an older socket\'s does not', pending === 1 && settled === 2 && oldSock === 2, JSON.stringify({ pending, settled, oldSock }));
+        /* #136: the same for the v3 challenge (opcode 87, _lmV3CaptchaReq): reCAPTCHA v3 still loading
+         * (window.cookieCaptchaOK false) sent a second spawn under it */
+        const lv3 = lm;
+        const run1800v3 = (req) => {
+            timers.length = 0;
+            lm._sent.length = 0;
+            lm.sendNick('NickV3');
+            lv3._lmV3CaptchaReq = req;
+            timers[0].fn();
+            lv3._lmV3CaptchaReq = null;
+            return lm._sent.length;
+        };
+        const p3 = run1800v3({ seq, sock: lv.socket, settled: false });
+        const s3 = run1800v3({ seq, sock: lv.socket, settled: true });
+        const o3 = run1800v3({ seq, sock: { readyState: 3 }, settled: false });
+        const n3 = run1800v3({ seq: seq + 1, sock: lv.socket, settled: false });
+        check('#136 ws-spawn: a pending v3 challenge (87) of this socket holds the 1800 ms retry of an ordinary Play; a settled one, an older socket\'s or an older sequence\'s does not', p3 === 1 && s3 === 2 && o3 === 2 && n3 === 2, JSON.stringify({ p3, s3, o3, n3 }));
     }
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
@@ -4758,6 +4775,40 @@ pending.push((async () => {
     const inReplay = run('replay', 'wss://imsolo.pro.replay:2000');
     const live = run('open', 'wss://live-arena-x.agar.io:443');
     check('a captcha request (85, 87) played back in a replay asks for no captcha; a live one still asks (v2, v3)', inReplay === '' && live === 'v2,v3', JSON.stringify({ inReplay, live }));
+})();
+/* #136 (DEP-01/DEP-02, as #146 LM-B51 for v2): the real _lmOp87 keeps this socket's v3 challenge open
+ * (_lmV3CaptchaReq, the socket and sequence that asked) until its token or its failure (owner.failed, also
+ * without a Quick Respawn) settles it; ws-spawn's 1800 ms retry of an ordinary Play reads it (checked with
+ * LM-B51's run1800 above) */
+(() => {
+    const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
+    const reqs = [];
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '',
+        agarCaptcha: { requestCaptchaV3(_t, cb, _n, _r, owner) { reqs.push({ cb, owner }); } }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    const ops = vm.runInContext('({' + pd.members('_lmOp87') + '})', ctx);
+    const sock = { readyState: 1 };
+    const sent = [];
+    const conn = Object.assign(Object.create(ops), {
+        _lmConnState: 'open', ws: 'wss://live-arena-x.agar.io:443', _connectSeq: 4, socket: sock,
+        createView: (n) => new DataView(new ArrayBuffer(n)),
+        sendMessage: (v) => { sent.push(v.getUint8(0)); return true; }
+    });
+    conn._lmOp87(new DataView(new Uint8Array([87]).buffer));
+    const r1 = conn._lmV3CaptchaReq;
+    const openOk = !!r1 && r1.settled === false && r1.sock === sock && r1.seq === 4;
+    reqs[0].cb('tok');
+    const tokenOk = !!r1 && r1.settled === true && sent.join() === '88';
+    conn._lmOp87(new DataView(new Uint8Array([87]).buffer));
+    const r2 = conn._lmV3CaptchaReq;
+    const failedOwn = typeof reqs[1].owner.failed === 'function';
+    if (failedOwn)
+        reqs[1].owner.failed();
+    const failOk = !!r2 && r2 !== r1 && r2.settled === true;
+    check('#136 packet-dispatcher: _lmOp87 keeps this socket\'s v3 challenge open until its token or its failure settles it (an ordinary Play has failed() too)', openOk && tokenOk && failedOwn && failOk, JSON.stringify({ openOk, tokenOk, failedOwn, failOk }));
 })();
 /* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
  * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):

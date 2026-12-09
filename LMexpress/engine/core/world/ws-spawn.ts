@@ -266,6 +266,10 @@
                      * (an ordinary Play or AutoRespawn: #146 LM-B51); its token or failure settles it */
                     var v2 = self._lmV2CaptchaReq;
                     if (v2 && !v2.settled && v2.sock === self.socket && v2.seq === (self._connectSeq || 0)) return;
+                    /* the same for its v3 challenge (opcode 87, _lmOp87): reCAPTCHA still loading kept
+                     * window.cookieCaptchaOK false, and the retry sent a second spawn under it (#136) */
+                    var v3 = self._lmV3CaptchaReq;
+                    if (v3 && !v3.settled && v3.sock === self.socket && v3.seq === (self._connectSeq || 0)) return;
                     var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
                     if (sess === 'practice' || sess === 'replay') return;
                     if (_isExpandingLandClient(self)) {
