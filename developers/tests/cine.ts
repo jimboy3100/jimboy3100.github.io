@@ -446,6 +446,50 @@ function loadCineVm(withDom?: boolean) {
         stillExporting, 'busy=' + env.cine.isBusy() + ' recStopped=' + env.tracked.recStopped);
 }
 
+/* 9c. A late event of a finished export's recorder (error, data past the byte cap) leaves the next
+ * export running: the callbacks checked job.gen against myGen, which is always equal */
+{
+    const env = loadCineVm(true);
+    let nowMs = 1000;
+    (env.ctx.performance as { now: () => number }).now = () => nowMs;
+    type RecLike = { onerror: (() => void) | null; ondataavailable: ((e: unknown) => void) | null };
+    const recs: RecLike[] = [];
+    const OrigMR = env.ctx.MediaRecorder as new (s: unknown, o: unknown) => RecLike;
+    env.ctx.MediaRecorder = class extends OrigMR {
+        constructor(s: unknown, o: unknown) { super(s, o); recs.push(this); }
+    };
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const runRafs = () => { const fns = [...env.rafQueue.values()]; env.rafQueue.clear(); fns.forEach((f) => f()); };
+    env.cine.mount(doc.createElement('div'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
+    if (expBtn) expBtn.click(); /* export A (20 s output) */
+    runRafs(); /* beginCapture: recorder A starts */
+    nowMs += 20001;
+    runRafs(); /* past the end: A stops and completes */
+    const aDone = !env.cine.isBusy() && recs.length === 1;
+    if (expBtn) expBtn.click(); /* export B */
+    runRafs();
+    const recA = recs[0];
+    if (recA && recA.onerror) recA.onerror();
+    if (recA && recA.ondataavailable) recA.ondataavailable({ data: { size: 200 * 1024 * 1024 } });
+    const bAlive = env.cine.isBusy() && recs.length === 2;
+    env.cine.cancel('stopped');
+    check('export job identity: a late error or oversized chunk of a finished export leaves the next export running',
+        aDone && bAlive, 'aDone=' + aDone + ' bAlive=' + bAlive);
+}
+
 /* 8. Live-play boundary contracts in render-frame.js and replaystudio.js */
 {
     const rfJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8');

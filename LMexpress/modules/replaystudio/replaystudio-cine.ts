@@ -1064,8 +1064,10 @@
             }
         };
 
+        /* the recorder's callbacks act on their own job only (job.gen is always myGen): a late event of
+         * a finished export never cancels a newer one (#145: exact job identity) */
         rec.ondataavailable = function (ev) {
-            if (job.cancelled || job.gen !== myGen || !ev.data || !(ev.data.size > 0)) return;
+            if (job.cancelled || activeExport !== job || !ev.data || !(ev.data.size > 0)) return;
             totalBytes += ev.data.size;
             if (totalBytes > MAX_EXPORT_BYTES) {
                 toast('warning', T('cineSizeLimit'));
@@ -1075,7 +1077,8 @@
             chunks.push(ev.data);
         };
         rec.onerror = function () {
-            if (job.gen === myGen) cancelExport(T('cineExportFailed'));
+            if (job.cancelled || activeExport !== job) return;
+            cancelExport(T('cineExportFailed'));
             toast('warning', T('recNoSup'));
         };
         rec.onstop = function () {
