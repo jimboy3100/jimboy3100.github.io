@@ -2119,6 +2119,144 @@ async function popsplitCoverageTests() {
 }
 /* ---------------------------------------------------------------- F: the observation families (contract 1.3.0) */
 const FAMILY_ORDER = 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party';
+const FAM_STORY = [
+    { type: 1, own: true, x: 0, y: 0, r: 100, m: 100 }, { type: 1, own: false, x: 500, y: 0, r: 72, m: 52 }, { type: 1, own: false, x: 520, y: 0, r: 40, m: 16 },
+    { type: 4, own: false, x: 5, y: 0, r: 10, m: 1 }, { type: 1, own: false, x: 900, y: 900, r: 30, m: 9 }
+];
+function famRun(C, shape) {
+    const clock = { at: 1000 }, msgs = [], st = { eligible: true, reason: '' };
+    const B = storyBuilder(C, 'fam-' + shape, 'H', clock, st);
+    B.adapter.subscribe({
+        contractMajor: 1, contractMinor: 3, generation: 'g',
+        capabilities: REQ(['combat.eats', 'consumption.own', 'lifecycle', 'observe.cell-deltas', 'observe.consumption', 'observe.own-cells', 'observe.source', 'ownership', 'world.cells', 'world.mass'])
+    }, { publish(m) { msgs.push(m); } });
+    const h = (p) => ({ t: clock.at, connection: 1, epoch: 1, life: 1, packet: p });
+    B.observe({ kind: 'source', game: 'story', protocol: 'v1', mode: 'story', cellsMax: 16, features: ['split'], border: [0, 0, 1000, 1000] });
+    B.observe({ ...h(0), kind: 'life.start', joined: false });
+    if (shape === 'a')
+        famShapeA(B, h, clock);
+    else
+        famShapeB(B, h, clock);
+    B.observe({ ...h(0), kind: 'life.end', cause: 'death' });
+    /* tokens renamed by first appearance */
+    const names = new Map();
+    const walk = (v) => {
+        if (typeof v === 'string') {
+            if (v.indexOf('H.') !== 0)
+                return v;
+            if (!names.has(v))
+                names.set(v, 't' + names.size);
+            return names.get(v);
+        }
+        if (Array.isArray(v))
+            return v.map(walk);
+        if (!v || typeof v !== 'object')
+            return v;
+        const o = {};
+        for (const k of Object.keys(v))
+            o[k] = walk(v[k]);
+        return o;
+    };
+    return { msgs, canonical: JSON.stringify(msgs.map(walk)) };
+}
+/* shape A: numeric wire ids 1-5 are its incarnations; the engine calls eat() per record before the
+ * victim goes, put() per applied record and left() per removal; flat arrays as the families */
+function famShapeA(B, h, clock) {
+    const world = new Map();
+    let deltas = [], eats = [];
+    const row = (id, change) => { const c = world.get(id); deltas.push(id, change, c.type, c.own ? 1 : 0, c.x, c.y, c.r, c.m); };
+    const put = (id, c) => { const add = !world.has(id); world.set(id, c); row(id, add ? 1 : 2); };
+    const left = (id) => { row(id, 3); world.delete(id); };
+    const eat = (p, eater, victim) => {
+        const e = world.get(eater), v = world.get(victim);
+        if (e.own && v.type === 4)
+            B.observe({ ...h(p), kind: 'eat', target: 'food', mass: v.m });
+        if (v.own) {
+            B.observe({ ...h(p), kind: 'loss', by: 'cell', mass: v.m });
+            B.observe({ kind: 'eat.detail', packet: p, victim, eater, victimRole: 'own', eaterRole: 'player', mass: v.m, eaterMass: e.m, ordinary: false });
+        }
+        if (v.type !== 4)
+            eats.push(victim, eater, v.type, e.type, v.own ? 1 : 0, e.own ? 1 : 0, v.m, e.m, v.x, v.y, e.x, e.y);
+        row(victim, 4);
+        world.delete(victim);
+    };
+    const commit = (p) => {
+        clock.at += 40;
+        B.observe({ kind: 'eats', packet: p, eats, overflow: false });
+        B.observe({ kind: 'cell.deltas', packet: p, deltas, overflow: false });
+        const own = [...world].filter(([, c]) => c.own);
+        if (own.length) {
+            B.observe({ kind: 'own.cells', packet: p, cells: own.flatMap(([id, c]) => [id, c.x, c.y, c.r, c.m]) });
+            B.observe({ kind: 'cells', packet: p, cells: own.flatMap(([id, c]) => [id, c.m]), units: [], remoteUnproven: false, unexplained: false });
+            B.observe({ ...h(p), kind: 'world', mass: own.reduce((n, [, c]) => n + c.m, 0), count: own.length, intervalMs: 40 });
+        }
+        deltas = [];
+        eats = [];
+    };
+    FAM_STORY.forEach((c, i) => put(i + 1, c));
+    commit(1);
+    eat(2, 1, 4);
+    eat(2, 2, 3);
+    put(1, { ...FAM_STORY[0], x: 10, r: 100.5, m: 101 });
+    put(2, { ...FAM_STORY[1], x: 480 });
+    left(5);
+    commit(2);
+    eat(3, 2, 1);
+    commit(3);
+}
+/* shape B: string entity ids with an owner account; each tick is an event log the translator walks
+ * after the engine ran it, numbering entities by first sight (its own incarnation counter) */
+function famShapeB(B, h, clock) {
+    const me = 'acct-1', ents = new Map(), inc = new Map();
+    const num = (id) => { let k = inc.get(id); if (k === undefined) {
+        k = inc.size + 1;
+        inc.set(id, k);
+    } return k; };
+    const code = (x) => x.kind === 'pellet' ? 4 : 1, mine = (x) => x.owner === me ? 1 : 0;
+    const ent = (c, owner) => ({ kind: c.type === 4 ? 'pellet' : 'player', owner, pos: [c.x, c.y], radius: c.r, mass: c.m });
+    const tick = (p, log) => {
+        clock.at += 40;
+        const changed = [], eaten = [];
+        for (const ev of log) {
+            if (ev.e === 'ate') {
+                const by = ents.get(ev.by), v = ents.get(ev.id);
+                if (by.owner === me && v.kind === 'pellet')
+                    B.observe({ ...h(p), kind: 'eat', target: 'food', mass: v.mass });
+                if (v.owner === me) {
+                    B.observe({ ...h(p), kind: 'loss', by: 'cell', mass: v.mass });
+                    B.observe({ kind: 'eat.detail', packet: p, victim: num(ev.id), eater: num(ev.by), victimRole: 'own', eaterRole: 'player', mass: v.mass, eaterMass: by.mass, ordinary: false });
+                }
+                if (v.kind !== 'pellet')
+                    eaten.push(num(ev.id), num(ev.by), code(v), code(by), mine(v), mine(by), v.mass, by.mass, v.pos[0], v.pos[1], by.pos[0], by.pos[1]);
+                changed.push(num(ev.id), 4, code(v), mine(v), v.pos[0], v.pos[1], v.radius, v.mass);
+                ents.delete(ev.id);
+            }
+            else if (ev.e === 'gone') {
+                const v = ents.get(ev.id);
+                changed.push(num(ev.id), 3, code(v), mine(v), v.pos[0], v.pos[1], v.radius, v.mass);
+                ents.delete(ev.id);
+            }
+            else {
+                ents.set(ev.id, ev.ent);
+                changed.push(num(ev.id), ev.e === 'seen' ? 1 : 2, code(ev.ent), mine(ev.ent), ev.ent.pos[0], ev.ent.pos[1], ev.ent.radius, ev.ent.mass);
+            }
+        }
+        B.observe({ kind: 'eats', packet: p, eats: eaten, overflow: false });
+        B.observe({ kind: 'cell.deltas', packet: p, deltas: changed, overflow: false });
+        const own = [...ents].filter(([, x]) => x.owner === me);
+        if (!own.length)
+            return;
+        B.observe({ kind: 'own.cells', packet: p, cells: own.flatMap(([id, x]) => [num(id), x.pos[0], x.pos[1], x.radius, x.mass]) });
+        B.observe({ kind: 'cells', packet: p, cells: own.flatMap(([id, x]) => [num(id), x.mass]), units: [], remoteUnproven: false, unexplained: false });
+        B.observe({ ...h(p), kind: 'world', mass: own.reduce((n, [, x]) => n + x.mass, 0), count: own.length, intervalMs: 40 });
+    };
+    const ids = ['me#0', 'foe-a#3', 'foe-b#8', 'pellet#41', 'far#2'], owners = [me, 'acct-7', 'acct-9', null, 'acct-4'];
+    tick(1, FAM_STORY.map((c, i) => ({ e: 'seen', id: ids[i], ent: ent(c, owners[i]) })));
+    tick(2, [{ e: 'ate', by: 'me#0', id: 'pellet#41' }, { e: 'ate', by: 'foe-a#3', id: 'foe-b#8' },
+        { e: 'moved', id: 'me#0', ent: ent({ ...FAM_STORY[0], x: 10, r: 100.5, m: 101 }, me) }, { e: 'moved', id: 'foe-a#3', ent: ent({ ...FAM_STORY[1], x: 480 }, 'acct-7') },
+        { e: 'gone', id: 'far#2' }]);
+    tick(3, [{ e: 'ate', by: 'foe-a#3', id: 'me#0' }]);
+}
 /* p50 / p95 / p99 / max of a list of milliseconds, rounded to 0.1 microsecond */
 function quantiles(ms) {
     const s = ms.slice().sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
@@ -2249,6 +2387,19 @@ async function familyTests() {
     fw.reset();
     const after = fw.size();
     check('F5 watch stress (20000 seeded steps, 6 keys, 600 ids): never more than 4 episodes, 64 nodes an episode, 256 ids, 8 samples an id; every refused relation of a valid episode invalidates it; reset frees everything (worst ' + JSON.stringify(worst) + ', ' + invalid + ' invalidations)', worst.episodes <= 4 && worst.nodes <= 64 && worst.ids <= 256 && worst.samples <= 256 * 8 && invalid > 0 && broken === 0 && after.episodes === 0 && after.ids === 0 && after.samples === 0, [worst, invalid, broken, after]);
+    /* F7 two engine shapes report the families of one story to the builder, neither with Legend Mod's
+     * engine or adapter (#143: portable input): A numbers its cells by their numeric wire ids and fills
+     * flat arrays from per-eat callbacks; B has string entity ids with an owner and its own incarnation
+     * counter, and translates an event log. The evidence is identical (tokens by first appearance) */
+    const famA = famRun(C, 'a'), famB = famRun(C, 'b');
+    const famTx = famA.msgs.filter((m) => m.kind === 'transaction');
+    const o2 = famTx[1] && famTx[1].observed, o3 = famTx[2] && famTx[2].observed, life = famTx[0] ? famTx[0].life : '?';
+    const changes = (o) => ((o && o.cells) || []).map(c => c.change + ':' + c.type + ':' + (c.owner === life ? 'own' : String(c.owner))).join();
+    check('F7 two engine shapes (numeric wire ids and flat arrays; string entity ids, owners and an event log) give identical evidence with the families: every view complete, the remote-to-remote eat with unknown owners, the pellet, the move and the departure, the death\'s eat of the own cell', famA.canonical === famB.canonical && famTx.length === 3 && famTx.every(m => !!m.observed && !m.observed.incomplete.length && !!m.observed.source && !!m.observed.source.border) &&
+        changes(o2) === 'eaten:food:null,eaten:player:null,update:player:own,update:player:null,removed:player:null' &&
+        !!o2 && (o2.eats || []).length === 1 && !!o2.eats && !!o2.eats[0] && o2.eats[0].victimOwner === null && o2.eats[0].eaterOwner === null && o2.eats[0].mass === 16 &&
+        !!o2.ownCells && o2.ownCells.length === 1 && !!o2.ownCells[0] && o2.ownCells[0].mass === 101 &&
+        !!o3 && !!o3.eats && !!o3.eats[0] && o3.eats[0].victimOwner === life && o3.eats[0].eaterOwner === null && changes(o3) === 'eaten:player:own' && !(o3.ownCells || []).length, [famA.canonical === famB.canonical, famTx.length, changes(o2), o2 && o2.eats, o3]);
     /* F6 cost of one committed update in the adapter and builder: families off (the January 1 shape)
      * and on (all seven, a busy update: 2 eats, 12 changed cells, 2 units, 2 own cells, an input).
      * Counts are exact; the times are reported for the record, never asserted (no benchmark) */
