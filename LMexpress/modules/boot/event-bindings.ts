@@ -45,7 +45,7 @@
         $('#copyLBBtn2').click(copyLb);
 
         $('#lastIPBtn').click(function () {
-            window.lastIP = localStorage.getItem('lastIP');
+            window.lastIP = window.lmUtil.lsGet('lastIP'); /* null when the storage is blocked */
             if (window.lastIP) {
                 $('#server-token').val(window.lastIP);
                 $('#server-join').click();
@@ -227,7 +227,8 @@
     function bindNickAndControls() {
         $('#nick').blur(function () {
             window.previousnickname = $('#nick').val();
-            localStorage.setItem('previousnickname', String(window.previousnickname));
+            /* a full or blocked storage threw here and skipped the reserved-nick notice */
+            window.lmUtil.lsSet('previousnickname', String(window.previousnickname));
             if (window.animatedskins) {
                 for (var animatedkey in window.animatedskins) {
                     if (animatedkey === $('#nick').val()) {
@@ -331,7 +332,8 @@
 
         $('*[data-itr="page_play"]').click(function () {
             if (String($('#server-token').val() || '').indexOf('/el-room/') === -1) {
-                localStorage.setItem('lastIP', $('#server-token').val());
+                /* a full or blocked storage threw out of the Play click (window.lastIP not set) */
+                window.lmUtil.lsSet('lastIP', $('#server-token').val());
             }
             return (window.lastIP = $('#server-token').val());
         });

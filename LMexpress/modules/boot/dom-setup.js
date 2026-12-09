@@ -158,7 +158,7 @@
         for (var n = 1; n <= 7; n++)
             $('#note' + n).val(window.lmUtil.lsGet('note' + n)); /* null when the storage is blocked */
         $('.note').on('input change keyup', /** @param {{ target: HTMLElement }} event jQuery's event */ function (event) {
-            localStorage.setItem(event.target.id, $(event.target).val());
+            window.lmUtil.lsSet(event.target.id, $(event.target).val()); /* false when full or blocked (it threw on every key) */
         });
         $('#exp-bar > .icon-user').addClass('fa fa-cog fa-spin fa-3x fa-fw').removeClass('icon-user');
         $('#import-settings-btn').attr('class', 'btn btn-success');

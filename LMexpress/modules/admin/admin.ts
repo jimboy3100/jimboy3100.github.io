@@ -114,7 +114,7 @@
 
         $('#AdminClanSymbol').blur(function () {
             window.AdminClanSymbol = $('#AdminClanSymbol').val();
-            localStorage.setItem('AdminClanSymbol', window.AdminClanSymbol);
+            window.lmUtil.lsSet('AdminClanSymbol', window.AdminClanSymbol); /* false when full or blocked */
         });
 
         $('#AdminKey').blur(function () {
