@@ -252,6 +252,10 @@
                 _usLsSet(urlKey, newUrl);
                 if (fetchable) {
                     var fetchGen = _usFetchGen[slot] || 0;
+                    /* the code box when the download started: an edit since (saved by its blur or still
+                     * being typed) is newer than the download, which then replaces nothing and runs
+                     * nothing (#146 LM-MED-US-DRAFT) */
+                    var draftAtStart = String($('#Userscripttexture' + slot).val() || '');
                     var ac = typeof AbortController === 'function' ? new AbortController() : null;
                     _usFetchAbort[slot] = ac;
                     if (typeof window._lmUsSetFetchState === 'function') window._lmUsSetFetchState(slot, 'loading');
@@ -276,6 +280,10 @@
                         if (_usFetchAbort[slot] === ac) _usFetchAbort[slot] = null;
                         if ((_usFetchGen[slot] || 0) !== fetchGen) return;
                         if (String($('#Userscript' + letter).val() || '').trim() !== newUrl) return;
+                        if (String($('#Userscripttexture' + slot).val() || '') !== draftAtStart) {
+                            if (typeof window._lmUsSetFetchState === 'function') window._lmUsSetFetchState(slot, '');
+                            return;
+                        }
                         if (!code || !code.trim()) {
                             if (typeof window._lmUsSetFetchState === 'function') window._lmUsSetFetchState(slot, 'error');
                             if (window.console) console.warn('[Legend Mod] user script ' + slot + ' fetch returned empty body');

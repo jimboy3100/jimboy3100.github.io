@@ -218,11 +218,74 @@
             });
         $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
     }
+    /* the record a launch's ?player= follows: the relay lists nickname and server matches of the query,
+     * newest first; the first was taken, a longer nickname (AliceFan for Alice) or a server-only match
+     * before the player himself (#146 LM-SEARCH-15). An exact nickname (case and spaces aside) first, else
+     * the first nickname that contains it; a record that matched only by its server is no player.
+     * @param {LmSnezRecord[]} results @param {string} player @returns {LmSnezRecord | null} */
+    function playerRecord(results, player) {
+        var want = String(player).trim().toLowerCase(), part = null;
+        if (!want)
+            return null;
+        for (var i = 0; i < results.length; i++) {
+            var nick = String(results[i] && results[i].nickname || '').trim().toLowerCase();
+            if (nick === want)
+                return results[i];
+            if (!part && nick.indexOf(want) !== -1)
+                part = results[i];
+        }
+        return part;
+    }
+    function startAutoplay() {
+        autoplayplaying();
+        lmSetAutoPlay(true);
+    }
+    /* ?player= with ?autoplayer=yes: the autoplay starts on the player's server, once its join made the
+     * connection (the session's lm:serverTokenReady with that server; it started at once, before the
+     * lookup, on the server open then: #146 LM-SEARCH-16). Bounded: 10 s, then it starts only when the
+     * session is on that server. Another server joined meanwhile, an explicit choice or a page hide
+     * (playerCancel) end it without autoplay. @param {string} token @param {object} root */
+    function autoplayAt(token, root) {
+        var want = tokenKey(token), done = false, stop = function () { }, deadline = null;
+        var onServer = function (t) { return !launchFailed() && document.documentElement === root && tokenKey(t) === want; };
+        function cancelAutoplay() {
+            if (done)
+                return;
+            done = true;
+            stop();
+            if (deadline !== null)
+                clearTimeout(deadline);
+            if (playerCancel === cancelAutoplay)
+                playerCancel = null;
+        }
+        playerCancel = cancelAutoplay;
+        var wait = LM.server && LM.server.whenServerTokenReady;
+        if (typeof wait === 'function') {
+            stop = wait(function (ready) {
+                if (done)
+                    return;
+                cancelAutoplay();
+                if (onServer(ready))
+                    startAutoplay();
+            }, { allowCurrentToken: false });
+        }
+        if (done)
+            return;
+        deadline = setTimeout(function () {
+            if (done)
+                return;
+            cancelAutoplay();
+            var app = window.application;
+            if (app && onServer(app.serverToken))
+                startAutoplay();
+        }, 10000);
+    }
     function joinPLAYERonstart() {
         if (launchFailed())
             return;
         if (playerCancel)
             playerCancel();
+        var autoplay = launch.autoplayplayer === 'yes';
         if (launch.searchedplayer != null && typeof window.getSNEZServers === 'function') {
             var player = launch.searchedplayer;
             $('#searchInput').val(player);
@@ -242,13 +305,20 @@
                 playerCancel = null;
                 if (launchFailed() || document.documentElement !== root || launch.searchedplayer !== player || $('#searchInput').val() !== player)
                     return;
-                if (!results || results.length === 0)
+                var record = results && results.length ? playerRecord(results, player) : null;
+                /* not found: the autoplay of the launch where the page is (as without ?player=) */
+                if (!record) {
+                    if (autoplay)
+                        startAutoplay();
                     return;
-                var record = results[0];
+                }
                 toastr.info(xT('lmx.ex.playerFoundConnected', [
                     "<font color='yellow'>" + esc(record.nickname) + '</font>',
                     "<font color='yellow'>" + esc(launch.searchedplayer) + '</font>'
                 ]));
+                /* before the join: its socket can be made (and the token said ready) inside the click */
+                if (autoplay)
+                    autoplayAt(record.token, root);
                 if (typeof window.connectto === 'function')
                     window.connectto(record.token, 'lm-launch');
                 if (record.region && typeof window.connectto2 === 'function')
@@ -263,11 +333,10 @@
                 cancelPlayer();
                 throw e;
             }
+            return;
         }
-        if (launch.autoplayplayer === 'yes') {
-            autoplayplaying();
-            lmSetAutoPlay(true);
-        }
+        if (autoplay)
+            startAutoplay();
     }
     function joinROOMonstart() {
         var roomHref = String(launch.url || window.url || location.href);

@@ -407,6 +407,18 @@
         }
     }
 
+    /* the names the search looks for: P1's leaderboard as the server sent it (every row, one per
+     * line "N. nick"), not the shown column, which the row limit, the bot fold and Battle Royale cut
+     * (a player in a row past the limit was "not here" and the search hopped to another server, #146
+     * LM-SEARCH-13); the shown column only when no board came (none yet, or a page without it) */
+    function boardText(): string {
+        var lb = window.legendmod && window.legendmod.leaderboard;
+        if (!lb || !lb.length) return String($('#leaderboard-positions').text() || '');
+        var out = '';
+        for (var i = 0; i < lb.length; i++) out += (i + 1) + '. ' + String(lb[i] && lb[i].nick || '') + '\n';
+        return out;
+    }
+
     /** @param {string} leaderboard @param {string} name */
     function foundName(leaderboard: string, name: string) {
         return leaderboard.includes(name);
@@ -428,7 +440,7 @@
                 window.searching = true;
                 var interval = 1800, maxTries = 8, numTries = 0, minNamesFound = 3, numAttempts = 0, maxAttempts = 2;
                 toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...").css('width', '210px');
-                var leaderboard = $('#leaderboard-positions').text();
+                var leaderboard = boardText();
                 var numNames = searchString.split(/[1-9]\.\s|10\.\s/g).filter(function (el) { return el.length !== 0; }).length;
                 /* a copied leaderboard: its names trimmed, each name once; the quorum (3) is at most the
                  * names given: two names never matched, one name three times made three (#146
@@ -452,7 +464,7 @@
                     window.timerId = setInterval(function () {
                         if (numAttempts === maxAttempts) {
                             numAttempts = 0;
-                            leaderboard = $('#leaderboard-positions').text();
+                            leaderboard = boardText();
                             if (numNames === 1) found = foundName(leaderboard, searchString);
                             else if (numNames > 1) found = foundNames(leaderboard, names, minNamesFound);
                             numTries++;
@@ -494,21 +506,49 @@
      * (app-menu.js) so it keeps a pending private room request; other callers: a new choice */
     /** @param {string} message2 @param {'lm-launch'} [origin] */
     function connectto(message2: string, origin?: 'lm-launch') {
+        var check = joinOutcome(message2);
         if (window.master) window.master.setServerToken(message2);
         if (origin === 'lm-launch') $('#server-join').trigger('click', [origin]);
         else $('#server-join').click();
-        setTimeout(function () {
-            if ($('#server-token').val() != message2) toastr.error(xT('lmx.ex.serverNotAvailable'));
-        }, 1500);
+        check();
     }
 
     /** @param {string} message2 */
     function connectto1a(message2: string) {
+        var check = joinOutcome(message2);
         $('#server-ws').val('wss://' + message2);
         $('#server-connect').click();
-        setTimeout(function () {
-            if ($('#server-token').val() != $('#searchInput').val()) toastr.error(xT('lmx.ex.serverNotAvailable'));
-        }, 1500);
+        check();
+    }
+
+    /* the "server not available" notice of a join asked by connectto / connectto1a: 1.5 s later the
+     * server session's own token (application.serverToken, written when the join's socket is made) is
+     * compared, not the token box, which connectto had already written and the player may be typing in
+     * (a join that never started said nothing). Only the newest such join speaks, and not when another
+     * server was joined meanwhile (a replaced join said its server was not available; #146 LM-SEARCH-14).
+     * Without the session (a page without it) the box as before. @param {string} want @returns {() => void} */
+    var joinOutcomeGen = 0;
+    function sessionToken(): string | null {
+        var app = window.application;
+        return app && typeof app.serverToken === 'string' ? app.serverToken : null;
+    }
+    function tokenKey(v: unknown): string {
+        return String(v == null ? '' : v).trim().replace(/^wss?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+    }
+    function joinOutcome(want: string): () => void {
+        var gen = ++joinOutcomeGen, before = sessionToken();
+        return function () {
+            setTimeout(function () {
+                if (gen !== joinOutcomeGen) return;
+                var now = sessionToken();
+                if (now === null) {
+                    if ($('#server-token').val() != want) toastr.error(xT('lmx.ex.serverNotAvailable'));
+                    return;
+                }
+                if (tokenKey(now) === tokenKey(want) || now !== before) return;
+                toastr.error(xT('lmx.ex.serverNotAvailable'));
+            }, 1500);
+        };
     }
 
     /** @param {string} message3 */
