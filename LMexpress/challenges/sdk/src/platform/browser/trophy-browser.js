@@ -48,6 +48,11 @@ const DailyTrophiesBrowser = (function () {
      * readwrite transaction over both stores: the seq check, the record and the new awards commit
      * together or not at all. */
     function indexedDbStore(name) {
+        return openIndexedDbStore(name, null);
+    }
+    /* onClosed: called once when the opened connection closes (another tab's upgrade or delete, or the
+     * browser closing it), so a cached store can be dropped and the next open gets a live connection */
+    function openIndexedDbStore(name, onClosed) {
         return new Promise(function (resolve, reject) {
             if (typeof indexedDB === 'undefined') {
                 reject(new Error('IndexedDB unavailable'));
@@ -84,7 +89,16 @@ const DailyTrophiesBrowser = (function () {
                 }
                 settled = true;
                 clearTimeout(timer);
-                db.onversionchange = function () { db.close(); };
+                let closed = false;
+                const gone = function () { if (closed)
+                    return; closed = true; if (onClosed) {
+                    try {
+                        onClosed();
+                    }
+                    catch (e) { }
+                } };
+                db.onversionchange = function () { db.close(); gone(); };
+                db.onclose = gone;
                 function done(tx, value) {
                     return new Promise(function (ok, fail) {
                         tx.oncomplete = function () { ok(value()); };
@@ -180,8 +194,15 @@ const DailyTrophiesBrowser = (function () {
         return Object.freeze({
             session, mono, wall, schedule, lease,
             openStore() {
-                if (!store)
-                    store = indexedDbStore(database).catch(function (e) { store = null; throw e; });
+                /* a store whose connection closed is dropped (only that one: a newer open stays), so a
+                 * retry opens a live connection instead of the closed one (#146 LM-MED-TROPHY-DB) */
+                if (!store) {
+                    const opened = openIndexedDbStore(database, function () { if (store === opened)
+                        store = null; })
+                        .catch(function (e) { if (store === opened)
+                        store = null; throw e; });
+                    store = opened;
+                }
                 return store;
             },
             resolveDay: o.resolveDay, onAward: o.onAward, onChange: o.onChange

@@ -1181,6 +1181,27 @@ async function harness(args) {
     await t.stop();
     console.log(JSON.stringify({ view: t.view(), awards: awards.map(a => ({ slot: a.slot, trophies: a.trophies })), record: [...store.days.values()][0] || null }, null, 2));
 }
+/* #146 LM-MED-TROPHY-DB: the real trophy-browser.js platform(): a ledger connection closed by another
+ * tab's upgrade (versionchange) or by the browser (close) is not handed out again; the next openStore
+ * opens a live connection, a still-open store stays cached */
+async function trophyDbCloseTests() {
+    const idb = fakeIndexedDB({ fail: false });
+    let opens = 0;
+    let last = null;
+    const counting = { open() { opens++; const r = idb.open(); last = r; return r; } };
+    const ctx = newContext({ indexedDB: counting, IDBKeyRange: { bound: (lower, upper) => ({ lower, upper }) } });
+    run(ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
+    const B = vm.runInContext('DailyTrophiesBrowser', ctx);
+    const P = B.platform({ session: 's', resolveDay() { return null; }, onAward() { }, onChange() { } });
+    const fire = (k) => { const db = last && last.result; const h = db && db[k]; if (h)
+        h(); };
+    const s1 = await P.openStore(), s1b = await P.openStore();
+    fire('onversionchange'); /* another tab upgrades the database */
+    const s2 = await P.openStore();
+    fire('onclose'); /* the browser closes the connection */
+    const s3 = await P.openStore();
+    check('TDB a closed trophy ledger connection is dropped: the next openStore opens again; an open store stays cached', s1 === s1b && s2 !== s1 && s3 !== s2 && opens === 3, { opens, same: s1 === s1b, s2new: s2 !== s1, s3new: s3 !== s2 });
+}
 (async function main() {
     const args = process.argv.slice(2);
     if (args.indexOf('--package') >= 0) {
@@ -1192,6 +1213,7 @@ async function harness(args) {
     await publishedTests();
     await certificationTests();
     await profileTests();
+    await trophyDbCloseTests();
     sourceTests();
     console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
     process.exitCode = fail ? 1 : 0;
