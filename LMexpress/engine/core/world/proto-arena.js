@@ -52,15 +52,18 @@
                     /* Same as uncompressed opcode 16: agar.io sends most cell updates
                      * here, so the dead main client's viewport must be dropped too. */
                     var _lmMbHeldZ = !!(window.mainPlayerDeadMbActive && this._lmKeepMainSuppressed());
-                    if (this._lmND)
-                        this._lmWuRx();
                     if (_lmMbHeldZ || this._spawnTransitGate) {
+                        if (this._lmND)
+                            this._lmWuRx();
                         if (this._lmCellIdentity)
                             this._lmCellIdentityScan(message, e);
                         break;
                     }
                     var _tPkt = performance.now();
                     this.updateCells(message, e);
+                    /* only an accepted update is world traffic (#146 LM-B38: a rejected one throws above) */
+                    if (this._lmND)
+                        this._lmWuRx();
                     this.countPps();
                     if (window.clientProfiler)
                         window.clientProfiler.recordPacket(performance.now() - _tPkt);

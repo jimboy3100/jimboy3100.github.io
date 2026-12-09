@@ -1362,8 +1362,16 @@
                  * went down without onClose's own auto-reconnect pending. */
                 if (this._restartReconnTimer) clearTimeout(this._restartReconnTimer);
                 var restartSelf = this;
-                this._restartReconnTimer = setTimeout(function () {
+                /* #146 LM-B37: the connection this notice came from: a newer connect() (also onClose's own
+                 * retry) owns the connection from then on, and a client version the server rejected on it
+                 * (opcode 128, _lmClientOutdated) is never reconnected; closeConnection (a deliberate close)
+                 * clears the timer */
+                var restartSeq = this._connectSeq || 0;
+                var restartTimer = setTimeout(function () {
+                    if (restartSelf._restartReconnTimer !== restartTimer) return;
                     restartSelf._restartReconnTimer = null;
+                    if ((restartSelf._connectSeq || 0) !== restartSeq) return;
+                    if (restartSelf._lmClientOutdated !== undefined && restartSelf._lmClientOutdated === restartSeq) return;
                     if (restartSelf.ws !== reconnWs) return;
                     if (restartSelf._reconnTimer) return;
                     if (restartSelf.socket && restartSelf.socket.readyState <= 1) return;
@@ -1371,6 +1379,7 @@
                         window.core.connect(reconnWs);
                     }
                 }, 5000);
+                this._restartReconnTimer = restartTimer;
             }
         },
         _lmOp102(data) {
@@ -2413,12 +2422,17 @@
             var s = 1;
             // Skip main client's cell updates when dead and multibox spect is active
             var _lmMbHeld = !!(window.mainPlayerDeadMbActive && this._lmKeepMainSuppressed());
-            if (this._lmND) this._lmWuRx();
             if (_lmMbHeld || this._spawnTransitGate) {
+                /* a held update is the live stream's, kept back on purpose: world traffic (_lmWuRx) */
+                if (this._lmND) this._lmWuRx();
                 /* the cells it adds must not come back nameless and grey later */
                 if (this._lmCellIdentity) this._lmCellIdentityScan(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s);
                 return;
             }
+            /* #146 LM-B38: only an update the parser accepted (no incomplete or rejected one counted in
+             * _lmWuBadN, no throw) is world traffic: the first-world mark and the reconnect budget's
+             * deferred reset (_lmWuRx) never follow a rejected packet */
+            var _lmWuBad0 = this._lmWuBadN;
             /* Grey-cell fix: while the spawn transit gate is active,
              * drop ALL cell updates so stale spectate-viewport cells
              * can't leak back in before the authoritative snapshot
@@ -2440,6 +2454,7 @@
                     throw e;
                 }
             }
+            if (this._lmND && this._lmWuBadN === _lmWuBad0) this._lmWuRx();
             this.countPps();
         },
         //2020 jimboy3100 specific private servers

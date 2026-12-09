@@ -3851,6 +3851,87 @@ pending.push((async () => {
     }
 })();
 
+/* #146 LM-B01 follow-up, LM-B39, LM-B42: the real connect / onClose / closeConnection (world()) with the
+ * connection hooks recorded. A replacement session that a connectionClosed hook makes playable at once keeps
+ * play (the closed one ends neither its life nor opens the menu); a reconnect that runs out of time ends
+ * the close with connectionCloseEnd as one that runs out of attempts does; a connect() made inside
+ * connectTarget or connectStarted wins: the outer one opens nothing and resets nothing of it. */
+(() => {
+    interface HookWin { _lmHooks?: { emit(n: string, d?: { url?: string }): void; has(): boolean; on(): void } }
+    const A = 'wss://imsolo.pro:2102/';
+    {
+        const w = world({ loggedIn: false }), L = w.LM;
+        L.connect(EL); L.socket!.readyState = 1; L.play = true;
+        (w.win as HookWin)._lmHooks = { emit(n) { if (n === 'connectionClosed') { L.connect(A); L.play = true; } }, has: () => true, on() { } };
+        w.now = 20000; L.socket!.readyState = 3; L.socket!.onclose!({ code: 1006 });
+        check('#146 B01 follow-up: a replacement made playable inside connectionClosed keeps play (the closed connection ends neither its life nor schedules a retry)',
+            L.play === true && L._connectSeq === 2 && L.ws === A && !L._reconnTimer && L._lmConnState === 'connecting',
+            JSON.stringify({ play: L.play, seq: L._connectSeq, ws: L.ws, st: L._lmConnState }));
+    }
+    {
+        const ends = (timedOut: boolean): string => {
+            const w = world({ loggedIn: false }), L = w.LM, hk: string[] = [];
+            (w.win as HookWin)._lmHooks = { emit(n) { hk.push(n); }, has: () => true, on() { } };
+            L.connect(EL); L.socket!.readyState = 1;
+            w.now = 300000;
+            if (timedOut) { L._reconnStartTime = 100000; L._reconnAttempts = 2; } else { L._reconnStartTime = 290000; L._reconnAttempts = 8; }
+            L.socket!.readyState = 3; L.socket!.onclose!({ code: 1006 });
+            return L._lmConnState + ':' + hk.filter((h) => h === 'connectionClosed' || h === 'connectionCloseEnd').join('+') + ':' + (L._reconnTimer ? 'retry' : 'none');
+        };
+        const byTime = ends(true), byCount = ends(false);
+        check('#146 B39: a reconnect out of time ends the close with connectionCloseEnd, as one out of attempts (' + byTime + ' / ' + byCount + ')',
+            byTime === 'gave-up:connectionClosed+connectionCloseEnd:none' && byCount === byTime);
+    }
+    for (const hook of ['connectTarget', 'connectStarted']) {
+        const w = world({ loggedIn: false }), L = w.LM;
+        let nested = 0;
+        (w.win as HookWin)._lmHooks = { emit(n, d) { if (n === hook && d && d.url === A && !nested++) L.connect(EL); }, has: () => true, on() { } };
+        L.connect(A);
+        const opened = w.sockets.map((s) => s.url).join();
+        check('#146 B42: a connect() inside ' + hook + ' wins: the outer connect opens and resets nothing of it (' + opened + ')',
+            nested === 1 && L.ws === EL && L._connectSeq === 1 + (hook === 'connectStarted' ? 1 : 0) && opened === EL && w.sockets[0]!.readyState !== 3 && L._lmConnState === 'connecting',
+            JSON.stringify({ ws: L.ws, seq: L._connectSeq, opened, st: L._lmConnState }));
+    }
+})();
+
+/* #146 LM-B38: the real _lmOp16 and _lmWuRx: an opcode 16 the parser rejects (cut short: counted in
+ * _lmWuBadN) marks no world applied and leaves the reconnect budget alone; an accepted one marks the first
+ * world update and completes the deferred budget reset */
+(() => {
+    const { block } = differential;
+    const nowRef = { ms: 10000 };
+    const marks: string[] = [];
+    const stub = mkStub();
+    const win = new Proxy({ mainPlayerDeadMbActive: false } as Record<string, unknown>,
+        { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub), set: (t, k, v) => { if (typeof k === 'string') t[k] = v; return true; } });
+    const base: Record<string, unknown> = {
+        window: win, Date: { now: () => nowRef.ms }, performance: { now: () => nowRef.ms, mark: (n: string) => { marks.push(n); } },
+        RangeError, Error, Object, Math, DataView, Uint8Array, undefined
+    };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    interface Op16Lm {
+        _lmOp16(d: DataView): void; accept: boolean; _lmWuBadN: number; _reconnAttempts: number; _reconnStartTime: number; pps: number;
+        _lmND: { live: boolean; seq: number; msgAt: number; wMsgAt: number; worldApplied: boolean };
+    }
+    const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + [block(src, '        _lmOp16(data) {'), block(src, '        _lmWuRx() {')].join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
+        serverType: 'private', _connectSeq: 3, _reconnAttempts: 6, _reconnStartTime: 1000, _connOpenTime: 4000, _reconnStabilityTimer: null,
+        _lmND: { live: true, seq: 3, msgAt: 9000, wMsgAt: 0, worldApplied: false },
+        _lmWuBadN: 0, _spawnTransitGate: false, accept: false, pps: 0,
+        _lmKeepMainSuppressed: () => false, isSocketOpen: () => true,
+        _lmWuIncomplete(this: Op16Lm) { this._lmWuBadN++; },
+        updateCells(this: Op16Lm) { if (!this.accept) throw new RangeError('cut short'); },
+        countPps(this: Op16Lm) { this.pps++; }
+    }) as unknown as Op16Lm;
+    const pkt = new DataView(new Uint8Array([16]).buffer);
+    lm._lmOp16(pkt);
+    const rejected = !lm._lmND.worldApplied && lm._lmND.wMsgAt === 0 && lm._reconnAttempts === 6 && lm._reconnStartTime === 1000 && lm._lmWuBadN === 1 && !marks.length;
+    lm.accept = true;
+    lm._lmOp16(pkt);
+    const accepted = lm._lmND.worldApplied && lm._lmND.wMsgAt === 9000 && lm._reconnAttempts === 0 && lm._reconnStartTime === 0 && marks.join() === 'lm:first-world-update';
+    check('#146 B38: a rejected world update marks no world applied and keeps the reconnect budget; an accepted one marks it and resets the budget',
+        rejected && accepted, JSON.stringify({ rejected, accepted, nd: lm._lmND, att: lm._reconnAttempts, marks }));
+})();
+
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
 (() => {
     const { block } = differential;

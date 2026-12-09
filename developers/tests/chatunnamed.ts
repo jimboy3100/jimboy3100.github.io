@@ -307,6 +307,20 @@ check('the label is in the language packs (English and Greek differ)', label() &
     timers.splice(0).forEach((f) => f());
     check('a server restart line played back in a replay arms no reconnect to the replay URL (a live server\'s still does)',
         replayConnects === 0 && connects.join() === 'wss://imsolo.pro:2102', JSON.stringify({ replayConnects, connects }));
+    /* #146 LM-B37: the restart reconnect is the notice's connection's: the server then rejecting this client
+     * version (opcode 128 on that connection) or a newer connect() to the same URL (its socket dropped
+     * too) leaves it nothing to reopen */
+    connects.length = 0;
+    const outdated = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro:2102', _connectSeq: 4, socket: { readyState: 1 } as { readyState: number }, _lmClientOutdated: undefined as number | undefined });
+    fn99.call(outdated, new DataView(new Uint8Array(restart).buffer));
+    outdated._lmClientOutdated = 4; outdated.socket = { readyState: 3 };
+    timers.splice(0).forEach((f) => f());
+    const newer = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro:2102', _connectSeq: 4, socket: { readyState: 1 } as { readyState: number } });
+    fn99.call(newer, new DataView(new Uint8Array(restart).buffer));
+    newer._connectSeq = 5; newer.socket = { readyState: 3 };
+    timers.splice(0).forEach((f) => f());
+    check('#146 B37: a restart notice reconnects nothing after the server rejected the client version or a newer connect owns the connection',
+        connects.length === 0, JSON.stringify(connects));
 }
 {
     const b = boot();

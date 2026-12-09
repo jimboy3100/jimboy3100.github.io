@@ -87,7 +87,8 @@
             d.wMsgAt = 0;
             d.t0 = performance.now(); /* no connection open since then (a replay or Practice may still count) */
         },
-        /* a world update packet (opcode 16, Senpa 20) was received */
+        /* a world update packet (opcode 16, Senpa 20) was received and accepted, or held back on purpose
+         * (the multibox hold, the spawn transit); never for one the parser rejected (#146 LM-B38) */
         _lmWuRx() {
             var d = /** @type {LmNetDiag} */ ((this._lmND) as LmNetDiag); /* the callers check it */
             d.wMsgAt = d.msgAt;
@@ -144,6 +145,9 @@
              * may connect elsewhere inside it (a new ws and _connectSeq) */
             var lastWs = this.ws;
             var closeSeq = this._connectSeq;
+            /* the closed life, read before the hooks below (#146 LM-B01 follow-up: a connect() inside
+             * them makes a new one) */
+            var _lmClosedAlive = !!this.play;
             this._lmConnCloseStart();
             if (this === window.legendmod) this._lmResetFreezeDetector();
             if (this === window.legendmod && this._lmND) this._lmNetDiagEnd();
@@ -177,9 +181,10 @@
              * back with Play, as after a death. It stayed hidden over the reconnected world, with
              * the player no longer in the game, until Esc. Multibox units kept above (#137 gap 1) play
              * on: the focus on P1 goes to a living one and no menu opens while one lives
-             * (_lmMbMainLost); P1 comes back with the reconnect below. */
-            var _lmClosedAlive = !!this.play;
-            if (this === window.legendmod && this.play && !window._lmReplayQuiet) {
+             * (_lmMbMainLost); P1 comes back with the reconnect below. A connect() made inside the
+             * hooks above (a replacement live or Practice session) owns play and the menu from then on:
+             * the closed one ends neither (#146 LM-B01 follow-up). */
+            if (this === window.legendmod && (this._connectSeq || 0) === (closeSeq || 0) && this.play && !window._lmReplayQuiet) {
                 this.play = false;
                 var _lmUnitsPlay = _lmCarry === 'keep' && this._lmMbMainLost();
                 if (!_lmUnitsPlay && window.application && typeof application.showMenu === 'function') application.showMenu(300);
@@ -272,10 +277,9 @@
                     this._lmReconnGaveUpWs = lastWs;
                     if (window.toastr) toastr.warning(lmT('game1.conn.lost'));
                     this._lmConnTo('gave-up', 'retries over');
-                    return;
-                }
-
-                if (this._reconnAttempts < maxAttempts) {
+                    /* #146 LM-B39: no early return: the close ends below (connectionCloseEnd) as an
+                     * exhausted attempt count does */
+                } else if (this._reconnAttempts < maxAttempts) {
                     this._reconnAttempts++;
                     /* first retry after ~1 s (was 3 s), doubling up to 30 s; +-20% jitter so a
                      * server restart is not hit by every player in the same instant */

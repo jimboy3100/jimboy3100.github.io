@@ -131,9 +131,9 @@
                 switch (opcode) {
                     case 16:
                         // Sigmally cell update (different format from agar.io)
-                        if (conn._lmND)
+                        /* only an accepted update is world traffic (#146 LM-B38: false, an incomplete one) */
+                        if (conn._handleSigmallyCellUpdate(data) && conn._lmND)
                             conn._lmWuRx();
-                        conn._handleSigmallyCellUpdate(data);
                         break;
                     case 17: {
                         // Viewport: same as agar.io — Float32 x, y, scale

@@ -372,8 +372,8 @@
                 case 20: { // World updates (cells)
                     /* Cells are built like garixUpdateCells/updateCells: indexedCells +
                      * ogarbasicassembly, removed through removeCell(). Positions get the
-                     * map rotation (Delta receiveX/receiveY). */
-                    if (self._lmND) self._lmWuRx();
+                     * map rotation (Delta receiveX/receiveY). The world traffic mark (_lmWuRx) follows
+                     * the applied packet below (#146 LM-B38). */
                     /* All or nothing, as updateCells: the whole packet is walked first
                      * (_lmSenpaWorldWalk, its layout) and only then applied, by the same walk
                      * handing over each part, so a packet cut short or malformed in any section
@@ -584,6 +584,7 @@
                         if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', 0, self._connectSeq || 0, 0, senpaLeft);
                         throw senpaApplyErr;
                     }
+                    if (self._lmND) self._lmWuRx();
                     if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
                     /* the whole packet is applied, an accepted update: the merge timing follows it (mergetimer.js) */
                     if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: self, cells: self.playerCells, pop: senpaPop });

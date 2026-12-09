@@ -27,7 +27,12 @@
             if (r.domain) this._lmLastAccountDomain = r.domain;
             /* the page's side of the new target (the region select, the social login and Spectate
              * buttons): app-play-controls.js follows the connectTarget hook */
+            /* #146 LM-B42: a synchronous connect() inside a hook below (connectTarget, connectStarted, the
+             * flush's worldFlush in _lmConnResetLink) owns the connection from then on: this one stops
+             * there, before it resets or opens anything of the newer one */
+            var _lmSeqIn = this._connectSeq;
             if (window._lmHooks) window._lmHooks.emit('connectTarget', { conn: this, url: t, serverType: _earlyType });
+            if (this._connectSeq !== _lmSeqIn) return;
 
             var app = this;
             if (this._lmConnFxTimer) {
@@ -75,8 +80,10 @@
             this._connectSeq = /** @type {ConnectionGeneration} */ (((this._connectSeq || 0) + 1) as ConnectionGeneration);
             var _connectSeq = this._connectSeq;
             if (window._lmHooks) window._lmHooks.emit('connectStarted', { conn: this, seq: _connectSeq, url: t });
+            if (this._connectSeq !== _connectSeq) return;
             this._lmConnTo('connecting', 'connect');
             this._lmConnResetLink(_connectSeq, _lmMbCarry);
+            if (this._connectSeq !== _connectSeq) return;
             var _fxSeq = this._connectSeq;
             var _fxTarget = t;
             var fxTimer = setTimeout(function () {

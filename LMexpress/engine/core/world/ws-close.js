@@ -20,6 +20,11 @@
                 clearTimeout(this._reconnTimer);
                 this._reconnTimer = null;
             }
+            /* nor by the server-restart notice's reconnect (#146 LM-B37) */
+            if (this._restartReconnTimer) {
+                clearTimeout(this._restartReconnTimer);
+                this._restartReconnTimer = null;
+            }
             this._lmReconnWs = null;
             this._lmReconnGaveUpWs = null;
             /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
