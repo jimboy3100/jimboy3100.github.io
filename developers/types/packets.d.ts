@@ -347,6 +347,9 @@ interface LmConnection {
     /* the product updates of a protobuf message (the wallet items among them) */
     updateProducts(prod: ArrayLike<LmProtoFields> | null | undefined): void;
     _lmProtoStillCurrent(seq: number, sock: unknown, epoch: number): boolean;
+    /* a 102 the session could not keep (its own queue full, or the shared inflate queue: #146 LM-B55): the
+     * queue's epoch ends and a live socket is dropped as a lost connection */
+    _lmProtoOverflow(seq: number, epoch: number, why: string, n: number): void;
     _lmAccountResponseEpoch?: number;
     /* the returned check: true while the account is the same; loginResponse: a type-11 reply of the same login */
     _lmAccountResponseContext(): (loginResponse?: boolean) => boolean;

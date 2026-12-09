@@ -63,40 +63,7 @@
                 var accountStillCurrent = this._lmAccountResponseContext();
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                 if ((selfLM._lmProtoTailLen || 0) >= 256) {
-                    window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
-                    console.warn('[LM] Protobuf 102 queue overflow, resetting session state');
-                    if (typeof lmFmFault === 'function')
-                        lmFmFault('proto-queue-overflow', 0, curSeq, 0, selfLM._lmProtoTailLen || 0);
-                    selfLM._lmProtoEpoch = curEpoch + 1;
-                    selfLM._lmProtoTail = null;
-                    selfLM._lmProtoTailLen = 0;
-                    selfLM._lmProtoTailKey = '';
-                    var isRep = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(selfLM) : !!(selfLM.ws && selfLM.ws.indexOf('replay') !== -1);
-                    if (!isRep && typeof selfLM.isSocketOpen === 'function' && selfLM.isSocketOpen()) {
-                        /* The socket is dropped as a lost connection, as the connection watchdog drops one
-                         * (_lmConnWatch): its handlers go at once (nothing more of it is read), then onClose,
-                         * the one reconnect path (master.onDisconnect on agar.io, whose connect waits for this
-                         * socket's close before it opens the next; the retries on Expanding Land), which also
-                         * brings the menu back when the player was in a game. A closeConnection with a connect
-                         * of its own 50 ms later opened the next agar.io socket before the old one's close
-                         * (the overlap of reason 3), left the menu hidden over a world the player was no
-                         * longer in, and took back a server pick or a disconnect made in those 50 ms.
-                         * onClose runs after this message, while this socket is still the connection's. */
-                        var ovSock = selfLM.socket, ovSeq = curSeq;
-                        ovSock.onopen = null;
-                        ovSock.onmessage = null;
-                        ovSock.onerror = null;
-                        ovSock.onclose = null;
-                        try {
-                            ovSock.close();
-                        }
-                        catch (eOvClose) { }
-                        setTimeout(function () {
-                            if (selfLM.socket !== ovSock || (selfLM._connectSeq || 0) !== ovSeq)
-                                return;
-                            selfLM.onClose({ code: 4413, reason: 'protobuf 102 queue overflow', target: ovSock });
-                        }, 0);
-                    }
+                    selfLM._lmProtoOverflow(curSeq, curEpoch, 'session queue', selfLM._lmProtoTailLen || 0);
                     return;
                 }
                 var rawDec;
@@ -124,6 +91,13 @@
                     if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch))
                         return;
                     if (!res.ok) {
+                        /* refused by the shared inflate queue (full: native-proto.js), not a broken message: the
+                         * later ones would apply over the one lost, so the session's queue ends as when its own is
+                         * full (#146 LM-B55); still current here, so once per epoch */
+                        if (res.err && res.err.lmOverload === true) {
+                            selfLM._lmProtoOverflow(inflateSeq, inflateEpoch, 'shared inflate queue', 1);
+                            return;
+                        }
                         console.warn('[LM] Could not inflate compressed 102 message:', res.err);
                         return;
                     }
@@ -168,6 +142,46 @@
             if (LM.isLegendWorld)
                 console.log('[LW 102 TRACE] onMobileData decoded, type=' + response.uncompressedData.type);
             this.unpackageMessage(response);
+        },
+        /* The 102 queue of connection seq and queue epoch could not keep a message (its 256 waiting, or the
+         * shared inflate queue full: #146 LM-B55): the epoch ends (its later messages are dropped, never
+         * applied over the one lost) and a live socket is dropped as a lost connection; a replay asks no one. */
+        _lmProtoOverflow(seq, epoch, why, n) {
+            var selfLM = this;
+            window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
+            console.warn('[LM] Protobuf 102 queue overflow (' + why + '), resetting session state');
+            if (typeof lmFmFault === 'function')
+                lmFmFault('proto-queue-overflow', 0, seq, 0, n);
+            selfLM._lmProtoEpoch = epoch + 1;
+            selfLM._lmProtoTail = null;
+            selfLM._lmProtoTailLen = 0;
+            selfLM._lmProtoTailKey = '';
+            var isRep = typeof lmIsReplayConn === 'function' ? lmIsReplayConn(selfLM) : !!(selfLM.ws && selfLM.ws.indexOf('replay') !== -1);
+            if (!isRep && typeof selfLM.isSocketOpen === 'function' && selfLM.isSocketOpen()) {
+                /* The socket is dropped as a lost connection, as the connection watchdog drops one
+                 * (_lmConnWatch): its handlers go at once (nothing more of it is read), then onClose,
+                 * the one reconnect path (master.onDisconnect on agar.io, whose connect waits for this
+                 * socket's close before it opens the next; the retries on Expanding Land), which also
+                 * brings the menu back when the player was in a game. A closeConnection with a connect
+                 * of its own 50 ms later opened the next agar.io socket before the old one's close
+                 * (the overlap of reason 3), left the menu hidden over a world the player was no
+                 * longer in, and took back a server pick or a disconnect made in those 50 ms.
+                 * onClose runs after this message, while this socket is still the connection's. */
+                var ovSock = selfLM.socket, ovSeq = seq;
+                ovSock.onopen = null;
+                ovSock.onmessage = null;
+                ovSock.onerror = null;
+                ovSock.onclose = null;
+                try {
+                    ovSock.close();
+                }
+                catch (eOvClose) { }
+                setTimeout(function () {
+                    if (selfLM.socket !== ovSock || (selfLM._connectSeq || 0) !== ovSeq)
+                        return;
+                    selfLM.onClose({ code: 4413, reason: 'protobuf 102 queue overflow', target: ovSock });
+                }, 0);
+            }
         },
         unpackageMessage: function (r) {
             //var returnMessage = r;

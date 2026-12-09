@@ -3458,6 +3458,35 @@ pending.push((async () => {
     const same = await run(false), moved = await run(true);
     check('102 queue overflow: the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it',
         same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
+    /* #146 LM-B55 (pass 14a): a message the shared inflate queue refused (full: native-proto.js lmOverload) is not
+     * skipped like a broken one: the session's queue ends there (the later messages of it are not applied over
+     * the one lost) and the live socket goes the same way; a broken message is skipped as before */
+    const runQ = async (failKind: 'overload' | 'broken'): Promise<string> => {
+        const log: string[] = [];
+        const noop = (): void => { };
+        const sock = { readyState: 1, OPEN: 1, onopen: noop as (() => void) | null, onmessage: noop as (() => void) | null, onerror: noop as (() => void) | null, onclose: noop as (() => void) | null, close() { sock.readyState = 2; log.push('close'); } };
+        const LMq: Record<string, unknown> = {
+            ws: 'wss://arena.example', socket: sock, _connectSeq: 5, _lmProtoEpoch: 0,
+            isSocketOpen() { return LMq.socket === sock && sock.readyState === 1; },
+            onClose(t: { code: number }) { log.push('onClose ' + t.code); }
+        };
+        let n = 0;
+        const fail = (): Error => { const e: Error & { lmOverload?: boolean } = new Error(failKind === 'overload' ? 'Global inflate queue full' : 'bad data'); if (failKind === 'overload') e.lmOverload = true; return e; };
+        const win: Record<string, unknown> = {
+            legendmod: LMq, decodeMobileData: () => ({ compressedData: [1] }),
+            decodeCompressedMobileData: () => { n++; const id = n; return id === 3 ? Promise.reject(fail()) : Promise.resolve({ type: 20, id }); },
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+        };
+        vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        LMq._lmAccountResponseContext = () => () => true;
+        LMq.unpackageMessage = (r: { uncompressedData: { id: number } }) => { log.push('apply ' + r.uncompressedData.id); };
+        for (let i = 0; i < 4; i++) (LMq.onMobileData as (m: Uint8Array) => void)(new Uint8Array([8]));
+        await new Promise((r) => setTimeout(r, 30));
+        return log.join();
+    };
+    const overload = await runQ('overload'), broken = await runQ('broken');
+    check('102 LM-B55 (pass 14a): a message refused by the full shared inflate queue ends the session\'s queue (the later one not applied over it) and drops the live socket as lost; a broken message is skipped as before',
+        overload === 'apply 1,apply 2,close,onClose 4413' && broken === 'apply 1,apply 2,apply 4', JSON.stringify({ overload, broken }));
 })());
 
 /* A full (QuotaExceededError) or blocked storage on agar.io's login (102 type 11) and Game Over (102 type 62):

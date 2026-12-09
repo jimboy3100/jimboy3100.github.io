@@ -73,7 +73,11 @@ function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => boolean)
             }
         }
         if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
-            return Promise.reject(new Error('Global inflate queue full'));
+            /* lmOverload: refused for capacity, not a broken or an obsolete message (proto-account.js
+             * onMobileData ends that session's queue rather than skip it: #146 LM-B55) */
+            var full: Error & { lmOverload?: boolean } = new Error('Global inflate queue full');
+            full.lmOverload = true;
+            return Promise.reject(full);
         }
         acquire = new Promise<void>(function (resolve, reject) {
             _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid });
