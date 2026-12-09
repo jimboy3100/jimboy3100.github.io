@@ -529,6 +529,25 @@ const msgText = (html) => {
     msg([0xc8].concat(le(1, 2), str('p'), [64], le(300, 4)));
     const whole = !!m && m.mass === 300;
     check('#146 LM-MED-AT-ATOMIC AgarTool: a cut update or roster changes no member; a whole update still applies', kept && whole, JSON.stringify({ size: AT._test.state.members.size, m }));
+    const appT = ctx.application;
+    const cachedAt = [];
+    ctx._lmBlankSkins = {};
+    ctx.minimapCell = function (id, nick, _skinID, skinURL) { this.id = id; this.nick = nick; this.skinURL = skinURL; };
+    ctx.minimapCell.prototype = { setColor() { }, setPosition() { } };
+    vm.runInContext('application.checkSkinURL = ({' + mainAst.members('checkSkinURL') + '}).checkSkinURL;\n' +
+        'application._lmTeamSkinUrl = ({' + mainAst.members('_lmTeamSkinUrl') + '})._lmTeamSkinUrl;', ctx);
+    appT.checkPlayerID = (id) => { const i = appT.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; };
+    appT.cacheCustomSkin = (nick, _color, url) => { cachedAt.push(nick + '=' + url); };
+    const syncTeam = AT._test.syncTeam;
+    const goodAt = 'https://i.imgur.com/goodSkin.png';
+    const shownAt = [];
+    for (const skin of [goodAt, 'data:text/html,<b>x</b>', 'doge', 'https://%corrupt']) {
+        msg([0xc8].concat(le(1, 2), str('p'), [2], str(skin)));
+        syncTeam();
+        const tp = appT.teamPlayers.find((p) => p.id === 'at:p');
+        shownAt.push(tp ? tp.skinURL : '?');
+    }
+    check('bhskinurl AgarTool: a skin that is no loadable skin URL (data:, a word, a malformed host) keeps the player\'s last good skin and its nick entry', shownAt.every((s) => s === goodAt) && cachedAt.length === 1 && cachedAt[0] === 'Original=' + goodAt, JSON.stringify({ shownAt, cachedAt }));
 }
 {
     /* Expanding Land team chat (opcode 202): the server does not send your line back, so the local copy
