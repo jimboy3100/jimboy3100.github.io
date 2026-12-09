@@ -1673,6 +1673,30 @@ const msgText = (html: string): string | null => {
         (h4.match(/href="[^"]*"/g) || []).join() === 'href="https://en.wikipedia.org/wiki/A_(b)",href="https://x.io/a"' && h4.indexOf('>agar.io/#ABC123</a>') === -1 &&
         h4.indexOf('>https://agar.io/#ABC123</a>{.}') > 0 && h4.indexOf('</a>{). or (}') > 0, h4);
 }
+/* the chat commands of other players (chat-embeds.js) show the sender's nick as it is, escaped once (the real
+ * escaper and translations): the [srv] invite escaped it twice, so "A&B" was shown as "A&amp;B" */
+{
+    const nToasts: string[] = [];
+    const nObj: Record<string, unknown> = {
+        console, String, Number, Object, RegExp, URL, Math, isFinite, parseFloat, decodeURIComponent,
+        $: (sel: string) => { const o: Record<string, unknown> = { val: () => (sel === '#nick' ? 'Me' : ''), first: () => o, click: () => o, attr: () => o }; return o; },
+        Premadeletter22: 'Player', Premadeletter24: 'Accept', Premadeletter25: 'No way', Premadeletter67: 'invites',
+        legendmod: { socket: {}, _connectSeq: 1, mapOffsetX: -7071, mapOffsetY: -7071 },
+        application: { calculateMapSector: () => 'C3' },
+        toastr: { warning: (h: string) => { nToasts.push(h); const t = { css: () => t, find: () => ({ attr() { }, click() { } }) }; return t; } }
+    };
+    nObj.window = nObj; nObj.self = nObj;
+    nObj.lmWinGet = (k: string) => nObj[k]; nObj.lmWinSet = (k: string, v: unknown) => { nObj[k] = v; };
+    const nctx = vm.createContext(nObj);
+    i18n(nObj);
+    for (const f of ['utils/html-escape.js', 'i18n/i18n-bridge.js', 'chat/chat-embeds.js']) vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', f), 'utf8'), nctx);
+    vm.runInContext(mainAst.symbol('getParameterByName') + '\nwindow.getParameterByName = getParameterByName;', nctx);
+    const nChat = (nObj.LM as { chat: { parseServerCommand(): unknown } }).chat;
+    nObj.MSGNICK = 'A&B<i>'; nObj.MSGCOMMANDS = '[srv]agar.io/?sip=wss://x.y:1[/srv]';
+    nChat.parseServerCommand();
+    check('[srv] invite: the sender\'s nick is escaped once ("A&B<i>" shown as it is, not as "A&amp;B&lt;i&gt;")',
+        nToasts.length === 1 && nToasts[0].indexOf('Player A&amp;B&lt;i&gt; invites') > 0, nToasts[0]);
+}
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {
     const b = boot();

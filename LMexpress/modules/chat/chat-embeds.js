@@ -545,7 +545,8 @@
         if (!/^https?:\/\//i.test(window.MSGCOMMANDS2))
             window.MSGCOMMANDS2 = 'https://' + window.MSGCOMMANDS2;
         window.MSGCOMMANDS2a = window.MSGCOMMANDS2;
-        var messageNick = esc(String(window.MSGNICK || ''));
+        /* escaped once, where it is shown: escaping it here as well showed a nick "A&B" as "A&amp;B" */
+        var messageNick = String(window.MSGNICK || '');
         var serverSip = window.getParameterByName('sip', window.MSGCOMMANDS2);
         var serverRegion = window.getParameterByName('r', window.MSGCOMMANDS2);
         var serverMode = window.getParameterByName('mode', window.MSGCOMMANDS2);
