@@ -80,9 +80,6 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
     } catch (e) {}
 
 
-    /* ── Vanilla Skin URL Map (one builder, see _lmBuildVanillaSkinUrlMap) ── */
-    _lmBuildVanillaSkinUrlMap();
-
     /* ── Free Skins ── */
     window.FreskinsMap = [];
     const freeSkins = sections["Gameplay - Free Skins"];
@@ -95,6 +92,9 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
         const row: Record<string, unknown> = Object(rawRow);
         window.FreskinsMap[player] = row.id;
     }
+
+    /* ── Vanilla Skin URL Map (must run after FreeSkins + SpineSkinMap are ready) ── */
+    _lmBuildVanillaSkinUrlMap();
 
     /*
      * ── Section globals (thin wrappers) ──
@@ -240,6 +240,7 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
                         .id;
             }
         }
+        _lmBuildVanillaSkinUrlMap();
 
 
         /*

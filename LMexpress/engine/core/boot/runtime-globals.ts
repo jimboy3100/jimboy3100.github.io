@@ -1684,9 +1684,9 @@ function _lmSkinRes(): LmSkinResolver {
  * logged in, or the resolver / its registry arrived. It used to be built in two places (config and
  * login) with the mirror address written in each. */
 function _lmBuildVanillaSkinUrlMap() {
-    if (!window.EquippableSkins) return;
+    if (!window.EquippableSkins && !window.FreeSkins) return;
     /* no prototype: cells look up their skin name here ("constructor" found Object) */
-    window.VanillaSkinUrlMap = _lmSkinRes().buildVanillaMap(window.EquippableSkins, window.SpineSkinMap);
+    window.VanillaSkinUrlMap = _lmSkinRes().buildVanillaMap(window.EquippableSkins, window.SpineSkinMap, window.FreeSkins);
     /* the profile's skin preview may have waited for these pictures */
     try { if (window._lmVanillaPreviewSync) window._lmVanillaPreviewSync(); } catch (e) { }
 }

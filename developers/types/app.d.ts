@@ -836,7 +836,7 @@ interface LmSkinResolver {
     resolve(u: string): { key: string; cands: string[]; path: string; kind: string } | null;
     key(u: string): string;
     /* id -> URL of the agar.io skins (runtime-globals.js _lmBuildVanillaSkinUrlMap) */
-    buildVanillaMap(equippable: unknown, spineMap: unknown): Record<string, string>;
+    buildVanillaMap(equippable: unknown, spineMap: unknown, freeSkins?: unknown): Record<string, string>;
     /* the URL of an agar.io skin picture, of a flag (name) skin ('' for none) */
     vanilla(image: string): string;
     flag(name: string): string;

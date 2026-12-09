@@ -75,8 +75,6 @@ function _initGameConfigSectionsBody(gc) {
         }
     }
     catch (e) { }
-    /* ── Vanilla Skin URL Map (one builder, see _lmBuildVanillaSkinUrlMap) ── */
-    _lmBuildVanillaSkinUrlMap();
     /* ── Free Skins ── */
     window.FreskinsMap = [];
     const freeSkins = sections["Gameplay - Free Skins"];
@@ -91,6 +89,8 @@ function _initGameConfigSectionsBody(gc) {
         const row = Object(rawRow);
         window.FreskinsMap[player] = row.id;
     }
+    /* ── Vanilla Skin URL Map (must run after FreeSkins + SpineSkinMap are ready) ── */
+    _lmBuildVanillaSkinUrlMap();
     /*
      * ── Section globals (thin wrappers) ──
      *
@@ -182,6 +182,7 @@ function _initGameConfigSectionsBody(gc) {
                         .id;
             }
         }
+        _lmBuildVanillaSkinUrlMap();
         /*
          * Keep the old MysterySkinTypesConfig global, but make it another
          * compatibility view of the canonical index.

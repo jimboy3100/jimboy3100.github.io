@@ -104,6 +104,13 @@
                         skinUrl = skinRes.idUrl(g) || skinRes.level(g);
                     }
                     else if (gKind === 'premium' || gKind === 'spine') skinUrl = skinRes.idUrl(g);
+                    if (!skinUrl) {
+                        var cleanG = g.replace(/^%|^skin_/i, '').toLowerCase();
+                        if (cleanG) {
+                            if (resolverCache.flags[cleanG]) skinUrl = skinRes.flag(cleanG);
+                            else if (resolverCache.free[cleanG]) skinUrl = skinRes.vanilla(resolverCache.free[cleanG]);
+                        }
+                    }
                 }
                 /* 5. Flag skins (name-based fallback when no explicit cell skin resolved) */
                 if (!skinUrl && lowerName && resolverCache.flags[lowerName]) {

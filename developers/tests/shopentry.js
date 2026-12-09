@@ -2591,10 +2591,10 @@ async function runRest() {
             check('bhsmall: a skin retry dropped from the queue before it starts leaves no retry count without its failure entry (both as before the retry; no longer pending)', askedAgain && after.fail === failedAt && after.retries === 1 && !after.pending, { askedAgain, after });
         }
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails
-         * again; the real app-ppv7.js connect and closeConnection) changes no skin of the world: an agar.io
-         * drawing and a premium skin sent with a cell (the world update's skin id through the real
-         * world-cell-updates.js vanillaskins and skinresolver.js), a flag name skin and a Legend Mod skin set
-         * for a nick resolve through customSkinKey and are downloaded; nothing of it waits for the relay */
+         * again; real app-ppv7.js connect/closeConnection + real app-party-state.js _lmRelayFlush) leaves game
+         * skins intact and downloads them to completion: %custom_*, %skin_custom_*, FreeSkins (%doge with non-
+         * matching nick, %poland even via resolverCache.free), legendflags (%turkey via g and Greece via nick),
+         * UserVanillaSkin (doge in FreeSkins) and a server-sent custom skin set for a nick */
         {
             const socks = [];
             sCtx.WebSocket = (_b = class {
@@ -2612,25 +2612,53 @@ async function runRest() {
                 _b.CONNECTING = 0,
                 _b);
             sCtx.consoleMsgLM = '[LM]';
+            sCtx.chat = { clearMessages() { } };
+            sCtx.ogario = { play: true, playerColor: '#ff0000' };
             const downloads = [];
-            sCtx.fetch = (u) => { downloads.push(u); return new Promise(() => { }); };
+            const fakeCanvas = () => ({
+                width: 32, height: 32,
+                getContext: () => ({
+                    beginPath() { }, arc() { }, clip() { }, drawImage() { },
+                    getImageData: () => ({ data: new Uint8ClampedArray([255, 80, 40, 255, 10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255]) })
+                })
+            });
+            sCtx.document = { hidden: false, addEventListener() { }, createElement: fakeCanvas };
+            sCtx.createImageBitmap = async () => ({ width: 32, height: 32, close() { } });
+            sCtx.fetch = async (u) => {
+                downloads.push(u);
+                return { ok: true, status: 200, blob: async () => ({ size: 64, type: 'image/png' }) };
+            };
             vm.runInContext(rd('LMexpress/engine/skinresolver.js'), sCtx, { filename: 'skinresolver.js' });
             const resolver = sCtx.LMSkinResolver;
             sCtx._lmSkinRes = () => sCtx.LMSkinResolver;
-            sCtx.VanillaSkinUrlMap = resolver.buildVanillaMap([{ productId: 'skin_doge', image: 'Doge.png' }], {});
+            sCtx.EquippableSkins = [{ productId: 'skin_banana', image: 'Banana.png' }];
+            sCtx.FreeSkins = [{ id: 'doge', image: 'Doge.png' }, { id: 'poland', image: 'poland.png' }];
+            sCtx.VanillaSkinUrlMap = resolver.buildVanillaMap(sCtx.EquippableSkins, {}, sCtx.FreeSkins);
             sCtx.defaultmapsettings = { customSkins: true, vanillaSkins: true, ownVanillaSkin: true };
             sCtx.LowerCase = (s) => s.toLowerCase();
-            sCtx.legendflags = ['greece'];
-            sCtx.FreeSkins = [];
+            sCtx.legendflags = ['greece', 'turkey'];
             const world = { gameMode: ':ffa' };
             sCtx.legendmod = world;
+            sCtx.ogarcopythelb = { nick: 'OwnPlayer', skinURL: '' };
+            sCtx.defaultSettings = Object.assign(sCtx.defaultSettings || { graphics: 'low' }, { customSkins: true, vanillaSkins: true, ownVanillaSkin: true });
+            sCtx.UserVanillaSkin = 'doge';
             vm.runInContext(rd('LMexpress/engine/core/world/world-cell-updates.js'), sCtx, { filename: 'world-cell-updates.js' });
+            vm.runInContext(rd('LMexpress/engine/core/app/app-profile-identity.js'), sCtx, { filename: 'app-profile-identity.js' });
+            const partyState = rd('LMexpress/engine/core/app/app-party-state.js');
+            const partyFns = vm.runInContext('({' +
+                testHelpers.needBlock(partyState, '_lmRelayFlush() {', 'app-party-state.js') + ',\n' +
+                testHelpers.needBlock(partyState, '_lmResetSentPartyData(fresh) {', 'app-party-state.js') + ',\n' +
+                testHelpers.needBlock(partyState, 'flushPartyData() {', 'app-party-state.js') + ',\n' +
+                'flushChatData() {}, cancelTargeting() {} })', sCtx);
             const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');
             const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
                 testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx);
-            const relay = Object.assign(Object.create(app), relayFns, {
-                socket: null, publicIP: 'wss://chat.delt.io/ws?040', setParty() { }, flushPartyData() { }, _lmRelayFlush() { }
+            const relay = Object.assign(Object.create(app), partyFns, relayFns, {
+                socket: null, publicIP: 'wss://chat.delt.io/ws?040', setParty() { },
+                flushSkinsMap() { throw new Error('relay flush must not wipe skins'); }
             });
+            relay.customSkinsMap = Object.create(null);
+            relay.customSkinsMap['ExistingCustom'] = 'https://i.imgur.com/alreadyCached.png';
             const fail = () => {
                 const s = relay.socket;
                 if (!s)
@@ -2646,31 +2674,53 @@ async function runRest() {
             relay._lmRelayReconnecting = true;
             relay.connect();
             fail();
-            const relayDown = socks.length === 2 && sCtx.noOgarioSocket === true;
-            /* free download slots for the four skins and what still waits from the checks above (their
-             * downloads never answer) */
+            const relayDown = socks.length === 2 && sCtx.noOgarioSocket === true &&
+                relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
+                sCtx.ogario.play === true;
             const slots = sCtx._skinLoadQueue;
             if (slots)
-                slots.maxConcurrent = slots.activeCount + slots.queue.length + 4;
+                slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 8);
             const wApp = app;
             world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
-            world.vanillaskins('[TAG] 7.5 Queen', '%doge', '#00ff00');
+            world.vanillaskins('SkinCustom2Player', '%skin_custom_2', '#ff1122');
+            world.vanillaskins('SilopiLi_73', '%doge', '#00ff00');
+            world.vanillaskins('ADIYAMANLI', '%turkey', '#aa0000');
             world.vanillaskins('Greece', null, '#0000ff');
             wApp.cacheCustomSkin('Me', '#123456', 'https://i.imgur.com/ownSkin.png');
+            wApp.findOwnedVanillaSkin();
+            /* also test explicit cell FreeSkin fallback when VanillaSkinUrlMap lacks FreeSkins */
+            delete sCtx.VanillaSkinUrlMap['%poland'];
+            delete sCtx.VanillaSkinUrlMap['poland'];
+            world.vanillaskins('BABANIz AMED21', '%poland', '#00aa00');
+            for (let i = 0; i < 12; i++)
+                await new Promise((r) => setImmediate(r));
+            const skinJobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
+            for (const j of skinJobs)
+                app._lmSkinJobRun(j);
             const keys = [
                 wApp.customSkinKey('Davut', '#ff0000', '%custom_aaa_ccc', false, false),
-                wApp.customSkinKey('[TAG] 7.5 Queen', '#00ff00', '%doge', false, false),
+                wApp.customSkinKey('SkinCustom2Player', '#ff1122', '%skin_custom_2', false, false),
+                wApp.customSkinKey('SilopiLi_73', '#00ff00', '%doge', false, false),
+                wApp.customSkinKey('ADIYAMANLI', '#aa0000', '%turkey', false, false),
                 wApp.customSkinKey('Greece', '#0000ff', null, false, false),
-                wApp.customSkinKey('Me', '#123456', null, false, true)
+                wApp.customSkinKey('BABANIz AMED21', '#00aa00', '%poland', false, false),
+                wApp.customSkinKey('Me', '#123456', null, false, true),
+                wApp.customSkinKey('OwnPlayer', '#333333', null, false, true)
             ];
             const want = [
                 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_aaa_ccc.png',
+                'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_2.png',
                 'https://jimboy3000.github.io/vanillaskins/Doge.png',
+                'https://www.legendmod.ml/agario/live/flags/turkey.png',
                 'https://www.legendmod.ml/agario/live/flags/greece.png',
-                'https://i.imgur.com/ownSkin.png'
+                'https://jimboy3000.github.io/vanillaskins/poland.png',
+                'https://i.imgur.com/ownSkin.png',
+                'https://jimboy3000.github.io/vanillaskins/Doge.png'
             ];
-            const pend = app._pendingSkinLoads || new Set();
-            check('skinoff: with the team relay down (socket error and close, a failed retry) the server skins of the world update (agar.io drawing, premium), a flag name skin and a Legend Mod skin set for a nick resolve and are downloaded (LM-R01)', relayDown && want.every((u, i) => keys[i] === u && pend.has(u) && downloads.indexOf(u) >= 0), { relayDown, socks: socks.length, keys, downloads });
+            const ownNotPolluted = !relay.customSkinsMap['ADIYAMANLI'] && !relay.customSkinsMap['SilopiLi_73'] && !relay.customSkinsMap['BABANIz AMED21'];
+            const allCached = want.every((u) => !!app.customSkinsCache[u]);
+            const official2Ok = resolver.officialCustomUrl('%skin_custom_2') === want[1];
+            check('skinoff: with the team relay down (real _lmRelayFlush, error+close, failed retry), game FreeSkins (%doge, %poland), %skin_custom_*, flags (%turkey, nick Greece), UserVanillaSkin and nick skins resolve without nick pollution and finish loading into customSkinsCache (LM-R01)', relayDown && official2Ok && ownNotPolluted && want.every((u, i) => keys[i] === u && downloads.indexOf(u) >= 0) && allCached, { relayDown, official2Ok, ownNotPolluted, socks: socks.length, keys, downloads, allCached });
         }
     }
     /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at

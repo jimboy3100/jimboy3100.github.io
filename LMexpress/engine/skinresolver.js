@@ -284,9 +284,11 @@
             s = 'skin_custom_' + s;
         else {
             if (s.charAt(0) === '%')
-                s = 'skin_' + s.substring(1);
-            if (s.indexOf('skin_custom') !== 0)
-                s = 'skin_custom_' + s.replace(/^skin_/, '').replace(/^custom/, '').replace(/^_+/, '');
+                s = s.substring(1);
+            s = s.replace(/^(?:skin_)+/i, '');
+            if (/^custom/i.test(s))
+                s = s.slice(6).replace(/^_+/, '');
+            s = 'skin_custom_' + s;
         }
         if (!/^skin_custom_[A-Za-z0-9_-]+$/.test(s))
             return '';
@@ -294,7 +296,7 @@
     }
     /** @param {unknown} id @returns {string} */
     function officialCustomUrl(id) {
-        return typeof id === 'string' && /^(?:%|skin_)custom_[A-Za-z0-9_-]+$/.test(id) ? custom(id) : '';
+        return typeof id === 'string' && /^(?:%skin_|%|skin_)custom_[A-Za-z0-9_-]+$/.test(id) ? custom(id) : '';
     }
     /** @param {unknown} u @returns {boolean} */
     function isOfficialCustomUrl(u) {
@@ -332,7 +334,7 @@
             return 'data';
         if (/[\/\\?#\s]|\.\./.test(id))
             return 'unknown';
-        if (/^\d+$/.test(id) || /^(?:%|skin_)?custom/i.test(id))
+        if (/^\d+$/.test(id) || /^(?:%skin_|%|skin_)?custom/i.test(id))
             return 'custom';
         if (/_level_\d+$/.test(id))
             return 'level';
@@ -399,46 +401,66 @@
         return '';
     }
     /** @param {{ productId?: unknown, image?: string }[] | null | undefined} equippable the configuration's equippable products
-     *  @param {Record<string, string> | null | undefined} spineMap @returns {VanillaMap} */
-    function buildVanillaMap(equippable, spineMap) {
+     *  @param {Record<string, string> | null | undefined} spineMap
+     *  @param {{ id?: unknown, image?: string }[] | null | undefined} [freeSkins] optional Free Skins rows
+     *  @returns {VanillaMap} */
+    function buildVanillaMap(equippable, spineMap, freeSkins) {
         var map = Object.create(null);
         var spine = Object.create(null);
         var altChanged = false;
-        if (!equippable || !equippable.length)
-            return map;
-        for (var i = 0; i < equippable.length; i++) {
-            var skin = equippable[i];
-            if (!skin || !skin.productId)
-                continue;
-            var pId = String(skin.productId);
-            var url = '', isSpine = false;
-            if (/_level_\d+$/.test(pId)) {
-                isSpine = skin.image === 'uses_spine';
-                var lsp = isSpine ? levelSpine(pId, spineMap) : '';
-                url = !isSpine && skin.image ? vanilla(skin.image) : lsp ? vanilla(lsp + '.png') : level(pId);
-                if (lsp) {
-                    var lc = canonicalPath('vanillaskins/' + lsp + '.png');
-                    var gc = levelGuessPath(pId);
-                    if (gc && gc !== lc && levelAlt[lc] !== gc) {
-                        levelAlt[lc] = gc;
-                        altChanged = true;
+        if (equippable && equippable.length) {
+            for (var i = 0; i < equippable.length; i++) {
+                var skin = equippable[i];
+                if (!skin || !skin.productId)
+                    continue;
+                var pId = String(skin.productId);
+                var url = '', isSpine = false;
+                if (/_level_\d+$/.test(pId)) {
+                    isSpine = skin.image === 'uses_spine';
+                    var lsp = isSpine ? levelSpine(pId, spineMap) : '';
+                    url = !isSpine && skin.image ? vanilla(skin.image) : lsp ? vanilla(lsp + '.png') : level(pId);
+                    if (lsp) {
+                        var lc = canonicalPath('vanillaskins/' + lsp + '.png');
+                        var gc = levelGuessPath(pId);
+                        if (gc && gc !== lc && levelAlt[lc] !== gc) {
+                            levelAlt[lc] = gc;
+                            altChanged = true;
+                        }
                     }
                 }
+                else if (skin.image && skin.image !== 'uses_spine')
+                    url = vanilla(skin.image);
+                else if (skin.image === 'uses_spine' && spineMap && spineMap[pId]) {
+                    url = vanilla(spineMap[pId] + '.png');
+                    isSpine = true;
+                }
+                if (!url)
+                    continue;
+                var raw = pId.replace('skin_', '');
+                var keys = ['%' + raw, ('%' + raw).toLowerCase(), pId, pId.toLowerCase(), raw, raw.toLowerCase()];
+                for (var k = 0; k < keys.length; k++) {
+                    map[keys[k]] = url;
+                    if (isSpine)
+                        spine[keys[k]] = 1;
+                }
             }
-            else if (skin.image && skin.image !== 'uses_spine')
-                url = vanilla(skin.image);
-            else if (skin.image === 'uses_spine' && spineMap && spineMap[pId]) {
-                url = vanilla(spineMap[pId] + '.png');
-                isSpine = true;
-            }
-            if (!url)
-                continue;
-            var raw = pId.replace('skin_', '');
-            var keys = ['%' + raw, ('%' + raw).toLowerCase(), pId, pId.toLowerCase(), raw, raw.toLowerCase()];
-            for (var k = 0; k < keys.length; k++) {
-                map[keys[k]] = url;
-                if (isSpine)
-                    spine[keys[k]] = 1;
+        }
+        /* FreeSkins can also be sent via cell.skin (%doge, %poland) or UserVanillaSkin; keep EquippableSkins precedence */
+        if (freeSkins && freeSkins.length) {
+            for (var fi = 0; fi < freeSkins.length; fi++) {
+                var fs = freeSkins[fi];
+                if (!fs || !fs.id || !fs.image)
+                    continue;
+                var fUrl = vanilla(fs.image);
+                if (!fUrl)
+                    continue;
+                var fId = String(fs.id);
+                var fRaw = fId.replace(/^skin_/, '');
+                var fKeys = ['%' + fRaw, ('%' + fRaw).toLowerCase(), fId, fId.toLowerCase(), fRaw, fRaw.toLowerCase()];
+                for (var fk = 0; fk < fKeys.length; fk++) {
+                    if (!map[fKeys[fk]])
+                        map[fKeys[fk]] = fUrl;
+                }
             }
         }
         /* resolved entries of those paths must list the new place */
