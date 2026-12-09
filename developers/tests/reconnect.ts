@@ -7220,7 +7220,9 @@ pending.push((async () => {
     /* LM-B06: changeSpectatorMode refuses state flip when sendFreeSpectate fails */
     {
         let spWire = false;
-        const spObj = { player: false, staticX: null, isSpectateEnabled: true, isFreeSpectate: false, sendFreeSpectate() { if (!spWire) return false; this.isFreeSpectate = !this.isFreeSpectate; return true; } };
+        /* free spectate on, follow on: a failed toggle must leave the follow on (the old code flipped the flags
+         * first; from free spectate off the flip wrote the same value, so that start proved nothing) */
+        const spObj = { player: false, staticX: null, isSpectateEnabled: true, isFreeSpectate: true, sendFreeSpectate() { if (!spWire) return false; this.isFreeSpectate = !this.isFreeSpectate; return true; } };
         const aCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, document: { getElementById: () => null },
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
@@ -7234,9 +7236,9 @@ pending.push((async () => {
         const keptBefore = app.spectatorFollow === true && (aCtx.ogario as { spectatorFollow: boolean }).spectatorFollow === true;
         spWire = true;
         app.changeSpectatorMode();
-        const updatedAfter = app.spectatorFollow === true; /* spObj toggled to isFreeSpectate=true */
+        const toggledOff = app.spectatorFollow === false && spObj.isFreeSpectate === false;
         app.changeSpectatorMode();
-        const toggledOff = app.spectatorFollow === false;
+        const updatedAfter = app.spectatorFollow === true && spObj.isFreeSpectate === true;
         check('spectator LM-B06: changeSpectatorMode leaves spectatorFollow intact if sendFreeSpectate returns false',
             keptBefore && updatedAfter && toggledOff, JSON.stringify({ keptBefore, updatedAfter, toggledOff }));
     }
@@ -7282,15 +7284,32 @@ pending.push((async () => {
         (mCtx.lmMbAccClickDone as (u: unknown) => void)(u);
         const allowedWithFb = spawns.length === 0 && logins.length === 1;
         const gapiGuardOk = /if\s*\(\s*gapiMultiReq\s*\)/.test(moJs) && !/MultiPending\s*\|\|\s*gapiMultiReq/.test(moJs);
-        check('login LM-B07: lmMbLoginReq enforces pending provider, lmMbAccClickDone blocks Google conflict, master-oauth checks gapiMultiReq',
-            wrongReq === null && !!gReq && blockedByGoogle && allowedWithFb && gapiGuardOk,
-            JSON.stringify({ wrongReq, gReq: !!gReq, blockedByGoogle, allowedWithFb, gapiGuardOk, spawns, logins, toasts }));
+        /* the saved-account notice clicked after P1 changed to Google: the unit plays as a guest with the
+         * "taken: P1" notice, no Google popup (it stayed connected, never spawned and said nothing) */
+        const endArgs: boolean[] = [];
+        let gClicks = 0;
+        const u7: Record<string, unknown> = Object.assign({}, u, {
+            _lmPendId: 5, _lmLoginClick: 5, _lmAccClick: 5, _lmPendProv: 'google',
+            _lmLoginEnd: (g: boolean) => { endArgs.push(g); return true; }
+        });
+        mCtx.MultiPending = u7;
+        (mCtx.master as { context: string }).context = 'google';
+        mCtx.document = { getElementById: (id: string) => (id === 'gplusLogin' ? { click() { gClicks++; } } : null), head: { appendChild() { } }, createElement: () => ({}) };
+        mCtx._lmGoogleLoginReady = () => true;
+        toasts.length = 0;
+        const clicked7 = (mCtx.lmMbAccClick as (u: unknown, id: number, p: string) => boolean)(u7, 5, 'google');
+        const reauthGuest = clicked7 === false && endArgs.join() === 'true' && gClicks === 0 && toasts.some((s) => s.indexOf('game2.mbAcc.taken:P1') >= 0);
+        check('login LM-B07: lmMbLoginReq enforces pending provider, lmMbAccClickDone blocks Google conflict, master-oauth checks gapiMultiReq, a stale reauth click plays the unit as a guest',
+            wrongReq === null && !!gReq && blockedByGoogle && allowedWithFb && gapiGuardOk && reauthGuest,
+            JSON.stringify({ wrongReq, gReq: !!gReq, blockedByGoogle, allowedWithFb, gapiGuardOk, reauthGuest, endArgs, gClicks, spawns, logins, toasts }));
     }
 
     /* LM-B09: spect-controller ordinary ingame spectator requires open AND live main connection */
     {
         const scJs = rd('LMexpress/engine/core/spectator/spect-controller.js');
-        let added = 0, connState = 'handshaking', sockOpen = false;
+        /* the real _lmConnIs of ws-lifecycle.js ('live': handshaking, open, practice), not a stand-in */
+        const connIsSrc = sourceAst.symbols(rd('LMexpress/engine/core/world/ws-lifecycle.js'), 'ws-lifecycle.js').members('_lmConnIs');
+        let added = 0, sockOpen = false;
         const scCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array,
             spects: [] as unknown[], lmFmGrid: () => [], lmMbCanRunFullMap: () => ({ ok: true }),
@@ -7304,7 +7323,7 @@ pending.push((async () => {
             legendmod: {
                 ws: 'wss://eu.arena:443', serverType: 'agario', play: false,
                 isSocketOpen: () => sockOpen,
-                _lmConnIs: (s: string) => s === connState,
+                _lmConnState: 'closed',
                 addSpect() { return (this as { _lmSpecReconcile(): number })._lmSpecReconcile(); },
                 disableFullSpectator() { }
             }
@@ -7312,18 +7331,26 @@ pending.push((async () => {
         scCtx.window = scCtx;
         vm.createContext(scCtx);
         vm.runInContext(scJs, scCtx);
-        const lmSc = scCtx.legendmod as { _lmSpecSetMode(m: string): void; _lmSpecReconcile(): void };
+        vm.runInContext('window._lmMergeDescriptors(legendmod, {' + connIsSrc + '});', scCtx);
+        const lmSc = scCtx.legendmod as { _lmSpecSetMode(m: string): void; _lmSpecReconcile(): void; _lmConnState: string };
         lmSc._lmSpecSetMode('ingame');
         lmSc._lmSpecReconcile();
         const blockedClosed = added === 0;
-        sockOpen = true;
+        /* a socket of the old connection still open while the new one connects: not live */
+        sockOpen = true; lmSc._lmConnState = 'connecting';
         lmSc._lmSpecReconcile();
-        const blockedHandshaking = added === 0;
-        connState = 'live';
+        const blockedConnecting = added === 0;
+        lmSc._lmConnState = 'reconnect-wait';
+        lmSc._lmSpecReconcile();
+        const blockedWait = added === 0;
+        lmSc._lmConnState = 'handshaking';
         lmSc._lmSpecReconcile();
         const openedWhenLive = added === 1;
-        check('spectator LM-B09: ordinary ingame spectator stays closed while disconnected or handshaking and opens once socket is live',
-            blockedClosed && blockedHandshaking && openedWhenLive, JSON.stringify({ blockedClosed, blockedHandshaking, openedWhenLive, added }));
+        lmSc._lmConnState = 'open';
+        lmSc._lmSpecReconcile();
+        const once = added === 1;
+        check('spectator LM-B09: ordinary ingame spectator stays closed while disconnected or not live and opens once when the main connection is live',
+            blockedClosed && blockedConnecting && blockedWait && openedWhenLive && once, JSON.stringify({ blockedClosed, blockedConnecting, blockedWait, openedWhenLive, once, added }));
     }
 
     /* LM-B12 & LM-B20: empty / rejected / ignored inbound messages never cancel handshake watchdog or advance lastValidPacket */
@@ -7372,8 +7399,14 @@ pending.push((async () => {
             (r12Lm._lmIgnPktN as number) >= 2 && (r12Lm._lmBadPktN as number) >= 4 && (r12Lm as { lastValidPacket?: number }).lastValidPacket === undefined;
         onMsg({ data: new Uint8Array([18]).buffer });
         const afterValid = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === null && r12Lm._lmConnState === 'open' && handleCalls === 1;
-        check('handshake LM-B12 & LM-B20: empty, unknown/unsupported (ignored), and truncated/malformed (rejected) frames keep watchdog armed; valid frame ends it',
-            afterEmpty && afterBad && afterValid, JSON.stringify({ afterEmpty, afterBad, afterValid, cleared, rxCalls, ign: r12Lm._lmIgnPktN, bad: r12Lm._lmBadPktN }));
+        /* a handler that connects again synchronously (opcode 85's bots auto-respawn, a script hook): the new
+         * connection's watchdog and state are not the received message's to end */
+        r12Lm._connectSeq = 1; r12Lm._lmConnState = 'handshaking'; r12Lm._lmConnWatchTimer = 99;
+        r12Lm._lmOp18 = () => { r12Lm._connectSeq = 2; r12Lm.socket = { readyState: 0 }; r12Lm._lmConnWatchTimer = 55; r12Lm._lmConnState = 'connecting'; };
+        onMsg({ data: new Uint8Array([18]).buffer });
+        const reentryKept = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === 55 && r12Lm._lmConnState === 'connecting';
+        check('handshake LM-B12 & LM-B20: empty, unknown/unsupported (ignored), and truncated/malformed (rejected) frames keep watchdog armed; valid frame ends it; a reconnect inside the handler keeps the new watchdog',
+            afterEmpty && afterBad && afterValid && reentryKept, JSON.stringify({ afterEmpty, afterBad, afterValid, reentryKept, cleared, rxCalls, ign: r12Lm._lmIgnPktN, bad: r12Lm._lmBadPktN }));
     }
 
     /* LM-B13: agario / legacy / raga adapters keep connectionOpened=false when mandatory sends fail */
@@ -7509,6 +7542,35 @@ pending.push((async () => {
             callOnRender('tokenB-repeat');
         }
         const bSingleSend = sentB18.length === 1 && sentB18[0] === 86 && reqFails.join() === 'B:true';
+
+        /* a second request while the v2 library is still loading: the one wait renders it when the library
+         * comes, or fails it (its onFail) when it never does; ending the wait on the newer ticket left that
+         * request with neither (real captcha.js) */
+        const v2Wait = (loadAfter: number) => {
+            const timers: Array<() => void> = [], fails: string[] = [], renders: string[] = [];
+            const wCtx: Record<string, unknown> = {
+                console: { log() { }, warn() { }, error() { } }, Object, Array, Math, Date,
+                setTimeout(fn: () => void) { timers.push(fn); return timers.length; }, clearTimeout() { },
+                document: { getElementById: () => ({ style: { display: '' } }) },
+                grecaptcha: { render() { renders.push('render'); return 1; } },
+                lmT: (k: string) => k, toastr: { error() { } }, lmReopenMenu() { }
+            };
+            wCtx.window = wCtx;
+            vm.createContext(wCtx);
+            vm.runInContext(capJs, wCtx);
+            const router = wCtx.agarCaptcha as { requestCaptcha(f?: () => void, t?: (tok: string) => void): boolean };
+            router.requestCaptcha(() => fails.push('A'), () => { });
+            router.requestCaptcha(() => fails.push('B'), () => { });
+            for (let i = 0; i < 20 && timers.length; i++) {
+                if (i === loadAfter) (wCtx.myCaptcha as { ready: boolean }).ready = true;
+                timers.shift()!();
+            }
+            return { renders: renders.length, fails: fails.join() };
+        };
+        const v2Loaded = v2Wait(3), v2Never = v2Wait(-1);
+        const v2WaitOk = v2Loaded.renders === 1 && v2Loaded.fails === '' && v2Never.renders === 0 && v2Never.fails === 'B';
+        check('captcha LM-B18: a v2 request made while the library loads is rendered when it loads, or failed when it never does',
+            v2WaitOk, JSON.stringify({ v2Loaded, v2Never }));
 
         /* LM-B19: replayQuiet suppresses spawn / op21 live UI & bot side effects */
         sideFx.length = 0;

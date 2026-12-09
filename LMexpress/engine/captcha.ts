@@ -30,14 +30,18 @@ function CaptchaRouter(arg?: unknown) {
         if (_captchaV2Waiting) return false;
         _captchaV2Waiting = true;
         var tries = 0;
+        /* the one wait serves the newest request (#146 LM-B18): one that came while it waited returned
+         * false above and is rendered, or failed, by this loop (ending the loop when the ticket changed
+         * left that newer request with no render and no failure) */
         (function wait() {
-            if (_captchaV2Active !== ticket || ticket.settled) { _captchaV2Waiting = false; return; }
+            var cur = _captchaV2Active;
+            if (!cur || cur.settled) { _captchaV2Waiting = false; return; }
             if (l.ready) { _captchaV2Waiting = false; l.render(); return; }
             if (++tries > 15) {
                 _captchaV2Waiting = false;
-                ticket.settled = true;
+                cur.settled = true;
                 console.warn("[Captcha] reCAPTCHA v2 did not load; request dropped");
-                if (ticket.onFail) ticket.onFail();
+                if (cur.onFail) cur.onFail();
                 if (window.toastr) toastr.error(lmT('game2.captchaLoadFailed'));
                 lmReopenMenu();
                 return;

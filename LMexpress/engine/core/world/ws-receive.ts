@@ -28,12 +28,17 @@
                 var _lmRawMsg = (message && typeof message === 'object' && 'data' in message) ? message.data : message;
                 var _lmMsgBytes = _lmRawMsg ? (typeof _lmRawMsg.byteLength === 'number' ? _lmRawMsg.byteLength : (typeof (_lmRawMsg as unknown as { length?: number }).length === 'number' ? (_lmRawMsg as unknown as { length: number }).length : 0)) : 0;
                 var _lmPreBad = this._lmBadPktN || 0, _lmPreIgn = this._lmIgnPktN || 0, _lmPreWu = this._lmWuBadN;
+                /* the generation the message came on: a handler that connects again synchronously (opcode 85's
+                 * bots auto-respawn, a script's hook) owns the watchdog and state after it (#146 LM-B12) */
+                var _lmRxSeq = this._connectSeq, _lmRxSock = this.socket;
 
                 /* the family's reading of the message: Sigmally and Senpa (their own parsers), Garix and the agar.io
                  * family (the stream: cipher, handleMessage); their adapters (#80 A6, ../protocols/) */
                 window.lmProtocolAdapterFor(this).onMessage(this, /** @type {LmSocketMessage} */ ((message) as LmSocketMessage));
-                /* End the handshake watchdog only on a non-empty, non-rejected/non-ignored protocol packet. */
-                if (_lmMsgBytes >= 1 && (this._lmBadPktN || 0) === _lmPreBad && (this._lmIgnPktN || 0) === _lmPreIgn && this._lmWuBadN === _lmPreWu) {
+                /* End the handshake watchdog only on a non-empty, non-rejected/non-ignored protocol packet
+                 * of the connection that is still this one. */
+                if (_lmMsgBytes >= 1 && this._connectSeq === _lmRxSeq && this.socket === _lmRxSock &&
+                    (this._lmBadPktN || 0) === _lmPreBad && (this._lmIgnPktN || 0) === _lmPreIgn && this._lmWuBadN === _lmPreWu) {
                     if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
                     if (this._lmConnState === 'handshaking') this._lmConnRx();
                 }

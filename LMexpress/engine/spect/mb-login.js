@@ -607,10 +607,13 @@ function lmMbAccClick(unit, id, provider) {
         return false;
     if (provider && unit._lmPendProv && unit._lmPendProv !== provider)
         return false;
-    /* Revalidate main provider before saved-account reauth click so switching P1 to Google cannot be hijacked. */
+    /* Revalidate main provider before saved-account reauth click so switching P1 to Google cannot be hijacked:
+     * the unit plays as a guest, as lmMbAccClickDone does then (with false it stayed connected and never
+     * spawned, with no message: #146 LM-B07) */
     if (provider === 'google' && unit._lmAccClick === id && typeof master !== 'undefined' && master && master.context === 'google') {
         unit._lmAccClick = 0;
-        unit._lmLoginEnd(false);
+        lmMbAccToast('warning', lmT('game2.mbAcc.taken', ['P1']));
+        unit._lmLoginEnd(true);
         return false;
     }
     if (provider === 'facebook') {
