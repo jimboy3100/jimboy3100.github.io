@@ -326,6 +326,11 @@
     var _lmFocusHolds: Record<string, boolean> = { 'hk-macroFeed': true, 'hk-bots-macrofeed': true, 'hk-dance': true, 'hk-limitposition': true, 'hk-scanTrick': true };
     /** @returns {number} the change counter of the player you control (lmMbPlayers.focusSeq) */
     function _lmFocusNow(): number { var r = window.lmMbPlayers; return r ? +r.focusSeq || 0 : 0; }
+    /* One focus policy for all physical inputs; -1 denotes a view-level hold. */
+    function _lmInputHoldFocus(command: string): number {
+        return Object.prototype.hasOwnProperty.call(_lmFocusHolds, command) ? _lmFocusNow() : -1;
+    }
+    window._lmInputHoldFocus = _lmInputHoldFocus;
     /* key name / mouse button -> _lmFocusNow() at its press */
     /** @type {Record<string, number>} */
     var _lmKeyFocus: Record<string, number> = {};
@@ -570,7 +575,7 @@
      * macro feed, a pad button) kept that player's feed or Dance going until the old key was let go. */
     /** @param {string} command @returns {boolean} */
     function _lmInputHeld(command: string): boolean {
-        var f = Object.prototype.hasOwnProperty.call(_lmFocusHolds, command) ? _lmFocusNow() : -1;
+        var f = _lmInputHoldFocus(command);
         if (_lmHeldKeyboardCommand(command, f)) return true;
         for (var w in _lmMouseCmdHeld) {
             if (_lmMouseCmdHeld[w] === command && (f < 0 || _lmMouseFocus[w] === f)) return true;

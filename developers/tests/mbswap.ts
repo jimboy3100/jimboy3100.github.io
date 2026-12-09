@@ -3943,12 +3943,18 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
  * button: letting one go keeps Dance on while the other still holds it; the last one ends it. */
 {
     type PadBtn = { pressed: boolean; value: number };
-    const mkPad = (): { index: number; id: string; buttons: PadBtn[]; axes: number[] } =>
-        ({ index: 0, id: 'pad', buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
+    const mkPad = (index = 0): { index: number; id: string; buttons: PadBtn[]; axes: number[] } =>
+        ({ index, id: 'pad-' + index, buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
     const build = (padMap: Record<number, string> | null) => {
         const on: Record<string, Array<(e: unknown) => void>> = {}, log: string[] = [];
         let raf: (() => void) | null = null;
         const pad = mkPad();
+        const pads: (ReturnType<typeof mkPad> | null)[] = [pad];
+        const press = (index: number, i: number, down: boolean) => {
+            const p = pads[index];
+            if (!p) throw new Error('test pad is missing');
+            p.buttons[i] = { pressed: down, value: down ? 1 : 0 };
+        };
         const ov = { style: { display: 'none' }, offsetParent: null as unknown, offsetHeight: 0 };
         const store: Record<string, string> = {};
         if (padMap) store.lmGamepad = JSON.stringify({ v: 1, map: padMap });
@@ -3964,7 +3970,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 addEventListener: (t: string, f: (e: unknown) => void) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); },
                 getElementById: (id: string) => (id === 'overlays' ? ov : null)
             },
-            navigator: { getGamepads: () => [pad] },
+            navigator: { getGamepads: () => pads },
             localStorage: { getItem: (k: string) => (k in store ? store[k] : null), setItem: (k: string, v: string) => { store[k] = v; } },
             location: { pathname: '/' }, screen: { height: 1000 }, innerWidth: 1000, innerHeight: 800,
             lmUtil: { hasOwn: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k) },
@@ -4005,6 +4011,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const doc = c.document as { onkeydown(e: unknown): void; onkeyup(e: unknown): void };
         return {
             log, st, pad, ov, ctx: c,
+            press,
+            connect: (index: number, event = true) => {
+                const p = pads[index] = mkPad(index);
+                if (event) (on['win:gamepadconnected'] || []).forEach((f) => f({ gamepad: p }));
+            },
+            disconnect: (index: number, event = true) => {
+                const p = pads[index];
+                pads[index] = null;
+                if (event && p) (on['win:gamepaddisconnected'] || []).forEach((f) => f({ gamepad: p }));
+            },
+            blur: () => (on['win:blur'] || []).forEach((f) => f({})),
             frame: () => { const f = raf; raf = null; if (f) f(); },
             menu: (open: boolean) => { ov.style.display = open ? 'block' : 'none'; ov.offsetParent = open ? {} : null; ov.offsetHeight = open ? 1 : 0; },
             btn: (i: number, down: boolean) => { pad.buttons[i] = { pressed: down, value: down ? 1 : 0 }; },
@@ -4097,6 +4114,82 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('#146 a key or pad button held across a change of the player you control does not keep Dance or the macro feed on for the player switched to',
             row.join(' ') === 'dance:true,false key:true,false pad:true,false', row.join(' '));
     }
+    /* RA-08-01: cancellation must never be treated as the final deliberate release. */
+    for (const event of [false, true]) {
+        for (const first of [0, 1]) {
+            const h = build({ 4: 'hk-radialMenu' }); h.connect(1);
+            h.press(first, 4, true); h.frame(); h.disconnect(first, event); h.frame();
+            check('RA-08-01 radial owner disconnect (event=' + event + ', pad=' + first + ')',
+                h.log.join() === 'radial:open,radial:close', h.log.join());
+        }
+        const h = build({ 4: 'hk-radialMenu' }); h.connect(1);
+        h.press(0, 4, true); h.press(1, 4, true); h.frame(); h.disconnect(0, event); h.frame();
+        const survived = h.st.ring && h.log.join() === 'radial:open';
+        h.press(1, 4, false); h.frame();
+        check('RA-08-01 surviving radial holder can deliberately release (event=' + event + ')',
+            survived && h.log.join() === 'radial:open,radial:run', h.log.join());
+    }
+    {
+        const h = build({ 4: 'hk-radialMenu' }); h.connect(1); h.press(0, 4, true); h.frame();
+        h.disconnect(0); h.connect(0); h.press(0, 4, true); h.frame(); h.press(0, 4, false); h.frame();
+        check('RA-08-01 same-index reconnect cancels the old ring and admits a new press',
+            h.log.join() === 'radial:open,radial:close,radial:open,radial:run', h.log.join());
+    }
+    /* RA-08-02: the physical press, not the command aggregate, owns its focus. */
+    for (let target = 2; target <= 6; target++) {
+        for (const oldFirst of [true, false]) {
+            const h = build(null); const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+            const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+            h.connect(1); h.press(0, 1, true); h.frame();
+            reg.focusSeq = target; h.st.focus = 'P' + target; // authoritative focus end stops old feed
+            h.press(1, 1, true); h.frame();
+            const started = fed() && h.log.join() === 'feed:down:P1,feed:down:P' + target;
+            h.press(oldFirst ? 0 : 1, 1, false); h.frame();
+            const one = fed() === oldFirst;
+            h.press(oldFirst ? 1 : 0, 1, false); h.frame();
+            check('RA-08-02 fresh pad P' + target + ' old release first=' + oldFirst,
+                started && one && !fed() && h.log.join() === 'feed:down:P1,feed:down:P' + target + ',feed:up:P' + target, h.log.join());
+        }
+    }
+    {
+        const h = build({ 2: 'hk-resetZoom' }); const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+        h.connect(1); h.press(0, 2, true); h.frame(); reg.focusSeq++;
+        h.press(1, 2, true); h.frame(); h.press(0, 2, false); h.frame();
+        const survived = h.st.zoom;
+        h.press(1, 2, false); h.frame();
+        check('RA-08-02 view-level zoom survives focus change and first release', survived && !h.st.zoom);
+    }
+    /* RA-08-03: a later Start may block an earlier pad/button in the same frame. */
+    for (const menuPad of [0, 1]) {
+        const h = build(null); h.connect(1);
+        h.press(0, 1, true); h.press(menuPad, 9, true); h.frame();
+        h.menu(false); h.press(menuPad, 9, false); h.frame();
+        const notRearmed = h.log.length === 0;
+        h.press(0, 1, false); h.frame(); h.press(0, 1, true); h.frame();
+        check('RA-08-03 same-frame Start cut, menu closed between frames (pad=' + menuPad + ')',
+            notRearmed && h.log.join() === 'feed:down:P1', h.log.join());
+    }
+    for (const mode of ['suspend', 'remap', 'restore', 'free', 'reset']) {
+        const h = build({ 4: 'hk-radialMenu' });
+        const g = h.ctx.LMGamepad as { setSuspended(on: boolean): void; setButton(i: number, cmd: string): boolean; restore(s: Record<number, string>): void; free(cmd: string): void; resetMap(temp: boolean): void };
+        h.btn(4, true); h.frame();
+        if (mode === 'suspend') { g.setSuspended(true); g.setSuspended(false); }
+        else if (mode === 'remap') { g.setButton(4, 'hk-macroFeed'); g.setButton(4, 'hk-radialMenu'); }
+        else if (mode === 'restore') { g.restore({ 4: 'hk-macroFeed' }); g.restore({ 4: 'hk-radialMenu' }); }
+        else if (mode === 'free') { g.free('hk-radialMenu'); g.setButton(4, 'hk-radialMenu'); }
+        else { g.resetMap(true); g.setButton(4, 'hk-radialMenu'); }
+        h.frame(); h.btn(4, false); h.frame();
+        const cut = h.log.join() === 'radial:open,radial:close';
+        h.btn(4, true); h.frame(); h.btn(4, false); h.frame();
+        check('RA-08-03 inter-frame ' + mode + ' revokes hold without radial execution',
+            cut && h.log.join() === 'radial:open,radial:close,radial:open,radial:run', h.log.join());
+    }
+    {
+        const h = build(null); h.btn(1, true); h.frame(); h.blur(); h.frame();
+        check('#74 gamepad blur rearm remains permitted when focus returns before a new sample',
+            h.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', h.log.join());
+    }
+
 }
 
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
