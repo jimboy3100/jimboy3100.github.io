@@ -857,8 +857,12 @@
                 this.playerCellIDs = [];
                 if (this._playerCellIDSet) this._playerCellIDSet.clear();
                 if (!window._lmReplayQuiet) {
-                    window.userBots.isAlive = false;
-                    if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, 0]).buffer);
+                    /* RA-10-03: normal playback is not quiet, but its recorded death does
+                     * not own the live bots' life or socket. Keep replay presentation unchanged. */
+                    if (!(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)) {
+                        window.userBots.isAlive = false;
+                        if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, 0]).buffer);
+                    }
                     /* not while a player of ours still lives (the living multibox unit you
                      * control, or one playing on in the background): lmMbDeathMenuDue */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) application.showMenu();

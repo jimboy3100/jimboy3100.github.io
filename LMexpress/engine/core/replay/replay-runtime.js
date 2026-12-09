@@ -4,32 +4,42 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L93597-L93833).
  */
 /* An empty world before a replay starts (also used by Replay Studio to seek back). */
-function lmReplayResetWorld() {
-    /* #146 LM-B36: the connection the reset is for; a synchronous connect() inside a hook below owns
-     * the connection from then on: its server clock and map event stay, and false says so */
-    var seq = legendmod._connectSeq, sock = legendmod.socket;
+function lmReplayResetWorld(owns) {
+    /* #146 LM-B36 / RA-10-02: a replacement connection or a newer same-socket seek owns the
+     * client from then on. Do not clear its clock or map event when an old hook returns. */
+    var l = legendmod, seq = l._connectSeq, sock = l.socket;
+    var current = function () {
+        return legendmod === l && l._connectSeq === seq && l.socket === sock && (!owns || owns());
+    };
+    if (!current())
+        return false;
     /* the skins map stays: a seek back keeps the recording's skins, and the live recording's game
      * info gets no entry (the server change before the replay saved and emptied it already) */
     application.flushData(true);
+    if (!current())
+        return false;
     /* the world collections, colours per nick, cell identities, jelly index, the ghost list's board
      * rows and the world epoch (AP-01: a compressed 102 message still inflating is dropped): the
      * world reset's 'replay' scope (world-session.js _lmWorldReset) */
-    legendmod._lmWorldReset('replay', 'replay world reset');
+    l._lmWorldReset('replay', 'replay world reset');
+    if (!current())
+        return false;
+    var epoch = l._lmProtoEpoch;
     /* the merge timing of the world before (a seek, also to the same time, rebuilds it quietly
      * from the packets; the readers already see the new epoch as unknown) */
     if (window._lmHooks)
         window._lmHooks.emit('replayWorldReset', {});
-    if (legendmod._connectSeq !== seq || legendmod.socket !== sock)
+    if (!current() || l._lmProtoEpoch !== epoch)
         return false;
     /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
      * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
-    legendmod._lmServerClock = null;
+    l._lmServerClock = null;
     /* the Expanding Land map event (zone, map deformation) of the world before, as connect() ends
      * it: a seek handles the recording's opcode 200 again (Replay Studio carries mapEvent across a
      * "clear all" checkpoint) */
-    if (typeof legendmod._lmResetMapEvent === 'function')
-        legendmod._lmResetMapEvent();
-    return true;
+    if (typeof l._lmResetMapEvent === 'function')
+        l._lmResetMapEvent();
+    return current() && l._lmProtoEpoch === epoch;
 }
 window.lmReplayResetWorld = lmReplayResetWorld;
 /* AP-04: the recording's time (ms) at the playback position: the packet being handled

@@ -131,6 +131,22 @@ check('bookmarks: cells from a virus pop are not a split', vir.length === 1 && v
     check('#146 LM-DEEP-REPLAY-10: bookmark windows inclusive at their edges; 30000 samples x 30000 feeds in ' + ms + ' ms (< 250)', edgeFeed.length === 0 && edgeDeath.map((m) => m.k).join() === 'death' && long.some((m) => m.k === 'loss') && ms < 250);
 }
 check('peak mass from samples and deaths', L.peakMass({ s: sm, e: ev }) === 6000);
+/* RA-10-05: valid dense windows (including tied times) must not rescan all previous
+ * samples. At exactly 2 s, both previous extrema still contribute; just after, they expire. */
+{
+    const dense = [];
+    for (let i = 0; i < 30000; i++)
+        dense.push(1000, 1000, 1, 0);
+    const t0 = Date.now();
+    const denseMarks = L.detectBookmarks({ e: [], s: dense });
+    const elapsed = Date.now() - t0;
+    const edge = L.detectBookmarks({ e: [], s: [0, 1000, 1, 0, 2000, 600, 1, 0] });
+    const outside = L.detectBookmarks({ e: [], s: [0, 1000, 1, 0, 2001, 600, 1, 0] });
+    const gainEdge = L.detectBookmarks({ e: [], s: [0, 400, 1, 0, 0, 500, 1, 0, 2000, 1000, 1, 0] });
+    const gainOutside = L.detectBookmarks({ e: [], s: [0, 400, 1, 0, 0, 500, 1, 0, 2001, 1000, 1, 0] });
+    check('RA-10-05: dense sample window (' + elapsed + ' ms), inclusive extrema and expiry', denseMarks.length === 0 && elapsed < 500 && edge.length === 1 && edge[0].k === 'loss' && edge[0].v === 400 &&
+        outside.length === 0 && gainEdge.length === 1 && gainEdge[0].k === 'gain' && gainEdge[0].v === 600 && gainOutside.length === 0);
+}
 /* 4. clips */
 const times = [];
 for (let i = 0; i < 1000; i++)
@@ -282,7 +298,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     };
     const coreSrc = {
         events: cut4('/* LMEvents: hooks for user scripts', 'window.spects = window.spects'),
-        reset: cut4('function lmReplayResetWorld() {', 'window.lmReplayResetWorld = lmReplayResetWorld;'),
+        reset: cut4('function lmReplayResetWorld(', 'window.lmReplayResetWorld = lmReplayResetWorld;'),
         /* the world reset lmReplayResetWorld calls (world-session.js, scope 'replay') */
         wreset: cut4('        _lmWorldReset(scope, why) {\n', '        _lmMbStop() {'),
         ev: cut4('function _lmEvReplay(on, reason, start) {', 'window._lmEvReplay = _lmEvReplay;'),
@@ -1380,6 +1396,26 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 e.advance(200);
                 const kept = { moved, border: l.mapMaxX, cam: l.viewX, lb: l.leaderboard === lb, play: l.play, gm: l.gameMode, handled: e.handled - h0 };
                 check('#146 B36 (seek): a connect inside the world reset of a seek back keeps that connection: no replay state put back over it, no packet handled (' + JSON.stringify(kept) + ')', moved === 1 && l.mapMaxX === 4242 && l.viewX === 4343 && l.leaderboard === lb && l.play === true && l.gameMode === ':teams' && e.handled === h0);
+            }
+            /* RA-10-02: a seek in the reset hook supersedes the outer seek even on the same
+             * socket. Both backward and forward nested targets must rebuild the right world. */
+            for (const target of [12, 25]) {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/ra1002-' + target, big);
+                e.start(k, 20, false);
+                const l = e.l;
+                const clock = { newerSeek: target };
+                let resets = 0;
+                e.g._lmHooks.on('replayWorldReset', () => {
+                    if (++resets !== 1)
+                        return;
+                    e.RS.drive.seek(target, false);
+                    l._lmServerClock = clock;
+                });
+                e.RS.drive.seek(5, false);
+                e.advance(200);
+                check('RA-10-02: nested same-socket seek to ' + target + ' owns world, clock and position', resets === 2 && e.st().pos === target && !e.st().seeking && !e.st().playing &&
+                    sig(e.l) === e.ref(target) && l._lmServerClock === clock);
             }
             /* 11. core.disconnect while a join is pending: the request goes, nothing plays; replayStop once */
             {
@@ -3306,6 +3342,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         }, ['tAt', 'vNow', 'committedTime', 'play'].map((n) => ast.symbol('/' + n)));
         c.play(-1);
         check('#146 LM-DEEP-REPLAY-06: a turn while playing goes on from the playback\'s time (1500 ms), not the last packet\'s (' + P.baseT + ')', P.baseT === 1500 && P.dir === -1 && P.resumeT === null);
+        for (const speed of [0.25, 1, 4]) {
+            Object.assign(P, { dir: -1, speed, baseT: 1000, baseWall: 500 - 500 / speed, resumeT: null });
+            c.play(1);
+            check('RA-10-01: reverse to forward preserves 500 ms at ' + speed + 'x (' + P.baseT + ')', P.baseT === 500 && P.dir === 1 && P.resumeT === null);
+        }
     }
     /* 05: the notice given for recording A on connection 1 does not let recording B join on connection 2 */
     {
@@ -3328,6 +3369,58 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         start('B', 0, true);
         const pend = c.P.pending;
         check('#146 LM-DEEP-REPLAY-05: the leave notice confirms one recording on one live connection (' + notices.length + ' notices, ' + joins + ' joins)', replaced === 0 && notices.length === 2 && joins === 1 && !!pend && pend.key === 'B');
+    }
+    /* RA-10-04: changing selection invalidates the consent even if A is selected again.
+     * A negative wall-clock age is not a valid confirmation. Re-selecting A is harmless. */
+    {
+        let now = 10000, joins = 0;
+        const recs = { A: [], B: [] };
+        const lm = { _connectSeq: 1, socket: {} };
+        const c = load({
+            Date: { now: () => now }, P: { pending: null, driving: false }, REC: { key: 'A', arr: recs.A },
+            LM: () => lm, recArr: (k) => recs[k] || null, inReplayOf: () => false, inReplay: () => false,
+            urlPlan: () => 'ask', toast() { }, T: (k) => k, application: {}, RS: {},
+            $: () => ({ val() { }, trigger() { joins++; } }), ui() { }, cancelPendingSelection() { }, urlJob: { cancel() { } }
+        }, [ast.through('/leaveOk', 'startReplay'), ast.symbol('/select')]);
+        c.openRec = (k) => { c.REC = { key: k, arr: recs[k] }; };
+        const start = c.startReplay, choose = c.select;
+        start('A', 0, true);
+        choose('B');
+        choose('A');
+        now = 11000;
+        start('A', 0, true);
+        const changed = joins === 0;
+        now = 10000;
+        start('A', 0, true);
+        const rollback = joins === 0;
+        choose('A');
+        now = 10500;
+        start('A', 0, true);
+        check('RA-10-04: A-B-A and clock rollback require a fresh warning; same selection can confirm', changed && rollback && joins === 1);
+    }
+    /* RA-10-03: exercise the actual private death handler and canonical replay identity.
+     * Normal replay death may present the existing menu but must never send a bot packet. */
+    {
+        const d = _lmReadSource('LMexpress/engine/core/world/packet-dispatcher.js').replace(/\r\n/g, '\n');
+        const a = d.indexOf('_lmOp21() {'), b = d.indexOf('\n        },', a);
+        const runtime = _lmReadSource('LMexpress/engine/core/replay/replay-runtime.js').replace(/\r\n/g, '\n');
+        const rtAst = sourceAst.symbols(runtime, 'replay-runtime.js');
+        for (const quiet of [0, 1, 2]) {
+            for (const replay of [false, true]) {
+                let sent = 0, menu = 0;
+                const bots = { isAlive: true, startedBots: true };
+                const c = load({ _lmReplayQuiet: quiet, userBots: bots,
+                    connectionBots: { send() { sent++; } }, application: { showMenu() { menu++; } },
+                    console: { log() { } }
+                }, [rtAst.symbol('/lmIsReplayConn')]);
+                const op = vm.runInContext('({' + d.slice(a, b + '\n        }'.length) + '})', c);
+                const conn = { serverType: 'imsolo', ws: replay ? 'wss://imsolo.pro.replay' : 'wss://live.example/replay',
+                    play: true, playerCellIDs: [1], _playerCellIDSet: new Set([1]) };
+                op._lmOp21.call(conn);
+                check('RA-10-03: opcode 21, replay=' + replay + ', quiet=' + quiet, !conn.play && conn.playerCellIDs.length === 0 && conn._playerCellIDSet.size === 0 &&
+                    sent === (!quiet && !replay ? 1 : 0) && bots.isAlive === (!!quiet || replay) && menu === (quiet ? 0 : 1));
+            }
+        }
     }
     /* 02: a save started on a live recording of 11 packets that grew to 13 and ended before the copy was stored */
     pending.push((async () => {
