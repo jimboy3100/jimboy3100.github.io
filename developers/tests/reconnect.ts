@@ -7970,6 +7970,67 @@ pending.push((async () => {
     })());
 })();
 
+/* #146 combined-feature passes 11-14 (LM-B43..LM-B55; pass 14 came in two versions, "14b" is the gamepad / video one) */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const quiet = { log() { }, warn() { }, error() { }, info() { } };
+
+    /* pass 14b LM-B52 / LM-B53: the real gamepad.js IIFE, Gamepad API, DOM and frames stubbed */
+    {
+        type Pad = { index: number; id: string; connected: boolean; buttons: Array<{ pressed: boolean; value: number }>; axes: number[] };
+        const mkPad = (index: number, axes: number[], down: number[]): Pad => ({
+            index, id: 'pad' + index, connected: true, axes,
+            buttons: Array.from({ length: 16 }, (_v, i) => ({ pressed: down.indexOf(i) >= 0, value: down.indexOf(i) >= 0 ? 1 : 0 }))
+        });
+        const gpSrc = rd('LMexpress/engine/gamepad.js');
+        const runPads = (padsNow: Pad[], frames: number): { log: string[]; ev: string[] } => {
+            const log: string[] = [], ev: string[] = [];
+            let menu = false, raf: (() => void) | null = null;
+            const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
+            const canvas = { dispatchEvent(e: { type: string }) { ev.push(e.type); return true; } };
+            class Ev { type: string; constructor(t: string, o?: object) { this.type = t; Object.assign(this, o || {}); } }
+            const at = (): string => (menu ? '@menu' : '');
+            const ctx: Record<string, unknown> = {
+                console: quiet, Math, Date, JSON, Object, Array, Number, String, Map, isFinite,
+                lmUtil: { hasOwn: (o: object, k: PropertyKey) => Object.prototype.hasOwnProperty.call(o, k) }, _lmG1e: (s: string) => s,
+                navigator: { getGamepads: () => padsNow }, innerWidth: 1000, innerHeight: 800,
+                MouseEvent: Ev, WheelEvent: Ev, Event: Ev,
+                requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
+                addEventListener() { },
+                localStorage: { getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { } },
+                document: {
+                    hidden: false, activeElement: null, hasFocus: () => true, addEventListener() { },
+                    dispatchEvent(e: { type: string }) { ev.push(e.type); return true; },
+                    getElementById: (id: string) => (id === 'overlays' ? overlays : id === 'canvas' ? canvas : null)
+                },
+                hotkeysCommand: {
+                    'hk-split': { keyDown() { log.push('split' + at()); } },
+                    'hk-macroFeed': { keyDown() { log.push('feedDown' + at()); }, keyUp() { log.push('feedUp' + at()); } }
+                },
+                application: { showMenu() { menu = true; log.push('menu'); }, hideMenu() { menu = false; log.push('hide'); } }
+            };
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            vm.runInContext(gpSrc, ctx);
+            for (let f = 0; f < frames && raf; f++) { const r: () => void = raf; raf = null; r(); }
+            return { log, ev };
+        };
+        /* B52: pad 0 moves (left stick), pad 1 zooms (right stick Y): both apply in the same frame */
+        const twoPads = runPads([mkPad(0, [1, 0, 0, 0], []), mkPad(1, [0, 0, 0, 1], [])], 1);
+        const oneBoth = runPads([mkPad(0, [1, 0, 0, 1], [])], 1);
+        check('gamepad LM-B52 (pass 14b): one pad\'s movement does not take another pad\'s zoom (one zoom group per frame, single pad moves and zooms)',
+            twoPads.ev.filter((t) => t === 'mousemove').length === 1 && twoPads.ev.filter((t) => t === 'wheel').length === 1 &&
+            oneBoth.ev.filter((t) => t === 'mousemove').length === 1 && oneBoth.ev.filter((t) => t === 'wheel').length === 1,
+            JSON.stringify({ twoPads: twoPads.ev, oneBoth: oneBoth.ev }));
+        /* B53: B (macro feed hold), Start (menu) and D-pad Up (split) in one sample: only the menu opens */
+        const withStart = runPads([mkPad(0, [0.9, 0, 0, 1], [1, 9, 12])], 2);
+        const control = runPads([mkPad(0, [0, 0, 0, 0], [1, 12])], 1);
+        check('gamepad LM-B53 (pass 14b): Start opening the menu in a sample drops that sample\'s later split, the collected feed hold and the stick (control without Start: both run)',
+            withStart.log.join() === 'menu' && withStart.ev.length === 0 && control.log.join() === 'split,feedDown',
+            JSON.stringify({ withStart, control: control.log }));
+    }
+})();
+
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
