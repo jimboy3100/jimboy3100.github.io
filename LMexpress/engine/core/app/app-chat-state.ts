@@ -148,6 +148,11 @@
          * reconnected meanwhile sends it nowhere. A line sent meanwhile started the 500 ms or Expanding Land's
          * 2 s window, which dropped the translation without a word: it waits for them (once, at most 2.1 s).
          * A translation not sent then warns "not connected".
+         * Who gets the line is read when it is typed and again when it goes out (#146 LM-CHAT-TR-01): the tag
+         * box (chat 99 only without a tag), Expanding Land team chat, the relay room (the tag, party and
+         * server it was sent) and AgarTool's room. One that changed meanwhile sends it nowhere, with a
+         * warning (a line typed for the team went to the public chat 99 after the tag was emptied); the
+         * typed line stays in Up's history.
          * null: not a translated line; false: nothing to send or no chat path (open()): not sent; true: on its way */
         _lmSendTranslated(value: string, open: () => boolean, send: (line: string) => boolean): boolean | null {
             var i18n = window.LM && window.LM.i18n;
@@ -155,11 +160,21 @@
             if (!tr || !i18n || !i18n.translateOutgoing) return null;
             if (!tr.body || !open()) return false;
             var app = this, body = tr.body, seq = legendmod._connectSeq || 0;
+            var route = function (): string {
+                var at = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
+                return JSON.stringify([String($('#clantag').val() || ''), !!_lmElTeamChat(LM), app.lastSentClanTag, app.lastSentPartyToken,
+                    app.lastSentServerToken, at && at.ready ? String(at.room || '') : '']);
+            };
+            var route0 = route();
             i18n.translateOutgoing(tr.lang, body).then(function (translated) {
                 var line = translated || body;
                 var go = function () {
                     var ok = false;
                     if ((legendmod._connectSeq || 0) === seq) {
+                        if (route() !== route0) {
+                            toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.routeChanged'));
+                            return;
+                        }
                         app._lmSendingTranslated = true;
                         try { ok = send(line); } finally { app._lmSendingTranslated = false; }
                     }

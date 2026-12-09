@@ -204,35 +204,65 @@
         var body = String(text || '');
         if (!dst || !body)
             return Promise.resolve(body);
+        var op = { done: false, end: Date.now() + OUT_WAIT_MS, xhr: null };
         return new Promise(function (resolve) {
-            var timer = setTimeout(function () { resolve(body); }, OUT_WAIT_MS);
-            translateOutgoingNow(dst, body).then(function (out) { clearTimeout(timer); resolve(out); }, function () { clearTimeout(timer); resolve(body); });
+            var finish = function (out) {
+                if (op.done)
+                    return;
+                op.done = true;
+                clearTimeout(timer);
+                var x = op.xhr;
+                op.xhr = null;
+                if (x) {
+                    try {
+                        x.abort();
+                    }
+                    catch (eAbort) { }
+                }
+                resolve(out);
+            };
+            var timer = setTimeout(function () { finish(body); }, OUT_WAIT_MS);
+            translateOutgoingNow(dst, body, op).then(finish, function () { finish(body); });
         });
     }
-    function translateOutgoingNow(dst, body) {
+    /* The local translator first. A confident detection of the target language itself, or the local
+     * translator's own answer (also one equal to the text: a name), is the result: only no local result
+     * (no translator, no model, a failure, an unsure guess of the same language) asks the remote one
+     * (#146 LM-CHAT-TR-02: a line already in the language went out to it, its answer replacing it) */
+    function translateOutgoingNow(dst, body, op) {
         var tryLocal = Promise.resolve(null);
         if (typeof self !== 'undefined' && self.Translator) {
             var srcGuess = String(window.userLanguage || 'en').split('-')[0].toLowerCase() || 'en';
+            var guess = { lang: srcGuess, sure: false };
             var detectSrc = self.LanguageDetector
                 ? self.LanguageDetector.create().then(function (det) {
                     return det.detect(body);
                 }).then(function (res) {
                     var best = res && res[0];
-                    return best && best.confidence >= 0.5 && best.detectedLanguage !== 'und' ? String(best.detectedLanguage).split('-')[0].toLowerCase() : srcGuess;
-                }).catch(function () { return srcGuess; })
-                : Promise.resolve(srcGuess);
+                    return best && best.confidence >= 0.5 && best.detectedLanguage !== 'und' ? { lang: String(best.detectedLanguage).split('-')[0].toLowerCase(), sure: true } : guess;
+                }).catch(function () { return guess; })
+                : Promise.resolve(guess);
             tryLocal = detectSrc.then(function (src) {
-                if (src === dst)
-                    return body;
-                return _lmTrGet(src, dst).then(function (tr) { return tr ? tr.translate(body) : null; });
+                if (op.done)
+                    return null;
+                if (src.lang === dst)
+                    return src.sure ? { text: body } : null;
+                return _lmTrGet(src.lang, dst).then(function (tr) { return tr && !op.done ? tr.translate(body) : null; }).then(function (out) {
+                    return typeof out === 'string' && out ? { text: out } : null;
+                });
             }).catch(function () { return null; });
         }
-        return tryLocal.then(function (localOut) {
-            if (localOut && localOut !== body)
-                return localOut;
+        return tryLocal.then(function (local) {
+            if (local)
+                return local.text;
+            /* the caller has its line already: nothing goes out any more */
+            var left = op.end - Date.now();
+            if (op.done || !(left > 0))
+                return body;
             return new Promise(function (resolve) {
                 try {
                     var xhr = new XMLHttpRequest();
+                    op.xhr = xhr;
                     var tk = _lmTrToken(body);
                     xhr.open('POST', 'https://translate.googleapis.com/translate_a/t?anno=3&client=te&format=html&v=1.0&key&logld=vTE_20230801&sl=auto&tl=' + encodeURIComponent(dst) + '&tc=1&sr=1&tk=' + encodeURIComponent(tk) + '&mode=1', true);
                     xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
@@ -251,7 +281,7 @@
                         resolve(body);
                     };
                     xhr.onerror = xhr.ontimeout = xhr.onabort = function () { resolve(body); };
-                    xhr.timeout = OUT_WAIT_MS;
+                    xhr.timeout = Math.max(1, Math.ceil(left));
                     xhr.send('&q=' + encodeURIComponent(body));
                 }
                 catch (eXhr) {

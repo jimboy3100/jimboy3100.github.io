@@ -1551,6 +1551,72 @@ async function outgoingTranslation(): Promise<void> {
     if (x.onload) x.onload();
     await advance(0);
     check('outgoing translation: an answer in time is sent translated', out2 === 'bien joué', String(out2));
+
+    /* #146 LM-CHAT-TR-02 / TR-03, the browser's own translator present: a line confidently detected in the target
+     * language, or the local translator's answer (also an unchanged one), is the result, with no request to the
+     * remote one; no local result still asks it. A detection still pending at the 8 s deadline starts no
+     * request when it settles after the caller got its line; a request still out at the deadline is aborted */
+    const local = async (detect: () => Promise<Array<{ confidence: number, detectedLanguage: string }>>, translate: ((t: string) => string) | null) => {
+        const lt: Array<{ at: number, fn: () => void }> = [];
+        let lclock = 0;
+        type LXhr = { onload: (() => void) | null, sent: string | null, aborted: boolean };
+        const lx: LXhr[] = [];
+        const lctx: Record<string, unknown> = {
+            console, navigator: { languages: [] }, userLanguage: 'en',
+            setTimeout: (fn: () => void, ms: number) => { lt.push({ at: lclock + (ms || 0), fn }); return lt.length; },
+            clearTimeout: (id: number) => { if (lt[id - 1]) lt[id - 1].fn = () => { }; },
+            XMLHttpRequest: function (this: LXhr) {
+                this.onload = null; this.sent = null; this.aborted = false;
+                Object.assign(this, { open() { }, setRequestHeader() { }, send(this: LXhr, b: string) { this.sent = b; }, abort(this: LXhr) { this.aborted = true; } });
+                lx.push(this);
+            },
+            LanguageDetector: { create: () => Promise.resolve({ detect }) },
+            Translator: { create: () => (translate ? Promise.resolve({ translate: (t: string) => Promise.resolve(translate(t)) }) : Promise.reject(new Error('no model'))) },
+            document: { createElement: () => ({ value: '', set innerHTML(v: string) { this.value = v; } }) }
+        };
+        lctx.window = lctx; lctx.self = lctx;
+        vm.createContext(lctx);
+        vm.runInContext(code, lctx);
+        const ltr = ((lctx.LM as { i18n: { translateOutgoing: (l: string, t: string) => Promise<string> } }).i18n).translateOutgoing;
+        const ladvance = async (ms: number) => {
+            lclock += ms;
+            for (const t of lt) if (t.at <= lclock) { const f = t.fn; t.fn = () => { }; f(); }
+            for (let i = 0; i < 50; i++) await Promise.resolve();
+        };
+        return { ltr, lx, ladvance };
+    };
+    const sure = (lang: string) => () => Promise.resolve([{ confidence: 0.99, detectedLanguage: lang }]);
+    const same = await local(sure('fr'), (t) => 'X' + t);
+    let o1: string | null = null;
+    same.ltr('fr', 'bonjour').then((v) => { o1 = v; });
+    await same.ladvance(0);
+    const unchanged = await local(sure('en'), (t) => t);
+    let o2: string | null = null;
+    unchanged.ltr('fr', 'Paris').then((v) => { o2 = v; });
+    await unchanged.ladvance(0);
+    const noModel = await local(sure('en'), null);
+    let o3: string | null = null;
+    noModel.ltr('fr', 'hello').then((v) => { o3 = v; });
+    await noModel.ladvance(0);
+    check('outgoing translation (#146 LM-CHAT-TR-02): a line detected in the target language and an unchanged local translation go out as they are, with no remote request; no local model still asks it',
+        o1 === 'bonjour' && same.lx.length === 0 && o2 === 'Paris' && unchanged.lx.length === 0 && noModel.lx.length === 1 && noModel.lx[0].sent === '&q=hello' && o3 === null,
+        JSON.stringify({ o1, x1: same.lx.length, o2, x2: unchanged.lx.length, x3: noModel.lx.length, o3 }));
+    let settleDetect: (v: Array<{ confidence: number, detectedLanguage: string }>) => void = () => { };
+    const late = await local(() => new Promise((r) => { settleDetect = r; }), null);
+    let o4: string | null = null;
+    late.ltr('fr', 'bonjour').then((v) => { o4 = v; });
+    await late.ladvance(8000);
+    const atDeadline = o4;
+    settleDetect([{ confidence: 0.99, detectedLanguage: 'en' }]);
+    await late.ladvance(0);
+    let o5: string | null = null;
+    noModel.ltr('fr', 'see you').then((v) => { o5 = v; });
+    await noModel.ladvance(0);
+    const pending = noModel.lx[1];
+    await noModel.ladvance(8000);
+    check('outgoing translation (#146 LM-CHAT-TR-03): a detection that settles after the 8 s deadline starts no request; a request still out at the deadline is aborted',
+        atDeadline === 'bonjour' && late.lx.length === 0 && !!pending && pending.aborted && o5 === 'see you',
+        JSON.stringify({ atDeadline, lateXhr: late.lx.length, aborted: pending && pending.aborted, o5 }));
 }
 
 /* incoming chat translation (chat-translation.js startTranslating): a chat box line is translated whole.
@@ -1619,9 +1685,11 @@ async function translatedTypedLine(): Promise<void> {
     const timers: Array<{ fn: () => void, ms: number }> = [];
     const game99: string[] = [], relay: string[] = [], agarTool: string[] = [];
     let resolveTr: (s: string) => void = () => { };
+    let tag = '';
     const jq = (sel: string) => {
         if (sel === '#message-box') return { is: () => true, hide() { }, show() { } };
         if (sel === '#message') return { val: (v?: unknown) => v === undefined ? box.value : (box.value = String(v)), blur() { }, focus() { } };
+        if (sel === '#clantag') return { val: () => tag };
         return { val: () => '' };
     };
     const decode99 = (v: DataView) => { let s = ''; for (let i = 2; i + 1 < v.byteLength; i += 2) { const c = v.getUint16(i, true); if (!c) break; s += String.fromCharCode(c); } return s; };
@@ -1687,6 +1755,26 @@ async function translatedTypedLine(): Promise<void> {
     const moved = JSON.stringify({ game99, relay, agarTool, warned });
     check('"/fr text": a line whose connection changed while it waited is sent nowhere, with a warning',
         game99.indexOf('bonjour 2') < 0 && relay.indexOf('bonjour 2') < 0 && agarTool.indexOf('bonjour 2') < 0 && warned.length === 1, moved);
+    /* #146 LM-CHAT-TR-01: the tag was emptied while a team line waited for its translation (same connection):
+     * it went to the public chat 99 as well; now it goes nowhere, with a warning. An unchanged tag still
+     * sends it to the relay and AgarTool only */
+    const sendTagged = async (after: string, text: string): Promise<string> => {
+        timers.length = 0; warned.length = 0; game99.length = 0; relay.length = 0; agarTool.length = 0;
+        fakeNow += 5000; tag = 'TEAM';
+        box.value = '/fr ' + text;
+        appObj.enterChatMessage!();
+        tag = after;
+        resolveTr('T:' + text);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        timers.forEach((t) => t.fn());
+        return JSON.stringify({ game99, relay, agarTool, warned });
+    };
+    const emptied = await sendTagged('', 'secret');
+    check('"/fr text" (#146 LM-CHAT-TR-01): a team line whose tag was emptied while it waited goes nowhere (not to the public chat 99), with a warning',
+        game99.length === 0 && relay.length === 0 && agarTool.length === 0 && warned.join() === 'game1.chat.routeChanged', emptied);
+    const kept = await sendTagged('TEAM', 'plan');
+    check('"/fr text" (#146 LM-CHAT-TR-01): an unchanged tag sends the translation to the relay and AgarTool, not chat 99',
+        game99.length === 0 && relay.join() === 'T:plan' && agarTool.join() === 'T:plan' && warned.length === 0, kept);
 }
 
 /* "/fr text" sent by a script (the real sendChatMessage and LMEvents.api.sendChat of lib-guard.js): a translation

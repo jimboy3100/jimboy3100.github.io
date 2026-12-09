@@ -566,6 +566,7 @@
 "game1.relay.v7Fallback": "Team relay: Delta v7 did not work ({reason}). The standard relay is used for this session.",
 "game1.relay.v7Reason.captcha": "the relay asked for a captcha",
 "game1.relay.v7Reason.closed": "closed before the registration",
+"game1.chat.routeChanged": "The chat target changed before the translation was ready: the message was not sent.",
 "game2.tag.server": "SERVER",
 "game2.tag.stats": "STATS",
 "game2.tag.reward": "REWARD",
