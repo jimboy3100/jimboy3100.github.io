@@ -450,7 +450,18 @@
         }
     }
 
+    /* A hold cut while its button may still be down (the menu, Start, typing, a key field, the Gamepad
+     * window, the page losing the focus) is no let-go: the radial menu the pad holds closes without
+     * running the command pointed at, as on Esc and when the window loses the focus (input-handlers.js
+     * _lmReleaseHeldInputs). Call before the holds go up; a real release of the button still runs it. */
+    function cutRadial() {
+        if (!holdActive['hk-radialMenu']) return;
+        var st = window.LMSmallTools;
+        try { if (st && typeof st.radialClose === 'function') st.radialClose(); } catch (e) { }
+    }
+
     function release() {
+        cutRadial(); /* the last pad gone (unplugged, its battery) */
         setHolds({});
         prevPressed = [];
         lastMove = null;
@@ -598,6 +609,7 @@
         }
         /* a hold collected before the menu opened in this sample is not applied (#146 LM-B53) */
         if (blockGame) for (var hb in holdWanted) holdWanted[hb] = false;
+        if (blockGame || field) cutRadial();
         setHolds(holdWanted);
         requestAnimationFrame(frame);
     }
@@ -605,6 +617,7 @@
     /* Focus lost while Feed (or another held hotkey) is held: the frames stop with the tab
      * hidden, so release here (the keyboard and mouse have the same on blur) */
     function leave() {
+        cutRadial();
         setHolds({});
         lastMove = null;
         /* P1 fix #74: clear prevPressed so that buttons physically held while the page
@@ -798,7 +811,7 @@
         /* Gamepad window open: the buttons are only shown there, not used in the game */
         setSuspended: function (on) {
             suspended = !!on;
-            if (suspended) { setHolds({}); lastMove = null; }
+            if (suspended) { cutRadial(); setHolds({}); lastMove = null; }
         },
         buttonDown: function (b, i) { return buttonDown(b, i, opt('gamepadTrigger')); },
         /* true while a button holds this hotkey command (the radial menu does not release it) */

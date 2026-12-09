@@ -3953,7 +3953,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const store: Record<string, string> = {};
         if (padMap) store.lmGamepad = JSON.stringify({ v: 1, map: padMap });
         const names: Record<number, string> = { 69: 'E', 68: 'D', 78: 'N', 76: 'L', 90: 'Z', 67: 'C', 66: 'B' };
-        const st = { focus: 'P1', dance: false, scan: false, zoom: false, hist: false, bots: false };
+        const st = { focus: 'P1', dance: false, scan: false, zoom: false, hist: false, bots: false, ring: false };
         const c: Record<string, unknown> = {
             console, Object, Number, String, Math, isFinite, parseFloat, JSON, Date,
             performance: { now: () => 1000 }, setTimeout: () => 0, clearTimeout() { },
@@ -3975,7 +3975,14 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 resetZoom(onZ: boolean) { st.zoom = !!onZ; },
                 displayChatHistory(onH: boolean) { st.hist = !!onH; },
                 macrobotFeed(onB: boolean) { st.bots = !!onB; },
-                protocolMode: true, showMenu() { }, hideMenu() { }
+                protocolMode: true, hideMenu() { },
+                showMenu() { ov.style.display = 'block'; ov.offsetParent = {}; ov.offsetHeight = 1; }
+            },
+            /* the radial menu (smalltools.js): a release runs the command pointed at, a close does not */
+            LMSmallTools: {
+                radialDown() { st.ring = true; log.push('radial:open'); },
+                radialUp() { if (st.ring) { st.ring = false; log.push('radial:run'); } },
+                radialClose() { if (st.ring) { st.ring = false; log.push('radial:close'); } }
             },
             hotkeysSetup: {
                 inputClassName: 'custom-key-in',
@@ -4051,6 +4058,24 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
     check('hold commands (Scan Trick, Limit position, Reset zoom, Clear chat, bots macro feed) held by a key and a pad button stay on until the last of them is let go (both orders)',
         hrows.length === 0, hrows.join(' '));
+    /* the radial menu held by a pad button (LB) and pointed at a command: a cut of the hold with the button
+     * still down (the menu shown, Start pressed, the Gamepad window opened) closes it without running the
+     * command, as Esc and the window's blur do; letting LB go runs it */
+    const radial = (cut: (b: ReturnType<typeof build>) => void) => {
+        const b = build({ 4: 'hk-radialMenu' });
+        b.btn(4, true); b.frame();
+        cut(b); b.frame();
+        b.btn(4, false); b.frame();
+        return b.log.join();
+    };
+    const rr = [
+        'menu:' + radial((b) => b.menu(true)),
+        'start:' + radial((b) => b.btn(9, true)),
+        'window:' + radial((b) => (b.ctx.LMGamepad as { setSuspended(on: boolean): void }).setSuspended(true)),
+        'release:' + radial(() => { })
+    ].join(' ');
+    check('gamepad: a radial menu held by a pad button closes without running its command when the menu, Start or the Gamepad window cuts the hold; letting the button go runs it',
+        rr === 'menu:radial:open,radial:close start:radial:open,radial:close window:radial:open,radial:close release:radial:open,radial:run', rr);
 }
 
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
