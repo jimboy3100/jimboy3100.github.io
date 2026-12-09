@@ -205,7 +205,7 @@ interface LmJQuery {
     magnificPopup(options?: LmJqPluginArg, index?: number): this;
     lazyload(options?: LmJqPluginOptions): this;
     draggable(options?: LmJqPluginArg): this;
-    resizable(options?: LmJqPluginArg): this;
+    resizable(options?: LmJqPluginArg, value?: unknown): this;
     disMojiPicker(): this;
     foggy(options?: boolean | Partial<LmFoggySettings>): this;
     /* utils/key-event.js: replace the text of the elements (outside blackList), read or copy their computed style */

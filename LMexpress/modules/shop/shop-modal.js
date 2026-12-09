@@ -76,7 +76,8 @@
             '#skinSearchBar::placeholder, #dealsSearchBar::placeholder { color: ' + t.tc2 + '; }',
             '.skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; padding: 4px; }',
             '.skin-grid::-webkit-scrollbar { width: 6px; }',
-            '#specialShopModal .modal-content { max-height: calc(100vh - 16px); overflow-y: auto; min-width: min(340px, 100%); }',
+            /* #146 LM-C05: the 300px minimum height no taller than the screen either (below 316px it beat the maximum) */
+            '#specialShopModal .modal-content { max-height: calc(100vh - 16px); overflow-y: auto; min-width: min(340px, 100%); min-height: min(300px, calc(100vh - 16px)); }',
             '.skin-grid { max-height: min(50vh, max(160px, calc(100vh - 400px))); }',
             '@media (max-width: 480px) { .skin-filter-bar { flex-wrap: wrap; } .skin-filter-btn { white-space: normal; min-width: 0; } .shop-tab { letter-spacing: 0; font-size: 12px; } }',
             '.skin-grid::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius:var(--lm-radius-s,4px); }',
@@ -370,20 +371,24 @@
             });
         }
         if ($.fn.resizable) {
-            $dlg.resizable({
-                minWidth: 340,
-                minHeight: 300,
-                maxWidth: Math.min(window.innerWidth - 40, 900),
-                maxHeight: window.innerHeight - 40,
+            /* #146 LM-C05: the bounds of the screen of the moment (taken again as a resize starts, so
+             * after a rotation too), the minimum never above the maximum (at 320x280 it was 340x300
+             * against 280x240) */
+            var sizeBounds = function () {
+                var maxW = Math.max(160, Math.min(window.innerWidth - 40, 900)), maxH = Math.max(160, window.innerHeight - 40);
+                return { minWidth: Math.min(340, maxW), minHeight: Math.min(300, maxH), maxWidth: maxW, maxHeight: maxH };
+            };
+            $dlg.resizable(Object.assign(sizeBounds(), {
                 handles: 'se',
                 start: function () {
+                    $(this).resizable('option', sizeBounds());
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
                         var rect = el[0].getBoundingClientRect(); /* el is $(this), the dialog */
                         el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
                     }
                 }
-            });
+            }));
         }
         populateShopConfigChoices();
         if (typeof window.startShopLoginSync === 'function') {

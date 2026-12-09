@@ -19,6 +19,10 @@
     var LM = Object.assign(window.LM = window.LM || {}, { store: window.LM.store || {} });
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
+    /* #146 LM-C16: the XP / mass and Rush catalogues: two columns as before where a card has room
+     * (wider than 220px), one below that (a 320px phone in portrait: the Use button and the icon ran
+     * past their card into the next one) */
+    var CATALOG_GRID = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(max(min(100%,220px),calc(50% - 7px)),1fr));gap:14px;';
     /** @returns {Record<string, unknown>} application.user.boosts: product id -> count */
     function getBoostInventory() {
         if (window.application && window.application.user && window.application.user.boosts) {
@@ -122,7 +126,7 @@
         }
         else {
             var grid = document.createElement('div');
-            grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;';
+            grid.style.cssText = CATALOG_GRID;
             catalog.forEach(/** @param {LmBoostInfo} info */ function (info) {
                 var owned = getBoostOwnedCount(info.productId);
                 var duration = typeof window.formatAgarDurationSeconds === 'function'
@@ -267,7 +271,7 @@
         }
         else {
             var gridEl = document.createElement('div');
-            gridEl.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;';
+            gridEl.style.cssText = CATALOG_GRID;
             catalog.forEach(/** @param {LmRushBoostInfo} info */ function (info) {
                 var owned = getRushBoostOwnedCount(info.productId);
                 var priceText = formatPrice(info.price, info.currency, _ur('lmx.ui.unavailable'));
