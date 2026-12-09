@@ -950,9 +950,10 @@ function wireState(c) {
 }
 /* one replay of the recording through the engine, collector, adapter and SDK; splitAt: the packet
  * before which the one split request is sent (-1: none, as recorded) */
-async function replayJim(src, packets, splitAt) {
-    const d = page([{ date: '06-15', revision: 1 }], 'none', ['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh',
-        'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.mass']);
+const JIM_CAPS = ['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh',
+    'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.mass'];
+async function replayJim(src, packets, splitAt, caps = JIM_CAPS) {
+    const d = page([{ date: '06-15', revision: 1 }], 'none', caps);
     const w = wireClient(src, 'agario', false), conn = w.conn;
     const hooks = d.ctx['_lmHooks'];
     d.ctx['legendmod'] = conn;
@@ -1059,6 +1060,89 @@ async function certificationTests() {
     const born = c0 ? tokens(c0.f).filter(t => fr2.filter(f => f.life === c0.f.life && f.at < c0.f.at).every(f => tokens(f).indexOf(t) < 0)) : [];
     check('W6 with its one request the recorded split is credited once: the new cell is its child, one cell of 237 before; every frame complete, both deaths settle complete', credits.length === 1 && !!c0 && c0.s.kind === 'split' && JSON.stringify(c0.s.children) === JSON.stringify(born) && born.length === 1 && c0.s.beforeCount === 1 && c0.s.beforeMass === 237 &&
         c0.f.continuity && fr2.every(f => f.continuity) && settled2.join() === 'true@death,true@death' && !bd2.some(m => m.reason === 'gap') && fr2.length === fr.length, [credits.map(x => x.s), settled2, born]);
+    /* W7 the same recording with every observation family requested (#143: a sample of a captured
+     * observation stream, private MultiOgar server, not official Agar.io): the derived evidence is the
+     * one of W2-W5 (tokens compared by first appearance: the incarnation numbers differ once every new
+     * cell is numbered), and the families of the real world update hold together */
+    const r3 = await replayJim(src, packets, -1, JIM_CAPS.concat(['observe.cell-deltas', 'observe.consumption', 'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units']).sort());
+    const fr3 = r3.msgs.filter((m) => m.kind === 'frame');
+    /* the frame without its observed view, every token renamed by first appearance */
+    const derived = (list) => {
+        const names = new Map();
+        const walk = (v) => {
+            if (typeof v === 'string') {
+                if (v.indexOf('.') < 0)
+                    return v;
+                if (!names.has(v))
+                    names.set(v, 't' + names.size);
+                return names.get(v);
+            }
+            if (Array.isArray(v))
+                return v.map(walk);
+            if (v && typeof v === 'object') {
+                const o = {};
+                for (const k of Object.keys(v))
+                    if (k !== 'observed')
+                        o[k] = walk(v[k]);
+                return o;
+            }
+            return v;
+        };
+        return JSON.stringify(list.map(walk));
+    };
+    const seen = new Set(), gone = new Set(), bad = [];
+    let adds = 0, updates = 0, removed = 0, eaten = 0, eats = 0;
+    const sources = new Set();
+    for (const f of fr3) {
+        const o = f.observed, cells = (f.world && f.world.cells) || [];
+        if (!o) {
+            bad.push('no view ' + f.at);
+            continue;
+        }
+        if (o.incomplete.length)
+            bad.push('incomplete ' + f.at + ' ' + JSON.stringify(o.incomplete));
+        if (o.source)
+            sources.add(o.source.revision);
+        else
+            bad.push('no source ' + f.at);
+        const own = o.ownCells || [], units = o.units || [], dead = !!f.world && f.world.count === 0;
+        /* the own cells are the frame's own cells (same tokens, raw positions), the earning life its only unit */
+        if (own.map(c => c.id).join() !== cells.map(c => c.id).join() || own.some(c => !isFinite(c.x) || !isFinite(c.y) || !(c.r > 0)))
+            bad.push('own ' + f.at);
+        if (units.length !== 1 || !units[0] || !units[0].earning || units[0].state !== (dead ? 'dead' : 'alive') || units[0].cells !== (dead ? 0 : cells.length))
+            bad.push('units ' + f.at);
+        /* an incarnation is added once, never seen again after its removal or eat */
+        const eatenHere = new Set();
+        for (const c of o.cells || []) {
+            if (gone.has(c.id))
+                bad.push('reused ' + c.id);
+            if (c.change === 'add') {
+                adds++;
+                if (seen.has(c.id))
+                    bad.push('added twice ' + c.id);
+            }
+            else if (c.change === 'update')
+                updates++;
+            else {
+                if (c.change === 'removed')
+                    removed++;
+                else {
+                    eaten++;
+                    if (c.type !== 'food')
+                        eatenHere.add(c.id);
+                }
+                gone.add(c.id);
+            }
+            seen.add(c.id);
+        }
+        /* each eat of a non-pellet is an eaten cell of the same update, and the reverse */
+        const eatVictims = new Set((o.eats || []).map(e => e.victim));
+        eats += eatVictims.size;
+        if (eatVictims.size !== eatenHere.size || [...eatVictims].some(v => !eatenHere.has(v)))
+            bad.push('eats ' + f.at);
+    }
+    check('W7 every family requested on the recording: the same derived evidence as W2-W5; per frame a complete view, the own cells (raw positions) and the earning life as its only unit; ' +
+        adds + ' added, ' + updates + ' updated, ' + removed + ' removed and ' + eaten + ' eaten cells, each incarnation added once and never seen after it left; the ' + eats + ' non-pellet eats are the eaten cells', fr3.length === fr.length && derived(fr3) === derived(fr) && !bad.length && sources.size === 1 && adds > 0 && updates > 0 && eaten > 0 && !r3.errors.length, [fr3.length, fr.length, derived(fr3) === derived(fr), bad.slice(0, 8), [...sources], r3.errors]);
 }
 function line() { const l = { id: '', textContent: '', style: {}, kids: [], setAttribute() { return undefined; }, appendChild(c) { l.kids.push(c); } }; return l; }
 function award(scope, year, date, slot) { return { id: scope + '|' + year + '|' + date + '|' + slot, scope, year, date, slot, trophies: slot, revision: 1, at: 0 }; }
