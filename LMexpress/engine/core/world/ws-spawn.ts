@@ -262,6 +262,10 @@
                      * of it waits there (#136 DEP-02, LM-R01) */
                     /* a captcha the server asked for holds the request: no second spawn under it */
                     if (self._lmCaptchaDone) return;
+                    /* and so does a challenge of this socket still open without a Quick Respawn waiting on it
+                     * (an ordinary Play or AutoRespawn: #146 LM-B51); its token or failure settles it */
+                    var v2 = self._lmV2CaptchaReq;
+                    if (v2 && !v2.settled && v2.sock === self.socket && v2.seq === (self._connectSeq || 0)) return;
                     var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
                     if (sess === 'practice' || sess === 'replay') return;
                     if (_isExpandingLandClient(self)) {

@@ -4348,6 +4348,26 @@ pending.push((async () => {
     delete mp.MultiPending;
     check('#136 DEP-02 ws-client: a unit\'s pending login does not suppress P1\'s eligible 1800 ms retry (sent once); a newer spawn request still cancels it',
         unitLoginOk && unitLoginSeqOk, JSON.stringify({ unitLoginOk, unitLoginSeqOk }));
+    /* #146 LM-B51 (pass 13): an ordinary Play (no Quick Respawn subscriber, _lmCaptchaDone null) under a v2
+     * challenge (opcode 85: _lmV2CaptchaReq of this socket, not settled) gets no second spawn at 1800 ms; a
+     * settled challenge or one of an older socket holds nothing */
+    {
+        const lv = lm as unknown as { _lmV2CaptchaReq?: { seq: number; sock: unknown; settled?: boolean } | null; _connectSeq?: number; socket: unknown };
+        const run1800 = (req: { seq: number; sock: unknown; settled?: boolean } | null): number => {
+            timers.length = 0; lm._sent.length = 0;
+            lm.sendNick('NickV2');
+            lv._lmV2CaptchaReq = req;
+            timers[0].fn();
+            lv._lmV2CaptchaReq = null;
+            return lm._sent.length;
+        };
+        const seq = lv._connectSeq || 0;
+        const pending = run1800({ seq, sock: lv.socket, settled: false });
+        const settled = run1800({ seq, sock: lv.socket, settled: true });
+        const oldSock = run1800({ seq, sock: { readyState: 3 }, settled: false });
+        check('#146 LM-B51 (pass 13) ws-spawn: a pending v2 challenge of this socket holds the 1800 ms retry of an ordinary Play; a settled one or an older socket\'s does not',
+            pending === 1 && settled === 2 && oldSock === 2, JSON.stringify({ pending, settled, oldSock }));
+    }
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
     ctx.multiboxPlayerEnabled = 1;
