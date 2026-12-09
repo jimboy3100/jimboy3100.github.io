@@ -687,6 +687,7 @@ interface LmSettingsModule {
         isAllowedSyncOrigin: (origin: unknown) => boolean;
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;
         applyPulledSync: (payload: Record<string, string>, remoteAt: number, srcOrigin: string) => void;
+        runBridgeExchange: (mode: 'pull' | 'push') => void;
         ALLOWED_ORIGINS: string[];
     };
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */

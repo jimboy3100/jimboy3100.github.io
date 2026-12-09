@@ -16,6 +16,8 @@
         'ogarioSettings',
         'ogarioThemeSettings',
         'ogarioHotkeys',
+        /* the commands the bindings were saved with (settings-io.js SYNC_ALLOW_KEYS, #146 LM-ORG-04) */
+        'ogarioHotkeysKnown',
         'ogarioPlayerProfiles',
         'ogarioCommands',
         'languagemod',
@@ -57,14 +59,22 @@
     /** @param {Record<string, unknown>} data @param {number} updatedAt @param {string} srcOrigin */
     function writeSafePayload(data: Record<string, unknown>, updatedAt: number, srcOrigin: string) {
         if (!data || typeof data !== 'object') return;
+        /* a key the storage refused: the revision stays, so the same push is taken again later
+         * instead of being acknowledged as complete (#146 LM-ORG-02) */
+        var failed = false;
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
             if (SECRET_KEY_RE.test(k)) continue;
             if (!Object.prototype.hasOwnProperty.call(data, k)) continue;
             var v = data[k];
             if (typeof v !== 'string') continue;
-            try { localStorage.setItem(k, v); } catch (e) { }
+            try { localStorage.setItem(k, v); } catch (e) { failed = true; }
         }
+        /* bindings without their command list (an older sender): this site's list does not describe them */
+        if (typeof data.ogarioHotkeys === 'string' && typeof data.ogarioHotkeysKnown !== 'string') {
+            try { localStorage.removeItem('ogarioHotkeysKnown'); } catch (eKn) { failed = true; }
+        }
+        if (failed) return;
         try {
             localStorage.setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
         } catch (eMeta) { }

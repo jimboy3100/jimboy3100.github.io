@@ -13,7 +13,15 @@
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         importSettings() {
-            /* a pending slider save would overwrite the imported settings before the reload */
+            /* a pending slider save would overwrite the imported settings before the reload: it is
+             * written now, before the import, not dropped (#146 LM-ORG-09). Dropped, a rejected
+             * import (damaged JSON) or one without the gameplay settings lost that change. */
+            if (this._lmSettingsSaveT != null) {
+                try {
+                    this._lmSettingsSaveFlush();
+                }
+                catch (eFlush) { }
+            }
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
             /* the Legend Mod part of this import, written just before (settings-io.js): the keys it

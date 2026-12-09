@@ -158,6 +158,9 @@
             delete ls[keys[j]];
         return JSON.stringify(json, null, 4);
     }
+    /* the latest download: an older one's answer (or its legacy fallback) arriving later imports
+     * nothing and asks nothing (#146 LM-ORG-01); it imported over the newer one and cleared its consent */
+    var _downloadGen = 0;
     function SNEZOgarDownload() {
         IdfromLegendmod();
         var login = _lmCloudLogin();
@@ -165,11 +168,15 @@
             _lmCloudNeedLogin(false);
             return;
         }
+        var gen = ++_downloadGen;
+        var superseded = function () { return gen !== _downloadGen; };
         var empty = /** @param {XMLHttpRequest} x */ function (x) {
             var b = String(x.response || '').trim();
             return x.status === 404 || (x.status === 200 && (b === '' || b === '{}' || b === '%7B%7D'));
         };
         var apply = /** @param {XMLHttpRequest} x */ function (x) {
+            if (superseded())
+                return;
             var _decoded;
             try {
                 _decoded = decodeURIComponent(x.response);
@@ -192,7 +199,7 @@
             legacy.push(_lmCloudPass(code));
         legacy.push(_lmCloudPass(''));
         var nextLegacy = function () {
-            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login)))
+            if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login)))
                 return;
             if (!legacy.length) {
                 toastr.warning(_lmxT('lmx.ex.cloudNone'));
@@ -200,7 +207,7 @@
             }
             /* login: checked above; legacy: not empty (checked just before) */
             _lmCloudRequest('GET', { username: /** @type {LmCloudLogin} */ (login).user, password: /** @type {string} */ (legacy.shift()) }, null, function (x) {
-                if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login)))
+                if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login)))
                     return;
                 if (!x || x.status !== 200 || empty(x))
                     return nextLegacy();
@@ -208,7 +215,7 @@
             });
         };
         _lmCloudRequest('GET', { username: login.user, 'lm-auth': login.auth }, null, function (x) {
-            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login)))
+            if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login)))
                 return;
             if (!x) {
                 toastr.error(_lmxT('lmx.ex.cloudLoadNetwork'));

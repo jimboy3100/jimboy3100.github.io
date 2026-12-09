@@ -889,11 +889,26 @@
         'ogarioSettings',
         'ogarioThemeSettings',
         'ogarioHotkeys',
+        /* the commands the key bindings were saved with (hotkeys-setup.js _lmCommitBindings): with
+         * the bindings only, the next load read them against this device's older list and bound a
+         * command the other site had unbound on purpose (#146 LM-ORG-04) */
+        'ogarioHotkeysKnown',
         'ogarioPlayerProfiles',
         'ogarioCommands',
         'languagemod',
         'scale_setting'
     ];
+    /* the stored JSON shape of a synced bag, as its loader reads it: a value of another shape or
+     * damaged JSON is not taken or sent (#146 LM-ORG-06). The pull read it as an empty bag
+     * (readStoredBag) and removed every key binding while advancing the revision. */
+    var SYNC_JSON_SHAPE = {
+        ogarioSettings: 'object',
+        ogarioThemeSettings: 'object',
+        ogarioHotkeys: 'object',
+        ogarioCommands: 'object',
+        ogarioPlayerProfiles: 'array',
+        ogarioHotkeysKnown: 'array'
+    };
     var SYNC_META_KEY = '_lmSyncMeta';
     var SYNC_SECRET_RE = /webhook|token|secret|auth/i;
     var _syncTimer = null;
@@ -903,6 +918,22 @@
     function isAllowedSyncOrigin(origin) {
         return typeof origin === 'string' && SYNC_ORIGINS.indexOf(origin) >= 0;
     }
+    /** @param {string} k @param {string} text */
+    function syncValueUsable(k, text) {
+        var shape = Object.prototype.hasOwnProperty.call(SYNC_JSON_SHAPE, k) ? SYNC_JSON_SHAPE[k] : null;
+        if (!shape)
+            return true;
+        var v;
+        try {
+            v = JSON.parse(text);
+        }
+        catch (e) {
+            return false;
+        }
+        if (shape === 'object')
+            return isPlainRecord(v);
+        return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
+    }
     /** @param {Record<string, string>} raw */
     function stripSecretsFromSyncBag(raw) {
         /** @type {Record<string, string>} */
@@ -911,7 +942,7 @@
             var k = SYNC_ALLOW_KEYS[i];
             if (WEBHOOK_KEYS[k] || SYNC_SECRET_RE.test(k))
                 continue;
-            if (Object.prototype.hasOwnProperty.call(raw, k) && typeof raw[k] === 'string') {
+            if (Object.prototype.hasOwnProperty.call(raw, k) && typeof raw[k] === 'string' && syncValueUsable(k, raw[k])) {
                 clean[k] = raw[k];
             }
         }
@@ -969,7 +1000,22 @@
         /** @type {Record<string, boolean>} */
         var changedKeys = Object.create(null);
         var changed = false;
+        /* a key the storage refused: the revision stays, so the same snapshot is taken again at the
+         * next exchange instead of being taken as complete (#146 LM-ORG-02) */
+        var writeFailed = false;
+        var profilesHeldBy = null, wasProfilesPending;
         try {
+            /* a Theme Workshop preview ends before the pulled theme or sounds apply, as before an
+             * import (#146 LM-ORG-13): its Revert restored each value still equal to the previewed
+             * one, also a pulled value that happened to equal it, and the game showed the old theme
+             * while the new one was stored */
+            var tw = window.LMThemeWorkshop;
+            if (tw && typeof tw.settle === 'function' && (syncKeyDiffers(clean, 'ogarioThemeSettings') || syncKeyDiffers(clean, 'ogarioSettings'))) {
+                try {
+                    tw.settle();
+                }
+                catch (eTw) { }
+            }
             var liveG = window.defaultmapsettings;
             var prevG = liveG ? snapshotHistBag(liveG) : null;
             /* the player's values before the pull, as the save compares them (lmSettingsCommit) */
@@ -989,12 +1035,34 @@
                         changed = true;
                         changedKeys[k] = true;
                     }
-                    catch (eSet) { }
+                    catch (eSet) {
+                        writeFailed = true;
+                    }
                 }
             }
-            touchSyncTimestamp(remoteAt, srcOrigin);
+            /* bindings of a peer that sent no command list (an older version): this device's list
+             * does not describe them, so none is kept and the next load binds nothing new, as an
+             * import without the list does (app-menu.js importSettings) */
+            if (changedKeys.ogarioHotkeys && !Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeysKnown')) {
+                try {
+                    localStorage.removeItem('ogarioHotkeysKnown');
+                }
+                catch (eKn) {
+                    writeFailed = true;
+                }
+            }
+            if (!writeFailed)
+                touchSyncTimestamp(remoteAt, srcOrigin);
             if (changed) {
                 var app = window.application;
+                /* pulled profiles: the profile count's setter (setProfileCount) must not fit this
+                 * device's old list to the pulled count and write it over the pulled list before
+                 * _lmImportProfilesLive below reads it, as during an import (#146 LM-ORG-10) */
+                if (changedKeys.ogarioPlayerProfiles && app) {
+                    profilesHeldBy = app;
+                    wasProfilesPending = app._lmImportProfilesPending;
+                    app._lmImportProfilesPending = true;
+                }
                 if (changedKeys.ogarioSettings && app && typeof app.loadSettings === 'function') {
                     app.loadSettings();
                     if (liveG && prevG) {
@@ -1069,6 +1137,10 @@
                     }
                     catch (eCmd) { }
                 }
+                if (profilesHeldBy) {
+                    profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
+                    profilesHeldBy = null;
+                }
                 if (changedKeys.ogarioPlayerProfiles && app && typeof app._lmImportProfilesLive === 'function') {
                     try {
                         app._lmImportProfilesLive(false, false);
@@ -1089,8 +1161,21 @@
             }
         }
         finally {
+            if (profilesHeldBy)
+                profilesHeldBy._lmImportProfilesPending = wasProfilesPending;
             _histPaused = false;
             _syncReceiving = false;
+        }
+    }
+    /** @param {Record<string, string>} clean @param {string} k a pulled value that differs from the stored one */
+    function syncKeyDiffers(clean, k) {
+        if (!Object.prototype.hasOwnProperty.call(clean, k))
+            return false;
+        try {
+            return localStorage.getItem(k) !== clean[k];
+        }
+        catch (e) {
+            return true;
         }
     }
     /** @param {'pull' | 'push'} mode */
@@ -1132,6 +1217,12 @@
                     var msg = ev.data;
                     if (!msg || typeof msg !== 'object' || msg.ns !== 'lm-sync')
                         return;
+                    /* auto-sync switched off after this exchange began: it ends here and writes or
+                     * sends nothing more (#146 LM-ORG-03) */
+                    if (!syncEnabled()) {
+                        finish();
+                        return;
+                    }
                     if (msg.type === 'ready') {
                         if (mode === 'pull') {
                             var rAt = typeof msg.updatedAt === 'number' ? msg.updatedAt : 0;
@@ -1223,6 +1314,8 @@
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,
         /* developers/tests/settings.js: a pull without the frames of another site */
         applyPulledSync: applyPulledSync,
+        /* developers/tests/settings.js: an exchange with a peer frame (pull or push) */
+        runBridgeExchange: runBridgeExchange,
         ALLOWED_ORIGINS: SYNC_ORIGINS
     };
     /* ---- backward-compat window globals -------------------------------- */
