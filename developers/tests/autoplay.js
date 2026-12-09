@@ -367,6 +367,21 @@ function perms(a) {
         check('manual first: the macro sends its own splits, then ends', rest.join(' | ') === 'macro split | macro split', rest.join(' | '));
         w.clock.t += 40;
         check('manual first: the macro ended: autoplay splits again', w.calc() === 'aim 200,30; act 17', w.log.join('; '));
+        /* #146 LM-B05: a macro whose split did not go out (core.act refused it, the send failed) ends there:
+         * no later split is due, done runs once and autoplay's hold ends at once (it sent the rest and held) */
+        const w2 = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+        w2.run('var _tT = []; function setTimeout(f, ms) { _tT.push(f); return _tT.length; } function lmClockMs() { return performance.now(); }\n' +
+            'Object.assign(application, { ' + runSrc + ' });\n' +
+            'application._lmSplitRun([0, 40, 80], function () { _tLog("refused split"); return false; }, false, function () { _tLog("done"); });\n' +
+            '_tLog("timers " + _tT.length + " busy " + (application._lmSplitBusyUntil || 0));');
+        check('#146 LM-B05: a split macro whose first split is refused ends: no further split, done once, no autoplay hold', w2.log.join('; ') === 'refused split; done; timers 0 busy 0', w2.log.join('; '));
+        const w3 = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+        w3.run('var _tT = [], _tN = 0; function setTimeout(f, ms) { _tT.push(f); return _tT.length; } function lmClockMs() { return performance.now(); }\n' +
+            'Object.assign(application, { ' + runSrc + ' });\n' +
+            'application._lmSplitRun([0, 40, 80], function () { _tN++; _tLog("split " + _tN); return _tN < 2; }, false, function () { _tLog("done"); });');
+        w3.clock.t += 40;
+        w3.run('_tT.shift()(); _tLog("timers " + _tT.length);');
+        check('#146 LM-B05: a split macro whose second split is refused sends no third', w3.log.join('; ') === 'split 1; split 2; done; timers 0', w3.log.join('; '));
     }
 }
 // ── AP-09: the corner split only when no piece lands where a bigger cell can eat it

@@ -278,12 +278,19 @@
                     end();
                     return;
                 }
+                /* a split that did not go out (core.act refused it, the send failed) ends the macro: the rest
+                 * is not sent and autoplay's hold ends with it (#146 LM-B05) */
+                var sentK;
                 try {
-                    send(id);
+                    sentK = send(id);
                 }
                 catch (eSend) {
                     end();
                     throw eSend;
+                }
+                if (sentK === false) {
+                    end();
+                    return;
                 }
                 last = tn;
                 if (++k >= gaps.length) {
@@ -298,14 +305,15 @@
                     throw eTm2;
                 }
             };
+            var sent0;
             try {
-                send(id);
+                sent0 = send(id);
             }
             catch (eFirst) {
                 end();
                 throw eFirst;
             }
-            if (gaps.length < 2) {
+            if (sent0 === false || gaps.length < 2) {
                 end();
                 return;
             }
@@ -319,20 +327,20 @@
         },
         doubleBotSplit() {
             var app = this;
-            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { app.Botsplit(id); }, true);
+            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { return app.Botsplit(id); }, true);
         },
         popBotSplit() {
             var app = this;
-            this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { app.Botsplit(id); }, true);
+            this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { return app.Botsplit(id); }, true);
         },
         splitBot16() {
             var app = this;
-            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { app.Botsplit(id); }, true);
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { return app.Botsplit(id); }, true);
         },
         /* application.split forwards to core.split (core-init.js, sends to the player you control); doubleSplit here is the timed macro */
+        /* false: nothing went out (a split macro ends then, _lmSplitRun) */
         split(bound) {
-            if (window.core && window.core.split)
-                window.core.split(bound);
+            return !!(window.core && window.core.split && window.core.split(bound));
         },
         doubleSplit() {
             var app = this;
@@ -343,7 +351,7 @@
                 return;
             }
             /* another unit, socket or life since the macro started: the rest is not sent */
-            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { app.split(id); }, true);
+            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { return app.split(id); }, true);
         },
         /* The aim lock (window.lockPosition) is the last crazy double split's (window._lmLockBy):
          * an earlier one that ends after it started does not unlock it; the end of the life of
@@ -370,11 +378,11 @@
                 return;
             }
             window.lockPosition = true;
-            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { app.split(id); }, true, unlock);
+            this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { return app.split(id); }, true, unlock);
         },
         popSplit() {
             var app = this;
-            this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { app.split(id); }, true);
+            this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { return app.split(id); }, true);
         },
         tripleSplit() {
             var app = this;
@@ -384,7 +392,7 @@
                     window.core.tripleSplit();
                 return;
             }
-            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2)], function (id) { app.split(id); }, true);
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2)], function (id) { return app.split(id); }, true);
         },
         split16() {
             var app = this;
@@ -394,7 +402,7 @@
                     window.core.quadSplit();
                 return;
             }
-            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { app.split(id); }, true);
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { return app.split(id); }, true);
         },
     });
     window._lmCore_app_input_actions = true;

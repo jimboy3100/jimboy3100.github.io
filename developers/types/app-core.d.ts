@@ -215,8 +215,9 @@ interface LmApplication {
     Botseject(bound?: LmMacroId | null): boolean;
     _lmMacroId(): LmMacroId;
     _lmMacroSame(a: LmMacroId, b: LmMacroId): boolean;
-    /* gaps[k]: ms from the first split to split k; send gets the macro id (null without guard) */
-    _lmSplitRun(gaps: number[], send: (id: LmMacroId | null) => void, guard: boolean, done?: () => void): void;
+    /* gaps[k]: ms from the first split to split k; send gets the macro id (null without guard) and returns
+     * false when nothing went out (the macro ends: #146 LM-B05) */
+    _lmSplitRun(gaps: number[], send: (id: LmMacroId | null) => boolean, guard: boolean, done?: () => void): void;
     /* while a split macro runs (performance.now() ms, 0 when none): autoplay adds no split or eject (#129) */
     _lmSplitBusyUntil?: number;
     /* the skins hotkeys' toast text ('' when none was shown); the toast (toastr's jQuery element) */

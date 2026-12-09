@@ -330,7 +330,7 @@ interface LmApplication {
     /* opens the chat box, or sends what it holds */
     enterChatMessage(): void;
     /* bound: the unit / run the split is for (_lmSplitRun's id), passed on to core.split */
-    split(bound?: LmCoreBound | null): void;
+    split(bound?: LmCoreBound | null): boolean;
     doubleSplit(): void;
     split16(): void;
     /* on: the feed macro starts (true) or stops */
