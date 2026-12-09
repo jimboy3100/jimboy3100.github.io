@@ -1842,21 +1842,21 @@ async function outgoingTranslation(): Promise<void> {
      * language, or the local translator's answer (also an unchanged one), is the result, with no request to the
      * remote one; no local result still asks it. A detection still pending at the 8 s deadline starts no
      * request when it settles after the caller got its line; a request still out at the deadline is aborted */
-    const local = async (detect: () => Promise<Array<{ confidence: number, detectedLanguage: string }>>, translate: ((t: string) => string) | null) => {
+    const local = async (detect: () => Promise<Array<{ confidence: number, detectedLanguage: string }>>, translate: ((t: string) => string) | null, createThrows = false) => {
         const lt: Array<{ at: number, fn: () => void }> = [];
-        let lclock = 0;
+        let lclock = 0, cleared = 0;
         type LXhr = { onload: (() => void) | null, sent: string | null, aborted: boolean };
         const lx: LXhr[] = [];
         const lctx: Record<string, unknown> = {
             console, navigator: { languages: [] }, userLanguage: 'en',
             setTimeout: (fn: () => void, ms: number) => { lt.push({ at: lclock + (ms || 0), fn }); return lt.length; },
-            clearTimeout: (id: number) => { if (lt[id - 1]) lt[id - 1].fn = () => { }; },
+            clearTimeout: (id: number) => { if (lt[id - 1]) { lt[id - 1].fn = () => { }; cleared++; } },
             XMLHttpRequest: function (this: LXhr) {
                 this.onload = null; this.sent = null; this.aborted = false;
                 Object.assign(this, { open() { }, setRequestHeader() { }, send(this: LXhr, b: string) { this.sent = b; }, abort(this: LXhr) { this.aborted = true; } });
                 lx.push(this);
             },
-            LanguageDetector: { create: () => Promise.resolve({ detect }) },
+            LanguageDetector: { create: () => { if (createThrows) throw new Error('detector creation refused'); return Promise.resolve({ detect }); } },
             Translator: { create: () => (translate ? Promise.resolve({ translate: (t: string) => Promise.resolve(translate(t)) }) : Promise.reject(new Error('no model'))) },
             document: { createElement: () => ({ value: '', set innerHTML(v: string) { this.value = v; } }) }
         };
@@ -1869,7 +1869,7 @@ async function outgoingTranslation(): Promise<void> {
             for (const t of lt) if (t.at <= lclock) { const f = t.fn; t.fn = () => { }; f(); }
             for (let i = 0; i < 50; i++) await Promise.resolve();
         };
-        return { ltr, lx, ladvance };
+        return { ltr, lx, ladvance, cleared: () => cleared };
     };
     const sure = (lang: string) => () => Promise.resolve([{ confidence: 0.99, detectedLanguage: lang }]);
     const same = await local(sure('fr'), (t) => 'X' + t);
@@ -1887,6 +1887,13 @@ async function outgoingTranslation(): Promise<void> {
     check('outgoing translation (#146 LM-CHAT-TR-02): a line detected in the target language and an unchanged local translation go out as they are, with no remote request; no local model still asks it',
         o1 === 'bonjour' && same.lx.length === 0 && o2 === 'Paris' && unchanged.lx.length === 0 && noModel.lx.length === 1 && noModel.lx[0].sent === '&q=hello' && o3 === null,
         JSON.stringify({ o1, x1: same.lx.length, o2, x2: unchanged.lx.length, x3: noModel.lx.length, o3 }));
+    const refusedDetector = await local(sure('en'), (t) => 'FR:' + t, true);
+    let refusedResult = '';
+    refusedDetector.ltr('fr', 'hello').then((v) => { refusedResult = v; }, () => { refusedResult = 'rejected'; });
+    await refusedDetector.ladvance(0);
+    check('#146 RA-15-03: synchronous detector creation failure falls back locally and clears the deadline',
+        refusedResult === 'FR:hello' && refusedDetector.lx.length === 0 && refusedDetector.cleared() === 1,
+        { refusedResult, requests: refusedDetector.lx.length, cleared: refusedDetector.cleared() });
     let settleDetect: (v: Array<{ confidence: number, detectedLanguage: string }>) => void = () => { };
     const late = await local(() => new Promise((r) => { settleDetect = r; }), null);
     let o4: string | null = null;

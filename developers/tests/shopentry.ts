@@ -2651,8 +2651,8 @@ async function runRest(): Promise<void> {
      * the body focused) gives the focus and the caret back to the field that had them */
     {
         type FakeEl = { tagName: string; isConnected: boolean; value: string; style: { cssText: string };
-            selectionStart: number; selectionEnd: number; focus(): void; select(): void; remove(): void;
-            setSelectionRange(s: number, e: number): void };
+            selectionStart: number; selectionEnd: number; selectionDirection: 'forward' | 'backward' | 'none'; focus(): void; select(): void; remove(): void;
+            setSelectionRange(s: number, e: number, direction?: 'forward' | 'backward' | 'none'): void };
         const doc: { activeElement: FakeEl | null; body: FakeEl; createElement(t: string): FakeEl; execCommand(c: string): boolean } = {
             activeElement: null,
             body: null as unknown as FakeEl,
@@ -2661,11 +2661,11 @@ async function runRest(): Promise<void> {
         };
         const mk = (tag: string): FakeEl => {
             const e: FakeEl = {
-                tagName: tag, isConnected: true, value: '', style: { cssText: '' }, selectionStart: 0, selectionEnd: 0,
+                tagName: tag, isConnected: true, value: '', style: { cssText: '' }, selectionStart: 0, selectionEnd: 0, selectionDirection: 'none',
                 focus() { doc.activeElement = e; },
                 select() { doc.activeElement = e; e.selectionStart = 0; e.selectionEnd = e.value.length; },
                 remove() { e.isConnected = false; if (doc.activeElement === e) doc.activeElement = doc.body; },
-                setSelectionRange(s: number, en: number) { e.selectionStart = s; e.selectionEnd = en; }
+                setSelectionRange(s: number, en: number, direction = 'none') { e.selectionStart = s; e.selectionEnd = en; e.selectionDirection = direction; }
             };
             return e;
         };
@@ -2678,6 +2678,12 @@ async function runRest(): Promise<void> {
         const chat = mk('INPUT'); chat.value = 'hello world'; chat.focus(); chat.setSelectionRange(3, 5);
         const okFocused = cCtx.LM!.utils!.copySync!('copied text');
         const restored = doc.activeElement === chat && chat.selectionStart === 3 && chat.selectionEnd === 5;
+        for (const direction of ['backward', 'forward'] as const) {
+            chat.focus(); chat.setSelectionRange(3, 5, direction);
+            const copied = cCtx.LM!.utils!.copySync!('direction check');
+            check('#146 RA-19-03: clipboard fallback restores ' + direction + ' selection',
+                copied && doc.activeElement === chat && chat.selectionStart === 3 && chat.selectionEnd === 5 && chat.selectionDirection === direction);
+        }
         /* nothing focused before: the body stays focused, no field is focused for it */
         doc.activeElement = doc.body;
         const okIdle = cCtx.LM!.utils!.copySync!('x');
