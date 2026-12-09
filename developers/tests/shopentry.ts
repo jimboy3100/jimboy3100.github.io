@@ -3207,6 +3207,22 @@ async function runRest(): Promise<void> {
             check('tbskin: an official custom skin whose CORS fetch got no Access-Control-Allow-Origin makes no CORS Image (the "Access to image ... blocked" error), is remembered as CORS only with the longest cooldown, and the teamboard shows it by a plain <img>',
                 fetched.filter((u) => u === drawn).length === 2 && corsImages.indexOf(drawn) === -1 && corsOnly && retries >= 5 && !stillPending && shown === drawn,
                 { fetched, corsImages, corsOnly, retries, stillPending, shown });
+
+            /* bhskinurl: 700 different skin URLs failed within the last 10 minutes (a stream other players or a
+             * server send): the negative cache kept them all and every further failure scanned them all; one
+             * more failure now leaves the newest 500, itself included */
+            const fails = (cApp as CorsApp & { _failedSkinURLs: Record<string, number> })._failedSkinURLs;
+            const recent = now - 1000;
+            for (let i = 0; i < 700; i++) { fails['https://skins.example/flood' + i + '.png'] = recent; cApp._failedSkinRetries![('https://skins.example/flood' + i + '.png')] = 1; }
+            const drawn2 = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_ggg_hhh.png';
+            if (sq) sq.maxConcurrent = sq.activeCount + 1;
+            app.loadSkin(app.customSkinsCache, drawn2, undefined, true);
+            for (let i = 0; i < 10; i++) await new Promise<void>((r) => setImmediate(r));
+            const failKeys = Object.keys(fails);
+            const retryKeys = Object.keys(cApp._failedSkinRetries!).filter((k) => k.indexOf('/flood') > 0);
+            check('bhskinurl: past 500 skin URLs that failed within 10 minutes, a new failure forgets the oldest (the newest 500 stay, itself included; their retry counts go with them)',
+                failKeys.length === 500 && !!fails[drawn2] && !fails['https://skins.example/flood0.png'] && !!fails['https://skins.example/flood699.png'] && retryKeys.length === failKeys.filter((k) => k.indexOf('/flood') > 0).length,
+                { failed: failKeys.length, has: !!fails[drawn2], retries: retryKeys.length });
         }
 
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails

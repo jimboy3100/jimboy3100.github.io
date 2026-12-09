@@ -416,6 +416,20 @@
                                 delete _lmCorsFails[_lmFk];
                             }
                         }
+                        /* still past 500 (a stream of different URLs that fail within 10 min: skin URLs other
+                         * players or a server send) the oldest failures are forgotten too, this one last: the map,
+                         * and this pass that every failure past 500 runs, stayed unbounded for those 10 min */
+                        var _lmFLeft = Object.keys(_lmFails), _lmFDrop = _lmFLeft.length - 500;
+                        for (var _lmFi = 0; _lmFi < _lmFLeft.length && _lmFDrop > 0; _lmFi++) {
+                            var _lmFOld = _lmFLeft[_lmFi];
+                            if (_lmFOld === undefined || _lmFOld === url)
+                                continue;
+                            _lmFDrop--;
+                            delete _lmFails[_lmFOld];
+                            if (app._failedSkinRetries)
+                                delete app._failedSkinRetries[_lmFOld];
+                            delete _lmCorsFails[_lmFOld];
+                        }
                     }
                     if (_lmFirstFail)
                         console.warn("[LM] Skin URL failed to load: " + url);
