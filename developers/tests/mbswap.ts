@@ -3860,6 +3860,95 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
 }
 
+/* #146 B61, B62: the real gamepad.js, hotkeysCommand.js and input-handlers.js in one page.
+ * B61: B (macro feed) held on P1, the menu opened and closed with the focus moved to P2 meanwhile and
+ * B never let go: no new feed on P2 until B is pressed again. B62: Dance held by a key and a pad
+ * button: letting one go keeps Dance on while the other still holds it; the last one ends it. */
+{
+    type PadBtn = { pressed: boolean; value: number };
+    const mkPad = (): { index: number; id: string; buttons: PadBtn[]; axes: number[] } =>
+        ({ index: 0, id: 'pad', buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
+    const build = (padMap: Record<number, string> | null) => {
+        const on: Record<string, Array<(e: unknown) => void>> = {}, log: string[] = [];
+        let raf: (() => void) | null = null;
+        const pad = mkPad();
+        const ov = { style: { display: 'none' }, offsetParent: null as unknown, offsetHeight: 0 };
+        const store: Record<string, string> = {};
+        if (padMap) store.lmGamepad = JSON.stringify({ v: 1, map: padMap });
+        const names: Record<number, string> = { 69: 'E', 68: 'D' };
+        const st = { focus: 'P1', dance: false };
+        const c: Record<string, unknown> = {
+            console, Object, Number, String, Math, isFinite, parseFloat, JSON, Date,
+            performance: { now: () => 1000 }, setTimeout: () => 0, clearTimeout() { },
+            requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
+            addEventListener: (t: string, f: (e: unknown) => void) => { (on['win:' + t] = on['win:' + t] || []).push(f); },
+            document: {
+                hidden: false, activeElement: null, hasFocus: () => true,
+                addEventListener: (t: string, f: (e: unknown) => void) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); },
+                getElementById: (id: string) => (id === 'overlays' ? ov : null)
+            },
+            navigator: { getGamepads: () => [pad] },
+            localStorage: { getItem: (k: string) => (k in store ? store[k] : null), setItem: (k: string, v: string) => { store[k] = v; } },
+            location: { pathname: '/' }, screen: { height: 1000 }, innerWidth: 1000, innerHeight: 800,
+            lmUtil: { hasOwn: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k) },
+            lmT: (k: string) => k, textLanguage: {},
+            application: {
+                macroFeed(onF: boolean) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },
+                dance(onD: boolean) { st.dance = !!onD; },
+                protocolMode: true, showMenu() { }, hideMenu() { }
+            },
+            hotkeysSetup: {
+                inputClassName: 'custom-key-in',
+                getPressedKey: (e: { keyCode?: number }) => names[e.keyCode || 0] || '',
+                mouseKey: () => ''
+            },
+            legendmod: { play: true }, drawRender: { resizeCanvas() { } },
+            $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
+        };
+        c.window = c;
+        vm.createContext(c);
+        const rdE = (rel: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', rel), 'utf8');
+        vm.runInContext(rdE('hotkeysCommand.js'), c, { filename: 'hotkeysCommand.js' });
+        c.hotkeys = { E: 'hk-macroFeed', D: 'hk-dance' };
+        vm.runInContext(rdE('core/input/input-handlers.js'), c, { filename: 'input-handlers.js' });
+        (c._lmInitInputHandlers as () => void)();
+        vm.runInContext(rdE('gamepad.js'), c, { filename: 'gamepad.js' });
+        (on['win:gamepadconnected'] || []).forEach((f) => f({ gamepad: pad }));
+        const tgt = { tagName: 'CANVAS', className: '' };
+        const doc = c.document as { onkeydown(e: unknown): void; onkeyup(e: unknown): void };
+        return {
+            log, st, pad, ov,
+            frame: () => { const f = raf; raf = null; if (f) f(); },
+            menu: (open: boolean) => { ov.style.display = open ? 'block' : 'none'; ov.offsetParent = open ? {} : null; ov.offsetHeight = open ? 1 : 0; },
+            btn: (i: number, down: boolean) => { pad.buttons[i] = { pressed: down, value: down ? 1 : 0 }; },
+            key: (code: number, down: boolean) => (down ? doc.onkeydown : doc.onkeyup)({ keyCode: code, target: tgt, preventDefault() { } })
+        };
+    };
+    /* B61: default map, B = hk-macroFeed */
+    const g = build(null);
+    g.btn(1, true); g.frame();                               /* B pressed on P1 */
+    g.menu(true); g.frame();                                 /* menu opened: the hold is cut */
+    g.st.focus = 'P2'; g.menu(false); g.frame(); g.frame();  /* focus moved, menu closed, B still down */
+    const noRearm = g.log.join();
+    g.btn(1, false); g.frame(); g.btn(1, true); g.frame();   /* let go, pressed again */
+    const fresh = g.log.join();
+    check('#146 B61: a pad hold cut by the menu does not start again on the player the focus moved to; a new press does',
+        noRearm === 'feed:down:P1,feed:up:P1' && fresh === 'feed:down:P1,feed:up:P1,feed:down:P2', noRearm + ' | ' + fresh);
+    /* B62: pad X on Dance, D on Dance */
+    const rows: string[] = [];
+    for (const order of ['key-first', 'pad-first']) {
+        const h = build({ 2: 'hk-dance' });
+        h.key(68, true); h.btn(2, true); h.frame();
+        const both = h.st.dance;
+        if (order === 'key-first') { h.key(68, false); } else { h.btn(2, false); h.frame(); }
+        const oneLeft = h.st.dance;
+        if (order === 'key-first') { h.btn(2, false); h.frame(); } else { h.key(68, false); }
+        rows.push(order + ':' + both + ',' + oneLeft + ',' + h.st.dance);
+    }
+    check('#146 B62: Dance held by a key and a pad button stays on until the last of them is let go (both orders)',
+        rows.join(' ') === 'key-first:true,true,false pad-first:true,true,false', rows.join(' '));
+}
+
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

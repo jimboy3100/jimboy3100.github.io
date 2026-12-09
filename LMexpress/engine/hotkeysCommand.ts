@@ -124,6 +124,10 @@
 				application && application.dance(true);
 				},
 				keyUp() {
+				/* a key, mouse button or pad button that still holds Dance keeps it on: each input
+				 * clears its own hold before this runs (#146 B62, as macro feed). A focus change stops
+				 * it directly (_lmFocusInputEnd). */
+				if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-dance')) return;
 				application && application.dance(false);
 				},
 				type: 'normal'

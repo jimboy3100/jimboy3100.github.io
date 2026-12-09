@@ -82,6 +82,11 @@
     var prevPressed = [], padSeen = [], frameNo = 0, padList = [], holdWanted = {};
     /** @type {Record<string, boolean>} */
     var holdActive = {}; // hotkey id -> keyDown sent, keyUp not yet
+    /* per pad index, per button: its hold press is live (pressed while the game took it). A hold that
+     * the menu, typing or the Gamepad window cut stays cut until the button is let go: after the
+     * menu closes it does not start again, on the player the focus moved to meanwhile, without a
+     * new press (#146 B61). Reused arrays (no garbage). */
+    var holdOwn = [];
     /** @type {[number, number] | null} */
     var lastMove = null;
     var aimPt = { x: 0, y: 0, mass: 0 }; // the controlled player on screen, filled each frame (lmPlayerPoint)
@@ -574,11 +579,17 @@
             announce(pad);
             var buttons = pad.buttons || [];
             var prev = prevPressed[pad.index] || (prevPressed[pad.index] = []);
+            var own = holdOwn[pad.index] || (holdOwn[pad.index] = []);
             for (var bi = 0; bi < BUTTON_COUNT; bi++) {
                 var action = m[bi];
                 var isDown = buttonDown(buttons[bi], bi, thr);
                 var was = !!prev[bi];
                 prev[bi] = isDown;
+                /* a press the game takes owns the hold until let go; blocked meanwhile, it is lost */
+                if (!isDown || blockGame || field)
+                    own[bi] = false;
+                else if (!was)
+                    own[bi] = true;
                 if (field) {
                     if (isDown && !was)
                         bindPress(field, bi);
@@ -587,7 +598,7 @@
                 if (!action || action === 'none')
                     continue;
                 if (action.indexOf('hk-') === 0 && isHold(action)) { // (a regex literal here is a new object per button per frame)
-                    if (isDown && !blockGame)
+                    if (own[bi])
                         holdWanted[action] = true;
                     if (isDown && !was)
                         lastPadIndex = pad.index;
@@ -642,8 +653,10 @@
         /* a pad that is gone: its button states would hide the first press of the pad that
          * next takes its index */
         for (var pi = 0; pi < prevPressed.length; pi++) {
-            if (prevPressed[pi] && padSeen[pi] !== frameNo)
+            if (prevPressed[pi] && padSeen[pi] !== frameNo) {
                 prevPressed[pi] = null;
+                holdOwn[pi] = null;
+            }
         }
         setHolds(holdWanted);
         requestAnimationFrame(frame);
@@ -682,6 +695,7 @@
         if (announced[e.gamepad.index] === e.gamepad.id)
             delete announced[e.gamepad.index];
         prevPressed[e.gamepad.index] = null;
+        holdOwn[e.gamepad.index] = null;
     });
     /* vibration on death (option, off by default). Listens only while the option is on and a
      * pad is read: the game skips building an event nobody listens to. With multibox the death of
