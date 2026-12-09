@@ -2453,6 +2453,195 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const pulledVm = JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
     check('sync pull: a pulled choice and its old switch end as pulled (virus mass Simple stays Simple, live and saved)', S.virMassType === 3 && S.virMassShots === false && pulledVm.virMassType === 3 && pulledVm.virMassShots === false, J([S.virMassType, S.virMassShots, pulledVm.virMassType]));
 }
+/* #146 LM-ORG-02/03/04/06/10/13: the cross-site sync of the real settings-io.js in a page of its own
+ * (www.legendmod.ml, auto-sync on), with a storage that can refuse a key, the peer frames of an
+ * exchange and the messages they send */
+{
+    const st = makeStorage(), refuse = new Set();
+    const store = {
+        getItem: st.getItem, removeItem: st.removeItem,
+        setItem: (k, v) => { if (refuse.has(k))
+            throw new Error('QuotaExceededError'); st.setItem(k, v); }
+    };
+    const frames = [], onMsg = [];
+    const settles = [], countPending = [], livePending = [];
+    const sctx = {
+        console, JSON, Math, Date, Object, Array,
+        localStorage: store,
+        location: { origin: 'https://www.legendmod.ml' },
+        setTimeout: () => 0, clearTimeout() { },
+        addEventListener: (t, f) => { if (t === 'message')
+            onMsg.push(f); },
+        removeEventListener: (t, f) => { const i = onMsg.indexOf(f); if (t === 'message' && i >= 0)
+            onMsg.splice(i, 1); },
+        document: {
+            readyState: 'loading', body: { appendChild() { } },
+            createElement: () => {
+                const fr = {
+                    src: '', removed: false, style: {}, tabIndex: 0, setAttribute() { }, addEventListener() { },
+                    remove() { fr.removed = true; },
+                    contentWindow: { posted: [], postMessage(m) { fr.contentWindow.posted.push(m); } }
+                };
+                frames.push(fr);
+                return fr;
+            }
+        },
+        defaultmapsettings: { settingsAutoSync: true, profileNumber: 10 },
+        hotkeys: { SPACE: 'hk-split', W: 'hk-feed' },
+        LMThemeWorkshop: { settle() { settles.push(store.getItem('ogarioThemeSettings')); return true; } }
+    };
+    sctx.window = sctx;
+    sctx.lmWinGet = (n) => sctx[n];
+    sctx.lmWinSet = (n, v) => { sctx[n] = v; };
+    vm.createContext(sctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sctx, { filename: 'settings-io.js' });
+    const sio = sctx.LM.settings._syncHelpers;
+    const rev = () => { const m = store.getItem('_lmSyncMeta'); return m ? JSON.parse(m).updatedAt : 0; };
+    const from = 'https://jimboy3100.github.io';
+    const hkOk = J({ SPACE: 'hk-split', W: 'hk-feed' });
+    store.setItem('ogarioHotkeys', hkOk);
+    store.setItem('_lmSyncMeta', J({ updatedAt: 5 }));
+    /* LM-ORG-06: damaged or wrongly shaped bindings are not taken; the stored and live bindings stay */
+    sio.applyPulledSync({ ogarioHotkeys: '{broken' }, 10, from);
+    sio.applyPulledSync({ ogarioHotkeys: '[]' }, 10, from);
+    const keptHk = J(sctx.hotkeys) === hkOk && store.getItem('ogarioHotkeys') === hkOk && rev() === 5;
+    sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 10, from);
+    check('#146 LM-ORG-06 sync: damaged (or array) bindings pulled change no stored or live binding and no revision; a valid map is taken', keptHk && J(sctx.hotkeys) === J({ SPACE: 'hk-split' }) && rev() === 10, J([sctx.hotkeys, store.getItem('ogarioHotkeys'), rev()]));
+    /* LM-ORG-04: the command list travels with the bindings; bindings without one leave no unrelated list */
+    const knownKept = store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']);
+    sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-split' }) }, 11, from);
+    check('#146 LM-ORG-04 sync: the pulled command list is stored with the bindings; bindings pulled without a list remove this device\'s list', knownKept && store.getItem('ogarioHotkeysKnown') === null && 'ogarioHotkeysKnown' in sio.stripSecretsFromSyncBag({ ogarioHotkeysKnown: '[]' }), J([knownKept, store.getItem('ogarioHotkeysKnown')]));
+    /* LM-ORG-02: a key the storage refuses keeps the revision; the same snapshot again completes it */
+    refuse.add('ogarioHotkeys');
+    sio.applyPulledSync({ languagemod: 'el', ogarioHotkeys: J({ E: 'hk-feed' }) }, 20, from);
+    const partial = store.getItem('languagemod') === 'el' && store.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) && rev() === 11;
+    refuse.clear();
+    sio.applyPulledSync({ languagemod: 'el', ogarioHotkeys: J({ E: 'hk-feed' }) }, 20, from);
+    check('#146 LM-ORG-02 sync: a pulled key the storage refused keeps the old revision; the same snapshot retried completes and takes it', partial && store.getItem('ogarioHotkeys') === J({ E: 'hk-feed' }) && rev() === 20, J([partial, store.getItem('ogarioHotkeys'), rev()]));
+    /* LM-ORG-13: a pulled theme (or gameplay settings) ends a Theme Workshop preview before it is written */
+    store.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
+    sio.applyPulledSync({ languagemod: 'de' }, 21, from);
+    const noSettle = settles.length === 0;
+    sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
+    check('#146 LM-ORG-13 sync: a pulled theme ends the Theme Workshop preview first (before it is stored); a pull of other keys does not', noSettle && J(settles) === J([J({ mainColor: '#111111' })]) && store.getItem('ogarioThemeSettings') === J({ mainColor: '#222222' }), J(settles));
+    /* LM-ORG-10: pulled profiles with a new count: the count's setter is held off until the pulled list is loaded */
+    const dms = sctx.defaultmapsettings;
+    const sApp = {
+        _lmImportProfilesPending: false, _lmBatchSave: false,
+        loadSettings() { Object.assign(dms, JSON.parse(store.getItem('ogarioSettings'))); },
+        setSettings(k, v) { dms[k] = v; if (k === 'profileNumber')
+            countPending.push(sApp._lmImportProfilesPending); },
+        saveSettings() { },
+        _lmImportProfilesLive() { livePending.push(sApp._lmImportProfilesPending); }
+    };
+    sctx.application = sApp;
+    const remote12 = J(Array.from({ length: 12 }, (_, i) => ({ nick: 'remote' + i })));
+    sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 }, 30, from);
+    sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 10 }) }, 31, from);
+    check('#146 LM-ORG-10 sync: pulled profiles with a new count: the count setter runs held (it cannot write the old list over the pulled one), the pulled list loads after; a count-only pull is not held', J(countPending) === J([true, false]) && J(livePending) === J([false]) && sApp._lmImportProfilesPending === false, J([countPending, livePending]));
+    /* LM-ORG-03: auto-sync switched off after an exchange began: the peer's answer writes nothing and ends it */
+    sio.runBridgeExchange('pull');
+    const peerReady = (i, origin, lang) => onMsg.slice().forEach((f) => f({
+        origin, source: frames[i].contentWindow, data: { ns: 'lm-sync', type: 'ready', updatedAt: 99, payload: { languagemod: lang } }
+    }));
+    const listeners = onMsg.length;
+    dms.settingsAutoSync = false;
+    peerReady(0, 'https://legendmod.ml', 'xx');
+    const offOk = store.getItem('languagemod') === 'de' && rev() === 31 && frames[0].removed && onMsg.length === listeners - 1;
+    dms.settingsAutoSync = true;
+    peerReady(1, 'https://jimboy3100.github.io', 'yy');
+    check('#146 LM-ORG-03 sync: switched off after the exchange began, a peer\'s newer settings are not written and its frame is removed; switched on, a peer\'s are', frames.length === 3 && listeners === 3 && offOk && store.getItem('languagemod') === 'yy' && rev() === 99, J([frames.length, listeners, offOk, store.getItem('languagemod'), rev()]));
+}
+/* #146 LM-ORG-09: the real importSettings (app-menu.js) with a gameplay change still waiting for its
+ * save (a slider, _lmSettingsSaveSoon): an import refused as damaged JSON keeps it (it is written
+ * first); it was dropped and the change lost at the next load */
+{
+    const g = ctx;
+    const imp = vm.runInContext('({\n' + mainAst.symbol('importSettings') + ',\n' + mainAst.symbol('_lmSettingsSaveFlush') + '\n})', ctx);
+    const saved = [], errors = [];
+    imp.saveSettings = function (_o, n) { saved.push(n); imp._lmSettingsSaveT = null; };
+    imp._lmSettingsSaveT = 7;
+    const was = { $: g.$, toastr: g.toastr, _lmG1tag: g._lmG1tag };
+    g.$ = () => ({ blur() { }, val: () => '{broken' });
+    g.toastr = { error(m) { errors.push(m); } };
+    g._lmG1tag = (_t, k) => k;
+    try {
+        imp.importSettings();
+    }
+    finally {
+        Object.assign(g, was);
+    }
+    check('#146 LM-ORG-09 import: damaged JSON is refused and a gameplay save still waiting is written (not dropped), once', J(errors) === J(['game1.import.badJson']) && J(saved) === J(['ogarioSettings']) && imp._lmSettingsSaveT === null, J([errors, saved, imp._lmSettingsSaveT]));
+}
+/* #146 LM-ORG-02/04: the real settings-sync-frame.js (the page another site opens): a pushed key the
+ * storage refuses keeps the revision, so the same push is taken again; the command list is a synced key */
+{
+    const st = makeStorage(), refuse = new Set();
+    let onMsgF = null;
+    const fctx = {
+        JSON, Object, Array,
+        localStorage: { getItem: st.getItem, removeItem: st.removeItem, setItem: (k, v) => { if (refuse.has(k))
+                throw new Error('QuotaExceededError'); st.setItem(k, v); } },
+        location: { origin: 'https://expanding.land' },
+        addEventListener: (t, f) => { if (t === 'message')
+            onMsgF = f; }
+    };
+    fctx.window = fctx;
+    fctx.parent = fctx;
+    vm.createContext(fctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-sync-frame.js'), 'utf8'), fctx, { filename: 'settings-sync-frame.js' });
+    const acks = [];
+    const push = (at, payload) => { if (onMsgF)
+        onMsgF({ origin: 'https://www.legendmod.ml', source: { postMessage(m) { acks.push(m.updatedAt); } }, data: { ns: 'lm-sync', type: 'push', updatedAt: at, payload } }); };
+    const fRev = () => { const m = st.getItem('_lmSyncMeta'); return m ? JSON.parse(m).updatedAt : 0; };
+    const body = { ogarioSettings: 'new-settings', ogarioHotkeys: 'new-keys', ogarioHotkeysKnown: '["hk-split"]' };
+    refuse.add('ogarioHotkeys');
+    push(10, body);
+    const partial = fRev() === 0 && st.getItem('ogarioHotkeys') === null;
+    refuse.clear();
+    push(10, body);
+    check('#146 LM-ORG-02/04 sync frame: a refused key keeps the revision (ack 0), the same push again completes (ack 10); the command list is written with the bindings', partial && fRev() === 10 && st.getItem('ogarioHotkeys') === 'new-keys' && st.getItem('ogarioHotkeysKnown') === '["hk-split"]' && J(acks) === J([0, 10]), J([partial, fRev(), acks]));
+}
+/* #146 LM-ORG-01: the real cloud-settings.js: of two cloud downloads of the same login, only the later
+ * one is imported; the earlier one's answer, arriving after it, imports nothing */
+{
+    const xhrs = [];
+    let field = '';
+    const clicks = [];
+    const cctx3 = {
+        JSON, Object, String, encodeURIComponent, decodeURIComponent, unescape,
+        master: { accessToken: 'tok', context: 'facebook' }, userid: 'u1',
+        lmUtil: { lsGet: () => '' }, localStorage: makeStorage(),
+        toastr: { warning() { }, error() { }, info() { } }, _lmxT: (k) => k, confirm: () => true,
+        XMLHttpRequest: class {
+            constructor() {
+                this.onload = () => { };
+                this.onerror = () => { };
+                this.status = 0;
+                this.response = '';
+            }
+            open() { }
+            setRequestHeader() { }
+            send() { xhrs.push(this); }
+        },
+        $: (sel) => ({ val(v) { if (v === undefined)
+                return field; if (sel === '#import-settings')
+                field = v; return this; }, click() { if (sel === '#import-settings-btn2')
+                clicks.push(field); } })
+    };
+    cctx3.window = cctx3;
+    cctx3.lmWinGet = (n) => cctx3[n];
+    cctx3.lmWinSet = (n, v) => { cctx3[n] = v; };
+    vm.createContext(cctx3);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/cloud-settings.js'), 'utf8'), cctx3, { filename: 'cloud-settings.js' });
+    const dl = cctx3.SNEZOgarDownload;
+    dl();
+    dl();
+    const answer = (i, note) => { xhrs[i].status = 200; xhrs[i].response = encodeURIComponent(J({ note })); xhrs[i].onload(); };
+    answer(1, 'new');
+    answer(0, 'old');
+    check('#146 LM-ORG-01 cloud: two downloads answered newest first: the newer is imported once, the older one\'s late answer imports nothing', xhrs.length === 2 && J(clicks) === J([J({ note: 'new' })]) && field === J({ note: 'new' }), J([xhrs.length, clicks]));
+}
 // ── the big minimap hotkey (settings-theme.js lmToggleBigMinimap) is temporary: the theme applied again
 //    (setTheme -> setMiniMap: a Theme workshop preset, a sync pull, an Undo) keeps it, the save writes the
 //    normal width; the width slider (setMiniMapWidth) ends it
