@@ -4194,6 +4194,32 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         assert.equal(pMiss, 'PNG decoder unavailable', 'R09: missing decoder fails explicitly');
     }
 
+    // WEB-R02 R08 (the real restoreDraft): the stored draft becomes the autosave baseline only when its restore
+    // commits; after a failed or cancelled restore the image on screen still sees that draft as a conflict
+    {
+        const restoreSrc = checkerJs.slice(checkerJs.indexOf('async function restoreDraft'), checkerJs.indexOf('async function clearDraft'));
+        type RestoreHarness = { restoreDraft(): Promise<void>; base(): string | null };
+        const mkRestore = new Function('env', 'var draftBusy = false, loading = false, draftExists = true, img = {}, draftAutoEpoch = 0, draftSuspended = false,' +
+            ' activeRestoreToken = 0, persistedDraftFingerprint = "", draftTimer = 0, loadSeq = 1, draftSerial = 0, baseDraftRev = null;' +
+            ' var window = env.window, studioText = env.studioText, draftAuto = env.draftAuto, urlIn = { value: "" }, modeIn = { value: "" },' +
+            ' draftFingerprint = function () { return "fp"; }, draftMessage = function () { }, canExport = function () { return true; },' +
+            ' scheduleDraft = function () { }, syncControls = function () { }, readDraft = env.readDraft, URL = env.URL, loadSrc = env.loadSrc;\n' +
+            restoreSrc + '\nreturn { restoreDraft: restoreDraft, base: function () { return baseDraftRev; } };') as (env: unknown) => RestoreHarness;
+        const runRestore = async (outcome: 3 | 7 | 8): Promise<string | null> => {
+            const h = mkRestore({
+                window: { confirm: () => true }, studioText: () => '', draftAuto: { checked: true },
+                readDraft: async () => ({ project: { nick: 'A', source: new Blob(['a']), mode: 'auto' }, updatedAt: 1, tabId: 't', rev: 'rev-A' }),
+                URL: { createObjectURL: () => 'blob:a' },
+                loadSrc: (...args: unknown[]) => { (args[outcome] as () => void)(); }
+            });
+            await h.restoreDraft();
+            return h.base();
+        };
+        assert.equal(await runRestore(7), null, 'R08: a failed restore leaves the autosave baseline unset (the stored draft stays a conflict)');
+        assert.equal(await runRestore(8), null, 'R08: a cancelled restore leaves the autosave baseline unset');
+        assert.equal(await runRestore(3), 'rev-A', 'R08: a committed restore takes the restored draft as the baseline');
+    }
+
     // WEB-R02 R08 & R10 & WEB-099 contracts in generated skins/skinchecker-page.js
     assert(!/baseDraftRev\s*=\s*res\.project\s*\?\s*res\.rev\s*:\s*''/.test(
         checkerJs.slice(checkerJs.indexOf('async function refreshDraft'), checkerJs.indexOf('function scheduleDraft'))

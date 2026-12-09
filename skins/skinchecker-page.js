@@ -2894,7 +2894,7 @@
         var myTok = ++activeRestoreToken;
         var prevAuto = draftAuto.checked;
         var autoEpoch = draftAutoEpoch;
-        var settledRestore = false;
+        var settledRestore = false, restoredRev = '';
         function settleRestore(outcome) {
             if (settledRestore || myTok !== activeRestoreToken)
                 return;
@@ -2902,6 +2902,7 @@
             activeRestoreToken = 0;
             draftSuspended = false;
             if (outcome === 'commit') {
+                baseDraftRev = restoredRev;
                 urlIn.value = '';
                 modeIn.value = 'auto';
                 if (draftAutoEpoch === autoEpoch) {
@@ -2937,8 +2938,11 @@
                 return;
             }
             p = res.project;
-            baseDraftRev = p ? res.rev : '';
+            /* the stored draft becomes the autosave baseline only when its restore commits: a cancelled or
+             * failed restore leaves the image on screen, whose autosave must still see that draft as a conflict */
+            restoredRev = p ? res.rev : '';
             if (!p) {
+                baseDraftRev = '';
                 draftExists = false;
                 settleRestore('cancel');
                 draftMessage('draftNone');

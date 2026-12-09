@@ -1950,13 +1950,14 @@
         var myTok = ++activeRestoreToken;
         var prevAuto = draftAuto.checked;
         var autoEpoch = draftAutoEpoch;
-        var settledRestore = false;
+        var settledRestore = false, restoredRev = '';
         function settleRestore(outcome: 'commit' | 'fail' | 'cancel'): void {
             if (settledRestore || myTok !== activeRestoreToken) return;
             settledRestore = true;
             activeRestoreToken = 0;
             draftSuspended = false;
             if (outcome === 'commit') {
+                baseDraftRev = restoredRev;
                 urlIn.value = ''; modeIn.value = 'auto';
                 if (draftAutoEpoch === autoEpoch) { draftAuto.checked = false; draftAutoEpoch++; }
                 persistedDraftFingerprint = draftFingerprint();
@@ -1974,8 +1975,10 @@
             var res = await readDraft();
             if (seq !== loadSeq || myTok !== activeRestoreToken) { settleRestore('cancel'); return; }
             p = res.project;
-            baseDraftRev = p ? res.rev : '';
-            if (!p) { draftExists = false; settleRestore('cancel'); draftMessage('draftNone'); return; }
+            /* the stored draft becomes the autosave baseline only when its restore commits: a cancelled or
+             * failed restore leaves the image on screen, whose autosave must still see that draft as a conflict */
+            restoredRev = p ? res.rev : '';
+            if (!p) { baseDraftRev = ''; draftExists = false; settleRestore('cancel'); draftMessage('draftNone'); return; }
             var restoredNick = p.nick || 'Skin';
             var url = URL.createObjectURL(p.source);
             loadSrc(url, p.mode, url, function () {
