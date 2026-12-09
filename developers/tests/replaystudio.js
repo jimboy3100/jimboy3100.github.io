@@ -2876,7 +2876,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 objectStore(name) {
                     return {
                         getAll() { const rq = { result: [{ id: 'r1' }] }; tx.requests.push(rq); return rq; },
-                        get(id) { const rq = { result: { id, store: name } }; tx.requests.push(rq); return rq; },
+                        get(id) { const rq = { result: tx.missing ? undefined : { id, store: name } }; tx.requests.push(rq); return rq; },
+                        getKey(id) { const rq = { result: tx.missing ? undefined : id }; tx.requests.push(rq); return rq; },
                         put(v) { if (tx.failMeta && name === 'meta')
                             throw new Error('clone fixture'); tx.writes.push([name, v]); },
                         delete(id) { tx.writes.push([name, id]); }
@@ -2943,6 +2944,29 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         tx = txs.at(-1);
         tx.onabort();
         check('library: aborted delete reports failure', !(await del).ok);
+        /* #146 LM-PERSIST-04: a tags edit writes only the tags onto the stored entry (a rename saved
+         * meanwhile stays), and an edit of a deleted replay (entry and packets gone) writes nothing and fails */
+        const deliver = (t) => { for (const rq of t.requests) {
+            const f = rq.onsuccess;
+            if (f)
+                f();
+        } };
+        const tagEdit = result(c.libUpdateMeta({ id: 'r1', name: 'Stale', tags: ['t'] }, ['tags']));
+        await tick();
+        tx = txs.at(-1);
+        deliver(tx);
+        tx.oncomplete();
+        const tagOk = (await tagEdit).ok;
+        const written = JSON.stringify(tx.writes);
+        d1.transaction = function () { const t2 = original.call(this); t2.missing = true; return t2; };
+        const goneEdit = result(c.libUpdateMeta({ id: 'r1', name: 'Renamed' }, ['name']));
+        await tick();
+        tx = txs.at(-1);
+        deliver(tx);
+        tx.oncomplete();
+        const gone = await goneEdit;
+        d1.transaction = original;
+        check('#146 LM-PERSIST-04: a replay tags edit changes only the tags of the stored entry; an edit of a deleted replay writes nothing and fails (' + written + ')', tagOk && written === '[["meta",{"id":"r1","store":"meta","tags":["t"]}]]' && !gone.ok && tx.writes.length === 0);
     })());
 }
 /* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)
@@ -3287,6 +3311,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     unitDeath(5);
     winEvents.pagehide();
     check('stats: pagehide stores the record still waiting', games().map((g) => g.slot).join() === '2,3,4,5');
+    const core = an.LMAnalytics.core;
+    const T0 = 1e12, M = 60000;
+    const kept = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 102000, ms: 1500, peak: 100 }]).length;
+    const same = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 101000, ms: 5600, peak: 690 }, { t: T0 + 101500, ms: 6000, peak: 680 }]).length;
+    const ss = core.sessionsOf([{ t: T0 + 10 * M, ms: 10 * M, peak: 1 }, { t: T0 + 60 * M, ms: 10 * M, peak: 1 }, { t: T0 + 70 * M, ms: 65 * M, peak: 1, slot: 2 }]);
+    check('#146 LM-CONCEPT-ANALYTICS-01/02: a separate short life is kept (' + kept + ' lives), one life recorded twice merges one-to-one (' + same + '), a bridging life gives one session (' +
+        ss.map((s) => (s.start - T0) / M + '-' + (s.end - T0) / M + ':' + s.n).join(' ') + ')', kept === 2 && same === 2 && ss.length === 1 && ss[0].start === T0 && ss[0].end === T0 + 70 * M && ss[0].n === 3);
 }
 /* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
  * the Champion / Hunter badges read its last reply's games, also while a new request waits. */
@@ -3313,6 +3344,58 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const sent = hb._lmMatchHistoryServerRequest();
     const m = metrics();
     check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')', sent && m.top === 1 && m.hunt === 6);
+}
+/* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of
+ * replaystudio-ui.js. A late error of a stopped clip A leaves the newer clip B recording (its tracks,
+ * its timers); a browser-initiated stop of B (its tracks ended) releases the busy state and its timers,
+ * still saves the clip, and the next Record click starts a new clip. */
+{
+    const uiAst = sourceAst.symbols(_lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n'), 'replaystudio-ui.js');
+    const recs = [];
+    const live = new Set();
+    let tid = 0, downloads = 0, toasts = 0;
+    const cx = {
+        console, Date, Array, Object, String,
+        MediaRecorder: Object.assign(function (s) {
+            this.state = 'inactive';
+            this.ondataavailable = null;
+            this.onstop = null;
+            this.onerror = null;
+            this.tracks = s.tracks;
+            this.start = () => { this.state = 'recording'; };
+            this.stop = () => { this.state = 'inactive'; }; /* onstop is delivered later by the test */
+            recs.push(this);
+        }, { isTypeSupported: () => true }),
+        Blob: function () { }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
+        document: {
+            getElementById: () => ({ captureStream: () => { const tr = { stopped: 0, stop() { tr.stopped++; } }; return { tracks: [tr], getTracks: () => [tr] }; } }),
+            createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }), body: { appendChild() { } }
+        },
+        /* the clip's timers come from window.setTimeout / setInterval and are cleared by the globals */
+        setTimeout: () => 0, clearTimeout: (h) => { live.delete(h); }, clearInterval: (h) => { live.delete(h); },
+        toast: () => { toasts++; }, T: (k) => k, ui() { }, paint() { }
+    };
+    cx.window = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
+    vm.createContext(cx);
+    vm.runInContext('var W = null, clipCap = null, CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
+        uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
+    const toggle = cx.toggleVideoClip, busy = cx.busy;
+    toggle(); /* A records */
+    const A = recs[0];
+    toggle(); /* A stopped normally; its stop event not delivered yet */
+    toggle(); /* B records */
+    const B = recs[1];
+    A.onerror(); /* A's late error */
+    const ownerOk = busy() && B.state === 'recording' && B.tracks[0].stopped === 0 && live.size === 2 && toasts === 0;
+    if (B.ondataavailable)
+        B.ondataavailable({ data: { size: 5 } });
+    B.state = 'inactive';
+    if (B.onstop)
+        B.onstop(); /* the browser stops B (its tracks ended) */
+    const endOk = !busy() && live.size === 0 && downloads === 1 && B.tracks[0].stopped >= 1;
+    toggle(); /* the next click starts a new clip */
+    const restartOk = recs.length === 3 && busy();
+    check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again', ownerOk && endOk && restartOk);
 }
 Promise.all(pending).catch((e) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');

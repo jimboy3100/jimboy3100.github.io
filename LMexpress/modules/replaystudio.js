@@ -2208,14 +2208,46 @@
             });
         }).then(function () { return meta; });
     }
-    /** @param {unknown} meta an edited entry (validateRecord checks it) @returns {Promise<void>} */
-    function libUpdateMeta(meta) {
-        meta = validateRecord(meta);
-        if (!meta)
+    /** An edited entry, written only while the replay is still stored (its entry and its packets, read in
+     * the same transaction): a stale editor (another tab) never brings a deleted replay's entry back
+     * without its packets. fields: change only these of the stored entry (a rename keeps tags saved
+     * meanwhile, and the other way round) (#146 LM-PERSIST-04).
+     * @param {unknown} meta an edited entry (validateRecord checks it) @param {readonly string[]} [fields] @returns {Promise<void>} */
+    function libUpdateMeta(meta, fields) {
+        var edit = validateRecord(meta);
+        if (!edit)
             return Promise.reject(new Error('invalid entry'));
+        var id = edit.id, gone = false, bad = false;
         return withDb(function (d) {
-            var tx = d.transaction('meta', 'readwrite');
-            return runTx(tx, function () { tx.objectStore('meta').put(meta); });
+            gone = bad = false;
+            var tx = d.transaction(['meta', 'data'], 'readwrite');
+            return runTx(tx, function () {
+                var mq = tx.objectStore('meta').get(id), dq = tx.objectStore('data').getKey(id);
+                /* requests of one transaction complete in order: the entry is read when the key is */
+                dq.onsuccess = function () {
+                    var cur = validateRecord(mq.result);
+                    if (!cur || dq.result === undefined) {
+                        gone = true;
+                        return;
+                    }
+                    var next = edit;
+                    if (fields) {
+                        var c = JSON.parse(JSON.stringify(cur)), src = edit;
+                        fields.forEach(function (f) { c[f] = src[f]; });
+                        next = validateRecord(c);
+                    }
+                    if (!next) {
+                        bad = true;
+                        return;
+                    }
+                    tx.objectStore('meta').put(next);
+                };
+            });
+        }).then(function () {
+            if (gone)
+                throw new Error('entry deleted');
+            if (bad)
+                throw new Error('invalid entry');
         });
     }
     function libDelete(id) {

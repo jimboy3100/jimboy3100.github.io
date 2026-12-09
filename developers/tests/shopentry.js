@@ -2623,6 +2623,159 @@ async function runRest() {
         const last = updates[updates.length - 1];
         check('library search: a version download that stalls after its headers ends at its deadline and the search finishes', armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
     }
+    /* #146 LM-MED-UPLOAD-INTENT: the real _newSkinJob, processAndFormatModal and handleEncodedPNG8 of
+     * shop-uploader.js. The job is the selection's from the moment it is chosen: an older image that
+     * decodes or encodes later, an older image's load error, or an image chosen before Clear never sets
+     * (or erases) the buffer Save uploads. */
+    {
+        const upSrc = rd('LMexpress/modules/shop/shop-uploader.js').replace(/\r\n/g, '\n');
+        const upAst = sourceAst.symbols(upSrc, 'shop-uploader.js');
+        const imgs = [];
+        const encodes = [];
+        const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const uctx = vm.createContext({
+            console: { log() { }, warn() { }, error() { } }, Promise, Object, String, Uint8Array,
+            $: jq, document: { getElementById: () => ({ width: 0, height: 0, getContext: () => ({}) }) },
+            Image: function () { this.src = ''; this.onload = null; this.onerror = null; imgs.push(this); },
+            encodeSkinWithinLimit: (_c, img) => new Promise((resolve) => { encodes.push({ src: img.src, resolve }); })
+        });
+        uctx.window = uctx;
+        vm.runInContext('var processed = null; function _setProcessed(b) { processed = b; } function _getProcessed() { return processed; }\n' +
+            'function validateAgarPNG8() { return { valid: true, paletteEntries: 4 }; } function lmSkinMaxPngBytes() { return 1e9; }\n' +
+            'function _syncState() { } function _t(k) { return k; } function _theme() { return {}; }\n' +
+            upAst.symbol('_newSkinJob') + '\n' + upAst.symbol('handleEncodedPNG8') + '\n' + upAst.symbol('processAndFormatModal'), uctx, { filename: 'shop-uploader.js#select' });
+        const pick = uctx.processAndFormatModal;
+        const buf = () => { const p = uctx.processed; return p ? String.fromCharCode(p[0]) : 'null'; };
+        const img = (src) => imgs.filter((i) => i.src === src).pop();
+        const enc = async (src) => { const e = encodes.filter((x) => x.src === src).pop(); if (e)
+            e.resolve({ png: new Uint8Array([src.charCodeAt(0)]) }); for (let i = 0; i < 3; i++)
+            await new Promise((r) => setImmediate(r)); };
+        /* A then B: B decodes and encodes first, A later */
+        pick('A');
+        pick('B');
+        img('B').onload();
+        await enc('B');
+        img('A').onload();
+        await enc('A');
+        const ab = buf();
+        /* D then E: E ready, then D's load error */
+        pick('D');
+        pick('E');
+        img('E').onload();
+        await enc('E');
+        img('D').onerror();
+        const de = buf();
+        /* C chosen, Clear (a new job, the buffer emptied as the Clear button does) before C decodes */
+        pick('C');
+        uctx._lmSkinEncodeJobId++;
+        uctx.processed = null;
+        img('C').onload();
+        await enc('C');
+        const cleared = buf();
+        check('#146 LM-MED-UPLOAD-INTENT: the skin buffer Save uploads is the latest choice\'s (A then B: ' + ab + ', E then D\'s error: ' + de + ', C then Clear: ' + cleared + ')', ab === 'B' && de === 'E' && cleared === 'null');
+    }
+    /* #146 LM-ECON-01: the real application.openPotion (app-skin-upload.js) and the opcode 125 handler
+     * (proto-economy.js). A manual open of slot 1 then an automatic open of slot 2: the not-ready answer to
+     * the first backs off slot 1 (not slot 2); a refused second send changes nothing, so the answer to the
+     * manual open still shows its reward. */
+    {
+        const appAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-skin-upload.js'), 'app-skin-upload.js');
+        const ecoAst = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-economy.js'), 'proto-economy.js');
+        const run = (sendOk, answer) => {
+            const updates = [], events = [];
+            const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, lmT: (k) => k, _lmG2Tag: () => '' });
+            pctx.window = pctx;
+            let i = 0;
+            const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx);
+            Object.assign(o, {
+                sendProto: () => sendOk[i++] === true,
+                user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 } } },
+                updateProducts() { }, updatePotions: (l) => { updates.push(l); },
+                _lmUiNotice() { }, _lmUiDocEvent: (n) => { events.push(n); }, _lmRefreshPurchaseUi() { }
+            });
+            const open = o.openPotion;
+            open.call(o, 1, true);
+            open.call(o, 2, false);
+            o._lmProtoOpenPotion.call(o, answer);
+            return { updates, events };
+        };
+        const notReady = run([true, true], { result: 2 });
+        const backed = (notReady.updates[0] || []).map((p) => p.slot + ':' + p.status).join(',');
+        const reward = run([true, false], { result: 1, userPotions: [], productUpdates: [{ origin: 14, deltaAmount: 5, userWalletItem: { productId: 'coin', type: 1 } }] });
+        check('#146 LM-ECON-01: a potion answer goes to the request it answers (not-ready backs off slot 1: ' + backed + '; a refused auto open keeps the manual reward: ' + reward.events.join(',') + ')', backed === '1:2,2:3' && reward.events.filter((e) => e === 'lm-potion-reward').length === 1);
+    }
+    /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application
+     * (claimGifts gives undefined) sends nothing, keeps the gift and shows no success; a sent claim keeps the
+     * gift until the server answers and is not sent twice meanwhile; the Claim All label shows ready for
+     * that gift while the hourly bonus is cooling down. */
+    {
+        const mk = (claim) => {
+            const toasts = [], sent = [];
+            const st = { textContent: '', className: '' };
+            const btn = { disabled: false, innerHTML: '', textContent: 'Claim', querySelector: () => (st.className ? st : null), appendChild() { } };
+            const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+            const rctx = vm.createContext({
+                console: { log() { }, warn() { } }, Date, Math, Array, Object, String, $: jq,
+                document: { getElementById: (id) => (id === 'lm-claim-all-btn' ? btn : null), createElement: () => st, addEventListener() { }, hidden: false },
+                setInterval: () => 0, setTimeout: () => 0, _lmUE: (k) => k, _lmUR: (k) => k,
+                lmUtil: { lsGet: () => null }, toastr: { success: () => toasts.push('success'), info: () => toasts.push('info') },
+                LM: { economy: {} }, application: { activateTimedEvent: () => false },
+                getLiveTimedEventSecondsRemaining: () => 500,
+                getAgarConfigSection: () => [{ key: 'fictionalPlayerFbId', value: 'fb1' }, { key: 'fictionalGiftRequestId', value: 'g1' }],
+                _lmUserGifts: { claimable: [{ facebookIdFrom: 'fb1' }] },
+                claimGifts: (ids) => { sent.push(ids); return claim(); }
+            });
+            rctx.window = rctx;
+            vm.runInContext(rd('LMexpress/modules/economy/rewards.js'), rctx, { filename: 'rewards.js' });
+            return { rctx, toasts, sent, st, gifts: () => rctx._lmUserGifts.claimable.length };
+        };
+        const noApp = mk(() => undefined);
+        noApp.rctx.claimAllRewardsAndGifts();
+        const noAppOk = noApp.gifts() === 1 && noApp.toasts.indexOf('success') < 0;
+        const sentEnv = mk(() => true);
+        sentEnv.rctx._lmUpdateClaimLabel(true);
+        const label = sentEnv.st.textContent;
+        sentEnv.rctx.claimAllRewardsAndGifts();
+        sentEnv.rctx.claimAllRewardsAndGifts();
+        const sentOk = sentEnv.gifts() === 1 && sentEnv.sent.length === 1;
+        check('#146 LM-ECON-02/03: Claim All without an application keeps the gift and shows no success; a sent gift claim waits for the answer and is not sent twice; the label is ready (' + label + ') for the gift', noAppOk && sentOk && label === ' ●', { noApp: [noApp.gifts(), noApp.toasts], sent: [sentEnv.gifts(), sentEnv.sent.length], label });
+    }
+    /* #146 LM-PERSIST-03: the library search with an IndexedDB cache whose open is blocked (another tab's
+     * upgrade) or never answers: the cache is optional, so the search downloads and finishes anyway */
+    for (const mode of ['blocked', 'silent']) {
+        const timers = [];
+        const opens = [];
+        const fetched = [];
+        const ctx = vm.createContext({
+            AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f) => timers.push(f), clearTimeout: (id) => { timers[id - 1] = null; },
+            indexedDB: { open: () => { const r = { onblocked: null, onsuccess: null, onerror: null, onupgradeneeded: null }; opens.push(r); return r; } },
+            fetch: (u) => { fetched.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve({}) }); },
+            agarversionDestinations: { 0: 'v15/100/' },
+            LM: { utils: { escapeHtml: (s) => s } }
+        });
+        ctx.window = ctx;
+        vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx, { filename: 'deal-utils.js' });
+        const updates = [];
+        ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '', onUpdate: (u) => { updates.push(u); } });
+        const tick = () => new Promise((r) => setImmediate(r));
+        for (let i = 0; i < 3; i++)
+            await tick();
+        const o = opens[0];
+        if (mode === 'blocked') {
+            if (o && o.onblocked)
+                o.onblocked();
+        }
+        else
+            timers.forEach((f, i) => { if (f) {
+                timers[i] = null;
+                f();
+            } }); /* the open's 5 s deadline */
+        for (let i = 0; i < 10; i++)
+            await tick();
+        const last = updates[updates.length - 1];
+        check('#146 LM-PERSIST-03: a library search whose cache open is ' + mode + ' still downloads the version and finishes', opens.length === 1 && fetched.length === 1 && !!last && last.finished, { opens: opens.length, fetched, updates });
+    }
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
      * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src
@@ -2659,6 +2812,108 @@ async function runRest() {
         }
         if (lg._renderLastWeekContent)
             lg._renderLastWeekContent({ leagueRequestType: 2, league: [{ displayName: named, userId: 'u2', avatarUrl: bad, rank: 4, trophies: 5 }] });
+        /* #146 LM-FRIENDS-UNKNOWN-EMPTY: the real refreshFriendsList of friends.js. No list pushed yet
+         * (requestFriendListUpdate false) keeps the waiting text; a failing request shows the list already
+         * received; no request method shows Unavailable; none of them draws "no friends" */
+        {
+            const fAst = sourceAst.symbols(rd('LMexpress/modules/social/friends.js'), 'friends.js');
+            const run = (app, prev) => {
+                const rendered = [];
+                const modal = {};
+                const mkEl = () => {
+                    const e = { textContent: '', className: '', style: {}, kids: [], appendChild(c) { e.kids.push(c); }, replaceChildren(...c) { e.kids = c; },
+                        querySelector: (s) => (s === '.spinner' ? find(e) : null) };
+                    return e;
+                };
+                const find = (e) => { for (const k of e.kids) {
+                    if (k.className === 'spinner')
+                        return k;
+                    const f = find(k);
+                    if (f)
+                        return f;
+                } return null; };
+                const content = mkEl();
+                const text = (e) => e.textContent + e.kids.map(text).join('');
+                const fctx = vm.createContext({
+                    console: { log() { }, warn() { } }, Array,
+                    document: { getElementById: (id) => (id === 'lm-friends-modal' ? modal : id === 'lm-friends-content' ? content : null), createElement: mkEl, createTextNode: (s) => Object.assign(mkEl(), { textContent: s }) },
+                    setTimeout: () => 1, application: app, _friendListData: prev,
+                    activeModal: modal, refreshTimer: null, cancelRefresh() { }, resetFriends() { }, _ur: (k) => k,
+                    LM: { auth: { isLoggedIn: () => true }, theme: { getModalTheme: () => ({ tc2: '#ccc', mc: '#0f0' }) } },
+                    renderFriendsList: (d) => { rendered.push(d); }
+                });
+                fctx.window = fctx;
+                vm.runInContext(fAst.symbol('refreshFriendsList'), fctx, { filename: 'friends.js#refresh' });
+                fctx.refreshFriendsList();
+                return { rendered, text: text(content), spinner: !!find(content) };
+            };
+            const prev = { friends: [{ userId: 'u1', status: 1 }], totalOnline: 1 };
+            const waiting = run({ requestFriendListUpdate: () => false }, null);
+            const thrown = run({ requestFriendListUpdate: () => { throw new Error('x'); } }, prev);
+            const none = run(undefined, null);
+            const emptyDrawn = [waiting, thrown, none].some((r) => r.rendered.some((d) => Array.isArray(d.friends) && !d.friends.length));
+            check('#146 LM-FRIENDS-UNKNOWN-EMPTY: an unknown friend list is not drawn as empty (waiting: ' + waiting.text + ', failed: kept ' + thrown.rendered.length + ', none: ' + none.text + ')', !emptyDrawn && waiting.spinner && waiting.text === 'lmx.ui.requestingFriends' && thrown.rendered[0] === prev && none.text === 'lmx.ui.unavailable');
+        }
+        /* #146 LM-LEAGUE-QUEUE-COOLDOWN: the real _lmSendLeaguesRequest with a fake clock: the audit's
+         * sequence (week 1 at 10000, week 2 at 10100, week 1 at 10200, week 2 again at 15200) and two queued
+         * requests whose timers fire late together never send two opcode-130 requests within 5100 ms */
+        {
+            let clock = 0;
+            const timers = [];
+            let tid = 0;
+            const sends = [];
+            class FakeDate extends Date {
+                static now() { return clock; }
+            }
+            const qCtx = {
+                console: { log() { }, warn() { }, error() { }, info() { } }, URL, Number, Array, Object, String, JSON, Math, Error, TypeError,
+                location: { hostname: 'www.legendmod.ml' }, _lmUR: (k) => k, _lmUE: (k) => k,
+                Date: FakeDate,
+                setTimeout: (fn, ms) => { timers.push({ at: clock + ms, fn, id: ++tid }); return tid; },
+                clearTimeout: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0)
+                    timers.splice(i, 1); },
+                setInterval: () => 0, clearInterval() { },
+                document: { getElementById: (id) => (id === 'lm-leagues-modal' || id === 'lm-lastweek-modal' ? {} : null), querySelector: () => null, addEventListener() { } },
+                requestLeaguesInfo: (type) => { sends.push([type, clock]); return true; }
+            };
+            qCtx.window = qCtx;
+            qCtx.lmWinGet = (n) => qCtx[n];
+            qCtx.lmWinSet = (n, v) => { qCtx[n] = v; };
+            vm.createContext(qCtx);
+            vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), qCtx, { filename: 'html-escape.js' });
+            const qlm = qCtx.LM;
+            qlm.theme = lm.theme;
+            qlm.ui = lm.ui;
+            for (const f of ['leagues-core', 'leagues-views', 'leagues-modal'])
+                vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), qCtx, { filename: f + '.js' });
+            const req = (qlm.leagues && qlm.leagues._lmSendLeaguesRequest) || (() => -1);
+            const runDue = (to, late) => {
+                for (;;) {
+                    timers.sort((a, b) => a.at - b.at);
+                    const t = timers[0];
+                    if (!t || t.at > to)
+                        break;
+                    timers.shift();
+                    clock = late ? to : t.at;
+                    t.fn();
+                }
+                clock = to;
+            };
+            const at = (t, type) => { runDue(t, false); req(type); };
+            at(10000, 1);
+            at(10100, 2);
+            at(10200, 1);
+            at(15200, 2);
+            runDue(40000, false);
+            /* two queued requests whose timers fire late, together (a background tab) */
+            at(50000, 1);
+            at(50050, 2);
+            at(50100, 1);
+            runDue(70000, true);
+            runDue(90000, false);
+            const gaps = sends.slice(1).map((s, i) => s[1] - sends[i][1]);
+            check('#146 LM-LEAGUE-QUEUE-COOLDOWN: queued current/last week league requests keep the 5100 ms cooldown between sends (' + sends.map((s) => s[0] + '@' + s[1]).join(' ') + ')', sends.length >= 6 && gaps.every((g) => g >= 5100), { sends, gaps });
+        }
         const cur = areas['lm-leagues-content-area'].innerHTML, last = areas['lm-lastweek-content'].innerHTML;
         const safe = (h) => h.indexOf('<img src="http') !== -1 && !/onerror="alert|<img src=x/.test(h) && h.indexOf('&lt;img src=x onerror=alert(2)&gt;') !== -1;
         check('leagues: a server avatar URL with a quote in its host (the player\'s own row too) and a name with markup stay text in the Leagues and Last week rows (no onerror attribute)', !!lg.renderLeaguesContent && safe(cur) && cur.indexOf('&quot;onerror=&quot;alert(1)&quot;') !== -1 && safe(last), { cur: cur.slice(cur.indexOf('lm-leagues-list-container')).replace(/\s+/g, ' ').slice(0, 900), last: last.slice(0, 300) });

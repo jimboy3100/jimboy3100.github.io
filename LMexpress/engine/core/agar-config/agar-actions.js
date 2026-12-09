@@ -123,18 +123,14 @@ function userLeaguesInfoRequest(_slot) {
 // genericVideoAdRewardTokenRequest: removed (superseded by application.requestAdRewardToken)
 /** @param {number | string} slot @param {boolean} [isUserAction] @returns {boolean | void} */
 window.openPotion = function (slot, isUserAction) {
-    if (isUserAction === false) {
-        window._userInitiatedPotionOpen = false;
-    }
-    else {
-        window._userInitiatedPotionOpen = true;
-    }
+    /* application.openPotion records the request (slot and intent) once it is sent (#146 LM-ECON-01) */
     if (window.application && typeof window.application.openPotion === 'function') {
         return window.application.openPotion(slot, isUserAction);
     }
     // Fallback: raw bytes if application not ready
     if (!window.core || !window.core.proxyMobileData)
         return;
+    window._userInitiatedPotionOpen = isUserAction !== false;
     var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, Number(slot)];
     window.core.proxyMobileData(bytes);
 };
