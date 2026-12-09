@@ -10,7 +10,9 @@
     window._lmMergeDescriptors(LM, {
         /* A map border is four finite numbers with max above min on both axes, and a finite width and
          * height: -1e308 .. 1e308 is four finite numbers whose span is Infinity (mapSize Infinity on a
-         * private server; on agar.io a full border with scale 0 that fixed the map for the connection). */
+         * private server; on agar.io a full border with scale 0 that fixed the map for the connection),
+         * and a finite centre: -1e308 .. -9.7e307 spans a finite width whose centre overflows (min + max
+         * is -Infinity: mapOffsetX/Y, the camera and every cell at Infinity), as spect/unit-transform.js. */
         /**
          * @param {number} minX
          * @param {number} minY
@@ -19,12 +21,13 @@
          */
         _lmBorderValid(minX, minY, maxX, maxY) {
             return Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY) &&
-                maxX - minX >= 1 && maxY - minY >= 1 && maxX - minX < Infinity && maxY - minY < Infinity;
+                maxX - minX >= 1 && maxY - minY >= 1 && maxX - minX < Infinity && maxY - minY < Infinity &&
+                Number.isFinite(minX + maxX) && Number.isFinite(minY + maxY);
         },
         /* Opcode 64 (map border), plain and compressed. The server's raw border is kept as a frozen
          * snapshot of this connection (_lmServerBorder, epoch = connect sequence); the beacon and the
          * tab-return restore re-apply only that, never a box derived from food, camera or viewport.
-         * A NaN, infinite, reversed or empty border is dropped before mapSize or the tier change. */
+         * A NaN, infinite, reversed, empty or overflowing border is dropped before mapSize or the tier change. */
         /**
          * @param {number} minX
          * @param {number} minY

@@ -3169,6 +3169,13 @@ let fmInflateProbe = () => Promise.resolve();
         const ovfKept = !ovf && bLM.mapSize === 14142 && bLM._lmServerBorder === undefined && bLM.mapOffsetFixed === false;
         const okB = onB.call(bLM, -7071, -7071, 7071, 7071, 'packet');
         check('main border: a span that overflows is refused, a normal border taken', ovfKept && okB === true && bLM.mapSize === 14142 && Number.isFinite(bLM.mapOffset));
+        /* a finite span whose centre overflows (-1e308 .. -9.7e307: min + max is -Infinity) is no border either:
+         * it passed the span check and set mapOffsetX/Y to Infinity (the camera and every cell followed) */
+        const cOvf = onB.call(bLM, -1e308, -1e308, -9.7e307, -9.7e307, 'packet');
+        const cKept = !cOvf && bLM.mapOffsetX === 0 && bLM.mapOffsetY === 0 && bLM._lmServerBorder.minX === -7071;
+        if (!cKept)
+            console.log(JSON.stringify({ cOvf, ox: String(bLM.mapOffsetX), oy: String(bLM.mapOffsetY) }));
+        check('main border: a finite span whose centre overflows is refused (mapOffsetX/Y stay finite, the last border kept)', cKept);
         const tProto = {};
         const tCtx = { window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s) }, Spect: { prototype: tProto }, legendmod: { isLegendWorld: false, serverType: '', mapOffsetFixed: false }, Number, Math, Object };
         vm.createContext(tCtx);
@@ -3846,6 +3853,20 @@ async function botsCoreDeadline() {
     if (!op64Ok)
         console.log(JSON.stringify({ nan, rev, ok }));
     check('opcode 64: an Expanding Land border with NaN or reversed coordinates is dropped whole and counted (its game type does not switch Teams on); a valid one sets Teams', op64Ok);
+    /* a finite span whose centre overflows (-1e308 .. -9.7e307: min + max is -Infinity) passed _lmBorderValid,
+     * was stored and set the frame at an infinite offset; it is dropped whole and counted, also when it comes
+     * compressed (opcode 255, inner 64), and nothing of it is stored (the last valid border stays) */
+    const ctr = run64(border(-1e308, -1e308, -9.7e307, -9.7e307, 1)), ctrStored = P._lmServerBorder;
+    reset(P, 'private');
+    Object.assign(P, { _lmServerBorder: undefined, viewMinX: 5 });
+    P.handleMessage(view(compressed(border(-1e308, -1e308, -9.7e307, -9.7e307, 1).slice(0, 33))));
+    const ctr255 = { stored: P._lmServerBorder, viewMinX: P.viewMinX };
+    P.handleMessage(view(compressed(border(-7071, -7071, 7071, 7071, 1).slice(0, 33))));
+    const ok255 = (P._lmServerBorder || {}).minX;
+    const ctrOk = !ctr.teams && ctr.modes === '' && ctr.bad === 1 && (ctrStored || {}).minX === -7071 && ctr255.stored === undefined && ctr255.viewMinX === 5 && ok255 === -7071;
+    if (!ctrOk)
+        console.log(JSON.stringify({ ctr, ctrStored: String(ctrStored && JSON.stringify(ctrStored)), ctr255: String(JSON.stringify(ctr255)), ok255 }));
+    check('opcode 64 / 255: a border whose centre overflows (finite span, min + max -Infinity) is dropped whole and counted, nothing stored; a compressed valid one is taken', ctrOk);
     /* opcode 102 of a recording played back: the raw login parse (_lmOp102Raw: identity, level, skin) is not run
      * on the replay connection (it wrote the recorded account over the live one); the decoder and the node
      * still get it (onMobileData reads its gameplay types). The replay test of the connection stands in for
