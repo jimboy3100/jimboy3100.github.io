@@ -8,9 +8,10 @@
  *   developers/tests/out/bench-<label>/       per scene: <scene>.png (deterministic world frame)
  *                                             and <scene>-page.png (the whole page)
  * Run as node developers/tests/lib/bench-client.js with these options:
- *   --preset quick|default|full|bots|protocol|teams   scene list (default: default; protocol: the scenes of the
+ *   --preset quick|default|full|bots|protocol|teams|shadowzoom   scene list (default: default; protocol: the scenes of the
  *                                 measurement protocol, developers/bench/README.md; teams: its 1p scenes in
- *                                 Teams with a pie redrawn every 2 s, #142)
+ *                                 Teams with a pie redrawn every 2 s, #142; shadowzoom: its 1p scenes with classic
+ *                                 cells, cell shadows and an easing zoom, #142)
  *   --scenes a,b                  only these scene names (from the preset)
  *   --repo DIR                    the checkout to serve (default: this one)
  *   --label NAME                  output name (default: date and time)
@@ -311,7 +312,7 @@ async function main(argv) {
     const only = opt('--scenes', '');
     if (only && !has('--preset')) {
         const byN = new Map();
-        ['default', 'quick', 'fullmap', 'bots', 'protocol', 'teams'].forEach((p) => B.matrix(p).forEach((s) => { if (!byN.has(s.name))
+        ['default', 'quick', 'fullmap', 'bots', 'protocol', 'teams', 'shadowzoom'].forEach((p) => B.matrix(p).forEach((s) => { if (!byN.has(s.name))
             byN.set(s.name, s); }));
         list = [...byN.values()];
     }

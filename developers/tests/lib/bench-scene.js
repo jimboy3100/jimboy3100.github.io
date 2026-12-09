@@ -25,9 +25,11 @@
         };
         if (o.teams)
             s.teams = true;
+        if (o.shadowZoom)
+            s.shadowZoom = true;
         s.name = o.name || ('b' + s.bodies + '-f' + s.food + '-s' + s.sockets + (s.jelly ? '' : '-nojelly') + (s.labels ? '' : '-nolabels') +
             (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : '') +
-            (s.teams ? '-teams' : ''));
+            (s.teams ? '-teams' : '') + (s.shadowZoom ? '-shadowzoom' : ''));
         return s;
     }
     var BOT_SKINS = ('2ch,4chan,8ch,9gag,alan,alaska,argentina,asiatic,australia,austria,ayy-lmao,bait,bangladesh,bart,beavis,belarus,belgium,' +
@@ -46,6 +48,10 @@
         /* #142: the 1p scenes of the protocol in Teams with a 3-team pie, redrawn every 2 s as opcode 50 does */
         if (kind === 'teams')
             return [scene({ bodies: 100, food: 2000, teams: true }), scene({ bodies: 1000, food: 10000, teams: true })];
+        /* #142: the 1p scenes of the protocol with classic cells, cell shadows on and the zoom easing
+         * (+-5 % every 6 s), so the viruses' shadow pictures meet a new scale in each frame */
+        if (kind === 'shadowzoom')
+            return [scene({ bodies: 100, food: 2000, jelly: false, shadowZoom: true }), scene({ bodies: 1000, food: 10000, jelly: false, shadowZoom: true })];
         if (kind === 'fullmap')
             return [scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }),
                 scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true })];
@@ -910,12 +916,14 @@
         var orig = dr.setView, own = Object.prototype.hasOwnProperty.call(dr, 'setView');
         var f = function () {
             var r = orig.apply(this, arguments);
+            /* (#142 shadowzoom: the zoom eases around the fixed one, as it does while a player grows) */
+            var sc = s.spec.shadowZoom ? VIEW.scale * (1 + 0.05 * Math.sin(now() * (2 * Math.PI / 6000))) : VIEW.scale;
             this.camX = 0;
             this.camY = 0;
-            this.scale = VIEW.scale;
+            this.scale = sc;
             var l = LM();
             if (l) {
-                l.viewScale = VIEW.scale;
+                l.viewScale = sc;
                 l.playerX = 0;
                 l.playerY = 0;
             }
@@ -932,6 +940,8 @@
     function applySettings(s) {
         var d = window.defaultmapsettings;
         var set = { jellyPhisycs: s.spec.jelly, noNames: !s.spec.labels, showMass: s.spec.labels, fpsLimit: 0 };
+        if (s.spec.shadowZoom)
+            set.showCellShadows = true;
         s.prevSettings = {};
         Object.keys(set).forEach(function (k) { s.prevSettings[k] = d[k]; d[k] = set[k]; });
         s.settings = {};
