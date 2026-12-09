@@ -633,7 +633,10 @@
                         this._lmOverlayDirty = true;
                         var dNow = Date.now();
                         var dElapsed = dNow - _elDeathVisual.startTime;
-                        if (dElapsed >= _elDeathVisual.duration + 100) {
+                        /* a start after now (the wall clock set back since the death) ends it too:
+                         * its snapshot stayed over the game at its first frame, and its particles
+                         * were drawn backwards, until the clock caught up */
+                        if (!(dElapsed >= 0) || dElapsed >= _elDeathVisual.duration + 100) {
                             _elDeathVisual.active = false;
                             _elDeathVisual = null;
                         }

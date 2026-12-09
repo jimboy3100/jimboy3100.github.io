@@ -6868,6 +6868,27 @@ pending.push((async () => {
     check('_lmFrameEntrance: a join entrance started after now (clock set back) ends at once (scale 1, no turn, opacity 1); a running one stays in range', !back.on && !back.active && back.s === 1 && back.r === 0 && back.a === 1 &&
         mid.on && mid.active && mid.s > 0 && mid.s < 2 && Math.abs(mid.r) < 0.25 && mid.a >= 0 && mid.a <= 1, JSON.stringify({ back, mid }));
 })();
+/* the Expanding Land death cinematic (render/render-frame-layers.js _lmFrameTopOverlay, the real code): one
+ * started after now (the wall clock set back since the death) ends, as an expired one, instead of keeping its
+ * snapshot over the game at its first frame (and its particles drawn backwards) until the clock catches up;
+ * a running one is drawn */
+(function deathCinematicClockBack() {
+    const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame-layers.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame-layers.js');
+    const clock = 800000;
+    const run = (start) => {
+        let pieces = 0, blobs = 0;
+        const ctx = { globalAlpha: 1, setTransform() { }, clearRect() { }, save() { }, restore() { }, drawImage() { blobs++; } };
+        const visual = { active: true, startTime: start, duration: 1000, targetX: 0, targetY: 0,
+            pieces: [{ screenX: 10, screenY: 10, screenR: 20 }], particles: [{ x: 0, y: 0, vx: 1, vy: 1, r: 4, color: '#fff', duration: 900 }] };
+        const R = new Function('window', 'Date', '_elDeathVisual', '_drawExpandingLandDeathSnapshotCell', '_getParticleBlob', '_lmPieX', 'return ({' + ast.symbol('_lmFrameTopOverlay') + '});')({ innerWidth: 800, innerHeight: 600 }, { now: () => clock }, visual, () => { pieces++; }, () => 'blob', (x) => x);
+        Object.assign(R, { canvasWidth: 800, canvasHeight: 600, _lmOverlayFxFrame: true, pieChart: null,
+            overlayCanvas: { width: 800, height: 600, style: { display: 'none' }, getContext: () => ctx } });
+        R._lmFrameTopOverlay(false);
+        return { active: visual.active, pieces, blobs };
+    };
+    const back = run(clock + 60000), live = run(clock - 100);
+    check('_lmFrameTopOverlay: a death cinematic started after now (clock set back) ends (nothing drawn); a running one is drawn', !back.active && back.pieces === 0 && back.blobs === 0 && live.active && live.pieces === 1 && live.blobs === 1, JSON.stringify({ back, live }));
+})();
 /* the waves (render/render-2d-map.js drawWaves, the real code, Canvas2D): one started after now (the wall
  * clock set back since) is dropped like an expired one (a team wave counted expired) instead of staying a
  * 1-unit ring until the clock catches up; a running one is drawn and kept */
