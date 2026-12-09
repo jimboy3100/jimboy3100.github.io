@@ -876,6 +876,39 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check(name + ': backwards reaches the start, paused, still a replay', e.st().pos === 1 && !e.st().playing && e.g._lmReplayPaused === true && e.g._lmEvReplayOn === true && sig(e.l) === e.ref(1));
             check(name + ': steps backwards are at least 100 ms apart (' + Math.min(...gaps) + ' ms)', gaps.length > 5 && gaps.every((x) => x >= 100));
         });
+        /* #146 LM-B69: a gameModeChange listener that puts a new connection on the client while a seek back puts
+         * a checkpoint back (the mode goes first, through its writer): the rest of the checkpoint (play, camera,
+         * own cell ids) is not written over the new connection, no older checkpoint is tried, the seek stops */
+        {
+            const e = driverEnv();
+            const k = e.add('wss://b69.example/1', big);
+            e.start(k, big.length, false);
+            const l = e.l;
+            l.gameMode = ':teams';
+            const modes = [];
+            let replaced = false;
+            const onMode = (d) => {
+                modes.push(String(d.mode));
+                if (replaced)
+                    return;
+                replaced = true;
+                Object.assign(l, { socket: { readyState: 1, send() { }, close() { } }, _connectSeq: (l._connectSeq || 0) + 1, play: true, viewX: 777, playerCellIDs: [777] });
+            };
+            const ev = e.g.LMEvents;
+            if (ev)
+                ev.on('gameModeChange', onMode);
+            let err = '';
+            try {
+                e.RS.drive.seek(70, false);
+            }
+            catch (x) {
+                err = String(x);
+            }
+            if (ev)
+                ev.off('gameModeChange', onMode);
+            check('LM-B69: a connection put on the client by a gameModeChange listener during a seek back keeps its play, camera and own ids; no older checkpoint is tried (' +
+                [err || 'ok', l.play, l.viewX, l.playerCellIDs.join('/'), modes.join('/')].join(' ') + ')', !err && replaced && l.play === true && l.viewX === 777 && l.playerCellIDs.join() === '777' && modes.length === 1);
+        }
         /* a slow page: every packet costs 2 ms, so one step back rebuilds for up to ~100 ms */
         {
             const e = driverEnv();
