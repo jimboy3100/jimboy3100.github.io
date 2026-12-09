@@ -2584,6 +2584,8 @@ interface DrawRender {
     _lmRafTick(ts: number): void;
     /* the FPS limit: is the frame of this requestAnimationFrame time due (D-01) */
     _lmFrameDue(ts: number): boolean;
+    /* the camera at tab resume: the multibox frame when it owns the camera, else the main view (#146 LM-B43) */
+    _lmResumeCam(): void;
     /* paints the registered Practice / Replay Studio overlays of a prepared frame */
     /* returns how many painters ran */
     _lmPaintFrameOverlays(): number;

@@ -69,7 +69,12 @@
             /* Reset camera so the render view doesn't stay at the old server's position.
              * Without this, the camera drifts slowly (1/30 per frame) to the new view
              * which causes "ghost" old content when the tab is backgrounded. */
-            if (typeof drawRender !== 'undefined' && !keep) {
+            /* A packet flush (ClearAll, a respawn wipe) of the main socket while the multibox frame owns the
+             * camera (getMultiboxFrame: a unit you control, the middle of the players) leaves it there: the
+             * surviving players' camera does not jump to the map origin (#146 LM-B43) */
+            var mbCam = !_connectionLevelFlush && this === window.legendmod && typeof drawRender !== 'undefined' && drawRender &&
+                typeof drawRender.getMultiboxFrame === 'function' && !!drawRender.getMultiboxFrame(this.playerSize);
+            if (typeof drawRender !== 'undefined' && !keep && !mbCam) {
                 drawRender.camX = 0;
                 drawRender.camY = 0;
                 /* Invalidate cached grid pattern — canvas context may change on reconnect */

@@ -712,6 +712,20 @@
             /* how many painters ran (the role timing's overlay scope) */
             return ran;
         },
+        /* the camera when the tab comes back (#146 LM-B43): where the frame will put it, the multibox frame
+         * (getMultiboxFrame: the player you control, the middle of the players) when it owns the camera,
+         * else the main view; the view centre the cursor reads goes with it, as renderFrame does */
+        _lmResumeCam() {
+            var f = typeof drawRender.getMultiboxFrame === 'function' ? drawRender.getMultiboxFrame(LM.playerSize) : null;
+            if (f && Number.isFinite(f.x) && Number.isFinite(f.y)) {
+                LM.viewX = f.x;
+                LM.viewY = f.y;
+            }
+            if (Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
+                drawRender.camX = LM.viewX;
+                drawRender.camY = LM.viewY;
+            }
+        },
         init() {
             if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting') return;
             if (this._lmRenderInitState === 'failed') throw new Error('[LM RENDER] Startup already failed; reload required');
@@ -782,11 +796,8 @@
                 }
                 /* Clear removed cells — they've had time to fade */
                 LM.removedCells = lmIdxClear(LM.removedCells, '_removedIdx');
-                /* Snap camera to current view position */
-                if (typeof drawRender !== 'undefined' && Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
-                    drawRender.camX = LM.viewX;
-                    drawRender.camY = LM.viewY;
-                }
+                /* Snap camera to current view position (the multibox frame's with units: _lmResumeCam) */
+                if (typeof drawRender !== 'undefined') drawRender._lmResumeCam();
 
                 /*
                  * Rebuild every viewport-dependent subsystem before the first

@@ -8264,6 +8264,46 @@ pending.push((async () => {
         check('multibox LM-B45 (pass 11) b: the profile picked opens the player and closes the menu the question opened; a refused add or a death since keeps the menu',
             okAdd === 'hidden' && refusedAdd === 'menu' && diedSince === 'menu', JSON.stringify({ okAdd, refusedAdd, diedSince }));
     }
+
+    /* pass 11 LM-B43: a packet flush of P1 while the multibox frame owns the camera leaves the camera where it is
+     * (the real flushCellsData of world-session.js); without units it goes to the origin as before. Tab resume
+     * (the real _lmResumeCam of render-2d-overlays.js) snaps to the multibox frame, not a stale main view */
+    {
+        const camAfter = (frame: { x: number; y: number } | null): string => {
+            const dr = { camX: 900, camY: 600, getMultiboxFrame: () => frame };
+            const lmC: Record<string, unknown> = {};
+            const cCtx: Record<string, unknown> = {
+                console: quiet, Object, Array, Math, Date, Map, drawRender: dr, legendmod: lmC,
+                _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                _isExpandingLandClient: () => false
+            };
+            cCtx.window = cCtx;
+            vm.createContext(cCtx);
+            vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), cCtx);
+            Object.assign(lmC, { indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], removedCells: [], playerSize: 100 });
+            (lmC as { flushCellsData(p: boolean): void }).flushCellsData(true);
+            return dr.camX + ',' + dr.camY;
+        };
+        const withUnits = camAfter({ x: 900, y: 600 }), alone = camAfter(null);
+        const dr2: Record<string, unknown> = { getMultiboxFrame: () => ({ x: 100, y: 100 }), camX: 0, camY: 0 };
+        const lm2: Record<string, unknown> = { viewX: -400, viewY: -300, playerSize: 100 };
+        const rCtx: Record<string, unknown> = {
+            console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, application: {},
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        rCtx.window = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-2d-overlays.js'), rCtx);
+        (dr2 as { _lmResumeCam(): void })._lmResumeCam();
+        const resumed = dr2.camX + ',' + dr2.camY + '|' + lm2.viewX + ',' + lm2.viewY;
+        dr2.getMultiboxFrame = () => null;
+        lm2.viewX = 50; lm2.viewY = 60;
+        (dr2 as { _lmResumeCam(): void })._lmResumeCam();
+        const resumedAlone = dr2.camX + ',' + dr2.camY;
+        check('render LM-B43 (pass 11): a P1 packet flush keeps the multibox camera (origin without units); tab resume snaps to the multibox frame and the view centre follows (the main view without units)',
+            withUnits === '900,600' && alone === '0,0' && resumed === '100,100|100,100' && resumedAlone === '50,60',
+            JSON.stringify({ withUnits, alone, resumed, resumedAlone }));
+    }
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
