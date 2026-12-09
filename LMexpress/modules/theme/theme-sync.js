@@ -53,8 +53,11 @@
         catch (e) { }
         return [];
     }
-    /* the frames that asked for the theme (their window, origin and how many times they asked) */
-    var /** @type {Array<{ win: Window, origin: string, n: number }>} */ peers = [], timer = 0;
+    /* the frames that asked for the theme (their window, origin and how many times they asked in the
+     * current window of PEER_WINDOW_MS: a burst is limited, a page reloaded or navigated to another
+     * Legend origin later is answered again, #146 B58) */
+    var PEER_WINDOW_MS = 10000, PEER_MAX_ASKS = 50;
+    var /** @type {Array<{ win: Window, origin: string, n: number, t: number }>} */ peers = [], timer = 0;
     /** @param {unknown} win */
     function findPeer(win) {
         for (var i = 0; i < peers.length; i++)
@@ -110,15 +113,21 @@
         if (ORIGINS().indexOf(ev.origin) < 0)
             return;
         var p = findPeer(ev.source);
+        var now = Date.now();
         if (p) {
-            if (++p.n > 50)
-                return;
+            /* the frame's current page (an allowed origin, checked above) is where later sends go */
             p.origin = ev.origin;
+            if (!(now - p.t < PEER_WINDOW_MS && now >= p.t)) {
+                p.t = now;
+                p.n = 0;
+            }
+            if (++p.n > PEER_MAX_ASKS)
+                return;
         }
         else {
             if (peers.length >= 16)
                 peers.shift();
-            peers.push({ win: /** @type {Window} */ (ev.source), origin: ev.origin, n: 1 }); /* a frame's page posts it */
+            peers.push({ win: /** @type {Window} */ (ev.source), origin: ev.origin, n: 1, t: now }); /* a frame's page posts it */
         }
         try { /** @type {Window} */
             (ev.source).postMessage({ type: 'lm-theme', theme: themeData() }, ev.origin);
