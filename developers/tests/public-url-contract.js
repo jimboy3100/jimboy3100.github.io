@@ -182,6 +182,14 @@ check('native redirect compatibility with old URLs, theme payloads, and FAQ anch
     assert.deepEqual(executeRedirect(redirectJs, 'skins', 'https://jimboy3100.github.io/skins/skins.html?lm=en&bad=1#lowres&lm=theme1'), ['https://www.legendmod.ml/skins/?lm=en#lowres&lm=theme1']);
     assert.deepEqual(executeRedirect(redirectJs, 'clan', 'https://jimboy3100.github.io/Lc/index.html?lm=de&secret=x#Members&lm=dark'), ['https://www.legendmod.ml/Lc/Lc.html?lm=de#Members&lm=dark']);
     assert.deepEqual(executeRedirect(redirectJs, 'clan', 'https://www.legendmod.ml/Lc/index.html?nav=Gallery'), ['https://www.legendmod.ml/Lc/Lc.html?nav=Gallery']);
+    /* a game theme token with a menu background is longer than 512 characters (lm-theme-bridge reads up to
+     * 4096): home, skins, clan and the extension privacy page keep it, in the hash and in ?lm= */
+    const longTheme = 'eyJwYyI6IiMwMDI0M2UiL' + 'A'.repeat(1400), tooLong = 'A'.repeat(4097);
+    assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://jimboy3100.github.io/extras/website/index.html#lm=' + longTheme), ['https://www.legendmod.ml/#lm=' + longTheme]);
+    assert.deepEqual(executeRedirect(redirectJs, 'skins', 'https://jimboy3100.github.io/skins/skins.html#lowres&lm=' + longTheme), ['https://www.legendmod.ml/skins/#lowres&lm=' + longTheme]);
+    assert.deepEqual(executeRedirect(redirectJs, 'clan', 'https://jimboy3100.github.io/Lc/index.html#Members&lm=' + longTheme), ['https://www.legendmod.ml/Lc/Lc.html#Members&lm=' + longTheme]);
+    assert.deepEqual(executeRedirect(redirectJs, 'extension-privacy', 'https://jimboy3100.github.io/LMexpress/privacy.html?lm=' + longTheme), ['https://www.legendmod.ml/privacy.html?lm=' + longTheme + '#extension']);
+    assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://jimboy3100.github.io/old.html?lm=' + tooLong + '&v=2#lm=' + tooLong), ['https://www.legendmod.ml/?v=2']);
     for (const bad of ['unknown', 'https://evil.example', null])
         assert.deepEqual(executeRedirect(redirectJs, bad, 'https://www.legendmod.ml/old.html'), []);
     assert.deepEqual(executeRedirect(redirectJs, 'home', 'https://www.legendmod.ml/old.html', false), []);

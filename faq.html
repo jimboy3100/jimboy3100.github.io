@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- scripts: only the redirect below (developers/tests/csp.js) -->
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'sha256-ESBE29mPGY4BAlv0qFNTxZw0e3B3vphtAPayIRDJaoo='">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'sha256-GW1BUj0ECwEqzKGEqSwIDfu6Hbl3xv8PgKoBknWEFqw='">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Legend Mod Help</title>
 <link rel="canonical" href="https://www.legendmod.ml/#lm-faq-setup">
@@ -20,14 +20,17 @@
         return;
     const route = script.getAttribute('data-lm-redirect');
     const rawParts = location.hash.slice(1).split('&');
-    const lmHashParts = rawParts.filter(part => /^lm=[A-Za-z0-9_%.,:+=-]{1,512}$/.test(part));
+    /* a theme (#lm= / ?lm=) is up to 4096 characters, as lm-theme-bridge reads it (MAX_TOKEN): a menu
+     * background alone takes the game's token past 512, so a shorter limit dropped ordinary themes */
+    const LM_TOKEN_MAX = 4096;
+    const lmHashParts = rawParts.filter(part => part.length <= LM_TOKEN_MAX + 3 && /^lm=[A-Za-z0-9_%.,:+=-]+$/.test(part));
     function safeSearch(allowedKeys) {
         if (!location.search)
             return '';
         const src = new URL(location.search, 'https://www.legendmod.ml').searchParams;
         const dst = new URL('https://www.legendmod.ml').searchParams;
         src.forEach((value, key) => {
-            if (allowedKeys.indexOf(key) >= 0 && value.length <= 256 && !/[\r\n\0<>]/.test(value)) {
+            if (allowedKeys.indexOf(key) >= 0 && value.length <= (key === 'lm' ? LM_TOKEN_MAX : 256) && !/[\r\n\0<>]/.test(value)) {
                 dst.append(key, value);
             }
         });
