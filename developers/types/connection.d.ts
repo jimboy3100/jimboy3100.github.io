@@ -421,6 +421,9 @@ interface LmSpecCellRecord {
     /* his last cell in view was eaten (_lmSpecCellEaten): the eater's cell id, when, and the follow
      * of the eater that _lmSpecCellPos passes to */
     eater?: number; eatAt?: number; next?: LmSpecCellRecord | null;
+    /* the eaten cell's observations (its id, its Full Map twins) and canonical id: not followed for 2 s
+     * after the eat, so a tile's late copy of it does not cancel the pass to the eater (#146 LM-B24) */
+    deadIds?: Record<number, number> | undefined; deadCanon?: number | undefined;
 }
 /* Array.prototype.stDev (replay-runtime.js, not enumerable): the population standard deviation of
  * the numbers (ws-codec.js logs it for the ping samples) */

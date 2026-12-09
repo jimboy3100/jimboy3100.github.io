@@ -3659,6 +3659,31 @@ const p1Lobby = (c) => {
         const flippedMass = pos2 ? pos2.mass : -1;
         fApp._applyAbsoluteVnr(0);
         check('rotate/follow LM-B21: Rotate Map flips cellHist/canonHist cleanly so returning tracked cell keeps match', !!pos1 && flm._lmCoordRev >= 1 && !!pos2 && Math.abs(flippedX + 4000) < 1 && Math.abs(flippedHistX + 4000) < 1 && flippedMass === 100, JSON.stringify({ flippedX, flippedHistX, flippedMass, rev: flm._lmCoordRev }));
+        /* a piece known only by its history (out of view one frame) comes back after the flip: its history was
+         * flipped with it, so it is his again (before the fix its pre-flip spot was 8000 away: dropped) */
+        flm._lmSpecCellStop();
+        const p10 = mkCell({ id: 10, x: 4000, y: 0, size: 100 }), p11 = mkCell({ id: 11, x: 4300, y: 0, size: 100 });
+        flm.cells = [p10, p11];
+        flm.indexedCells = { 10: p10, 11: p11 };
+        const rec = flm._lmSpecCellOf(p10);
+        rec.cellIds[11] = 1;
+        rec.cellMass[11] = 100;
+        rec.obsMass['i:11'] = 100;
+        rec.cellHist[11] = { t: Date.now(), misses: 0, x: 4300, y: 0, size: 100, mass: 100 };
+        flm._lmSpecCell = rec;
+        flm.cells = [p11];
+        flm.indexedCells = { 11: p11 };
+        flm._lmSpecCellPos();
+        fApp._applyAbsoluteVnr(1);
+        const p10f = mkCell({ id: 10, x: -4000, y: 0, size: 100 }), p11f = mkCell({ id: 11, x: -4300, y: 0, size: 100 });
+        flm.cells = [p10f, p11f];
+        flm.indexedCells = { 10: p10f, 11: p11f };
+        const posBack = flm._lmSpecCellPos();
+        const keptPiece = !!(flm._lmSpecCell && flm._lmSpecCell.cellIds[10]);
+        /* read before the flip back (the result is the follow record, which the flip back moves) */
+        const backX = posBack ? posBack.x : NaN;
+        fApp._applyAbsoluteVnr(0);
+        check('rotate/follow LM-B21: a piece known only by its history comes back after the flip and stays his', keptPiece && Math.abs(backX + 4150) < 1, JSON.stringify({ keptPiece, backX }));
     }
     /* LM-B23: stale hidden duplicate vs fresh visible observation sharing _lmCanonId in both array orders */
     {
@@ -3678,6 +3703,20 @@ const p1Lobby = (c) => {
         const pickHidden = flm._lmSpecCellPick(3000, 0);
         const a1 = runOrder([stale, fresh]), a2 = runOrder([fresh, stale]);
         check('follow LM-B23: stale invisible Full Map duplicate ignored on click and yields identical centroid/mass regardless of array order', pickHidden === null && a1 === '1000/64' && a2 === '1000/64', JSON.stringify({ pickHidden, a1, a2 }));
+        /* the followed copy is hidden behind its drawn twin with no canonical id (moving between overlapping
+         * tiles): the twin (_lmMbTwin, the hide step's link) carries the follow; it held the spot and stopped */
+        flm._lmSpecCellStop();
+        const ownA = mkCell({ id: 401, x: 1000, y: 0, size: 100 });
+        flm.cells = [ownA];
+        flm.indexedCells = { 401: ownA };
+        flm._lmSpecCellPick(1000, 0);
+        flm._lmSpecCellPos();
+        const twinB = mkCell({ id: 402, x: 1100, y: 0, size: 100 });
+        Object.assign(ownA, { invisible: true, _lmMbPosDup: true, _lmMbTwin: twinB, x: 1050 });
+        flm.cells = [ownA, twinB];
+        flm.indexedCells = { 401: ownA, 402: twinB };
+        const viaTwin = flm._lmSpecCellPos();
+        check('follow LM-B23: a followed copy hidden behind its drawn twin with no canonical id: the twin carries the follow', !!viaTwin && viaTwin.x === 1100 && !!flm._lmSpecCell.cellIds[402], JSON.stringify({ viaTwin }));
     }
     /* LM-B24: hidden Full Map duplicate does not suppress killer-follow handoff */
     {
@@ -3689,10 +3728,20 @@ const p1Lobby = (c) => {
         flm.indexedCells = { 201: victim, 202: dup, 500: eater };
         flm._lmSpecCellPick(200, 0);
         flm._lmSpecCellPos();
-        /* Duplicate removed alone while physical victim lives keeps follow on victim */
+        /* the main socket's eat record of its hidden copy is the cell's death (only the main world update
+         * reports eats): the copy a tile still draws under the same canonical id is late, it does not keep
+         * the follow on the dead cell nor cancel the pass to the eater */
         flm._lmSpecCellEaten(500, eater, dup);
-        const stayedOnVictim = flm._lmSpecCell && !flm._lmSpecCell.next;
+        const armedHidden = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
+        const passedOverLate = flm._lmSpecCellPos();
+        const lateOk = armedHidden && !!passedOverLate && passedOverLate.x === 500;
         /* Physical victim eaten while hidden duplicate still in cells must arm handoff */
+        flm._lmSpecCellStop();
+        victim.removed = false;
+        flm.cells = [victim, dup, eater];
+        flm.indexedCells = { 201: victim, 202: dup, 500: eater };
+        flm._lmSpecCellPick(200, 0);
+        flm._lmSpecCellPos();
         victim.removed = true;
         flm._lmSpecCellEaten(500, eater, victim);
         const armed = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
@@ -3700,9 +3749,26 @@ const p1Lobby = (c) => {
         flm.indexedCells = { 500: eater };
         const handed = flm._lmSpecCellPos();
         const picked = {
-            stayedOnVictim: !!stayedOnVictim, armed, handed, nextNick: flm._lmSpecCell && flm._lmSpecCell.nick
+            lateOk, armedHidden, passedOverLate, armed, handed, nextNick: flm._lmSpecCell && flm._lmSpecCell.nick
         };
-        check('follow LM-B24: hidden duplicate removal keeps follow on live victim; physical death with lingering duplicate transfers follow to eater', !!stayedOnVictim && armed && !!handed && flm._lmSpecCell.x === 500 && flm._lmSpecCell !== null, JSON.stringify(picked));
+        check('follow LM-B24: an eaten hidden copy passes the follow to the eater over its late canonical copy; physical death with lingering duplicate transfers follow to eater', lateOk && armed && !!handed && flm._lmSpecCell.x === 500 && flm._lmSpecCell !== null, JSON.stringify(picked));
+        /* no canonical id, an account id: the tile's copy linked to the eaten main cell (_lmMbTwin) is shown
+         * for a tick after the eat: it is the dead cell, not him (accepted by its account id it cancelled the pass) */
+        flm._lmSpecCellStop();
+        const vMain = Object.assign(mkCell({ id: 301, x: 200, y: 0, size: 90 }), { accID: 42 });
+        const vTile = Object.assign(mkCell({ id: 302, x: 205, y: 0, size: 90, invisible: true, _lmMbPosDup: true }), { accID: 42, _lmMbTwin: vMain });
+        flm.cells = [vMain, vTile, eater];
+        flm.indexedCells = { 301: vMain, 302: vTile, 500: eater };
+        flm._lmSpecCellPick(200, 0);
+        flm._lmSpecCellPos();
+        flm._lmSpecCellEaten(500, eater, vMain);
+        const armedAcc = !!(flm._lmSpecCell && flm._lmSpecCell.next);
+        vMain.removed = true;
+        Object.assign(vTile, { invisible: false, _lmMbPosDup: false, _lmMbTwin: null });
+        flm.cells = [vTile, eater];
+        flm.indexedCells = { 302: vTile, 500: eater };
+        const afterLate = flm._lmSpecCellPos();
+        check('follow LM-B24: a tile\'s late copy of the eaten cell (same account, Full Map twin) does not cancel the pass to the eater', armedAcc && !!afterLate && afterLate.x === 500, JSON.stringify({ armedAcc, afterLate }));
         /* B23/B24-R1: Watch killer exact-ID acquisition resolves visible canonical twin when indexed cell is hidden/duplicate */
         flm._lmSpecCellStop();
         const hidKiller = mkCell({ id: 100, _lmCanonId: 10, nick: 'Killer', color: '#f00', x: 9999, y: 9999, size: 120, invisible: true, _lmMbPosDup: true });
@@ -3712,6 +3778,18 @@ const p1Lobby = (c) => {
         flm._lmSpecCell = { id: 100, nick: 'Killer', anyColor: true, x: 0, y: 0, mass: 100, at: 1000, startedAt: 1000, wait: 4000, provisional: false, seq: 1 };
         const acqPos = flm._lmSpecCellPos();
         check('follow LM-B23/B24-R1: Watch killer resolves visible canonical twin when exact indexed cell is hidden/duplicate', !!acqPos && acqPos.x === 750 && acqPos.y === -250 && !!flm._lmSpecCell && flm._lmSpecCell.id === 0, JSON.stringify({ acqPos, rec: flm._lmSpecCell }));
+        /* no canonical id (only skin variants give one): the drawn twin the hide step linked to the hidden
+         * killer cell (_lmMbTwin) is acquired; an unrelated visible cell of the same nick is not */
+        flm._lmSpecCellStop();
+        const hidK2 = mkCell({ id: 110, nick: 'Killer', color: '#f00', x: 9999, y: 9999, size: 120, invisible: true, _lmMbPosDup: true });
+        const visK2 = mkCell({ id: 210, nick: 'Killer', color: '#f00', x: 640, y: 80, size: 120 });
+        const other = mkCell({ id: 310, nick: 'Killer', color: '#f00', x: -900, y: 0, size: 300 });
+        Object.assign(hidK2, { _lmMbTwin: visK2 });
+        flm.cells = [other, hidK2, visK2];
+        flm.indexedCells = { 110: hidK2, 210: visK2, 310: other };
+        flm._lmSpecCell = { id: 110, nick: 'Killer', anyColor: true, x: 0, y: 0, mass: 100, at: Date.now(), startedAt: Date.now(), wait: 4000, provisional: false, seq: 1 };
+        const acqTwin = flm._lmSpecCellPos();
+        check('follow LM-B23/B24-R1: Watch killer acquires the drawn Full Map twin of its hidden cell without a canonical id', !!acqTwin && acqTwin.x === 640 && acqTwin.y === 80, JSON.stringify({ acqTwin }));
     }
     /* LM-B22: Rotate Map + inter-frame incoming food packet & eat never corrupts flipped pellet identity */
     {
@@ -3730,15 +3808,17 @@ const p1Lobby = (c) => {
         /* Horizontal Rotate Map before any lmFoodDrawList/lmFoodFrame */
         fApp._applyAbsoluteVnr(1);
         /* Inter-frame incoming pellet B at +4000 (the old coordinate A just left), then eat B */
-        const pelB = mkCell({ id: 3, x: 4000, y: 0, size: 10, isFood: true });
+        /* B is a Full Map tile's pellet (another source: the only kind the dedup merges with A); two pellets of
+         * the main socket are never merged, so a main-socket B proved nothing (it passed before the fix) */
+        const pelB = mkCell({ id: 3, x: 4000, y: 0, size: 10, isFood: true, spectator: 1, _lmGen: 1 });
         flm.cells.push(pelB);
-        flm.food.push(pelB);
         flm.indexedCells[3] = pelB;
-        fn.lmObsTrack(pelB, 0);
+        fn.lmObsTrack(pelB, 1);
         fn.lmFoodAdd(pelB);
+        const sharedEnt = !!pelB._lmFoodEnt && pelB._lmFoodEnt === pelA._lmFoodEnt;
         fn.lmFoodRemove(pelB, true);
         const list = fn.lmFoodDrawList() || [];
-        check('food/rotate LM-B22: inter-frame pellet arriving and eaten at old position after flip leaves flipped pellet A alive and listed', !pelA._lmFoodEaten && !!pelA._lmFoodEnt && list.includes(pelA) && Math.abs(pelA.x + 4000) < 1, JSON.stringify({ eatenA: !!pelA._lmFoodEaten, entA: !!pelA._lmFoodEnt, inList: list.includes(pelA), ax: pelA.x }));
+        check('food/rotate LM-B22: inter-frame pellet arriving and eaten at old position after flip leaves flipped pellet A alive and listed', !sharedEnt && !pelA._lmFoodEaten && !!pelA._lmFoodEnt && list.includes(pelA) && Math.abs(pelA.x + 4000) < 1, JSON.stringify({ sharedEnt, eatenA: !!pelA._lmFoodEaten, entA: !!pelA._lmFoodEnt, inList: list.includes(pelA), ax: pelA.x }));
         fApp._applyAbsoluteVnr(0);
     }
 }

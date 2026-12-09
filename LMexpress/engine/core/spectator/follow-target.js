@@ -183,8 +183,21 @@
                 t.next = null;
                 t.coordRev = curCoordRev;
             }
+            /* the observations of a cell just eaten (_lmSpecCellEaten): a tile's late copy of it is not him for 2 s */
+            var deadIds = t.deadIds && now - (t.eatAt || 0) < 2000 ? t.deadIds : null, deadCanon = deadIds ? (t.deadCanon || 0) : 0;
+            if (t.deadIds && !deadIds) {
+                t.deadIds = undefined;
+                t.deadCanon = undefined;
+            }
             var obsEligible = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
-                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
+                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this)) &&
+                !(deadIds && (deadIds[c.id] || (deadCanon && c._lmCanonId === deadCanon)));
+            /* the drawn copy of a hidden one: the hide step (mb-twins.js) proved them the same cell (_lmMbTwin);
+             * without a canonical id (only skin variants give one) this is the one link between them */
+            var visTwin = (h) => {
+                var tw = h && !h.removed && h._lmMbPosDup && !h._lmMbAmb ? h._lmMbTwin : null;
+                return obsEligible(tw) ? tw : null;
+            };
             var betterObs = (a, b) => {
                 var at = Math.max(Number(a.updateTime) || 0, Number(a.time) || 0);
                 var bt = Math.max(Number(b.updateTime) || 0, Number(b.time) || 0);
@@ -223,6 +236,9 @@
                                 acqCell = kc;
                         }
                     }
+                    /* no canonical id: the drawn twin of the hidden indexed cell (it was followed before #146) */
+                    if (!acqCell)
+                        acqCell = visTwin(ic);
                 }
                 if (acqCell) {
                     var kAcc = (acqCell.accID || acqCell._garixAccountID || 0) | 0;
@@ -316,6 +332,27 @@
                 return true;
             };
             var cands = [], twinCands = [], trackedCount = 0, tws = 0, tsz = 0;
+            /* a tracked cell hidden behind its drawn twin (moved between overlapping tiles, a main socket behind
+             * the tiles): the twin carries its identity, else the follow held the spot and stopped after 2 s
+             * when no canonical id links them (#146 LM-B23) */
+            for (var hi = 0; hi < cs.length; hi++) {
+                var hc = cs[hi];
+                if (!hc || !tracked[hc.id])
+                    continue;
+                var hcDrawn = obsEligible(hc);
+                if (hcDrawn)
+                    continue;
+                var htw = visTwin(hc);
+                if (!htw || tracked[htw.id])
+                    continue;
+                tracked[htw.id] = 1;
+                if (cellHist[hc.id])
+                    cellHist[htw.id] = cellHist[hc.id];
+                if (hc.id in prevCellMass)
+                    prevCellMass[htw.id] = prevCellMass[hc.id];
+                if (htw._lmCanonId)
+                    canonTracked[htw._lmCanonId] = 1;
+            }
             /* Pre-select a deterministic eligible representative per obsKey independent of cs order (#146 LM-B23). */
             var bestObs = {};
             var bestKeys = [];
@@ -723,16 +760,14 @@
             var cs = this.cells || [];
             var isVisLive = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
                 c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
-            /* Duplicate observation removal while a visible physical observation still lives is not cell death (#146 LM-B24) */
-            if (victimID.invisible || victimID._lmMbPosDup) {
-                for (var di = 0; di < cs.length; di++) {
-                    var dc = cs[di];
-                    if (!dc || dc === victimID || !isVisLive(dc))
-                        continue;
-                    if (dc.id === victimID.id || (victimID._lmCanonId && dc._lmCanonId === victimID._lmCanonId))
-                        return;
-                }
-            }
+            /* an eat record of the main socket is the cell's death, also of a copy hidden behind a tile's
+             * drawn copy: that copy and every other observation of it (its Full Map twins, its canonical id)
+             * are the dead cell, shown late, not a piece he lives on with (#146 LM-B24: returning here left
+             * the follow on a copy the hide step hides next, and a late copy cancelled the pass) */
+            var dead = {};
+            dead[victimID.id] = 1;
+            if (victimID._lmMbTwin && !victimID._lmMbAmb)
+                dead[victimID._lmMbTwin.id] = 1;
             if (tracked)
                 delete tracked[victimID.id];
             if (t.cellMass)
@@ -746,7 +781,11 @@
             var stillAlive = false;
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
-                if (!c || c === victimID || !isVisLive(c))
+                if (!c || c === victimID)
+                    continue;
+                if (c._lmMbTwin === victimID && !c._lmMbAmb)
+                    dead[c.id] = 1;
+                if (dead[c.id] || !isVisLive(c))
                     continue;
                 if (victimID._lmCanonId && c._lmCanonId === victimID._lmCanonId) {
                     victimCanonAlive = true;
@@ -774,6 +813,8 @@
             t.eater = eaterRawID;
             t.eatAt = Date.now();
             t.next = this._lmSpecCellOf(eaterID);
+            t.deadIds = dead;
+            t.deadCanon = victimID._lmCanonId || undefined;
         },
         /* "Watch killer" (Game Over card, lmKiller.cellId): free spectate following the cell that ate
          * me. Not in view: that id is waited for (_lmSpecCellPos; the leaderboard entry of his nick
@@ -797,6 +838,12 @@
                         break;
                     }
                 }
+            }
+            /* no canonical id: the drawn twin the hide step linked to the hidden killer cell (#146 B23/B24-R1) */
+            if (!best && wkValid(ic) && ic._lmMbPosDup && !ic._lmMbAmb) {
+                var wtw = ic._lmMbTwin;
+                if (wkValid(wtw) && !wtw.invisible && !wtw._lmMbPosDup)
+                    best = wtw;
             }
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible'))
                 application.onSpectate();
