@@ -631,7 +631,10 @@ function leftClickRun() {
 function openContextMenu(evt: MouseEvent) {
     /* not while the left or right button runs a hotkey (they were the mouse split / feed switches) */
     var _lmHk = window.hotkeys || {};
-    if (legendmod.play && !$("#overlays:hover").length && !_lmHk['MOUSE LEFT'] && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
+    /* not in Practice or a replay: Attack, Fight and Run sent that world's point to the team relay,
+     * which no teammate's server has (a practice position is never sent to teammates) */
+    var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+    if (_lmSess !== 'practice' && _lmSess !== 'replay' && legendmod.play &&!$("#overlays:hover").length && !_lmHk['MOUSE LEFT'] && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
         evt.preventDefault();
         window._lmContextMenuX = legendmod.cursorX;
         window._lmContextMenuY = legendmod.cursorY;

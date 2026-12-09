@@ -2334,6 +2334,28 @@ unnamedLeaderboard();
         JSON.stringify({ failStarts, failState, failWarn, noSpeechStarts: n.rec.starts }));
 }
 
+/* The team command menu (right-click: Attack, Fight, Run, gui-context-chat.js openContextMenu, the real code)
+ * opens in a live game, never in Practice or a replay: their points are on no teammate's server. */
+{
+    const opened = (session: string): number => {
+        let shown = 0;
+        const ctx = vm.createContext({
+            window: { hotkeys: {}, canvasElem: { addEventListener() { } } },
+            legendmod: { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20 },
+            $: () => ({ length: 0 }),
+            menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
+            setTimeout: (f: () => void) => { f(); return 0; },
+            hideContextMenu() { },
+            lmSessionType: () => session
+        });
+        vm.runInContext(mainAst.symbol('openContextMenu') + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx);
+        return shown;
+    };
+    const live = opened('live'), practice = opened('practice'), replay = opened('replay');
+    check('team command menu (Attack, Fight, Run): opens in a live game, not in Practice or a replay',
+        live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
+}
+
 outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
