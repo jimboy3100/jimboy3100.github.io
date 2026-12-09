@@ -2194,6 +2194,39 @@ interface PoolCtx {
         delete app.sendResyncRequest;
     }
 }
+/* #146 LM-COMBO-WORLD-REENTRY: an event of a world update's apply (here the free spectate follow's eat
+ * callback, as LMEvents 'kill' or a script could) starts another connection synchronously (new socket,
+ * generation and world, a cell 33 of its own): the rest of the old update (its record 34, its removal of
+ * 33) is not put into the new world and it is not committed there (no freeze-detector stamp) */
+{
+    reset(L, 'agario');
+    feed(world([], [
+        { id: 31, x: 10, y: 10, size: 150, color: [9, 1, 1], name: 'Eater' },
+        { id: 32, x: 20, y: 20, size: 40, color: [1, 9, 1], name: 'Victim' },
+        { id: 33, x: 30, y: 30, size: 60, color: [1, 1, 9], name: 'A33' }
+    ], []));
+    const Lx = L as unknown as Record<string, unknown>;
+    const stamp = L._lmLastWorldUpdate = 7;
+    let fresh: MalformedCell | null = null;
+    Lx._lmSpecCell = {};
+    Lx._lmSpecCellEaten = () => {
+        Lx.socket = {};
+        Lx._connectSeq = (+(Lx._connectSeq as number || 0)) + 1;
+        Object.assign(L, { cells: [], food: [], viruses: [], removedCells: [], playerCells: [], playerCellIDs: [], indexedCells: {} });
+        const Ctor = L.g.ogarbasicassembly as unknown as new (id: number, x: number, y: number, size: number, color: string, isFood: boolean, isVirus: boolean) => MalformedCell;
+        fresh = new Ctor(33, 500, 500, 80, '#abcdef', false, false);
+        L.cells.push(fresh);
+        L.indexedCells[33] = fresh;
+    };
+    let threw = '';
+    try { feed(world([[31, 32]], [{ id: 34, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Old34' }], [33])); } catch (e) { threw = (e as Error).message; }
+    delete Lx._lmSpecCell; delete Lx._lmSpecCellEaten;
+    const ids = Object.keys(L.indexedCells).join();
+    check('#146 LM-COMBO-WORLD-REENTRY: a world started by an eat event during an update keeps its own cells (' + ids + ', ' + L.cells.length +
+        ' cell, stamp ' + L._lmLastWorldUpdate + (threw ? ', threw ' + threw : '') + '), gets none of the old update\'s records or removals and no commit stamp',
+        !threw && !!fresh && ids === '33' && L.indexedCells[33] === fresh && !(fresh as MalformedCell).removed && L.cells.length === 1 && L._lmLastWorldUpdate === stamp);
+    delete Lx.socket; delete Lx._connectSeq;
+}
 /* #126 A10, A25: with Liquid running (LM._lmLqRt), a main world update opens its accepted motion after
  * the walk, stages the accepted position of each record whose cell holds a slot (not a pellet's) and
  * publishes them only at its commit (source 0, this socket's generation); a fault while it is applied

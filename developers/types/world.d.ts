@@ -88,6 +88,8 @@ interface LmConnection {
     /* #119: a fault while a whole update is applied (updateCells): its deletions, the resync request */
     _lmWuFault(view: LmWuBuffer, offset: number, rem: number, lay?: LmWuLayout): void;
     _lmWuFaultDrop(id: CellId, eaten: boolean, idMem: Map<number, LmCellIdentity> | null, pool: boolean): number;
+    /* #146 LM-COMBO-WORLD-REENTRY: still the socket and connection generation an update was received on */
+    _lmWuSame(sock: LmConnection['socket'], seq: number): boolean;
     /* 1 once the eats of the update being applied are (_lmWuFault reads it) */
     _lmWuStep?: number;
     /* the last _lmWuFault console line (at most one each 5 s) */

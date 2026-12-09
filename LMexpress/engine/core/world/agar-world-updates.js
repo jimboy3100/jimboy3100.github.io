@@ -74,6 +74,7 @@
                         this.liquidEatsDrop();
                 }
             }
+            var _txSock = this.socket, _txSeq = this._connectSeq || 0;
             try {
                 this._lmUpdateCellsRun(view, offset, lqMt);
             }
@@ -89,7 +90,10 @@
                 /* nor its live trophy evidence (#140: challenges/core/live-game.js drops it, continuity breaks) */
                 if (window._lmLive && this === window.legendmod)
                     window._lmLive.fault(this);
-                this._lmWuFault(view, offset, rem);
+                /* its deletions are its own world's: none in a world started during its apply (#146
+                 * LM-COMBO-WORLD-REENTRY: they removed that world's cells under the same ids) */
+                if (this._lmWuSame(_txSock, _txSeq))
+                    this._lmWuFault(view, offset, rem);
                 throw e;
             }
             finally {
@@ -203,6 +207,13 @@
                 return 1;
             }
         },
+        /* #146 LM-COMBO-WORLD-REENTRY: still the connection (socket and generation) a world update was
+         * received on: an event of its apply (an eat's LMEvents 'kill', a script's listener) may start
+         * another connection, Practice or a replay synchronously, and the rest of the update is not the
+         * new world's */
+        _lmWuSame(sock, seq) {
+            return this.socket === sock && (this._connectSeq || 0) === seq;
+        },
         /* The apply of a world update updateCells walked whole, in phases: the own ids and team
          * colours of this packet (_lmWuOwnIds, _lmWuTeamColours), the eat records (_lmWuEats), the
          * cell records of the layout (_lmWuRecords), the remove list (_lmWuRemovals), then the commit
@@ -214,6 +225,8 @@
             var _lqTok = lqMt !== undefined ? lqMt : (this._lmLqRt ? this._lmLqRt.mtk : 0);
             var _lqOwns = !!(_lqTok && this._lmLqRt && this._lmLqRt.mtk === _lqTok);
             var eatEventsLength = view.readUInt16LE(offset);
+            /* the connection this update was received on (_lmWuSame) */
+            var _lmTxSock = this.socket, _lmTxSeq = this._connectSeq || 0;
             //window.updateCellsClock=true;
             this.megaFFAscore();
             this.time = Date.now();
@@ -277,9 +290,19 @@
             var _lmMtPop = this._lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx, _lqOwns);
             offset += eatEventsLength * 8; /* eater, victim: 4 bytes each */
             this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
+            /* the update belongs to the world it came for (#146 LM-COMBO-WORLD-REENTRY): a listener of an
+             * eat's events (LMEvents 'kill', a script) that synchronously started another connection,
+             * Practice or a replay ends it here, uncommitted: its records, removals and commit went
+             * into the new world (records stamped with the new generation, its cells removed) */
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq))
+                return;
             /* the cell records, up to id 0, then the remove list */
             offset = this._lmWuRecords(view, offset, _lmIdMem, _lqTok);
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq))
+                return;
             this._lmWuRemovals(view, offset, _lmIdMem);
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq))
+                return;
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
             /* Liquid physics: only the update that opened _lqTok commits/drops its motion, eats and feeds */
@@ -400,7 +423,8 @@
             var _stageEats = _lqOwns !== undefined ? _lqOwns : !!this._lmLqRt;
             /* live daily trophies (#140): each eat record, before the eat changes its victim */
             var _lmLv = window._lmLive && this === window.legendmod ? window._lmLive : null;
-            for (var length = 0; length < eatEventsLength; length++) {
+            var _txSock = this.socket, _txSeq = this._connectSeq || 0;
+            for (var length = 0; length < eatEventsLength && this._lmWuSame(_txSock, _txSeq); length++) {
                 var eaterRawID = view.readUInt32LE(offset);
                 var victimRawID = view.readUInt32LE(offset + 4);
                 offset += 8;
@@ -492,7 +516,12 @@
                 victimID.targetY = victimID.y;
                 victimID.targetSize = victimID.size;
             }
+            var _txSock = this.socket, _txSeq = this._connectSeq || 0;
             this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartSize);
+            /* a listener of the events started another world (#146 LM-COMBO-WORLD-REENTRY): the victim's
+             * removal and effects are not put into it (its removed-cell lists, its pellet pool) */
+            if (!this._lmWuSame(_txSock, _txSeq))
+                return;
             /* Liquid physics: the eater's membrane takes the eat (only while it runs) when the update
              * commits (liquidEatStage); a look only, so it never throws into the packet (#119 would
              * take the packet as failed) */
