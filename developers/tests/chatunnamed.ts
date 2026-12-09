@@ -1696,6 +1696,14 @@ const msgText = (html: string): string | null => {
     nChat.parseServerCommand();
     check('[srv] invite: the sender\'s nick is escaped once ("A&B<i>" shown as it is, not as "A&amp;B&lt;i&gt;")',
         nToasts.length === 1 && nToasts[0].indexOf('Player A&amp;B&lt;i&gt; invites') > 0, nToasts[0]);
+    /* the admin's reconnect and a team mate's [DosAttack] put the nick into the text with replace(): a nick with
+     * "$&" or "$$" was read as a replacement pattern ("$&x$$" was shown as "\u0001amp;x$") */
+    const handle = (nObj.LM as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void } }).chat.handleCommand;
+    nToasts.length = 0;
+    handle('https://agar.io/sip=151.80.91.73:1511', '$&x$$', null, true);
+    handle('[DosAttack]100,200[/DosAttack]', '$&x$$', null, true);
+    check('reconnect and [DosAttack] toasts: a nick with $& or $$ is shown as it is',
+        nToasts.length === 2 && nToasts.every((h) => h.indexOf('<b>$&amp;x$$</b>') !== -1), JSON.stringify(nToasts));
 }
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {

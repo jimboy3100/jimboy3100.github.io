@@ -408,7 +408,7 @@
             _lmRemoveCmdMsg();
             window.LegendClanSymbol = $('#nick').val();
             if (window.LegendClanSymbol.indexOf('℄') !== 0) {
-                var rejoinHtml = _lmxE('lmx.ex.asksReconnect', ['\u0001']).replace('\u0001', '<b>' + esc(MSGNICK) + '</b>') +
+                var rejoinHtml = _lmxE('lmx.ex.asksReconnect', ['\u0001']).replace('\u0001', function () { return '<b>' + esc(MSGNICK) + '</b>'; }) +
                     '<br><button class="btn btn-sm btn-primary btn-lm-rejoin" style="margin-top: 10px;border-color: darkblue;">' + _lmxE('lmx.ex.reconnect') + '</button>' +
                     '<br><button class="btn btn-sm btn-warning btn-lm-norejoin" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>';
                 var tRejoin = toastr.warning(rejoinHtml, '', toastOpts).css('width', '210px');
@@ -440,7 +440,8 @@
                 window.targetingLeadY = parseFloat(window.targetingLeadclientY) - window.legendmod.mapOffsetY;
                 window.legendmod.drawCommander2 = true;
                 var sector = window.application.calculateMapSector(window.targetingLeadX, window.targetingLeadY, true);
-                toastr.warning(_lmxE(item.key, ['\u0001', String(sector || '')]).replace('\u0001', '<b>' + esc(MSGNICK) + '</b>')).css('width', '210px');
+                /* a function: a nick with $& or $$ was read as a replacement pattern ("$&x" was shown as "amp;x") */
+                toastr.warning(_lmxE(item.key, ['\u0001', String(sector || '')]).replace('\u0001', function () { return '<b>' + esc(MSGNICK) + '</b>'; })).css('width', '210px');
                 break;
             }
         }
