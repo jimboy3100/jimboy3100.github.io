@@ -2689,6 +2689,93 @@ async function runRest() {
         }
         check('bh21: a full storage: equipping a skin still sends the equip request (changeSkin) and does not throw', !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
     }
+    /* #146 LM-CONCEPT-SKIN-01..04: the real modules/shop/skin-equip.js, window.changeSkin of
+     * agar-config/agar-actions.js, account/user-settings.js (setting 1) and world/proto-skins.js (delete 152).
+     * 01: a refused equip/unequip send (proxyMobileData false) commits nothing and leaves no pending equip that
+     * hid the server's real skin for 10 s; 02: a refused delete send is told, the card is usable at once, no
+     * timer; 03: a new equipped id from the server drops the old skin's image and the image is looked up once
+     * the config has it; 04: deleting the equipped skin no longer comes back with the next shop sync. */
+    {
+        const store = new Map();
+        let sendOk = false;
+        const sent = [], toasts = [], timers = [];
+        const config = {};
+        const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const note = (k) => { toasts.push(k); };
+        const sctx = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, String, JSON, Reflect, TypeError, Date, Math, Number,
+            $: jq, localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+            application: { user: {} }, lmAccountReady: () => true, loggedIn: true,
+            toastr: { error: note, warning: note, info: note, success: note },
+            core: { proxyMobileData: (b) => { sent.push(Array.from(b)); return sendOk; } },
+            mesega: { encode: () => ({ finish: () => [8, 1, 18, 2, 8, 152] }) },
+            setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { },
+            lmT: (k) => k, _lmG2Tag: () => '',
+            legendmod: { _lmUiNotice() { }, _lmRefreshPurchaseUi() { } },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/account/user-settings.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
+        const aa = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+        const csFrom = aa.indexOf('window.changeSkin = function'), csTo = aa.indexOf('\n}', csFrom);
+        vm.runInContext(aa.slice(csFrom, csTo + 2), sctx);
+        (sctx.LM.shop).findSkinInConfig = (id) => config[id] || null;
+        const lm = sctx.legendmod;
+        lm.user = undefined;
+        const shop = sctx.LM.shop;
+        const reset = (id, img) => {
+            store.clear();
+            store.set('equippedSkinId', id);
+            if (img)
+                store.set('equippedSkinImage', img);
+            sctx.serverEquippedSkinId = id;
+            sctx._lmSkinEquipId = '';
+            sctx._lmSkinEquipTime = 0;
+            toasts.length = 0;
+            sent.length = 0;
+            timers.length = 0;
+        };
+        /* 01: refused equip, then the server's own value is accepted; refused unequip; a sent equip is pending */
+        reset('skin_old', 'old.png');
+        shop.equipSkin('skin_new', 'new.png');
+        const refusedEquip = sent.length === 1 && store.get('equippedSkinId') === 'skin_old' && store.get('equippedSkinImage') === 'old.png'
+            && sctx.serverEquippedSkinId === 'skin_old' && !sctx._lmSkinEquipId && toasts.indexOf('lmx.sd.equipSendFailed') !== -1;
+        lm.updateUserSettings([{ key: 1, valueString: 'skin_old' }]);
+        const serverKept = sctx.serverEquippedSkinId === 'skin_old' && store.get('equippedSkinId') === 'skin_old';
+        shop.unequipSkin();
+        const refusedUnequip = store.get('equippedSkinId') === 'skin_old' && sctx.serverEquippedSkinId === 'skin_old' && !sctx._lmSkinEquipId;
+        sendOk = true;
+        shop.equipSkin('skin_new', 'new.png');
+        const sentEquip = store.get('equippedSkinId') === 'skin_new' && store.get('equippedSkinImage') === 'new.png' && sctx._lmSkinEquipId === 'skin_new';
+        /* 02: refused delete */
+        reset('skin_old', 'old.png');
+        sendOk = false;
+        shop.deleteCustomSkin('skin_custom_x');
+        const refusedDelete = sent.length === 1 && toasts.indexOf('lmx.sd.deleteSendFailed') !== -1 && toasts.indexOf('lmx.sd.deleteSent') === -1 && timers.length === 0;
+        /* 03: the server equips another skin whose config row is not there yet */
+        reset('skin_old', 'old.png');
+        lm.updateUserSettings([{ key: 1, valueString: 'skin_other' }]);
+        shop.updateEquippedSkinUI();
+        const imgDropped = store.get('equippedSkinId') === 'skin_other' && !store.has('equippedSkinImage');
+        config.skin_other = { image: 'other.png' };
+        shop.updateEquippedSkinUI();
+        const imgFound = store.get('equippedSkinImage') === 'other.png';
+        /* 04: the equipped custom skin is deleted; the shop's next sync keeps it unequipped */
+        reset('skin_custom_old', 'skin_custom_old.png');
+        lm._lmProtoSkinDelete({ skinId: 'skin_custom_old' });
+        shop.updateEquippedSkinUI();
+        const stayGone = !store.has('equippedSkinId') && sctx.serverEquippedSkinId === '';
+        /* deleting another skin keeps the equipped one */
+        reset('skin_custom_a', 'skin_custom_a.png');
+        lm._lmProtoSkinDelete({ skinId: 'skin_custom_b' });
+        shop.updateEquippedSkinUI();
+        const otherKept = store.get('equippedSkinId') === 'skin_custom_a' && sctx.serverEquippedSkinId === 'skin_custom_a';
+        check('#146 LM-CONCEPT-SKIN-01..04: a refused equip/unequip/delete send commits nothing and is told; a new server skin drops the old image and finds its own; a deleted equipped skin stays unequipped', refusedEquip && serverKept && refusedUnequip && sentEquip && refusedDelete && imgDropped && imgFound && stayGone && otherKept, { refusedEquip, serverKept, refusedUnequip, sentEquip, refusedDelete, imgDropped, imgFound, stayGone, otherKept, toasts });
+    }
     envConfigParseChecks();
     /* #146 LM-B14: memory-cache skin job submission failure cleans up _pendingSkinLoads so URL can retry */
     {
@@ -2878,6 +2965,115 @@ async function runRest() {
         };
         const r2 = dr._lmSkinLayerOf(key17, n2, false);
         check('skin upload LM-B16/B16-R1 & LM-B17: hung old-GL decodes trigger bounded CPU fallback without leaking empty generation entries; replacement healthy node retries', gen1AtCap && gen2Queued && gen2Active && b16R1NoLeak && b16FallbackOk && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2, { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
+        /* #146 LM-COMBO-GPU-PENDING-REVISION: the real uploadSkinTexture (render-pixi-skin-gpu.js) over the real upload
+         * queue, decodes that never settle. A new picture (a graphics change) under the key of a pending one was folded
+         * into the old job and kept it fresh, so it never queued; a decode of the drawn picture itself that never settles
+         * kept it body-only for good. Now the key's alias moves to the new picture (the old decode keeps its
+         * reservation) and a decode past its deadline gives its picture the main-thread upload. */
+        let gNow = 70000;
+        const gCtx = {
+            console: { log() { }, warn() { }, error() { } }, Date: { now: () => gNow }, Map, Set, WeakMap, Object, Array, Math, String, Number,
+            HTMLImageElement: FakeHtmlImg, HTMLCanvasElement: class {
+            },
+            createImageBitmap: () => new Promise(() => { }),
+            requestAnimationFrame: () => 1,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: {
+                _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {},
+                _lmScheduleSkinUploads() { }, _lmSkinGl: () => ({}), _lmSkinLayerFree: () => 0, _lmSkinLayerKey() { }
+            },
+            legendmod: {}
+        };
+        gCtx.window = gCtx;
+        vm.createContext(gCtx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), gCtx);
+        const gpuJs = rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js');
+        const gpuAst = sourceAst.symbols(gpuJs, 'render-pixi-skin-gpu.js');
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + gpuAst.members('uploadSkinTexture') + ',' + gpuAst.members('_lmSkinStale') + '});', gCtx);
+        const gd = gCtx.drawRender;
+        const keyG = 'https://skins.example/rev.png';
+        const nA = new FakeHtmlImg(), nB = new FakeHtmlImg();
+        gd.uploadSkinTexture(keyG, nA, false);
+        const jobA = gd._lmSkinPend.nodes.get(nA);
+        for (let f = 2; f <= 30; f++) {
+            gd._glSkinFrame = f;
+            gd.uploadSkinTexture(keyG, nB, false);
+        }
+        const jobB = gd._lmSkinPend.nodes.get(nB);
+        const aliasMoved = !!jobB && jobB !== jobA && gd._lmSkinPend.keys[keyG] === jobB && jobA.seen === 1 && jobA.keys.indexOf(keyG) === -1 && gd._lmSkinBmpN === 2;
+        /* B itself is drawn on; its decode never settles: past the deadline it is uploaded from the main thread */
+        gd._glSkinFrame = 31;
+        gNow += 1000;
+        gd.uploadSkinTexture(keyG, nB, false);
+        const waitsBeforeDeadline = (gd._lmSkinReady || []).length === 0;
+        gd._glSkinFrame = 32;
+        gNow += 10000;
+        gd.uploadSkinTexture(keyG, nB, false);
+        const ready = gd._lmSkinReady || [];
+        const fellBack = ready.length === 1 && ready[0].node === nB && ready[0].sync === true && gd._lmSkinPend.keys[keyG] === ready[0] && gd._lmSkinBmpN === 2;
+        check('skin upload #146 LM-COMBO-GPU-PENDING-REVISION: a new picture under a pending key queues its own decode (the old job is not kept fresh by it); a decode past its deadline gives the drawn picture the main-thread upload (reservations kept)', aliasMoved && waitsBeforeDeadline && fellBack, { aliasMoved, waitsBeforeDeadline, fellBack, ready: ready.length, bmpN: gd._lmSkinBmpN, seenA: jobA.seen });
+        /* #146 LM-COMBO-VIDEO-FRESHNESS: a video skin's picture on a removed cell or an effect (the real
+         * _lmPixiRemovedVideoFrame and _lmPixiFxSprite) is refreshed when its net playback count moves on under the same
+         * decoded serial, as the live video layer is (_lmPixiVideoQuality); an unchanged or unknown count uploads nothing */
+        let vUpdates = 0, vCount = 1;
+        const vClock = { presented: true, serial: 1, epoch: 0 };
+        const vCtx = {
+            Number, Map, Object,
+            PIXI: {
+                ImageSource: class {
+                    constructor() {
+                        this.destroyed = false;
+                        this.style = {};
+                    }
+                    update() { vUpdates++; }
+                },
+                Texture: class {
+                    constructor(o) {
+                        this.destroyed = false;
+                        this.source = o.source;
+                    }
+                },
+                Sprite: class {
+                    constructor(t) {
+                        this.destroyed = false;
+                        this.visible = false;
+                        this.texture = t;
+                    }
+                }
+            },
+            _lmVideoSkins: { frameClock: () => vClock },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: { _lmPixi: {}, _glSkinFrame: 1, _lmMkClean: () => true }
+        };
+        vCtx.window = vCtx;
+        vm.createContext(vCtx);
+        const vMembers = [
+            sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-removed.js'), 'render-2d-pixi-removed.js').members('_lmPixiRemovedVideoFrame'),
+            sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-ctx.js'), 'render-2d-pixi-ctx.js').members('_lmPixiFxSprite'),
+            gpuAst.members('_lmPixiVideoQuality')
+        ];
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + vMembers.join(',') + '});', vCtx);
+        const vd = vCtx.drawRender;
+        const video = {
+            tagName: 'VIDEO', readyState: 4, seeking: false, videoWidth: 64, videoHeight: 64, currentSrc: 'https://v.example/a.mp4', currentTime: 1,
+            getVideoPlaybackQuality: () => (vCount == null ? null : { totalVideoFrames: vCount, droppedVideoFrames: 0 })
+        };
+        const vDraw = () => {
+            vd._glSkinFrame++;
+            const L = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+            return !!vd._lmPixiFxSprite(L, video, false, vd._lmPixiRemovedVideoFrame('https://v.example/a.mp4', video));
+        };
+        const drawn = vDraw(); /* frame 1: texture made, nothing to update */
+        vCount = 2;
+        vDraw(); /* the picture moved on, same serial: one update */
+        const afterMove = vUpdates;
+        vDraw(); /* unchanged: none */
+        vCount = null;
+        vDraw(); /* unknown count: none */
+        vClock.serial = 2;
+        vCount = 3;
+        vDraw(); /* serial and count move: one update */
+        check('video skin picture of a removed cell / effect: refreshed when its net playback count moves on under the same decoded serial; an unchanged or unknown count uploads nothing (#146 LM-COMBO-VIDEO-FRESHNESS)', drawn && afterMove === 1 && vUpdates === 2, { drawn, afterMove, updates: vUpdates });
     }
     /* #146 LM-SOFT-BOOST-01: the boost selector (modules/profile/boost-dropdown.js, the real script) rebuilt its
      * options only when the product, owned count, price, currency or best deal changed: a new purchase id, boost
