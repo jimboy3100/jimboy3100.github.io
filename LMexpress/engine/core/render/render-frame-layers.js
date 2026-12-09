@@ -168,8 +168,13 @@
                  * EXACT duration from OLDogario.v4.js.
                  */
                 var _EL_DURATION = 3500;
-                if (_elElapsed >=
-                    _EL_DURATION ||
+                /* a start after now (the wall clock set back since the join) ends it, as the
+                 * screen shake: a negative time made the spring's exp() grow without bound, so
+                 * the world layers were scaled thousands of times (or to 0.001), turned and given
+                 * an opacity far over 1 until the clock caught up */
+                if (!(_elElapsed >= 0) ||
+                    _elElapsed >=
+                        _EL_DURATION ||
                     defaultmapsettings.reducedMotion) {
                     _elFx.active =
                         false;

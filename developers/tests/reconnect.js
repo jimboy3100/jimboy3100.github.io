@@ -6851,6 +6851,23 @@ pending.push((async () => {
     }
     check('_lmFrameOverCells: a death particle born after now (clock set back) ends like an expired one; the live one is drawn', !threw && parts.length === 1 && parts[0].color === '#00ff00' && drawn.join() === '#00ff00', JSON.stringify({ threw, left: parts.map((p) => p.color), drawn }));
 })();
+/* the Expanding Land join entrance (render/render-frame-layers.js _lmFrameEntrance, the real code): a start
+ * after now (the wall clock set back since the join) ends it, as the screen shake, instead of a spring of
+ * negative time whose exp() grew without bound (the world layers scaled thousands of times, turned, opacity
+ * far over 1, until the clock caught up); a running one keeps scale, turn and opacity within their ranges */
+(function entranceClockBack() {
+    const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame-layers.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame-layers.js');
+    const clock = 900000;
+    const run = (start) => {
+        const LM = { _elWorldEntrance: { active: true, startTime: start } };
+        const R = new Function('LM', 'Date', 'defaultmapsettings', 'return ({' + ast.symbol('_lmFrameEntrance') + '});')(LM, { now: () => clock }, { reducedMotion: false });
+        const on = R._lmFrameEntrance();
+        return { on, active: LM._elWorldEntrance.active, s: R._elEntranceScale, r: R._elEntranceRotation, a: R._elEntranceAlpha };
+    };
+    const back = run(clock + 2000), mid = run(clock - 1000);
+    check('_lmFrameEntrance: a join entrance started after now (clock set back) ends at once (scale 1, no turn, opacity 1); a running one stays in range', !back.on && !back.active && back.s === 1 && back.r === 0 && back.a === 1 &&
+        mid.on && mid.active && mid.s > 0 && mid.s < 2 && Math.abs(mid.r) < 0.25 && mid.a >= 0 && mid.a <= 1, JSON.stringify({ back, mid }));
+})();
 /* the waves (render/render-2d-map.js drawWaves, the real code, Canvas2D): one started after now (the wall
  * clock set back since) is dropped like an expired one (a team wave counted expired) instead of staying a
  * 1-unit ring until the clock catches up; a running one is drawn and kept */
