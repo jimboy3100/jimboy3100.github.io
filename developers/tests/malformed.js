@@ -782,6 +782,199 @@ compressedLimits('');
     }
     check('opcode 252: every truncation keeps the previous ghost cells and owner names' + (cut252.length ? ' (not at ' + cut252.slice(0, 6).join(', ') + ')' : ''), cut252.length === 0);
 }
+/* ---- 5b1. #146 group D, UI modules run as they are (their .js): the popup queue (LM-B70), the screenshot
+ * (LM-B71, LM-B72), Copy Tools and the rainbow text (LM-B76..B78), the HUD button hover (LM-B80), the
+ * GameConfiguration visual bridge (LM-B82, LM-B83) and the modal backdrop close (LM-B85) ---- */
+{
+    const silent = { log() { }, warn() { }, error() { } };
+    const ui = (rel, extra) => {
+        const c = { console: silent, Math, Number, String, Object, Array, Date, setTimeout: () => 1, clearTimeout() { }, ...extra };
+        c.window = c;
+        c.lmWinGet = (n) => c[n];
+        c.lmWinSet = (n, v) => { c[n] = v; };
+        vm.createContext(c);
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + rel)), c);
+        return c;
+    };
+    /* LM-B70: open() that calls done() at once: enqueued, closed and no opened after it */
+    {
+        const events = [];
+        class CustomEvent {
+            constructor(t) { this.type = t; }
+        }
+        const pq = ui('ui/popup-queue.js', { CustomEvent, document: { dispatchEvent: (e) => { events.push(e.type.replace('lm-config-popup-', '')); return true; }, querySelector: () => null, body: null } });
+        const enqueue = pq.LM.ui.enqueueAgarConfigPopup;
+        enqueue({ open: (done) => { done('immediate'); return true; } });
+        const sync = events.join(), syncActive = pq._lmConfigPopupActive;
+        events.length = 0;
+        let close = null;
+        enqueue({ open: (done) => { close = done; return true; } });
+        const opened = events.join();
+        const cl = close;
+        if (cl)
+            cl('x');
+        check('popup queue LM-B70: a popup whose open() completes at once sends enqueued, closed and no opened (' + sync + '); a popup that stays open: opened, then closed (' + events.join() + ')', sync === 'enqueued,closed' && syncActive === null && opened === 'enqueued,opened' && events.join() === 'enqueued,opened,closed');
+    }
+    /* LM-B71 / LM-B72: the screenshot composer and capture of smalltools.js */
+    {
+        const drawn = [];
+        const rect = { left: 0, top: 0, width: 100, height: 100 };
+        const cv = (id, visibility) => ({ id, tagName: 'CANVAS', width: 100, height: 100, style: { visibility, display: 'block', opacity: '1', zIndex: '' }, getBoundingClientRect: () => rect });
+        const main = cv('main', 'visible'), gl = cv('gl', 'hidden');
+        let blobCb = null;
+        const stc = ui('smalltools.js', {
+            lmUtil: { hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k), lsGetJson: () => null, lsSetJson() { }, pad2: (n) => String(n).padStart(2, '0') },
+            drawRender: { canvas: main, glCanvas: gl },
+            getComputedStyle: (n) => ({ display: n.style ? n.style.display : 'block', opacity: n.style ? n.style.opacity : '1', visibility: n.style ? n.style.visibility : 'visible', filter: 'none', backgroundColor: '#000' }),
+            document: {
+                body: { style: {} }, getElementById: () => null,
+                createElement: () => ({ width: 0, height: 0, getContext: () => ({ save() { }, restore() { }, fillRect() { }, drawImage: (c) => { drawn.push(c.id); } }), toBlob: (cb) => { blobCb = cb; } })
+            }
+        });
+        const st = stc.LMSmallTools;
+        st.compose();
+        const layers = drawn.join();
+        const got = [];
+        st.capture((e) => { got.push('first:' + (e ? 'err' : 'ok')); });
+        st.capture((e) => { got.push('second:' + (e && typeof e === 'object' ? String(e.message) : String(e))); });
+        const refusedAtOnce = got.join();
+        const frameHook = stc._lmAfterFrame;
+        if (frameHook)
+            frameHook();
+        const bcb = blobCb;
+        if (bcb)
+            bcb(null);
+        check('screenshot LM-B71 / LM-B72: a game layer hidden by its visibility is not drawn (' + layers + '); a capture asked while one runs is answered at once (' + got.join(' | ') + ')', layers === 'main' && refusedAtOnce === 'second:busy' && got.join() === 'second:busy,first:err');
+    }
+    /* LM-B76 / LM-B77 / LM-B78: Copy Tools' name collector and the rainbow text on one fillText */
+    {
+        const native = [], rects = [], names = [];
+        let bodyInserts = 0, styles = 0, mounted = false;
+        class CanvasRenderingContext2D {
+            constructor() {
+                this.canvas = { id: 'canvas', width: 100 };
+                this.fillStyle = 'original';
+            }
+            createLinearGradient() { return { grad: 1, addColorStop() { } }; }
+        }
+        const proto = CanvasRenderingContext2D.prototype;
+        proto.fillText = function (s) { native.push([s, this.fillStyle]); };
+        proto.fillRect = function () { rects.push(this.fillStyle); };
+        const panel = { style: { display: 'block' }, addEventListener() { } };
+        const list = { children: { length: 0 }, insertAdjacentHTML: (_p, h) => { names.push(h); } };
+        const ctc = ui('ui/copy-tools.js', {
+            CanvasRenderingContext2D, LM: { utils: { escapeHtml: String, escapeBasic: String } }, inject: () => { styles++; },
+            document: {
+                getElementsByTagName: (t) => [{ insertAdjacentHTML: () => { if (t === 'body') {
+                            bodyInserts++;
+                            mounted = true;
+                        } } }],
+                getElementById: (id) => !mounted ? null : id === 'tcm' ? panel : (id === 'tcm-names' || id === 'tcm-leaderboard') ? list : null
+            }
+        });
+        const cui = ctc.LM.ui;
+        const ctx = new CanvasRenderingContext2D();
+        cui.tcm2.f.override();
+        ctx.fillText('Alice');
+        ctx.fillRect();
+        const rainbowText = native.length === 1 && !!native[0][1].grad, styleBack = ctx.fillStyle === 'original' && rects[0] === 'original';
+        cui.StartEditGameNames();
+        cui.StartEditGameNames();
+        cui.tcm2.f.restore();
+        native.length = 0;
+        ctx.fillText('Bob');
+        const collected = names.some((h) => h.includes('Bob')), once = native.length === 1 && native[0][1] === 'original';
+        check('Copy Tools LM-B76..B78: rainbow text gets the gradient and the fill style comes back after it (' + rainbowText + ', ' + styleBack + '); a second start makes no second panel (' +
+            bodyInserts + ' panel, ' + styles + ' style); the collector still collects after the rainbow is off (' + collected + '), the text drawn once (' + once + ')', rainbowText && styleBack && bodyInserts === 1 && styles === 1 && collected && once);
+    }
+    /* LM-B80: the HUD button hover of button-hover.js, bound twice */
+    {
+        const handlers = [];
+        const btn = { style: { backgroundColor: 'rgb(1, 2, 3)' } };
+        const $ = (sel) => {
+            const els = sel === '#searchShortcut' ? [btn] : [];
+            const api = {
+                off: (evs) => { const n = evs.split(' '); for (let i = handlers.length - 1; i >= 0; i--)
+                    if (handlers[i].sel === sel && n.indexOf(handlers[i].ev) >= 0)
+                        handlers.splice(i, 1); return api; },
+                on: (ev, fn) => { handlers.push({ sel, ev, fn }); return api; },
+                mouseenter: (fn) => api.on('mouseenter', fn),
+                mouseleave: (fn) => api.on('mouseleave', fn),
+                each: (fn) => { els.forEach((e) => fn.call(e)); return api; },
+                css: (_p, v) => { els.forEach((e) => { e.style.backgroundColor = v; }); return api; },
+                val: () => '#abc'
+            };
+            return api;
+        };
+        const bh = ui('ui/button-hover.js', { $ });
+        const blue = bh.LM.ui.bluebtns;
+        blue();
+        blue();
+        const mine = handlers.filter((h) => h.sel === '#searchShortcut');
+        const fire = (ev) => mine.filter((h) => h.ev.split('.')[0] === ev).forEach((h) => h.fn());
+        fire('mouseenter');
+        const hover = btn.style.backgroundColor;
+        fire('mouseleave');
+        check('HUD buttons LM-B80: bound twice, one enter and one leave handler (' + mine.length + '); the hover colour goes and the background before it comes back (' + hover + ' -> ' + btn.style.backgroundColor + ')', mine.length === 2 && hover === '#abc' && btn.style.backgroundColor === 'rgb(1, 2, 3)');
+    }
+    /* LM-B82 / LM-B83: the GameConfiguration bridge of visual-config.js and the shrinking banner */
+    {
+        let cfg = { playerDotRadius: 7, dangerAreaFillColor: 'red' };
+        const vars = {};
+        let phaseFn = null, banner = null;
+        const vc = ui('ui/visual-config.js', {
+            getAgarMinimapSetting: (k, d) => (k in cfg ? cfg[k] : d),
+            parseAgarRgbaColor: (raw) => ({ valid: true, css: String(raw) }),
+            legendmod: { gameMode: ':battleroyale' },
+            document: {
+                documentElement: { style: { setProperty: (n, v) => { vars[n] = v; }, removeProperty: (n) => { delete vars[n]; } } },
+                addEventListener: (_n, fn) => { phaseFn = fn; },
+                getElementById: () => banner,
+                createElement: () => ({ id: '', style: {}, innerHTML: '' }),
+                body: { appendChild: (b) => { banner = b; } }
+            }
+        });
+        const radiusFirst = vars['--lm-agar-minimap-player-dot-radius'];
+        const pf = phaseFn;
+        if (pf)
+            pf({ detail: { phaseId: 5 } });
+        const b0 = banner;
+        const redFirst = b0 ? b0.style.background : '';
+        cfg = { dangerAreaFillColor: 'blue' };
+        vc.LM.ui.applyAgarVisualConfiguration();
+        const b1 = banner;
+        check('GameConfiguration LM-B82 / LM-B83: a radius the configuration no longer has takes its variable off (' + radiusFirst + ' -> ' + vars['--lm-agar-minimap-player-dot-radius'] +
+            '); the shrinking banner shown takes the new colour (' + redFirst + ' -> ' + (b1 ? b1.style.background : '') + ')', radiusFirst === '7px' && !('--lm-agar-minimap-player-dot-radius' in vars) && redFirst === 'red' && !!b1 && b1.style.background === 'blue');
+    }
+    /* LM-B85: a modal overlay with a close callback closes through it on a backdrop click */
+    {
+        const delegated = {};
+        const mk = () => ({ id: '', className: '', style: {}, removed: false, listeners: [], addEventListener(_t, fn) { this.listeners.push(fn); }, remove() { this.removed = true; } });
+        const docObj = { getElementById: (id) => (id === 'lm-extended-ui-styles' ? {} : null), createElement: mk };
+        const $ = (x) => {
+            const api = {
+                off: () => api,
+                on: (ev, sel, fn) => { if (typeof sel === 'string' && fn)
+                    delegated[ev] = fn; return api; },
+                remove: () => { x.remove(); return api; }
+            };
+            return api;
+        };
+        const mc = ui('theme/modal-chrome.js', { $, document: docObj });
+        const create = mc.LM.ui.createModalOverlay;
+        const ov = create('lm-test');
+        const why = [];
+        ov._lmCloseCallback = (w) => { why.push(w); ov.remove(); };
+        ov.listeners.forEach((fn) => fn({ target: ov }));
+        const keptForCallback = !ov.removed && why.length === 0;
+        const route = delegated['click.lmModal'];
+        if (route)
+            route.call(ov, { target: ov });
+        const plain = create('lm-plain');
+        plain.listeners.forEach((fn) => fn({ target: plain }));
+        check('modal LM-B85: a backdrop click leaves an overlay with a close callback to it (not removed first: ' + keptForCallback + ', callback: ' + why.join() + '); one without is removed (' + plain.removed + ')', keptForCallback && why.join() === 'backdrop' && ov.removed && plain.removed);
+    }
+}
 /* ---- 5b2. the fake detector of the opcode 53 board (modules/ui/hud-logs.js): one entry per wire id
  * seen; only a save (a nick switch) pruned them, so a session without switches kept every id ---- */
 {

@@ -227,10 +227,15 @@
             ov = document.createElement('canvas');
             ov.id = id;
             ov.style.cssText = 'position:fixed;pointer-events:none;';
-            game.insertAdjacentElement('afterend', ov);
-            var z = getComputedStyle(game).zIndex;
-            ov.style.zIndex = z && z !== 'auto' ? z : '1';
         }
+        else if (ov.parentNode && ov.parentNode === game.parentNode) {
+            return ov;
+        }
+        /* new, or off the page / beside another game canvas since (the page's canvas replaced): put
+         * after the game canvas at its z-index again (#146 LM-B84: the detached one was kept) */
+        game.insertAdjacentElement('afterend', ov);
+        var z = getComputedStyle(game).zIndex;
+        ov.style.zIndex = z && z !== 'auto' ? z : '1';
         return ov;
     }
     /** Size, position, and clear an overlay Canvas2D element for the current frame.

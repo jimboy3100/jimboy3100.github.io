@@ -40,8 +40,8 @@
             }
         },
         setAnimatedRainbowColor() {
-            /* Called on every connect: act only when the setting changed, or restore()
-             * also removed fillText hooks installed later (Edit game names). */
+            /* Called on every connect: act only when the setting changed (tcm2 switches its one
+             * fillText wrapper on and off; the Copy Tools collector after it stays, #146 LM-B76). */
             var want = !!defaultmapsettings.animatedRainbowColor;
             if (want === !!this._lmRainbowApplied)
                 return;

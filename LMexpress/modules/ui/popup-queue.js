@@ -276,6 +276,11 @@
                 entry.finish('open-failed');
                 return false;
             }
+            /* open() called done() itself (a popup that completes at once): it is closed, its
+             * closed event went out, no opened event after it (#146 LM-B70) */
+            if (entry._finished) {
+                return false;
+            }
             window._lmDispatchConfigPopupEvent('lm-config-popup-opened', {
                 id: entry.id,
                 popupId: entry.popupId,

@@ -52,11 +52,30 @@
         setColorVariable('--lm-agar-br-danger-outline', 'dangerAreaOutlineColor');
         setColorVariable('--lm-agar-br-safe-outline', 'safeAreaOutlineColor');
         setColorVariable('--lm-agar-minimap-player-dot', 'playerDotColor');
-        var dotRadius = window.getAgarMinimapSetting('playerDotRadius', null);
-        if (dotRadius !== null && dotRadius !== undefined) {
+        /* like the colours: a radius the configuration no longer has (or not a number) takes its
+         * variable off, it kept the old one (#146 LM-B82) */
+        var rawRadius = window.getAgarMinimapSetting('playerDotRadius', null);
+        var dotRadius = Number(rawRadius);
+        if (rawRadius !== null && rawRadius !== undefined && rawRadius !== '' && Number.isFinite(dotRadius) && dotRadius >= 0) {
             root.style.setProperty('--lm-agar-minimap-player-dot-radius', String(dotRadius) + 'px');
         }
+        else {
+            root.style.removeProperty('--lm-agar-minimap-player-dot-radius');
+        }
+        /* the shrinking banner shown now takes the new colours (#146 LM-B83: it kept the old ones
+         * until the next phase event) */
+        var banner = document.getElementById('br-hud-banner');
+        if (banner && banner.style.display !== 'none')
+            paintBanner(banner);
         return true;
+    }
+    /** @param {HTMLElement} banner */
+    function paintBanner(banner) {
+        var dangerFill = resolveParsedSettingColor('dangerAreaFillColor', 'rgba(255,0,0,0.25)');
+        var dangerOutline = resolveParsedSettingColor('dangerAreaOutlineColor', '#ff0000');
+        banner.style.background = dangerFill;
+        banner.style.borderColor = dangerOutline;
+        banner.style.boxShadow = '0 0 18px ' + dangerOutline;
     }
     /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js): 1 waiting,
      * 2 starting, 3 initial, 4 countdown, 5 shrink. "Shrinking" only for 5, only in agar.io
@@ -77,13 +96,9 @@
             banner.style.pointerEvents = 'none';
             document.body.appendChild(banner);
         }
-        var dangerFill = resolveParsedSettingColor('dangerAreaFillColor', 'rgba(255,0,0,0.25)');
-        var dangerOutline = resolveParsedSettingColor('dangerAreaOutlineColor', '#ff0000');
         if (phase) {
             banner.style.display = 'flex';
-            banner.style.background = dangerFill;
-            banner.style.borderColor = dangerOutline;
-            banner.style.boxShadow = '0 0 18px ' + dangerOutline;
+            paintBanner(banner);
             banner.innerHTML = '<span>☣️ ' + _ue('lmx.ui.brShrinking') + '</span>';
         }
         else {

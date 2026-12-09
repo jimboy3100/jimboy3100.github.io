@@ -50,19 +50,38 @@
                 g.addColorStop(1, c[Math.floor(Math.random() * c.length)]);
                 return g;
             },
+            /* The rainbow text: one fillText wrapper, installed once and switched by rainbowOn.
+             * Turning it off once put the saved fillText back on the prototype, which also took off
+             * every wrapper installed after it (the Copy Tools name collector: #146 LM-B76). The
+             * gradient is the text's own: the fill style is put back after the text, it was left on
+             * the context for the drawing after it (#146 LM-B78). */
             override: function () {
-                tcm2.f.prototype_override('canvas', 'fillText', 'before', function (a) {
-                    if (a.canvas.id !== 'minimap' && a.canvas.id !== 'minimap-sectors') {
-                        a.fillStyle = tcm2.f.gradient(a);
+                tcm2.rainbowOn = true;
+                if (tcm2.installed)
+                    return;
+                tcm2.installed = true;
+                var proto = tcm2.prototypes.canvas, prev = proto.fillText;
+                proto.fillText = /** @this {CanvasRenderingContext2D} */ function () {
+                    var a = this;
+                    if (!tcm2.rainbowOn || !a.canvas || a.canvas.id === 'minimap' || a.canvas.id === 'minimap-sectors') {
+                        return prev.apply(a, arguments);
                     }
-                });
+                    var style = a.fillStyle;
+                    a.fillStyle = tcm2.f.gradient(a);
+                    try {
+                        return prev.apply(a, arguments);
+                    }
+                    finally {
+                        a.fillStyle = style;
+                    }
+                };
             },
             restore: function () {
-                if (tcm2.prototypes.old.canvas && tcm2.prototypes.old.canvas.fillText) {
-                    tcm2.prototypes.canvas.fillText = tcm2.prototypes.old.canvas.fillText;
-                }
+                tcm2.rainbowOn = false;
             }
-        }
+        },
+        rainbowOn: false,
+        installed: false
     };
     var TCM_CSS = '#tcm,#tcm>#tcm-main>div>div{overflow-x:hidden;overflow-y:auto}#tcm>#tcm-header,#tcm>#tcm-main>div{text-align:center}' + // i18n-ok: CSS
         '@keyframes bounce-in{0%,100%,20%,40%,60%,80%{-webkit-transition-timing-function:cubic-bezier(.215,.61,.355,1);transition-timing-function:cubic-bezier(.215,.61,.355,1)}0%{opacity:0;-webkit-transform:scale3d(.3,.3,.3);transform:scale3d(.3,.3,.3)}20%{-webkit-transform:scale3d(1.1,1.1,1.1);transform:scale3d(1.1,1.1,1.1)}40%{-webkit-transform:scale3d(.9,.9,.9);transform:scale3d(.9,.9,.9)}60%{opacity:1;-webkit-transform:scale3d(1.03,1.03,1.03);transform:scale3d(1.03,1.03,1.03)}80%{-webkit-transform:scale3d(.97,.97,.97);transform:scale3d(.97,.97,.97)}100%{opacity:1;-webkit-transform:scale3d(1,1,1);transform:scale3d(1,1,1)}}' + // i18n-ok: CSS
@@ -75,8 +94,22 @@
         '#tcm>#tcm-main,#tcm>#tcm-main>div{position:relative;display:block;width:initial}#tcm>#tcm-main{padding:8px}#tcm>#tcm-main>div>span{font-size:14px;color:#FFF;text-transform:capitalize}' + // i18n-ok: CSS
         '#tcm>#tcm-main>div>div{width:100%;max-height:160px;min-height:20px;background:#222;border:1px solid #444;border-radius:2px;-webkit-border-radius:2px;-moz-border-radius:2px}' + // i18n-ok: CSS
         '#tcm>#tcm-main>div>div>span{position:relative;display:block;width:100%;text-align:center;font-size:12px;color:#FFF;padding:4px 0;cursor:pointer}#tcm>#tcm-main>div>div>span:hover{background:rgba(0,0,0,.2)}'; // i18n-ok: CSS
+    /* The panel and its name collector are made once: a second start (the public function called
+     * again, or while the first waits for the page) added a second panel of the same id and a
+     * second fillText wrapper (#146 LM-B77). 0 not started, 1 waiting for the page, 2 made. */
+    var tcmState = 0;
+    /** @type {(() => void) | null} */
+    var tcmMount = null;
     /** Build and activate the #tcm floating Copy Tools panel without raw key listeners. */
     function StartEditGameNames() {
+        if (tcmState === 1)
+            return;
+        if (tcmState === 2) {
+            if (tcmMount)
+                tcmMount();
+            return;
+        }
+        tcmState = 1;
         injectCode('stylesheet', TCM_CSS);
         (function bootTcm(o) {
             if (typeof document.getElementsByTagName('head')[0] !== 'undefined' &&
@@ -174,17 +207,29 @@
                     }
                 };
                 document.getElementsByTagName('head')[0].insertAdjacentHTML('beforeend', t.u.fonts());
-                document.getElementsByTagName('body')[0].insertAdjacentHTML('beforeend', t.u.html());
-                var panel = document.getElementById('tcm');
-                if (panel && typeof panel.addEventListener === 'function') {
-                    panel.addEventListener('click', function (event) {
-                        /* the target is an Element (the .closest check stays the runtime test) */
-                        var target = event.target && /** @type {Element} */ (event.target).closest ? /** @type {Element} */ (event.target).closest('.tcm-copy-name') : null;
-                        if (!target || !this.contains(target))
-                            return;
-                        prompt(target.getAttribute('data-copy-label') || xT('lmx.ex.cellName'), target.getAttribute('data-copy-value') || '');
-                    });
-                }
+                /* the panel: made again (with the names collected) only when it was taken off the page */
+                tcmMount = function () {
+                    if (document.getElementById('tcm'))
+                        return;
+                    t.l.panel = null;
+                    document.getElementsByTagName('body')[0].insertAdjacentHTML('beforeend', t.u.html());
+                    var panel = document.getElementById('tcm');
+                    var list = document.getElementById('tcm-names');
+                    if (list)
+                        for (var i = 0; i < t.l.names.length; i++)
+                            list.insertAdjacentHTML('beforeend', t.u.span(xT('lmx.ex.cellName'), t.l.names[i]));
+                    if (panel && typeof panel.addEventListener === 'function') {
+                        panel.addEventListener('click', function (event) {
+                            /* the target is an Element (the .closest check stays the runtime test) */
+                            var target = event.target && /** @type {Element} */ (event.target).closest ? /** @type {Element} */ (event.target).closest('.tcm-copy-name') : null;
+                            if (!target || !this.contains(target))
+                                return;
+                            prompt(target.getAttribute('data-copy-label') || xT('lmx.ex.cellName'), target.getAttribute('data-copy-value') || '');
+                        });
+                    }
+                };
+                tcmMount();
+                tcmState = 2;
                 t.f.filltext_override();
             }
             else {

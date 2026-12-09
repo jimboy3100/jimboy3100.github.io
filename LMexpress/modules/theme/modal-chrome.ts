@@ -210,7 +210,7 @@
         var old = document.getElementById(id);
         if (old) old.remove();
 
-        var modal = /** @type {HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean }} */ ((document.createElement('div')) as HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean });
+        var modal = /** @type {HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean, _lmCloseCallback?: (why: string) => void }} */ ((document.createElement('div')) as HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean, _lmCloseCallback?: (why: string) => void });
         modal.id = id;
         modal.className = 'lm-modal-overlay';
         if (zIndex !== undefined && zIndex !== null) {
@@ -221,7 +221,12 @@
         modal._lmEsc = true;
         if (Number(zIndex) > 999992) modal._lmEscTop = true;
         modal.addEventListener('click', function (e) {
-            if (e.target === modal) modal.remove();
+            if (e.target !== modal) return;
+            /* an overlay with a close callback closes through it: the delegated click.lmModal handler
+             * below calls it. Removed here first, that handler no longer found the overlay on the page
+             * and the callback was never called (#146 LM-B85). */
+            if (typeof modal._lmCloseCallback === 'function' && modalCloseRouted) return;
+            modal.remove();
         });
         return modal;
     }
@@ -306,7 +311,9 @@
 
     /* ---- Global LM Modal Close Routing ---------------------------------- */
 
-    if (typeof window.$ === 'function') {
+    /* the delegated close handlers below are installed (createModalOverlay leaves the callbacks to them) */
+    var modalCloseRouted = typeof window.$ === 'function';
+    if (modalCloseRouted) {
         $(document)
             .off('click.lmModal', '.lm-modal-overlay')
             .on('click.lmModal', '.lm-modal-overlay', /** @this {HTMLElement & { _lmCloseCallback?: (why: string) => void }} @param {{ target: unknown }} e jQuery event */ function (this: HTMLElement & { _lmCloseCallback?: (why: string) => void }, e: { target: unknown }) {

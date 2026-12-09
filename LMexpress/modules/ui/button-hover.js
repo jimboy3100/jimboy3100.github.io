@@ -58,11 +58,29 @@
      * Apply hover colour effect to all HUD shortcut buttons.
      * Uses the top5MassColor setting as the highlight colour (read on each hover: it can change after boot).
      */
+    /* #146 LM-B80: the handlers are this module's own (namespace .lmBlueBtn), so a second call
+     * replaces them instead of adding a second pair; leaving puts back the background the button
+     * had before the hover (its own inline value, '' for the stylesheet's) instead of transparent. */
+    var HOVER_BG = '_lmHoverBg';
     function bluebtns() {
         BUTTON_SELECTORS.forEach(function (sel) {
             $(sel)
-                .mouseenter(function () { $(sel).css('background-color', $('#top5MassColor').val()); })
-                .mouseleave(function () { $(sel).css('background-color', 'transparent'); });
+                .off('mouseenter.lmBlueBtn mouseleave.lmBlueBtn')
+                .on('mouseenter.lmBlueBtn', function () {
+                $(sel).each(function () {
+                    var el = this;
+                    if (typeof el[HOVER_BG] !== 'string')
+                        el[HOVER_BG] = el.style.backgroundColor;
+                }).css('background-color', $('#top5MassColor').val());
+            })
+                .on('mouseleave.lmBlueBtn', function () {
+                $(sel).each(function () {
+                    var el = this;
+                    var bg = el[HOVER_BG];
+                    el.style.backgroundColor = typeof bg === 'string' ? bg : '';
+                    delete el[HOVER_BG];
+                });
+            });
         });
     }
     /* ---- namespace registration ---------------------------------------- */

@@ -882,27 +882,12 @@
                     this._lmLoginTimer = loginTimer;
                 }
             }
-            /*
-             * Complete a World Spectate request that was made before the
-             * primary game socket finished its normal LM handshake.
-             *
-             * The URL and server-type checks prevent stale intent from being
-             * sent to a replacement connection.
-             */
-            if (this._worldSpectatePending &&
-                this._worldSpectatePendingUrl ===
-                    this.ws &&
-                this.serverType ===
-                    'expandingland' &&
-                this.isSocketOpen() &&
-                this._lmConnIs('live')) {
-                this._lmClearWorldSpectatePending();
-                this.sendAction(55);
-                this._isWorldSpectating = true;
-                lmSetFreeSpectate(this, false); /* as the World Spectate button does */
-                this._worldSpecPanX = 0;
-                this._worldSpecPanY = 0;
-            }
+            /* Complete a World Spectate request that was made before the primary game socket
+             * finished its normal LM handshake (_lmWorldSpectateFlush, ws-actions: the URL and
+             * server-type checks keep stale intent off a replacement connection; a refused send
+             * keeps the request for the key, _lmOp241). */
+            if (this._worldSpectatePending)
+                this._lmWorldSpectateFlush();
             /* Show/hide World Spectate button reactively on server connect.
              * Handles auto-connect from expanding.land where the URL field
              * may be empty at the time setMainButtons() first checks it. */

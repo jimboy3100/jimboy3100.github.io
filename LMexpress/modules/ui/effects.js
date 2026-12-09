@@ -30,6 +30,8 @@
     /** @type {number[]} */
     var effectTimers = [];
     var effectGeneration = 0;
+    /** @type {HTMLAudioElement | null} the sound of the running effect */
+    var trollAudio = null;
     /** @param {string} sel */
     function backgroundSnapshot(sel) {
         var el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
@@ -58,13 +60,27 @@
             }, delay);
             effectTimers.push(id);
         }
+        /* the effect replaces the one still running: its sound too, as its timers above (#146 LM-B79:
+         * a repeated effect played both sounds at once) */
+        if (trollAudio) {
+            try {
+                trollAudio.pause();
+            }
+            catch (e) { }
+            trollAudio = null;
+        }
         try {
-            var _lmTrollAudio = new Audio('https://www.legendmod.ml/LMexpress/assets/icons/troll1.mp3');
+            var _lmTrollAudio = trollAudio = new Audio('https://www.legendmod.ml/LMexpress/assets/icons/troll1.mp3');
+            var _lmTrollEnd = function () { if (trollAudio === _lmTrollAudio)
+                trollAudio = null; };
+            _lmTrollAudio.addEventListener('ended', _lmTrollEnd);
             var _lmTp = _lmTrollAudio.play();
             if (_lmTp && _lmTp.catch)
-                _lmTp.catch(function () { });
+                _lmTp.catch(_lmTrollEnd);
         }
-        catch (e) { }
+        catch (e) {
+            trollAudio = null;
+        }
         $('#canvas').css('background-image', 'url(" https://media.giphy.com/media/eVy46EWyclTIA/giphy.gif ")').css({ opacity: 0.8 });
         $('#minimap-hud').css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icoeucid.gif ")').css({ opacity: 1 });
         $('#leaderboard-hud').css('background-image', 'url(" https://media.giphy.com/media/VSuWfl1qCiRsk/giphy.gif ")').css({ opacity: 0.8 });

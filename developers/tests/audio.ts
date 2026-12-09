@@ -708,6 +708,79 @@ function createAudioEnv(opts?: {
         ids.join(',') === '8,8,8,9,8,8,8', ids.join(','));
 }
 
+/* 13. #146 group D: the troll effect's sound (modules/ui/effects.js, LM-B79) and the HUD threat arrows
+ * (modules/hudhelpers.js: another connection's arrow, LM-B73; an enemy that only shares your nick, LM-B74) */
+{
+    const silent = { log() { }, warn() { }, error() { } };
+    /* LM-B79: the effect twice; the first sound is stopped, an ended event of it changes nothing */
+    {
+        const audios: Array<{ src: string; paused: boolean; ended: Array<() => void>; pause(): void; play(): Promise<void>; addEventListener(t: string, f: () => void): void }> = [];
+        class Audio {
+            src: string; paused = true; ended: Array<() => void> = [];
+            constructor(src: string) { this.src = src; audios.push(this); }
+            pause() { this.paused = true; }
+            play() { this.paused = false; return Promise.resolve(); }
+            addEventListener(t: string, f: () => void) { if (t === 'ended') this.ended.push(f); }
+        }
+        const jq = (): unknown => { const o = { css: () => o }; return o; };
+        const ctx: Record<string, unknown> = { console: silent, Audio, $: jq, setTimeout: () => 1, clearTimeout() { }, document: { querySelector: () => null } };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'ui', 'effects.js'), 'utf8'), ctx);
+        const troll = (ctx.LM as { ui: { setTrolling(): void } }).ui.setTrolling;
+        troll();
+        troll();
+        const playing = audios.filter((a) => !a.paused).length;
+        audios[0].ended.forEach((f) => f());
+        troll();
+        check('troll effect LM-B79: a repeated effect stops the sound of the one before (' + playing + ' playing of ' + audios.length + '); one sound at a time after an old ended event',
+            audios.length === 3 && playing === 1 && audios[0].paused && audios[1].paused && !audios[2].paused, audios.map((a) => a.paused).join());
+    }
+    /* LM-B73 / LM-B74: the real frame() with the threat arrows on */
+    {
+        let t = 1000;
+        const labels: string[] = [];
+        const edgeCtx = new Proxy({ fillText: (s: string) => { labels.push(s); } } as Record<string, unknown>, {
+            get: (o, k) => (k in o ? o[k as string] : () => { }), set: () => true
+        });
+        const ctx: Record<string, unknown> = {
+            console: silent, Math, Number, Object, performance: { now: () => t }, innerWidth: 500, innerHeight: 500, devicePixelRatio: 1,
+            legendmod5: { hudEdgeThreats: true }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), ctx);
+        ctx.document = { createElement: () => ({ style: {}, width: 0, height: 0, getContext: () => edgeCtx }) };
+        const hh = ctx.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void };
+        const render = { canvas: { parentNode: { appendChild() { } } }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 };
+        const own = { id: 1, x: 0, y: 0, size: 100, nick: 'mine', isPlayerCell: true };
+        const enemy = (nick: string) => ({ id: 2, x: 1000, y: 0, size: 200, targetSize: 200, nick });
+        const conn = { _connectSeq: 1, socket: { id: 1 }, playerCells: [own], playerCellsMulti: [], cells: [own, enemy('enemy')] as unknown[] };
+        const draw = (): string => { labels.length = 0; hh.frame(render, null, conn); return labels.join(); };
+        const seenA = draw();
+        /* a new connection with mass and no enemy yet: the old connection's arrow is not drawn */
+        t = 1200;
+        conn._connectSeq = 2;
+        conn.socket = { id: 2 };
+        conn.cells = [own];
+        const afterSwitch = draw();
+        /* an enemy that only shares your nick (far from your cell) is a threat; a copy of your own cell is not */
+        t = 1400;
+        conn.cells = [own, enemy('mine')];
+        const sameNick = draw();
+        /* P2's cell (off the screen) and another socket's copy of it, not marked as yours */
+        t = 1600;
+        conn._connectSeq = 3;
+        const p2 = { id: 8, x: 1000, y: 0, size: 200, nick: 'mine2', isPlayerCellMulti: true, spectator: 2 };
+        (conn as { playerCellsMulti: unknown[] }).playerCellsMulti = [p2];
+        conn.cells = [own, p2, { id: 9, x: 1001, y: 0, size: 200, targetSize: 200, nick: 'mine2' }];
+        const copy = draw();
+        check('threat arrows LM-B73 / LM-B74: the arrow of the connection before is not drawn on the new one (' + seenA + ' -> "' + afterSwitch + '"); an enemy sharing your nick is one (' +
+            sameNick + '); a copy of your own cell is not ("' + copy + '")',
+            seenA === '4.00x' && afterSwitch === '' && sameNick === '4.00x' && copy === '');
+    }
+}
+
 /* #146 B65: the real hudhelpers.js PiP: an exit that settles after a newer PiP opened leaves that
  * newer stream, its video and the button alone */
 let pipRun: Promise<void> = Promise.resolve();

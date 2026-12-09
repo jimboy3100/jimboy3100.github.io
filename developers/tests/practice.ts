@@ -1432,6 +1432,24 @@ S.SPLIT_MODES.forEach(mode => {
     check('PX-BRIDGE-EXACT-WORK B: prepareOverlayCanvas writes only the backing axis and the CSS values that differ (steady: none; one axis: 1 reset; both: 2; an outside left change: 1 CSS write; a new overlay: all 4), same final size and style, clearRect every frame (' + got.join(' | ') + ')',
         got.join('|') === ['800x600 0 0 true T1,0,0,1,0,0;C0,0,800,600 true', '800x600 1 0 true T1,0,0,1,0,0;C0,0,800,600 true', '800x600 1 0 true T1,0,0,1,0,0;C0,0,800,600 true',
             '800x600 2 0 true T1,0,0,1,0,0;C0,0,800,600 true', '800x600 0 1 true T1,0,0,1,0,0;C0,0,800,600 true', '400x300 0 4 true T1,0,0,1,0,0;C0,0,400,300 true'].join('|'));
+
+    /* #146 LM-B84: ensureOverlayCanvas keeps an overlay beside the game canvas; a detached one (the page's
+     * canvas replaced) goes after the new game canvas at its z-index; a steady one is not moved */
+    type Node = { parentNode: Node | null; style: Record<string, string>; id?: string; moves?: number; insertAdjacentElement?(w: string, n: Node): Node };
+    const parent = (): Node => ({ parentNode: null, style: {} });
+    const game = (p: Node, z: string): Node => ({ parentNode: p, style: { zIndex: z }, insertAdjacentElement(_w: string, n: Node) { n.parentNode = p; n.moves = (n.moves || 0) + 1; return n; } });
+    kw.getComputedStyle = (n: Node) => ({ zIndex: n.style.zIndex });
+    kw.document = { createElement: () => ({ parentNode: null, style: {} }) };
+    const ensure = (kw.LM as { ui: { ensureOverlayCanvas(g: Node, ov: Node | null, id: string): Node } }).ui.ensureOverlayCanvas;
+    const pA = parent(), gA = game(pA, '2');
+    const ov = ensure(gA, null, 'lm-test-overlay');
+    const again = ensure(gA, ov, 'lm-test-overlay');
+    const steadyMoves = ov.moves;
+    ov.parentNode = null; /* the game canvas and its overlays were replaced */
+    const pB = parent(), gB = game(pB, '9');
+    const moved = ensure(gB, ov, 'lm-test-overlay');
+    check('#146 LM-B84: ensureOverlayCanvas leaves a placed overlay alone (' + steadyMoves + ' insert) and puts a detached one after the new game canvas at its z-index (' + moved.style.zIndex + ')',
+        again === ov && steadyMoves === 1 && moved === ov && ov.parentNode === pB && ov.style.zIndex === '9' && ov.moves === 2);
 }
 
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');

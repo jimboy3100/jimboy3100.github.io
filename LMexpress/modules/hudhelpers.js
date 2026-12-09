@@ -404,14 +404,36 @@
         }
         edgeShown = false;
     }
-    /** @param {string} nick */
-    function ownNick(nick) {
+    /* another connection's copy of one of your own cells: your nick and where one of your cells of
+     * that nick is (the copy and the cell are the same cell). The nick alone also left out an enemy
+     * that only shares your name (#146 LM-B74). */
+    /** @param {HhCell} c */
+    function ownCopy(c) {
         for (var i = 0; i < MAX_OWNERS; i++) {
             var o = owners[i];
-            if (o.n && o.cells[0].nick === nick)
-                return true;
+            if (!o.n || o.cells[0].nick !== c.nick)
+                continue;
+            for (var j = 0; j < o.n; j++) {
+                var oc = o.cells[j], r = (oc.size || 0) + 1;
+                if ((oc.x - c.x) * (oc.x - c.x) + (oc.y - c.y) * (oc.y - c.y) <= r * r)
+                    return true;
+            }
         }
         return false;
+    }
+    /* the threats belong to one connection (its socket and number): another server's, or the
+     * previous socket's, are not on this map (#146 LM-B73: they stayed drawn up to 4 s) */
+    var _threatConn = null, _threatSeq = null, _threatSock = null;
+    /** @param {LmConnection} LM */
+    function threatOwner(LM) {
+        if (_threatConn === LM && _threatSeq === LM._connectSeq && _threatSock === LM.socket)
+            return;
+        _threatConn = LM;
+        _threatSeq = LM._connectSeq;
+        _threatSock = LM.socket;
+        for (var i = 0; i < THREAT_SLOTS; i++)
+            threats[i].id = -1;
+        _threatScanAt = 0;
     }
     /** @param {LmConnection} LM @param {number} now */
     function scanThreats(LM, now) {
@@ -424,7 +446,7 @@
             if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || isOwn(c))
                 continue;
             /* another connection's copy of your own multibox cells is not a threat */
-            if (c.nick && ownNick(c.nick))
+            if (c.nick && ownCopy(c))
                 continue;
             s = c.targetSize || c.size;
             m = s * s / 100;
@@ -628,6 +650,7 @@
                     threats[i].id = -1;
             }
             else {
+                threatOwner(LM);
                 if (now - _threatScanAt >= 150) {
                     _threatScanAt = now;
                     scanThreats(LM, now);

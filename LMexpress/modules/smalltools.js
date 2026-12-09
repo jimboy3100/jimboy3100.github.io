@@ -811,8 +811,13 @@
     var capturing = false;
     /** @param {(err: unknown, blob?: Blob, canvas?: HTMLCanvasElement | null) => void} [done] */
     function capture(done) {
-        if (capturing)
+        /* one capture at a time: a callback of a refused request is answered at once (#146 LM-B72:
+         * it was never called) */
+        if (capturing) {
+            if (done)
+                done(new Error('busy'));
             return;
+        }
         capturing = true;
         var opts = shotOpts();
         afterFrame(function () {
@@ -881,7 +886,14 @@
      * The other renderers add the overlays right above #canvas: every renderer saves what is seen. */
     /** @param {StShotOpts} opts @returns {HTMLCanvasElement | null} */
     function composeShot(opts) {
-        var dr = W.drawRender, all = gameCanvases(), shownAll = all.filter(shown);
+        /* a game layer hidden by its visibility is not seen either (as overlaysAfter judges the overlays;
+         * shown() itself leaves visibility out for the HUD boxes the screenshot mode hides): #146 LM-B71 */
+        var dr = W.drawRender, all = gameCanvases(), shownAll = all.filter(function (c) {
+            if (!shown(c))
+                return false;
+            var v = W.getComputedStyle(c).visibility;
+            return v !== 'hidden' && v !== 'collapse';
+        });
         if (!shownAll.length)
             return null;
         var main = (dr && dr.canvas) || shownAll[0];
