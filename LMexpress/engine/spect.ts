@@ -1052,7 +1052,23 @@ class Spect {
                 if (!cipher) { this._lmDecodeError('opcode 241: ' + view.byteLength + ' bytes'); break; }
                 this.protocolKey = cipher.key;
                 //console.log('[SPECT] Received protocol key:', this.protocolKey);
-                this.clientKey = this.generateClientKey(/** @type {string} the URL connect() opened */ ((this.ws) as string), cipher.version);
+                try {
+                    this.clientKey = this.generateClientKey(/** @type {string} the URL connect() opened */ ((this.ws) as string), cipher.version);
+                } catch (eKey) {
+                    this.clientKey = null;
+                    console.error('[SPECT] Unit ' + this.number + ': client key generation failed:', eKey);
+                }
+                /* as the main connection: no key made on a keyed socket (a 241 with no server version after
+                 * the protocol key: generateClientKey returns null; or a throw) left it silent (sendMessage
+                 * sends nothing without one: no spawn, spectate or ping) until the server dropped it. It is
+                 * closed for the normal reconnect (onclose; the backoff counts it) */
+                if (this.integrity && this.clientKey == null) {
+                    const sock241 = this.socket;
+                    this._openedAt = 0;
+                    console.error('[SPECT] Unit ' + this.number + ': no client key (no server version), closing the connection');
+                    try { if (sock241 && sock241.readyState < 2) sock241.close(); } catch (e) { }
+                    break;
+                }
                 if (this.integrity && !this.pingInterval) this.pingInterval = setInterval(() => this.sendPing(), 3000);
                 /* lifecycle: the cipher key (with the hello, the socket takes a spawn: _lmSpawnReady) */
                 this._lmUnitSync('hello');

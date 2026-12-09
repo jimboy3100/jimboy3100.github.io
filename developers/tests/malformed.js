@@ -1600,6 +1600,27 @@ let fmInflateProbe = () => Promise.resolve();
         }
         check('#119: a fault while a delta is applied on an in-game spectator and a playing unit still applies its removals, keeps the socket, is not counted as applied, and the next delta goes on (' + out.join() + ')', out.join() === '11,11');
     }
+    /* fzspect: opcode 241 without a server version after the protocol key, on a keyed (agar.io) unit,
+     * passive tile and follow view: generateClientKey returns null without a throw and the socket sat
+     * silent (no key: sendMessage sends nothing, no spawn or spectate); it is closed now for the normal
+     * reconnect, as on the main connection. With a version the key is made and the socket stays; a
+     * socket without the cipher (Expanding Land, private servers) needs no key. */
+    {
+        const out = [];
+        const roles = [{ tile: null, player: true }, {}, { tile: null, follow: true }];
+        const key241 = (o, integrity, pkt) => {
+            const ctx = fmEnv(), t = mk(ctx, { tile: o.tile === undefined ? 3 : o.tile, player: !!o.player, integrity });
+            if (o.follow)
+                t._lmFollow = { key: 'k', idx: 0 };
+            vm.runInContext('function lmGenerateClientKey() { return 4321; }', ctx);
+            Object.assign(t, { ws: 'wss://live-arena-x.agar.io:443', clientVersion: 1, clientKey: null });
+            t.onmessage(msg(pkt));
+            return t.socket.closed + ':' + t.clientKey;
+        };
+        for (const o of roles)
+            out.push(key241(o, true, [241, 7, 0, 0, 0]) + '|' + key241(o, true, [241, 7, 0, 0, 0, 49, 46, 48]) + '|' + key241(o, false, [241, 7, 0, 0, 0]));
+        check('fzspect: opcode 241 without a server version on a keyed unit, tile and follow view closes the socket (no silent socket without a client key); with one the key is made, without the cipher nothing closes (' + out.join() + ')', out.join() === '1:null|0:4321|0:null,1:null|0:4321|0:null,1:null|0:4321|0:null');
+    }
     /* P06 NET-TQRUN: the tile queue's accounting on one fake clock (performance.now and Date.now);
      * the age shed costs shedCost ms, the handlers add their own ms; tileQSlice snapshots the queue
      * (head, length, slices posted) when it reports */
