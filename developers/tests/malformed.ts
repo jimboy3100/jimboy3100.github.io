@@ -1302,6 +1302,8 @@ interface FmCtx {
     lmFmInspectLiveIndexes(limit?: number): { kind: string; source: number }[];
     _lmMbFeeds(c: Partial<FmCell>): boolean; _lmMbFeed: boolean[]; _lmMbTile: boolean[]; _lmMbSrcGen: (number | undefined)[];
 }
+/* the async pass of the multibox probes below (bhmb 4: a unit removed during its own inflate), run at the end */
+let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
 {
     const R = (rel: string): string => fs.readFileSync(path.join(_root, rel), 'utf8');
     const fmEnv = (): FmCtx => {
@@ -1901,6 +1903,86 @@ interface FmCtx {
         check('bh16: a tile socket opened but never greeted (no hello) is renewed by its tick (' + (closedAt ? closedAt + ' ms after the open' : 'not within 30 s') + '; hello ' + !!t._lmHello + (err ? ' | ' + err : '') + ')',
             !err && !t._lmHello && closedAt > 10000 && closedAt <= 14000);
     }
+    /* bhmb 3 / 4: the real Spect with the real multibox registry (mb-players.js: lmMbPlayers,
+     * lmMbRemoveUnit); a unit made as addBox makes it (a reserved slot, then attach) */
+    type MbUnit = FmTile & {
+        slotId: number; slotEpoch: number; active: boolean | null; _lmLife: number; closedByUser: boolean; _lmDeadIdle?: boolean;
+        _lmOnProto102(v: DataView): void; _lm102(t: number, at?: unknown): boolean; _lmReconnectSoon(ms?: number): void; terminate(reason?: string): void;
+    };
+    type MbCtx = FmCtx & {
+        lmMbPlayers: { reserve(): { slotId: number; slotEpoch: number }; attach(u: MbUnit): boolean; slots: unknown[] };
+        lmMbRemoveUnit(u: MbUnit, reason: string): boolean; decodeMobileData: unknown; decodeCompressedMobileData: (b: Uint8Array, valid?: () => boolean) => Promise<unknown>;
+        lmCounters: { n: Record<string, number>; inc(k: string): void };
+    };
+    const mbEnv = (more?: (ctx: MbCtx) => void): { ctx: MbCtx; unit: () => MbUnit } => {
+        const ctx = fmEnv() as MbCtx;
+        vm.runInContext('window.LMEvents = { _has: function () { return false; }, emit: function () {} }; application.showMenu = function () {};' +
+            'var lmSpects = window.lmSpects = { remove: function (s) { var i = spects.indexOf(s); if (i >= 0) spects.splice(i, 1); } };', ctx);
+        vm.runInContext(R('LMexpress/engine/core/multibox/mb-players.js'), ctx, { filename: 'mb-players.js' });
+        if (more) more(ctx);
+        ctx.lmCounters = { n: {}, inc(k: string) { this.n[k] = (this.n[k] || 0) + 1; } };
+        /* a compressed opcode 102 envelope: its first byte names it */
+        ctx.decodeMobileData = (u8: Uint8Array) => ({ uncompressedData: null, compressedData: new Uint8Array([u8[0]!]) });
+        const unit = (): MbUnit => {
+            const r = ctx.lmMbPlayers.reserve();
+            const u = (vm.runInContext('(function (o) { var s = new Spect(o); spects.push(s); return s; })', ctx) as (o: object) => MbUnit)({ player: true, slotId: r.slotId, slotEpoch: r.slotEpoch });
+            ctx.lmMbPlayers.attach(u);
+            Object.assign(u, { integrity: true, mapOffsetFixed: true, _lmSameFrame: true, _lmOri: 'VERIFIED', protocolKey: 0, _openedAt: Date.now() });
+            return u;
+        };
+        return { ctx, unit };
+    };
+    const p102 = (tag: number): DataView => new DataView(new Uint8Array([102, tag]).buffer);
+    /* bhmb 4 (LM-R01): a unit removed during its own compressed 102 inflate, through the real shared
+     * inflate queue (native-proto.js: 4 at a time, then waiters; each stream held until the test lets it
+     * go). Running: its result changes nothing and the queue's slot is given back. Waiting behind four
+     * inflates of the main connection: it gave the queue no validity check, so once one slot came free
+     * the removed unit's obsolete inflate ran before the main connection's live one; now it is skipped */
+    fmInflateProbe = async (): Promise<void> => {
+        const started: number[] = [], gates: (() => void)[] = [];
+        const { ctx, unit } = mbEnv((c) => {
+            Object.assign(c, {
+                _lmProtoRoot: { lookupType: (n: string) => n === 'Data' ? {} : { decode: (u8: Uint8Array) => ({ type: u8[0] }) } },
+                DecompressionStream: class { },
+                Blob: class {
+                    tag: number;
+                    constructor(parts: Uint8Array[]) { this.tag = parts[0]![0]!; }
+                    stream() {
+                        started.push(this.tag);
+                        return { pipeThrough: () => ({ getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve() }; } }) };
+                    }
+                }
+            });
+            vm.runInContext(R('LMexpress/engine/core/world/native-proto.js'), c, { filename: 'native-proto.js' });
+        });
+        const tick = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
+        const inQueue = (): string => vm.runInContext('_lmActiveInflates + "/" + _lmInflateWaiters.length', ctx) as string;
+        /* running */
+        const p2 = unit(), seen: number[] = [];
+        const o2 = p2._lm102; p2._lm102 = function (this: MbUnit, t: number, at?: unknown) { seen.push(t); return o2.call(this, t, at); };
+        p2._lmOnProto102(p102(7));
+        await tick();
+        ctx.lmMbRemoveUnit(p2, 'removed');
+        while (gates.length) { gates.shift()!(); await tick(); }
+        await tick(); await tick();
+        const running = started.join() === '7' && seen.length === 0 && ctx.lmCounters.n.obsoleteAsyncProto === 1 && inQueue() === '0/0';
+        /* waiting */
+        started.length = 0;
+        const p3 = unit(), mains: Promise<unknown>[] = [];
+        for (let i = 0; i < 4; i++) mains.push(ctx.decodeCompressedMobileData(new Uint8Array([1]), () => true).catch((e: unknown) => e));
+        await tick();
+        p3._lmOnProto102(p102(9));
+        await tick();
+        ctx.lmMbRemoveUnit(p3, 'removed');
+        mains.push(ctx.decodeCompressedMobileData(new Uint8Array([2]), () => true).catch((e: unknown) => e));
+        await tick();
+        gates.shift()!(); await tick(); await tick(); await tick();
+        const next = started.slice(4).join();
+        while (gates.length) { gates.shift()!(); await tick(); await tick(); }
+        await Promise.all(mains);
+        check('bhmb 4 (LM-R01): a unit removed during its own inflate: running, nothing of it applies and its slot is freed (' + (running ? 'ok' : started.join() + ' ' + seen.join() + ' ' + inQueue()) + '); waiting, the main connection\'s inflate takes the next free slot, the removed unit\'s never runs (next ' + next + ', started ' + started.join() + ')',
+            running && next === '2' && started.join() === '1,1,1,1,2' && ctx.lmCounters.n.obsoleteAsyncProto === 2 && inQueue() === '0/0');
+    };
 }
 
 /* ---- 9. #116 D2 / D3: the look provenance diagnostics and the share gate ----
@@ -3295,7 +3377,8 @@ lz4WasmSame().catch((e: unknown) => check('LAT-06: the WASM pass ran (' + String
     .then(() => ragaFetchDeadline()).catch((e: unknown) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
     .then(() => gifFetchDeadline()).catch((e: unknown) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
     .then(() => themeGalleryDeadline()).catch((e: unknown) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
-    .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false)).then(() => {
+    .then(() => botsCoreDeadline()).catch((e: unknown) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
+    .then(() => fmInflateProbe()).catch((e: unknown) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)).then(() => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 });

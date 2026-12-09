@@ -1296,6 +1296,8 @@ function timeIt(LL) {
         console.log('info --old ' + path.basename(oldFile) + ': ' + usOld.toFixed(2) + ' us, this version ' + usNew.toFixed(2) + ' us (' + ((usNew / usOld - 1) * 100).toFixed(1) + '%)');
     }
 }
+/* the async pass of the multibox probes below (bhmb 4: a unit removed during its own inflate), run at the end */
+let fmInflateProbe = () => Promise.resolve();
 {
     const R = (rel) => fs.readFileSync(path.join(_root, rel), 'utf8');
     const fmEnv = () => {
@@ -2019,6 +2021,88 @@ function timeIt(LL) {
         }
         check('bh16: a tile socket opened but never greeted (no hello) is renewed by its tick (' + (closedAt ? closedAt + ' ms after the open' : 'not within 30 s') + '; hello ' + !!t._lmHello + (err ? ' | ' + err : '') + ')', !err && !t._lmHello && closedAt > 10000 && closedAt <= 14000);
     }
+    const mbEnv = (more) => {
+        const ctx = fmEnv();
+        vm.runInContext('window.LMEvents = { _has: function () { return false; }, emit: function () {} }; application.showMenu = function () {};' +
+            'var lmSpects = window.lmSpects = { remove: function (s) { var i = spects.indexOf(s); if (i >= 0) spects.splice(i, 1); } };', ctx);
+        vm.runInContext(R('LMexpress/engine/core/multibox/mb-players.js'), ctx, { filename: 'mb-players.js' });
+        if (more)
+            more(ctx);
+        ctx.lmCounters = { n: {}, inc(k) { this.n[k] = (this.n[k] || 0) + 1; } };
+        /* a compressed opcode 102 envelope: its first byte names it */
+        ctx.decodeMobileData = (u8) => ({ uncompressedData: null, compressedData: new Uint8Array([u8[0]]) });
+        const unit = () => {
+            const r = ctx.lmMbPlayers.reserve();
+            const u = vm.runInContext('(function (o) { var s = new Spect(o); spects.push(s); return s; })', ctx)({ player: true, slotId: r.slotId, slotEpoch: r.slotEpoch });
+            ctx.lmMbPlayers.attach(u);
+            Object.assign(u, { integrity: true, mapOffsetFixed: true, _lmSameFrame: true, _lmOri: 'VERIFIED', protocolKey: 0, _openedAt: Date.now() });
+            return u;
+        };
+        return { ctx, unit };
+    };
+    const p102 = (tag) => new DataView(new Uint8Array([102, tag]).buffer);
+    /* bhmb 4 (LM-R01): a unit removed during its own compressed 102 inflate, through the real shared
+     * inflate queue (native-proto.js: 4 at a time, then waiters; each stream held until the test lets it
+     * go). Running: its result changes nothing and the queue's slot is given back. Waiting behind four
+     * inflates of the main connection: it gave the queue no validity check, so once one slot came free
+     * the removed unit's obsolete inflate ran before the main connection's live one; now it is skipped */
+    fmInflateProbe = async () => {
+        const started = [], gates = [];
+        const { ctx, unit } = mbEnv((c) => {
+            Object.assign(c, {
+                _lmProtoRoot: { lookupType: (n) => n === 'Data' ? {} : { decode: (u8) => ({ type: u8[0] }) } },
+                DecompressionStream: class {
+                },
+                Blob: class {
+                    constructor(parts) { this.tag = parts[0][0]; }
+                    stream() {
+                        started.push(this.tag);
+                        return { pipeThrough: () => ({ getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve() }; } }) };
+                    }
+                }
+            });
+            vm.runInContext(R('LMexpress/engine/core/world/native-proto.js'), c, { filename: 'native-proto.js' });
+        });
+        const tick = () => new Promise((r) => setImmediate(r));
+        const inQueue = () => vm.runInContext('_lmActiveInflates + "/" + _lmInflateWaiters.length', ctx);
+        /* running */
+        const p2 = unit(), seen = [];
+        const o2 = p2._lm102;
+        p2._lm102 = function (t, at) { seen.push(t); return o2.call(this, t, at); };
+        p2._lmOnProto102(p102(7));
+        await tick();
+        ctx.lmMbRemoveUnit(p2, 'removed');
+        while (gates.length) {
+            gates.shift()();
+            await tick();
+        }
+        await tick();
+        await tick();
+        const running = started.join() === '7' && seen.length === 0 && ctx.lmCounters.n.obsoleteAsyncProto === 1 && inQueue() === '0/0';
+        /* waiting */
+        started.length = 0;
+        const p3 = unit(), mains = [];
+        for (let i = 0; i < 4; i++)
+            mains.push(ctx.decodeCompressedMobileData(new Uint8Array([1]), () => true).catch((e) => e));
+        await tick();
+        p3._lmOnProto102(p102(9));
+        await tick();
+        ctx.lmMbRemoveUnit(p3, 'removed');
+        mains.push(ctx.decodeCompressedMobileData(new Uint8Array([2]), () => true).catch((e) => e));
+        await tick();
+        gates.shift()();
+        await tick();
+        await tick();
+        await tick();
+        const next = started.slice(4).join();
+        while (gates.length) {
+            gates.shift()();
+            await tick();
+            await tick();
+        }
+        await Promise.all(mains);
+        check('bhmb 4 (LM-R01): a unit removed during its own inflate: running, nothing of it applies and its slot is freed (' + (running ? 'ok' : started.join() + ' ' + seen.join() + ' ' + inQueue()) + '); waiting, the main connection\'s inflate takes the next free slot, the removed unit\'s never runs (next ' + next + ', started ' + started.join() + ')', running && next === '2' && started.join() === '1,1,1,1,2' && ctx.lmCounters.n.obsoleteAsyncProto === 2 && inQueue() === '0/0');
+    };
 }
 {
     const lx = { console: { log() { }, warn() { } }, dev: false, scCalls: 0, keptSaid: null };
@@ -3564,7 +3648,8 @@ lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')'
     .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))
     .then(() => gifFetchDeadline()).catch((e) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
     .then(() => themeGalleryDeadline()).catch((e) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
-    .then(() => botsCoreDeadline()).catch((e) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false)).then(() => {
+    .then(() => botsCoreDeadline()).catch((e) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
+    .then(() => fmInflateProbe()).catch((e) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)).then(() => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 });
