@@ -219,7 +219,7 @@ interface LmConnection {
     sendAction(action: number): boolean;
     _lmSplitSent(): void;
     _lmEjectSent(): void;
-    sendSpectate(): void;
+    sendSpectate(): void | false;
     _lmSpawnEndsSpectate(): void;
     sendFreeSpectate(): boolean;
     sendBotEject(): boolean;
@@ -413,6 +413,8 @@ interface LmSpecCellHistEntry {
 interface LmSpecCellRecord {
     id?: number; nick: string; color?: string; anyColor?: boolean; x: number; y: number; mass: number;
     at: number; wait?: number; seq: number;
+    /* Timestamp of the latest confirmed live mass; a retained camera/ghost point does not refresh it. */
+    liveMassAt?: number | undefined;
     /* Watch killer hard acquisition start timestamp & provisional ghost indicator (#134 LM-B02) */
     startedAt?: number | undefined; provisional?: boolean | undefined;
     /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01/B37/B38) */
@@ -427,9 +429,10 @@ interface LmSpecCellRecord {
     /* his last cell in view was eaten (_lmSpecCellEaten): the eater's cell id, when, and the follow
      * of the eater that _lmSpecCellPos passes to */
     eater?: number; eatAt?: number; next?: LmSpecCellRecord | null;
-    /* the eaten cell's observations (its id, its Full Map twins) and canonical id: not followed for 2 s
-     * after the eat, so a tile's late copy of it does not cancel the pass to the eater (#146 LM-B24) */
-    deadIds?: Record<number, number> | undefined; deadCanon?: number | undefined;
+    /* A physical cell's late observations cannot supply follow mass or identity for 2 s after its eat.
+     * Exact observation objects cannot exclude a newly allocated cell that reuses a raw ID. Each
+     * expiry is independent of eatAt, which exclusively owns the pending last-piece handoff. */
+    deadCells?: WeakMap<LmCell, number> | undefined; deadCanons?: Map<number, number> | undefined;
 }
 /* Array.prototype.stDev (replay-runtime.js, not enumerable): the population standard deviation of
  * the numbers (ws-codec.js logs it for the ping samples) */

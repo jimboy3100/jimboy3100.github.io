@@ -58,26 +58,40 @@
         _lmMmSpecPE() {
             var on = !!(LM && LM._isWorldSpectating && LM.isLegendWorld && !LM.play);
             if (!on && !this._lmMmSpecOn) return;
-            /* on: the minimap node of now (a rebuilt HUD is a new node: it gets the mouse and the
-             * listeners too, and the old node's hover goes with it: no stale hover stops the pan) */
-            var mm = document.getElementById('minimap-hud');
-            if (on && this._lmMmSpecOn && this._lmMmSpecEl === mm) return;
-            if (!mm || mm.style.getPropertyPriority('pointer-events') === 'important') return;
-            if (this._lmMmSpecEl && this._lmMmSpecEl !== mm) LM._lmMmHover = false;
-            this._lmMmSpecOn = on;
-            mm.style.pointerEvents = on ? 'auto' : '';
-            mm.style.cursor = on ? 'crosshair' : '';
-            if (!on) LM._lmMmHover = false;
-            if (on && this._lmMmSpecEl !== mm) {
+            const mm = document.getElementById('minimap-hud');
+            const prev = this._lmMmSpecEl;
+            const canBind = !!(on && mm && mm.style.getPropertyPriority('pointer-events') !== 'important');
+            if (canBind && this._lmMmSpecOn && prev === mm) return;
+            /* Relinquish only the node we owned, including when it is detached or touch takes over. */
+            if (this._lmMmSpecOn) {
+                LM._lmMmHover = false;
+                if (prev && prev.style.getPropertyPriority('pointer-events') !== 'important') {
+                    prev.style.pointerEvents = '';
+                    prev.style.cursor = '';
+                }
+            }
+            this._lmMmSpecOn = false;
+            if (!canBind || !mm) return;
+            this._lmMmSpecOn = true;
+            mm.style.pointerEvents = 'auto';
+            mm.style.cursor = 'crosshair';
+            if (prev !== mm) {
                 this._lmMmSpecEl = mm;
                 /* once per node: a node that comes back (A, B, A) is not given its listeners twice */
                 var bound = this._lmMmSpecBound || (this._lmMmSpecBound = new WeakSet());
                 if (!bound.has(mm)) {
                     bound.add(mm);
                     var app = this;
-                    mm.addEventListener('click', function (e) { app._lmMmSpecClick(e); });
-                    mm.addEventListener('mouseenter', function () { if (app._lmMmSpecOn) LM._lmMmHover = true; });
-                    mm.addEventListener('mouseleave', function () { LM._lmMmHover = false; });
+                    /* A listener can run before the next draw after a HUD or mode change. */
+                    const current = function () {
+                        return app._lmMmSpecOn && app._lmMmSpecEl === mm &&
+                            document.getElementById('minimap-hud') === mm &&
+                            mm.style.getPropertyPriority('pointer-events') !== 'important' &&
+                            LM._isWorldSpectating && LM.isLegendWorld && !LM.play;
+                    };
+                    mm.addEventListener('click', function (e) { if (current()) app._lmMmSpecClick(e); });
+                    mm.addEventListener('mouseenter', function () { if (current()) LM._lmMmHover = true; });
+                    mm.addEventListener('mouseleave', function () { if (current()) LM._lmMmHover = false; });
                 }
             }
         },

@@ -3879,6 +3879,71 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('follow LM-B24: a tile\'s late copy of the eaten cell (same account, Full Map twin) does not cancel the pass to the eater',
             armedAcc && !!afterLate && afterLate.x === 500, JSON.stringify({ armedAcc, afterLate }));
 
+        /* RA-07-01: exercise both link directions with a previously tracked drawn observation.
+         * The real follow methods run here; this existing VM fixture supplies generation validity. */
+        for (const [kind, expected] of [
+            ['direct', true], ['inverse', true], ['direct-order', true], ['inverse-order', true],
+            ['canonical', true], ['partial-account', true], ['known-account', true],
+            ['stale-origin', false], ['stale-representative', false], ['ambiguous-origin', false],
+            ['ambiguous-representative', false], ['conflict-account', false], ['conflict-canon', false],
+            ['unlinked', false], ['replaced-index', false]
+        ] as const) {
+            flm._lmSpecCellStop();
+            const origin = Object.assign(mkCell({ id: 401, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true, _lmGen: 1 }),
+                { _lmMbTwin: null as FlipCell | null, _lmMbAmb: false, accID: 0 });
+            const drawn = Object.assign(mkCell({ id: 402, x: 205, y: 0, size: 90, _lmGen: 1 }),
+                { _lmMbTwin: null as FlipCell | null, _lmMbAmb: false, accID: 0 });
+            if (kind.startsWith('inverse')) drawn._lmMbTwin = origin;
+            else origin._lmMbTwin = drawn;
+            if (kind === 'canonical') origin._lmCanonId = drawn._lmCanonId = 99;
+            if (kind === 'partial-account') drawn.accID = 42;
+            if (kind === 'known-account') origin.accID = drawn.accID = 42;
+            if (kind === 'conflict-account') { origin.accID = 11; drawn.accID = 42; }
+            if (kind === 'conflict-canon') { origin._lmCanonId = 97; drawn._lmCanonId = 98; }
+            flm.cells = kind.endsWith('-order') ? [eater, drawn, origin] : [origin, drawn, eater];
+            flm.indexedCells = { 401: origin, 402: drawn, 500: eater };
+            flm._lmSpecCellPick(205, 0);
+            if (kind === 'stale-origin') origin._lmGen = 0;
+            if (kind === 'stale-representative') drawn._lmGen = 0;
+            if (kind === 'ambiguous-origin') origin._lmMbAmb = true;
+            if (kind === 'ambiguous-representative') drawn._lmMbAmb = true;
+            if (kind === 'unlinked') origin._lmMbTwin = null;
+            if (kind === 'replaced-index') flm.indexedCells[402] = mkCell({ id: 402, x: 6000, y: 0, size: 90, _lmGen: 1 });
+            flm._lmSpecCellEaten(500, eater, origin);
+            const next = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
+            origin.removed = true;
+            flm.cells = [drawn, eater]; flm.indexedCells = { 402: drawn, 500: eater };
+            const pos = flm._lmSpecCellPos();
+            check('RA-07-01 noncanonical victim evidence: ' + kind,
+                next === expected && (!expected || (!!pos && pos.x === 500)), JSON.stringify({ next, pos }));
+        }
+
+        /* RA-07-01: every physical eat retires aliases and mass, not only the last-piece handoff. */
+        for (const kind of ['survivor-direct', 'survivor-inverse', 'survivor-canonical', 'merge-direct', 'merge-inverse', 'merge-canonical']) {
+            flm._lmSpecCellStop();
+            const merge = kind.startsWith('merge');
+            const origin = Object.assign(mkCell({ id: 411, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true, _lmGen: 1 }), { accID: 42, _lmMbTwin: null as FlipCell | null });
+            const drawn = Object.assign(mkCell({ id: 412, x: 205, y: 0, size: 90, _lmGen: 1 }), { accID: 42, _lmMbTwin: null as FlipCell | null });
+            const survivor = Object.assign(mkCell({ id: 413, x: 400, y: 0, size: merge ? 140 : 90, _lmGen: 1 }), { accID: 42 });
+            if (kind.endsWith('inverse')) drawn._lmMbTwin = origin;
+            else origin._lmMbTwin = drawn;
+            if (kind.endsWith('canonical')) origin._lmCanonId = drawn._lmCanonId = 100;
+            flm.cells = [origin, drawn, survivor, eater]; flm.indexedCells = { 411: origin, 412: drawn, 413: survivor, 500: eater };
+            flm._lmSpecCellPick(205, 0); flm._lmSpecCellPos();
+            flm._lmSpecCellEaten(merge ? 413 : 500, merge ? survivor : eater, origin);
+            origin.removed = true; drawn._lmMbTwin = null;
+            flm.cells = [drawn, survivor, eater]; flm.indexedCells = { 412: drawn, 413: survivor, 500: eater };
+            const after = flm._lmSpecCellPos();
+            const correct = !!after && after.x === 400 && after.mass === (merge ? 196 : 81) && !flm._lmSpecCell?.next;
+            flm._lmSpecCellEaten(500, eater, drawn); // repeated late observation must not change the follow
+            const repeated = flm._lmSpecCellPos();
+            flm._lmSpecCellEaten(500, eater, survivor); survivor.removed = true;
+            flm.cells = [drawn, eater]; flm.indexedCells = { 412: drawn, 500: eater };
+            const last = flm._lmSpecCellPos();
+            check('RA-07-01 late duplicate mass and next distinct eat: ' + kind, correct && !!repeated && repeated.mass === (merge ? 196 : 81) && !!last && last.x === 500,
+                JSON.stringify({ correct, repeated, last }));
+        }
+
         /* B23/B24-R1: Watch killer exact-ID acquisition resolves visible canonical twin when indexed cell is hidden/duplicate */
         flm._lmSpecCellStop();
         const hidKiller = mkCell({ id: 100, _lmCanonId: 10, nick: 'Killer', color: '#f00', x: 9999, y: 9999, size: 120, invisible: true, _lmMbPosDup: true });

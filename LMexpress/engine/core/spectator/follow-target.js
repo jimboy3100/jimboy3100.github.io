@@ -82,8 +82,8 @@
             if (!this.isSpectateEnabled && !this._isWorldSpectating)
                 return false;
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
-            if (this._isWorldSpectating)
-                this.sendSpectate();
+            if (this._isWorldSpectating && this.sendSpectate() === false)
+                return false;
             /* the main connection's sendFreeSpectate toggles (no argument): only from off (a
              * Sigmally Spectate above may have turned it on already) */
             if (!this.isFreeSpectate)
@@ -172,6 +172,8 @@
                 return null;
             }
             var now = Date.now(), cs = this.cells || [], ws = 0, wx = 0, wy = 0;
+            /* Holding a camera point or a nickname-only ghost is not a current live mass sample. */
+            t.liveMassAt = undefined;
             var curCoordRev = this._lmCoordRev || 0;
             if (t.coordRev === undefined) {
                 t.coordRev = curCoordRev;
@@ -183,19 +185,23 @@
                 t.next = null;
                 t.coordRev = curCoordRev;
             }
-            /* the observations of a cell just eaten (_lmSpecCellEaten): a tile's late copy of it is not him for 2 s */
-            var deadIds = t.deadIds && now - (t.eatAt || 0) < 2000 ? t.deadIds : null, deadCanon = deadIds ? (t.deadCanon || 0) : 0;
-            if (t.deadIds && !deadIds) {
-                t.deadIds = undefined;
-                t.deadCanon = undefined;
-            }
+            /* Each eat retires its own observations, including a merge or an eat with surviving pieces. */
+            var deadCells = t.deadCells, deadCanons = t.deadCanons;
+            if (deadCanons)
+                for (var [deadKey, until] of deadCanons) {
+                    if (until <= now)
+                        deadCanons.delete(deadKey);
+                }
+            var isDead = (c) => !!((deadCells && (deadCells.get(c) || 0) > now) ||
+                (c._lmCanonId && deadCanons && (deadCanons.get(c._lmCanonId) || 0) > now));
             var obsEligible = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
                 c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this)) &&
-                !(deadIds && (deadIds[c.id] || (deadCanon && c._lmCanonId === deadCanon)));
+                !isDead(c);
             /* the drawn copy of a hidden one: the hide step (mb-twins.js) proved them the same cell (_lmMbTwin);
              * without a canonical id (only skin variants give one) this is the one link between them */
             var visTwin = (h) => {
-                var tw = h && !h.removed && h._lmMbPosDup && !h._lmMbAmb ? h._lmMbTwin : null;
+                var tw = h && !h.removed && h._lmMbPosDup && !h._lmMbAmb && !isDead(h) &&
+                    (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(h, this)) ? h._lmMbTwin : null;
                 return obsEligible(tw) ? tw : null;
             };
             var betterObs = (a, b) => {
@@ -218,6 +224,9 @@
              * sharing its _lmCanonId before falling back to waiting (#146 B23/B24-R1). */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
+                /* An obsolete hidden observation cannot establish canonical or twin identity either. */
+                if (ic && typeof _lmMbGenCurrent === 'function' && !_lmMbGenCurrent(ic, this))
+                    ic = null;
                 var acqCell = obsEligible(ic) ? ic : null;
                 if (!acqCell) {
                     var acqCanon = (ic && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic._lmCanonId) ? ic._lmCanonId : 0;
@@ -559,6 +568,7 @@
                 t.at = now;
                 t.vd = null;
                 t.provisional = false;
+                t.liveMassAt = now;
                 t.cellMass = curCellMass;
                 t.obsMass = curObsMass;
                 /* Maintain bounded confirmed identity history for temporarily out-of-view split pieces (LM-B37),
@@ -613,6 +623,8 @@
                 var nt = t.next, ec = this.indexedCells && this.indexedCells[t.eater || 0];
                 if (obsEligible(ec))
                     nt = this._lmSpecCellOf(ec);
+                else
+                    nt.liveMassAt = undefined;
                 nt.at = now;
                 this._lmSpecCell = nt;
                 return nt;
@@ -676,7 +688,7 @@
                 cnh[c._lmCanonId] = { t: now0, misses: 0, x: c.x, y: c.y, size: c.size, mass: tm0 };
             }
             var acc = c ? ((c.accID || c._garixAccountID || 0) | 0) : 0;
-            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: now0, seq: this._connectSeq || 0, coordRev: this._lmCoordRev || 0, cellIds: ids, canonIds: cn, cellMass: cm, obsMass: om, cellHist: ch, canonHist: cnh, accId: acc || undefined };
+            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: now0, liveMassAt: now0, seq: this._connectSeq || 0, coordRev: this._lmCoordRev || 0, cellIds: ids, canonIds: cn, cellMass: cm, obsMass: om, cellHist: ch, canonHist: cnh, accId: acc || undefined };
         },
         /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
          * follow's last centre, within three radii of his whole mass and at least 1000): his split
@@ -701,16 +713,52 @@
          * @param {LmCell} victimID
          */
         _lmSpecCellEaten(eaterRawID, eaterID, victimID) {
-            var t = this._lmSpecCell;
+            const t = this._lmSpecCell;
             if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0))
                 return;
             var tracked = t.cellIds;
             var canonTracked = t.canonIds;
             var seenForeign = t.foreignIds;
-            if (seenForeign && seenForeign[victimID.id])
+            var now = Date.now();
+            var isDead = (c) => !!((t.deadCells && (t.deadCells.get(c) || 0) > now) ||
+                (c._lmCanonId && t.deadCanons && (t.deadCanons.get(c._lmCanonId) || 0) > now));
+            if ((seenForeign && seenForeign[victimID.id]) || isDead(victimID))
                 return;
             var isTrackedVictim = !!(tracked && tracked[victimID.id]) || !!(victimID._lmCanonId && canonTracked && canonTracked[victimID._lmCanonId]);
             var vAcc = (victimID.accID || victimID._garixAccountID || 0) | 0;
+            /* RA-07-01: an eat can report the hidden observation, while the followed ID is
+             * its drawn noncanonical twin. Only a current, unambiguous linked observation
+             * with no conflicting known identity can supply the missing tracked membership. */
+            var isVictimTwin = (c) => {
+                if (!c || c === victimID || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0) ||
+                    c._lmMbAmb || victimID._lmMbAmb || (victimID._lmMbTwin !== c && c._lmMbTwin !== victimID))
+                    return false;
+                if (typeof _lmMbGenCurrent === 'function' && (!_lmMbGenCurrent(victimID, this) || !_lmMbGenCurrent(c, this)))
+                    return false;
+                if (victimID._lmCanonId && c._lmCanonId && victimID._lmCanonId !== c._lmCanonId)
+                    return false;
+                var ca = (c.accID || c._garixAccountID || 0) | 0;
+                return !(vAcc && ca && vAcc !== ca);
+            };
+            if (!isTrackedVictim && tracked && !victimID._lmCanonId) {
+                var followAcc = t.accId || 0;
+                var isTrackedTwin = (c) => {
+                    if (!isVictimTwin(c) || !(tracked && tracked[c.id]) || (seenForeign && seenForeign[c.id]) ||
+                        !this.indexedCells || this.indexedCells[c.id] !== c)
+                        return false;
+                    var ca = (c.accID || c._garixAccountID || 0) | 0;
+                    return !(followAcc && ((vAcc && vAcc !== followAcc) || (ca && ca !== followAcc)));
+                };
+                isTrackedVictim = isTrackedTwin(victimID._lmMbTwin);
+                if (!isTrackedVictim && this.indexedCells) {
+                    for (var ti in tracked) {
+                        if (isTrackedTwin(this.indexedCells[Number(ti)])) {
+                            isTrackedVictim = true;
+                            break;
+                        }
+                    }
+                }
+            }
             var hasTracked = false;
             if (tracked) {
                 for (var _hk in tracked) {
@@ -724,12 +772,80 @@
                 if (t.accId ? vAcc !== t.accId : hasTracked)
                     return;
             }
-            if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0))
+            if (eaterID.removed || eaterID.isFood || eaterID.isVirus || eaterID.isEjected || !(eaterID.size > 0) || isDead(eaterID))
                 return;
             var eAcc = (eaterID.accID || eaterID._garixAccountID || 0) | 0;
             var isSamePlayerMerge = t.accId
                 ? (eAcc === t.accId)
                 : (!eAcc && !(seenForeign && seenForeign[eaterID.id]) && (eaterID.nick || '') === t.nick && eaterID.color === t.color);
+            var cs = this.cells || [];
+            var deadCells = t.deadCells || (t.deadCells = new WeakMap());
+            var deadCanons = t.deadCanons || (t.deadCanons = new Map());
+            for (var [key, until] of deadCanons) {
+                if (until <= now)
+                    deadCanons.delete(key);
+            }
+            var retire = (c) => {
+                if (c === eaterID)
+                    return;
+                deadCells.set(c, now + 2000);
+                if (tracked)
+                    delete tracked[c.id];
+                if (t.cellMass)
+                    delete t.cellMass[c.id];
+                if (t.cellHist)
+                    delete t.cellHist[c.id];
+                if (t.obsMass)
+                    delete t.obsMass['i:' + c.id];
+                if (c._lmCanonId && c._lmCanonId !== eaterID._lmCanonId) {
+                    deadCanons.set(c._lmCanonId, now + 2000);
+                    if (canonTracked)
+                        delete canonTracked[c._lmCanonId];
+                    if (t.canonHist)
+                        delete t.canonHist[c._lmCanonId];
+                    if (t.obsMass)
+                        delete t.obsMass['c:' + c._lmCanonId];
+                }
+            };
+            /* Resolve both directions before deciding whether another physical piece survives.
+             * A twin may carry the only known canonical id, so alias discovery precedes the mass/life pass. */
+            retire(victimID);
+            if (isVictimTwin(victimID._lmMbTwin))
+                retire(victimID._lmMbTwin);
+            for (var i = 0; i < cs.length; i++) {
+                var alias = cs[i];
+                if (isVictimTwin(alias))
+                    retire(alias);
+            }
+            var stillAlive = false;
+            for (var j = 0; j < cs.length; j++) {
+                var c = cs[j];
+                if (!c || c === victimID)
+                    continue;
+                if (c !== eaterID && isDead(c)) {
+                    /* Also retire history of the known canonical copies, without refreshing earlier expiries. */
+                    if (tracked)
+                        delete tracked[c.id];
+                    if (t.cellHist)
+                        delete t.cellHist[c.id];
+                    if (t.cellMass)
+                        delete t.cellMass[c.id];
+                    if (t.obsMass)
+                        delete t.obsMass['i:' + c.id];
+                    continue;
+                }
+                if (isSamePlayerMerge || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0) ||
+                    c.invisible || c._lmMbPosDup || (typeof _lmMbGenCurrent === 'function' && !_lmMbGenCurrent(c, this)))
+                    continue;
+                var cAcc = (c.accID || c._garixAccountID || 0) | 0;
+                if (t.accId) {
+                    if (cAcc === t.accId || (cAcc === 0 && (c.nick || '') === t.nick && c.color === t.color &&
+                        ((tracked && tracked[c.id]) || (c._lmCanonId && canonTracked && canonTracked[c._lmCanonId]))))
+                        stillAlive = true;
+                }
+                else if ((tracked && tracked[c.id]) || (c._lmCanonId && canonTracked && canonTracked[c._lmCanonId]))
+                    stillAlive = true;
+            }
             if (isSamePlayerMerge) {
                 if (tracked) {
                     delete tracked[victimID.id];
@@ -757,64 +873,11 @@
                 }
                 return;
             }
-            var cs = this.cells || [];
-            var isVisLive = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
-                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
-            /* an eat record of the main socket is the cell's death, also of a copy hidden behind a tile's
-             * drawn copy: that copy and every other observation of it (its Full Map twins, its canonical id)
-             * are the dead cell, shown late, not a piece he lives on with (#146 LM-B24: returning here left
-             * the follow on a copy the hide step hides next, and a late copy cancelled the pass) */
-            var dead = {};
-            dead[victimID.id] = 1;
-            if (victimID._lmMbTwin && !victimID._lmMbAmb)
-                dead[victimID._lmMbTwin.id] = 1;
-            if (tracked)
-                delete tracked[victimID.id];
-            if (t.cellMass)
-                delete t.cellMass[victimID.id];
-            if (t.cellHist)
-                delete t.cellHist[victimID.id];
-            if (t.obsMass && !victimID._lmCanonId)
-                delete t.obsMass['i:' + victimID.id];
-            /* another distinct physical piece of his still eligible in view: he lives on (that eat was not of him) */
-            var victimCanonAlive = false;
-            var stillAlive = false;
-            for (var i = 0; i < cs.length; i++) {
-                var c = cs[i];
-                if (!c || c === victimID)
-                    continue;
-                if (c._lmMbTwin === victimID && !c._lmMbAmb)
-                    dead[c.id] = 1;
-                if (dead[c.id] || !isVisLive(c))
-                    continue;
-                if (victimID._lmCanonId && c._lmCanonId === victimID._lmCanonId) {
-                    victimCanonAlive = true;
-                    continue;
-                }
-                var cAcc = (c.accID || c._garixAccountID || 0) | 0;
-                if (t.accId) {
-                    if (cAcc === t.accId || (cAcc === 0 && (c.nick || '') === t.nick && c.color === t.color &&
-                        ((tracked && tracked[c.id]) || (c._lmCanonId && canonTracked && canonTracked[c._lmCanonId]))))
-                        stillAlive = true;
-                }
-                else if ((tracked && tracked[c.id]) || (c._lmCanonId && canonTracked && canonTracked[c._lmCanonId]))
-                    stillAlive = true;
-            }
-            if (victimID._lmCanonId && !victimCanonAlive) {
-                if (canonTracked)
-                    delete canonTracked[victimID._lmCanonId];
-                if (t.canonHist)
-                    delete t.canonHist[victimID._lmCanonId];
-                if (t.obsMass)
-                    delete t.obsMass['c:' + victimID._lmCanonId];
-            }
             if (stillAlive)
                 return;
             t.eater = eaterRawID;
-            t.eatAt = Date.now();
+            t.eatAt = now;
             t.next = this._lmSpecCellOf(eaterID);
-            t.deadIds = dead;
-            t.deadCanon = victimID._lmCanonId || undefined;
         },
         /* "Watch killer" (Game Over card, lmKiller.cellId): free spectate following the cell that ate
          * me. Not in view: that id is waited for (_lmSpecCellPos; the leaderboard entry of his nick
@@ -827,7 +890,34 @@
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
                 return false;
             var ic = this.indexedCells && this.indexedCells[k.cellId];
-            var wkValid = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0;
+            var wkSeq = this._connectSeq || 0;
+            if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible'))
+                application.onSpectate();
+            /* the killer is of this connection and this death: a callback above that connected again or
+             * spawned leaves him (#146 LM-B52 pass 14a) */
+            if ((this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k)
+                return false;
+            /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
+            if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate && this.sendSpectate() === false)
+                return false;
+            if ((this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k ||
+                lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
+                return false;
+            /* both stop a previous follow (set again below); the main connection's sendFreeSpectate
+             * toggles (no argument): only from off, or Watch killer turned free spectate off */
+            if (!this.isFreeSpectate)
+                this.sendFreeSpectate();
+            /* a refused send (no socket, Sigmally's toggle still pending) left free spectate off: nothing is
+             * followed, the card stays (#146 LM-B52) */
+            if (!this.isFreeSpectate || (this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k ||
+                lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
+                return false;
+            /* Menu and send callbacks may replace the indexed observation, invalidate its source or
+             * change its twin. Resolve the representative only after those boundaries. */
+            if (ic !== (this.indexedCells && this.indexedCells[k.cellId]))
+                ic = null;
+            var wkValid = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 &&
+                (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
             var best = wkValid(ic) && !ic.invisible && !ic._lmMbPosDup ? ic : null;
             if (!best && wkValid(ic) && ic._lmCanonId) {
                 var wcs = this.cells || [];
@@ -845,24 +935,6 @@
                 if (wkValid(wtw) && !wtw.invisible && !wtw._lmMbPosDup)
                     best = wtw;
             }
-            var wkSeq = this._connectSeq || 0;
-            if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible'))
-                application.onSpectate();
-            /* the killer is of this connection and this death: a callback above that connected again or
-             * spawned leaves him (#146 LM-B52 pass 14a) */
-            if ((this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k)
-                return false;
-            /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
-            if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate)
-                this.sendSpectate();
-            /* both stop a previous follow (set again below); the main connection's sendFreeSpectate
-             * toggles (no argument): only from off, or Watch killer turned free spectate off */
-            if (!this.isFreeSpectate)
-                this.sendFreeSpectate();
-            /* a refused send (no socket, Sigmally's toggle still pending) left free spectate off: nothing is
-             * followed, the card stays (#146 LM-B52) */
-            if (!this.isFreeSpectate || (this._connectSeq || 0) !== wkSeq)
-                return false;
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             var now = Date.now();

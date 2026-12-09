@@ -79,10 +79,14 @@
     function isPlayerCell(c) {
         return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && !c.invisible && !c._lmMbPosDup && c.size > 0 && fin(c.x) && fin(c.y));
     }
-    /** @param {string} nick @param {DirectorColor} color @returns {string} */
-    function groupKey(nick, color) { return nick + '\u0001' + (color == null ? '' : String(color)); }
+    function groupColor(color) { return color == null ? '' : String(color); }
+    /** @param {string} nick @param {DirectorColor} color @param {number} [account] @returns {string} */
+    function groupKey(nick, color, account = 0) { return nick + '\u0001' + groupColor(color) + (account ? '\u0001' + account : ''); }
+    /* The same account discriminator the core cell follow reads. Zero is unknown, not an account. */
+    function cellAccount(c) { return (c.accID || c._garixAccountID || 0) | 0; }
     /*
-     * Visible player cells grouped per player (nick + colour, like the clicked-player follow).
+     * Visible player cells grouped by nick, colour and available account evidence. Known conflicting
+     * accounts are never combined; unknown-account observations stay in their legacy group.
      * Each group: key, nick, color, mass, count, x/y (mass-weighted centre), r (from the centre to the
      * farthest cell edge). Sorted by mass, then key: the same cells always give the same order.
      */
@@ -101,10 +105,10 @@
             if (!isPlayerCell(c))
                 continue;
             var nick = typeof c.nick === 'string' ? c.nick : '';
-            var key = groupKey(nick, c.color);
+            var account = cellAccount(c), key = groupKey(nick, c.color, account);
             a = map[key];
             if (!a) {
-                a = map[key] = { g: { key: key, nick: nick, color: c.color, mass: 0, count: 0, x: 0, y: 0, r: 0 }, w: 0, cells: [] }; /* the weight and the cells stay out of the group */
+                a = map[key] = { g: { key: key, nick: nick, color: c.color, account: account, mass: 0, count: 0, x: 0, y: 0, r: 0 }, w: 0, cells: [] }; /* the weight and the cells stay out of the group */
                 list.push(a);
             }
             var w = c.size * c.size;
@@ -189,7 +193,7 @@
         for (i = 0; i < groups.length; i++) {
             var g = groups[i], base = Math.sqrt(g.mass);
             out.push({
-                key: g.key, nick: g.nick, color: g.color, mass: g.mass, x: g.x, y: g.y, base: base,
+                key: g.key, nick: g.nick, color: g.color, account: g.account, mass: g.mass, x: g.x, y: g.y, base: base,
                 fight: 0, partner: null, change: 0, split: 0, top: 0, watch: 0, score: 0
             });
         }
@@ -742,22 +746,21 @@
         var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, ghostSpelling(LM, nick)) : -1;
         return k >= 0 && LM ? placed(LM.ghostCells[k]) : null;
     }
-    /* centre and mass of one group (nick + colour: the raw nick of groupCells' key) or, with
-     * color === undefined, of the biggest group with that nick's key (nickKey: a watched or followed
-     * nick; prefer: the colour followed last). Fresh every frame: no stale positions. */
+    /* Centre and mass of the exact group, or the largest individual group of a watched nick.
+     * Retain the existing name-watch colour preference; never combine contradictory accounts. */
     /** @type {DirectorPos} */
     var _pos = { x: 0, y: 0, mass: 0, color: null };
-    /** @param {LmConnection} LM @param {string} nick @param {DirectorColor} [color] @param {DirectorColor} [preferColor] @returns {DirectorPos | null} */
-    function playerPos(LM, nick, color, preferColor) {
+    /** @param {LmConnection} LM @param {string} nick @param {DirectorColor} [color] @param {DirectorColor} [preferColor] @param {number} [account] @returns {DirectorPos | null} */
+    function playerPos(LM, nick, color, preferColor, account) {
         var cs = LM.cells || [];
-        /** @type {{ w: number, x: number, y: number, color: DirectorColor } | null} */
+        /** @type {{ w: number, x: number, y: number, color: DirectorColor, key: string } | null} */
         var best = null;
         var i, c;
-        if (color !== undefined) {
-            var ws = 0, wx = 0, wy = 0;
+        if (color !== undefined || account !== undefined) {
+            var ws = 0, wx = 0, wy = 0, colorKey = groupColor(color);
             for (i = 0; i < cs.length; i++) {
                 c = cs[i];
-                if (!isPlayerCell(c) || (c.nick || '') !== nick || c.color !== color)
+                if (!isPlayerCell(c) || (c.nick || '') !== nick || groupColor(c.color) !== colorKey || cellAccount(c) !== (account || 0))
                     continue;
                 var w = c.size * c.size;
                 ws += w;
@@ -772,16 +775,16 @@
             _pos.color = color;
             return _pos;
         }
-        /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined>} */
+        /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor, key: string } | undefined>} */
         var map = Object.create(null);
         var key = nickKey(nick);
         for (i = 0; i < cs.length; i++) {
             c = cs[i];
             if (!isPlayerCell(c) || nickKey(c.nick) !== key)
                 continue;
-            var k = String(c.color), g = map[k];
+            var k = groupKey('', c.color, cellAccount(c)), g = map[k];
             if (!g)
-                g = map[k] = { w: 0, x: 0, y: 0, color: c.color };
+                g = map[k] = { w: 0, x: 0, y: 0, color: c.color, key: k };
             var w2 = c.size * c.size;
             g.w += w2;
             g.x += c.x * w2;
@@ -792,7 +795,7 @@
             if (!m)
                 continue;
             if (!best || (m.color === preferColor && best.color !== preferColor) ||
-                ((m.color === preferColor) === (best.color === preferColor) && (m.w > best.w || (m.w === best.w && mapKey < String(best.color)))))
+                ((m.color === preferColor) === (best.color === preferColor) && (m.w > best.w || (m.w === best.w && mapKey < best.key))))
                 best = m;
         }
         if (!best)
@@ -878,13 +881,13 @@
         var x = p.x, y = p.y;
         /* a fight: the middle of both players, so both stay on screen */
         if (st.sel.partner) {
-            var pk = st.sel.partner, pc = pk.indexOf('\u0001'), pr = null;
+            var pk = st.sel.partner, pr = null;
             for (var j = 0; j < st.ranked.length; j++)
                 if (st.ranked[j].key === pk) {
                     pr = st.ranked[j];
                     break;
                 }
-            var q = pr ? playerPos(LM, pk.slice(0, pc), pr.color) : null;
+            var q = pr ? playerPos(LM, pr.nick, pr.color, undefined, pr.account || 0) : null;
             if (q) {
                 x = (x + q.x) / 2;
                 y = (y + q.y) / 2;
@@ -892,19 +895,23 @@
         }
         return hold(x, y, tm);
     }
-    /* centre and mass of the one group of a key (nick + colour): the colour comes back as a string in the
-     * key, so the group is found by its key first; the camera and the broadcast HUD resolve the same group */
+    /* The camera and broadcast HUD resolve the same account-discriminated group, including between scoring ticks. */
     /** @param {LmConnection} LM @param {string} key @returns {DirectorPos | null} */
     function keyPos(LM, key) {
-        var cut = key.indexOf('\u0001'), col = key.slice(cut + 1), cur = null;
-        for (var i = 0; i < st.ranked.length; i++)
-            if (st.ranked[i].key === key) {
-                cur = st.ranked[i];
-                break;
-            }
-        if (!cur && !col)
+        var cut = key.indexOf('\u0001'), col = key.slice(cut + 1), account = 0;
+        for (var i = 0; i < st.ranked.length; i++) {
+            var cur = st.ranked[i];
+            if (cur.key === key)
+                return playerPos(LM, cur.nick, cur.color, undefined, cur.account || 0);
+        }
+        if (cut < 0)
             return null;
-        return playerPos(LM, key.slice(0, cut), cur ? cur.color : col);
+        var ac = col.lastIndexOf('\u0001');
+        if (ac >= 0) {
+            account = Number(col.slice(ac + 1)) | 0;
+            col = col.slice(0, ac);
+        }
+        return playerPos(LM, key.slice(0, cut), col, undefined, account);
     }
     /** @param {number} x @param {number} y @param {number} tm @returns {DirectorTarget} */
     function hold(x, y, tm) {
@@ -1477,8 +1484,8 @@
             if (ov && ov.offsetParent !== null && W.application && typeof W.application.onSpectate === 'function')
                 W.application.onSpectate();
             /* World Spectate: Q from it goes to the follow camera, so leave it with Spectate first */
-            if ((!LM.isSpectateEnabled || LM._isWorldSpectating) && typeof LM.sendSpectate === 'function')
-                LM.sendSpectate();
+            if ((!LM.isSpectateEnabled || LM._isWorldSpectating) && typeof LM.sendSpectate === 'function' && LM.sendSpectate() === false)
+                return;
             if (!LM.isFreeSpectate)
                 LM.sendFreeSpectate();
         }
@@ -2365,16 +2372,33 @@
         var parts = [];
         var sig;
         if (f != null) {
-            /* the mass: of his cells in view, else of the #1's ghost the camera goes to (rowPlaced),
-             * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one). The auto
-             * camera's choice is its own group (nick + colour, as target() finds it), not the biggest of that nick */
-            var ak = st.sel.key && autoSteers(LM) ? st.sel.key : null;
-            var p = !f || !LM ? null : ak ? keyPos(LM, ak) : playerPos(LM, f, undefined, st.manual && st.manual.type === 'player' ? st.manual.color : undefined), mass = p ? p.mass : null, g;
-            if (!p) {
-                if (!st.manual && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0))
-                    mass = _obs.mass;
-                else if ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0)
-                    mass = g.mass;
+            /* A core follow owns its mass. Do not select another same-name group or ghost when its
+             * confirmed live observation is absent, provisional or obsolete. A held position is not mass evidence. */
+            var core = LM && !(st.manual && st.manual.type === 'player') ? LM._lmSpecCell : null;
+            var mass = null;
+            if (core && LM) {
+                var age = typeof core.liveMassAt === 'number' ? Date.now() - core.liveMassAt : Infinity;
+                if (camMode(LM) === 'follow' && !core.id && !core.provisional &&
+                    (core.seq || 0) === (LM._connectSeq || 0) && age >= 0 && age <= 2000 &&
+                    fin(core.mass) && core.mass >= 0)
+                    mass = core.mass;
+            }
+            else {
+                var auto = autoSteers(LM), ak = st.sel.key && auto ? st.sel.key : null;
+                if (auto && !ak)
+                    mass = rowPlaced(LM, 0) ? _obs.mass : null;
+                else {
+                    var p = !f || !LM ? null : ak ? keyPos(LM, ak) : playerPos(LM, f, undefined, st.manual && st.manual.type === 'player' ? st.manual.color : undefined), g;
+                    mass = p ? p.mass : null;
+                    /* A lost auto group must not borrow a same-name player's mass. Name-watch and
+                     * existing ordinary leaderboard policies remain unchanged. */
+                    if (!p && !auto) {
+                        if (!st.manual && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0))
+                            mass = _obs.mass;
+                        else if ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0)
+                            mass = g.mass;
+                    }
+                }
             }
             var rank = lbRank(LM, f);
             if (cfg.bcName)

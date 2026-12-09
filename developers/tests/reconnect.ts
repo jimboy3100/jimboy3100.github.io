@@ -5744,7 +5744,7 @@ pending.push((async () => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     interface DPt { x: number; y: number }
     interface DMark { name: string; x: number; y: number; zoom: number; vnr?: number }
-    interface DCell { id: number; nick: string; x: number; y: number; size: number; color: string }
+    interface DCell { id: number; nick: string; x: number; y: number; size: number; color?: string | number | null | undefined; accID?: number | undefined; _garixAccountID?: number | undefined }
     interface DLM {
         play: boolean; isFreeSpectate: boolean; isSpectateEnabled: boolean; playerCellsMulti: unknown[]; viewX: number; viewY: number; zoomValue: number;
         cells: DCell[]; leaderboard: unknown[]; ghostCells: unknown[]; _connectSeq: number; vnr: number; vector: number[][];
@@ -5765,7 +5765,7 @@ pending.push((async () => {
     /* the real follow helpers of follow-target.js */
     const follow = (new Function('return ({' + ft.symbol('_lmSpecLbCheck') + ',\n' + ft.symbol('_lmSpecCellStop') + '});') as () => Pick<DLM, '_lmSpecLbCheck' | '_lmSpecCellStop'>)();
     const cell = (nick: string, id: number, x: number, y: number, size = 100, color = '#ff0000'): DCell => ({ id, nick, x, y, size, color });
-    const mk = () => {
+    const mk = (inspect = false) => {
         const rt = { clock: 1000, rafs: [] as Array<() => void>, writes: 0, hooks: new Map<string, (d: unknown) => void>(), emits: 0 };
         const store = new Map<string, string>();
         const doc = {
@@ -5786,7 +5786,8 @@ pending.push((async () => {
         };
         ctx.window = ctx;
         vm.createContext(ctx);
-        for (const code of libs) vm.runInContext(code, ctx);
+        for (const code of libs) vm.runInContext(inspect && code === libs[2] ? code.replace(
+            '    api._onLeaderboard = onLeaderboard;', '    api._onLeaderboard = onLeaderboard; W.__directorFixture = { st, groupCells, scoreGroups, keyPos, playerPos, target, bcSync };') : code, ctx);
         const LM: DLM = {
             play: false, isFreeSpectate: true, isSpectateEnabled: true, playerCellsMulti: [], viewX: 0, viewY: 0, zoomValue: 1,
             cells: [], leaderboard: [], ghostCells: [], _connectSeq: 1, vnr: 0, vector: [[0, 0], [1, 0], [1, 1], [0, 1]],
@@ -5935,6 +5936,96 @@ pending.push((async () => {
             check('#146 LM-DIR-WATCH-CAPACITY add-under-cursor reports false on a full watchlist, true when added and for one already listed',
                 full === false && dup === false && ok === true && again === true && D.watchlist().length === max && D.watchlist().indexOf('New') >= 0, JSON.stringify([full, dup, ok, again, D.watchlist().length]));
         }
+    }
+    /* #146 RA-07-05/07: the real core follow and Director use the same observation identity and mass.
+     * Private Director accessors exist only in this test's isolated module copy. */
+    {
+        type DG = { key: string; nick: string; color?: DCell['color']; account?: number; x: number; mass: number; count: number };
+        type DP = DPt & { mass: number };
+        type DI = { st: { auto: boolean; sel: { key: string | null; partner: string | null }; ranked: DG[] };
+            groupCells(c: DCell[]): DG[]; scoreGroups(c: DG[], tracks: object, opts: object): DG[];
+            keyPos(L: DLM, key: string): DP | null; playerPos(L: DLM, nick: string, color?: DCell['color'], prefer?: DCell['color']): DP | null;
+            target(L: DLM, tm: number): DPt | null; bcSync(on: boolean): void };
+        type DR = { id?: number; mass: number; x: number; y: number; nick: string; seq: number; at: number; liveMassAt?: number; provisional?: boolean; vd?: number };
+        type DL = DLM & { _lmSpecCell: DR | null; indexedCells: Record<number, DCell>; viewXTrue: number; viewYTrue: number;
+            _lmSpecCellOf(c: DCell): DR; _lmSpecCellPos(): DR | null };
+        const named = (id: number, x: number, size: number, account?: number, color = '#f00'): DCell => Object.assign(cell('Twin', id, x, 0, size, color), { accID: account, targetSize: size });
+        const hud = (r: ReturnType<typeof mk>) => {
+            const masses: number[] = [];
+            r.ctx.application = { shortMassFormat: (m: number) => { masses.push(m); return String(m); } };
+            const doc = r.ctx.document as { createTextNode?: (s: string) => unknown; createElement?: () => unknown };
+            doc.createTextNode = (s: string) => ({ textContent: s });
+            doc.createElement = () => ({ style: { setProperty() { } }, setAttribute() { }, appendChild() { }, removeChild() { }, firstChild: null,
+                classList: { toggle() { }, add() { } }, offsetWidth: 100, offsetHeight: 20 });
+            const internal = r.ctx.__directorFixture as DI;
+            return { internal, mass: () => { masses.length = 0; internal.bcSync(true); return masses.at(-1) ?? null; } };
+        };
+        const coreMethods = ['_lmSpecCellOf', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellNear'].map((n) => ft.symbol(n)).join(',\n');
+        const coreMass = (kind: string): number | null => {
+            const r = mk(true), { ctx } = r, { internal, mass } = hud(r);
+            let clock = 10000;
+            class TestDate extends Date { static override now(): number { return clock; } }
+            ctx.Date = TestDate; ctx.LMHudHelpers = { camLocked: false };
+            const red = named(1, 10, 100, 11), blue = named(2, 900, 200, 22, '#00f'), same = named(3, 3000, 200, 33);
+            const L = Object.assign(r.LM, { indexedCells: { 1: red, 2: blue }, viewXTrue: 0, viewYTrue: 0 }) as unknown as DL; /* test-only methods installed immediately below */
+            L.cells = [red, blue]; L.leaderboard = [{ nick: 'Twin' }];
+            Object.assign(L, (new Function('Date', 'window', 'lmGhostListExpired', 'lmGhostOfName', '_lmMbGenCurrent', 'return ({' + coreMethods + '});') as (...args: unknown[]) => object)(
+                TestDate, ctx, () => false, () => L.ghostCells.length ? 0 : -1, () => true));
+            L._lmSpecCell = L._lmSpecCellOf(red);
+            switch (kind) {
+                case 'same-color': L.cells = [red, same]; L.indexedCells = { 1: red, 3: same }; L._lmSpecCellPos(); break;
+                case 'split': { const piece = named(4, 200, 100, 11); L.cells = [red, piece, blue]; L.indexedCells[4] = piece; L._lmSpecCellPos(); break; }
+                case 'lost': L.cells = [blue]; delete L.indexedCells[1]; L._lmSpecCellPos(); break;
+                case 'ghost': L.cells = [blue]; delete L.indexedCells[1]; L.ghostCells = [{ x: 100, y: 100, mass: 777 }]; L._lmSpecCellPos(); break;
+                case 'held': L.cells = []; L.indexedCells = {}; L._lmSpecCell.vd = 100; L.viewXTrue = 9; clock += 3000; L._lmSpecCellPos(); break;
+                case 'stale-clock': clock += 2001; break;
+                case 'future': clock--; break;
+                case 'generation': L._connectSeq = 2; break;
+                case 'waiting': L._lmSpecCell = { nick: 'Twin', id: 9, x: 0, y: 0, mass: 123, seq: 1, at: clock }; break;
+                case 'provisional': L._lmSpecCell.provisional = true; break;
+                case 'locked': ctx.LMHudHelpers.camLocked = true; break;
+                case 'playing': L.play = true; break;
+                case 'zero': L._lmSpecCell.mass = 0; break;
+                case 'reacquired': L.cells = [blue]; L._lmSpecCellPos(); L.cells = [red, blue]; clock += 100; L._lmSpecCellPos(); break;
+                case 'auto': L._lmSpecCell = null; internal.st.auto = true; internal.st.ranked = internal.groupCells([red]); internal.st.sel.key = internal.st.ranked[0].key; break;
+            }
+            return mass();
+        };
+        const massCases: Array<[string, number | null]> = [['ordinary', 100], ['same-color', 100], ['split', 200], ['lost', null], ['ghost', null],
+            ['held', null], ['stale-clock', null], ['future', null], ['generation', null], ['waiting', null], ['provisional', null], ['locked', null],
+            ['playing', null], ['zero', 0], ['reacquired', 100], ['auto', 100]];
+        for (const [kind, expected] of massCases) { const result = coreMass(kind); check('#146 RA-07-05 Director live mass ' + kind, result === expected, JSON.stringify({ result, expected })); }
+        const r = mk(true), { LM, ctx } = r, { internal: I, mass } = hud(r);
+        const a = named(1, 1000, 100, 1), b = named(2, -3000, 200, 2), ap = named(3, 1200, 100, 1), u = named(4, 5000, 100),
+            hidden = Object.assign(named(5, 1000, 100, 1), { invisible: true }), otherColor = named(6, 500, 100, 2, '#00f'),
+            unc = Object.assign(named(7, 4000, 100, 3), { color: undefined }), unc2 = Object.assign(named(8, 6000, 100, 4), { color: null });
+        const groups = I.groupCells([a, b]), same = I.groupCells([a, ap]), old = I.groupCells([named(10, 100, 100, 0), named(11, 300, 100)]);
+        check('#146 RA-07-07 distinct known account groups', groups.length === 2);
+        check('#146 RA-07-07 group order independence', JSON.stringify(groups) === JSON.stringify(I.groupCells([b, a])));
+        check('#146 RA-07-07 same account split pieces', same.length === 1 && same[0].mass === 200 && same[0].x === 1100);
+        check('#146 RA-07-07 unknown and known evidence separate', I.groupCells([a, u]).length === 2);
+        const gh = I.groupCells([a, hidden]); check('#146 RA-07-07 hidden duplicate excluded', gh.length === 1 && gh[0].mass === 100);
+        check('#146 RA-07-07 distinct colours', I.groupCells([a, otherColor]).length === 2);
+        check('#146 RA-07-07 unknown legacy grouping', old.length === 1 && old[0].mass === 200);
+        check('#146 RA-07-07 shared existing account fallback', I.groupCells([Object.assign(named(12, 100, 100), { _garixAccountID: 1 }), Object.assign(named(13, 300, 100), { _garixAccountID: 2 })]).length === 2);
+        check('#146 RA-07-07 unsigned account values', I.groupCells([named(14, 100, 100, 0xffffffff), named(15, 300, 100, 0xfffffffe)]).length === 2);
+        const first = I.groupCells([a])[0], second = I.groupCells([b])[0], exact = (p: DP | null, x: number, m: number): boolean => !!p && p.x === x && p.mass === m;
+        LM.cells = [a, b]; I.st.ranked = I.scoreGroups(groups, {}, {});
+        check('#146 RA-07-07 ranked exact group', exact(I.keyPos(LM, first.key), 1000, 100));
+        I.st.ranked = []; check('#146 RA-07-07 exact group between scoring ticks', exact(I.keyPos(LM, first.key), 1000, 100));
+        LM.cells = [b]; check('#146 RA-07-07 absent group does not resolve rival', I.keyPos(LM, first.key) === null);
+        LM.cells = [a, b]; check('#146 RA-07-07 existing name-watch policy chooses separate group', exact(I.playerPos(LM, 'Twin', undefined, '#f00'), -3000, 400));
+        I.st.auto = true; I.st.ranked = I.scoreGroups(groups, {}, {}); I.st.sel.key = first.key; I.st.sel.partner = second.key;
+        const fight = I.target(LM, 10000); check('#146 RA-07-07 fight partner exact group', !!fight && fight.x === -1000);
+        check('#146 RA-07-07 auto HUD own group', mass() === 100);
+        LM.cells = [b]; check('#146 RA-07-07 lost auto HUD mass omitted', mass() === null);
+        LM.leaderboard = [{ nick: 'Twin' }]; LM.ghostCells = [{ x: 800, y: 0, mass: 777 }]; ctx.LM_OBS_RESOLVED = 1;
+        ctx.lmGhostObsAtRow = (_lm: unknown, _i: number, o: Record<string, unknown>) => Object.assign(o, { x: 800, y: 0, mass: 777, status: 1 });
+        ctx.lmGhostListExpired = () => false;
+        I.st.sel.key = null; check('#146 RA-07-07 top ghost HUD uses its row observation', mass() === 777);
+        LM.cells = [unc, unc2]; const key = I.groupCells([unc])[0].key; I.st.ranked = I.scoreGroups(I.groupCells(LM.cells), {}, {});
+        check('#146 RA-07-07 unknown colour exact account', exact(I.keyPos(LM, key), 4000, 100));
+        I.st.ranked = []; check('#146 RA-07-07 unknown colour exact account between ticks', exact(I.keyPos(LM, key), 4000, 100));
     }
     /* the zoom of a bookmark only while the Director steers: locked, following, playing, Multibox and fixed spectate
      * write none, and a cancelled zoom never resumes */
@@ -6601,6 +6692,93 @@ pending.push((async () => {
             ok.r === true && !!ok.spec && refused.r === false && refused.spec === null && moved.r === false && moved.spec === null && moved.sends.length === 0,
             JSON.stringify({ ok, refused, moved }));
     }
+    /* #146 RA-07-02: immediate and delayed acquisition require current source evidence.
+     * Exercise the real follow methods and generation predicate; only transport, DOM and clock are controlled. */
+    {
+        type WCell = FCell & { spectator?: number; _lmGen?: number; invisible?: boolean; _lmMbPosDup?: boolean; _lmMbAmb?: boolean; _lmMbTwin?: WCell | null };
+        type WK = FLm & { _lmKiller: { nick: string; mass: number; cellId: number }; isSpectateEnabled: boolean; _lmWatchKiller(): boolean; sendFreeSpectate(): boolean };
+        const genSrc = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-twins.js'), 'mb-twins.js').symbol('_lmMbGenCurrent');
+        const make = () => {
+            const generations: Record<number, number> = { 17: 2, 18: 2 };
+            let clock = 10000, focus = 1;
+            let menu = (): void => {};
+            const app = { onSpectate() { menu(); } };
+            const proto = (new Function('_lmMbSrcGen', 'Date', 'lmGhostListExpired', 'lmGhostOfName', 'window', 'lmMultiboxControlledPlayer', 'application', '$',
+                genSrc + '\nreturn ({' + methods + '});') as (...a: unknown[]) => object)(
+                generations, { now: () => clock }, () => false, () => -1, { application: app }, () => focus, app, () => ({ is: () => true }));
+            const cell = (o: Partial<WCell> & { id: number }): WCell => Object.assign({ nick: 'K', color: '#f00', size: 100, targetSize: 100, x: 900, y: 10 }, o);
+            const h = cell({ id: 21, x: 100, spectator: 0, _lmGen: 1, invisible: true, _lmMbPosDup: true });
+            const v = cell({ id: 22, spectator: 17, _lmGen: 2 });
+            const other = cell({ id: 23, x: -900, size: 300, spectator: 18, _lmGen: 2 });
+            h._lmMbTwin = v;
+            const L = Object.assign(Object.create(proto), {
+                play: false, isFreeSpectate: true, isSpectateEnabled: true, _connectSeq: 1, cells: [h, v, other], indexedCells: { 21: h, 22: v, 23: other },
+                ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, _lmKiller: { nick: 'K', mass: 100, cellId: 21 },
+                sendSpectate() {}, sendFreeSpectate(this: WK) { this.isFreeSpectate = true; return true; }
+            }) as WK;
+            return { L, h, v, other, generations, cell, advance(ms: number) { clock += ms; }, setMenu(fn: () => void) { menu = fn; }, setFocus(n: number) { focus = n; } };
+        };
+        const immediate: Array<[string, boolean, number | null]> = [
+            ['direct', false, 100], ['direct-stale', false, 0], ['twin', false, 900], ['stale-twin', false, 0], ['stale-origin', false, 0],
+            ['canon', false, 900], ['stale-canon', false, 0], ['stale-canon-origin', false, 0], ['canon-later', false, -900], ['ambiguous', false, 0], ['unknown', false, 900],
+            ['menu-stale', false, 0], ['menu-removed', false, 0], ['menu-unlinked', false, 0], ['menu-replaced', false, 0], ['send-stale', false, 0],
+            ['send-death', false, null], ['send-play', false, null], ['send-refused', false, null], ['menu-generation', false, null], ['unit-focus', false, null],
+            ['stale-origin', true, 0], ['stale-canon-origin', true, 0], ['stale-twin', true, 0], ['stale-canon', true, 0], ['twin', true, 900], ['canon', true, 900]
+        ];
+        for (const [kind, nextUpdate, expected] of immediate) {
+            const { L, h, v, other, generations, cell, advance, setMenu, setFocus } = make();
+            switch (kind) {
+                case 'direct': h.invisible = false; h._lmMbPosDup = false; break;
+                case 'direct-stale': h.invisible = false; h._lmMbPosDup = false; h._lmGen = 0; break;
+                case 'stale-twin': v._lmGen = 1; break;
+                case 'stale-origin': h._lmGen = 0; break;
+                case 'canon': h._lmCanonId = v._lmCanonId = 7; h._lmMbTwin = null; break;
+                case 'stale-canon': h._lmCanonId = v._lmCanonId = 7; h._lmMbTwin = null; v._lmGen = 1; break;
+                case 'stale-canon-origin': h._lmCanonId = v._lmCanonId = 7; h._lmMbTwin = null; h._lmGen = 0; break;
+                case 'canon-later': h._lmCanonId = v._lmCanonId = other._lmCanonId = 7; h._lmMbTwin = null; v._lmGen = 1; break;
+                case 'ambiguous': h._lmMbAmb = true; break;
+                case 'unknown': delete h._lmGen; delete v._lmGen; break;
+                case 'menu-stale': setMenu(() => { generations[17] = 3; }); break;
+                case 'menu-removed': setMenu(() => { v.removed = true; }); break;
+                case 'menu-unlinked': setMenu(() => { h._lmMbTwin = null; }); break;
+                case 'menu-replaced': setMenu(() => { L.indexedCells[21] = cell({ id: 21, x: 7000, _lmGen: 1 }); }); break;
+                case 'send-stale': L.isFreeSpectate = false; L.sendFreeSpectate = () => { generations[17] = 3; L.isFreeSpectate = true; return true; }; break;
+                case 'send-death': L.isFreeSpectate = false; L.sendFreeSpectate = () => { L._lmKiller = { nick: 'other', mass: 90, cellId: 23 }; L.isFreeSpectate = true; return true; }; break;
+                case 'send-play': L.isFreeSpectate = false; L.sendFreeSpectate = () => { L.play = true; L.isFreeSpectate = true; return true; }; break;
+                case 'send-refused': L.isFreeSpectate = false; L.sendFreeSpectate = () => false; break;
+                case 'menu-generation': setMenu(() => { L._connectSeq = 2; }); break;
+                case 'unit-focus': setFocus(2); break;
+            }
+            const started = L._lmWatchKiller();
+            if (nextUpdate && started) { advance(10); L._lmSpecCellPos(); }
+            const rec = L._lmSpecCell;
+            check('#146 RA-07-02 ' + kind + (nextUpdate ? ' after next update' : ' immediate'),
+                started === (expected !== null) && (rec?.x ?? null) === expected && (expected !== 0 || rec?.id === 21), JSON.stringify({ started, rec, expected }));
+        }
+        /* Begin with no observation, so delayed acquisition is exercised even on the failing baseline. */
+        const delayedCases: Array<[string, number, number | null]> = [
+            ['fresh-twin', 900, 900], ['fresh-canon', 900, 900], ['fresh-direct', 100, 100], ['stale-direct', 0, 0],
+            ['stale-origin', 0, 0], ['stale-canon-origin', 0, 0], ['stale-representative', 0, 0], ['stale-canon-representative', 0, 0],
+            ['recover-origin', 0, 900], ['recover-representative', 0, 900], ['expire-origin', 0, null]
+        ];
+        for (const [kind, first, final] of delayedCases) {
+            const { L, h, v, advance } = make();
+            L.cells = []; L.indexedCells = {};
+            const started = L._lmWatchKiller(), waiting = L._lmSpecCell?.id === 21 && L._lmSpecCell.x === 0;
+            L.cells = [h, v]; L.indexedCells = { 21: h, 22: v };
+            if (kind.includes('canon')) { h._lmCanonId = v._lmCanonId = 7; h._lmMbTwin = null; }
+            if (kind.includes('origin')) h._lmGen = 0;
+            if (kind.includes('representative')) v._lmGen = 1;
+            if (kind === 'stale-direct' || kind === 'fresh-direct') { h.invisible = false; h._lmMbPosDup = false; h._lmMbTwin = null; if (kind === 'stale-direct') h._lmGen = 0; }
+            advance(10);
+            const rec = L._lmSpecCellPos(), firstX = rec?.x, firstId = rec?.id;
+            if (kind === 'recover-origin') { h._lmGen = 1; advance(10); L._lmSpecCellPos(); }
+            if (kind === 'recover-representative') { v._lmGen = 2; advance(10); L._lmSpecCellPos(); }
+            if (kind === 'expire-origin') { advance(5000); L._lmSpecCellPos(); }
+            check('#146 RA-07-02 delayed ' + kind, started && waiting && firstX === first && (first !== 0 || firstId === 21) && (L._lmSpecCell?.x ?? null) === final,
+                JSON.stringify({ started, waiting, firstX, firstId, final: L._lmSpecCell }));
+        }
+    }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)',
         /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
@@ -6625,6 +6803,10 @@ pending.push((async () => {
     check('134 B17 P1 in control: free spectate answers true', mk(true, true)._lmSpecFree() === true);
     const sw = mk(false, true);
     check('134 B17 P1 in control: the follow camera switches to free spectate', sw._lmSpecFree() === true && sw.sent.join() === 'free', sw.sent.join());
+    const refusedWorld = mk(false, true);
+    refusedWorld._isWorldSpectating = true;
+    refusedWorld.sendSpectate = function () { this.sent.push('spectate'); return false; };
+    check('#146 RA-07-03 refused World Spectate first phase cannot send free spectate', !refusedWorld._lmSpecFree() && refusedWorld.sent.join() === 'spectate' && refusedWorld._isWorldSpectating);
     controlled = 2;
     check('134 B17 P2 has the focus: refused in free spectate', mk(true, true)._lmSpecFree() === false);
     const no = mk(false, true);
@@ -6722,10 +6904,10 @@ pending.push((async () => {
      * on a shortcut row above the map or on a button pans nothing, a click on the map pans; a rebuilt minimap node
      * gets the mouse and its listeners (once per node) and the old node's hover is dropped */
     {
-        interface MmNode { id: string; on: Record<string, Array<(e?: unknown) => void>>; style: { pointerEvents: string; cursor: string; getPropertyPriority(p: string): string }; addEventListener(t: string, f: (e?: unknown) => void): void }
-        const node = (id: string): MmNode => ({ id, on: {}, style: { pointerEvents: '', cursor: '', getPropertyPriority: () => '' }, addEventListener(t, f) { (this.on[t] || (this.on[t] = [])).push(f); } });
-        let cur = node('A');
-        const nA = cur;
+        interface MmNode { id: string; on: Record<string, Array<(e?: unknown) => void>>; style: { pointerEvents: string; cursor: string; priority: string; getPropertyPriority(p: string): string }; addEventListener(t: string, f: (e?: unknown) => void): void }
+        const node = (id: string): MmNode => ({ id, on: {}, style: { pointerEvents: '', cursor: '', priority: '', getPropertyPriority() { return this.priority; } }, addEventListener(t, f) { (this.on[t] || (this.on[t] = [])).push(f); } });
+        const nA = node('A');
+        let cur: MmNode | null = nA;
         const LMw: { _isWorldSpectating: boolean; isLegendWorld: boolean; play: boolean; _lmMmHover?: boolean; mapSize: number; viewX: number; viewY: number; mapMinX: number; mapMaxX: number; mapMinY: number; mapMaxY: number; _worldSpecPanX?: number; _worldSpecPanY?: number } =
             { _isWorldSpectating: true, isLegendWorld: true, play: false, mapSize: 1000, viewX: 0, viewY: 0, mapMinX: -500, mapMaxX: 500, mapMinY: -500, mapMaxY: 500 };
         const S = (new Function('LM', 'document', 'ogario', 'defaultSettings', 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});') as (...a: unknown[]) => { miniMap?: unknown; _lmMmSpecPE(): void; _lmMmSpecClick(e: unknown): void })(
@@ -6752,6 +6934,51 @@ pending.push((async () => {
         S._lmMmSpecPE();
         check('#146 LM-SOFT-MAP-02 a rebuilt minimap node in World Spectate gets the mouse and its listeners, the old node\'s hover is dropped; A, B, A adds none twice',
             hovered && rebuilt && back, JSON.stringify({ hovered, rebuilt, back, a: n(nA), b: n(nB), pe: nB.style.pointerEvents, hover: LMw._lmMmHover }));
+        /* RA-07-08: detached and obsolete nodes cannot own hover, input or desktop styles. */
+        const hoveredNow = () => Boolean(LMw._lmMmHover);
+        const click = { clientX: 240, clientY: 310, target: onCanvas };
+        const clearPan = () => { delete LMw._worldSpecPanX; delete LMw._worldSpecPanY; };
+        const panUnset = () => LMw._worldSpecPanX === undefined && LMw._worldSpecPanY === undefined;
+        const stylesClear = (m: MmNode) => m.style.pointerEvents === '' && m.style.cursor === '';
+        nA.on.mouseenter![0]!();
+        cur = null; S._lmMmSpecPE();
+        const removed = !hoveredNow() && stylesClear(nA);
+        cur = nA; S._lmMmSpecPE();
+        const restored = !hoveredNow() && n(nA) === 3 && nA.style.pointerEvents === 'auto';
+        nA.on.mouseenter![0]!();
+        check('#146 RA-07-08 removal and reinsertion relinquish and restore only the current node', removed && restored && hoveredNow(), JSON.stringify({ removed, restored }));
+        cur = nB; S._lmMmSpecPE();
+        const oldStyles = stylesClear(nA);
+        nA.on.mouseenter![0]!();
+        const staleEnter = !hoveredNow();
+        nB.on.mouseenter![0]!(); nA.on.mouseleave![0]!();
+        const staleLeave = hoveredNow();
+        clearPan(); nA.on.click![0]!(click);
+        const staleClick = panUnset();
+        clearPan(); nB.on.click![0]!(click);
+        const activeClick = Number.isFinite(LMw._worldSpecPanX) && Number.isFinite(LMw._worldSpecPanY);
+        check('#146 RA-07-08 obsolete listeners cannot enter, leave or pan the current minimap', oldStyles && staleEnter && staleLeave && staleClick && activeClick, JSON.stringify({ oldStyles, staleEnter, staleLeave, staleClick, activeClick }));
+        cur = nA; S._lmMmSpecPE(); nA.on.mouseenter![0]!();
+        nA.style.priority = 'important'; nA.style.pointerEvents = 'none'; nA.style.cursor = 'touch';
+        S._lmMmSpecPE(); clearPan(); nA.on.mouseenter![0]!(); nA.on.click![0]!(click);
+        const touchOwned = !hoveredNow() && panUnset() && nA.style.pointerEvents === 'none' && nA.style.cursor === 'touch';
+        nA.style.priority = ''; S._lmMmSpecPE(); nA.on.mouseenter![0]!();
+        const touchReleased = hoveredNow() && n(nA) === 3 && nA.style.pointerEvents === 'auto';
+        check('#146 RA-07-08 touch ownership is preserved and desktop listeners resume once', touchOwned && touchReleased, JSON.stringify({ touchOwned, touchReleased }));
+        const mobile = node('mobile'); mobile.style.priority = 'important'; mobile.style.pointerEvents = 'none'; mobile.style.cursor = 'touch';
+        cur = mobile; S._lmMmSpecPE();
+        const mobileReplacement = !hoveredNow() && stylesClear(nA) && n(mobile) === 0 && mobile.style.pointerEvents === 'none' && mobile.style.cursor === 'touch';
+        cur = nA; S._lmMmSpecPE();
+        cur = nB; clearPan(); nA.on.click![0]!(click);
+        const beforeDraw = panUnset(); S._lmMmSpecPE(); nB.on.mouseenter![0]!();
+        LMw.play = true; clearPan(); nB.on.click![0]!(click);
+        const beforePlayDraw = panUnset(); S._lmMmSpecPE();
+        const playCleared = !hoveredNow() && stylesClear(nB);
+        check('#146 RA-07-08 mobile replacement and pre-draw mode/DOM changes reject obsolete clicks', mobileReplacement && beforeDraw && beforePlayDraw && playCleared, JSON.stringify({ mobileReplacement, beforeDraw, beforePlayDraw, playCleared }));
+        LMw.play = false; S._lmMmSpecPE(); nB.on.mouseenter![0]!();
+        cur = null; S._lmMmSpecPE(); LMw.play = true; S._lmMmSpecPE();
+        cur = nB; S._lmMmSpecPE();
+        check('#146 RA-07-08 reinsert after disabling while detached does not revive styles or hover', stylesClear(nB) && !hoveredNow(), JSON.stringify({ style: nB.style, hover: hoveredNow() }));
     }
 })();
 
@@ -8221,7 +8448,7 @@ pending.push((async () => {
         sent.length = 0;
         Object.assign(lm, { isFreeSpectate: true, _isWorldSpectating: false, _worldSpecPanX: 5, _worldSpectatePending: false, _worldSpectatePendingUrl: null });
         const bctx: Record<string, unknown> = {
-            console: silent, legendmod: lm, ogario: { showFood: true }, defaultmapsettings: { autoHideFood: false },
+            console: silent, legendmod: lm, ogario: lm, defaultmapsettings: { autoHideFood: true },
             app: { serverType: 'expandingland', ws: lm.ws, gameServerAddress: (u: string) => u, hideMenu() { hidden++; } },
             core: { connect() { } }, WebSocket: { CLOSING: 2, CLOSED: 3 },
             _lmAddrHostIs: () => true, lmSetFreeSpectate: ctx.lmSetFreeSpectate,
@@ -8232,19 +8459,23 @@ pending.push((async () => {
         ctx.document = {};
         bctx.document = ctx.document;
         bctx.window = bctx;
+        ctx.legendmod = lm; ctx.application = bctx.app; ctx.defaultmapsettings = bctx.defaultmapsettings;
+        lm.showFood = true;
         (lm as { socket?: unknown }).socket = { readyState: 1 };
         vm.createContext(bctx);
         vm.runInContext(btn, bctx);
         const h = handler as (() => void) | null;
         if (h) h();
-        const btnKept = hidden === 1 && lm._isWorldSpectating === false && lm.isFreeSpectate === true && lm._worldSpecPanX === 5 &&
+        const btnKept = hidden === 0 && lm.showFood === true && !lm._lmFoodAutoHid && lm._isWorldSpectating === false && lm.isFreeSpectate === true && lm._worldSpecPanX === 5 &&
             lm._worldSpectatePending === true && lm._worldSpectatePendingUrl === lm.ws && sent.length === 0;
+        wire = true;
+        const btnSent = lm._lmWorldSpectateFlush() && !lm._lmWorldSpectateFlush() && Number(hidden) === 1 && !lm.showFood && lm._lmFoodAutoHid === true && sent.join() === '55';
         /* the open and the key send a waiting request (ws-client onOpen, packet-dispatcher _lmOp241) */
         const wcBody = sourceAst.symbols(rd('LMexpress/engine/core/world/ws-client.js'), 'ws-client.js').body('onOpen');
         const pdBody = sourceAst.symbols(rd('LMexpress/engine/core/world/packet-dispatcher.js'), 'packet-dispatcher.js').body('_lmOp241');
         const wired = wcBody.includes('this._lmWorldSpectateFlush()') && !/sendAction\(\s*55\s*\)/.test(wcBody) && pdBody.includes('this._lmWorldSpectateFlush()');
         check('World Spectate LM-B75: a refused opcode 55 (no key yet) changes no mode, free spectate or pan and keeps the request; the key sends it once; the button on a refusing socket the same',
-            keptAfterRefusal && entered && btnKept && wired, JSON.stringify({ keptAfterRefusal, entered, btnKept, wired, sent }));
+            keptAfterRefusal && entered && btnKept && btnSent && wired, JSON.stringify({ keptAfterRefusal, entered, btnKept, btnSent, wired, sent }));
     }
 
     /* LM-B81: the real onPlayerSpawn; the first own cell has no colour yet, the connection is replaced in the 100 ms */

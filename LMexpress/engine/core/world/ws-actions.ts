@@ -96,6 +96,11 @@
             if (window._lmHooks && window._lmHooks.has('ejectSent')) window._lmHooks.emit('ejectSent', { conn: this });
         },
         sendSpectate() {
+            /* RA-07-03: leaving World Spectate is the first phase of a follow transition.
+             * Do not change the local camera or send phase two when opcode 1 was refused. */
+            const worldExit = this._isWorldSpectating && this.serverType === 'expandingland';
+            const seq = this._connectSeq || 0, socket = this.socket;
+            if (worldExit && (!this.sendAction(1) || (this._connectSeq || 0) !== seq || this.socket !== socket)) return false;
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this.isSpectateEnabled = true;
@@ -124,19 +129,30 @@
             /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
              * on_spectate, Ogar servers), so the next Q starts free spectate again */
             lmSetFreeSpectate(this, false);
-            this.sendAction(1);
+            if (!worldExit) this.sendAction(1);
+            return undefined;
         },
         /* Expanding Land World Spectate (opcode 55): the mode starts only when the 55 went out.
          * A refused send (a keyed connection before its key, a socket that refuses) changes no
          * mode, pan or free spectate (#146 LM-B75: it said World Spectate with nothing sent). */
         _lmWorldSpectateSend() {
-            if (!this.sendAction(55)) return false;
+            const seq = this._connectSeq || 0, socket = this.socket;
+            if (!this.sendAction(55) || (this._connectSeq || 0) !== seq || this.socket !== socket) return false;
             this._isWorldSpectating = true;
             /* World Spectate is its own mode: a free spectate before it is over (the next Q
              * goes to the follow camera, sendFreeSpectate), and its follows stop */
             lmSetFreeSpectate(this, false);
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
+            if (this._worldSpectatePending) this._lmClearWorldSpectatePending();
+            /* RA-07-04: the UI belongs to an accepted transition, including a deferred send. */
+            if (this === window.legendmod) {
+                if (defaultmapsettings.autoHideFood && this.showFood) {
+                    this.showFood = false;
+                    this._lmFoodAutoHid = true;
+                }
+                if (window.application) window.application.hideMenu();
+            }
             return true;
         },
         /* The World Spectate asked for before this connection could send it (the button while
@@ -147,9 +163,7 @@
         _lmWorldSpectateFlush() {
             if (!this._worldSpectatePending || this._worldSpectatePendingUrl !== this.ws ||
                 this.serverType !== 'expandingland' || !this.isSocketOpen() || !this._lmConnIs('live')) return false;
-            if (!this._lmWorldSpectateSend()) return false;
-            if (this._worldSpectatePending) this._lmClearWorldSpectatePending();
-            return true;
+            return this._lmWorldSpectateSend();
         },
         /* Spawning ends every spectate mode (follow, free spectate, World Spectate) on every
          * protocol. A free spectate flag left on after the spawn was the wrong way round after the

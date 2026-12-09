@@ -7,7 +7,6 @@
 (function () {
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var core = window.core;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {
         setShowSkinsPanel() {
@@ -106,8 +105,6 @@
                  * one Connect adds (gameServerConnect): new WebSocket() threw on the raw text */
                 gameUrl = app.gameServerAddress(gameUrl);
 
-                app.hideMenu();
-
                 if (
                     connEl &&
                     legendmod.isSocketOpen() &&
@@ -116,7 +113,8 @@
                     legendmod._lmClearWorldSpectatePending();
                     /* the mode starts only when the 55 went out (ws-actions); refused (no key yet):
                      * the request waits for the key on this connection (#146 LM-B75) */
-                    if (!legendmod._lmWorldSpectateSend()) {
+                    const seq = legendmod._connectSeq || 0, socket = legendmod.socket;
+                    if (!legendmod._lmWorldSpectateSend() && (legendmod._connectSeq || 0) === seq && legendmod.socket === socket) {
                         legendmod._worldSpectatePending = true;
                         legendmod._worldSpectatePendingUrl = legendmod.ws;
                     }
@@ -150,17 +148,6 @@
                     }
                 }
 
-                /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */
-
-                if (
-                    defaultmapsettings.autoHideFood &&
-                    ogario.showFood
-                ) {
-                    /* only food that is shown: food the player hid stays his (setShowFood) */
-                    ogario.showFood =
-                        false;
-                    ogario._lmFoodAutoHid = true;
-                }
             });
             $(document).on("click", ".btn-spectate", /** @this {HTMLElement} */ function (this: HTMLElement) {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
