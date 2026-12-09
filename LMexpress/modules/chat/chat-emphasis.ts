@@ -17,12 +17,13 @@
         var varName = 'discwebhook' + slot;
         window.lmWinSet(varName, val);
         if (~val.indexOf('discordapp.com/api/webhooks/') || ~val.indexOf('discord.com/api/webhooks/')) {
-            localStorage.setItem(varName, val);
+            /* false when full or blocked: a throw here skipped the Discord SIP load */
+            window.lmUtil.lsSet(varName, val);
             /* once per session, through the one feature loader (feature-loaders.js) */
             var L = window._lmLoader;
             if (slot === 1 && L && L.load) L.load('discordSip', 'https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js?v=' + (window.OgVer || ''));
         } else if (val === '') {
-            localStorage.setItem(varName, val);
+            window.lmUtil.lsSet(varName, val);
         } else if (window.toastr && window.Premadeletter36) {
             toastr.error(window.Premadeletter36).css('width', '210px');
         }
