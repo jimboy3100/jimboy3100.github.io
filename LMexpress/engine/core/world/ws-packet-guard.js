@@ -30,6 +30,12 @@
                 }
             }
             catch (e) {
+                /* A retired receive must not count its RangeError against the replacement connection. */
+                if (this._connectSeq !== _lmRxSeq || this.socket !== _lmRxSock) {
+                    if (!(e instanceof RangeError))
+                        throw e;
+                    return;
+                }
                 this._lmBadPacket('Protocol', data.getUint8(0), data.byteLength, e);
             }
         },
