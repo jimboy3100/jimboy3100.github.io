@@ -320,15 +320,24 @@
     /* recorded games plus the old match history entries that are not the same life
      * (both options on record the same death within a moment of each other) */
     function mergeGames(lm, legacy) {
-        var out = lm.slice();
+        var out = lm.slice(), used = [];
         for (var i = 0; i < legacy.length; i++) {
-            var dup = false;
-            /* the same life: about the same time and the same player (slot; two players may die together) */
-            for (var j = 0; j < lm.length && !dup; j++)
-                if (Math.abs(lm[j].t - legacy[i].t) < 3000 && (lm[j].slot || 1) === (legacy[i].slot || 1))
-                    dup = true;
-            if (!dup)
-                out.push(legacy[i]);
+            var dup = -1, b = legacy[i];
+            /* the same life: about the same death time and the same player (slot; two players may die
+             * together), about the same start when both lengths are known, and each recorded life stands
+             * for one old entry only: a short separate life a moment later stays (#146 LM-CONCEPT-ANALYTICS-01) */
+            for (var j = 0; j < lm.length && dup < 0; j++) {
+                var a = lm[j];
+                if (used[j] || Math.abs(a.t - b.t) >= 3000 || (a.slot || 1) !== (b.slot || 1))
+                    continue;
+                if (a.ms > 0 && b.ms > 0 && Math.abs((a.t - a.ms) - (b.t - b.ms)) > Math.max(3000, 0.25 * Math.max(a.ms, b.ms)))
+                    continue;
+                dup = j;
+            }
+            if (dup >= 0)
+                used[dup] = true;
+            else
+                out.push(b);
         }
         out.sort(function (a, b) { return a.t - b.t; });
         return out;
@@ -485,10 +494,12 @@
         }
         return Math.round(p / 3);
     }
-    /* sessions of the given lives (oldest first): { start, end, n } */
+    /* sessions of the given lives (oldest first): { start, end, n }. Taken in order of their start, so
+     * a long life (another Multibox unit) that bridges two runs of lives joins them into one session:
+     * sessions never overlap (#146 LM-CONCEPT-ANALYTICS-02) */
     function sessionsOf(games) {
         var out = ([]), cur = (null);
-        games.forEach(function (g) {
+        games.slice().sort(function (a, b) { return (a.t - a.ms) - (b.t - b.ms); }).forEach(function (g) {
             var start = g.t - g.ms;
             if (!cur || start - cur.end > SESSION_GAP) {
                 cur = { start: start, end: g.t, n: 0 };

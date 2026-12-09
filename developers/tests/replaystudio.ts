@@ -3418,6 +3418,18 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     unitDeath(5);
     winEvents.pagehide!();
     check('stats: pagehide stores the record still waiting', games().map((g) => g.slot).join() === '2,3,4,5');
+    /* #146 LM-CONCEPT-ANALYTICS-01/02: the real core. A short separate life 2 s after a recorded one (it
+     * began after that one ended) is not taken for it, while the same life recorded by both still merges
+     * once; a long Multibox life that bridges two runs of lives makes one session, never two overlapping */
+    type AG = { t: number; ms: number; peak: number; slot?: number; srv?: string };
+    const core = (an.LMAnalytics as { core: { mergeGames(a: AG[], b: AG[]): AG[]; sessionsOf(g: AG[]): Array<{ start: number; end: number; n: number }> } }).core;
+    const T0 = 1e12, M = 60000;
+    const kept = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 102000, ms: 1500, peak: 100 }]).length;
+    const same = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 101000, ms: 5600, peak: 690 }, { t: T0 + 101500, ms: 6000, peak: 680 }]).length;
+    const ss = core.sessionsOf([{ t: T0 + 10 * M, ms: 10 * M, peak: 1 }, { t: T0 + 60 * M, ms: 10 * M, peak: 1 }, { t: T0 + 70 * M, ms: 65 * M, peak: 1, slot: 2 }]);
+    check('#146 LM-CONCEPT-ANALYTICS-01/02: a separate short life is kept (' + kept + ' lives), one life recorded twice merges one-to-one (' + same + '), a bridging life gives one session (' +
+        ss.map((s) => (s.start - T0) / M + '-' + (s.end - T0) / M + ':' + s.n).join(' ') + ')',
+        kept === 2 && same === 2 && ss.length === 1 && ss[0]!.start === T0 && ss[0]!.end === T0 + 70 * M && ss[0]!.n === 3);
 }
 /* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
  * the Champion / Hunter badges read its last reply's games, also while a new request waits. */
