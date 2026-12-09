@@ -221,14 +221,31 @@
          * back between two splits the rest is not sent either, to anyone. That is checked when
          * each split is due. done() runs once at the end, also when the macro is ended early.
          * _lmSplitBusyUntil: while a macro runs (until its last split is due + 150 ms, or its end),
-         * autoplay sends no split or eject of its own between its splits (#129, your own input first) */
+         * autoplay sends no split or eject of its own between its splits (#129, your own input first).
+         * With macros overlapping (a focus switch starts one for the next player) it is the latest
+         * deadline of those still running: a macro's end takes only its own (_lmSplitRuns, one entry
+         * per running macro) and never another's protection (#146 LM-B34) */
         _lmSplitRun(gaps, send, guard, done) {
             var app = this, id = guard ? this._lmMacroId() : null;
             var now = lmClockMs;
             var t0 = now(), last = t0, k = 1, ended = false;
-            var busy = t0 + gaps[gaps.length - 1] + 150;
-            if (!(busy <= (app._lmSplitBusyUntil || 0))) app._lmSplitBusyUntil = busy;
-            var end = function () { if (ended) return; ended = true; if (app._lmSplitBusyUntil === busy) app._lmSplitBusyUntil = 0; if (done) { try { done(); } catch (eDone) { } } };
+            var own = { busy: t0 + gaps[gaps.length - 1] + 150 };
+            var runs = app._lmSplitRuns || (app._lmSplitRuns = []);
+            runs.push(own);
+            if (!(own.busy <= (app._lmSplitBusyUntil || 0))) app._lmSplitBusyUntil = own.busy;
+            var end = function () {
+                if (ended) return;
+                ended = true;
+                /* the latest deadline of the macros still running (an entry past its deadline goes too) */
+                var tn = now(), until = 0;
+                for (var r = runs.length - 1; r >= 0; r--) {
+                    var b = (runs[r] as { busy: number }).busy;
+                    if (runs[r] === own || !(b > tn)) { runs.splice(r, 1); continue; }
+                    if (b > until) until = b;
+                }
+                app._lmSplitBusyUntil = until;
+                if (done) { try { done(); } catch (eDone) { } }
+            };
             /** @param {number} i */
             var dueOf = function (i: number) { return Math.max(t0 + gaps[i], last + (gaps[i] - gaps[i - 1]) / 2); };
             var step = function () {

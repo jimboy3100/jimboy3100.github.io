@@ -382,6 +382,28 @@ function perms(a) {
         w3.clock.t += 40;
         w3.run('_tT.shift()(); _tLog("timers " + _tT.length);');
         check('#146 LM-B05: a split macro whose second split is refused sends no third', w3.log.join('; ') === 'split 1; split 2; done; timers 0', w3.log.join('; '));
+        /* #146 LM-B34: overlapping macros (a focus switch starts one for the next player): the first one
+         * ending early (its second send throws) leaves the protection of the one still running, which
+         * ends it at its own end */
+        const w4 = world([own(0, 0, 200)], [cell(200, 30, 50, 'Prey')]);
+        w4.run('var _tT = []; function setTimeout(f, ms) { _tT.push(f); return _tT.length; } function lmClockMs() { return performance.now(); }\n' +
+            'Object.assign(application, { ' + runSrc + ' });\n' +
+            'var _aN = 0; application._lmSplitRun([0, 100, 300], function () { if (++_aN === 2) throw new Error("stop"); }, false);');
+        w4.clock.t += 10;
+        w4.run('application._lmSplitRun([0, 200], function () { _tLog("B split"); }, false);');
+        w4.clock.t += 90;
+        w4.run('try { _tT.shift()(); } catch (e) { }');
+        w4.clock.t += 50;
+        w4.log.length = 0;
+        const during = w4.calc();
+        w4.clock.t += 60;
+        w4.log.length = 0;
+        w4.run('_tT.shift()()');
+        const bSplit = w4.log.join('; ');
+        w4.clock.t += 200;
+        w4.log.length = 0;
+        const afterAll = w4.calc();
+        check('#146 LM-B34: the first of two overlapping macros ending early keeps the running one\'s protection (no autoplay split), cleared at its end', during === 'aim 200,30' && bSplit === 'B split' && afterAll === 'aim 200,30; act 17', during + ' | ' + bSplit + ' | ' + afterAll);
     }
 }
 // ── AP-09: the corner split only when no piece lands where a bigger cell can eat it
