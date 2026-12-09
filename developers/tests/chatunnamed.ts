@@ -1729,6 +1729,28 @@ const msgText = (html: string): string | null => {
     check('reconnect and [DosAttack] toasts: a nick with $& or $$ is shown as it is',
         nToasts.length === 2 && nToasts.every((h) => h.indexOf('<b>$&amp;x$$</b>') !== -1), JSON.stringify(nToasts));
 }
+/* bhsmall: a chat command (chat-commands.js dosendmsgcommand, LM.chat.sendCommand) with a lone surrogate in the
+ * player's own nick: encodeURIComponent threw URIError and no command was sent. The lone surrogate is sent as
+ * U+FFFD; a nick with a surrogate pair (an emoji) or plain text is sent as before */
+{
+    const sent: string[] = [];
+    let nick = '';
+    const cObj: Record<string, unknown> = {
+        console, String, encodeURIComponent, jQuery: {},
+        $: (sel: string) => ({ val: () => (sel === '#nick' ? nick : sel === '#clantag' ? 'T' : '') }),
+        application: { lastSentClanTag: 'T', sendChatMessage: (_t: number, m: string) => { sent.push(m); } }
+    };
+    cObj.window = cObj;
+    cObj.lmWinGet = (k: string) => cObj[k]; cObj.lmWinSet = (k: string, v: unknown) => { cObj[k] = v; };
+    const cctx = vm.createContext(cObj);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-commands.js'), 'utf8'), cctx);
+    const sendCmd = (cObj.LM as { chat: { sendCommand(c: string, o: string): void } }).chat.sendCommand;
+    const send = (n: string): string => { nick = n; sent.length = 0; try { sendCmd('Hello', ''); } catch (e) { return 'threw ' + String(e); } return sent.join('|'); };
+    const lone = send('Bob\uD83D'), loneLow = send('\uDE00\uDE00x'), pair = send('A😀 b&c');
+    check('bhsmall: a chat command with a lone surrogate in the own nick is sent (U+FFFD) instead of throwing URIError; an emoji or plain nick is encoded as before',
+        lone === 'Legend.Mod&?player=Bob%EF%BF%BD&?com=Hello&?do=' && loneLow === 'Legend.Mod&?player=%EF%BF%BD%EF%BF%BDx&?com=Hello&?do=' &&
+        pair === 'Legend.Mod&?player=' + encodeURIComponent('A😀 b&c') + '&?com=Hello&?do=', JSON.stringify({ lone, loneLow, pair }));
+}
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {
     const b = boot();

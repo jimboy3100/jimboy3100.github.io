@@ -42,9 +42,14 @@
                 window.toastr.warning('<b>[' + window.Premadeletter123 + ']:</b> ' + window.Premadeletter39);
             }
         } else if (window.application && window.application.sendChatMessage) {
+            /* a lone surrogate becomes U+FFFD (as the spawn packet's TextEncoder): encodeURIComponent threw
+             * URIError on it; surrogate pairs and every other nick encode as before */
+            var nick = String($('#nick').val()).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
+                return m.length === 2 ? m : '�';
+            });
             window.application.sendChatMessage(
                 101,
-                'Legend.Mod&?player=' + encodeURIComponent($('#nick').val()) +
+                'Legend.Mod&?player=' + encodeURIComponent(nick) +
                 '&?com=' + commandMsg + '&?do=' + otherMsg
             );
         }
