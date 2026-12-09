@@ -41,9 +41,11 @@
         var modal = /** @type {(id: string) => HTMLElement} */ ((/** @type {Record<string, unknown>} */ ((LM.ui) as Record<string, unknown>).createModalOverlay) as (id: string) => HTMLElement)('lm-stats-modal');
 
         stats = stats || {};
-        var avgMass = (Number(stats.gamesPlayed) > 0 && stats.allTimeScore != null && isFinite(Number(stats.allTimeScore)))
-            ? Math.floor(Number(stats.allTimeScore) / Number(stats.gamesPlayed)).toLocaleString()
-            : '\u2014';
+        var exact = window.lmUtil && typeof window.lmUtil.averageUint64 === 'function' ? window.lmUtil.averageUint64(stats.allTimeScore, stats.gamesPlayed) : undefined;
+        /* Mixed-version installations without the new shared utility keep the previous display.
+         * On a current core a missing or unrepresentable count stays unknown. */
+        var avgMass = exact === undefined ? ((Number(stats.gamesPlayed) > 0 && stats.allTimeScore != null && isFinite(Number(stats.allTimeScore)))
+            ? Math.floor(Number(stats.allTimeScore) / Number(stats.gamesPlayed)).toLocaleString() : '\u2014') : exact === null ? '\u2014' : fmtCount(exact);
 
         modal.innerHTML =
             '<div class="lm-modal-container" style="background:' + t.pc + ';width:500px;">' +

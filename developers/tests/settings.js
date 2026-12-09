@@ -24,6 +24,89 @@ const check = (n, c, info) => {
     if (!c)
         fail++;
 };
+/* #146 uint64 average: the shared utility is loaded exactly as on the page. */
+{
+    const ctx = {};
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), ctx);
+    const util = ctx.lmUtil;
+    const cases = [
+        ['9007199254740995', 3, '3002399751580331'], ['18446744073709551615', 1, '18446744073709551615'],
+        ['18446744073709551615', '4294967295', '4294967297'], [0, 4, '0'], [100, 3, '33'], ['0000100', 3, '33'],
+        [{ low: 3, high: 2097152, toString: () => '9007199254740995', toNumber: () => 9007199254740996 }, 3, '3002399751580331'],
+        [null, 3, null], [100, 0, null], ['18446744073709551616', 3, null], [9007199254740992, 3, null],
+        ['-1', 3, null], ['12x', 3, null], [100, 1.5, null]
+    ];
+    check('#146 uint64 exact average: decimal, Long, safe Number and invalid input', typeof util.averageUint64 === 'function' && cases.every(c => util.averageUint64(c[0], c[1]) === c[2]));
+    /* Real modal consumes the shared quotient without a Number round-trip. */
+    const modal = { innerHTML: '' };
+    const ns = ctx.LM;
+    ns.theme.getModalTheme = () => ({});
+    ns.ui.createModalOverlay = () => modal;
+    ctx.document = { body: { appendChild() { } } };
+    vm.runInContext(_lmReadSource('LMexpress/modules/profile/profile-stats.js'), ctx);
+    ctx.showUserStatsModal({ gamesPlayed: 3, allTimeScore: '9007199254740995' });
+    check('#146 uint64 exact average: modal retains quotient digits', modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    const lm = {}, score = '9007199254740995';
+    const long = { low: 3, high: 2097152, toString: () => score, toNumber: () => Number(score) };
+    let panel = '', received;
+    ctx.legendmod = lm;
+    ctx.application = { user: { stats: { allTimeScore: Number(score), _lmAllTimeScoreExact: score } } };
+    ctx._lmMergeDescriptors = (obj, fields) => Object.assign(obj, fields);
+    ctx.lmIdentitySet = () => { };
+    ctx.updateLegendXpPanel = () => { };
+    ctx.$ = () => ({ html: (value) => { panel = value; } });
+    ctx.lmT = (key) => key;
+    ctx._lmTH = ctx.lmT;
+    ctx.PremiumUsersLMscore = () => { };
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/account/user-info.js'), ctx);
+    const display = lm.displayStats;
+    display.call(lm, { allTimeScore: long, gamesPlayed: 3, massConsumed: 0 });
+    const ownExact = panel.includes('>avgMass</span> : 3002399751580331<br/>');
+    display.call(lm, { gamesPlayed: 3, massConsumed: 0 });
+    check('#146 uint64 exact average: own account panel and cached exact score', ownExact && panel.includes('>avgMass</span> : 3002399751580331<br/>'));
+    const show = ctx.showUserStatsModal;
+    ctx.showUserStatsModal = (s) => { received = s.allTimeScore; show(s); };
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/world/proto-account.js'), ctx);
+    const protoStats = lm._lmProtoUserStats;
+    protoStats.call(lm, { userId: 'u', level: 1, userStats: { gamesPlayed: 3, allTimeScore: long, massConsumed: 0 } });
+    check('#146 uint64 exact average: inspected stats preserves Long rather than rounding it', received === long && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    /* The actual vendored protobuf and parsed schema, without Long. Construct precise wire fixtures
+     * with BigInt in the test only; never let the encoder round the input before the test. */
+    ctx.Uint8Array = Uint8Array; // align the host fixture and VM reader's typed-array constructor
+    vm.runInContext(_lmReadSource('LMexpress/vendor/protobuf.min.js'), ctx);
+    vm.runInContext(_lmReadSource('LMexpress/proto.decoder.js'), ctx);
+    const root = ctx._lmProtoRoot;
+    const varint = (value) => {
+        let n = BigInt(value), out = [];
+        while (n >= BigInt(128)) {
+            out.push(Number(n % BigInt(128)) | 128);
+            n /= BigInt(128);
+        }
+        out.push(Number(n));
+        return out;
+    };
+    const f = (id, value) => [...varint(id * 8), ...varint(value)];
+    const message = (id, data) => [...varint(id * 8 + 2), ...varint(data.length), ...data];
+    const stats = (value) => [...f(1, 3), ...f(2, 123), ...f(3, value), ...f(4, 456)];
+    const decodeStats = (bytes) => root.lookupType('userStats').decode(Uint8Array.from(bytes));
+    const raw = decodeStats(stats(score)), max = decodeStats(stats('18446744073709551615')), safe = decodeStats(stats(100));
+    check('#146 uint64 exact wire: retain exact digits through actual vendored protobuf, preserve numeric field and safe values', raw._lmAllTimeScoreExact === score && raw.allTimeScore === Number(score) && max._lmAllTimeScoreExact === '18446744073709551615' &&
+        safe.allTimeScore === 100 && safe._lmAllTimeScoreExact === undefined && safe.massConsumed === 123 && safe.highestMass === 456);
+    const nested = [...f(1, 83), ...message(83, message(2, stats(score)))];
+    const inner = root.lookupType('uncompressedData').decode(Uint8Array.from(nested));
+    const envelope = ctx.decodeMobileData(Uint8Array.from([...f(1, 1), ...message(2, nested)]));
+    check('#146 uint64 exact wire: both nested envelope and inflated-message type share exact decoding', inner.userStatsResponseField.userStats._lmAllTimeScoreExact === score && envelope.uncompressedData.userStatsResponseField.userStats._lmAllTimeScoreExact === score);
+    protoStats.call(lm, { userId: 'u', level: 1, userStats: envelope.uncompressedData.userStatsResponseField.userStats });
+    check('#146 uint64 exact wire: real decoded Number sidecar reaches the inspected modal', received === score && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    const duplicate = decodeStats([...stats(score), ...f(3, '18446744073709551615')]);
+    const lastSafe = decodeStats([...stats(score), ...f(3, 100)]);
+    const unknownField = decodeStats([...message(15, [1, 2, 3]), ...stats(score)]);
+    const oversized = decodeStats([...stats(score), ...message(15, Array(4096).fill(1))]);
+    check('#146 uint64 exact wire: duplicate last wins, unknown fields skip, optional scan bounded', duplicate._lmAllTimeScoreExact === '18446744073709551615' && lastSafe.allTimeScore === 100 && lastSafe._lmAllTimeScoreExact === undefined &&
+        unknownField._lmAllTimeScoreExact === score && oversized._lmAllTimeScoreExact === undefined);
+}
 const J = (v) => JSON.stringify(v);
 const rd = (o, k) => o[k];
 function makeStorage() {

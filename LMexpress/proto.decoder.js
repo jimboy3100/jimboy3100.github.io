@@ -1042,6 +1042,73 @@ message userRewards{
 var root = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
 var AwesomeMessage = root ? root.lookupType("Data") : undefined;
 /* the one parse of the schema: native-proto.js takes its message types from it */
+/* The bundled protobuf.js can decode uint64 as a rounded Number when Long is absent.
+ * Preserve only the exact score needed by account analytics. The original decoded field and every
+ * other message keep their existing types. Nested and inflated messages share this reflected type. */
+(function () {
+    if (!root || !protobuf.Reader || typeof protobuf.Reader.create !== 'function')
+        return;
+    var Reader = protobuf.Reader;
+    try {
+        var stats = root.lookupType('userStats');
+        if (typeof stats.setup !== 'function')
+            return;
+        stats.setup();
+        var decode = stats.decode;
+        function exactScore(data) {
+            /* Normal userStats is tiny. Do not scan arbitrarily large extension payloads. */
+            if (data.length > 4096)
+                return null;
+            var scan = Reader.create(data), exact = null;
+            while (scan.pos < scan.len) {
+                var tag = scan.uint32(), field = tag >>> 3, wire = tag & 7;
+                if (field !== 3) {
+                    scan.skipType(wire);
+                    continue;
+                }
+                if (wire !== 0)
+                    return null;
+                var start = scan.pos;
+                scan.uint64(); // use the existing reader to advance across the varint
+                var end = scan.pos, count = end - start;
+                if (count < 1 || count > 10 || (count === 10 && data[end - 1] > 1) || (data[end - 1] & 128))
+                    return null;
+                /* Decode only these known varint bytes as base-128 digits. Decimal digit arithmetic
+                 * is exact on older browsers without BigInt; the uint64 bound is 20 digits. */
+                var digits = [0];
+                for (var i = end - 1; i >= start; i--) {
+                    var carry = data[i] & 127;
+                    for (var j = 0; j < digits.length; j++) {
+                        var value = digits[j] * 128 + carry;
+                        digits[j] = value % 10;
+                        carry = Math.floor(value / 10);
+                    }
+                    while (carry) {
+                        digits.push(carry % 10);
+                        carry = Math.floor(carry / 10);
+                    }
+                }
+                exact = digits.reverse().join(''); // repeated singular fields: last value wins
+            }
+            return exact;
+        }
+        stats.decode = function (data, length) {
+            var reader = 'pos' in data ? data : Reader.create(data);
+            var start = reader.pos, msg = decode.call(stats, reader, length), end = reader.pos;
+            if (typeof msg.allTimeScore === 'number' && !Number.isSafeInteger(msg.allTimeScore) &&
+                start >= 0 && end >= start && end <= reader.len && (length === undefined || end === start + length)) {
+                try {
+                    var exact = exactScore(reader.buf.subarray(start, end));
+                    if (exact !== null)
+                        msg._lmAllTimeScoreExact = exact;
+                }
+                catch (e) { /* never reject an otherwise decoded message for optional statistics */ }
+            }
+            return msg;
+        };
+    }
+    catch (e) { /* an older protobuf build keeps the original decode path */ }
+})();
 window._lmProtoRoot = root;
 //var buffer = AwesomeMessage.encode(message).finish();
 //console.log(`buffer `,buffer);

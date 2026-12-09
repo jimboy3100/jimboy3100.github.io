@@ -211,7 +211,7 @@
          * new world's */
         _lmWuSame(sock: LmConnection['socket'], seq: number, world?: LmConnection['indexedCells']): boolean {
             /* #146 Tab 01 re-audit: a world reset replaces the index even on the same socket. */
-            return this.socket === sock && (this._connectSeq || 0) === seq && (world === undefined || this.indexedCells === world);
+            return this.socket === sock && (this._connectSeq || 0) === seq && (world === void 0 || this.indexedCells === world);
         },
         /* The apply of a world update updateCells walked whole, in phases: the own ids and team
          * colours of this packet (_lmWuOwnIds, _lmWuTeamColours), the eat records (_lmWuEats), the

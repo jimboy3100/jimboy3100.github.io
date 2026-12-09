@@ -676,6 +676,53 @@ async function ledgerTests(): Promise<void> {
     await r4.e.flush(true);
     check('L4 a throwing write shows saveFailed and no award; the retry commits it once and tracking resumes', failedState === 'saveFailed' && shownWhileFailing === 0 &&
         r4.e.announced.map(a => a.slot).join() === '1' && r4.e.store.awardMap.size === 1 && r4.att.diagnostics().state === 'tracking', [failedState, r4.e.announced, r4.att.diagnostics().state]);
+    /* RA-18-02: the activation's handle is permanently closed. The next open returns a distinct
+     * handle for the same database. Retry runs on the existing deterministic scheduler. */
+    for (const scenario of ['resume', 'open-fails-once', 'foreign', 'same-seq', 'deleted', 'awards'] as const) {
+        const ledger = memStore();
+        ledger.days.set(KEY, v2Record(3, null));
+        let closed = false, opens = 0, staleWrites = 0, replacementWrites = 0;
+        let failOpen = scenario === 'open-fails-once';
+        const oldHandle: TrophyLedgerStore = {
+            read: k => ledger.read(k), awards: scope => ledger.awards(scope),
+            async write(w) { if (closed) { staleWrites++; throw new Error('InvalidStateError'); } return ledger.write(w); }
+        };
+        const newHandle: TrophyLedgerStore = {
+            /* a host may reconstruct a record with another property order */
+            async read(k) {
+                const read = await ledger.read(k), r = read.record;
+                return { record: r ? Object.assign({}, ...Object.keys(r).reverse().map(key => ({ [key]: r[key as keyof TrophyDayRecord] }))) as TrophyDayRecord : null, awarded: read.awarded };
+            },
+            awards: scope => ledger.awards(scope),
+            async write(w) { replacementWrites++; return ledger.write(w); }
+        };
+        const r = await rig({ store: ledger, prepare: e => {
+            e.P.openStore = async () => {
+                opens++;
+                if (!closed) return oldHandle;
+                if (failOpen) { failOpen = false; throw new Error('temporarily blocked'); }
+                return newHandle;
+            };
+        } });
+        closed = true;
+        await r.eat('food', 3);
+        const failed = r.att.diagnostics().state === 'saveFailed' && r.e.announced.length === 0 && ledger.writes === 0;
+        if (scenario === 'foreign') ledger.days.set(KEY, v2Record(4, { food: 1 }));
+        if (scenario === 'same-seq') ledger.days.set(KEY, v2Record(3, { food: 1 }));
+        if (scenario === 'deleted') ledger.days.delete(KEY);
+        if (scenario === 'awards') ledger.awardMap.set(KEY + '|2', award(2));
+        const before = JSON.stringify(ledger.days.get(KEY) || null), beforeAwards = [...ledger.awardMap.keys()].join();
+        await r.e.flush(true);
+        const recovered = scenario === 'resume' || scenario === 'open-fails-once', saved = ledger.days.get(KEY);
+        check('#146 RA-18-02: active closed ledger recovery ' + scenario,
+            failed && staleWrites === 1 && opens === (scenario === 'open-fails-once' ? 3 : 2) && (recovered ?
+                replacementWrites === 1 && ledger.writes === 1 && saved?.seq === 4 && JSON.stringify(saved.group?.checkpoint.data) === '{"food":3,"cells":0}' &&
+                r.e.announced.map(a => a.slot).join() === '1' && ledger.awardMap.size === 1 && r.att.diagnostics().state === 'tracking' :
+                replacementWrites === 0 && ledger.writes === 0 && JSON.stringify(saved || null) === before && [...ledger.awardMap.keys()].join() === beforeAwards &&
+                r.e.announced.length === 0 && r.att.diagnostics().state === 'conflict'),
+            { opens, staleWrites, replacementWrites, state: r.att.diagnostics().state, saved, announced: r.e.announced });
+        await detachAll(r.att, r.e);
+    }
     /* another writer: conflict, nothing overwritten */
     const r5 = await rig();
     await r5.eat('food', 1);

@@ -57,6 +57,33 @@
                 while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
                 return (v < 0 ? '-' : '') + s + out;
             },
+            averageUint64: function averageUint64(score: unknown, games: unknown): string | null {
+                try {
+                    var divisor = Number(games);
+                    if (!Number.isSafeInteger(divisor) || divisor <= 0 || divisor > 4294967295) return null;
+                    if (score !== null && typeof score === 'object') {
+                        var long = score as { toNumber?: () => number; toString(): string };
+                        var digits = long.toString();
+                        score = /^\d+$/.test(digits) ? digits : typeof long.toNumber === 'function' ? long.toNumber() : null;
+                    }
+                    if (typeof score === 'number') {
+                        /* A decoder which already rounded an unsafe Number has lost the original
+                         * bits; no formatter can reconstruct them. Do not claim an exact average. */
+                        if (!Number.isSafeInteger(score) || score < 0) return null;
+                        score = String(score);
+                    }
+                    if (typeof score !== 'string' || score.length > 64 || !/^\d+$/.test(score)) return null;
+                    var raw = score.replace(/^0+(?=\d)/, '');
+                    if (raw.length > 20 || (raw.length === 20 && raw > '18446744073709551615')) return null;
+                    var rem = 0, out = '';
+                    for (var i = 0; i < raw.length; i++) {
+                        var value = rem * 10 + Number(raw.charAt(i));
+                        out += String(Math.floor(value / divisor));
+                        rem = value % divisor;
+                    }
+                    return out.replace(/^0+(?=\d)/, '');
+                } catch (e) { return null; }
+            },
             clamp: function clamp(v: number, a: number, b: number): number { return v < a ? a : v > b ? b : v; },
             /* o has k as its own property (false for null and undefined) */
             hasOwn: function hasOwn(o: unknown, k: string | number): boolean { return o != null && Object.prototype.hasOwnProperty.call(o, k); }
