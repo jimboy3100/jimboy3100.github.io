@@ -458,7 +458,7 @@
     var localAudioBuf: AudioBuffer | null = null;
     var localAudioMeta: { fileName: string; sig: string } | null = null;
     var privacyCssEl: HTMLStyleElement | null = null;
-    var savedStateBackup: { recId: string; speed?: number | undefined; dir?: number | undefined; playing?: boolean | undefined; inMs?: number | null | undefined; outMs?: number | null | undefined; noNames?: boolean | undefined; hideChat?: boolean | undefined; fpsLimit?: number | undefined } | null = null;
+    var savedStateBackup: { recId: string; speed?: number | undefined; dir?: number | undefined; playing?: boolean | undefined; inMs?: number | null | undefined; outMs?: number | null | undefined } | null = null;
     var statusText = '';
     var progressPct = 0;
     var taintedWarned = false;
@@ -612,17 +612,13 @@
 
     function captureRuntimeBackup(): void {
         if (savedStateBackup) return;
-        var ds = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
         savedStateBackup = {
             recId: core.REC ? (core.REC.key + ':' + core.REC.n) : '',
             speed: core.P.speed,
             dir: core.P.dir,
             playing: !!(core.P.playing || (core.P.ff && core.P.ff.resume)),
             inMs: core.P.inMs,
-            outMs: core.P.outMs,
-            noNames: ds ? ds.noNames : undefined,
-            hideChat: ds ? ds.hideChat : undefined,
-            fpsLimit: ds ? ds.fpsLimit : undefined
+            outMs: core.P.outMs
         };
     }
 
@@ -636,15 +632,19 @@
         return !lowRender;
     }
 
+    /* The settings forced while a preview or an export runs (names and chat hidden, the 60 fps
+     * export's fps limit lifted) go through the session override layer (setting-writer.js, STATE-10):
+     * a save meanwhile (a hotkey toggle, the settings window, pagehide) stores the player's values,
+     * not the forced ones, and clearing gives them back. */
+    var CINE_OVERRIDE_OWNER = 'replayCinematic';
     function applyPrivacyMasks(on: boolean, cfg: RsCineOutputConfig | null): void {
-        var ds = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
         if (on && cfg) {
             captureRuntimeBackup();
             window._lmReplayCinePrivacy = { hideNames: cfg.hideNames, hideChat: cfg.hideChat, hideHud: cfg.hideHud };
-            if (ds) {
-                if (cfg.hideNames) ds.noNames = true;
-                if (cfg.hideChat) ds.hideChat = true;
-            }
+            var forced: Partial<LmSettingsValues> = {};
+            if (cfg.hideNames) forced.noNames = true;
+            if (cfg.hideChat) forced.hideChat = true;
+            if (typeof lmSettingsOverride === 'function') lmSettingsOverride(CINE_OVERRIDE_OWNER, forced);
             if (cfg.hideHud || cfg.hideChat) {
                 if (!privacyCssEl) {
                     privacyCssEl = document.createElement('style');
@@ -658,11 +658,7 @@
             }
         } else {
             window._lmReplayCinePrivacy = null;
-            if (savedStateBackup && ds) {
-                if (savedStateBackup.noNames !== undefined) ds.noNames = savedStateBackup.noNames;
-                if (savedStateBackup.hideChat !== undefined) ds.hideChat = savedStateBackup.hideChat;
-                if (savedStateBackup.fpsLimit !== undefined) ds.fpsLimit = savedStateBackup.fpsLimit;
-            }
+            if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides(CINE_OVERRIDE_OWNER);
             if (privacyCssEl) { privacyCssEl.remove(); privacyCssEl = null; }
         }
     }
@@ -1032,8 +1028,8 @@
         /* Capture runtime backup only after captureStream + MediaRecorder construction succeed (prevents stale backup on early failures). */
         captureRuntimeBackup();
         var dsExp = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-        if (proj.output.fps === 60 && dsExp && dsExp.fpsLimit > 0 && dsExp.fpsLimit < 60) {
-            dsExp.fpsLimit = 0;
+        if (proj.output.fps === 60 && dsExp && dsExp.fpsLimit > 0 && dsExp.fpsLimit < 60 && typeof lmSettingsOverride === 'function') {
+            lmSettingsOverride(CINE_OVERRIDE_OWNER, { fpsLimit: 0 });
         }
         var myGen = ++exportGen;
         var mySess = sessionGen;

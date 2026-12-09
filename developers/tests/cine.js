@@ -165,8 +165,15 @@ function loadCineVm(withDom) {
             close() { tracked.ctxClosed++; return Promise.resolve(); }
         };
     }
+    /* the session override layer the Cinematic tools force their settings through: the real
+     * setting-writer.js (lmSettingsOverride / lmSettingsOverrideView), its schema helpers stubbed */
+    ctx.lmSettingValue = (_k, v) => v;
+    ctx.lmCellPhysicsSync = () => { };
+    ctx.lmSchemaBoolean = (v) => !!v;
+    ctx.lmCellPhysicsFromJelly = () => undefined;
     ctx.window = ctx;
     vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'settings', 'setting-writer.js'), 'utf8'), ctx);
     const code = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
     vm.runInContext(code, ctx);
     const rs = ctx.LMReplayStudio;
@@ -652,6 +659,13 @@ function loadCineVm(withDom) {
     if (expBtn)
         expBtn.click();
     const liftedFpsLimitDuring60 = env.ctx.defaultmapsettings.fpsLimit === 0;
+    /* a settings save during the export (a hotkey toggle, pagehide) stores the player's values:
+     * lmSettingsUserView reads the override layer; a direct write of defaultmapsettings stored
+     * the forced chat/names/fps limit as the player's for good */
+    const savedView = env.ctx.lmSettingsOverrideView();
+    const forcedNotSaved = savedView.fpsLimit === 30 && savedView.hideChat === false &&
+        env.ctx.defaultmapsettings.hideChat === true;
+    check('privacy & fps limit during an export: forced through the override layer, a save meanwhile keeps the player\'s values', forcedNotSaved, JSON.stringify({ fpsLimit: savedView.fpsLimit, hideChat: savedView.hideChat }));
     env.cine.cancel('done');
     const restoredFpsLimit = env.ctx.defaultmapsettings.fpsLimit === 30;
     /* C23: identity-safe cell tracking rejects imposter / missing cell */

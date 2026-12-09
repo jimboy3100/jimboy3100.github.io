@@ -167,8 +167,15 @@ function loadCineVm(withDom?: boolean) {
         };
     }
 
+    /* the session override layer the Cinematic tools force their settings through: the real
+     * setting-writer.js (lmSettingsOverride / lmSettingsOverrideView), its schema helpers stubbed */
+    ctx.lmSettingValue = (_k: string, v: unknown) => v;
+    ctx.lmCellPhysicsSync = () => { };
+    ctx.lmSchemaBoolean = (v: unknown) => !!v;
+    ctx.lmCellPhysicsFromJelly = () => undefined;
     ctx.window = ctx;
     vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'settings', 'setting-writer.js'), 'utf8'), ctx);
     const code = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
     vm.runInContext(code, ctx);
     const rs = ctx.LMReplayStudio as { cine: { _pure: CinePure; mount(h: unknown): void; paint(): void; onDispose(r: string): void; onHide(): void; isBusy(): boolean; cancel(r?: string): void } };
@@ -679,6 +686,14 @@ function loadCineVm(withDom?: boolean) {
     const warnedLowFps = env.tracked.warnCalls > warnBeforeFps;
     if (expBtn) expBtn.click();
     const liftedFpsLimitDuring60 = (env.ctx.defaultmapsettings as { fpsLimit: number }).fpsLimit === 0;
+    /* a settings save during the export (a hotkey toggle, pagehide) stores the player's values:
+     * lmSettingsUserView reads the override layer; a direct write of defaultmapsettings stored
+     * the forced chat/names/fps limit as the player's for good */
+    const savedView = (env.ctx.lmSettingsOverrideView as () => { fpsLimit: number; hideChat: boolean; noNames: boolean })();
+    const forcedNotSaved = savedView.fpsLimit === 30 && savedView.hideChat === false &&
+        (env.ctx.defaultmapsettings as { hideChat: boolean }).hideChat === true;
+    check('privacy & fps limit during an export: forced through the override layer, a save meanwhile keeps the player\'s values',
+        forcedNotSaved, JSON.stringify({ fpsLimit: savedView.fpsLimit, hideChat: savedView.hideChat }));
     env.cine.cancel('done');
     const restoredFpsLimit = (env.ctx.defaultmapsettings as { fpsLimit: number }).fpsLimit === 30;
 
