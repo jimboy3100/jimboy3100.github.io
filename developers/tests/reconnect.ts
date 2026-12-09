@@ -8709,6 +8709,116 @@ pending.push((async () => {
         check('proto LM-B28-R1: 8 consecutive epoch resets x 12 submissions never exceed 4 active decoders',
             stressPeakWhilePinned === 4 && peakActiveReaders <= 4, JSON.stringify({ stressPeakWhilePinned, peakActiveReaders }));
 
+        /* #146 LM-B28: exercise the generated semaphore directly. Fresh VM per scenario,
+         * and observe settlement after tick() rather than await a potentially orphaned waiter. */
+        const inflateFixture = () => {
+            const ctx: Record<string, unknown> = { console, Promise, Error, Uint8Array };
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            vm.runInContext(npJs, ctx);
+            return ctx as unknown as {
+                _lmWithInflateSlot<T>(fn: () => Promise<T>, valid?: () => boolean): Promise<T>;
+                decodeCompressedMobileData(bytes: Uint8Array, valid?: () => boolean): Promise<unknown>;
+                _lmActiveInflates: number;
+                _lmInflateWaiters: unknown[];
+            };
+        };
+        type InflateFixture = ReturnType<typeof inflateFixture>;
+        const inflateIdle = (f: InflateFixture): boolean => f._lmActiveInflates === 0 && f._lmInflateWaiters.length === 0;
+        const observeInflate = <T>(p: Promise<T>) => {
+            const r: { settled: boolean; ok: boolean; value?: T; error?: unknown } = { settled: false, ok: false };
+            void p.then(v => { r.settled = true; r.ok = true; r.value = v; }, e => { r.settled = true; r.error = e; });
+            return r;
+        };
+        const pinnedInflates = async (f: InflateFixture) => {
+            const unblock: Array<(v: number) => void> = [];
+            const owners = Array.from({ length: 4 }, () =>
+                observeInflate(f._lmWithInflateSlot(() => new Promise<number>(resolve => unblock.push(resolve)))));
+            await tick();
+            return { unblock, owners };
+        };
+        {
+            const f = inflateFixture();
+            const failure = new Error('post-acquisition predicate');
+            let calls = 0, started = false;
+            const result = observeInflate(f._lmWithInflateSlot(async () => { started = true; return 1; }, () => {
+                if (++calls === 2) throw failure;
+                return true;
+            }));
+            await tick();
+            check('proto LM-B28: throwing post-grant predicate rejects and releases its permit',
+                result.settled && !result.ok && result.error === failure && !started && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const failure = new Error('handoff predicate');
+            const { unblock, owners } = await pinnedInflates(f);
+            let throwing = false, badStarted = false;
+            const bad = observeInflate(f._lmWithInflateSlot(async () => { badStarted = true; return 8; }, () => {
+                if (throwing) throw failure;
+                return true;
+            }));
+            const good = observeInflate(f._lmWithInflateSlot(async () => 9));
+            throwing = true;
+            unblock[0](7);
+            await tick();
+            const handoffOk = owners[0].settled && owners[0].ok && owners[0].value === 7 &&
+                bad.settled && !bad.ok && bad.error === failure && !badStarted &&
+                good.settled && good.ok && good.value === 9 &&
+                f._lmActiveInflates === 3 && f._lmInflateWaiters.length === 0;
+            unblock.slice(1).forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28: throwing queued predicate cannot orphan waiter or corrupt releasing owner',
+                handoffOk && owners.every(o => o.settled && o.ok) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const failure = new Error('eviction predicate');
+            const { unblock, owners } = await pinnedInflates(f);
+            let throwing = false, badStarted = false, admissionThrew = false;
+            const bad = observeInflate(f._lmWithInflateSlot(async () => { badStarted = true; return 8; }, () => {
+                if (throwing) throw failure;
+                return true;
+            }));
+            throwing = true;
+            let good: ReturnType<typeof observeInflate<number>> | undefined;
+            try { good = observeInflate(f._lmWithInflateSlot(async () => 9)); }
+            catch (_) { admissionThrew = true; }
+            await tick();
+            const evictionOk = !admissionThrew && bad.settled && !bad.ok && bad.error === failure &&
+                !badStarted && f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 1;
+            unblock.forEach(resolve => resolve(7));
+            await tick();
+            check('proto LM-B28: throwing stale-waiter predicate rejects only that waiter during eviction',
+                evictionOk && !!good && good.settled && good.ok && good.value === 9 &&
+                owners.every(o => o.settled && o.ok) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const failure = new Error('initial predicate');
+            let syncThrow = false;
+            let sem: ReturnType<typeof observeInflate<number>> | undefined;
+            let pub: ReturnType<typeof observeInflate<unknown>> | undefined;
+            try { sem = observeInflate(f._lmWithInflateSlot(async () => 1, () => { throw failure; })); }
+            catch (_) { syncThrow = true; }
+            try { pub = observeInflate(f.decodeCompressedMobileData(new Uint8Array([1]), () => { throw failure; })); }
+            catch (_) { syncThrow = true; }
+            await tick();
+            check('proto LM-B28: initial predicate exceptions are rejected promises, never synchronous throws',
+                !syncThrow && !!sem && sem.settled && !sem.ok && sem.error === failure &&
+                !!pub && pub.settled && !pub.ok && pub.error === failure && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const syncFailure = new Error('sync decoder'), asyncFailure = new Error('async decoder');
+            const a = observeInflate(f._lmWithInflateSlot<number>(() => { throw syncFailure; }));
+            const b = observeInflate(f._lmWithInflateSlot(() => Promise.reject<number>(asyncFailure)));
+            await tick();
+            check('proto LM-B28: both decoder failure paths preserve rejection identity and drain permits',
+                a.settled && !a.ok && a.error === syncFailure &&
+                b.settled && !b.ok && b.error === asyncFailure && inflateIdle(f));
+        }
+
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
         npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
         void origDecode;
