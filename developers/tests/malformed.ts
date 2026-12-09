@@ -2583,7 +2583,9 @@ interface PoolCtx {
 {
     reset(L, 'expandingland');
     const oldFlush = L.flushCellsData;
-    const dr = L.g.drawRender as Record<string, unknown>;
+    const oldDr = L.g.drawRender;
+    const dr = { camX: 7, camY: 8 };
+    L.g.drawRender = dr;
     L.play = true; L.socket = {}; L._connectSeq = 1;
     L.playerCellIDs = [11]; L._playerCellIDSet = new Set([11]);
     dr.camX = 7; dr.camY = 8;
@@ -2598,7 +2600,7 @@ interface PoolCtx {
         check('#146 re-audit: ClearAll replacement keeps new IDs, identity and camera',
             L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) && dr.camX === 99 && dr.camY === 100);
     } finally {
-        L.flushCellsData = oldFlush;
+        L.flushCellsData = oldFlush; L.g.drawRender = oldDr;
         delete L.socket; delete L._connectSeq;
         reset(L, 'agario');
     }
@@ -2648,6 +2650,63 @@ interface PoolCtx {
             Object.keys(L.indexedCells).length === 0 && L._lmLastWorldUpdate === 7);
     } finally {
         L._lmWuEats = oldEats; delete L.socket; delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+
+
+/* #146 Tab 01: a listener can replace the session within one eat event, before quest and
+ * recording bookkeeping. Preserve the normal notification and suppress only obsolete effects. */
+{
+    const oldEvents = L.g.LMEvents, oldLive = L.g._lmRecLive, oldRec = L.g._lmRecEv, oldHud = L.g._lmQuestHudOn;
+    const oldFollow = L._lmSpecCellEaten, oldSpec = L._lmSpecCell, oldQuest = L._lmQuestHudEat;
+    const eatEvents = L._lmWuEatEvents as (e: number, eater: unknown, v: number, victim: unknown, own: boolean, size: number) => void;
+    try {
+        for (const mode of ['normal', 'follow', 'kill']) {
+            reset(L, 'agario');
+            L.socket = {}; L._connectSeq = 1; L._lmSpecCell = {};
+            let kills = 0, quests = 0, recs = 0;
+            const swap = (): void => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
+            L._lmSpecCellEaten = () => { if (mode === 'follow') swap(); };
+            L._lmQuestHudEat = () => { quests++; };
+            L.g.LMEvents = { _has: (n: string) => n === 'kill', emit(n: string) { if (n === 'kill') { kills++; if (mode === 'kill') swap(); } } };
+            L.g._lmQuestHudOn = true; L.g._lmRecLive = true; L.g._lmRecEv = () => { recs++; };
+            eatEvents.call(L, 1, { isPlayerCell: true, size: 100 }, 2, { size: 80, targetNick: 'Victim' }, false, 80);
+            check('#146 re-audit: eat effects belong to the original session (' + mode + ')',
+                mode === 'normal' ? kills === 1 && quests === 1 && recs === 1 :
+                    kills === (mode === 'kill' ? 1 : 0) && quests === 0 && recs === 0);
+        }
+    } finally {
+        L.g.LMEvents = oldEvents; L.g._lmRecLive = oldLive; L.g._lmRecEv = oldRec; L.g._lmQuestHudOn = oldHud;
+        L._lmSpecCellEaten = oldFollow; L._lmSpecCell = oldSpec; L._lmQuestHudEat = oldQuest;
+        delete L.socket; delete L._connectSeq;
+        reset(L, 'agario');
+    }
+}
+/* A record phase that invokes an extension callback must not continue publishing later records. */
+{
+    const R = L.g.LmByteReader as new (b: ArrayBuffer, off: number, len: number) => Uint8Array;
+    const oldId = L._lmWuRecIdentity, oldLook = L._lmWuRecLook, oldCell = L._lmWuRecCell, oldApply = L._lmWuRecApply;
+    const records = L._lmWuRecords as (v: Uint8Array, off: number, mem: null, tok: number) => number;
+    try {
+        for (const mode of ['normal', 'look', 'apply']) {
+            reset(L, 'agario');
+            L.socket = {}; L._connectSeq = 1;
+            const seen: string[] = [];
+            const swap = (): void => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
+            L._lmWuRecIdentity = () => { };
+            L._lmWuRecLook = (_rec: unknown, id: number) => { if (mode === 'look' && id === 1) swap(); };
+            L._lmWuRecCell = (_rec: unknown, id: number) => { seen.push('cell:' + L._connectSeq + ':' + id); return {}; };
+            L._lmWuRecApply = (_rec: unknown, id: number) => { seen.push('apply:' + L._connectSeq + ':' + id); if (mode === 'apply' && id === 1) swap(); };
+            const raw = Uint8Array.from(world([], [{ id: 1, x: 1, y: 1, size: 50 }, { id: 2, x: 2, y: 2, size: 50 }], []));
+            records.call(L, new R(raw.buffer, 0, raw.length), 3, null, 0);
+            check('#146 re-audit: record loop stops after an ownership-changing callback (' + mode + ')',
+                mode === 'normal' ? seen.join() === 'cell:1:1,apply:1:1,cell:1:2,apply:1:2' :
+                    mode === 'look' ? seen.length === 0 : seen.join() === 'cell:1:1,apply:1:1');
+        }
+    } finally {
+        L._lmWuRecIdentity = oldId; L._lmWuRecLook = oldLook; L._lmWuRecCell = oldCell; L._lmWuRecApply = oldApply;
+        delete L.socket; delete L._connectSeq;
         reset(L, 'agario');
     }
 }

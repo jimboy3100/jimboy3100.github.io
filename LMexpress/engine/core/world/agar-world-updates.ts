@@ -553,6 +553,7 @@
          * cell, LMEvents 'kill' and 'merge', the virus sound, the death recap and the Replay Studio
          * bookmarks */
         _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean | undefined, _victimStartSize: number) {
+            var _txSock = this.socket, _txSeq = this._connectSeq || 0, _txWorld = this.indexedCells;
             /* optional: remember who ate my cell (Game Over card "Eaten by") */
             /* not when the eater is one of mine: own cell (ownership set of this packet) or my
              * multibox unit (its copy is stored under lmUnitCellId(id, unit number) with isPlayerCellMulti) */
@@ -570,7 +571,10 @@
             }
             /* free spectate following the victim's player: when it was his last cell in view the
              * follow passes to the eater (follow-target _lmSpecCellEaten; only while following) */
-            if (this._lmSpecCell && eaterID && !_victimWasPlayer && typeof this._lmSpecCellEaten === 'function') this._lmSpecCellEaten(eaterRawID, eaterID, victimID);
+            if (this._lmSpecCell && eaterID && !_victimWasPlayer && typeof this._lmSpecCellEaten === 'function') {
+                this._lmSpecCellEaten(eaterRawID, eaterID, victimID);
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return;
+            }
             /* LMEvents 'kill': one of my cells ate a cell of another player (not food, ejected
              * mass, viruses or my multibox units' cells: on this connection the victim is the
              * main copy of a unit cell, lmMbOwnUnitCell); only built while someone listens */
@@ -578,6 +582,8 @@
                 (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))) &&
                 !victimID.isFood && !victimID.isEjected && !victimID.isVirus && !lmMbOwnUnitCell(victimID, victimRawID)) {
                 window.LMEvents.emit('kill', { time: Date.now(), nick: String(victimID.targetNick || '').slice(0, 60), mass: ~~(victimID.size * victimID.size / 100) });
+                /* A kill listener can connect or seek before quest, audio and recording effects. */
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return;
             }
             /* the quest box's counts of this game (economy/quests.js): an eat of the main player's
              * own cell; one flag check while the box does not run */
@@ -912,15 +918,15 @@
                 rec.name = name; rec.namePresent = namePresent; rec.accountID = accountID; rec.accountPresent = accountPresent;
                 rec.look = null; rec.cell = undefined; rec.isNew = false;
                 this._lmWuRecIdentity(rec, id, _lmIdMem);
-                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return offset;
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) break;
                 this._lmWuRecLook(rec, id);
-                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return offset;
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) break;
                 var _lmRc = this._lmWuRecCell(rec, id);
-                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return offset;
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) break;
                 this._lmWuRecApply(rec, id, _lmRc);
-                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return offset;
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) break;
                 if (_lmLvD) _lmLvD.rec(this, id, _lmRc, rec.isNew);
-                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) return offset;
+                if (!this._lmWuSame(_txSock, _txSeq, _txWorld)) break;
                 /* Liquid physics: a new ejected cell or virus, for the feed and virus shot reactions at
                  * the commit (liquidFeeds) */
                 if (_lmLqMt && rec.isNew && (rec.isEjected || rec.isVirus) && this._lmLqRt) this.liquidFeedSeen(_lmRc);
