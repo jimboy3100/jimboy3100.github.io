@@ -709,8 +709,19 @@
             return;
         if (!R.len && !recap)
             return;
-        var th = cardTheme, el = /** @type {DrPanel} */ (document.createElement('div')), wide = (window.innerWidth || 0) >= 830;
+        var el = /** @type {DrPanel} */ (document.createElement('div'));
         el.id = 'lm-go-recap';
+        placeRecap(modal, el);
+        recapEl = el;
+        renderPanel();
+    }
+    /* The recap beside the card (a screen of 830px and more) or inside it, below its rows. #146 LM-C09:
+     * placed again when the screen crosses 830px while the card is open (a phone turned, a window made
+     * narrower): beside a 300px card on a 500px screen it ran 42px past both edges, and a card opened
+     * narrow stayed long on a wide screen. */
+    /** @param {HTMLElement} modal @param {DrPanel} el */
+    function placeRecap(modal, el) {
+        var th = /** @type {DrTheme} */ (cardTheme), wide = (window.innerWidth || 0) >= 830; /* card() sets it first */
         el._lmWide = wide;
         if (wide) {
             /* beside the card (a 915x412 phone has room for both; the card alone is already tall) */
@@ -728,11 +739,23 @@
         else {
             var c = modal.querySelector('.lm-go-card') || modal;
             el.style.cssText = 'padding:6px 12px 10px;border-top:1px solid ' + th.v.pc2 + ';';
+            modal.style.marginLeft = '';
             c.appendChild(el);
         }
-        recapEl = el;
-        renderPanel();
     }
+    /* the open card's recap when the screen crosses 830px: placed again and drawn again at its width
+     * (the same recap); one listener for the page, nothing while no card is open */
+    if (typeof window.addEventListener === 'function')
+        window.addEventListener('resize', function () {
+            var el = recapEl;
+            if (!el || !el.parentNode || !document.body.contains(el) || el._lmWide === ((window.innerWidth || 0) >= 830))
+                return;
+            var modal = document.getElementById('lm-gameover-modal');
+            if (!modal || !modal.contains(el))
+                return;
+            placeRecap(modal, el);
+            renderPanel(true);
+        });
     /* ---------- life cycle ---------- */
     /* practice arena and replay lives get no recap (LMEvents context; older cores: the flags) */
     function liveNow() { return !(window.LMPractice && window.LMPractice.on) && !window._lmEvReplayOn; }

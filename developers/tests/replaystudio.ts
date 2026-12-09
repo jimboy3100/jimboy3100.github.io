@@ -3037,6 +3037,24 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#146 LM-C15: the replay bar does not clip its own count (no overflow:hidden; the count sits at top:-16px), the fill keeps the round ends',
         tick.length > 0 && /bar\.style\.cssText = 'position:fixed/.test(head) && !/overflow:hidden/.test(head) && /lm-rb-fill" style="[^"]*border-radius:inherit/.test(tick) && /lm-rb-txt" style="[^"]*top:-16px/.test(tick));
 }
+/* #146 LM-C09: the Game Over recap (deathrecap.js placeRecap) beside the card at 915px, inside it at 500px
+ * (the card's -142px shift undone), beside it again at 915px; a resize listener places an open card's recap */
+{
+    const drSrc2 = _lmReadSource('LMexpress/modules/deathrecap.js').replace(/\r\n/g, '\n');
+    let fn = '';
+    try { fn = sourceAst.symbols(drSrc2, 'deathrecap.js').symbol('placeRecap'); } catch (_e) { fn = ''; }
+    type Box = { style: Record<string, string>; parent?: Box | null; appendChild?(el: Box): Box; querySelector?(s: string): Box | null; getBoundingClientRect?(): { top: number } };
+    const cardBox: Box = { style: {}, appendChild(el) { el.parent = cardBox; return el; } };
+    const modal: Box = { style: { marginLeft: '' }, appendChild(el) { el.parent = modal; return el; }, querySelector: (s) => (s === '.lm-go-card' ? cardBox : null) };
+    const el: Box & { _lmWide?: boolean } = { style: {}, parent: null, getBoundingClientRect: () => ({ top: 40 }) };
+    const c: Record<string, unknown> = { Math, cardTheme: { v: { pc: '#111', pc2: '#222', mc: '#0cf', tc: '#fff' } }, modal, el };
+    c.window = c;
+    vm.createContext(c);
+    const at = (w: number) => { c.innerWidth = w; vm.runInContext('placeRecap(modal, el)', c); return [el._lmWide ? 'wide' : 'narrow', el.parent === modal ? 'modal' : el.parent === cardBox ? 'card' : '-', modal.style.marginLeft || "''"].join(' '); };
+    const seq = fn ? (vm.runInContext(fn, c), [at(915), at(500), at(915)]) : [];
+    check('#146 LM-C09: the recap is placed again when the screen crosses 830px with the card open (' + seq.join(' | ') + ')',
+        seq.join(' | ') === 'wide modal -142px | narrow card \'\' | wide modal -142px' && /addEventListener\('resize', function \(\) \{[\s\S]{0,400}placeRecap\(modal, el\);\s*renderPanel\(true\);/.test(drSrc2));
+}
 /* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)
  * keeps the selection and the tab, its window (replaystudio/replaystudio-ui.js) the library list */
 {
