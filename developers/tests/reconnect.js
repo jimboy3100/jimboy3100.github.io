@@ -4390,6 +4390,53 @@ pending.push((async () => {
     const gameReset = ogario.play === false && ogario.playerColor === null && !app.customSkinsMap.Nick;
     check('#136 DEP-03 relay connect: Play/Spectate with the relay down or still connecting keeps P1\'s life, colour and skins (relay roster, chat users and target reset); its onopen sends the spawn once; flushData still ends play', lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
 })();
+/* Team relay orientation (app-ppv7.js updatevnr, setvnr and _applyAbsoluteVnr, the real code): a living
+ * teammate's orientation (lbgpi) turns the live arena, never Practice (it starts at vnr 0 and keeps the
+ * bgpi of the arena before it) or a replay (it carries its own vnr). */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const body = ['updatevnr', 'setvnr', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable']
+        .map((n) => ppv7.symbol('application/' + n)).join(',\n');
+    const run = (session) => {
+        const lm = { ws: 'wss://live-arena-abc.agar.io:443', bgpi: 0, vnr: 0, play: false, playerMass: 0, setrot: false, rotcnt: 0, vector: [] };
+        const win = { legendmod: lm, manualRotationLocked: false };
+        const app = Object.assign(new Function('window', 'lmSessionType', 'return ({' + body + '});')(win, () => session), {
+            teamPlayers: [{ alive: true, lbgpi: 1, mass: 5000 }],
+            _retranslateAllOnFlip() { }
+        });
+        app.updatevnr();
+        return lm.vnr;
+    };
+    const live = run('live'), practice = run('practice'), replay = run('replay');
+    check('team relay orientation: a teammate\'s lbgpi turns the live arena, not Practice or a replay', live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
+})();
+/* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
+ * is drawn in the live arena, not into the Practice arena or a replay. */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const body = ['readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmPingLabel', 'addLmPing']
+        .map((n) => ppv7.symbol('application/' + n)).join(',\n');
+    const run = (session) => {
+        const lm = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, Waves: [], _lmPings: [],
+            sendWaves() { this.Waves.push({}); } };
+        const app = Object.assign(new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'return ({' + body + '});')({ legendmod: lm }, lm, lm, () => session, (k) => k), {
+            teamPlayers: []
+        });
+        const v = new DataView(new ArrayBuffer(14));
+        v.setUint8(0, 45);
+        v.setUint16(1, 9, true);
+        v.setUint16(3, 9, true);
+        v.setUint8(5, 5);
+        v.setInt32(6, 100, true);
+        v.setInt32(10, 200, true);
+        app.readWavePing(v);
+        return lm.Waves.length + lm._lmPings.length;
+    };
+    const live = run('live'), practice = run('practice'), replay = run('replay');
+    check('team relay waves: a teammate\'s wave and typed ping are drawn in the live arena, not in Practice or a replay', live === 2 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
+})();
 /* #136 join timer (LM-R01): Play, Spectate and Join with the team relay down or connecting (app-play-entry.js
  * play / onJoin with app-ppv7.js connect, closeConnection and the relay states, the real code). The relay's
  * onopen sends the party data once; a join made meanwhile (death, then join state) goes out once at the open
