@@ -1475,6 +1475,28 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 check('#146 B36: a connect inside the replay world reset keeps that connection: no replay key, its server clock, no take-over or watch request (' + JSON.stringify({ moved, key: l.playingReplayServer, clock: l._lmServerClock === clock, played: e.played.length - n0, driving: e.st().driving }) + ')',
                     moved === 1 && l.playingReplayServer === null && l._lmServerClock === clock && e.played.length === n0 + 1 && !e.st().driving);
             }
+            /* the same during a seek back (Replay Studio's rebuild, rebuildAt): the replay's packet-zero state
+             * or checkpoint is not written over the connection made in the reset (its border, camera,
+             * leaderboard, life and game mode stay) and no packet of the replay is handled into it */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/b36seek', big);
+                e.start(k, 20, false);
+                const l = e.l as unknown as { _connectSeq: number; socket: unknown; mapMaxX: number; viewX: number; leaderboard: unknown; play: boolean; gameMode: string };
+                const lb = [{ nick: 'new', id: 1 }];
+                let moved = 0;
+                e.g._lmHooks!.on('replayWorldReset', () => {
+                    if (moved++) return;
+                    l._connectSeq = (l._connectSeq || 0) + 1; l.socket = { n: 'replacement' };
+                    l.mapMaxX = 4242; l.viewX = 4343; l.leaderboard = lb; l.play = true; l.gameMode = ':teams';
+                });
+                const h0 = e.handled;
+                e.RS.drive.seek(5, false);
+                e.advance(200);
+                const kept = { moved, border: l.mapMaxX, cam: l.viewX, lb: l.leaderboard === lb, play: l.play, gm: l.gameMode, handled: e.handled - h0 };
+                check('#146 B36 (seek): a connect inside the world reset of a seek back keeps that connection: no replay state put back over it, no packet handled (' + JSON.stringify(kept) + ')',
+                    moved === 1 && l.mapMaxX === 4242 && l.viewX === 4343 && l.leaderboard === lb && l.play === true && l.gameMode === ':teams' && e.handled === h0);
+            }
             /* 11. core.disconnect while a join is pending: the request goes, nothing plays; replayStop once */
             {
                 const e = driverEnv();

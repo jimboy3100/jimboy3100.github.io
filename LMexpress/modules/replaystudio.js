@@ -1379,10 +1379,11 @@
     /* RP-CARRY: a checkpoint that cannot be put back is dropped and an older one tried; without P.base
      * (or one that cannot be put back) the reset world itself is the start (the neutral origin, packet 0).
      * -1: superseded while a checkpoint was put back (putBack null): no older checkpoint is tried, no
-     * position written, the caller stops (#146 B69) */
+     * position written, the caller stops (#146 B69); also when a connect() inside the world reset's hooks
+     * owns the connection now (its false): nothing of the replay is put back over it (#146 LM-B36) */
     function rebuildAt(target) {
-        if (window.lmReplayResetWorld)
-            window.lmReplayResetWorld();
+        if (window.lmReplayResetWorld && window.lmReplayResetWorld() === false)
+            return -1;
         var r = true;
         for (var c = target > 0 ? startFor(target - 1) : 0; c > 0 && !(r = putBack(rsNeed(P.cpRec)[c])); c = startFor(target - 1)) {
             if (r === null)
