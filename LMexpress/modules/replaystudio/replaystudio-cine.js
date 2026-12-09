@@ -1520,7 +1520,9 @@
         core.seekTime(proj.inMs, true);
         var waitSeekStart = performance.now();
         var beginCapture = function () {
-            if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok || document.hidden) {
+            if (job.cancelled || activeExport !== job || mySess !== sessionGen)
+                return;
+            if (!canEnterCinematic().ok || document.hidden) {
                 cancelExport();
                 return;
             }
@@ -1591,7 +1593,9 @@
                 }
             }, outTotalMs + 900);
             var tickFrame = function () {
-                if (job.cancelled || activeExport !== job || mySess !== sessionGen || !canEnterCinematic().ok) {
+                if (job.cancelled || activeExport !== job || mySess !== sessionGen)
+                    return;
+                if (!canEnterCinematic().ok) {
                     cancelExport(undefined, !canEnterCinematic().ok);
                     return;
                 }

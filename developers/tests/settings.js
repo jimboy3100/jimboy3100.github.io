@@ -2647,9 +2647,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * (www.legendmod.ml, auto-sync on), with a storage that can refuse a key, the peer frames of an
  * exchange and the messages they send */
 {
-    const st = makeStorage(), refuse = new Set();
+    const st = makeStorage(), refuse = new Set(), refuseRemove = new Set();
     const store = {
-        getItem: st.getItem, removeItem: st.removeItem,
+        getItem: st.getItem, removeItem: (k) => { if (refuseRemove.has(k))
+            throw new Error('removal refused'); st.removeItem(k); },
         setItem: (k, v) => { if (refuse.has(k))
             throw new Error('QuotaExceededError'); st.setItem(k, v); }
     };
@@ -2678,7 +2679,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         },
         defaultmapsettings: { settingsAutoSync: true, profileNumber: 10 },
         hotkeys: { SPACE: 'hk-split', W: 'hk-feed' },
-        LMThemeWorkshop: { settle() { settles.push(store.getItem('ogarioThemeSettings')); return true; } }
+        LMThemeWorkshop: { settle(gameplayReplaced) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } }
     };
     sctx.window = sctx;
     sctx.lmWinGet = (n) => sctx[n];
@@ -2694,12 +2695,20 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* LM-ORG-06: damaged or wrongly shaped bindings are not taken; the stored and live bindings stay */
     sio.applyPulledSync({ ogarioHotkeys: '{broken' }, 10, from);
     sio.applyPulledSync({ ogarioHotkeys: '[]' }, 10, from);
+    sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 42 }), languagemod: 'el' }, 10, from);
+    sio.applyPulledSync({ ogarioHotkeys: hkOk, ogarioHotkeysKnown: J([42]) }, 10, from);
+    check('#146 RA-16-01: malformed known domains reject the entire snapshot without accepting a language or inventory', store.getItem('languagemod') === null && store.getItem('ogarioHotkeysKnown') === null && rev() === 5);
     const keptHk = J(sctx.hotkeys) === hkOk && store.getItem('ogarioHotkeys') === hkOk && rev() === 5;
     sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 10, from);
     check('#146 LM-ORG-06 sync: damaged (or array) bindings pulled change no stored or live binding and no revision; a valid map is taken', keptHk && J(sctx.hotkeys) === J({ SPACE: 'hk-split' }) && rev() === 10, J([sctx.hotkeys, store.getItem('ogarioHotkeys'), rev()]));
     /* LM-ORG-04: the command list travels with the bindings; bindings without one leave no unrelated list */
     const knownKept = store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']);
+    refuseRemove.add('ogarioHotkeysKnown');
     sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-split' }) }, 11, from);
+    const retryNeeded = rev() === 10 && store.getItem('ogarioHotkeysKnown') !== null && store.getItem('ogarioHotkeys') === J({ Q: 'hk-split' });
+    refuseRemove.clear();
+    sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-split' }) }, 11, from);
+    check('#146 RA-16-02: retry removes legacy inventory even if bindings already match', retryNeeded && rev() === 11 && store.getItem('ogarioHotkeysKnown') === null);
     check('#146 LM-ORG-04 sync: the pulled command list is stored with the bindings; bindings pulled without a list remove this device\'s list', knownKept && store.getItem('ogarioHotkeysKnown') === null && 'ogarioHotkeysKnown' in sio.stripSecretsFromSyncBag({ ogarioHotkeysKnown: '[]' }), J([knownKept, store.getItem('ogarioHotkeysKnown')]));
     /* LM-ORG-02: a key the storage refuses keeps the revision; the same snapshot again completes it */
     refuse.add('ogarioHotkeys');
@@ -2708,12 +2717,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     refuse.clear();
     sio.applyPulledSync({ languagemod: 'el', ogarioHotkeys: J({ E: 'hk-feed' }) }, 20, from);
     check('#146 LM-ORG-02 sync: a pulled key the storage refused keeps the old revision; the same snapshot retried completes and takes it', partial && store.getItem('ogarioHotkeys') === J({ E: 'hk-feed' }) && rev() === 20, J([partial, store.getItem('ogarioHotkeys'), rev()]));
-    /* LM-ORG-13: a pulled theme (or gameplay settings) ends a Theme Workshop preview before it is written */
+    /* LM-ORG-13 / RA-16-03: settlement follows a durable write, but precedes the live load. */
     store.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
     sio.applyPulledSync({ languagemod: 'de' }, 21, from);
     const noSettle = settles.length === 0;
+    refuse.add('ogarioThemeSettings');
     sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
-    check('#146 LM-ORG-13 sync: a pulled theme ends the Theme Workshop preview first (before it is stored); a pull of other keys does not', noSettle && J(settles) === J([J({ mainColor: '#111111' })]) && store.getItem('ogarioThemeSettings') === J({ mainColor: '#222222' }), J(settles));
+    check('#146 RA-16-03: refused theme write preserves preview and revision', settles.length === 0 &&
+        store.getItem('ogarioThemeSettings') === J({ mainColor: '#111111' }) && rev() === 21);
+    refuse.clear();
+    sio.applyPulledSync({ ogarioThemeSettings: J({ mainColor: '#222222' }) }, 22, from);
+    check('#146 LM-ORG-13 / RA-16-03: successful theme write settles before live load, unrelated pull does not', noSettle && J(settles) === J([[J({ mainColor: '#222222' }), false]]) && rev() === 22, J(settles));
+    refuse.add('ogarioSettings');
+    sio.applyPulledSync({ ogarioSettings: J({ profileNumber: 11 }) }, 23, from);
+    check('#146 RA-16-03: refused gameplay write does not settle preview', settles.length === 1 && rev() === 22);
+    refuse.clear();
     /* LM-ORG-10: pulled profiles with a new count: the count's setter is held off until the pulled list is loaded */
     const dms = sctx.defaultmapsettings;
     const sApp = {
@@ -2726,7 +2744,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     sctx.application = sApp;
     const remote12 = J(Array.from({ length: 12 }, (_, i) => ({ nick: 'remote' + i })));
-    sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 }, 30, from);
+    const oldList = J(Array.from({ length: 10 }, (_, i) => ({ nick: 'local' + i })));
+    const oldSettings = J({ settingsAutoSync: true, profileNumber: 10 });
+    store.setItem('ogarioPlayerProfiles', oldList);
+    store.setItem('ogarioSettings', oldSettings);
+    const paired = { ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: remote12 };
+    refuse.add('ogarioPlayerProfiles');
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: refused profile write holds paired count, durable bags, preview and revision', countPending.length === 0 && livePending.length === 0 && dms.profileNumber === 10 && settles.length === 1 &&
+        store.getItem('ogarioSettings') === oldSettings && store.getItem('ogarioPlayerProfiles') === oldList && rev() === 22);
+    refuse.clear();
+    refuse.add('ogarioSettings');
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: refused paired settings write rolls list back without fitting it to old count', countPending.length === 0 && livePending.length === 0 && store.getItem('ogarioPlayerProfiles') === oldList &&
+        store.getItem('ogarioSettings') === oldSettings && rev() === 22);
+    refuse.clear();
+    /* A byte-identical list still owns the count update, so the setter may not resize the old live list. */
+    store.setItem('ogarioPlayerProfiles', remote12);
+    sio.applyPulledSync(paired, 30, from);
+    check('#146 RA-16-05: retry with already stored list holds count setter and applies authoritative list', J(countPending) === J([true]) && J(livePending) === J([false]) && dms.profileNumber === 12 &&
+        store.getItem('ogarioPlayerProfiles') === remote12 && rev() === 30 && settles[1]?.[1] === true);
     sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 10 }) }, 31, from);
     check('#146 LM-ORG-10 sync: pulled profiles with a new count: the count setter runs held (it cannot write the old list over the pulled one), the pulled list loads after; a count-only pull is not held', J(countPending) === J([true, false]) && J(livePending) === J([false]) && sApp._lmImportProfilesPending === false, J([countPending, livePending]));
     /* LM-ORG-03: auto-sync switched off after an exchange began: the peer's answer writes nothing and ends it */
@@ -2799,6 +2836,61 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     push(NaN, body);
     push(18, { unknownFutureKey: '"x"' });
     check('#146 RA-16-01 sync frame: malformed domains, reserved keys, nonfinite revision, and unknown-only payload preserve revision (' + fRev() + ')', fRev() === revBeforeBad, J({ revBeforeBad, revNow: fRev(), acks }));
+}
+/* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
+{
+    const st = makeStorage(), stopped = [], errors = [];
+    const scope = {
+        console, localStorage: st, document: { readyState: 'loading' },
+        addEventListener() { }, setTimeout: () => 0, clearTimeout() { },
+        LMPlugins: { setEnabled(slot, on) { if (!on)
+                stopped.push(slot); } },
+        toastr: { error(m) { errors.push(m); } }, _lmG1tag: (_tag, key) => key
+    };
+    scope.window = scope;
+    scope.lmWinGet = (n) => scope[n];
+    scope.lmWinSet = (n, v) => { scope[n] = v; };
+    vm.createContext(scope);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), scope);
+    const io = scope.LM.settings;
+    const stage = (values) => { scope.LegendJSON = { legendSettings: values }; return io.saveLegendJSON(); };
+    st.setItem('UserscriptEnabled1', '0');
+    check('#146 INT-RUNTIME-04: stage an explicitly Off slot even when storage is already Off', stage({ UserscriptEnabled1: '0' }));
+    const off = io.importTx().off;
+    io.importSwitchOff(off);
+    st.setItem('UserscriptEnabled1', '1');
+    io.importSwitchOff(off);
+    check('#146 INT-RUNTIME-04: committed Off cleans up live owner; a later On is not disabled', J(off) === '[1]' && J(stopped) === '[1]');
+    st.setItem('previousnickname', 'original');
+    stage({ previousnickname: 'imported' });
+    st.setItem('previousnickname', 'newer peer');
+    io.importTx(true);
+    check('#146 INT-RUNTIME-05: rollback retains a newer peer value and reports conflict', st.getItem('previousnickname') === 'newer peer' && errors.includes('game1.import.notRestored'));
+    stage({ previousnickname: 'imported' });
+    io.importTx(true);
+    check('#146 INT-RUNTIME-05: uncontested rollback still restores old value', st.getItem('previousnickname') === 'newer peer');
+    st.removeItem('previousnickname');
+    stage({ previousnickname: 'imported' });
+    io.importTx(true);
+    check('#146 INT-RUNTIME-05: uncontested rollback removes an initially absent key', st.getItem('previousnickname') === null);
+    /* The main import takes the actual first-stage handoff, writes commands, then hits a refused
+     * hotkey write. Newer peer ownership must survive, while the independent command key rolls back. */
+    const oldCommands = J({ '1': 'old' });
+    st.setItem('ogarioCommands', oldCommands);
+    st.setItem('previousnickname', 'original');
+    stage({ previousnickname: 'imported' });
+    st.setItem('previousnickname', 'peer during main stage');
+    scope.localStorage = { getItem: st.getItem, removeItem: st.removeItem,
+        setItem(k, v) { if (k === 'ogarioHotkeys')
+            throw new Error('controlled refusal'); st.setItem(k, v); } };
+    scope.$ = () => ({ blur() { }, val: () => J({ ogarioCommands: { '1': 'new' }, ogarioHotkeys: { Q: 'hk-split' } }), prop: () => true });
+    scope.lmStoredObjectView = (v) => !!v && typeof v === 'object';
+    scope._lmG1e = (v) => String(v);
+    const imp = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope);
+    errors.length = 0;
+    imp.importSettings();
+    check('#146 INT-RUNTIME-05: main-stage failure restores its own write without overwriting peer-owned first-stage data', st.getItem('ogarioCommands') === oldCommands && st.getItem('previousnickname') === 'peer during main stage' &&
+        errors.includes('game1.import.notRestored'), J([st.getItem('ogarioCommands'), st.getItem('previousnickname'), errors]));
 }
 /* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */
 {

@@ -1495,32 +1495,35 @@ class Spect {
              * optional work only for the protocol inventory while it is on, keyed by the
              * generation-owned sub-quota (at most LM_SPECT_AUDIT_MAX per spectator generation) */
             if (_lm102Z && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
-                var auditInst = window.lmProtocolAudit;
-                var auditEpoch = auditInst.epoch;
-                if (!owner.auditSub || owner.auditSub.audit !== auditInst || owner.auditSub.epoch !== auditEpoch) {
-                    owner.auditSub = { audit: auditInst, epoch: auditEpoch, count: 0 };
+                var _lm102AuditInst = window.lmProtocolAudit;
+                var _lm102AAudit = _lm102AuditInst.epoch;
+                if (!owner.auditSub || owner.auditSub.audit !== _lm102AuditInst || owner.auditSub.epoch !== _lm102AAudit) {
+                    owner.auditSub = { audit: _lm102AuditInst, epoch: _lm102AAudit, count: 0 };
                 }
                 var auditSub = owner.auditSub;
                 if ((auditSub.count | 0) >= LM_SPECT_AUDIT_MAX) {
-                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                    window.lmCounters && window.lmCounters.inc('protoAuditDropped');
                 } else {
-                    var _lm102AOk = () => _lm102OwnerValid(this, owner) && !this.player &&
-                        !!window._lmProtocolAuditEnabled && window.lmProtocolAudit === auditInst &&
-                        auditInst.epoch === auditEpoch;
+                    var _lm102AOk = () => _lm102OwnerValid(this, owner) && owner.auditSub === auditSub &&
+                        !this.player && !!window._lmProtocolAuditEnabled &&
+                        window.lmProtocolAudit === _lm102AuditInst && _lm102AuditInst.epoch === _lm102AAudit;
                     var _lm102AP: Promise<LmProtoMessage> | null = null;
                     auditSub.count++;
                     try {
                         _lm102AP = _lmDecodeZ(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ ((_lm102) as LmProtoEnvelope & { compressedData: Uint8Array }).compressedData, _lm102AOk, { optional: true });
                     } catch (eZ) {
-                        auditSub.count--;
-                        _lm102AP = null;
+                        _lm102AP = Promise.reject(eZ);
                     }
                     if (_lm102AP && typeof _lm102AP.then === 'function') {
                         _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u: LmProtoMessage | null | undefined) => {
                             auditSub.count--;
                             if (!_lm102AOk()) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
-                            if (u && Number.isInteger(u.type)) { auditInst.add(this, 'proto', u.type, 0, auditEpoch); auditInst.protoFields(this, u.type, u, auditEpoch); }
-                        }, () => { auditSub.count--; });
+                            if (u && Number.isInteger(u.type)) { _lm102AuditInst.add(this, 'proto', u.type, 0, _lm102AAudit); _lm102AuditInst.protoFields(this, u.type, u, _lm102AAudit); }
+                        }, (err: unknown) => {
+                            auditSub.count--;
+                            if (!_lm102AOk()) window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                            else if (err && (err as { lmOptionalDropped?: boolean }).lmOptionalDropped) window.lmCounters && window.lmCounters.inc('protoAuditDropped');
+                        });
                     } else if (_lm102AP !== null) {
                         auditSub.count--;
                     }

@@ -940,6 +940,30 @@ void (async function () {
     check('cinematic obsolete terminal callback preserves replacement export', env.cine.isBusy() && env.tracked.downloads === 1);
     if (scheduledTimeouts.length)
         scheduledTimeouts[scheduledTimeouts.length - 1]();
+    // The animation-frame closures of an obsolete job cannot cancel its replacement.
+    const queuedFrame = () => Array.from(env.rafQueue.values()).at(-1);
+    nowMs = 3550;
+    if (expBtn)
+        expBtn.click();
+    const oldBegin = queuedFrame();
+    env.cine.cancel('stopped');
+    if (expBtn)
+        expBtn.click();
+    drainLastRaf();
+    oldBegin();
+    check('cinematic stale beginCapture preserves replacement export', env.cine.isBusy() && env.tracked.downloads === 1);
+    env.cine.cancel('stopped');
+    if (expBtn)
+        expBtn.click();
+    drainLastRaf();
+    const oldTick = queuedFrame();
+    env.cine.cancel('stopped');
+    if (expBtn)
+        expBtn.click();
+    drainLastRaf();
+    oldTick();
+    check('cinematic stale tickFrame preserves replacement export', env.cine.isBusy() && env.tracked.downloads === 1);
+    env.cine.cancel('stopped');
     terminalBytes = 0;
     const warnBeforeEmpty = env.tracked.warnCalls;
     completeExport(4000);

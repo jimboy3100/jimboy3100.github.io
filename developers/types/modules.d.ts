@@ -654,6 +654,7 @@ interface LmI18nModule {
 interface LmSettingsImportTx {
     backup: Record<string, string | null>;
     touched: string[];
+    writtenValues?: Record<string, string | null>; /* exact values owned by this import, for conditional rollback */
     lang: string | null;
     off: number[];
 }
@@ -1085,7 +1086,7 @@ interface LmThemeWorkshopApi {
     [action: string]: (...args: never[]) => unknown;
     open(): void;
     toggle(): void;
-    settle?: () => boolean;
+    settle?: (gameplayReplaced?: boolean) => boolean;
 }
 /* window.LegendJSON (settings/settings-ui.js): a Legend settings file being imported (parsed JSON) */
 interface LmLegendJSON {
