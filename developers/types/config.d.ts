@@ -957,8 +957,9 @@ interface Window {
 type LmDailyChallengeItem = { slot: number, type: string, goal: number, progress: number, lowerIsBetter: boolean, rewardCoins: number, rewardDna: number, completed: boolean, claimed: boolean };
 type LmDailyChallengesState = { day: number, secondsLeft: number, receivedAt: number, resetAt: number, challenges: LmDailyChallengeItem[] };
 /* onFailure: agar-actions.js calls it with (reason, entry), world/proto-skins.js with the server's result,
- * the purchase and the pending one (methods: each caller's own parameter types) */
-type LmSoftPurchaseContext = { onTimeout?(entry: LmSoftPurchaseEntry): void, onFailure?(result: unknown, response?: unknown, pendingPurchase?: unknown): void, [key: string]: unknown };
+ * the purchase and the pending one; onSuccess: world/proto-skins.js calls it with the purchase reply and
+ * the pending one (methods: each caller's own parameter types) */
+type LmSoftPurchaseContext = { onTimeout?(entry: LmSoftPurchaseEntry): void, onFailure?(result: unknown, response?: unknown, pendingPurchase?: unknown): void, onSuccess?(response: unknown, pendingPurchase?: unknown): void, [key: string]: unknown };
 type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number };
 interface Window {
     /* the agar.io master client (master-client.js; the bare global master) */
