@@ -164,6 +164,17 @@ check('settings: name without braces/control chars, bad colour replaced', c0.nam
 const cs = S.withDefaults({ seed: 77, latency: 80 }, 'split');
 check('settings: exercise defaults keep seed and latency', cs.exercise === 'split' && cs.startMass === 1000 && cs.seed === 77 && cs.latency === 80);
 check('best key: exercise, seed, latency and the settings it uses', S.bestKey(cs) === 'split|77|80|single|1000|10|2');
+/* #146 LM-CONCEPT-PRACTICE-01: a setting the exercise does not use is its default, whatever came (the
+ * exercise switched from, a script's start): the same shown settings and best key are the same game */
+{
+    const R = (c: PracticeCfg): Record<string, unknown> => c as unknown as Record<string, unknown>;
+    const fromMerge = S.withDefaults(R(S.withDefaults({ seed: 1234 }, 'merge')), 'path'), fromFree = S.withDefaults(R(S.withDefaults({ seed: 1234 }, 'free')), 'path');
+    const sp1 = S.sanitizeConfig({ exercise: 'split', seed: 1, mapSize: 5000, viruses: 0 }), sp2 = S.sanitizeConfig({ exercise: 'split', seed: 1, mapSize: 14000, viruses: 4 });
+    check('#146 LM-CONCEPT-PRACTICE-01: hidden settings are the exercise\'s defaults (same key, same merge time, same seeded world)',
+        S.bestKey(fromMerge) === S.bestKey(fromFree) && JSON.stringify(fromMerge) === JSON.stringify(fromFree) &&
+        S.mergeTicks(S.createWorld(R(fromMerge), { bare: true }), 100) === S.mergeTicks(S.createWorld(R(fromFree), { bare: true }), 100) &&
+        S.bestKey(sp1) === S.bestKey(sp2) && S.hash(S.createWorld(R(sp1))) === S.hash(S.createWorld(R(sp2))));
+}
 
 /* ---------- physics in an empty world ---------- */
 const bare = (extra?: Record<string, unknown>): SimWorld => { const w = S.createWorld(Object.assign({ exercise: 'free', mapSize: 6000, seed: 9 }, extra || {}), { bare: true }); return w; };
@@ -271,6 +282,15 @@ const bare = (extra?: Record<string, unknown>): SimWorld => { const w = S.create
     check('latency: input waits latency / 40 ms ticks', x1 === 0 && h.cells[0].x > 0 && w.latTicks === 5);
     S.input(w, { t: 'move', x: NaN, y: 1 });
     check('input: bad coordinates are ignored', w.inQ.length === 0);
+    /* #146 LM-CONCEPT-PRACTICE-02: a split still delayed by the latency when a drill round puts a new
+     * cell in (here the first round) is not carried into that round; the aim is */
+    const wd = S.createWorld(S.withDefaults({ seed: 1, latency: 500, rounds: 3, difficulty: 1 }, 'split') as unknown as Record<string, unknown>);
+    S.input(wd, { t: 'split', n: 1 });
+    S.input(wd, { t: 'move', x: 300, y: 0 });
+    for (let i = 0; i < 17; i++) S.step(wd);
+    const hd = S.human(wd);
+    check('#146 LM-CONCEPT-PRACTICE-02: a split sent before a drill round does not split its new cell; the aim stays',
+        wd.ex.round === 1 && wd.ex.phase === 'play' && hd.cells.length === 1 && hd.mx === 300, [wd.ex.round, hd.cells.length, hd.mx]);
 }
 
 /* ---------- determinism ---------- */

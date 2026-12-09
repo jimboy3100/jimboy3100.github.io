@@ -98,13 +98,15 @@ declare var module: { exports: unknown } | undefined;
         var o = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
         var exercise = o.exercise, splitMode = o.splitMode, name = o.name;
         var ex = typeof exercise === 'string' && EX_IDS.indexOf(exercise) !== -1 ? exercise : 'free';
-        var d = EXERCISES[ex].defaults, out = /** @type {LmSimConfig} */ (({ exercise: ex }) as LmSimConfig); /* the other fields are set below */
+        var d = EXERCISES[ex].defaults, uses = EXERCISES[ex].uses, out = /** @type {LmSimConfig} */ (({ exercise: ex }) as LmSimConfig); /* the other fields are set below */
         /** @type {LmSimField[]} */ ((Object.keys(FIELDS)) as LmSimField[]).forEach(function (k) {
             var f = FIELDS[k], v = Number(o[k]);
-            if (!isNum(v)) v = d[k] != null ? /** @type {number} */ ((d[k]) as number) : f.def;
+            /* a setting the exercise does not use is its default, whatever came: the same shown
+             * settings and best key are the same game (seed and latency are every exercise's) (#146 LM-CONCEPT-PRACTICE-01) */
+            if (!isNum(v) || (k !== 'seed' && k !== 'latency' && uses.indexOf(k) === -1)) v = d[k] != null ? /** @type {number} */ ((d[k]) as number) : f.def;
             out[k] = Math.round(clamp(v, f.min, f.max));
         });
-        out.splitMode = typeof splitMode === 'string' && SPLIT_MODES.indexOf(splitMode) !== -1 ? splitMode : (d.splitMode || 'single');
+        out.splitMode = typeof splitMode === 'string' && SPLIT_MODES.indexOf(splitMode) !== -1 && uses.indexOf('splitMode') !== -1 ? splitMode : (d.splitMode || 'single');
         out.name = typeof name === 'string' ? name.replace(/[\u0000-\u001f}{]/g, '').slice(0, 30) : '';
         var col = o.color;
         out.color = Array.isArray(col) && col.length === 3 && col.every(function (v) { return isNum(v) && v >= 0 && v <= 255; }) ? col.map(Math.round) : [80, 170, 255];
@@ -747,6 +749,9 @@ declare var module: { exports: unknown } | undefined;
         for (var i = 0; i < p.cells.length; i++) kill(w, p.cells[i], null);
         p.cells = p.cells.filter(function (c) { return !c.dead; });
         p.splitQ = 0; p.ejectQ = 0;
+        /* a split or feed still delayed by the latency was meant for the cell removed: the new one
+         * (a new round) takes none of them; moves (the aim) stay (#146 LM-CONCEPT-PRACTICE-02) */
+        w.inQ = w.inQ.filter(function (q) { return q.c.t === 'move'; });
         var c = addCell(w, K_PLAYER, p, x, y, mass);
         p.mx = x; p.my = y;
         return c;
