@@ -3340,6 +3340,87 @@ async function runRest(): Promise<void> {
             !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
     }
 
+    /* #146 LM-CONCEPT-SKIN-01..04: the real modules/shop/skin-equip.js, window.changeSkin of
+     * agar-config/agar-actions.js, account/user-settings.js (setting 1) and world/proto-skins.js (delete 152).
+     * 01: a refused equip/unequip send (proxyMobileData false) commits nothing and leaves no pending equip that
+     * hid the server's real skin for 10 s; 02: a refused delete send is told, the card is usable at once, no
+     * timer; 03: a new equipped id from the server drops the old skin's image and the image is looked up once
+     * the config has it; 04: deleting the equipped skin no longer comes back with the next shop sync. */
+    {
+        const store = new Map<string, string>();
+        let sendOk = false;
+        const sent: number[][] = [], toasts: string[] = [], timers: unknown[] = [];
+        const config: Record<string, { image: string }> = {};
+        const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const note = (k: string): void => { toasts.push(k); };
+        const sctx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, String, JSON, Reflect, TypeError, Date, Math, Number,
+            $: jq, localStorage: { getItem: (k: string) => (store.has(k) ? store.get(k)! : null), setItem: (k: string, v: string) => { store.set(k, String(v)); }, removeItem: (k: string) => { store.delete(k); } },
+            application: { user: {} }, lmAccountReady: () => true, loggedIn: true,
+            toastr: { error: note, warning: note, info: note, success: note },
+            core: { proxyMobileData: (b: number[]) => { sent.push(Array.from(b)); return sendOk; } },
+            mesega: { encode: () => ({ finish: () => [8, 1, 18, 2, 8, 152] }) },
+            setTimeout: (f: unknown) => { timers.push(f); return timers.length; }, clearTimeout() { },
+            lmT: (k: string) => k, _lmG2Tag: () => '',
+            legendmod: { _lmUiNotice() { }, _lmRefreshPurchaseUi() { } },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/account/user-settings.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
+        const aa = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+        const csFrom = aa.indexOf('window.changeSkin = function'), csTo = aa.indexOf('\n}', csFrom);
+        vm.runInContext(aa.slice(csFrom, csTo + 2), sctx);
+        ((sctx.LM as { shop: Record<string, unknown> }).shop).findSkinInConfig = (id: string) => config[id] || null;
+        const lm = sctx.legendmod as { updateUserSettings(s: unknown[]): void; _lmProtoSkinDelete(r: unknown): void; user?: unknown };
+        lm.user = undefined;
+        const shop = (sctx.LM as { shop: { equipSkin(id: string, img?: string): void; unequipSkin(): void; deleteCustomSkin(id: string): void; updateEquippedSkinUI(): void } }).shop;
+        const reset = (id: string, img: string | null): void => {
+            store.clear(); store.set('equippedSkinId', id); if (img) store.set('equippedSkinImage', img);
+            sctx.serverEquippedSkinId = id; sctx._lmSkinEquipId = ''; sctx._lmSkinEquipTime = 0; toasts.length = 0; sent.length = 0; timers.length = 0;
+        };
+        /* 01: refused equip, then the server's own value is accepted; refused unequip; a sent equip is pending */
+        reset('skin_old', 'old.png');
+        shop.equipSkin('skin_new', 'new.png');
+        const refusedEquip = sent.length === 1 && store.get('equippedSkinId') === 'skin_old' && store.get('equippedSkinImage') === 'old.png'
+            && sctx.serverEquippedSkinId === 'skin_old' && !sctx._lmSkinEquipId && toasts.indexOf('lmx.sd.equipSendFailed') !== -1;
+        lm.updateUserSettings([{ key: 1, valueString: 'skin_old' }]);
+        const serverKept = sctx.serverEquippedSkinId === 'skin_old' && store.get('equippedSkinId') === 'skin_old';
+        shop.unequipSkin();
+        const refusedUnequip = store.get('equippedSkinId') === 'skin_old' && sctx.serverEquippedSkinId === 'skin_old' && !sctx._lmSkinEquipId;
+        sendOk = true;
+        shop.equipSkin('skin_new', 'new.png');
+        const sentEquip = store.get('equippedSkinId') === 'skin_new' && store.get('equippedSkinImage') === 'new.png' && sctx._lmSkinEquipId === 'skin_new';
+        /* 02: refused delete */
+        reset('skin_old', 'old.png'); sendOk = false;
+        shop.deleteCustomSkin('skin_custom_x');
+        const refusedDelete = sent.length === 1 && toasts.indexOf('lmx.sd.deleteSendFailed') !== -1 && toasts.indexOf('lmx.sd.deleteSent') === -1 && timers.length === 0;
+        /* 03: the server equips another skin whose config row is not there yet */
+        reset('skin_old', 'old.png');
+        lm.updateUserSettings([{ key: 1, valueString: 'skin_other' }]);
+        shop.updateEquippedSkinUI();
+        const imgDropped = store.get('equippedSkinId') === 'skin_other' && !store.has('equippedSkinImage');
+        config.skin_other = { image: 'other.png' };
+        shop.updateEquippedSkinUI();
+        const imgFound = store.get('equippedSkinImage') === 'other.png';
+        /* 04: the equipped custom skin is deleted; the shop's next sync keeps it unequipped */
+        reset('skin_custom_old', 'skin_custom_old.png');
+        lm._lmProtoSkinDelete({ skinId: 'skin_custom_old' });
+        shop.updateEquippedSkinUI();
+        const stayGone = !store.has('equippedSkinId') && sctx.serverEquippedSkinId === '';
+        /* deleting another skin keeps the equipped one */
+        reset('skin_custom_a', 'skin_custom_a.png');
+        lm._lmProtoSkinDelete({ skinId: 'skin_custom_b' });
+        shop.updateEquippedSkinUI();
+        const otherKept = store.get('equippedSkinId') === 'skin_custom_a' && sctx.serverEquippedSkinId === 'skin_custom_a';
+        check('#146 LM-CONCEPT-SKIN-01..04: a refused equip/unequip/delete send commits nothing and is told; a new server skin drops the old image and finds its own; a deleted equipped skin stays unequipped',
+            refusedEquip && serverKept && refusedUnequip && sentEquip && refusedDelete && imgDropped && imgFound && stayGone && otherKept,
+            { refusedEquip, serverKept, refusedUnequip, sentEquip, refusedDelete, imgDropped, imgFound, stayGone, otherKept, toasts });
+    }
+
     envConfigParseChecks();
 
     /* #146 LM-B14: memory-cache skin job submission failure cleans up _pendingSkinLoads so URL can retry */

@@ -1155,7 +1155,8 @@ interface Window {
     brewPotion: (slot: string | number) => boolean | void;
     buffers: LmBotBuffers;
     buyConfiguredBoost: (productId: string) => boolean;
-    changeSkin: (productID: string | null | undefined) => void;
+    /** true: the equip request went out; false: refused (no connection or login), nothing pending */
+    changeSkin: (productID: string | null | undefined) => boolean;
     claimDailyChallenge(slot: unknown): boolean;
     claimGifts: (giftIds: string[]) => boolean | void;
     consumeGiftRequests: (ids: string[]) => boolean | void;

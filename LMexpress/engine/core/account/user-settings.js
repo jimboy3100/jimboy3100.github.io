@@ -61,8 +61,12 @@
                             catch (e) { }
                         }
                         else {
-                            /* a full or blocked storage must not stop the shop and preview updates below */
+                            /* a full or blocked storage must not stop the shop and preview updates below;
+                             * another skin's image goes with its id (the shop looks the new one up,
+                             * syncEquippedSkinFromServer) (#146 LM-CONCEPT-SKIN-03) */
                             try {
+                                if (localStorage.getItem('equippedSkinId') !== skinVal)
+                                    localStorage.removeItem('equippedSkinImage');
                                 localStorage.setItem('equippedSkinId', skinVal);
                             }
                             catch (e) { }

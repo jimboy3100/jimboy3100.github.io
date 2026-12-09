@@ -57,6 +57,25 @@
         }
         return true;
     }
+    /* #146 LM-CONCEPT-SKIN-01: sends the equip request (opcode 80, changeSkin) first; a missing, throwing
+     * or refusing changeSkin (false: no connection or login yet) is told and the caller commits nothing,
+     * so the shop keeps the last skin the server confirmed. An older override that returns nothing counts
+     * as sent. @param {string} productId @returns {boolean} */
+    function _sdSendEquip(productId) {
+        var sent = false;
+        if (typeof window.changeSkin === 'function') {
+            try {
+                sent = window.changeSkin(productId) !== false;
+            }
+            catch (e) {
+                console.warn('[SKIN] changeSkin call exception:', e);
+                sent = false;
+            }
+        }
+        if (!sent && window.toastr)
+            toastr.error(lmShopMsg('shop', 'lmx.sd.equipSendFailed'));
+        return sent;
+    }
     /* ---- equipSkin ---- */
     /** @param {string} productId @param {string} [imageName] */
     function equipSkin(productId, imageName) {
@@ -65,19 +84,21 @@
         }
         if (!_sdAccountReadyFor('equip the skin'))
             return;
-        /* a full or blocked storage must not stop the equip request (changeSkin) below */
+        if (!_sdSendEquip(productId))
+            return;
+        /* a full or blocked storage must not stop the shop update below; the id and its image are one
+         * pair: without a new image the old one (another skin's) is dropped (#146 LM-CONCEPT-SKIN-03) */
+        var prevId = window.lmUtil.lsGet('equippedSkinId');
         window.lmUtil.lsSet('equippedSkinId', productId);
         if (imageName)
             window.lmUtil.lsSet('equippedSkinImage', imageName);
-        window.serverEquippedSkinId = productId;
-        if (typeof window.changeSkin === 'function') {
+        else if (prevId !== productId) {
             try {
-                window.changeSkin(productId);
+                localStorage.removeItem('equippedSkinImage');
             }
-            catch (e) {
-                console.warn('[SKIN] changeSkin call exception:', e);
-            }
+            catch (e) { }
         }
+        window.serverEquippedSkinId = productId;
         if (window.ogario && imageName) {
             window.ogario.customSkinUrl = skinAssetUrl(productId, imageName);
         }
@@ -92,15 +113,14 @@
         }
         if (!_sdAccountReadyFor('unequip the skin'))
             return;
-        localStorage.removeItem('equippedSkinId');
-        localStorage.removeItem('equippedSkinImage');
-        window.serverEquippedSkinId = '';
-        if (typeof window.changeSkin === 'function') {
-            try {
-                window.changeSkin('skin_empty');
-            }
-            catch (e) { }
+        if (!_sdSendEquip('skin_empty'))
+            return; /* #146 LM-CONCEPT-SKIN-01 */
+        try {
+            localStorage.removeItem('equippedSkinId');
+            localStorage.removeItem('equippedSkinImage');
         }
+        catch (e) { }
+        window.serverEquippedSkinId = '';
         if (window.ogario) {
             window.ogario.customSkinUrl = '';
         }
@@ -129,13 +149,24 @@
             }
             return;
         }
-        if (serverSkinId !== localStorage.getItem('equippedSkinId')) {
-            window.lmUtil.lsSet('equippedSkinId', serverSkinId);
+        /* the stored image belongs to the stored id: a new id drops it, and a missing image is looked up
+         * again once the skin config has it, even for an unchanged id (the settings packet,
+         * updateUserSettings, stores the id first) (#146 LM-CONCEPT-SKIN-03) */
+        var idChanged = serverSkinId !== window.lmUtil.lsGet('equippedSkinId');
+        if (idChanged || !window.lmUtil.lsGet('equippedSkinImage')) {
+            if (idChanged) {
+                window.lmUtil.lsSet('equippedSkinId', serverSkinId);
+                try {
+                    localStorage.removeItem('equippedSkinImage');
+                }
+                catch (e) { }
+            }
             var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(serverSkinId) : null;
             if (skinData && skinData.image) {
                 window.lmUtil.lsSet('equippedSkinImage', skinData.image);
             }
-            console.log('[SKIN] Synced server equipped skin to localStorage:', serverSkinId);
+            if (idChanged)
+                console.log('[SKIN] Synced server equipped skin to localStorage:', serverSkinId);
         }
     }
     /* ---- updateEquippedSkinUI ---- */
@@ -246,7 +277,13 @@
                         }
                     }
                 }).finish();
-                window.core.proxyMobileData(buffer);
+                /* a refused send (false: login not confirmed, socket closed) is told and the card
+                 * is usable again at once, with no pending timer (#146 LM-CONCEPT-SKIN-02) */
+                if (window.core.proxyMobileData(buffer) !== true) {
+                    toastr && toastr.error(lmShopMsg('error', 'lmx.sd.deleteSendFailed'));
+                    cardBtn.prop('disabled', false).css({ opacity: 1, pointerEvents: 'auto' }).text(_lmsdT('lmx.sd.delete'));
+                    return;
+                }
                 console.log('[SKIN] Sent delete request for ' + skinId);
                 toastr && toastr.info(lmShopMsg('server', 'lmx.sd.deleteSent'));
             }

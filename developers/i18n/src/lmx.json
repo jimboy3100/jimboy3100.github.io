@@ -12836,5 +12836,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "lmx.sd.equipSendFailed": {
+    "en": "Could not send the skin request. Join a game and try again.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "lmx.sd.deleteSendFailed": {
+    "en": "Could not send the delete request. Join a game and try again.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

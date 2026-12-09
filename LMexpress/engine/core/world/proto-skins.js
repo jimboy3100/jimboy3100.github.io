@@ -27,6 +27,15 @@
                         localStorage.removeItem('equippedSkinId');
                         localStorage.removeItem('equippedSkinImage');
                     }
+                    /* the server's equipped id and a pending equip of the deleted skin go too: the shop's
+                     * next sync (syncEquippedSkinFromServer) wrote the deleted id back from them
+                     * (#146 LM-CONCEPT-SKIN-04); another skin's equip stays */
+                    if (deletedId && window.serverEquippedSkinId === deletedId)
+                        window.serverEquippedSkinId = '';
+                    if (deletedId && window._lmSkinEquipId === deletedId) {
+                        window._lmSkinEquipId = null;
+                        window._lmSkinEquipTime = 0;
+                    }
                     this._lmUiNotice('info', _lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
                 }
                 else {

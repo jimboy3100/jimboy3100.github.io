@@ -294,10 +294,12 @@ window.activateQuest = function () {
 // because the server response reflects the BEFORE state, not our pending change.
 window._lmSkinEquipTime = 0;
 window._lmSkinEquipId = '';
-/** @param {string | null | undefined} productID */
+/** @param {string | null | undefined} productID @returns {boolean} the equip request went out (#146 LM-CONCEPT-SKIN-01) */
 window.changeSkin = function (productID) {
     if (productID == null)
-        return;
+        return false;
+    if (!window.core || typeof window.core.proxyMobileData !== 'function')
+        return false;
     /** @param {string} str */
     var encode = function (str) {
         bytes.push(str.length);
@@ -307,10 +309,13 @@ window.changeSkin = function (productID) {
     };
     var bytes = [8, 1, 18, productID.length + 13, 8, 80, 130, 5, productID.length + 8, 10, productID.length + 6, 8, 1, 16, 1, 26];
     encode(productID);
-    // Mark that WE just equipped — suppress opcode 81 overwrites for 5 seconds
+    /* a refused send (login not confirmed, socket closed) leaves no pending equip: its marker made
+     * updateUserSettings ignore the server's real skin for 10 s (#146 LM-CONCEPT-SKIN-01) */
+    if (window.core.proxyMobileData(bytes) !== true)
+        return false;
+    // Mark that WE just equipped — suppress opcode 81 overwrites for 10 seconds
     window._lmSkinEquipTime = Date.now();
     window._lmSkinEquipId = productID;
-    window.core.proxyMobileData(bytes);
     try {
         var skinLink = legendmod.getLink(productID);
         var skinUrl = skinLink ? skinLink[0] : null;
@@ -328,6 +333,7 @@ window.changeSkin = function (productID) {
     catch (skinLinkErr) {
         // Non-critical: the skin is already equipped server-side
     }
+    return true;
 };
 // ─── Expose application protocol functions on window for UI use ───
 /** @param {string[]} giftIds @returns {boolean | void} */
