@@ -528,6 +528,47 @@ function loadCineVm(withDom?: boolean) {
         keptRecent, keys.join(' '));
 }
 
+/* 9e. Manual camera keys override the Auto Shots suggestions (#145 §4): Auto Shots replaced the
+ * whole camera track, manual keys included */
+{
+    const env = loadCineVm(true);
+    const curKey = 'wss://eu.arena:1:50';
+    const proj = env.pure.makeDefaultProject(curKey, 20000) as { cameraTrack: unknown[] };
+    proj.cameraTrack = [
+        { sourceMs: 5000, x: 300, y: -200, zoom: 1.2, easing: 'linear' },
+        { sourceMs: 9000, x: 0, y: 0, zoom: 0.8, easing: 'smoothstep', followCam: true, auto: true }
+    ];
+    let store: Record<string, unknown> = { [curKey]: proj };
+    env.ctx.lmUtil = {
+        lsGetJson: () => JSON.parse(JSON.stringify(store)),
+        lsSetJson: (_k: string, v: unknown) => { store = JSON.parse(JSON.stringify(v)) as Record<string, unknown>; }
+    };
+    (env.coreObj.REC as { marks: unknown[] }).marks = [
+        { k: 'kill', t: 1000, v: 500, n: 1 }, { k: 'virus', t: 5500, v: 0, n: 1 }, { k: 'split', t: 12000, v: 0, n: 2 }
+    ];
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    env.cine.mount(doc.createElement('div'));
+    const autoBtn = btns.find((b) => String(b.textContent || '').includes('cineAutoShots'));
+    if (autoBtn) autoBtn.click();
+    if (autoBtn) autoBtn.click(); /* again: the suggestions are replaced, not added twice */
+    const track = ((store[curKey] || {}) as { cameraTrack?: Array<{ sourceMs: number; x: number; auto?: boolean }> }).cameraTrack || [];
+    const desc = track.map((k) => k.sourceMs + (k.auto ? 'a' : 'm')).join(',');
+    check('auto shots: manual camera keys stay, the earlier suggestions are replaced, a suggestion within 1.6 s of a manual key is left out',
+        desc === '1000a,5000m,12000a' && track[1].x === 300, desc);
+}
+
 /* 8. Live-play boundary contracts in render-frame.js and replaystudio.js */
 {
     const rfJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8');

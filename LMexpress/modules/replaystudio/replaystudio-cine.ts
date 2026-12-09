@@ -266,9 +266,25 @@
                 }
             }
             var zoom = mk.k === 'kill' || mk.k === 'virus' ? 0.92 : mk.k === 'top1' ? 0.8 : 0.72;
-            keys.push({ sourceMs: Math.round(mk.t), x: Math.round(x), y: Math.round(y), zoom: clamp(zoom, 0.25, 2.2), easing: 'smoothstep', cut: k > 0 && (mk.t - chosen[k - 1].t) > 7000, followCam: true });
+            keys.push({ sourceMs: Math.round(mk.t), x: Math.round(x), y: Math.round(y), zoom: clamp(zoom, 0.25, 2.2), easing: 'smoothstep', cut: k > 0 && (mk.t - chosen[k - 1].t) > 7000, followCam: true, auto: true });
         }
         return keys;
+    }
+
+    /* Manual keys override suggestions (#145 §4): every manual key stays, the earlier suggestions are
+     * replaced, and a suggestion within the shot dwell (1600 ms) of a manual key is left out. Bounded
+     * by MAX_CAM_KEYS (manual keys first); sorted by time, a manual key before a suggestion at the same time. */
+    function mergeAutoCutKeys(existing: readonly RsCineCameraKey[], suggested: readonly RsCineCameraKey[]): RsCineCameraKey[] {
+        var manual = existing.filter(function (k) { return !k.auto; }).slice(0, MAX_CAM_KEYS);
+        var out = manual.slice();
+        for (var i = 0; i < suggested.length && out.length < MAX_CAM_KEYS; i++) {
+            var s = suggested[i], near = false;
+            for (var j = 0; j < manual.length; j++) {
+                if (Math.abs(manual[j].sourceMs - s.sourceMs) < 1600) { near = true; break; }
+            }
+            if (!near) out.push(s);
+        }
+        return out.sort(function (a, b) { return a.sourceMs - b.sourceMs || (a.auto ? 1 : 0) - (b.auto ? 1 : 0); });
     }
 
     function generateAutoSpeedKeys(marks: readonly RsMark[], durMs: number): RsCineSpeedKey[] {
@@ -318,6 +334,7 @@
                 if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
                 var ez = EASINGS.indexOf(item.easing as RsCineEasing) !== -1 ? (item.easing as RsCineEasing) : 'smoothstep';
                 var camObj: RsCineCameraKey = { sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item.cut, followCam: !!item.followCam };
+                if (item.auto === true) camObj.auto = true;
                 var fCid = Number(item.followCellId);
                 if (Number.isFinite(fCid) && fCid > 0) {
                     camObj.followCellId = Math.round(fCid);
@@ -1451,7 +1468,7 @@
             if (!canEnterCinematic().ok || activeExport) return;
             var p = ensureProject(); if (!p || !core.REC) return;
             pushUndo();
-            p.cameraTrack = generateAutoCutKeys(core.REC.marks, core.REC.side, core.REC.endT);
+            p.cameraTrack = mergeAutoCutKeys(p.cameraTrack, generateAutoCutKeys(core.REC.marks, core.REC.side, core.REC.endT));
             saveProject(); paint();
         }));
         rowTrack.appendChild(mkBtn(T('cineAutoRamp'), T('cineAutoRampTip'), function () {

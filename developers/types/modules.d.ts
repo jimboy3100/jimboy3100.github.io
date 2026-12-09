@@ -900,7 +900,7 @@ interface LmReplayStudioApi {
 type RsCineEasing = 'hold' | 'linear' | 'smoothstep' | 'cubic';
 type RsCinePreset = '1080p' | 'shorts' | 'square' | '720p' | '720pPortrait';
 type RsCineGrade = 'none' | 'bw' | 'sepia' | 'vibrant' | 'cinematic';
-interface RsCineCameraKey { sourceMs: number; x: number; y: number; zoom: number; easing: RsCineEasing; cut?: boolean; followCam?: boolean; followCellId?: number; followNick?: string; }
+interface RsCineCameraKey { sourceMs: number; x: number; y: number; zoom: number; easing: RsCineEasing; cut?: boolean; followCam?: boolean; followCellId?: number; followNick?: string; /** made by Auto Shots (a suggestion): the next Auto Shots replaces it, a manual key stays */ auto?: boolean; }
 interface RsCineSpeedKey { sourceMs: number; speed: number; }
 interface RsCineOverlayItem { id: string; startMs: number; endMs: number; kind: 'title' | 'intro' | 'subtitle'; text: string; subtext?: string; fadeMs: number; }
 interface RsCineOutputConfig { preset: RsCinePreset; fps: 30 | 60; fit: 'contain' | 'crop'; letterbox: number; grade: RsCineGrade; hideHud: boolean; hideChat: boolean; hideNames: boolean; safeArea: boolean; cropFocusX: number; cropFocusY: number; }
