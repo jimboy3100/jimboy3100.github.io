@@ -43,10 +43,14 @@ interface LmMergeOwner {
     connectionGeneration?: number | undefined;
     _lmLife?: number | undefined;
     _lmProtoEpoch?: number | undefined;
+    /* the main client's socket (a Practice run's stand-in: _lmPractice) */
+    socket?: unknown;
+    /* a multibox unit placed on the main frame (false: its raw frame, not flipped by Rotate Map) */
+    mapOffsetFixed?: boolean | undefined;
 }
 
-/* live: performance.now(); replay: the recording's time (lmReplayClockMs) */
-type LmMergeDomain = 'live' | 'replay';
+/* live: performance.now(); replay: the recording's time (lmReplayClockMs); practice: the run's simulation time (LMPractice.liquidClockMs) */
+type LmMergeDomain = 'live' | 'replay' | 'practice';
 
 /* what armed a cell: a split request that went out, a virus eaten, or a split whose cause was not seen */
 type LmMergeKind = 'split' | 'pop' | 'unknown';
@@ -71,6 +75,8 @@ interface LmMergeOwnerState {
     pY: number[];
     pInc: number[];
     pT: number;
+    /* the frame of pX / pY (mergetimer.js basisOf: the Rotate Map flip, -1 raw) */
+    pB: number;
     cIds: (number | string)[];
     cMass: number[];
     cCell: LmMergeOwnCell[];
@@ -104,6 +110,8 @@ interface LmMergePending {
     r: number;
     x: number;
     y: number;
+    /* the frame of x / y (basisOf) */
+    b: number;
     tp: number;
     /* mass kept at the (latest) loss, the time that loss was observed */
     kept: number;

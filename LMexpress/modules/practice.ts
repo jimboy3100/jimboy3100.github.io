@@ -30,7 +30,7 @@
      * function, so the parts used here are written out again). */
     /* settings (practice-sim.js sanitizeConfig): numbers by field name, plus these */
     /** @typedef {{ exercise: string, splitMode: string, name: string, color: number[], rounds: number, duration: number, [key: string]: unknown }} PrConfig */
-    /** @typedef {{ k: number, x: number, y: number, fed: number, shot?: boolean }} PrCell */
+    /** @typedef {{ id: number, k: number, x: number, y: number, fed: number, mergeAt: number, dead: boolean, shot?: boolean }} PrCell */
     /** @typedef {{ cells: PrCell[], splits: number, ejects: number, kills: number }} PrPlayer */
     /** @typedef {{ ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> }} PrResult */
     /* the drills' own fields of w.ex: only those of the running drill exist (the code checks
@@ -50,13 +50,13 @@
     /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
     /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
     /** @typedef {string | (() => string)} PrLabel */
-    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, liquidClockMs(lm: unknown): number | null, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
+    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, liquidClockMs(lm: unknown): number | null, mergeAtMs(lm: unknown, id: unknown): number | null, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
 
     /* practice-sim.js (window.LMPracticeSim, LmPracticeSimApi; this view is the part used here): feature-loaders.js
      * loads this file only once it is there; absent, the line after returns */
     /** @type {PrSim} */
     type PrConfig = { exercise: string, splitMode: string, name: string, color: number[], rounds: number, duration: number, [key: string]: unknown };
-    type PrCell = { k: number, x: number, y: number, fed: number, shot?: boolean };
+    type PrCell = { id: number, k: number, x: number, y: number, fed: number, mergeAt: number, dead: boolean, shot?: boolean };
     type PrPlayer = { cells: PrCell[], splits: number, ejects: number, kills: number };
     type PrResult = { ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> };
     type PrEx = { path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number };
@@ -70,7 +70,7 @@
     type PrHud = HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement };
     type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
     type PrLabel = string | (() => string);
-    type PrApi = { on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, liquidClockMs(lm: unknown): number | null, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void };
+    type PrApi = { on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, liquidClockMs(lm: unknown): number | null, mergeAtMs(lm: unknown, id: unknown): number | null, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void };
     var S = /** @type {PrSim} its API (absent: the next line returns) */ ((window.LMPracticeSim) as PrSim);
     if (!S) return;
 
@@ -928,6 +928,20 @@
         if (!run || !run.w || !run.sock || !l || lm !== l || l.socket !== run.sock || run.sock.readyState !== 1) return null;
         var ms = run.w.tick * S.TICK_MS;
         return isFinite(ms) && ms >= 0 ? ms : null;
+    };
+    /* the merge timing's Practice deadline (mergetimer.js, #146 LM-COMBO-PRACTICE-MERGE): on the clock
+     * of liquidClockMs, the time own cell id of the run whose stand-in socket is lm's may merge again
+     * (the simulation's merge seconds and ticks, S.mergeTicks), else null (unknown) */
+    P.mergeAtMs = function (lm: unknown, id: unknown): number | null {
+        if (P.liquidClockMs(lm) === null || !ses || !ses.w) return null;
+        var own = S.human(ses.w).cells;
+        for (var i = 0; i < own.length; i++) {
+            var c = own[i];
+            if (c.id !== id || c.dead) continue;
+            var ms = c.mergeAt * S.TICK_MS;
+            return isFinite(ms) && ms >= 0 ? ms : null;
+        }
+        return null;
     };
     P.config = function () { return S.sanitizeConfig(cfg); };
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next

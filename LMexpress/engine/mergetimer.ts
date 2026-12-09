@@ -31,10 +31,12 @@
  * a death, a replay reset, a pooled cell reused) and settingsChanged (Settings) ends the
  * tracking when every merge feature goes off, so turning one on again starts unknown.
  * Cells first seen without an observed split (a setting turned on mid-life) are unknown (null):
- * no countdown is guessed for them. Nothing is observed while every merge feature is off.
+ * no countdown is guessed for them. Nothing is observed while every merge feature is off and
+ * Liquid physics does not react to splits (cellPhysicsMode not 'liquid').
  * Time: live, the monotonic clock (performance.now); in a replay, the recording's time of the
  * packet being handled (lmReplayClockMs): a pause stops it, a seek rebuilds it from the packets
- * (no sound for those), no time there is unknown.
+ * (no sound for those), no time there is unknown; in Practice, its simulation's time
+ * (LMPractice.liquidClockMs) and each cell's deadline from the simulation (LMPractice.mergeAtMs).
  * Types: developers/types/mergetimer.d.ts, checked by node developers/tools/typecheck.js. */
 window.ExternalScripts = true;
 
@@ -179,22 +181,60 @@ window.ExternalScripts = true;
         return !!s && (!!s.mergeTimer || s.mergeRings !== false || !!s.hudMergeSound);
     }
 
+    /* What observes the splits: a merge feature (needed), or Liquid physics, whose split and pop
+     * reactions (liquidSplit) come from the same matching whatever the merge features are
+     * (#146 LM-COMBO-LIQUID-MERGE-GATE). The readers still answer only while needed(). */
+    /** @returns {boolean} */
+    function observing(): boolean {
+        var s: LmSettingsValues | undefined = window.legendmod5;
+        return needed() || (!!s && s.cellPhysicsMode === 'liquid');
+    }
+
     /* ───────── time domains ───────── */
 
     /** @param {LmMergeOwner} owner @returns {LmMergeDomain} */
     function domainOf(owner: LmMergeOwner): LmMergeDomain {
-        return typeof owner.ws === 'string' && owner.ws.indexOf('imsolo.pro.replay') !== -1 ? 'replay' : 'live';
+        if (typeof owner.ws === 'string' && owner.ws.indexOf('imsolo.pro.replay') !== -1) return 'replay';
+        /* a Practice run's stand-in socket (modules/practice.js): its simulation's time and merge rule */
+        var sock = owner.socket as { _lmPractice?: unknown } | null | undefined;
+        return sock && sock._lmPractice === true ? 'practice' : 'live';
     }
 
     /** @param {LmMergeOwner} owner @param {LmMergeDomain} dom @returns {number | null} */
     function clockOf(owner: LmMergeOwner, dom: LmMergeDomain): number | null {
+        var v: number | null = null;
         if (dom === 'replay') {
             /* replay-runtime.js (page boundary): the recording's time of the packet being handled */
             var f = /** @type {((lm: LmMergeOwner) => number | null) | undefined} */ ((window.lmReplayClockMs) as ((lm: LmMergeOwner) => number | null) | undefined);
-            var v = typeof f === 'function' ? f(owner) : null;
-            return typeof v === 'number' && Number.isFinite(v) ? v : null;
-        }
-        return performance.now();
+            v = typeof f === 'function' ? f(owner) : null;
+        } else if (dom === 'practice') {
+            /* the run's simulation time (it stands still while the run is paused or over); none: unknown
+             * (#146 LM-COMBO-PRACTICE-MERGE) */
+            var pr = window.LMPractice;
+            v = pr && typeof pr.liquidClockMs === 'function' ? pr.liquidClockMs(owner) : null;
+        } else return performance.now();
+        return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    }
+
+    /* Rotate Map (#146 LM-COMBO-MERGE-COORD): the frame of the positions an owner's cells carry now:
+     * the flip of LM.vector[LM.vnr] (1: x, 2: y; LM.translateX / Y, each its own inverse), -1 for a
+     * multibox unit not placed yet (its raw frame, not flipped: app-ppv7.js _retranslateAllOnFlip) */
+    /** @param {LmMergeOwner} owner @returns {number} */
+    function basisOf(owner: LmMergeOwner): number {
+        var LM = window.legendmod;
+        if (owner !== LM && owner.mapOffsetFixed === false) return -1;
+        var v = LM && LM.vector ? LM.vector[LM.vnr] : null;
+        return v ? (v[0] ? 1 : 0) | (v[1] ? 2 : 0) : 0;
+    }
+    /* x (axis 1) or y (axis 2) of frame from in frame to; NaN (no evidence) when one is a raw frame */
+    /** @param {number} p @param {number} axis @param {number} from @param {number} to @returns {number} */
+    function rebase(p: number, axis: number, from: number, to: number): number {
+        if (from === to || !Number.isFinite(p)) return p;
+        if (from < 0 || to < 0) return NaN;
+        if (!((from ^ to) & axis)) return p;
+        var LM = window.legendmod, f = LM ? (axis === 1 ? LM.translateX : LM.translateY) : null;
+        var r = typeof f === 'function' ? f.call(LM, p) : NaN;
+        return typeof r === 'number' && Number.isFinite(r) ? r : NaN;
     }
 
     /* the owner's own connection counter: the main client's _connectSeq, a Spect's connectionGeneration */
@@ -238,7 +278,7 @@ window.ExternalScripts = true;
         if (!st && create) {
             st = {
                 owner: owner, dom: dom, gen: gen, life: life, ep: ep, fx: fxEpoch, lastT: -Infinity,
-                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pInc: [], pT: -Infinity,
+                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pInc: [], pT: -Infinity, pB: basisOf(owner),
                 cIds: [], cMass: [], cCell: [], cX: [], cY: [], cInc: [],
                 upd: 0, fresh: [], pend: [], uf: [], reqs: [], armed: []
             };
@@ -260,6 +300,21 @@ window.ExternalScripts = true;
     function armCell(st: LmMergeOwnerState, cell: LmMergeOwnCell, mass: number, t: number, seq: number, kind: LmMergeKind) {
         var rec = recs.get(cell);
         var dur = duration(mass);
+        if (st.dom === 'practice') {
+            /* Practice: the simulation's own deadline of this cell (its merge seconds setting, its
+             * ticks), not the live servers' rule; none: unknown (#146 LM-COMBO-PRACTICE-MERGE) */
+            var pr = window.LMPractice;
+            var at = pr && typeof pr.mergeAtMs === 'function' ? pr.mergeAtMs(st.owner, cell.id) : null;
+            if (typeof at !== 'number' || !Number.isFinite(at)) {
+                if (rec && rec.st === st) {
+                    recs.delete(cell);
+                    var ai = st.armed.indexOf(cell);
+                    if (ai !== -1) st.armed.splice(ai, 1);
+                }
+                return;
+            }
+            dur = Math.max(0, at - t) / 1000;
+        }
         if (!rec) {
             rec = { st: st, id: cell.id, at: t, end: 0, dur: dur, seq: seq, kind: kind, quiet: false };
             recs.set(cell, rec);
@@ -418,6 +473,17 @@ window.ExternalScripts = true;
     /** @param {LmMergeOwnerState} st @param {ArrayLike<LmMergeOwnCell | null | undefined>} cells @param {number} n @param {number} t @param {boolean} pop */
     function observe(st: LmMergeOwnerState, cells: ArrayLike<LmMergeOwnCell | null | undefined>, n: number, t: number, pop: boolean) {
         var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, cX = st.cX, cY = st.cY, cInc = st.cInc, k = 0, i, j, c, m, id;
+        /* the prior snapshot and the pending parents' places into this update's frame (a Rotate Map
+         * flip since: the cells' positions were flipped, the evidence is too; deadlines are kept) */
+        var B = basisOf(st.owner);
+        if (st.pB !== B) {
+            for (i = 0; i < st.pX.length; i++) { st.pX[i] = rebase(st.pX[i], 1, st.pB, B); st.pY[i] = rebase(st.pY[i], 2, st.pB, B); }
+            st.pB = B;
+        }
+        for (i = 0; i < st.pend.length; i++) {
+            var pe = st.pend[i];
+            if (pe.b !== B) { pe.x = rebase(pe.x, 1, pe.b, B); pe.y = rebase(pe.y, 2, pe.b, B); pe.b = B; }
+        }
         for (i = 0; i < n; i++) {
             c = cells[i];
             if (!c || c.removed) continue;
@@ -468,7 +534,7 @@ window.ExternalScripts = true;
             if (i < pend.length) e = pend[i];
             else if (pend.length < PEND_MAX) {
                 var pm = st.pMass[at];
-                e = { cell: cCell[j], id: cIds[j], inc: cInc[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
+                e = { cell: cCell[j], id: cIds[j], inc: cInc[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], b: B, tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
                 pend.push(e);
             } else continue; /* (more than PEND_MAX: this loss stays unknown) */
             e.kept = cMass[j]; e.t = t; e.until = upd + PEND_COMMITS; e.j = j;
@@ -478,7 +544,7 @@ window.ExternalScripts = true;
 
         /* this update's cells are the next one's prior snapshot (the arrays swap) */
         st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell; st.cX = st.pX; st.cY = st.pY; st.cInc = st.pInc;
-        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pInc = cInc; st.pT = t;
+        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pInc = cInc; st.pT = t; st.pB = B;
     }
 
     /* The legacy projection, window.playerCellsId[id] of the main player's cells, while the
@@ -519,7 +585,7 @@ window.ExternalScripts = true;
      */
     function onWorldCommit(owner: LmMergeOwner | null | undefined, cells: ArrayLike<LmMergeOwnCell | null | undefined> | null | undefined, pop?: boolean) {
         if (!owner) return;
-        if (!needed()) {
+        if (!observing()) {
             var old = states.get(owner);
             if (old) drop(owner, old);
             return;
@@ -547,7 +613,7 @@ window.ExternalScripts = true;
      * @param {number} [sentAt]
      */
     function onSplitRequest(owner: LmMergeOwner | null | undefined, sentAt?: number) {
-        if (!owner || !needed()) return;
+        if (!owner || !observing()) return;
         var st = /** @type {LmMergeOwnerState} */ ((stateFor(owner, true)) as LmMergeOwnerState);
         var t = typeof sentAt === 'number' ? sentAt : clockOf(owner, st.dom);
         if (t === null) return;
@@ -604,7 +670,7 @@ window.ExternalScripts = true;
      * when no world update comes before one is turned on again (it then starts unknown: no
      * countdown of a split it did not see). The seconds timer off: the legacy projection stops counting. */
     function settingsChanged() {
-        if (!needed()) fxEpoch++;
+        if (!observing()) fxEpoch++;
         if (!enabled()) idleTable(/** @type {Record<string, LmMergeCellData> | undefined} */ ((window.playerCellsId) as Record<string, LmMergeCellData> | undefined));
     }
 
@@ -656,6 +722,8 @@ window.ExternalScripts = true;
         if (!rec) return null;
         var t = timeOf(rec, now);
         if (t === null) return null;
+        /* (no merge time: Practice with its merge seconds at 0) */
+        if (!(rec.dur > 0)) return 1;
         var p = (t - rec.at) / (rec.dur * 1000);
         return p > 0 ? (p < 1 ? p : 1) : 0;
     }
@@ -732,7 +800,8 @@ window.ExternalScripts = true;
     /** @param {LmHookMap['settingApplied']} d */
     function settingApplied(d: LmHookMap['settingApplied']) {
         var k = d.key;
-        if (d.same || (k !== 'mergeTimer' && k !== 'mergeRings' && k !== 'hudMergeSound')) return;
+        /* (cellPhysicsMode: Liquid observes the splits too, #146 LM-COMBO-LIQUID-MERGE-GATE) */
+        if (d.same || (k !== 'mergeTimer' && k !== 'mergeRings' && k !== 'hudMergeSound' && k !== 'cellPhysicsMode')) return;
         /* defaultmapsettings: the settings setSettings has just written (window.legendmod5 is the same object) */
         var s = defaultmapsettings, app = window.application;
         if (k === 'mergeTimer' && d.value === true && s.mergeRings !== false) {

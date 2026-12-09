@@ -973,6 +973,72 @@ if (!ctx.document) ctx.document = { getElementById: () => null };
         check('#146 LM-B31: a split group\'s pieces reach liquidPiece before the parent\'s liquidSplit uses up its pop (' + order.join(',') + ')',
             order.join(',') === 'piece:popsplit,split');
     }
+    /* #146 merge timing combinations, with the real mergetimer.js: Liquid observes the splits with every
+     * merge indicator off (LM-COMBO-LIQUID-MERGE-GATE), a Rotate Map flip between two updates keeps the
+     * split evidence in the cells' frame (LM-COMBO-MERGE-COORD), and Practice counts down the simulation's
+     * own deadline on its clock, which stands still while the run is paused (LM-COMBO-PRACTICE-MERGE) */
+    {
+        type Mt = { onWorldCommit(o: unknown, c: unknown[], pop?: boolean): void; onSplitRequest(o: unknown): void; remaining(c: unknown, now?: number): number | null; progress(c: unknown, now?: number): number | null; settingsChanged(): void };
+        const MT = real as Mt;
+        const keepLm = ctx.legendmod, keepRules = ctx.lmPhysicsRules, keepPerf = ctx.performance, keepPr = ctx.LMPractice;
+        const St = S as unknown as Record<string, unknown>;
+        const keepS = { mergeTimer: St.mergeTimer, mergeRings: St.mergeRings, hudMergeSound: St.hudMergeSound, cellPhysicsMode: St.cellPhysicsMode };
+        let tNow = 90000;
+        ctx.performance = { now: () => (tNow += 50) };
+        ctx.lmPhysicsRules = keepRules || { singleSplitReach: (r: number) => r + 760 };
+        const split: unknown[][] = [], pieces: unknown[][] = [];
+        const lq: Record<string, unknown> = { _lmLqRt: {}, liquidSplit: (...a: unknown[]) => { split.push(a); }, liquidPiece: (...a: unknown[]) => { pieces.push(a); } };
+        ctx.legendmod = lq;
+        const splitOnce = (owner: object, x0: number, flip?: () => void, x1?: number, px?: number): { a: Record<string, unknown>; piece: Record<string, unknown> } => {
+            const a: Record<string, unknown> = { id: 1, targetSize: 200, targetX: x0, targetY: 0 };
+            MT.onWorldCommit(owner, [a]);
+            MT.onSplitRequest(owner);
+            if (flip) { flip(); a.targetX = x1; }
+            a.targetSize = 141.4;
+            const piece = { id: 2, targetSize: 141.4, targetX: px === undefined ? x0 + 405 : px, targetY: 0 };
+            MT.onWorldCommit(owner, [a, piece]);
+            return { a, piece };
+        };
+        /* every merge indicator off: Liquid still gets the split; Classic: nothing observed */
+        St.mergeTimer = false; St.mergeRings = false; St.hudMergeSound = false; St.cellPhysicsMode = 'liquid';
+        MT.settingsChanged();
+        splitOnce({ _connectSeq: 21 }, 0);
+        const liquidOff = split.length;
+        St.cellPhysicsMode = 'classic';
+        MT.settingsChanged();
+        splitOnce({ _connectSeq: 22 }, 0);
+        const classicOff = split.length;
+        check('#146 LM-COMBO-LIQUID-MERGE-GATE: Liquid reacts to a split with every merge indicator off; Classic observes nothing then',
+            liquidOff === 1 && classicOff === 1, [liquidOff, classicOff]);
+        Object.assign(St, keepS);
+        MT.settingsChanged();
+        /* Rotate Map: the parent at x 4000, flipped (x -> 1000 - x) before its piece comes: the piece is
+         * matched and launched from the parent's flipped place (dx -405), not from its old place */
+        split.length = 0; pieces.length = 0;
+        lq.vector = [[0, 0], [1, 0]]; lq.vnr = 0; lq.translateX = (x: number): number => 1000 - x; lq.translateY = (y: number): number => -y;
+        const rot = splitOnce(lq, 4000, () => { lq.vnr = 1; }, -3000, -3405);
+        const pc = pieces[0] || [];
+        check('#146 LM-COMBO-MERGE-COORD: a Rotate Map flip between the parent\'s update and its piece keeps the split evidence in the cells\' frame (matched, launch dx -405)',
+            MT.remaining(rot.piece) !== null && pieces.length === 1 && pc[0] === rot.piece && pc[2] === -405, [MT.remaining(rot.piece), pieces.length, pc[2]]);
+        /* Practice: the simulation's deadline (6.56 s after the split) on its clock, which a paused run stops */
+        ctx.legendmod = { _lmLqRt: null };
+        let simMs = 1000;
+        const sock = { _lmPractice: true }, owner = { _connectSeq: 41, socket: sock }, at: Record<number, number> = {};
+        ctx.LMPractice = { liquidClockMs: (lm: unknown) => (lm === owner ? simMs : null), mergeAtMs: (lm: unknown, id: unknown) => (lm === owner && typeof id === 'number' && id in at ? at[id] : null) };
+        const pa: Record<string, unknown> = { id: 1, targetSize: 200, targetX: 0, targetY: 0 };
+        MT.onWorldCommit(owner, [pa]);
+        MT.onSplitRequest(owner);
+        simMs = 1040; at[1] = 1000; at[2] = 1040 + 6560;
+        pa.targetSize = 141.4;
+        const pp = { id: 2, targetSize: 141.4, targetX: 405, targetY: 0 };
+        MT.onWorldCommit(owner, [pa, pp]);
+        const r0 = MT.remaining(pp);
+        tNow += 60000;
+        const r1 = MT.remaining(pp);
+        check('#146 LM-COMBO-PRACTICE-MERGE: Practice counts the simulation\'s deadline (6.56 s), stopped with its clock; merge seconds 0: merged at once',
+            r0 !== null && Math.abs(r0 - 6.56) < 1e-9 && r1 === r0 && MT.remaining(pa) === 0 && MT.progress(pa) === 1, [r0, r1, MT.remaining(pa), MT.progress(pa)]);
+        ctx.legendmod = keepLm; ctx.lmPhysicsRules = keepRules; ctx.performance = keepPerf; ctx.LMPractice = keepPr;
+    }
     check('EVT-LIFEHOOKS D: worldCommitted, splitSent and ownCellForgotten drive MergeTimerController, the five lifecycle hooks reset it (' + calls.join(',') + ')', listened && calls.join(',') === 'commit:pop,split,forget,reset,reset,reset,reset,reset');
 }
 events.length = 0;

@@ -173,6 +173,8 @@ interface LmPractice {
     state(): Record<string, unknown>;
     /* the run's simulation clock (ms) for lm, its stand-in socket's connection, else null (#126 A25) */
     liquidClockMs(lm: unknown): number | null;
+    /* the simulation time (ms, the clock of liquidClockMs) when own cell id of lm's run may merge, else null (#146) */
+    mergeAtMs?(lm: unknown, id: unknown): number | null;
     config(): object;
     reloadCfg(): void;
     run(action?: string, arg?: unknown): void;
