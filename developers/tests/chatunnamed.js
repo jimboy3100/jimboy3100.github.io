@@ -1173,6 +1173,139 @@ const msgText = (html) => {
     check('phone chat: a refused line (too soon) warns once, keeps its box, text and the phone\'s Enter; the next Enter sends it', refused.warned.join() === 'game1.chat.slowDown' && refused.shown && refused.text === 'two' && refused.listening === 1 &&
         later.relay === 'one,two' && !later.shown && later.warned === 1, all);
 }
+/* #146 LM-C13: the chat size (setChatScale, the Theme slider 1..2): the widths it writes are capped to the
+ * screen by the stylesheet it adds, the chosen size stays */
+{
+    const scs = mainAst.members('setChatScale');
+    const widths = {};
+    const jq = (sel) => {
+        const o = { css() { return o; }, width(v) { widths[sel] = v; return o; }, height() { return o; } };
+        return o;
+    };
+    const c = { Number, Math, $: jq, defaultSettings: { chatScale: 2, chatTextScale: 1 } };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext('var app = { addCustomCSS: function (n, css) { this.out = css; }, setChatScale: function ' + scs.replace(/^setChatScale\s*/, '') + ' };\napp.setChatScale();', c);
+    const out = String(c.app.out || '');
+    check('#146 LM-C13: chat size 2 keeps its 700px line box and 560px chat, both capped to the screen width (max-width calc(100vw - 36px / 20px))', widths['#message-box'] === 700 && widths['#messages, #toast-container, #chat-box'] === 560 &&
+        out.indexOf('#messages,#toast-container,#chat-box{max-width:calc(100vw - 20px)}') !== -1 && out.indexOf('#message-box{max-width:calc(100vw - 36px)}') !== -1, out);
+}
+/* #146 LM-C01, C02, C06, C07, C08: the phone HUD layout (the real LMmobile.js functions, fake boxes) */
+{
+    const mob = fs.readFileSync(path.join(_root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
+    const mkStyle = () => {
+        const s = {};
+        Object.defineProperties(s, {
+            getPropertyValue: { value: (n) => s[n] || '' },
+            setProperty: { value: (n, v) => { s[n] = v; } },
+            removeProperty: { value: (n) => { delete s[n]; } }
+        });
+        return s;
+    };
+    const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h });
+    const helpers = fnFrom(mob, 'function mmNeed(') + '\n' + fnFrom(mob, 'function mmAsType(') + '\n';
+    /* C01 / C02: the compact leaderboard (fitLeaderboard, applyLbCompact and the tap setup) */
+    {
+        const rows = (n) => Array.from({ length: n }, () => ({ style: { display: '' }, classList: { contains: () => false } }));
+        const pos = { rows: rows(20), querySelectorAll() { return this.rows; } };
+        const dta = { rows: rows(20), querySelectorAll() { return this.rows; } };
+        let observed = null, tap = null;
+        const lb = {
+            _lmExpanded: 0, style: mkStyle(), dataset: {}, classList: { add() { }, remove() { } },
+            querySelector: (s) => (s === '#leaderboard-positions' ? pos : s === '#leaderboard-data' ? dta : null),
+            getBoundingClientRect: () => rect(0, 0, 0, 0),
+            addEventListener: (t, f) => { if (t === 'touchstart')
+                tap = f; }
+        };
+        const prefs = { lbCompact: true };
+        const ctx = {
+            prefs, _lmmTouchOnly: true, Element: class {
+            },
+            MutationObserver: class {
+                constructor(f) { observed = f; }
+                observe() { }
+            },
+            document: { getElementById: (id) => (id === 'leaderboard-hud' ? lb : null), body: { classList: { contains: () => false } } }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        const m5 = mob.slice(mob.indexOf('/* M5: Tap leaderboard'), mob.indexOf('/* ═══', mob.indexOf('/* M5: Tap leaderboard')));
+        vm.runInContext(helpers + ['function fitLeaderboard(', 'function applyLbCompact(', 'function hudTaps('].map((h) => fnFrom(mob, h)).join('\n') +
+            (mob.indexOf('function lbRows(') >= 0 ? '\n' + fnFrom(mob, 'function lbRows(') : '') + '\n' + m5, ctx);
+        const shown = (list) => list.filter((r) => r.style.display !== 'none').length;
+        const start = [shown(pos.rows), shown(dta.rows)].join('/');
+        /* a ghost list: the core writes only the mass/sector column again, every row shown */
+        dta.rows = rows(20);
+        if (observed)
+            observed();
+        const afterData = [shown(pos.rows), shown(dta.rows)].join('/');
+        check('#146 LM-C01: the phone\'s compact leaderboard hides its mass/sector rows again at once when the core rewrites that column (5/5, not 5/20 until the 5 s poll)', start === '5/5' && afterData === '5/5', start + ' then ' + afterData);
+        const run = (code) => vm.runInContext(code, ctx);
+        const touch = () => tap({ target: null, stopPropagation() { } });
+        touch();
+        touch();
+        const all = shown(pos.rows);
+        prefs.lbCompact = false;
+        run('applyLbCompact()');
+        prefs.lbCompact = true;
+        run('applyLbCompact()');
+        const again = [shown(pos.rows), shown(dta.rows), lb._lmExpanded].join('/');
+        check('#146 LM-C02: compact leaderboard tapped to "all", switched off and on again: it starts at 5 rows (it kept all 20)', all === 20 && again === '5/5/0', all + ', then ' + again);
+    }
+    /* C06: the stats line below a teamboard that covers its place (position:fixed: offsetParent is null) */
+    {
+        let t5r = rect(4, 30, 150, 90);
+        const t5 = { style: { display: '' }, offsetParent: null, offsetTop: 30, offsetHeight: 120, dataset: {}, getBoundingClientRect: () => t5r };
+        const mStats = { style: { display: '', top: '' }, offsetHeight: 14, offsetWidth: 90 };
+        const ctx = { defaultmapsettings: { showStats: true }, mStats, document: { getElementById: (id) => (id === 'top5-hud' ? t5 : null) } };
+        vm.createContext(ctx);
+        vm.runInContext('var _prevTop = "", _prevVis = "";\n' + fnFrom(mob, 'function positionStats('), ctx);
+        vm.runInContext('positionStats()', ctx);
+        const usual = mStats.style.top;
+        t5r = rect(4, 4, 150, 90);
+        vm.runInContext('positionStats()', ctx);
+        const covered = mStats.style.top;
+        check('#146 LM-C06: the phone stats line stays at 4px over the usual teamboard (top 30px) and goes below a teamboard placed over it (98px)', usual === '4px' && covered === '98px', usual + ', ' + covered);
+    }
+    /* C07: the tablet sizes follow a change of screen class (1024x768 -> 640x360 -> 1024x768) */
+    {
+        const el = () => ({ style: mkStyle(), dataset: {} });
+        const els = { '#leaderboard-hud': el(), '#top5-hud': el(), '#stats-hud': el(), '#time-hud': el(), '#minimap-hud': el() };
+        const ctx = { _lmmTouchOnly: true, _tabletOn: false, innerWidth: 1024, innerHeight: 768, document: { querySelector: (s) => els[s] || null } };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fnFrom(mob, 'function tabletAware('), ctx);
+        const snap = () => [els['#leaderboard-hud'].style.transform || '-', els['#leaderboard-hud'].dataset.lmBaseScale || '-', els['#minimap-hud'].style.transform || '-', els['#minimap-hud'].dataset.lmBaseScale || '-', els['#time-hud'].style.transform || '-'].join(' ');
+        vm.runInContext('tabletAware()', ctx);
+        const tab = snap();
+        ctx.innerWidth = 640;
+        ctx.innerHeight = 360;
+        vm.runInContext('tabletAware()', ctx);
+        const phone = snap();
+        ctx.innerWidth = 1024;
+        ctx.innerHeight = 768;
+        els['#minimap-hud'].style.transform = 'scale(1)'; /* enlarged by a tap */
+        vm.runInContext('tabletAware()', ctx);
+        const back = snap();
+        check('#146 LM-C07: the tablet HUD sizes are set at 1024x768, back to the phone sizes at 640x360, set again at 1024x768 (an enlarged minimap stays enlarged)', tab === 'scale(0.9) 0.9 scale(0.65) 0.65 translateX(-50%) scale(0.9)' && phone === '- - - - -' &&
+            back === 'scale(0.9) 0.9 scale(1) 0.65 translateX(-50%) scale(0.9)', [tab, phone, back].join(' | '));
+    }
+    /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
+    {
+        const mkEl = (r) => ({ style: {}, getBoundingClientRect: () => r });
+        const rootR = mkEl(rect(640 - 14 - 108, 360 - 4 - 231, 108, 231)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 300, 200, 50));
+        const noop = () => { };
+        const ctx = {
+            innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 },
+            document: { getElementById: () => null }, tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, positionSettingsPanel: noop, mbMod: () => ({ place: noop })
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fnFrom(mob, 'function repositionButtons('), ctx);
+        vm.runInContext('repositionButtons()', ctx);
+        check('#146 LM-C08: no minimap, Split / Feed drawn 231px high (150%): 4x / 16x go above them (bottom 241px, it was a fixed 160px inside the column)', smallR.style.bottom === '241px' && rootR.style.bottom === '4px', smallR.style.bottom);
+    }
+}
 /* a mouse button bound to a command (MOUSE LEFT: split) in the chat (the real input-handlers.js window.onmousedown):
  * a click on chat box text (a nick, the scrollbar rail) or on a chat popup split while playing, as only links
  * and buttons were left out; a click on the game (the canvas) still splits */
