@@ -2343,6 +2343,52 @@ function timeIt(LL) {
         b33Ok = existingRejected && noFlipFlop && newRejected;
     }
     check('#134 LM-B33: Garix rejects foreign account even with stale conflicting queued ID (' + b33Ok + ')', b33Ok);
+    /* #146 LM-B33 / LM-B35: a Garix record's ejected flag reaches the cell (fresh and existing), and an own
+     * cell that a Garix or Sigmally record now flags as ejected mass leaves the own cells (playerCells, the
+     * own ids) and its last one ends the life, as a revoked cell */
+    let g146 = 'missing', s146 = 'missing';
+    if (L.garixUpdateCells) {
+        reset(L, 'garix');
+        L.garixTabID1 = 555;
+        L._connectSeq = 1;
+        L._lmLife = 1;
+        L.garixUpdateCells(view(gx([], [], [{ id: 821, color: [90, 90, 90], name: 'Me', acc: 555 }, { id: 822, color: [9, 9, 9], ejected: true }], [])), 1);
+        const owned = !!L.play && !!L.indexedCells[821].isPlayerCell && L.playerCells.length === 1;
+        const freshEj = L.indexedCells[822].isEjected === true && !L.indexedCells[822].isFood && L.indexedCells[821].isEjected === false;
+        L.garixUpdateCells(view(gx([], [{ id: 821, ejected: true }], [], [])), 1);
+        const c821 = L.indexedCells[821];
+        const revoked = c821.isEjected === true && !c821.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(821) === -1 && !L.play;
+        g146 = [owned, freshEj, revoked].map((v) => v ? 1 : 0).join('');
+    }
+    if (L._handleSigmallyCellUpdate) {
+        const sigRec = (id, ejected) => {
+            const w = writer();
+            w.u8(16).u16(0);
+            w.u32(id).u16(id * 3).u16(id * 5).u16(60).u8(2 | 8 | (ejected ? 32 : 0)).u8(0).u8(0).u8(0).str('').u8(9).u8(2).u8(3).str('Me');
+            w.u32(0).u16(0);
+            return w.b;
+        };
+        reset(L, 'sigmally');
+        L._connectSeq = 2;
+        L._lmLife = 2;
+        const set931 = new Set([931]);
+        L.playerCellIDs = [931];
+        L._playerCellIDSet = set931;
+        L._handleSigmallyCellUpdate(view(sigRec(931, false)));
+        const ownedS = !!L.indexedCells[931].isPlayerCell && L.playerCells.length === 1;
+        L.play = true;
+        L._handleSigmallyCellUpdate(view(sigRec(931, true)));
+        const c931 = L.indexedCells[931];
+        const revokedS = c931.isEjected === true && !c931.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(931) === -1 && !set931.has(931) && !L.play;
+        /* a queued own id whose first record is ejected mass: forgotten from both id lists */
+        const set932 = new Set([932]);
+        L.playerCellIDs = [932];
+        L._playerCellIDSet = set932;
+        L._handleSigmallyCellUpdate(view(sigRec(932, true)));
+        const queuedS = L.playerCellIDs.indexOf(932) === -1 && !set932.has(932) && !L.indexedCells[932].isPlayerCell;
+        s146 = [ownedS, revokedS, queuedS].map((v) => v ? 1 : 0).join('');
+    }
+    check('#146 LM-B33/B35: Garix sets isEjected; an own cell flagged ejected by Garix or Sigmally leaves the own cells and ends the life (' + g146 + '/' + s146 + ')', g146 === '111' && s146 === '111');
     /* LM-B08, LM-B09, LM-B11, LM-B16: Garix/Sigmally/Agar absent own ID removal, fault isolation & pending fault death carry-over */
     let gxRes = 'missing', sigRes = 'missing';
     if (L.garixUpdateCells) {

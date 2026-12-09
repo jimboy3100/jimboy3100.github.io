@@ -43,9 +43,10 @@
                 lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
             }
         },
-        /* An own cell whose record now names another account (not one of our tab ids): it is no
-         * longer ours. As removeCell's own-cell step: out of playerCells and the own ids; the last
-         * one ends the life at this update's death check. */
+        /* An own cell whose record now names another account (not one of our tab ids), or that a
+         * Garix or Sigmally record now flags as ejected mass (#146 LM-B35): it is no longer ours. As
+         * removeCell's own-cell step: out of playerCells and the own ids; the last one ends the life at
+         * this update's death check. */
         _lmGarixOwnRevoke(cellObj: LmCell) {
             if (lmIdxRemove(this.playerCells, cellObj, '_playerIdx')) {
                 this.removePlayerCell = true;
@@ -63,7 +64,9 @@
             var isOwnAcc = !!(effAcc && (effAcc === this.garixTabID1 || effAcc === this.garixTabID2));
             var isForeignAcc = !!(effAcc && knownTabs && !isOwnAcc);
             var isQueued = !!(this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs && this.playerCellIDs.indexOf(id) !== -1));
-            if (isForeignAcc) {
+            /* #146 LM-B35: ejected mass is never an own cell: an owned record flagged ejected leaves the
+             * own cells (playerCells, the own ids, the life's last-cell death) like a foreign account */
+            if (isForeignAcc || (isEjected && (cellObj.isPlayerCell || isQueued))) {
                 if (cellObj.isPlayerCell) this._lmGarixOwnRevoke(cellObj);
                 else if (isQueued && this._lmOwnForgetId) this._lmOwnForgetId(id);
                 return;
@@ -229,6 +232,9 @@
                     cellObj.isVirus = isVirus;
                     this._lmGarixReconcileOwn(cellObj, id, accountID, color, isFood, isVirus, isEjected);
                 }
+                /* #146 LM-B33: the record's ejected flag on the cell, as updateCells and Sigmally set it (the
+                 * Liquid, multibox, spectate and HUD readers of isEjected); it stays a normal, non-food cell */
+                cellObj.isEjected = isEjected;
                 if (cellObj.isPlayerCell) name = this.playerNick;
                 if (name || namePresent) cellObj.targetNick = name;
                 if (skin) cellObj.skin = skin;
@@ -479,10 +485,8 @@
                         this._cellsDirty = true;
 
                         var isOwnPlayerCell = this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs.indexOf(id) !== -1);
-                        if (isEjected) {
-                            isOwnPlayerCell = false;
-                            if (this._playerCellIDSet) this._playerCellIDSet.delete(id);
-                        }
+                        /* a queued own id that arrives as ejected mass: forgotten below (#146 LM-B35) */
+                        if (isEjected) isOwnPlayerCell = false;
                         if (!isEjected && isOwnPlayerCell && lmIdxOf(this.playerCells, cellObj, '_playerIdx') === -1) {
                             cellObj.isPlayerCell = true;
                             cellObj.rawServerColor = color;
@@ -515,6 +519,9 @@
                 cellObj.isVirus = isVirus;
                 cellObj.isEjected = isEjected;
                 if (isEjected) {
+                    /* #146 LM-B35: an own cell (or a queued own id) now flagged ejected leaves the own cells
+                     * as a revoked one (playerCells, the own ids, the last cell's death at the check below) */
+                    if (cellObj.isPlayerCell || cellObj._playerIdx >= 0 || (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) !== -1)) this._lmGarixOwnRevoke(cellObj);
                     cellObj.isPlayerCell = false;
                     cellObj.targetNick = '';
                     cellObj.skin = null;
