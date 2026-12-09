@@ -89,7 +89,9 @@ never compared with each other.
 The `protocol` preset (`lib/bench-scene.js` `matrix('protocol')`): one, two and three connections
 (`b100-f2000-s1`, `b1000-f10000-s1`, `b1000-f10000-s2`, `b1000-f10000-s3`), the crowd, Full Map with 16
 tiles and alone (`b400-f10000-s16-fullmap-ids`, `b400-f10000-s1-fullmap-ids`), a 6-unit multibox
-(`b1000-f10000-s6`) and skin churn (`b150-f2000-s1-bots0.004`). Settings variants are runs, not
+(`b1000-f10000-s6`) and skin churn (`b150-f2000-s1-bots0.004`). The `teams` preset (#142): the 1p scenes
+in Teams with a 3-team pie redrawn every 2 s, as opcode 50 does (`b100-f2000-s1-teams`,
+`b1000-f10000-s1-teams`); the other presets never set Teams. Settings variants are runs, not
 scenes: Dying Light `--settings '{"dyingLight":true}'`, quality keys through `--settings`. Rotate Map,
 Practice, Replay, split-heavy play and multibox with Full Map need mode hooks the seeded bench does not
 have: record them NOT RUN with that reason.

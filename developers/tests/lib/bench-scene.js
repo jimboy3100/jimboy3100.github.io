@@ -23,8 +23,11 @@
             layout: o.layout || 'spread', sizeMul: o.sizeMul || 1, seed: o.seed || 4242,
             socketIds: !!o.socketIds, bots: +(o.bots || 0) || 0, botSkins: o.botSkins !== false
         };
+        if (o.teams)
+            s.teams = true;
         s.name = o.name || ('b' + s.bodies + '-f' + s.food + '-s' + s.sockets + (s.jelly ? '' : '-nojelly') + (s.labels ? '' : '-nolabels') +
-            (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : ''));
+            (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : '') +
+            (s.teams ? '-teams' : ''));
         return s;
     }
     var BOT_SKINS = ('2ch,4chan,8ch,9gag,alan,alaska,argentina,asiatic,australia,austria,ayy-lmao,bait,bangladesh,bart,beavis,belarus,belgium,' +
@@ -40,6 +43,9 @@
             out.push(scene({ bodies: 150, food: 2000 }), scene({ bodies: 150, food: 2000, bots: 0.004, botSkins: false }), scene({ bodies: 150, food: 2000, bots: 0.0001 }), scene({ bodies: 150, food: 2000, bots: 0.004 }));
             return out;
         }
+        /* #142: the 1p scenes of the protocol in Teams with a 3-team pie, redrawn every 2 s as opcode 50 does */
+        if (kind === 'teams')
+            return [scene({ bodies: 100, food: 2000, teams: true }), scene({ bodies: 1000, food: 10000, teams: true })];
         if (kind === 'fullmap')
             return [scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }),
                 scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true })];
@@ -995,6 +1001,14 @@
         }
         if (s.acc > 200)
             s.acc = 0;
+        if (s.spec.teams && t - (s.pieAt || 0) >= 2000)
+            teamsPie(s, t);
+    }
+    /* #142 Teams scene: what opcode 50 does with the pie (a new shares list, then drawPieChart) */
+    function teamsPie(s, t) {
+        s.pieAt = t;
+        LM().pieChart = [0.4, 0.35, 0.25];
+        DR().drawPieChart();
     }
     function setup(spec) {
         if (ses)
@@ -1142,6 +1156,11 @@
         }
         s.socketsRequested = spec.sockets;
         s.socketsActual = 1 + s.units.length;
+        if (spec.teams) {
+            s.prevPie = l.pieChart;
+            window.lmSetGameMode(':teams', 'bench scene');
+            teamsPie(s, now());
+        }
         s.timer = setInterval(loop, 8);
         return s;
     }
@@ -1185,6 +1204,11 @@
             l.serverType = s.prev.serverType;
         l.integrity = s.prev.integrity;
         l.connectionIntegrity = s.prev.connectionIntegrity;
+        if (s.spec.teams) {
+            l.pieChart = s.prevPie;
+            if (l.gameMode === ':teams')
+                window.lmSetGameMode(':ffa', 'bench scene end');
+        }
         if (s.prev.gameMode && l.gameMode === ':ffa')
             window.lmSetGameMode(s.prev.gameMode, 'bench scene end');
         var tok = document.getElementById('server-token');

@@ -25,6 +25,7 @@ interface SceneInput {
     socketIds?: boolean;
     bots?: number;
     botSkins?: boolean;
+    teams?: boolean;
     name?: string;
 }
 interface SceneSpec {
@@ -40,6 +41,8 @@ interface SceneSpec {
     socketIds: boolean;
     bots: number;
     botSkins: boolean;
+    /* #142: Teams with a pie (matrix('teams')); only set when on, so the other scenes' specs stay as they were */
+    teams?: boolean;
 }
 interface SimOwn {
     id: number;
@@ -171,6 +174,8 @@ interface BenchSession {
     socketsRequested?: number;
     socketsActual?: number;
     timer?: ReturnType<typeof setInterval>;
+    pieAt?: number;
+    prevPie?: number[] | undefined;
 }
 interface BenchCountStats {
     frames: number;
@@ -327,8 +332,10 @@ interface BenchWindowRoot {
             layout: o.layout || 'spread', sizeMul: o.sizeMul || 1, seed: o.seed || 4242,
             socketIds: !!o.socketIds, bots: +(o.bots || 0) || 0, botSkins: o.botSkins !== false
         };
+        if (o.teams) s.teams = true;
         s.name = o.name || ('b' + s.bodies + '-f' + s.food + '-s' + s.sockets + (s.jelly ? '' : '-nojelly') + (s.labels ? '' : '-nolabels') +
-            (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : ''));
+            (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : '') +
+            (s.teams ? '-teams' : ''));
         return s;
     }
     var BOT_SKINS = ('2ch,4chan,8ch,9gag,alan,alaska,argentina,asiatic,australia,austria,ayy-lmao,bait,bangladesh,bart,beavis,belarus,belgium,' +
@@ -346,6 +353,8 @@ interface BenchWindowRoot {
                 scene({ bodies: 150, food: 2000, bots: 0.0001 }), scene({ bodies: 150, food: 2000, bots: 0.004 }));
             return out;
         }
+        /* #142: the 1p scenes of the protocol in Teams with a 3-team pie, redrawn every 2 s as opcode 50 does */
+        if (kind === 'teams') return [scene({ bodies: 100, food: 2000, teams: true }), scene({ bodies: 1000, food: 10000, teams: true })];
         if (kind === 'fullmap') return [scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }),
             scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true })];
         /* the measurement protocol (issue 115): 1p/2p/3p, crowd, Full Map 16 tiles and single, a 6-unit multibox, skin churn */
@@ -1053,6 +1062,13 @@ interface BenchWindowRoot {
         var n = 0;
         while (s.acc >= TICK_MS && n < 2) { sendTick(s); s.acc -= TICK_MS; n++; }
         if (s.acc > 200) s.acc = 0;
+        if (s.spec.teams && t - (s.pieAt || 0) >= 2000) teamsPie(s, t);
+    }
+    /* #142 Teams scene: what opcode 50 does with the pie (a new shares list, then drawPieChart) */
+    function teamsPie(s: BenchSession, t: number): void {
+        s.pieAt = t;
+        LM().pieChart = [0.4, 0.35, 0.25];
+        DR().drawPieChart();
     }
 
     function setup(spec: SceneSpec): BenchSession {
@@ -1143,6 +1159,7 @@ interface BenchWindowRoot {
         }
         s.socketsRequested = spec.sockets;
         s.socketsActual = 1 + s.units.length;
+        if (spec.teams) { s.prevPie = l.pieChart; window.lmSetGameMode(':teams', 'bench scene'); teamsPie(s, now()); }
         s.timer = setInterval(loop, 8);
         return s;
     }
@@ -1169,6 +1186,7 @@ interface BenchWindowRoot {
         l.play = false;
         if (s.prev.serverType !== undefined) l.serverType = s.prev.serverType;
         l.integrity = s.prev.integrity; l.connectionIntegrity = s.prev.connectionIntegrity;
+        if (s.spec.teams) { l.pieChart = s.prevPie; if (l.gameMode === ':teams') window.lmSetGameMode(':ffa', 'bench scene end'); }
         if (s.prev.gameMode && l.gameMode === ':ffa') window.lmSetGameMode(s.prev.gameMode, 'bench scene end');
         var tok = document.getElementById('server-token') as HTMLInputElement | null;
         if (tok && tok.value === '') tok.value = s.prev.token || '';
