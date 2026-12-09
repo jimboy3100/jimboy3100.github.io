@@ -294,7 +294,9 @@
 			this.teamPlayers[teamPlayerIdx].skinID = skinID;
 			this.teamPlayers[teamPlayerIdx].skinURL = skinURL;
 			this.teamPlayers[teamPlayerIdx].setColor(setColor);
-		}else{
+		}else if(teamPlayerID){
+			/* id 0 (a sender before its relay id) is no player: checkPlayerID(0) never finds it, so each
+			 * one added an entry, and at the cap of 256 these pushed real teammates out */
 			if (this.teamPlayers.length >= 256) {
 				var cutoff = Date.now() - 60000;
 				this.teamPlayers = this.teamPlayers.filter(function(p) {

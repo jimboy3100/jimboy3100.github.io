@@ -7665,6 +7665,24 @@ pending.push((async () => {
         check('relay crafted 1: a player info 20 with player id 0 adds no teammate (300 of them added 250 unreachable entries and refused the next real teammate); its skin is still kept for its nick',
             ids.join() === '501' && skins.indexOf('NoId https://i.imgur.com/noid.png') >= 0, JSON.stringify({ count: ids.length, first: ids.slice(0, 3), last: ids[ids.length - 1], skins: skins.length }));
     }
+    /* 2: the same in the compatibility userscript (libLM.user.js updateTeamPlayer and checkPlayerID, the real code):
+     * there the cap of 256 shifted the oldest entry out, so the id 0 packets pushed a real teammate out */
+    {
+        let ids: unknown[] = [], info: unknown = null;
+        try {
+            const src = rd('LMexpress/addons/compatibility/libLM.user.js');
+            const fns = testHelpers.needBlock(src, 'prot.updateTeamPlayer = function (rcvBuf) {', 'libLM.user.js') + ';\n' +
+                testHelpers.needBlock(src, 'prot.checkPlayerID = function (teamPlayerID) {', 'libLM.user.js') + ';';
+            const prot: Record<string, unknown> = {};
+            (new Function('prot', 'my', fns) as (p: unknown, m: unknown) => void)(prot, { miniMapTeammatesColor: '#01d9cc' });
+            const lib = Object.assign(Object.create(prot) as object, { teamPlayers: [] as CrCell[], gameMode: ':ffa', checkSkinURL: (u: string) => u, cacheCustomSkin() { } }) as unknown as { teamPlayers: CrCell[]; updateTeamPlayer(v: DataView): void };
+            lib.updateTeamPlayer(op20(501, 'Mate', 'https://i.imgur.com/mate.png'));
+            for (let i = 0; i < 300; i++) lib.updateTeamPlayer(op20(0, 'NoId', 'https://i.imgur.com/noid.png'));
+            ids = lib.teamPlayers.map((p) => p.id);
+        } catch (e) { info = e instanceof Error ? e.message : String(e); }
+        check('relay crafted 2: in the compatibility userscript a player info 20 with player id 0 adds no teammate (300 of them filled its 256 entries and pushed the real teammate out)',
+            ids.join() === '501', JSON.stringify({ info, count: ids.length, first: ids.slice(0, 3) }));
+    }
 })();
 
 /* RELAY-GOLDEN: today's team relay on /ws, byte for byte (developers/tests/fixtures/relay-ws-golden.json).
