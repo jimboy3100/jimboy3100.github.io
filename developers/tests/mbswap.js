@@ -3852,6 +3852,90 @@ const p1Lobby = (c) => {
         flm.indexedCells = { 302: vTile, 500: eater };
         const afterLate = flm._lmSpecCellPos();
         check('follow LM-B24: a tile\'s late copy of the eaten cell (same account, Full Map twin) does not cancel the pass to the eater', armedAcc && !!afterLate && afterLate.x === 500, JSON.stringify({ armedAcc, afterLate }));
+        /* RA-07-01: direct & inverse twin edges + survivor/merge late-twin retirement (#146 PR #163 + Agent 2) */
+        for (const [kind, expected] of [
+            ['direct', true], ['inverse', true], ['direct-order', true], ['inverse-order', true],
+            ['canonical', true], ['partial-account', true], ['known-account', true],
+            ['stale-origin', false], ['stale-representative', false], ['ambiguous-origin', false],
+            ['ambiguous-representative', false], ['conflict-account', false], ['conflict-canon', false],
+            ['unlinked', false], ['replaced-index', false]
+        ]) {
+            flm._lmSpecCellStop();
+            const origin = Object.assign(mkCell({ id: 401, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true, _lmGen: 1 }), { _lmMbTwin: null, _lmMbAmb: false, accID: 0 });
+            const drawn = Object.assign(mkCell({ id: 402, x: 205, y: 0, size: 90, _lmGen: 1 }), { _lmMbTwin: null, _lmMbAmb: false, accID: 0 });
+            if (kind.startsWith('inverse'))
+                drawn._lmMbTwin = origin;
+            else
+                origin._lmMbTwin = drawn;
+            if (kind === 'canonical')
+                origin._lmCanonId = drawn._lmCanonId = 99;
+            if (kind === 'partial-account')
+                drawn.accID = 42;
+            if (kind === 'known-account')
+                origin.accID = drawn.accID = 42;
+            if (kind === 'conflict-account') {
+                origin.accID = 11;
+                drawn.accID = 42;
+            }
+            if (kind === 'conflict-canon') {
+                origin._lmCanonId = 97;
+                drawn._lmCanonId = 98;
+            }
+            flm.cells = kind.endsWith('-order') ? [eater, drawn, origin] : [origin, drawn, eater];
+            flm.indexedCells = { 401: origin, 402: drawn, 500: eater };
+            flm._lmSpecCellPick(205, 0);
+            if (kind === 'stale-origin')
+                origin._lmGen = 0;
+            if (kind === 'stale-representative')
+                drawn._lmGen = 0;
+            if (kind === 'ambiguous-origin')
+                origin._lmMbAmb = true;
+            if (kind === 'ambiguous-representative')
+                drawn._lmMbAmb = true;
+            if (kind === 'unlinked')
+                origin._lmMbTwin = null;
+            if (kind === 'replaced-index')
+                flm.indexedCells[402] = mkCell({ id: 402, x: 6000, y: 0, size: 90, _lmGen: 1 });
+            flm._lmSpecCellEaten(500, eater, origin);
+            const next = !!(flm._lmSpecCell && flm._lmSpecCell.next && flm._lmSpecCell.next.nick === 'Eater');
+            origin.removed = true;
+            flm.cells = [drawn, eater];
+            flm.indexedCells = { 402: drawn, 500: eater };
+            const pos = flm._lmSpecCellPos();
+            check('RA-07-01 noncanonical victim evidence: ' + kind, next === expected && (!expected || (!!pos && pos.x === 500)), JSON.stringify({ next, pos }));
+        }
+        for (const kind of ['survivor-direct', 'survivor-inverse', 'survivor-canonical', 'merge-direct', 'merge-inverse', 'merge-canonical']) {
+            flm._lmSpecCellStop();
+            const merge = kind.startsWith('merge');
+            const origin = Object.assign(mkCell({ id: 411, x: 200, y: 0, size: 90, invisible: true, _lmMbPosDup: true, _lmGen: 1 }), { accID: 42, _lmMbTwin: null });
+            const drawn = Object.assign(mkCell({ id: 412, x: 205, y: 0, size: 90, _lmGen: 1 }), { accID: 42, _lmMbTwin: null });
+            const survivor = Object.assign(mkCell({ id: 413, x: 400, y: 0, size: merge ? 140 : 90, _lmGen: 1 }), { accID: 42 });
+            if (kind.endsWith('inverse'))
+                drawn._lmMbTwin = origin;
+            else
+                origin._lmMbTwin = drawn;
+            if (kind.endsWith('canonical'))
+                origin._lmCanonId = drawn._lmCanonId = 100;
+            flm.cells = [origin, drawn, survivor, eater];
+            flm.indexedCells = { 411: origin, 412: drawn, 413: survivor, 500: eater };
+            flm._lmSpecCellPick(205, 0);
+            flm._lmSpecCellPos();
+            flm._lmSpecCellEaten(merge ? 413 : 500, merge ? survivor : eater, origin);
+            origin.removed = true;
+            drawn._lmMbTwin = null;
+            flm.cells = [drawn, survivor, eater];
+            flm.indexedCells = { 412: drawn, 413: survivor, 500: eater };
+            const after = flm._lmSpecCellPos();
+            const correct = !!after && after.x === 400 && after.mass === (merge ? 196 : 81) && !flm._lmSpecCell?.next;
+            flm._lmSpecCellEaten(500, eater, drawn);
+            const repeated = flm._lmSpecCellPos();
+            flm._lmSpecCellEaten(500, eater, survivor);
+            survivor.removed = true;
+            flm.cells = [drawn, eater];
+            flm.indexedCells = { 412: drawn, 500: eater };
+            const last = flm._lmSpecCellPos();
+            check('RA-07-01 late duplicate mass and next distinct eat: ' + kind, correct && !!repeated && repeated.mass === (merge ? 196 : 81) && !!last && last.x === 500, JSON.stringify({ correct, repeated, last }));
+        }
         /* B23/B24-R1: Watch killer exact-ID acquisition resolves visible canonical twin when indexed cell is hidden/duplicate */
         flm._lmSpecCellStop();
         const hidKiller = mkCell({ id: 100, _lmCanonId: 10, nick: 'Killer', color: '#f00', x: 9999, y: 9999, size: 120, invisible: true, _lmMbPosDup: true });
@@ -3960,6 +4044,117 @@ const p1Lobby = (c) => {
 })()`, rCtx);
         for (const row of rows)
             check('RA-06-01 food ' + row.name, row.pass, row.detail);
+        /* Coordinator 7555617896 + RA-06-01-R1: last-spectator eat suppression & _lmFoodBox.rev bump,
+         * non-eaten leave fast path restoration, and no-frame recovery eat propagation in both directions */
+        const r1Rows = vm.runInContext(`
+(function () {
+    const LM = window.legendmod, results = [];
+    const mkSp = (num) => Object.assign({
+        number: num, connectionGeneration: 1, integrity: true, mapOffsetFixed: true, _lmOri: 'VERIFIED',
+        _lmTileQuarantined() { return false; }, getX: x => x, getY: y => y
+    }, lmRA06OriMethods);
+    const mk = (id, src) => ({ id, x: 1000, y: 2000, targetX: 1000, targetY: 2000, size: 10, targetSize: 10, isFood: true, removed: false, spectator: src, _lmGen: 1 });
+
+    /* 7555617896: eat last spectator pellet -> _lmFood.on === false, main suppressed via lmFoodDrawList, drop restores fast path */
+    lmObsResetAll();
+    const sp1 = mkSp(1); window.spects = [sp1];
+    const a = mk(1, 0), b = mk(2, 1);
+    LM.food = [a]; LM.cells = [a, b]; LM.indexedCells = { 1: a, 2: b };
+    lmObsTrack(a, 0); lmObsTrack(b, 1); lmFoodAdd(a); lmFoodAdd(b);
+    const rev0 = _lmFoodBox.rev;
+    b.removed = true; lmFoodRemove(b, true); lmObsUntrack(b);
+    const listSuppressed = lmFoodDrawList();
+    const rev1 = _lmFoodBox.rev;
+    const eatSuppresses = !_lmFood.on && !!a._lmFoodEaten && LM.food.length === 1 && rev1 > rev0 &&
+        listSuppressed !== LM.food && listSuppressed.length === 0;
+    a.removed = true; LM.food = []; lmFoodBoxDrop(LM.food, a);
+    const rev2 = _lmFoodBox.rev;
+    const dropRestores = lmFoodDrawList() === LM.food && rev2 > rev1;
+    results.push({ name: '7555617896-list-off', pass: eatSuppresses && dropRestores, detail: JSON.stringify({ eatSuppresses, dropRestores, rev0, rev1, rev2 }) });
+
+    /* 7555617896: non-eaten leave keeps fast LM.food path */
+    lmObsResetAll();
+    window.spects = [mkSp(1)];
+    const a2 = mk(1, 0), b2 = mk(2, 1);
+    LM.food = [a2]; LM.cells = [a2, b2]; LM.indexedCells = { 1: a2, 2: b2 };
+    lmObsTrack(a2, 0); lmObsTrack(b2, 1); lmFoodAdd(a2); lmFoodAdd(b2);
+    lmFoodRemove(b2, false); lmObsUntrack(b2);
+    results.push({ name: '7555617896-non-eaten-leave', pass: !_lmFood.on && lmFoodDrawList() === LM.food, detail: 'len=' + lmFoodDrawList().length });
+
+    /* RA-06-01-R1: no-frame recovery (no lmFoodDrawList before eat) in both directions (tileEats & mainEats) */
+    for (const dir of ['tileEats', 'mainEats']) {
+        lmObsResetAll();
+        const s1 = mkSp(1); window.spects = [s1];
+        const ma = mk(1, 0), tb = mk(2, 1);
+        LM.food = [ma]; LM.cells = [ma, tb]; LM.indexedCells = { 1: ma, 2: tb };
+        lmObsTrack(ma, 0); lmObsTrack(tb, 1); lmFoodAdd(ma); lmFoodAdd(tb);
+        s1._lmOriSet('CONFLICTED'); lmFoodSyncSource(1);
+        const detachedWithIndex = tb._lmFoodEnt === null && !!tb._lmObsSet;
+        s1._lmOriSet('VERIFIED');
+        if (dir === 'tileEats') {
+            tb.removed = true; lmFoodRemove(tb, true); lmObsUntrack(tb);
+            results.push({ name: 'RA-06-01-R1-' + dir, pass: detachedWithIndex && !!ma._lmFoodEaten && !lmFoodDrawList().includes(ma), detail: JSON.stringify({ detachedWithIndex, eaten: !!ma._lmFoodEaten }) });
+        } else {
+            ma.removed = true; LM.food = []; lmFoodRemove(ma, true); lmObsUntrack(ma);
+            results.push({ name: 'RA-06-01-R1-' + dir, pass: detachedWithIndex && !!tb._lmFoodEaten && !lmFoodDrawList().includes(tb), detail: JSON.stringify({ detachedWithIndex, eaten: !!tb._lmFoodEaten }) });
+        }
+    }
+    lmObsResetAll(); window.spects = []; LM.food = []; LM.cells = []; LM.indexedCells = {};
+    return results;
+})()`, rCtx);
+        for (const row of r1Rows)
+            check(row.name, row.pass, row.detail);
+        /* Agent 3: Full Map food render cache invalidation (_lmFoodPrep & drawCachedFood skipping _lmFoodEaten) */
+        {
+            const f2dSrc = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-2d-borders-food.js'), 'utf8');
+            const fpixSrc = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-land-pack.js'), 'utf8');
+            const fAst2d = sourceAst.symbols(f2dSrc, 'render-2d-borders-food.js');
+            const fAstPx = sourceAst.symbols(fpixSrc, 'render-pixi-land-pack.js');
+            const fCtx = {
+                console: { log() { }, warn() { } },
+                Math, Float32Array, Uint32Array, WeakMap,
+                _lmFoodBox: { rev: 1 },
+                _lmFood: { on: true, list: [], drawRev: 1 },
+                LM_FOOD_TOL: 20,
+                LM: { food: [], viewX: 0, viewY: 0 },
+                defaultmapsettings: { rainbowFood: false },
+                defaultSettings: { foodSize: 1, foodColor: '#FF0000', foodGlowSize: 0 },
+                _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                drawRender: {}
+            };
+            fCtx.window = fCtx;
+            vm.createContext(fCtx);
+            const prepBlock = fAstPx.symbol('_lmFoodPrep') + ',\n' + fAstPx.symbol('_lmFoodFlat') + ',\n' + fAst2d.symbol('drawCachedFood');
+            const dr = vm.runInContext('const _lmFoodPrepMeta = new WeakMap();\n({' + prepBlock + '})', fCtx);
+            Object.assign(dr, { scale: 1, camX: 0, camY: 0, canvasWidth: 1000, canvasHeight: 1000, _lmFoodRGB: () => 0xff0000ff, _lmFoodIdxColor: () => 0xff0000ff });
+            const pAlive = { x: 10, y: 10, size: 10, color: '#ff0000' };
+            const pEaten = { x: 20, y: 20, size: 10, color: '#ff0000', _lmFoodEaten: true };
+            const listA = [pAlive, pEaten];
+            fCtx._lmFood.list = listA;
+            const t1 = dr._lmFoodPrep(listA);
+            const v1 = t1 ? t1.ver : 0;
+            const n1 = t1 ? t1.n : -1;
+            const listB = [pAlive];
+            fCtx._lmFood.list = listB;
+            const t2 = dr._lmFoodPrep(listB);
+            const v2 = t2 ? t2.ver : 0;
+            fCtx._lmFood.on = false;
+            const t3 = dr._lmFoodPrep(listB);
+            const v3 = t3 ? t3.ver : 0;
+            fCtx._lmFood.drawRev = 2;
+            const t4 = dr._lmFoodPrep(listB);
+            const v4Ver = t4 ? t4.ver : 0;
+            let moves = 0, arcs = 0;
+            const ctx2d = { save() { }, restore() { }, beginPath() { }, moveTo() { moves++; }, lineTo() { }, arc() { arcs++; }, stroke() { }, fill() { } };
+            dr.drawCachedFood(ctx2d, listA, 1);
+            const monoSkips = moves === 1;
+            fCtx.defaultmapsettings.rainbowFood = true;
+            moves = 0;
+            arcs = 0;
+            dr.drawCachedFood(ctx2d, listA, 1);
+            const rbSkips = arcs === 1;
+            check('#146 Coordinator/Agent3 food render cache invalidation: _lmFoodPrep excludes _lmFoodEaten & bumps ver on fallback list/on/drawRev changes; drawCachedFood skips _lmFoodEaten', n1 === 1 && v1 > 0 && v2 > v1 && v3 > v2 && v4Ver > v3 && monoSkips && rbSkips, JSON.stringify({ n1, v1, v2, v3, v4Ver, monoSkips, rbSkips }));
+        }
     }
     /* RA-06-02: real packed views, real affine coordinate functions and actual held-to-step
      * placement. The plain-point B48 check alone never exercised the angular slots. */
@@ -4612,6 +4807,25 @@ const p1Lobby = (c) => {
             check('old-life press cannot sustain fresh feed after old loop ended: ' + transition, quiet && fresh && !app.macroFeedActive && !h.ctx._lmMacroFeedHeld(), sends.join());
         }
     }
+    /* RA-08-V01 / V04: cross-life pad blur suppression until release (!isDown) and LMGamepad.cancelHolds */
+    {
+        const h = build(null);
+        h.btn(1, true);
+        h.frame();
+        h.ctx._lmFeedInputEpoch = (h.ctx._lmFeedInputEpoch || 0) + 1; /* simulate new life */
+        h.blur();
+        h.frame();
+        const heldCheck = h.ctx._lmMacroFeedHeld;
+        const blurSuppressed = !heldCheck() && h.log.filter((x) => x === 'feed:down:P1').length === 1;
+        h.btn(1, false);
+        h.frame();
+        h.btn(1, true);
+        h.frame();
+        const rearmedAfterRelease = heldCheck() && h.log.filter((x) => x === 'feed:down:P1').length === 2;
+        h.ctx.LMGamepad.cancelHolds();
+        const canceled = !heldCheck();
+        check('#146 RA-08-V01 / V04: cross-life pad hold stays suppressed after blur until release, then rearms on fresh press; cancelHolds revokes active holds', blurSuppressed && rearmedAfterRelease && canceled, JSON.stringify({ blurSuppressed, rearmedAfterRelease, canceled, log: h.log }));
+    }
 }
 /* #146: permanent feed owns a token before its first send and through timer callbacks.
  * Eject hooks can synchronously end a life, toggle a run or start its replacement. */
@@ -4722,6 +4936,49 @@ const p1Lobby = (c) => {
         const otherPrivate = own(main, 50);
         check('#146 LM-COMBO-OWN-EVIDENCE: a copy linked to a unit\'s own cell is ours with an unknown or the same account, not once its account is another (agar.io)', unknown && same && !other && otherPrivate, [unknown, same, other, otherPrivate].join());
     }
+}
+/* #146 RA-03-01/02: addBox _busy reentrancy guard + rollback on attach failure, and _lmMbAskFirst capacity/busy gate */
+{
+    const facSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'factories.js'), 'utf8');
+    const mbSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-multibox.js'), 'utf8');
+    const reg = {
+        _busy: false, reserved: {},
+        count: () => 1,
+        reserve() { reg.reserved[2] = 1; return { slotId: 2, slotEpoch: 1 }; },
+        attach: () => false,
+        release(id) { reg.reserved[id] = 0; }
+    };
+    let innerRet = 'unset', spectClosedThrows = false;
+    const removedUnits = [];
+    const fCtx = {
+        console: { log() { }, warn() { }, error() { } },
+        toastr: { warning() { } }, lmT: (k) => k, lmMbPlayers: reg, lmMbCapacity: () => 6,
+        legendmod: { multiBoxPlayerExists: false },
+        lmSpects: { add() { }, remove(s) { removedUnits.push(s); } },
+        Spect: Object.assign(function () {
+            this.closeConnection = () => { if (spectClosedThrows)
+                throw new Error('close threw'); };
+        }, { _lmNoUnitServer: () => '' }),
+        application: {
+            ensureMbSlots() { innerRet = fCtx.addBox(); },
+            _lmMbPlain: { slot: 2 },
+            _lmMbPick() { throw new Error('must not pick while busy or full'); }
+        },
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+    };
+    fCtx.window = fCtx;
+    vm.createContext(fCtx);
+    vm.runInContext(facSrc + '\n' + mbSrc, fCtx);
+    spectClosedThrows = true;
+    const outerRet = fCtx.addBox();
+    const rollbackOk = outerRet === null && innerRet === null && reg.reserved[2] === 0 && reg._busy === false && removedUnits.length === 1;
+    const appMb = fCtx.application;
+    reg._busy = true;
+    const busyRefused = appMb._lmMbAskFirst() === false && !!appMb._lmMbPlain;
+    reg._busy = false;
+    reg.count = () => 6;
+    const fullRefused = appMb._lmMbAskFirst() === false && !!appMb._lmMbPlain;
+    check('#146 RA-03-01/02: addBox blocks reentrant call & rolls back even when closeConnection throws; _lmMbAskFirst gates on busy/capacity', rollbackOk && busyRefused && fullRefused, JSON.stringify({ rollbackOk, busyRefused, fullRefused }));
 }
 {
     const e = LCW.end();

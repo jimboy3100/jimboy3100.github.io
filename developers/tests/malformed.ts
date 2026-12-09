@@ -2139,13 +2139,16 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const { ctx, unit } = mbEnv((c) => {
             Object.assign(c, {
                 _lmProtoRoot: { lookupType: (n: string) => n === 'Data' ? {} : { decode: (u8: Uint8Array) => ({ type: u8[0] }) } },
-                DecompressionStream: class { },
+                DecompressionStream: class {
+                    writable = {};
+                    readable = { getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve(), releaseLock() { } }; } };
+                },
                 Blob: class {
                     tag: number;
                     constructor(parts: Uint8Array[]) { this.tag = parts[0]![0]!; }
                     stream() {
                         started.push(this.tag);
-                        return { pipeThrough: () => ({ getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve() }; } }) };
+                        return { pipeThrough: (decoder: { readable: unknown }) => decoder.readable, pipeTo: () => Promise.resolve() };
                     }
                 }
             });

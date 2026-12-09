@@ -43,8 +43,14 @@
          * the skin create (151) responses refresh the shop (DEP-D3b); no timer while nothing listens */
         _lmShopHookLater(name, delay) {
             var hooks = window._lmHooks;
-            if (hooks && hooks.has(name))
-                setTimeout(function () { hooks.emit(name, undefined); }, delay);
+            if (hooks && hooks.has(name)) {
+                var current = typeof this._lmAccountResponseContext === 'function' ? this._lmAccountResponseContext() : null;
+                setTimeout(function () {
+                    if (current && !current())
+                        return;
+                    hooks.emit(name, undefined);
+                }, delay);
+            }
         },
         /* The page follows these responses through hooks (event-driven EV-8, ARCH-A7): a toast is the
          * uiNotice hook, a DOM event of the page's contract the uiDocEvent hook; core/ui/match-results.js
@@ -152,19 +158,50 @@
             // Claim gifts response
             try {
                 /* the answer to Claim All's gift claim (modules/economy/rewards.js): only now is the sender's
-                 * gift taken off the claimable list (#146 LM-ECON-02) */
-                var giftPend = window._lmGiftClaimPending;
+                 * gift taken off the claimable list (#146 LM-ECON-02 / RA-17-03) */
+                var rawPu = cg && cg.productUpdates;
+                var hasPu = !!(rawPu && (Array.isArray(rawPu) ? rawPu.length > 0 : (typeof rawPu === 'object' && Object.keys(rawPu).length > 0)));
+                if (!hasPu)
+                    return;
+                var receiptCurrent = typeof this._lmAccountResponseContext === 'function' ? this._lmAccountResponseContext() : null;
+                var giftPend = (window._lmGiftClaimPending || null);
+                // productUpdates is singular in this response (not repeated)
+                var puArr = Array.isArray(rawPu)
+                    ? rawPu.filter(function (x) { return !!x; })
+                    : [rawPu];
+                this.updateProducts(puArr);
+                if (receiptCurrent && !receiptCurrent())
+                    return;
+                var lm = window.legendmod;
+                var curSock = lm ? lm.socket : null;
+                var curSeq = lm ? (lm._connectSeq || 0) : 0;
+                var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+                var pendAge = giftPend ? (Date.now() - giftPend.at) : Infinity;
+                var pendMatch = !!(giftPend &&
+                    window._lmGiftClaimPending === giftPend &&
+                    (!giftPend.ownerCurrent || giftPend.ownerCurrent()) &&
+                    (giftPend.sock === undefined || (giftPend.sock === curSock && (giftPend.seq || 0) === curSeq)) &&
+                    (giftPend.epoch === undefined || giftPend.epoch === curEpoch) &&
+                    pendAge >= 0 && pendAge < 30000);
+                if (!pendMatch || !giftPend)
+                    return;
                 window._lmGiftClaimPending = null;
-                if (cg && cg.productUpdates) {
-                    var giftsNow = window._lmUserGifts;
-                    if (giftPend && giftsNow && Array.isArray(giftsNow.claimable)) {
+                var giftsNow = window._lmUserGifts;
+                if (giftsNow && Array.isArray(giftsNow.claimable)) {
+                    if (Array.isArray(giftPend.items) && (!giftPend.list || giftPend.list === giftsNow)) {
+                        var claimedSet = new Set(giftPend.items);
+                        giftsNow.claimable = giftsNow.claimable.filter(function (g) { return !g || !claimedSet.has(g); });
+                    }
+                    else {
                         var pendFrom = giftPend.from;
                         giftsNow.claimable = giftsNow.claimable.filter(function (g) { return !g || g.facebookIdFrom !== pendFrom; });
                     }
-                    // productUpdates is singular in this response (not repeated)
-                    var puArr = Array.isArray(cg.productUpdates) ? cg.productUpdates : [cg.productUpdates];
-                    this.updateProducts(puArr);
+                }
+                try {
                     this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
+                }
+                catch (noticeErr) {
+                    console.warn("[LM] Claim gifts notice failed:", noticeErr);
                 }
             }
             catch (cgErr) {
@@ -452,15 +489,24 @@
                      * successful open carries the slot list; a failed one must not
                      * be read as "every slot is empty". */
                     var openResult = Number(u.result) || 0;
-                    /* the request this answers: the oldest one sent (app-skin-upload.js openPotion), not the
-                     * latest slot or flag (#146 LM-ECON-01); the raw-bytes fallback (agar-actions.js) records
-                     * none and keeps its flag */
+                    /* #146 RA-17-02: consume oldest same-socket entry without shifting expired head onto younger slot;
+                     * remove legacy _lmLastPotionOpen / _userInitiatedPotionOpen fallbacks. */
                     var nowOpen = Date.now();
-                    var openQ = (window._lmPotionOpens || []).filter(function (o) { return nowOpen - o.at < 15000; });
+                    var lm = window.legendmod;
+                    var curSock = lm ? lm.socket : null;
+                    var curSeq = lm ? (lm._connectSeq || 0) : 0;
+                    var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+                    var openQ = (window._lmPotionOpens || []).filter(function (o) {
+                        var age = o ? (nowOpen - o.at) : Infinity;
+                        return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq)) &&
+                            (o.epoch === undefined || o.epoch === curEpoch) && age >= 0 && age < 15000;
+                    });
                     var openReq = openQ.shift() || null;
                     window._lmPotionOpens = openQ;
-                    var userOpen = openReq ? openReq.user : !!window._userInitiatedPotionOpen;
                     window._userInitiatedPotionOpen = false;
+                    var openAge = openReq ? (nowOpen - openReq.at) : Infinity;
+                    var intentValid = !!(openReq && (openReq.epoch === undefined || openReq.epoch === curEpoch) && openAge >= 0 && openAge < 15000);
+                    var userOpen = !!(intentValid && openReq && openReq.user);
                     if (openResult !== 1) {
                         this._lmUiNotice('warning', openResult === 2
                             ? _lmG2Tag('potion') + lmT('game2.potionNotReady')
@@ -471,11 +517,10 @@
                          * delay so the brew timer offers/opens it again instead of keeping
                          * a dead OPEN. */
                         try {
-                            var lastOpen = openReq || window._lmLastPotionOpen;
+                            var lastOpen = intentValid ? openReq : null;
                             var potStates = this.user && this.user.potionsStatus;
                             var failedPot = lastOpen && potStates && potStates['potion' + lastOpen.slot];
-                            if (openResult === 2 && failedPot && Number(failedPot.status) === 3 &&
-                                Date.now() - lastOpen.at < 15000) {
+                            if (openResult === 2 && lastOpen && failedPot && Number(failedPot.status) === 3) {
                                 window._lmPotionNotReady = window._lmPotionNotReady || {};
                                 var notReadyCount = (window._lmPotionNotReady[lastOpen.slot] || 0) + 1;
                                 window._lmPotionNotReady[lastOpen.slot] = notReadyCount;

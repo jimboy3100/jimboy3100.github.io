@@ -88,6 +88,9 @@
     /* A physical press owns its original command and focus, never a later binding or player.
      * Revoked presses remain physically down in prevPressed until a genuine release. */
     var holdOwn: ((PadHold | null)[] | null)[] = [];
+    /* Ordinary feed press epoch preserved across blur/visibility edge resets (#74 vs RA-08-V01)
+     * until physical release (!isDown) or pad disconnect/replacement. */
+    var downFeedEpoch: ((number | undefined)[] | null)[] = [];
     var holdRevision = 0; // invalidates collection if a synchronous callback cuts all holds
     /** @type {[number, number] | null} */
     var lastMove: [number, number] | null = null;
@@ -486,6 +489,7 @@
     function dropPad(index: number) {
         prevPressed[index] = null;
         holdOwn[index] = null;
+        downFeedEpoch[index] = null;
         padIds[index] = null;
         for (var id in holdActive) if (holdActive[id] && !liveOwner(id)) finishHold(id, true);
     }
@@ -530,6 +534,7 @@
         cancelHolds();
         prevPressed = [];
         holdOwn = [];
+        downFeedEpoch = [];
         padIds = [];
         lastMove = null;
     }
@@ -611,11 +616,13 @@
             var buttons = pad.buttons || [];
             var prev = prevPressed[pad.index] || (prevPressed[pad.index] = []);
             var own = holdOwn[pad.index] || (holdOwn[pad.index] = []);
+            var downEpoch = downFeedEpoch[pad.index] || (downFeedEpoch[pad.index] = []);
             for (var bi = 0; bi < BUTTON_COUNT; bi++) {
                 var action = m[bi];
                 var isDown = buttonDown(buttons[bi], bi, thr);
                 var was = !!prev[bi];
                 prev[bi] = isDown;
+                if (!isDown) downEpoch[bi] = undefined;
                 if (!isDown || blockGame || field) own[bi] = null;
                 if (field) {
                     if (isDown && !was) bindPress(field, bi);
@@ -623,8 +630,15 @@
                 }
                 if (!action || action === 'none') continue;
                 if (action.indexOf('hk-') === 0 && isHold(action)) {
-                    if (isDown && !was && !blockGame) {
-                        own[bi] = { command: action, focus: focusNow(), epoch: feedEpoch(action) };
+                    var curEpoch = feedEpoch(action);
+                    if (action === 'hk-macroFeed') {
+                        if (isDown && !was && downEpoch[bi] === undefined) downEpoch[bi] = curEpoch;
+                        if (isDown && !was && !blockGame && (downEpoch[bi] === undefined || downEpoch[bi] === curEpoch)) {
+                            own[bi] = { command: action, focus: focusNow(), epoch: curEpoch };
+                            lastPadIndex = pad.index;
+                        }
+                    } else if (isDown && !was && !blockGame) {
+                        own[bi] = { command: action, focus: focusNow(), epoch: curEpoch };
                         lastPadIndex = pad.index;
                     }
                     continue;
@@ -902,6 +916,7 @@
         /* true while a button holds this hotkey command (the radial menu does not release it); with
          * focus >= 0 only a hold that started at that lmMbPlayers.focusSeq (input-handlers.js _lmInputHeld) */
         isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && holdEpoch[id] === feedEpoch(id) && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
+        cancelHolds: cancelHolds,
         suggestDeadzone: suggestDeadzone,
         testRumble: function (pad) { return rumble(pad, 250, 0.7, true); },
         canVibrate: canVibrate,

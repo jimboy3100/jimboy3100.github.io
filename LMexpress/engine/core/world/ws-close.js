@@ -101,6 +101,7 @@
         _lmClearWorldSpectatePending() {
             this._worldSpectatePending = false;
             this._worldSpectatePendingUrl = null;
+            this._lmWorldSpectateOnSend = null;
         },
         /** Clear current-server count/HUD metadata before notifying listeners. */
         _lmClearServerCounts() {

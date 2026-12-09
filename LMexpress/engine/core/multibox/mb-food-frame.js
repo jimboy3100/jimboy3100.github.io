@@ -296,7 +296,7 @@ function lmFoodDrawList() {
     if (_lmFood.replaceAll || _lmFoodMainOut || (window.spects && window.spects.length))
         lmFoodFrame();
     if (!_lmFood.on)
-        return LM ? LM.food : null;
+        return typeof lmFoodMainDrawList === 'function' ? lmFoodMainDrawList(LM) : (LM ? LM.food : null);
     return _lmFood.list;
 }
 window._lmCore_mb_food_frame = true;

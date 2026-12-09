@@ -174,8 +174,7 @@ async function _lmWithInflateSlot(fn, stillValid, options) {
         release();
     }
 }
-async function _lmReadBoundedStream(stream) {
-    var reader = stream.getReader();
+async function _lmReadBoundedStream(reader) {
     var chunks = [];
     var total = 0;
     try {
@@ -192,19 +191,22 @@ async function _lmReadBoundedStream(stream) {
             var chunk = step.value;
             if (chunk && chunk.byteLength) {
                 if (total + chunk.byteLength > LM_MAX_INFLATE_BYTES) {
-                    var limitErr = new RangeError('Decompressed protobuf payload exceeds ' + LM_MAX_INFLATE_BYTES + ' bytes');
-                    if (typeof reader.cancel === 'function') {
-                        try {
-                            await reader.cancel(limitErr);
-                        }
-                        catch (_cancelErr) { }
-                    }
-                    throw limitErr;
+                    throw new RangeError('Decompressed protobuf payload exceeds ' + LM_MAX_INFLATE_BYTES + ' bytes');
                 }
                 chunks.push(chunk);
                 total += chunk.byteLength;
             }
         }
+    }
+    catch (err) {
+        /* RA-05-03: keep the permit until cancellation settles; preserve the read failure. */
+        if (typeof reader.cancel === 'function') {
+            try {
+                await reader.cancel();
+            }
+            catch (_) { }
+        }
+        throw err;
     }
     finally {
         if (typeof reader.releaseLock === 'function') {
@@ -235,62 +237,45 @@ window.decodeCompressedMobileData = function (bytes, stillValid, options) {
     var formats = ['deflate', 'deflate-raw', 'gzip'];
     /** @param {number} i @returns {Promise<LmProtoMessage>} */
     var attempt = async function (i) {
-        var ds = new DecompressionStream(formats[i]);
-        var inputStream = new Blob([bytes]).stream();
-        var pipePromise = null;
-        var readPromise;
         try {
-            if (typeof inputStream.pipeTo === 'function' && ds && ds.writable && ds.readable) {
-                try {
-                    pipePromise = inputStream.pipeTo(ds.writable);
+            var decoder = new DecompressionStream(formats[i]);
+            var reader = decoder.readable.getReader();
+            var input;
+            try {
+                input = new Blob([bytes]).stream().pipeTo(decoder.writable);
+            }
+            catch (err) {
+                if (typeof reader.cancel === 'function') {
+                    try {
+                        await reader.cancel();
+                    }
+                    catch (_) { }
                 }
-                catch (pipeSyncErr) {
-                    pipePromise = Promise.reject(pipeSyncErr);
+                if (typeof reader.releaseLock === 'function') {
+                    try {
+                        reader.releaseLock();
+                    }
+                    catch (_lockErr) { }
                 }
-                readPromise = _lmReadBoundedStream(ds.readable);
+                throw err;
             }
-            else {
-                readPromise = _lmReadBoundedStream(inputStream.pipeThrough(ds));
-            }
+            /* pipeThrough hides the input promise. Own both ends before falling back
+             * to another format or handing the semaphore permit to another request. */
+            var [read, write] = await Promise.allSettled([_lmReadBoundedStream(reader), input]);
+            if (read.status === 'rejected')
+                throw read.reason;
+            if (write.status === 'rejected')
+                throw write.reason;
+            return compressed.decode(read.value);
         }
-        catch (setupErr) {
-            if (pipePromise) {
-                await Promise.allSettled([pipePromise]);
-            }
-            throw setupErr;
-        }
-        var results = pipePromise
-            ? await Promise.allSettled([readPromise, pipePromise])
-            : await Promise.allSettled([readPromise]);
-        var readRes = results[0];
-        var pipeRes = results.length > 1 ? results[1] : null;
-        if (readRes.status === 'rejected') {
-            var readErr = readRes.reason;
-            if (readErr && readErr.name === 'RangeError')
-                throw readErr;
+        catch (err) {
+            if (err instanceof RangeError || (err && err.name === 'RangeError'))
+                throw err;
             if (stillValid && !stillValid())
-                throw readErr;
+                throw err;
             if (i + 1 < formats.length)
                 return attempt(i + 1);
-            throw readErr;
-        }
-        if (pipeRes && pipeRes.status === 'rejected') {
-            var pipeErr = pipeRes.reason;
-            if (stillValid && !stillValid())
-                throw pipeErr;
-            if (i + 1 < formats.length)
-                return attempt(i + 1);
-            throw pipeErr;
-        }
-        try {
-            return compressed.decode(readRes.value);
-        }
-        catch (decodeErr) {
-            if (stillValid && !stillValid())
-                throw decodeErr;
-            if (i + 1 < formats.length)
-                return attempt(i + 1);
-            throw decodeErr;
+            throw err;
         }
     };
     return _lmWithInflateSlot(function () { return attempt(0); }, stillValid, options);

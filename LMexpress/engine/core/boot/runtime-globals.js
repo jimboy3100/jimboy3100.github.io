@@ -1879,10 +1879,28 @@ function _lmSkinRes() {
  * logged in, or the resolver / its registry arrived. It used to be built in two places (config and
  * login) with the mirror address written in each. */
 function _lmBuildVanillaSkinUrlMap() {
-    if (!window.EquippableSkins && !window.FreeSkins)
-        return;
-    /* no prototype: cells look up their skin name here ("constructor" found Object) */
-    window.VanillaSkinUrlMap = _lmSkinRes().buildVanillaMap(window.EquippableSkins, window.SpineSkinMap, window.FreeSkins);
+    if (window.EquippableSkins || window.FreeSkins) {
+        /* no prototype: cells look up their skin name here ("constructor" found Object) */
+        window.VanillaSkinUrlMap = _lmSkinRes().buildVanillaMap(window.EquippableSkins, window.SpineSkinMap, window.FreeSkins);
+    }
+    var app = window.application;
+    if (app) {
+        try {
+            if (typeof app._lmRefreshConfigSkins === 'function')
+                app._lmRefreshConfigSkins();
+        }
+        catch (e) { }
+        try {
+            if (typeof app._lmReconcileSkinAliases === 'function')
+                app._lmReconcileSkinAliases();
+        }
+        catch (e) { }
+        try {
+            if (typeof app._lmScheduleSkinRecovery === 'function')
+                app._lmScheduleSkinRecovery();
+        }
+        catch (e) { }
+    }
     /* the profile's skin preview may have waited for these pictures */
     try {
         if (window._lmVanillaPreviewSync)
@@ -1898,6 +1916,13 @@ window._lmOnSkinResolver = function () {
 };
 if (window.LMSkinResolver)
     window.LMSkinResolver.onChange(_lmBuildVanillaSkinUrlMap);
+if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+    window.LMEvents.on('gameModeChange', function (ev) {
+        if (ev && ev.mode && ev.mode !== 'teams' && window.application && typeof window.application._lmScheduleSkinRecovery === 'function') {
+            window.application._lmScheduleSkinRecovery();
+        }
+    });
+}
 Object.defineProperty(HTMLMediaElement.prototype, 'playing', {
     get: function () {
         return !!(this.currentTime > 0 && !this.paused && !this.ended && this.readyState > 2);

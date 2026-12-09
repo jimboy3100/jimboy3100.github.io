@@ -47,20 +47,30 @@ function lmLooseNick(nick: unknown) {
     return String(nick).replace(/[^\p{L}\p{N}]+/gu, '');
 }
 /**
- * @param {ArrayLike<{ nick?: unknown, skinURL?: string, skin?: string } | null | undefined> | null | undefined} top5
+ * @param {ArrayLike<{ nick?: unknown, skinURL?: string, skin?: string, gameSkin?: string, color?: string | null } | null | undefined> | null | undefined} top5
  * @param {((url: string) => string) | null} [check]
  * @param {Record<string, unknown> | null} [blank]
  * @returns {LmTeamSkins}
  */
-function lmTeamSkinMap(top5: ArrayLike<{ nick?: unknown, skinURL?: string, skin?: string } | null | undefined> | null | undefined, check?: ((url: string) => string) | null, blank?: Record<string, unknown> | null): LmTeamSkins {
-    var team = { exact: new Map(), loose: new Map() };
+function lmTeamSkinMap(top5: ArrayLike<{ nick?: unknown, skinURL?: string, skin?: string, gameSkin?: string, color?: string | null } | null | undefined> | null | undefined, check?: ((url: string) => string) | null, blank?: Record<string, unknown> | null): LmTeamSkins {
+    var team: LmTeamSkins = { exact: new Map(), loose: new Map(), gameExact: new Map() };
     for (var i = 0; top5 && i < top5.length; i++) {
         var p = top5[i];
         if (!p || typeof p.nick !== 'string' || !p.nick.trim()) continue;
         var u = p.skinURL || p.skin;
-        if (typeof u !== 'string' || !u) continue;
-        if (check) u = check(u);
-        if (!/^https?:\/\/[^/]+\.[^/]+/i.test(u) || (blank && blank[u])) continue;
+        var raw = u;
+        if (typeof u === 'string' && u && check) u = check(u);
+        var valid = typeof u === 'string' && /^https?:\/\/[^/]+\.[^/]+/i.test(u) && !(blank && blank[u]);
+        /* An explicit cell identity is stronger than a nickname. Only an unambiguous exact
+         * relay row with the same game skin ID and colour may supply its deliberate override.
+         * updateTeamPlayers publishes its actual URL as .skin; the teamboard may fill .skinURL
+         * from a name alias, which is not evidence. A second same-name row is ambiguous. */
+        var relayUrl = typeof p.skin === 'string' && p.skin ? (p.skin === raw ? u : check ? check(p.skin) : p.skin) : '';
+        var relayValid = typeof relayUrl === 'string' && /^https?:\/\/[^/]+\.[^/]+/i.test(relayUrl) && !(blank && blank[relayUrl]);
+        team.gameExact.set(p.nick, !team.gameExact.has(p.nick) && relayValid && relayUrl &&
+            typeof p.gameSkin === 'string' && p.gameSkin && typeof p.color === 'string' && p.color ?
+            { skinId: p.gameSkin, color: p.color.toLowerCase(), url: relayUrl } : null);
+        if (!valid || !u) continue;
         /* two teammates of one nick with different skins: neither (as the loose map), so a teammate does not
          * get the other's skin by the list's mass order (#146 LM-TEAM-02); a skin they share stays */
         team.exact.set(p.nick, team.exact.has(p.nick) && team.exact.get(p.nick) !== u ? '' : u);
@@ -77,8 +87,12 @@ function lmTeamSkinMap(top5: ArrayLike<{ nick?: unknown, skinURL?: string, skin?
  * @param {Map<string, string>} [memo]
  * @returns {string | null}
  */
-function lmTeamSkinFor(team: LmTeamSkins | null | undefined, nick: string, loose?: boolean, memo?: Map<string, string>): string | null {
+function lmTeamSkinFor(team: LmTeamSkins | null | undefined, nick: string, loose?: boolean, memo?: Map<string, string>, skinId?: string | null, color?: string | null): string | null {
     if (!team || !nick) return null;
+    if (skinId) {
+        var evidence = !loose && team.gameExact && team.gameExact.get(nick);
+        return evidence && evidence.skinId === skinId && evidence.color === color ? evidence.url : null;
+    }
     if (!loose) return team.exact.get(nick) || null;
     if (!team.loose.size) return null;
     var k = memo ? memo.get(nick) : undefined;

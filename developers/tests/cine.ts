@@ -45,8 +45,8 @@ function loadCineVm(withDom?: boolean) {
         pause: () => { (coreObj.P as { playing: boolean }).playing = false; },
         fmtTime: (ms: number) => Math.round(ms) + 'ms'
     };
-    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, bgThrows: true, gameTainted: false, recCtorThrows: false, drawCalls: 0, canvasAlloc: 0, activeCanvasTag: 'none' };
-    coreObj.toast = (kind: string) => { if (kind === 'warning') tracked.warnCalls++; };
+    const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, toasts: [] as Array<{ k: string; text: string }>, bgThrows: true, gameTainted: false, recCtorThrows: false, drawCalls: 0, canvasAlloc: 0, activeCanvasTag: 'none' };
+    coreObj.toast = (kind: string, text?: unknown) => { if (kind === 'warning') tracked.warnCalls++; tracked.toasts.push({ k: String(kind), text: String(text || '') }); };
 
     let bgCv: Record<string, unknown> | null = null;
     let gameCv: Record<string, unknown> | null = null;
@@ -928,13 +928,14 @@ void (async function () {
     /* C28: completed 60fps export reports compositor FPS wording rather than encoded FPS */
     const OrigMR = env.ctx.MediaRecorder as { new(s: unknown, o: unknown): { state: string; ondataavailable?: ((e: unknown) => void) | null; onstop?: (() => void) | null; start(): void; stop(): void } };
     let lastRec: { ondataavailable?: ((e: unknown) => void) | null; onstop?: (() => void) | null; stop(): void } | null = null;
+    let terminalBytes = 128;
     env.ctx.MediaRecorder = class extends OrigMR {
         constructor(s: unknown, o: unknown) {
             super(s, o);
             lastRec = this;
         }
         override stop() {
-            if (this.ondataavailable) this.ondataavailable({ data: { size: 128 } });
+            if (this.ondataavailable && terminalBytes) this.ondataavailable({ data: new Blob([new Uint8Array(terminalBytes)]) });
             super.stop();
         }
     };
@@ -948,6 +949,42 @@ void (async function () {
     void lastRec;
     const c28CompFpsLabel = !env.cine.isBusy() && env.tracked.downloads === 1 &&
         String(infoSpan ? infoSpan.textContent : '').includes('cineCompositorFps');
+
+    /* INT-RUNTIME-03: endpoint alone is not success; a failed handoff releases its URL. */
+    const completeExport = (start: number) => {
+        nowMs = start;
+        if (expBtn) expBtn.click();
+        drainLastRaf();
+        nowMs = start + 400;
+        drainLastRaf();
+        nowMs = start + 1100;
+        drainLastRaf();
+    };
+    terminalBytes = 0;
+    const warnBeforeEmpty = env.tracked.warnCalls;
+    completeExport(4000);
+    check('cinematic terminal empty recording reports failure without download',
+        !env.cine.isBusy() && env.tracked.downloads === 1 &&
+        env.tracked.warnCalls > warnBeforeEmpty &&
+        String(infoSpan.textContent).includes('cineExportFailed'));
+    terminalBytes = 128;
+    const createBeforeFailure = doc.createElement;
+    let revoked = 0;
+    (env.ctx.URL as { revokeObjectURL(u: string): void }).revokeObjectURL = () => { revoked++; };
+    doc.createElement = function (tag: string) {
+        const node = createBeforeFailure.call(this, tag) as { click(): void };
+        if (tag === 'a') node.click = () => { throw new Error('injected download failure'); };
+        return node;
+    };
+    completeExport(6000);
+    check('cinematic rejected download reports failure and revokes acquired URL',
+        !env.cine.isBusy() && env.tracked.downloads === 1 && revoked === 1 &&
+        String(infoSpan.textContent).includes('cineExportFailed'));
+    doc.createElement = createBeforeFailure;
+    completeExport(8000);
+    check('cinematic export can restart after empty and rejected downloads',
+        !env.cine.isBusy() && env.tracked.downloads === 2 &&
+        String(infoSpan.textContent).includes('cineDone'));
 
     /* C30: manual + Cam Key defaults to Fixed, and supports Track Cell / Recorded explicitly */
     const camModeSel = sels.find((s) => s.options.some((o) => o.value === 'track'))!;
@@ -1165,6 +1202,44 @@ void (async function () {
             camAddedByKey && covWarnShown && easeUpdated && inputIgnored && keyNudged && keyDeleted && covWarnCleared && keyPrevented >= 3;
         if (!ok15) console.log('Editor test 15 diag:', JSON.stringify({ timelineSeekOk, speedAdded, speedEdited, nudgedOk, audioMixOk, camAddedByKey, covWarnShown, easeUpdated, inputIgnored, keyNudged, keyDeleted, covWarnCleared, keyPrevented }));
         check('editor controls: interactive timeline seek, manual speed key, keyframe easing/nudge/delete, audio mix fields, scoped shortcuts & bounds warning', ok15);
+    }
+
+    /* 16. #146 INT-RUNTIME-03 / LM-B55: empty Blob export fails cleanly without success toast, and seekFailed blocks capture startup */
+    {
+        const env16 = loadCineVm(true);
+        let nowMs = 1000;
+        (env16.ctx.performance as { now: () => number }).now = () => nowMs;
+        env16.ctx.Blob = function () { return { size: 0 }; };
+        const toasts16 = env16.tracked.toasts;
+        const doc16 = env16.ctx.document as { createElement: (t: string) => unknown };
+        const origCreate16 = doc16.createElement;
+        const btns16: Array<{ click(): void; textContent?: string }> = [];
+        doc16.createElement = function (tag: string) {
+            const node = origCreate16.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+            if (tag === 'button') {
+                node._cbs = [];
+                node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+                node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+                btns16.push(node);
+            }
+            return node;
+        };
+        const runRafs = () => { const fns = [...env16.rafQueue.values()]; env16.rafQueue.clear(); fns.forEach((f) => f()); };
+        env16.cine.mount(doc16.createElement('div'));
+        const expBtn16 = btns16.find((b) => String(b.textContent || '').includes('cineExportVideo'))!;
+        expBtn16.click();
+        runRafs();
+        nowMs += 20001;
+        runRafs();
+        const emptyNoSuccess = env16.tracked.downloads === 0 &&
+            toasts16.every((t) => t.k !== 'success') &&
+            toasts16.some((t) => t.text.includes('cineExportFailed'));
+        (env16.coreObj.P as { seekFailed?: boolean }).seekFailed = true;
+        expBtn16.click();
+        runRafs();
+        const seekFailBlocked = !env16.cine.isBusy() && toasts16.some((t) => t.text === 'recNoSup');
+        check('#146 INT-RUNTIME-03 / LM-B55: empty Blob export reports failure without recSaved; seekFailed aborts capture startup',
+            emptyNoSuccess && seekFailBlocked, JSON.stringify({ emptyNoSuccess, seekFailBlocked, toasts16, downloads: env16.tracked.downloads }));
     }
 
     if (failed > 0) {

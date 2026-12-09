@@ -2718,10 +2718,32 @@ async function runRest() {
             const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
                 testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx);
             const relay = Object.assign(Object.create(app), partyFns, relayFns, {
-                socket: null, publicIP: 'wss://chat.delt.io/ws?040', setParty() { },
+                socket: null, publicIP: 'wss://chat.delt.io/ws?040', serverToken: '', setParty() { },
+                createView(n) { return new DataView(new ArrayBuffer(n)); },
+                sendBuffer() { }, sendPartyData() { }, sendPlayerSpawn() { },
                 flushSkinsMap() { throw new Error('relay flush must not wipe skins'); }
             });
+            const slots = sCtx._skinLoadQueue;
+            if (slots)
+                slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 14);
+            const wApp = app;
+            const settleSkinJobs = async () => {
+                for (let i = 0; i < 12; i++)
+                    await new Promise((r) => setImmediate(r));
+                const jobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
+                for (const j of jobs)
+                    app._lmSkinJobRun(j);
+            };
+            const startupId = 'skin_custom__startup_fixture', onlineId = 'skin_custom__online_fixture';
+            const startupUrl = resolver.officialCustomUrl(startupId), onlineUrl = resolver.officialCustomUrl(onlineId);
+            sCtx.noOgarioSocket = true;
+            world.vanillaskins('StartupFixture', startupId, '#ff4455');
+            await settleSkinJobs();
+            const startupCached = app.customSkinsCache[startupUrl];
+            check('LM-R01: game-provided custom skin loads before any relay socket exists', socks.length === 0 && relay.socket === null && !!startupUrl && !!startupCached && downloads.indexOf(startupUrl) >= 0 &&
+                wApp.customSkinKey('StartupFixture', '#ff4455', startupId, false, false) === startupUrl, { socks: socks.length, startupUrl, cached: !!startupCached });
             relay.customSkinsMap = Object.create(null);
+            const sharedMap = relay.customSkinsMap;
             relay.customSkinsMap['ExistingCustom'] = 'https://i.imgur.com/alreadyCached.png';
             const fail = () => {
                 const s = relay.socket;
@@ -2738,13 +2760,22 @@ async function runRest() {
             relay._lmRelayReconnecting = true;
             relay.connect();
             fail();
-            const relayDown = socks.length === 2 && sCtx.noOgarioSocket === true &&
-                relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
-                sCtx.ogario.play === true;
-            const slots = sCtx._skinLoadQueue;
-            if (slots)
-                slots.maxConcurrent = Math.max(slots.maxConcurrent, slots.activeCount + slots.queue.length + 10);
-            const wApp = app;
+            relay._lmRelayReconnecting = true;
+            relay.connect();
+            const opened = relay.socket;
+            if (opened && opened.onopen) {
+                opened.readyState = 1;
+                sCtx.noOgarioSocket = false;
+                opened.onopen();
+            }
+            world.vanillaskins('OnlineFixture', onlineId, '#ff5566');
+            await settleSkinJobs();
+            const onlineCached = app.customSkinsCache[onlineUrl];
+            fail();
+            const relayDown = socks.length === 3 && sCtx.noOgarioSocket === true &&
+                relay.customSkinsMap === sharedMap && relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
+                sCtx.ogario.play === true && !!startupCached && !!onlineCached &&
+                downloads.indexOf(onlineUrl) >= 0;
             world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
             world.vanillaskins('SkinCustom2Player', '%skin_custom_2', '#ff1122');
             world.vanillaskins('IdentityFixture', 'skin_custom_abc', '#ff1122');
@@ -2758,11 +2789,7 @@ async function runRest() {
             delete sCtx.VanillaSkinUrlMap['%poland'];
             delete sCtx.VanillaSkinUrlMap['poland'];
             world.vanillaskins('BABANIz AMED21', '%poland', '#00aa00');
-            for (let i = 0; i < 12; i++)
-                await new Promise((r) => setImmediate(r));
-            const skinJobs = (app._lmSkinDecodeWait || []).splice(0).concat((app._lmSkinJobs || []).splice(0));
-            for (const j of skinJobs)
-                app._lmSkinJobRun(j);
+            await settleSkinJobs();
             const keys = [
                 wApp.customSkinKey('Davut', '#ff0000', '%custom_aaa_ccc', false, false),
                 wApp.customSkinKey('SkinCustom2Player', '#ff1122', '%skin_custom_2', false, false),
@@ -3884,7 +3911,7 @@ async function runRest() {
      * require given back) and PNG8 check, and the upload preflight of the real app-skin-upload.js ═══ */
     {
         /* a 512x512 indexed PNG of these chunks after its IHDR (zero data and CRC bytes) */
-        const png = (chunks, depth = 4, extra = 0, first = 'IHDR', headerLength = 13) => {
+        const png = (chunks, depth = 4, extra = 0, first = 'IHDR', headerLength = 13, ihdrPatch) => {
             const b = [137, 80, 78, 71, 13, 10, 26, 10];
             const chunk = (type, len, data) => {
                 b.push((len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255, ...type.split('').map((c) => c.charCodeAt(0)));
@@ -3893,6 +3920,9 @@ async function runRest() {
                 b.push(0, 0, 0, 0);
             };
             const header = [0, 0, 2, 0, 0, 0, 2, 0, depth, 3, 0, 0, 0];
+            if (ihdrPatch)
+                for (const [idx, val] of Object.entries(ihdrPatch))
+                    header[Number(idx)] = val;
             chunk(first, headerLength, Array.from({ length: headerLength }, (_v, i) => header[i] ?? 0));
             for (const [t, l] of chunks)
                 chunk(t, l);
@@ -3901,6 +3931,7 @@ async function runRest() {
             return b;
         };
         const good = png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]]);
+        const adam7Good = png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 0, 'IHDR', 13, { 12: 1 });
         /* A real 512x512 1-bit indexed checkerboard with valid CRCs and zlib-compressed pixel data. */
         const realPng = Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQMAAADOtka5AAAABlBMVEUAAAD///+l2Z/dAAAAvUlEQVR42u3aoQ6AQAxEwS3//89gzjcUQ9KpIZgRJ1+2cu4+33r5f+XjAQAAAAAAAAAAAAAAAPg7UNNuUB4RAAAAAAAAAAAAAACANf0gw25gfwAAAAAAAAAAAAAAAMCefmB/AAAAAAAAAAAAAAAAAKDrBxl2A/sDAAAAAAAAAAAAAAAA9vQD+wMAAAAAAAAAAAAAAAAAXT/IsBvYHwAAAAAAAAAAAAAAALCnH9gfAAAAAAAAAAAAAAAAAGjuAW4CI/UJuqMsAAAAAElFTkSuQmCC', 'base64'));
         const bad = {
@@ -3912,7 +3943,14 @@ async function runRest() {
             longHeader: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 0, 'IHDR', 14),
             duplicateHeader: png([['IHDR', 13], ['PLTE', 9], ['IDAT', 200], ['IEND', 0]]),
             duplicatePalette: png([['PLTE', 9], ['PLTE', 9], ['IDAT', 200], ['IEND', 0]]),
-            nonemptyEnd: png([['PLTE', 9], ['IDAT', 200], ['IEND', 1]])
+            nonemptyEnd: png([['PLTE', 9], ['IDAT', 200], ['IEND', 1]]),
+            splitIdat: png([['PLTE', 9], ['IDAT', 10], ['tEXt', 4], ['IDAT', 10], ['IEND', 0]]),
+            unkCrit: png([['PLTE', 9], ['IDAT', 10], ['ABCD', 4], ['IEND', 0]]),
+            badComp: png([['PLTE', 9], ['IDAT', 10], ['IEND', 0]], 4, 0, 'IHDR', 13, { 10: 1 }),
+            badFilt: png([['PLTE', 9], ['IDAT', 10], ['IEND', 0]], 4, 0, 'IHDR', 13, { 11: 1 }),
+            badInt: png([['PLTE', 9], ['IDAT', 10], ['IEND', 0]], 4, 0, 'IHDR', 13, { 12: 2 }),
+            nonLetter: png([['PLTE', 9], ['iD1t', 4], ['IDAT', 10], ['IEND', 0]]),
+            resBit: png([['PLTE', 9], ['tExt', 4], ['IDAT', 10], ['IEND', 0]])
         };
         const timers = [];
         const head = { added: [], throws: false,
@@ -3930,8 +3968,9 @@ async function runRest() {
         vm.runInContext(rd('LMexpress/modules/shop/shop-uploader.js'), sCtx);
         const shop = sCtx.LM.shop;
         const inCtx = (a) => new sCtx.Uint8Array(a);
+        const subGood = (new sCtx.Uint8Array([0, 0, 0, 0, ...good])).subarray(4);
         const shopBad = Object.keys(bad).filter((k) => shop.validateAgarPNG8(inCtx(bad[k])).valid);
-        check('#146 LM-ENC-02: the shop\'s PNG8 check keeps a whole indexed PNG and refuses one without its image data or IEND, with bytes after IEND, a palette of part entries, more entries than its depth indexes or after the image', shop.validateAgarPNG8(inCtx(good)).valid && shop.validateAgarPNG8(inCtx(realPng)).valid && shopBad.length === 0, { shopBad });
+        check('#146 LM-ENC-02 / RA-17-04: the shop\'s PNG8 check keeps a whole/Adam7/nonzero-offset indexed PNG and refuses broken critical/interlace/chunk structures', shop.validateAgarPNG8(inCtx(good)).valid && shop.validateAgarPNG8(inCtx(adam7Good)).valid && shop.validateAgarPNG8(subGood).valid && shop.validateAgarPNG8(inCtx(realPng)).valid && shopBad.length === 0, { shopBad });
         /* LM-ENC-01: a script that never loads: rejected at its 15 s bound, the page's module / require back,
          * the script gone and a retry possible; an append that throws gives them back too */
         let stalled = '';
@@ -3967,8 +4006,95 @@ async function runRest() {
             return errors.join();
         };
         const reachesAccount = upload(good);
+        const uploadSub = (() => {
+            errors.length = 0;
+            const buf = new (vm.runInContext('Uint8Array', uCtx))([0, 0, 0, ...good]);
+            uCtx.application.uploadCustomSkin(buf.subarray(3), 'n', '#ffffff');
+            return errors.join();
+        })();
         const uploadBad = Object.keys(bad).filter((k) => upload(bad[k]) === 'game1.tag.skin:game1.skin.loginUpload');
-        check('#146 LM-ENC-02: the upload preflight lets a whole indexed PNG on to the account step and stops the same broken ones before it', reachesAccount === 'game1.tag.skin:game1.skin.loginUpload' && upload(realPng) === reachesAccount && uploadBad.length === 0, { reachesAccount, uploadBad });
+        check('#146 LM-ENC-02 / RA-17-04: the upload preflight lets a whole/Adam7/offset indexed PNG on to the account step and stops the same broken ones before it', reachesAccount === 'game1.tag.skin:game1.skin.loginUpload' && upload(adam7Good) === reachesAccount && uploadSub === reachesAccount && upload(realPng) === reachesAccount && uploadBad.length === 0, { reachesAccount, uploadSub, uploadBad });
+    }
+    /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
+     * delete timerId 0 & recovery guard, >=15s potion queue expiry without shift, and gift claim ownership ═══ */
+    {
+        const timers = new Map();
+        let nextT = -1; /* ensure first registered handle is 0 (timerId 0 test for RA-17-01/R1) */
+        const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        let bannerText = '';
+        const $ = (sel) => sel === '#activeSkinName'
+            ? { text: (s) => { bannerText = s; return jq; } }
+            : sel === '.skin-card'
+                ? { filter: () => ({ find: () => ({ prop: () => jq, css: () => jq, text: () => jq }) }), removeClass: () => jq, find: () => jq, each: () => jq }
+                : jq;
+        let clock = 1000;
+        const sctx = {
+            console: { log() { }, warn() { }, error() { } },
+            Object, Array, String, JSON, Reflect, TypeError, Number, Math,
+            Date: Object.assign(function () { return new Date(clock); }, { now: () => clock }),
+            $, localStorage: { getItem: () => 'skin_legacy', setItem() { }, removeItem() { } },
+            toastr: { info() { throw new Error('toast blocked'); }, error() { }, warning() { } },
+            application: { user: { skins: { skin_custom_zero: {} } } },
+            legendmod: {}, lmAccountReady: () => true, loggedIn: true,
+            core: { proxyMobileData: () => true }, mesega: { encode: () => ({ finish: () => new Uint8Array(1) }) },
+            setTimeout: (fn) => { const id = ++nextT; timers.set(id, fn); return id; },
+            clearTimeout: (id) => { timers.delete(id); },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmT: (k) => k, _lmG2Tag: () => '', changeSkin() { }
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
+        vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/proto-economy.js'), sctx);
+        const shop = sctx.LM.shop;
+        sctx.serverEquippedSkinId = undefined;
+        const stUnknown = shop._getEquippedSkinState();
+        shop.updateEquippedSkinUI();
+        const bannerUnknown = bannerText;
+        sctx.serverEquippedSkinId = 'skin_empty';
+        const stNone = shop._getEquippedSkinState();
+        sctx.serverEquippedSkinId = 'skin_ok';
+        const stEq = shop._getEquippedSkinState();
+        const eqStateOk = stUnknown.status === 'unknown' && bannerUnknown === 'lmx.sd.unknown' &&
+            stNone.status === 'none' && stEq.status === 'equipped' && stEq.id === 'skin_ok';
+        /* timerId 0 cleared cleanly by _lmProtoSkinDelete even when toast threw on delete */
+        sctx.deleteCustomSkin('skin_custom_zero');
+        const hadZero = sctx._lmSkinDeleteTimers.skin_custom_zero === 0 && timers.has(0);
+        sctx.serverEquippedSkinId = 'skin_custom_zero';
+        sctx.legendmod._lmProtoSkinDelete.call({ user: { skins: { skin_custom_zero: {} } }, createSkinsHTML() { throw new Error('ui err'); }, _lmRefreshPurchaseUi() { throw new Error('ui err'); }, _lmVanillaPreviewSync() { } }, { skinId: 'skin_custom_zero' });
+        const delZeroOk = hadZero && !timers.has(0) && sctx.serverEquippedSkinId === '';
+        /* >=15s potion queue expiry without shifting younger slot 2; legacy fallback ignored */
+        const potUpdates = [];
+        sctx._lmPotionOpens = [{ slot: 1, at: clock - 16000, user: true }, { slot: 2, at: clock - 1000, user: false }];
+        sctx._lmLastPotionOpen = { slot: 3, at: clock };
+        sctx._userInitiatedPotionOpen = true;
+        sctx.legendmod._lmProtoOpenPotion.call({
+            user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, potion3: { slot: 3, status: 3 } } },
+            updatePotions: (l) => { potUpdates.push(l); },
+            updateProducts() { }, _lmUiNotice() { }, _lmUiDocEvent() { }, _lmRefreshPurchaseUi() { }
+        }, { result: 2 });
+        const potOk = potUpdates.length === 1 && potUpdates[0].map((p) => p.slot + ':' + p.status).join(',') === '1:3,2:2,3:3';
+        /* _lmProtoClaimGifts requires nonempty productUpdates & ownerCurrent before settling */
+        const g1 = { facebookIdFrom: 'fb1' };
+        sctx._lmUserGifts = { claimable: [g1] };
+        sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => false };
+        let prodUpdated = 0;
+        sctx.legendmod._lmProtoClaimGifts.call({
+            updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
+        }, { productUpdates: [{ origin: 1 }] });
+        const staleKept = sctx._lmUserGifts.claimable.length === 1;
+        sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => true };
+        sctx.legendmod._lmProtoClaimGifts.call({
+            updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
+        }, { productUpdates: [] });
+        const emptyNoSettle = sctx._lmUserGifts.claimable.length === 1;
+        sctx.legendmod._lmProtoClaimGifts.call({
+            updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
+        }, { productUpdates: [{ origin: 1 }] });
+        const validSettled = prodUpdated >= 1 && sctx._lmUserGifts.claimable.length === 0;
+        check('#146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: normalized equipment state, timerId 0 delete settlement, >=15s potion expiry without shift, and gift ownership settlement', eqStateOk && delZeroOk && potOk && staleKept && emptyNoSettle && validSettled, { eqStateOk, delZeroOk, potOk, staleKept, emptyNoSettle, validSettled });
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);

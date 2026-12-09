@@ -57,32 +57,62 @@
          * pointer-events (tap to expand) and it is left alone. */
         _lmMmSpecPE() {
             var on = !!(LM && LM._isWorldSpectating && LM.isLegendWorld && !LM.play);
-            if (!on && !this._lmMmSpecOn) return;
-            /* on: the minimap node of now (a rebuilt HUD is a new node: it gets the mouse and the
-             * listeners too, and the old node's hover goes with it: no stale hover stops the pan) */
-            var mm = document.getElementById('minimap-hud');
-            if (on && this._lmMmSpecOn && this._lmMmSpecEl === mm) return;
-            if (!mm || mm.style.getPropertyPriority('pointer-events') === 'important') return;
-            if (this._lmMmSpecEl && this._lmMmSpecEl !== mm) LM._lmMmHover = false;
-            this._lmMmSpecOn = on;
-            mm.style.pointerEvents = on ? 'auto' : '';
-            mm.style.cursor = on ? 'crosshair' : '';
-            if (!on) LM._lmMmHover = false;
-            if (on && this._lmMmSpecEl !== mm) {
-                this._lmMmSpecEl = mm;
-                /* once per node: a node that comes back (A, B, A) is not given its listeners twice */
-                var bound = this._lmMmSpecBound || (this._lmMmSpecBound = new WeakSet());
-                if (!bound.has(mm)) {
-                    bound.add(mm);
-                    var app = this;
-                    mm.addEventListener('click', function (e) { app._lmMmSpecClick(e); });
-                    mm.addEventListener('mouseenter', function () { if (app._lmMmSpecOn) LM._lmMmHover = true; });
-                    mm.addEventListener('mouseleave', function () { LM._lmMmHover = false; });
+            var mm = typeof document !== 'undefined' ? document.getElementById('minimap-hud') : null;
+            var important = !!(mm && mm.style && typeof mm.style.getPropertyPriority === 'function' && mm.style.getPropertyPriority('pointer-events') === 'important');
+            var eligible = !!(on && mm && !important);
+            var prev = this._lmMmSpecEl;
+            if (!eligible) {
+                if (!this._lmMmSpecOn && !prev) return;
+                LM._lmMmHover = false;
+                if (prev && prev.style) {
+                    var prevImp = typeof prev.style.getPropertyPriority === 'function' && prev.style.getPropertyPriority('pointer-events') === 'important';
+                    if (!prevImp) {
+                        prev.style.pointerEvents = '';
+                        prev.style.cursor = '';
+                    }
                 }
+                this._lmMmSpecOn = false;
+                delete this._lmMmSpecEl;
+                return;
+            }
+            if (this._lmMmSpecOn && prev === mm) return;
+            if (prev && prev !== mm) {
+                LM._lmMmHover = false;
+                if (prev.style) {
+                    var oldImp = typeof prev.style.getPropertyPriority === 'function' && prev.style.getPropertyPriority('pointer-events') === 'important';
+                    if (!oldImp) {
+                        prev.style.pointerEvents = '';
+                        prev.style.cursor = '';
+                    }
+                }
+            }
+            this._lmMmSpecOn = true;
+            var hud = /** @type {HTMLElement} */ ((mm) as HTMLElement);
+            this._lmMmSpecEl = hud;
+            hud.style.pointerEvents = 'auto';
+            hud.style.cursor = 'crosshair';
+            /* once per node: a node that comes back (A, B, A) is not given its listeners twice */
+            var bound = this._lmMmSpecBound || (this._lmMmSpecBound = new WeakSet());
+            if (!bound.has(hud)) {
+                bound.add(hud);
+                var app = this;
+                var nodeOk = function () {
+                    var cur = typeof document !== 'undefined' ? document.getElementById('minimap-hud') : null;
+                    return !!(app._lmMmSpecOn && app._lmMmSpecEl === hud && cur === hud &&
+                        LM && LM._isWorldSpectating && LM.isLegendWorld && !LM.play &&
+                        !(hud.style && typeof hud.style.getPropertyPriority === 'function' && hud.style.getPropertyPriority('pointer-events') === 'important'));
+                };
+                hud.addEventListener('click', function (e) { if (nodeOk()) app._lmMmSpecClick(e); });
+                hud.addEventListener('mouseenter', function () { if (nodeOk()) LM._lmMmHover = true; });
+                hud.addEventListener('mouseleave', function () { if (nodeOk()) LM._lmMmHover = false; });
             }
         },
         _lmMmSpecClick(e) {
-            if (!this._lmMmSpecOn || !(LM._isWorldSpectating && LM.isLegendWorld && !LM.play)) return;
+            if (!this._lmMmSpecOn || !this._lmMmSpecEl || !(LM && LM._isWorldSpectating && LM.isLegendWorld && !LM.play)) return;
+            var curMm = typeof document !== 'undefined' ? document.getElementById('minimap-hud') : null;
+            if (!curMm || curMm !== this._lmMmSpecEl) return;
+            if (e && e.currentTarget && e.currentTarget !== curMm) return;
+            if (curMm.style && typeof curMm.style.getPropertyPriority === 'function' && curMm.style.getPropertyPriority('pointer-events') === 'important') return;
             if (!this.miniMap || !ogario.mapOffsetFixed || !(LM.mapSize > 0)) return;
             var rect = this.miniMap.getBoundingClientRect();
             if (!rect.width || !rect.height) return;

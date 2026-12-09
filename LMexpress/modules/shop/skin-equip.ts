@@ -34,6 +34,42 @@
         return typeof resolve === 'function' ? resolve(productId, image) : '';
     }
 
+    var _directEquipImg: { id: string; epoch: number; image: string } | null = null;
+    var _untrustedStoredId: string | null = null;
+
+    function _curAccountEpoch(): number {
+        return (window.legendmod && window.legendmod._lmAccountResponseEpoch) || 0;
+    }
+
+    function _unequippedSkinTag(): string {
+        return typeof window.getAgarUserSetting === 'function'
+            ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
+            : 'skin_empty';
+    }
+
+    function _isNoneEquipmentValue(v: unknown): boolean {
+        return v === '' || v === 'skin_empty' || v === _unequippedSkinTag();
+    }
+
+    /** #146 RA-17-05: canonical normalized equipment accessor (unknown vs explicit none vs equipped).
+     *  @returns {{ status: 'unknown' | 'none' | 'equipped'; id: string }} */
+    function getEquippedSkinState(): { status: 'unknown' | 'none' | 'equipped'; id: string } {
+        if (window.application && window.application.user) {
+            var srvId = window.serverEquippedSkinId;
+            if (typeof srvId === 'string') {
+                return _isNoneEquipmentValue(srvId)
+                    ? { status: 'none', id: '' }
+                    : { status: 'equipped', id: srvId };
+            }
+            return { status: 'unknown', id: '' };
+        }
+        var storedId = window.lmUtil.lsGet('equippedSkinId');
+        if (!storedId || _isNoneEquipmentValue(storedId)) {
+            return { status: 'none', id: '' };
+        }
+        return { status: 'equipped', id: storedId };
+    }
+
     /* ---- _SD_ACTIONS map + helpers ---- */
     /** @type {Record<string, string>} action name -> i18n key */
     var _SD_ACTIONS: Record<string, string> = {
@@ -91,11 +127,17 @@
          * pair: without a new image the old one (another skin's) is dropped (#146 LM-CONCEPT-SKIN-03) */
         var prevId = window.lmUtil.lsGet('equippedSkinId');
         /* #146 RA-17-05: do not pair the new id with a previous image, even on a partial storage failure. */
+        var pairOk = false;
         try {
             if (prevId !== productId) localStorage.removeItem('equippedSkinImage');
-            if (window.lmUtil.lsSet('equippedSkinId', productId) && imageName) window.lmUtil.lsSet('equippedSkinImage', imageName);
-        } catch (e) { }
+            if (window.lmUtil.lsSet('equippedSkinId', productId)) {
+                pairOk = imageName ? !!window.lmUtil.lsSet('equippedSkinImage', imageName) : true;
+            }
+        } catch (e) { pairOk = false; }
+        if (!pairOk) _untrustedStoredId = productId;
+        else if (_untrustedStoredId === productId) _untrustedStoredId = null;
 
+        _directEquipImg = imageName ? { id: productId, epoch: _curAccountEpoch(), image: imageName } : null;
         window.serverEquippedSkinId = productId;
 
         if (window.ogario && imageName) {
@@ -116,6 +158,8 @@
         if (!_sdAccountReadyFor('unequip the skin')) return;
         if (!_sdSendEquip('skin_empty')) return; /* #146 LM-CONCEPT-SKIN-01 */
 
+        _directEquipImg = null;
+        _untrustedStoredId = null;
         /* the request is sent first; a blocked storage must not stop the commit below (#146 LM-SHOP-OP-01) */
         try { localStorage.removeItem('equippedSkinId'); } catch (e) { }
         try { localStorage.removeItem('equippedSkinImage'); } catch (e) { }
@@ -135,20 +179,22 @@
     function syncEquippedSkinFromServer() {
         if (!window.application || !window.application.user) return;
 
+        var pendingEquipEpoch = (window as { _lmSkinEquipEpoch?: number })._lmSkinEquipEpoch;
+        var sameEquipEpoch = pendingEquipEpoch === undefined || pendingEquipEpoch === _curAccountEpoch();
         var recentEquipAge = (window._lmSkinEquipTime) ? (Date.now() - window._lmSkinEquipTime) : Infinity;
-        if (window._lmSkinEquipId && recentEquipAge < 10000) {
+        if (window._lmSkinEquipId && sameEquipEpoch && recentEquipAge >= 0 && recentEquipAge < 10000) {
             return;
         }
 
         var serverSkinId = window.serverEquippedSkinId;
-        if (serverSkinId === undefined || serverSkinId === null) return;
+        if (serverSkinId === undefined || serverSkinId === null) {
+            _directEquipImg = null;
+            return;
+        }
 
-        var configuredUnequippedSkinTag =
-            typeof window.getAgarUserSetting === 'function'
-                ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
-                : 'skin_empty';
-
-        if (serverSkinId === '' || serverSkinId === configuredUnequippedSkinTag) {
+        if (_isNoneEquipmentValue(serverSkinId)) {
+            _directEquipImg = null;
+            _untrustedStoredId = null;
             /* lmUtil.lsGet: null when the storage is blocked (a read that threw stopped the banner
              * and the skin grid, renderSkinPage) */
             if (window.lmUtil.lsGet('equippedSkinId')) {
@@ -159,6 +205,10 @@
             return;
         }
 
+        if (_directEquipImg && (_directEquipImg.id !== serverSkinId || _directEquipImg.epoch !== _curAccountEpoch())) {
+            _directEquipImg = null;
+        }
+
         /* the stored image belongs to the stored id: a new id drops it, and a missing image is looked up
          * again once the skin config has it, even for an unchanged id (the settings packet,
          * updateUserSettings, stores the id first) (#146 LM-CONCEPT-SKIN-03) */
@@ -166,8 +216,9 @@
         if (idChanged || !window.lmUtil.lsGet('equippedSkinImage')) {
             if (idChanged) {
                 /* Keep the old id/image association if deleting the old image or writing the id fails. */
-                try { localStorage.removeItem('equippedSkinImage'); } catch (e) { return; }
-                if (!window.lmUtil.lsSet('equippedSkinId', serverSkinId)) return;
+                try { localStorage.removeItem('equippedSkinImage'); } catch (e) { _untrustedStoredId = serverSkinId; return; }
+                if (!window.lmUtil.lsSet('equippedSkinId', serverSkinId)) { _untrustedStoredId = serverSkinId; return; }
+                if (_untrustedStoredId === serverSkinId) _untrustedStoredId = null;
             }
 
             var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(serverSkinId) : null;
@@ -184,21 +235,19 @@
         syncEquippedSkinFromServer();
         var t = getShopTheme();
 
-        /* #146 RA-17-05: use the existing runtime id when known, including an explicit unequip.
-         * Storage is a cache, and its image belongs only to its own id. */
+        /* #146 RA-17-05: use canonical runtime equipment state (unknown vs explicit none vs equipped).
+         * Storage is a best-effort cache only; runtime unknown never falls back to unscoped storage. */
+        var eqState = getEquippedSkinState();
+        var equippedId = eqState.status === 'equipped' ? eqState.id : '';
         var storedId = window.lmUtil.lsGet('equippedSkinId');
-        var equippedId = window.application && window.application.user && typeof window.serverEquippedSkinId === 'string'
-            ? window.serverEquippedSkinId : storedId;
-        var configuredUnequippedSkinTag = typeof window.getAgarUserSetting === 'function'
-            ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty') : 'skin_empty';
-        if (equippedId === configuredUnequippedSkinTag || equippedId === 'skin_empty') equippedId = '';
-        var equippedImg = equippedId && equippedId === storedId ? window.lmUtil.lsGet('equippedSkinImage') : null;
+        var equippedImg = (equippedId && equippedId === storedId && _untrustedStoredId !== equippedId)
+            ? window.lmUtil.lsGet('equippedSkinImage') : null;
 
         var bannerName = $('#activeSkinName');
         var bannerImg = $('#activeSkinImg');
         var unequipBtn = $('#unequipSkinBtn');
 
-        if (equippedId && equippedId !== 'skin_empty' && equippedId !== '') {
+        if (equippedId) {
             var displayName = equippedId.indexOf('skin_custom_') === 0
                 ? _lmsdT('lmx.sd.customSkin')
                 : equippedId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c: string) { return c.toUpperCase(); });
@@ -217,6 +266,9 @@
                 imgSrc = skinAssetUrl(equippedId, equippedId + '.png');
             }
 
+            if (!imgSrc && _directEquipImg && _directEquipImg.id === equippedId && _directEquipImg.epoch === _curAccountEpoch()) {
+                imgSrc = skinAssetUrl(equippedId, _directEquipImg.image);
+            }
             if (!imgSrc && equippedImg) {
                 imgSrc = skinAssetUrl(equippedId, equippedImg);
             }
@@ -248,7 +300,7 @@
 
             unequipBtn.show();
         } else {
-            bannerName.text(_lmsdT('lmx.sd.noneDefaultSkin'));
+            bannerName.text(eqState.status === 'unknown' ? _lmsdT('lmx.sd.unknown') : _lmsdT('lmx.sd.noneDefaultSkin'));
             bannerImg.attr('src', 'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png');
             bannerImg.css({
                 'border-color': t.mc,
@@ -311,7 +363,6 @@
                     return;
                 }
                 console.log('[SKIN] Sent delete request for ' + skinId);
-                toastr && toastr.info(lmShopMsg('server', 'lmx.sd.deleteSent'));
             } catch (e) {
                 console.error('[SKIN] Delete encode error:', e);
                 toastr && toastr.error(lmShopMsg('error', 'lmx.sd.deleteEncodeFailed'));
@@ -324,15 +375,21 @@
             return;
         }
         /* one recovery timer per skin: the response for another skin (proto-skins.js) clears only its own,
-         * a pending delete keeps its recovery (#146 LM-SHOP-OP-02) */
+         * a pending delete keeps its recovery (#146 LM-SHOP-OP-02 / RA-17-01) */
         var timers = window._lmSkinDeleteTimers || (window._lmSkinDeleteTimers = {});
         var prevTimer = timers[skinId];
-        if (prevTimer) clearTimeout(prevTimer);
+        if (prevTimer !== undefined) clearTimeout(prevTimer);
         var timer = timers[skinId] = setTimeout(function() {
             var cur = window._lmSkinDeleteTimers;
-            if (cur && cur[skinId] === timer) delete cur[skinId];
+            if (!cur || cur[skinId] !== timer) return;
+            delete cur[skinId];
             cardBtn.prop('disabled', false).css({ opacity: 1, pointerEvents: 'auto' }).text(_lmsdT('lmx.sd.delete'));
         }, 10000);
+        try {
+            toastr && toastr.info(lmShopMsg('server', 'lmx.sd.deleteSent'));
+        } catch (noticeErr) {
+            console.warn('[SKIN] Delete sent notice error:', noticeErr);
+        }
     }
 
     /* ---- openCustomSkinUploader ---- */
@@ -359,6 +416,7 @@
     }
 
     /* ---- Register on namespace ---- */
+    (LM.shop as typeof LM.shop & { _getEquippedSkinState?: typeof getEquippedSkinState })._getEquippedSkinState = getEquippedSkinState;
     LM.shop._sdActionLabel           = _sdActionLabel;
     LM.shop._sdAccountReadyFor       = _sdAccountReadyFor;
     LM.shop.equipSkin                 = equipSkin;
@@ -388,4 +446,18 @@
     /* the server's equipped skin changed (account/user-settings.js, setting 1): the shop shows it
      * (DEP-D3a); window.updateEquippedSkinUI stays for the public API */
     if (window._lmHooks) window._lmHooks.on('equippedSkinChanged', function () { updateEquippedSkinUI(); });
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('accountDomainRuntimeReset', function () {
+            _directEquipImg = null;
+            _untrustedStoredId = null;
+            var timers = window._lmSkinDeleteTimers;
+            if (timers) {
+                Object.keys(timers).forEach(function (k) {
+                    if (timers![k] !== undefined) clearTimeout(timers![k]);
+                });
+                window._lmSkinDeleteTimers = {};
+            }
+            try { updateEquippedSkinUI(); } catch (e) { }
+        });
+    }
 })();

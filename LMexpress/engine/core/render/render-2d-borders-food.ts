@@ -646,7 +646,7 @@
                         if (_fe && (_fe.x < _feMinX || _fe.x > _feMaxX || _fe.y < _feMinY || _fe.y > _feMaxY)) continue;
                     }
                     var f = food[length];
-                    if (!f || f.invisible) continue;
+                    if (!f || f.invisible || f._lmFoodEaten) continue;
                     if (f.x < minX || f.x > maxX || f.y < minY || f.y > maxY) continue;
 
                     var _fx = f.x, _fy = f.y;
@@ -677,7 +677,7 @@
                         if (_fe && (_fe.x < _feMinX || _fe.x > _feMaxX || _fe.y < _feMinY || _fe.y > _feMaxY)) continue;
                     }
                     var f = food[length];
-                    if (!f || f.invisible) continue;
+                    if (!f || f.invisible || f._lmFoodEaten) continue;
                     if (f.x < minX || f.x > maxX || f.y < minY || f.y > maxY) continue;
 
                     /* the Full Map list: the pellet's colour, the same whichever copy is drawn */

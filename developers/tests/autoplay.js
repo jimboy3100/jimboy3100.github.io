@@ -624,6 +624,134 @@ function perms(a) {
     uFlip._lmWorldAt++;
     const uPost = tick(wf, uFlip);
     check('#146 LM-B25: Rotate Map coordinate revision invalidates cached stuck escape hold for main player and multibox unit', preFlipAim !== postFlipAim && uPre !== uPost && postFlipAim === 'aim -3600,0' && uPost === 'true: u4 aim 4600,1000', JSON.stringify({ preFlipAim, postFlipAim, uPre, uPost }));
+    /* #146 RA-08-V02: crazyDoubleSplit on imsolo/agar2 unlocks immediately and schedules no timer when
+     * core.doubleSplit returns false or throws; nested replacement retains nested lock token ownership */
+    {
+        const timers = [];
+        let dblRes = false, dblThrow = false, nested = null;
+        const iaCtx = {
+            console: { log() { }, warn() { }, error() { } },
+            LM: { serverType: 'imsolo' },
+            ogario: {},
+            defaultmapsettings: {},
+            lockPosition: false,
+            _lmLockBy: null,
+            _lmActiveUnit: { target: { tag: 1 } },
+            lmActiveUnit: () => iaCtx._lmActiveUnit,
+            _lmSplitDelay: () => 50,
+            core: {
+                doubleSplit: () => {
+                    if (nested) {
+                        const fn = nested;
+                        nested = null;
+                        fn();
+                    }
+                    if (dblThrow)
+                        throw new Error('boom');
+                    return dblRes;
+                }
+            },
+            setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+            clearTimeout() { },
+            application: {},
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+        };
+        iaCtx.window = iaCtx;
+        vm.createContext(iaCtx);
+        const iaSrc = _lmReadSource('LMexpress/engine/core/app/app-input-actions.js');
+        const crazySym = sourceAst.symbols(iaSrc, 'app-input-actions.js').symbol('crazyDoubleSplit');
+        const iaApp = vm.runInContext('({' + crazySym + '})', iaCtx);
+        iaApp.crazyDoubleSplit();
+        const falseClean = iaCtx.lockPosition === false && iaCtx._lmLockBy === null && timers.length === 0;
+        dblThrow = true;
+        let threw = false;
+        try {
+            iaApp.crazyDoubleSplit();
+        }
+        catch (e) {
+            threw = true;
+        }
+        dblThrow = false;
+        const throwClean = threw && iaCtx.lockPosition === false && iaCtx._lmLockBy === null && timers.length === 0;
+        dblRes = true;
+        nested = () => {
+            iaCtx._lmActiveUnit = { target: { tag: 2 } };
+            iaApp.crazyDoubleSplit();
+        };
+        const outerTok = iaCtx._lmLockBy = null;
+        void outerTok;
+        iaApp.crazyDoubleSplit();
+        if (timers[1])
+            timers[1].fn(); /* timer[0] is inner, timer[1] is stale outer timer; must NOT unlock nested tag 2 */
+        const nestedKept = timers.length === 2 && iaCtx.lockPosition === true &&
+            !!iaCtx._lmLockBy && (iaCtx._lmLockBy.to?.tag === 2);
+        check('#146 RA-08-V02: crazyDoubleSplit unlocks without timer on false/throw and preserves nested replacement lock ownership', falseClean && throwClean && nestedKept, JSON.stringify({ falseClean, throwClean, nestedKept, timers: timers.length }));
+    }
+    /* #146 RA-08-V03: sendPosition aim attempt/commit sequence guards against synchronous reentrancy */
+    {
+        const waSrc = _lmReadSource('LMexpress/engine/core/world/ws-aim-auth.js');
+        const waCtx = {
+            console: { log() { }, warn() { }, error() { } },
+            Date, Math, Number, DataView, ArrayBuffer,
+            lmMbFocused: () => waCtx.lm,
+            lmMbInactiveMode: () => 'hold',
+            lmPlayerPoint: () => null,
+            lmSendViewBytes: () => true,
+            multiboxPlayerEnabled: 0,
+            multiboxFollowMouse: false,
+            autoPlay: false,
+            followStraight: false,
+            lockPosition: false,
+            userBots: { startedBots: false, isAlive: false },
+            window: null
+        };
+        waCtx.window = waCtx;
+        vm.createContext(waCtx);
+        const lmStub = {
+            play: true, socket: { readyState: 1 }, _connectSeq: 1, _lmLife: 1, protocolKey: 1, integrity: false,
+            vector: [[0, 0]], vnr: 0, cursorX: 100, cursorY: 200, targetX: 0, targetY: 0, distX: 0, distY: 0,
+            lineSplitActive: false, targeting: false, pause: false, _lmSpecLb: null, _lmSpecCell: null,
+            isSocketOpen: () => true, _lmConnIs: (s) => s === 'live',
+            translateX: (x) => x, translateY: (y) => y,
+            createView: (n) => new DataView(new ArrayBuffer(n)),
+            sendMessage: () => true
+        };
+        waCtx.legendmod = lmStub;
+        waCtx.lm = lmStub;
+        waCtx._lmMergeDescriptors = (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        vm.runInContext(waSrc, waCtx, { filename: 'ws-aim-auth.js' });
+        let hook = null;
+        let sendRes = true;
+        const lmConn = waCtx.legendmod;
+        lmConn.sendMessage = () => {
+            if (hook) {
+                const fn = hook;
+                hook = null;
+                fn();
+            }
+            return sendRes;
+        };
+        const resetPos = (x, y) => {
+            lmConn.cursorX = x;
+            lmConn.cursorY = y;
+            lmConn._lmLastCursorX = undefined;
+            lmConn._lmLastCursorY = undefined;
+            sendRes = true;
+        };
+        resetPos(100, 200);
+        hook = () => { lmConn.cursorX = 999; lmConn.sendPosition(undefined, undefined, undefined, false, true); };
+        const rCommitDiff = lmConn.sendPosition(undefined, undefined, undefined, false, true);
+        const keepNestedDiff = lmConn._lmLastCursorX === 999 && rCommitDiff === false;
+        resetPos(100, 200);
+        hook = () => { lmConn.cursorX = 100; lmConn.sendPosition(undefined, undefined, undefined, false, true); };
+        const rCommitSame = lmConn.sendPosition(undefined, undefined, undefined, false, true);
+        const keepNestedSame = lmConn._lmLastCursorX === 100 && rCommitSame === false;
+        resetPos(100, 200);
+        hook = () => { sendRes = false; lmConn.cursorX = 999; lmConn.sendPosition(undefined, undefined, undefined, false, true); sendRes = true; };
+        const rNestedReject = lmConn.sendPosition(undefined, undefined, undefined, false, true);
+        const outerRecordsWire = lmConn._lmLastCursorX === 100 && rNestedReject === false;
+        check('#146 RA-08-V03: sendPosition sequence guards preserve nested commit and detect superseded outer intent', keepNestedDiff && keepNestedSame && outerRecordsWire, JSON.stringify({ rCommitDiff, rCommitSame, rNestedReject, lastX: lmConn._lmLastCursorX }));
+    }
 }
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;

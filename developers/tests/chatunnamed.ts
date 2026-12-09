@@ -546,9 +546,18 @@ const msgText = (html: string): string | null => {
     /* AgarTool chat (LMexpress/modules/agartool.js) uses the same nick mute: a muted AgarTool player who
      * reconnected (a new AgarTool id, so a chat id the mute list does not have) stays muted */
     const b = boot();
-    Object.assign(b.ctx, { TextEncoder, ArrayBuffer, Uint8Array, RangeError, setTimeout, clearTimeout, setInterval, clearInterval });
+    b.ctx._tag = 'team';
+    Object.assign(b.ctx.defaultmapsettings, { agarToolTeam: true });
+    Object.assign(b.ctx.legendmod, { integrity: true, ws: 'wss://live-arena-abc.agar.io:443' });
+    const atSocks: Array<{ readyState: number; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null }> = [];
+    Object.assign(b.ctx, {
+        TextEncoder, TextDecoder, ArrayBuffer, Uint8Array, DataView, RangeError, setTimeout, clearTimeout, setInterval, clearInterval,
+        WebSocket: class { readyState = 0; binaryType = ''; onopen = null; onmessage = null; onclose = null; onerror = null; constructor() { atSocks.push(this); } send() { } close() { } }
+    });
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), b.ctx);
     const at = (b.ctx as unknown as { LMAgarTool: { _test: { state: { members: Map<string, unknown> }, onMessage: (d: ArrayBuffer) => void } } }).LMAgarTool._test;
+    if (atSocks[0]) { atSocks[0].readyState = 1; if (atSocks[0].onopen) atSocks[0].onopen(); }
+    at.onMessage(new Uint8Array([0x9b, 109, 101, 0]).buffer);
     const line = (nick: string, text: string) => {
         const bytes = [0x42, 0].concat(Array.from(Buffer.from(nick, 'utf8')), [0], Array.from(Buffer.from(text, 'utf8')), [0]);
         at.onMessage(new Uint8Array(bytes).buffer);
@@ -642,6 +651,24 @@ const msgText = (html: string): string | null => {
     }
     check('bhskinurl AgarTool: a skin that is no loadable skin URL (data:, a word, a malformed host) keeps the player\'s last good skin and its nick entry',
         shownAt.every((s) => s === goodAt) && cachedAt.length === 1 && cachedAt[0] === 'Original=' + goodAt, JSON.stringify({ shownAt, cachedAt }));
+    /* #146 RA-13-01: desired vs committed room ownership quarantines obsolete roster and blocks state/chat/updates */
+    throwOn = 0xa3;
+    const beforeSwitchSent = sent.length;
+    (ctx.legendmod as { ws: string }).ws = 'wss://live-arena-xyz.agar.io:443';
+    game.playerMass = 250;
+    ticks[0]!();
+    const quarantinedMembers = AT._test.state.members.size;
+    msg([0xc9].concat(str('late'), str('LatePlayer'), str(''), str(''), [1], le(9, 4), le(9, 4), le(50, 4), str('{}')));
+    const lateBlocked = AT._test.state.members.size === 0;
+    const staleStateBlocked = sent.slice(beforeSwitchSent).every((p) => p[0] !== 0xa1);
+    const staleChatBlocked = !AT.sendChat('wrong room', false);
+    throwOn = -1;
+    ticks[0]!();
+    const afterRejoin = AT.status();
+    const rejoinedSentState = sent.slice(beforeSwitchSent).some((p) => p[0] === 0x9d) && sent.slice(beforeSwitchSent).some((p) => p[0] === 0xa1);
+    check('#146 RA-13-01 AgarTool: room mismatch quarantines obsolete roster, drops stale updates/state/chat until leave+join succeeds',
+        quarantinedMembers === 0 && lateBlocked && staleStateBlocked && staleChatBlocked && afterRejoin.room === 'team @ xyz' && rejoinedSentState,
+        JSON.stringify({ quarantinedMembers, lateBlocked, staleStateBlocked, staleChatBlocked, afterRejoin, rejoinedSentState }));
 }
 
 {
@@ -1843,21 +1870,21 @@ async function outgoingTranslation(): Promise<void> {
      * language, or the local translator's answer (also an unchanged one), is the result, with no request to the
      * remote one; no local result still asks it. A detection still pending at the 8 s deadline starts no
      * request when it settles after the caller got its line; a request still out at the deadline is aborted */
-    const local = async (detect: () => Promise<Array<{ confidence: number, detectedLanguage: string }>>, translate: ((t: string) => string) | null) => {
+    const local = async (detect: () => Promise<Array<{ confidence: number, detectedLanguage: string }>>, translate: ((t: string) => string) | null, createThrows = false) => {
         const lt: Array<{ at: number, fn: () => void }> = [];
-        let lclock = 0;
+        let lclock = 0, cleared = 0;
         type LXhr = { onload: (() => void) | null, sent: string | null, aborted: boolean };
         const lx: LXhr[] = [];
         const lctx: Record<string, unknown> = {
             console, navigator: { languages: [] }, userLanguage: 'en',
             setTimeout: (fn: () => void, ms: number) => { lt.push({ at: lclock + (ms || 0), fn }); return lt.length; },
-            clearTimeout: (id: number) => { if (lt[id - 1]) lt[id - 1].fn = () => { }; },
+            clearTimeout: (id: number) => { if (lt[id - 1]) { lt[id - 1].fn = () => { }; cleared++; } },
             XMLHttpRequest: function (this: LXhr) {
                 this.onload = null; this.sent = null; this.aborted = false;
                 Object.assign(this, { open() { }, setRequestHeader() { }, send(this: LXhr, b: string) { this.sent = b; }, abort(this: LXhr) { this.aborted = true; } });
                 lx.push(this);
             },
-            LanguageDetector: { create: () => Promise.resolve({ detect }) },
+            LanguageDetector: { create: () => { if (createThrows) throw new Error('detector creation refused'); return Promise.resolve({ detect }); } },
             Translator: { create: () => (translate ? Promise.resolve({ translate: (t: string) => Promise.resolve(translate(t)) }) : Promise.reject(new Error('no model'))) },
             document: { createElement: () => ({ value: '', set innerHTML(v: string) { this.value = v; } }) }
         };
@@ -1870,7 +1897,7 @@ async function outgoingTranslation(): Promise<void> {
             for (const t of lt) if (t.at <= lclock) { const f = t.fn; t.fn = () => { }; f(); }
             for (let i = 0; i < 50; i++) await Promise.resolve();
         };
-        return { ltr, lx, ladvance };
+        return { ltr, lx, ladvance, cleared: () => cleared };
     };
     const sure = (lang: string) => () => Promise.resolve([{ confidence: 0.99, detectedLanguage: lang }]);
     const same = await local(sure('fr'), (t) => 'X' + t);
@@ -1888,6 +1915,13 @@ async function outgoingTranslation(): Promise<void> {
     check('outgoing translation (#146 LM-CHAT-TR-02): a line detected in the target language and an unchanged local translation go out as they are, with no remote request; no local model still asks it',
         o1 === 'bonjour' && same.lx.length === 0 && o2 === 'Paris' && unchanged.lx.length === 0 && noModel.lx.length === 1 && noModel.lx[0].sent === '&q=hello' && o3 === null,
         JSON.stringify({ o1, x1: same.lx.length, o2, x2: unchanged.lx.length, x3: noModel.lx.length, o3 }));
+    const refusedDetector = await local(sure('en'), (t) => 'FR:' + t, true);
+    let refusedResult = '';
+    refusedDetector.ltr('fr', 'hello').then((v) => { refusedResult = v; }, () => { refusedResult = 'rejected'; });
+    await refusedDetector.ladvance(0);
+    check('#146 RA-15-03: synchronous detector creation failure falls back locally and clears the deadline',
+        refusedResult === 'FR:hello' && refusedDetector.lx.length === 0 && refusedDetector.cleared() === 1,
+        { refusedResult, requests: refusedDetector.lx.length, cleared: refusedDetector.cleared() });
     let settleDetect: (v: Array<{ confidence: number, detectedLanguage: string }>) => void = () => { };
     const late = await local(() => new Promise((r) => { settleDetect = r; }), null);
     let o4: string | null = null;

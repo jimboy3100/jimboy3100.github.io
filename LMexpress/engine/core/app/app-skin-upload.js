@@ -124,17 +124,25 @@
         },
         openPotion(slot, isUserAction) {
             var n = parseInt(/** @type {string} */ (slot), 10); /* a number works too: parseInt reads its text */
-            /* #146 RA-17-02: reserve capacity before transmission; never evict a sent request to admit a duplicate.
-             * Keep the existing response age policy pending confirmation of the protocol's late-response contract. */
+            if (!Number.isInteger(n) || n < 1 || n > 3)
+                return false;
+            /* #146 RA-17-02: bound queue to <=3 unique slots, socket+epoch scoped; refuse behind expired head. */
             var now = Date.now();
-            var q = (window._lmPotionOpens || []).filter(function (o) { return now - o.at < 15000; });
+            var lm = window.legendmod;
+            var curSock = lm ? lm.socket : null;
+            var curSeq = lm ? (lm._connectSeq || 0) : 0;
+            var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+            var q = (window._lmPotionOpens || []).filter(function (o) {
+                return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
+            });
+            if (q.some(function (o) { return (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at >= 15000); }))
+                return false;
             if (q.length >= 3 || q.some(function (o) { return o.slot === n; }))
                 return false;
-            var sent = this.sendProto(124, { openPotionForSlotRequestField: { slot: n } });
+            var sent = this.sendProto(124, { openPotionForSlotRequestField: { slot: n } }) === true;
             if (sent) {
-                q.push({ slot: n, at: now, user: isUserAction !== false });
+                q.push({ slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch });
                 window._lmPotionOpens = q;
-                window._lmLastPotionOpen = { slot: n, at: now };
             }
             return sent;
         },
@@ -372,6 +380,9 @@
             var pngHeight = ihdrView.getUint32(20, false);
             var pngBitDepth = imageUint8Array[24];
             var pngColorType = imageUint8Array[25];
+            var pngCompression = imageUint8Array[26];
+            var pngFilter = imageUint8Array[27];
+            var pngInterlace = imageUint8Array[28];
             console.log("[SKIN] IHDR: " + pngWidth + "x" + pngHeight +
                 " bitDepth=" + pngBitDepth +
                 " colorType=" + pngColorType);
@@ -400,6 +411,10 @@
                 toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.bitDepth', [pngBitDepth]));
                 return false;
             }
+            if (pngCompression !== 0 || pngFilter !== 0 || (pngInterlace !== 0 && pngInterlace !== 1)) {
+                toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.notPng'));
+                return false;
+            }
             /* ── Walk PNG chunks: validate PLTE, warn on tRNS ── */
             var paletteEntries = 0;
             var hasTRNS = false;
@@ -408,12 +423,27 @@
              * required, and the palette is whole entries that the bit depth can index: bytes without
              * their image, or a palette of 4 bytes or of 3 entries at depth 1, went on to the account,
              * token and upload steps (#146 LM-ENC-02) */
-            var plteBytes = -1, hasIDAT = false, idatFirst = false, hasIEND = false;
+            var plteBytes = -1, hasIDAT = false, idatState = 0, idatFirst = false, hasIEND = false;
+            var isPngAsciiLetter = function (b) {
+                return (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+            };
             while (chunkOffset + 12 <= imageUint8Array.length) {
                 var chunkLen = ihdrView.getUint32(chunkOffset, false);
-                var chunkType = String.fromCharCode(imageUint8Array[chunkOffset + 4], imageUint8Array[chunkOffset + 5], imageUint8Array[chunkOffset + 6], imageUint8Array[chunkOffset + 7]);
-                if (chunkOffset + 12 + chunkLen > imageUint8Array.length) {
+                var b0 = imageUint8Array[chunkOffset + 4];
+                var b1 = imageUint8Array[chunkOffset + 5];
+                var b2 = imageUint8Array[chunkOffset + 6];
+                var b3 = imageUint8Array[chunkOffset + 7];
+                var chunkType = String.fromCharCode(b0, b1, b2, b3);
+                if (chunkLen > imageUint8Array.length - chunkOffset - 12) {
                     toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.truncated', [_lmG1e(chunkType)]));
+                    return false;
+                }
+                if (!isPngAsciiLetter(b0) || !isPngAsciiLetter(b1) || !isPngAsciiLetter(b2) || !isPngAsciiLetter(b3) || (b2 & 0x20) !== 0) {
+                    toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.notPng'));
+                    return false;
+                }
+                if ((b0 & 0x20) === 0 && chunkType !== "IHDR" && chunkType !== "PLTE" && chunkType !== "IDAT" && chunkType !== "IEND") {
+                    toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.notPng'));
                     return false;
                 }
                 /* #146 RA-17-04: critical chunk boundaries, before any account/upload operation. */
@@ -422,6 +452,17 @@
                     (chunkType === "IEND" && chunkLen !== 0)) {
                     toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.truncated', [_lmG1e(chunkType)]));
                     return false;
+                }
+                if (chunkType === "IDAT") {
+                    if (idatState === 2) {
+                        toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.notPng'));
+                        return false;
+                    }
+                    idatState = 1;
+                    hasIDAT = true;
+                }
+                else if (idatState === 1) {
+                    idatState = 2;
                 }
                 if (chunkType === "PLTE") {
                     paletteEntries = chunkLen / 3;
@@ -432,8 +473,6 @@
                 if (chunkType === "tRNS") {
                     hasTRNS = true;
                 }
-                if (chunkType === "IDAT")
-                    hasIDAT = true;
                 chunkOffset += 12 + chunkLen;
                 if (chunkType === "IEND") {
                     hasIEND = true;
@@ -680,13 +719,22 @@
                 });
                 return false;
             }
+            var uploadLm = window.legendmod;
+            var uploadOwner = uploadLm && typeof uploadLm._lmAccountResponseContext === 'function'
+                ? uploadLm._lmAccountResponseContext()
+                : null;
+            var uploadSelectionGen = window._lmSkinEncodeJobId || 0;
             /* ── Send opcode 150 through the active Agar.io protocol path ── */
             function sendSkinUpload() {
+                if (uploadOwner && !uploadOwner()) {
+                    return false;
+                }
                 if (window
                     ._lmSkinCreatePending) {
                     toastr.warning(_lmG1tag('game1.tag.skin', 'game1.skin.uploadPending'));
                     return false;
                 }
+                var pendingUpload = null;
                 try {
                     var buffer = mesegaType
                         .encode({
@@ -709,11 +757,14 @@
                         pngSig: Array.from(imageUint8Array
                             .slice(0, 8))
                     });
-                    /** @type {{ createdAt: number, skinName: string, timeoutId: number | null }} */
-                    var pendingUpload = {
+                    var lmNow = window.legendmod;
+                    pendingUpload = {
                         createdAt: Date.now(),
                         skinName: safeName,
-                        timeoutId: null
+                        timeoutId: null,
+                        ownerCurrent: uploadOwner,
+                        sock: lmNow ? lmNow.socket : null,
+                        seq: lmNow ? (lmNow._connectSeq || 0) : 0
                     };
                     window
                         ._lmSkinCreatePending =
@@ -732,13 +783,35 @@
                      * Do not select an arbitrary cp5 socket.
                      * Do not resend the packet through a second transport.
                      */
-                    window.core
-                        .proxyMobileData(buffer);
+                    var sent = !!(window.core &&
+                        typeof window.core.proxyMobileData === 'function' &&
+                        window.core.proxyMobileData(buffer) === true);
+                    if (!sent) {
+                        if (window._lmSkinCreatePending === pendingUpload) {
+                            if (typeof window._lmClearSkinCreatePending === "function") {
+                                window._lmClearSkinCreatePending();
+                            }
+                            else {
+                                window._lmSkinCreatePending = null;
+                            }
+                        }
+                        if ((!uploadOwner || uploadOwner()) && typeof window._lmFinishSkinUploadUi === "function") {
+                            window._lmFinishSkinUploadUi(false, lmT('game1.skinUp.notSent'));
+                        }
+                        try {
+                            toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.noProtocol'));
+                        }
+                        catch (_) { }
+                        return false;
+                    }
                     pendingUpload.timeoutId =
                         setTimeout(function () {
                             if (window
                                 ._lmSkinCreatePending !==
                                 pendingUpload) {
+                                return;
+                            }
+                            if (pendingUpload && pendingUpload.ownerCurrent && !pendingUpload.ownerCurrent()) {
                                 return;
                             }
                             if (typeof window
@@ -768,28 +841,38 @@
                         " PNG + " +
                         xmlMeta.length +
                         " meta)");
-                    toastr.info(_lmG1tag('game1.tag.server', 'game1.skin.sent'));
+                    try {
+                        toastr.info(_lmG1tag('game1.tag.server', 'game1.skin.sent'));
+                    }
+                    catch (_) { }
                     return true;
                 }
                 catch (encodeOrSendError) {
-                    if (typeof window
-                        ._lmClearSkinCreatePending ===
-                        "function") {
-                        window
-                            ._lmClearSkinCreatePending();
-                    }
-                    else {
-                        window
-                            ._lmSkinCreatePending =
-                            null;
+                    if (pendingUpload && window._lmSkinCreatePending === pendingUpload) {
+                        if (typeof window
+                            ._lmClearSkinCreatePending ===
+                            "function") {
+                            window
+                                ._lmClearSkinCreatePending();
+                        }
+                        else {
+                            window
+                                ._lmSkinCreatePending =
+                                null;
+                        }
                     }
                     console.error("[LM SKIN] Skin upload failed before completion:", encodeOrSendError);
-                    toastr.error(_lmG1tag('game1.tag.error', 'game1.skin.sendFailed', [_lmG1e(/** @type {Error} */ (encodeOrSendError).message) /* a thrown value, read like an Error */]));
-                    if (typeof window
-                        ._lmFinishSkinUploadUi ===
-                        "function") {
-                        window
-                            ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.notSent'));
+                    if (!uploadOwner || uploadOwner()) {
+                        try {
+                            toastr.error(_lmG1tag('game1.tag.error', 'game1.skin.sendFailed', [_lmG1e(/** @type {Error} */ (encodeOrSendError).message) /* a thrown value, read like an Error */]));
+                        }
+                        catch (_) { }
+                        if (typeof window
+                            ._lmFinishSkinUploadUi ===
+                            "function") {
+                            window
+                                ._lmFinishSkinUploadUi(false, lmT('game1.skinUp.notSent'));
+                        }
                     }
                     return false;
                 }
@@ -825,8 +908,16 @@
                     onSuccess: 
                     /** @param {unknown} response the purchase reply */
                     function (response) {
+                        if (uploadOwner && !uploadOwner())
+                            return;
                         console.log("[LM SKIN] Skin-token purchase confirmed:", response);
                         toastr.success(_lmG1tag('game1.tag.server', 'game1.skin.tokenBought'));
+                        if ((window._lmSkinEncodeJobId || 0) !== uploadSelectionGen) {
+                            if (typeof window._lmFinishSkinUploadUi === "function") {
+                                window._lmFinishSkinUploadUi(false, lmT('game1.skinUp.tokenNoUpload'));
+                            }
+                            return;
+                        }
                         if (!sendSkinUpload() &&
                             typeof window
                                 ._lmFinishSkinUploadUi ===
@@ -838,6 +929,8 @@
                     onFailure: 
                     /** @param {unknown} resultCode */
                     function (resultCode) {
+                        if (uploadOwner && !uploadOwner())
+                            return;
                         console.error("[LM SKIN] Skin-token purchase failed:", resultCode);
                         if (typeof window
                             ._lmFinishSkinUploadUi ===
@@ -847,6 +940,8 @@
                         }
                     },
                     onTimeout: function () {
+                        if (uploadOwner && !uploadOwner())
+                            return;
                         toastr.error(_lmG1tag('game1.tag.skin', 'game1.skinUp.tokenTimedOut'));
                         if (typeof window
                             ._lmFinishSkinUploadUi ===

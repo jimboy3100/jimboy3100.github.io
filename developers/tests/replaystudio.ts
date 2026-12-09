@@ -2980,6 +2980,28 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 one.length === 1 && mem === 1 && two.length === 2 && s.RS.state().key === (s.e.ctx.RecordedProtocolArenas as string[])[1]);
         })());
     }
+    /* #146 RA-11-01: materialize compares packet bytes, normalized spec and sidecar before reusing libId */
+    {
+        const s = studio({});
+        type CoreMat = {
+            materialize(m: { id: string; key: string; name: string; packets: number }, d: { buf: ArrayBuffer; lens: number[]; spec: unknown[]; side: unknown }): string | null;
+        };
+        const mat = (s.RS as unknown as { core: CoreMat }).core.materialize;
+        const makeData = (b1: number, spec: unknown[], times: number[]) => {
+            const packed = vm.runInContext('({ buf: new Uint8Array([16, ' + b1 + ', 16, 2]).buffer, lens: new Uint32Array([2, 2]).buffer })', s.e.ctx) as { buf: ArrayBuffer; lens: number[] };
+            return { buf: packed.buf, lens: packed.lens, spec, side: { lmrs: 1, t: times, s: [], e: [], c: [] } };
+        };
+        const meta = { id: 'lib-same', key: 'match.lm', name: 'match', packets: 2 };
+        const k1 = mat(meta, makeData(1, [1000, ':ffa', 'EU'], [10.4, 20.8]));
+        const kSame = mat(meta, makeData(1, [1000, ':ffa', 'EU'], [10.4, 20.8]));
+        const kChangedByte = mat(meta, makeData(9, [1000, ':ffa', 'EU'], [10.4, 20.8]));
+        const kChangedSide = mat(meta, makeData(9, [1000, ':ffa', 'EU'], [10.6, 20.8]));
+        const rp = s.e.ctx.RecordedProtocol as Record<string, { _lmLib?: string }>;
+        check('#146 RA-11-01: materialize reuses exact packet/spec/sidecar match, rejects byte/fractional-timing divergence and clears stale _lmLib (' +
+            JSON.stringify({ k1, kSame, kChangedByte, kChangedSide, oldLib1: rp[k1!]?._lmLib, oldLib2: rp[kChangedByte!]?._lmLib }) + ')',
+            !!k1 && kSame === k1 && !!kChangedByte && kChangedByte !== k1 && !rp[k1!]?._lmLib &&
+            !!kChangedSide && kChangedSide !== kChangedByte && !rp[kChangedByte!]?._lmLib);
+    }
 }
 /* IndexedDB connection/transaction ownership: exercise the canonical helpers
  * with manually delivered browser terminal events. */
@@ -3893,6 +3915,40 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const restartOk = recs.length === 3 && busy();
     check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again',
         ownerOk && endOk && restartOk);
+
+    /* #146 RA-11-02/R1: presentedClipCanvas picks Pixi canvas only when bridge has opacity(0) and ready/non-lost, and stops clip cleanly when presented canvas switches or tracks end */
+    let usePixi = true, pxLost = false;
+    const mockPixiCanvas = new MockCanvasElement();
+    const rsCoreRef: Record<string, unknown> = { core: null };
+    (cx.window as { drawRender?: unknown }).drawRender = { _lmPixi: { get state() { return 'ready'; }, get lost() { return pxLost; }, canvas: mockPixiCanvas } };
+    cx.document = {
+        getElementById: (id: string) => (id === 'canvas' ? mockCanvas : null),
+        createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }),
+        body: { appendChild() { } }
+    };
+    const origInterval = (cx.window as { setInterval: () => number }).setInterval;
+    const clipIntervals: Array<() => void> = [];
+    (cx.window as { setInterval: (f: () => void) => number }).setInterval = (f: () => void) => { clipIntervals.push(f); live.add(++tid); return tid; };
+    mockCanvas.style.filter = 'opacity(0)';
+    /* stop clip started at line 3914 cleanly before starting Pixi presentation test */
+    recs[2]!.state = 'inactive'; if (recs[2]!.onstop) recs[2]!.onstop();
+    recs.length = 0; downloads = 0;
+    const pCav = cx.presentedClipCanvas as () => unknown;
+    const pickedPixi = pCav() === mockPixiCanvas;
+    toggle();
+    const clipP = recs[0]!;
+    pxLost = true;
+    const lostTick = clipIntervals.pop()!;
+    lostTick();
+    if (clipP.ondataavailable) clipP.ondataavailable({ data: { size: 7 } });
+    clipP.state = 'inactive'; if (clipP.onstop) clipP.onstop();
+    const stoppedOnSwitch = !busy() && downloads === 1;
+    mockCanvas.style.filter = '';
+    const pickedFallback = pCav() === mockCanvas && usePixi;
+    (cx.window as { setInterval: () => number }).setInterval = origInterval;
+    void rsCoreRef;
+    check('#146 RA-11-02/R1: presentedClipCanvas follows opacity(0) Pixi presentation and stops active clip if presented canvas is lost/switched (' + JSON.stringify({ pickedPixi, stoppedOnSwitch, pickedFallback }) + ')',
+        pickedPixi && stoppedOnSwitch && pickedFallback);
 }
 testHelpers.finishPromise(
     Promise.all(pending).catch((e: Error) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }),

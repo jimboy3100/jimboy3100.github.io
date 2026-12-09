@@ -29,43 +29,53 @@ function addBox() {
         return null;
     }
     const reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
-    if (reg && typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity())
+    if (reg && (reg._busy || (typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity())))
         return null;
     const r = reg ? reg.reserve() : null;
     if (reg && !r)
         return null;
-    /* MB-R10: the slot just held gets its own profile before the unit can spawn (ensureMbSlots,
-     * the one allocator; an import, a load or the profile count may have left it none) */
-    if (typeof application !== 'undefined' && application && typeof application.ensureMbSlots === 'function') {
-        try {
-            application.ensureMbSlots();
-        }
-        catch (e) { }
-    }
-    let spect;
+    let spect = null;
+    let attached = false;
     if (reg)
         reg._busy = true;
     try {
-        spect = new Spect({ player: true, slotId: r ? r.slotId : 0, slotEpoch: r ? r.slotEpoch : 0 });
-    }
-    catch (e) {
-        if (reg) {
-            reg._busy = false;
-            reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ (r).slotId, /** @type {NonNullable<typeof r>} */ (r).slotEpoch);
+        /* MB-R10: the slot just held gets its own profile before the unit can spawn (ensureMbSlots,
+         * the one allocator; an import, a load or the profile count may have left it none) */
+        if (typeof application !== 'undefined' && application && typeof application.ensureMbSlots === 'function') {
+            try {
+                application.ensureMbSlots();
+            }
+            catch (e) { }
         }
-        throw e;
+        spect = new Spect({ player: true, slotId: r ? r.slotId : 0, slotEpoch: r ? r.slotEpoch : 0 });
+        lmSpects.add(spect);
+        if (reg && !reg.attach(spect)) {
+            /* a slot or source taken twice: never two units in one */
+            return null;
+        }
+        attached = true;
     }
-    if (reg)
-        reg._busy = false;
-    lmSpects.add(spect);
-    if (reg && !reg.attach(spect)) {
-        /* a slot or source taken twice: never two units in one */
-        spect._lmRemoved = true;
-        spect.closeConnection();
-        lmSpects.remove(spect);
-        reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ (r).slotId, /** @type {NonNullable<typeof r>} */ (r).slotEpoch);
+    finally {
+        if (reg)
+            reg._busy = false;
+        if (!attached) {
+            if (spect) {
+                spect._lmRemoved = true;
+                try {
+                    spect.closeConnection();
+                }
+                catch (ce) { }
+                try {
+                    lmSpects.remove(spect);
+                }
+                catch (re) { }
+            }
+            if (reg && r)
+                reg.release(r.slotId, r.slotEpoch);
+        }
+    }
+    if (!spect)
         return null;
-    }
     if (typeof lmMbSyncExists === 'function')
         lmMbSyncExists();
     else

@@ -549,7 +549,6 @@
                 else {
                     history.pushState(launch.stateObj, 'page 2', '?sip=' + qv(sip));
                 }
-                ModeRegionregion();
                 if ($('#region').val() !== maxRegion || $('#gamemode').val() !== maxMode) {
                     var finalText = "<font color='yellow'>" +
                         xE('lmx.ex.bestChoice', [esc(maxRegion), esc(maxMode)]) +

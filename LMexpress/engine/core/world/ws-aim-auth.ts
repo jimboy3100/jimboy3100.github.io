@@ -23,7 +23,7 @@
         sendPosition(cell, target2, specialcommand, periodic, forAction): false | void | 'sent' | 'held' {
             /* _lmKeep: this send is a movement of the controlled main player, its offset is what
              * "Keep moving" runs on by once it is inactive (distX/Y) */
-            var cursorX, cursorY, _lmKeep = false, _lmCommitAim = false;
+            var cursorX, cursorY, _lmKeep = false, _lmCommitAim = false, _lmAimAttempt = 0;
             var _lmAimSock = this.socket, _lmAimGen = this._connectSeq || 0, _lmAimLife = this._lmLife || 0,
                 _lmAimKey = this.protocolKey, _lmAimFocus = window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0;
             /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
@@ -249,6 +249,7 @@
                     this.socket !== _lmAimSock || (this._connectSeq || 0) !== _lmAimGen ||
                     (this._lmLife || 0) !== _lmAimLife || this.protocolKey !== _lmAimKey ||
                     (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) !== _lmAimFocus || !this.play)) return false;
+                var _lmAimAttempt = (this._lmAimAttemptSeq = (this._lmAimAttemptSeq || 0) + 1);
                 // Sigmally: cursor position via qe[16] + Int32 x,y + UInt32 0
                 if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                     var sigBuf = new ArrayBuffer(13);
@@ -291,8 +292,9 @@
                 }
                 /* the committed-aim token of the role timing (profiler-net.js): queued (1) or not (0) */
                 if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.aim(this, _lmCommitAim ? 1 : 0);
-                if (_lmCommitAim && this.socket === _lmAimSock && (this._connectSeq || 0) === _lmAimGen &&
+                if (_lmCommitAim && (this._lmAimCommitSeq || 0) < _lmAimAttempt && this.socket === _lmAimSock && (this._connectSeq || 0) === _lmAimGen &&
                     (this._lmLife || 0) === _lmAimLife && this.protocolKey === _lmAimKey) {
+                    this._lmAimCommitSeq = _lmAimAttempt;
                     this._lmLastCursorSocket = _lmAimSock;
                     this._lmLastCursorX = cursorX;
                     this._lmLastCursorY = cursorY;
@@ -333,7 +335,8 @@
                 window.userBots.mouseY = ((_lmBv[1] ? this.translateY(this.cursorY) : this.cursorY) - window.userBots.offsetY) * (window.userBots.scaleY || 1);
                 window.connectionBots.send(window.buffers.mousePosition(window.userBots.mouseX, window.userBots.mouseY))
             }
-            if (forAction) return _lmCommitAim && this.socket === _lmAimSock &&
+            if (forAction) return _lmCommitAim && this._lmAimAttemptSeq === _lmAimAttempt && this._lmAimCommitSeq === _lmAimAttempt &&
+                this.socket === _lmAimSock &&
                 (this._connectSeq || 0) === _lmAimGen && (this._lmLife || 0) === _lmAimLife &&
                 this.protocolKey === _lmAimKey && this.play && this.isSocketOpen() && this._lmConnIs('live') &&
                 (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) === _lmAimFocus ? 'sent' : false;

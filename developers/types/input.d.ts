@@ -86,6 +86,7 @@ interface LmGamepad extends LmHotkeyPad {
     buttonDown(b: GamepadButton | null | undefined, i: number): boolean;
     /** focus >= 0: only a hold that started at that lmMbPlayers.focusSeq */
     isHeld(id: string, focus?: number): boolean;
+    cancelHolds?: () => void;
     suggestDeadzone(drift: unknown): number;
     testRumble(pad: Gamepad | null | undefined): boolean;
     canVibrate(pad: Gamepad | null | undefined): boolean;

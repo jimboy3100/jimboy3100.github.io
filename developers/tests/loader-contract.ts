@@ -2547,6 +2547,8 @@ function verifyAutoJoinLifecycle(): void {
         master: { region?: string; gameMode?: string };
         application?: { serverToken: string; ws: string };
         currentIP: string;
+        region?: string;
+        realmode?: string;
         getSNEZServers(...args: string[]): Client;
         joinPLAYERonstart(): void;
         joinSERVERfindinfo(waitForReady?: boolean): void;
@@ -2570,7 +2572,7 @@ function verifyAutoJoinLifecycle(): void {
             setTimeout(fn: () => void, ms: number) { timers.set(++id, { fn, ms }); return id; },
             clearTimeout(n: number) { timers.delete(n); },
             getParameterByName: (k: string) => (k === 'room' ? 'ABC234' : null),
-            _lmSelectHasValue: (sel: string, v: string) => (sel === '#region' ? ['EU', 'US'] : [':ffa', ':party']).includes(v),
+            _lmSelectHasValue: (sel: string, v: string) => (sel === '#region' ? ['EU', 'US', 'Asia'] : [':ffa', ':party']).includes(v),
             _lmServerKey,
             connectto(token: string, source: string) { log.push(['connectto', token, source]); },
             connectto2(v: string) { log.push(['region', v]); },
@@ -2675,6 +2677,25 @@ function verifyAutoJoinLifecycle(): void {
             assert.deepEqual([f.values['#region'], f.values['#gamemode']], ['US', ':party'], 'LM-SEARCH-09: the region and mode of this arena');
             assert.deepEqual(histories(f), [['history', '?sip=arena&r=US&m=:party']]);
         }],
+        ['RA-14-04 joint majority', {}, (f) => {
+            f.ctx.joinSERVERfindinfo();
+            f.clients[0].finish([record('a'), record('b'), record('c'), record('d', 'arena', 'US', ':party'), record('e', 'arena', 'US', ':party'), record('f', 'arena', 'Asia', ':party'), record('g', 'arena', 'Asia', ':party')]);
+        }, (f) => {
+            assert.deepEqual([f.values['#region'], f.values['#gamemode']], ['EU', ':ffa']);
+            assert.deepEqual([f.ctx.region, f.ctx.realmode], ['EU', ':ffa'], 'RA-14-04: launch copies retain the winning pair');
+            assert.deepEqual(histories(f), [['history', '?sip=arena&r=EU&m=:ffa']]);
+        }],
+        ['RA-14-04 complementary partial votes cannot manufacture a pair', {}, (f) => {
+            f.ctx.joinSERVERfindinfo();
+            f.clients[0].finish([record('a', 'arena', 'EU', 'null'), record('b', 'arena', 'null', ':ffa')]);
+        }, (f) => {
+            assert.equal(histories(f).length, 0);
+            assert.deepEqual([f.values['#region'], f.values['#gamemode']], ['US', ':party']);
+        }],
+        ['RA-14-04 partial votes cannot override a complete pair', {}, (f) => {
+            f.ctx.joinSERVERfindinfo();
+            f.clients[0].finish([record('a', 'arena', 'US', ':party'), record('b', 'arena', 'EU', 'null'), record('c', 'arena', 'EU', 'null'), record('d', 'arena', 'null', ':ffa'), record('e', 'arena', 'null', ':ffa')]);
+        }, (f) => assert.deepEqual(histories(f), [['history', '?sip=arena&r=US&m=:party']])],
         ['invalid votes', {}, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record('a', 'arena', 'null', ':invalid')]); }, (f) => assert.equal(histories(f).length, 0)],
         ['vote tie keeps the first', {}, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record('a'), record('b', 'arena', 'US', ':party')]); }, (f) => assert.equal(f.values['#region'], 'EU')],
         ['github history', { url: 'https://jimboy3100.github.io/play' }, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record()]); }, (f) => assert.deepEqual(histories(f), [['history', '/play?sip=arena']])],
@@ -3184,6 +3205,34 @@ function verifyServerSearch(): void {
     reset();
     ctx.searchPlayer('Nobody');
     assert(clicks.includes('#server-reconnect'), 'LM-SEARCH-13: a name on no row still hops');
+    reset();
+    lbConn.leaderboard = [{ nick: 'Alice' }];
+    ctx.searchPlayer('1. Alice 2. Ali 3. Al');
+    assert(clicks.includes('#server-reconnect') && ctx.searching, 'RA-14-01: one row cannot satisfy three distinct fragments');
+    reset();
+    lbConn.leaderboard = [{ nick: 'Alice' }, { nick: 'Al' }];
+    ctx.searchPlayer('1. Al 2. Alice');
+    assert(!clicks.includes('#server-reconnect') && !ctx.searching, 'RA-14-01: augmenting assignment finds distinct rows despite overlap');
+    reset();
+    lbConn.leaderboard = [{ nick: 'Alice' }, { nick: 'Bob' }];
+    ctx.searchPlayer('1.');
+    assert(clicks.includes('#server-reconnect'), 'RA-14-01: rank syntax alone is not a nickname');
+    reset();
+    ctx.searchPlayer('Alice 2. Bob');
+    assert(clicks.includes('#server-reconnect'), 'RA-14-01: matching must not span rows');
+    reset();
+    lbConn.leaderboard = [{ nick: 'X|Y 2. Z' }];
+    ctx.searchPlayer('X|Y 2. Z');
+    assert(!clicks.includes('#server-reconnect') && !ctx.searching, 'RA-14-01: literal pipe and numeric phrase preserved');
+    reset();
+    lbConn.leaderboard = [{ nick: 'Other' }];
+    ctx.searchPlayer('1. Alice 2. Ali 3. Al');
+    lbConn.leaderboard = [{ nick: 'Alice' }];
+    fire(1800); fire(1800); fire(1800);
+    assert(ctx.searching, 'RA-14-01: retry does not accept a single overlapping row');
+    lbConn.leaderboard = [{ nick: 'Alice' }, { nick: 'Ali' }, { nick: 'Al' }];
+    fire(1800); fire(1800); fire(1800);
+    assert(!ctx.searching, 'RA-14-01: retry accepts distinct matching rows');
     delete lbConn.leaderboard;
     timers.clear();
     /* LM-SEARCH-14: the join notice reads the session's server, not the token box; only the newest join

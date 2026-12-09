@@ -126,44 +126,76 @@
                 window._lmHooks.emit('ejectSent', { conn: this });
         },
         sendSpectate() {
+            var _lmFromWorld = !!this._isWorldSpectating;
+            if (this.serverType === 'senpa') {
+                this._lmSpecLb = null;
+                this._lmSpecCell = null;
+                this.isSpectateEnabled = true;
+                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
+                if (this === window.legendmod && window._lmHooks)
+                    window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
+                this._isWorldSpectating = false;
+                this._worldSpecPanX = 0;
+                this._worldSpecPanY = 0;
+                if (this._worldSpectatePending)
+                    this._lmClearWorldSpectatePending();
+                this._senpaSpectate = true;
+                // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
+                this._senpaSpecMode = 2;
+                lmSetFreeSpectate(this, false);
+                return true; // Senpa spectate is toggled by mouse position opcode
+            }
+            // Sigmally has no plain spectate opcode: use free spectate (qe[18] + qe[19]), as Delta does.
+            if (this.serverType === 'sigmally') {
+                if (_lmFromWorld && this.sigOpcodeMap && !this.isFreeSpectate) {
+                    if (!this.sendFreeSpectate())
+                        return false;
+                }
+                this._lmSpecLb = null;
+                this._lmSpecCell = null;
+                this.isSpectateEnabled = true;
+                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
+                if (this === window.legendmod && window._lmHooks)
+                    window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
+                this._isWorldSpectating = false;
+                this._worldSpecPanX = 0;
+                this._worldSpecPanY = 0;
+                if (this._worldSpectatePending)
+                    this._lmClearWorldSpectatePending();
+                if (!_lmFromWorld && this.sigOpcodeMap && !this.isFreeSpectate)
+                    return this.sendFreeSpectate();
+                return true;
+            }
+            /* When leaving Expanding Land World Spectate, opcode 1 must go out and stay on the same
+             * connection/socket before local state or free-spectate exit phases commit (#146 RA-07-03). */
+            if (_lmFromWorld) {
+                var _wsSeq = this._connectSeq || 0, _wsSock = this.socket;
+                if (!this.sendAction(1) || (this._connectSeq || 0) !== _wsSeq || this.socket !== _wsSock)
+                    return false;
+            }
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this.isSpectateEnabled = true;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
             if (this === window.legendmod && window._lmHooks)
                 window._lmHooks.emit('playCancelled', { conn: this, why: 'spectate' });
-            /* Expanding Land leaves World Spectate on opcode 1 and 18 (client.c on_spectate /
-             * on_spectate_toggle): stop the World Spectate mouse pan here too, or the camera
-             * kept panning away from the followed player. */
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
             /* a World Spectate still waiting for its send (_lmWorldSpectateFlush) is superseded */
             if (this._worldSpectatePending)
                 this._lmClearWorldSpectatePending();
-            if (this.serverType === 'senpa') {
-                this._senpaSpectate = true;
-                // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
-                this._senpaSpecMode = 2;
-                lmSetFreeSpectate(this, false);
-                return; // Senpa spectate is toggled by mouse position opcode
-            }
-            // Sigmally has no plain spectate opcode: use free spectate (qe[18] + qe[19]), as Delta does.
-            if (this.serverType === 'sigmally') {
-                if (this.sigOpcodeMap && !this.isFreeSpectate)
-                    this.sendFreeSpectate();
-                return;
-            }
             /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
              * on_spectate, Ogar servers), so the next Q starts free spectate again */
             lmSetFreeSpectate(this, false);
-            this.sendAction(1);
+            return _lmFromWorld ? true : !!this.sendAction(1);
         },
         /* Expanding Land World Spectate (opcode 55): the mode starts only when the 55 went out.
          * A refused send (a keyed connection before its key, a socket that refuses) changes no
          * mode, pan or free spectate (#146 LM-B75: it said World Spectate with nothing sent). */
         _lmWorldSpectateSend() {
-            if (!this.sendAction(55))
+            var _wsSeq = this._connectSeq || 0, _wsSock = this.socket;
+            if (!this.sendAction(55) || (this._connectSeq || 0) !== _wsSeq || this.socket !== _wsSock)
                 return false;
             this._isWorldSpectating = true;
             /* World Spectate is its own mode: a free spectate before it is over (the next Q
@@ -171,6 +203,10 @@
             lmSetFreeSpectate(this, false);
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
+            var _onSend = this._lmWorldSpectateOnSend;
+            this._lmWorldSpectateOnSend = null;
+            if (typeof _onSend === 'function')
+                _onSend(this);
             return true;
         },
         /* The World Spectate asked for before this connection could send it (the button while

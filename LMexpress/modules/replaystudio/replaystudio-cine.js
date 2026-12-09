@@ -1405,7 +1405,7 @@
             toast('warning', T('recNoSup'));
         };
         rec.onstop = function () {
-            if (job.cancelled || job.gen !== myGen || mySess !== sessionGen)
+            if (job.cancelled || activeExport !== job || job.gen !== myGen || mySess !== sessionGen)
                 return;
             if (job.timeoutTimer) {
                 clearTimeout(job.timeoutTimer);

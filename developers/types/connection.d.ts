@@ -202,6 +202,7 @@ interface LmConnection {
     closeConnection(): void;
     _lmResetSigHandshake(): void;
     _lmClearWorldSpectatePending(): void;
+    _lmWorldSpectateOnSend?: ((conn: LmConnection) => void) | null | undefined;
     /* Expanding Land World Spectate (opcode 55, ws-actions): the mode starts only when the 55 went out */
     _lmWorldSpectateSend(): boolean;
     _lmWorldSpectateFlush(): boolean;
@@ -219,7 +220,7 @@ interface LmConnection {
     sendAction(action: number): boolean;
     _lmSplitSent(): void;
     _lmEjectSent(): void;
-    sendSpectate(): void;
+    sendSpectate(): boolean;
     _lmSpawnEndsSpectate(): void;
     sendFreeSpectate(): boolean;
     sendBotEject(): boolean;
@@ -420,6 +421,8 @@ interface LmSpecCellRecord {
     cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; obsMass?: Record<string, number> | undefined; foreignIds?: Record<number, number> | undefined; cellHist?: Record<number, LmSpecCellHistEntry> | undefined; canonHist?: Record<number, LmSpecCellHistEntry> | undefined; accId?: number | undefined;
     /* coordinate orientation revision when captured / transformed (#146 LM-B21) */
     coordRev?: number | undefined;
+    liveMassAt?: number | undefined;
+    retiredIds?: Record<number, number> | undefined;
     /* the tracked cells' mass by the server's sizes (targetSize) when last in view: the split test compares
      * it, since the drawn sizes (mass) shrink over the animation after the split packet */
     tm?: number | undefined;
@@ -1145,6 +1148,8 @@ interface LmConnection {
      * a spawn cancels it (#146 LM-B54 pass 14a) */
     _lmFsTok?: object | null | undefined;
     /* LMexpress/engine/core/world/ws-aim-auth.ts */
+    _lmAimAttemptSeq?: number | undefined;
+    _lmAimCommitSeq?: number | undefined;
     _lmLineDir?: number | undefined;
     distX: number;
     distY: number;

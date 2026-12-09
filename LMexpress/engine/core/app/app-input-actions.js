@@ -418,15 +418,18 @@
             // Imsolo/Agar2: use dedicated server-side atomic double split opcode
             if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
                 window.lockPosition = true;
+                var atomicOk = false;
                 try {
-                    if (window.core && window.core.doubleSplit)
-                        window.core.doubleSplit();
-                    setTimeout(unlock, window._lmSplitDelay(1));
+                    atomicOk = !!(window.core && window.core.doubleSplit && window.core.doubleSplit());
                 }
                 catch (eAtomic) {
                     unlock();
                     throw eAtomic;
                 }
+                if (atomicOk)
+                    setTimeout(unlock, window._lmSplitDelay(1));
+                else
+                    unlock();
                 return;
             }
             window.lockPosition = true;

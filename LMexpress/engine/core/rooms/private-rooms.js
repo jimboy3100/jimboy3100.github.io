@@ -9,28 +9,27 @@ function _lmVanillaPreviewUrl() {
     if (!hello || hello.getAttribute('data-logged-in') !== '1')
         return '';
     var map = window.VanillaSkinUrlMap || {}, cdn = window.LM_CUSTOM_SKINS_CDN;
-    var stored = '';
-    try {
-        stored = localStorage.getItem('equippedSkinId') || '';
-    }
-    catch (e) { }
-    var list = [window.UserVanillaSkin, window.serverEquippedSkinId, stored];
-    for (var i = 0; i < list.length; i++) {
-        var v = list[i];
-        if (!v || typeof v !== 'string' || v === 'skin_empty')
-            continue;
+    var configuredTag = typeof window.getAgarUserSetting === 'function'
+        ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
+        : 'skin_empty';
+    var resolvePreviewId = function (v) {
+        if (!v || typeof v !== 'string' || v === 'skin_empty' || v === configuredTag)
+            return '';
         if (v.indexOf('https://') === 0)
             return v;
-        if (v.indexOf('skin_custom') !== -1) {
-            if (cdn)
-                return cdn + '/' + v.replace(/^U(?=skin_)/, '') + '.png';
-            continue;
-        }
-        var u = map[v] || map[v.toLowerCase()] || map['%' + v] || map[('%' + v).toLowerCase()];
-        if (u)
-            return u;
+        if (v.indexOf('skin_custom') !== -1)
+            return cdn ? cdn + '/' + v.replace(/^U(?=skin_)/, '') + '.png' : '';
+        return map[v] || map[v.toLowerCase()] || map['%' + v] || map[('%' + v).toLowerCase()] || '';
+    };
+    /* #146 RA-17-05: runtime equipment takes precedence; explicit none stops all fallback;
+     * unknown runtime allows only current-account UserVanillaSkin (never unscoped storage). */
+    var srvId = window.serverEquippedSkinId;
+    if (typeof srvId === 'string') {
+        if (srvId === '' || srvId === 'skin_empty' || srvId === configuredTag)
+            return '';
+        return resolvePreviewId(srvId);
     }
-    return '';
+    return resolvePreviewId(window.UserVanillaSkin);
 }
 function _lmVanillaPreviewSync() {
     /* the class marks the vanilla skin preview images */
@@ -56,6 +55,12 @@ if (document.readyState === 'loading')
     document.addEventListener('DOMContentLoaded', _lmVanillaPreviewSync);
 else
     setTimeout(_lmVanillaPreviewSync, 0);
+document.addEventListener('accountDomainRuntimeReset', function () {
+    try {
+        _lmVanillaPreviewSync();
+    }
+    catch (e) { }
+});
 /* opening the profile on Expanding Land asks the server for the match history (Champion / Hunter)
  * at most once per 5 minutes; the reply re-evaluates the badges */
 document.addEventListener('click', function (e) {

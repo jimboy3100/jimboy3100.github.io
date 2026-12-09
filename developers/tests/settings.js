@@ -1060,6 +1060,38 @@ if (!ctx.document)
         const rot = splitOnce(lq, 4000, () => { lq.vnr = 1; }, -3000, -3405);
         const pc = pieces[0] || [];
         check('#146 LM-COMBO-MERGE-COORD: a Rotate Map flip between the parent\'s update and its piece keeps the split evidence in the cells\' frame (matched, launch dx -405)', MT.remaining(rot.piece) !== null && pieces.length === 1 && pc[0] === rot.piece && pc[2] === -405, [MT.remaining(rot.piece), pieces.length, pc[2]]);
+        /* RA-09-03: unit affine transform (shift + scale) between parent's loss and child's observation projects stored _lmRawX/_lmRawY via getX/getY */
+        split.length = 0;
+        pieces.length = 0;
+        let shiftX = 0, scaleX = 1;
+        const unitAf = {
+            connectionGeneration: 55, mapOffsetFixed: true, _lmLife: 1,
+            getX: (rx) => rx * scaleX + shiftX,
+            getY: (ry) => ry
+        };
+        const uParent = { id: 10, targetSize: 200, _lmRawX: 100, _lmRawY: 50, targetX: 100, targetY: 50 };
+        MT.onWorldCommit(unitAf, [uParent]);
+        MT.onSplitRequest(unitAf);
+        uParent.targetSize = 141.4;
+        MT.onWorldCommit(unitAf, [uParent]);
+        shiftX = 3500;
+        scaleX = 2;
+        uParent.targetX = uParent._lmRawX * scaleX + shiftX;
+        const uChild = { id: 11, targetSize: 141.4, _lmRawX: 300, _lmRawY: 150, targetX: 300 * scaleX + shiftX, targetY: 150 };
+        MT.onWorldCommit(unitAf, [uParent, uChild]);
+        const afPc = pieces[0] || [];
+        const noRawUnit = {
+            connectionGeneration: 56, mapOffsetFixed: true, _lmLife: 1,
+            getX: (rx) => rx * scaleX + shiftX,
+            getY: (ry) => ry
+        };
+        const noRawParent = { id: 12, targetSize: 200, targetX: 100, targetY: 50 };
+        MT.onWorldCommit(noRawUnit, [noRawParent]);
+        noRawParent.targetSize = 141.4;
+        noRawUnit.getX = (rx) => rx + 3500;
+        const noRawChild = { id: 13, targetSize: 141.4, targetX: 3900, targetY: 50 };
+        MT.onWorldCommit(noRawUnit, [noRawParent, noRawChild]);
+        check('#146 RA-09-03: unit affine transform reprojects _lmRawX/_lmRawY via getX/getY (dx 400, dy 100); missing raw refuses launch inference', MT.remaining(uChild) !== null && afPc[0] === uChild && afPc[2] === 400 && afPc[3] === 100 && MT.remaining(noRawChild) === null, JSON.stringify({ rem: MT.remaining(uChild), dx: afPc[2], dy: afPc[3], noRaw: MT.remaining(noRawChild) }));
         /* Practice: the simulation's deadline (6.56 s after the split) on its clock, which a paused run stops */
         ctx.legendmod = { _lmLqRt: null };
         let simMs = 1000;
@@ -2759,6 +2791,58 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     refuse.clear();
     push(10, body);
     check('#146 LM-ORG-02/04 sync frame: a refused key keeps the revision (ack 0), the same push again completes (ack 10); the command list is written with the bindings', partial && fRev() === 10 && st.getItem('ogarioHotkeys') === '{"hk-split":"SPACE"}' && st.getItem('ogarioHotkeysKnown') === '["hk-split"]' && J(acks) === J([0, 10]), J([partial, fRev(), acks]));
+    /* RA-16-01: malformed JSON, non-string dict value, __proto__ key, nonfinite revision, and unknown-only payload do not advance frame revision */
+    const revBeforeBad = fRev();
+    push(15, { ogarioHotkeys: '{bad' });
+    push(16, { ogarioHotkeys: '{"SPACE":123}' });
+    push(17, { ogarioSettings: JSON.parse('{"__proto__":{"polluted":1},"ok":true}') ? '{"__proto__":{"polluted":1}}' : '{}' });
+    push(NaN, body);
+    push(18, { unknownFutureKey: '"x"' });
+    check('#146 RA-16-01 sync frame: malformed domains, reserved keys, nonfinite revision, and unknown-only payload preserve revision (' + fRev() + ')', fRev() === revBeforeBad, J({ revBeforeBad, revNow: fRev(), acks }));
+}
+/* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */
+{
+    const store = makeStorage();
+    let refusePrefsRead = false;
+    let now = 1000;
+    const nCtx = {
+        console, Date: { now: () => now },
+        localStorage: {
+            getItem: (k) => { if (refusePrefsRead && k === 'lmNotificationPrefs')
+                throw new Error('EACCES'); return store.getItem(k); },
+            setItem: store.setItem,
+            removeItem: store.removeItem
+        },
+        defaultmapsettings: { audioDucking: false, volMaster: 1, notificationCentre: false },
+        _lmVol01: () => 1,
+        lmUtil: { pad2: (n) => (n < 10 ? '0' : '') + n },
+        setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
+    };
+    nCtx.window = nCtx;
+    vm.createContext(nCtx);
+    store.setItem('lmNotificationPrefs', JSON.stringify({ muted: { party: true }, readId: 0 }));
+    store.setItem('lmNotifications', JSON.stringify({ items: [{ id: Number.MAX_SAFE_INTEGER - 1, t: 10, ty: 'info', c: 'other', m: 'first' }], nextId: Number.MAX_SAFE_INTEGER }));
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'notifications.js'), 'utf8'), nCtx, { filename: 'notifications.js' });
+    const NA = nCtx.LMNotifications;
+    refusePrefsRead = true;
+    let reloadThrew = false;
+    try {
+        NA.reloadPrefs();
+    }
+    catch (_e) {
+        reloadThrew = true;
+    }
+    const keptMuteOnRefusal = NA.isMuted('party') === true;
+    NA.setMuted('chat', true);
+    refusePrefsRead = false;
+    NA.reloadPrefs();
+    const preservedDirtyAndLoaded = NA.isMuted('party') === true && NA.isMuted('chat') === true;
+    NA.record('info', 'second');
+    NA.record('info', 'third');
+    const items = NA.items();
+    const compactOk = items.length === 3 && items.every((it) => Number.isSafeInteger(it.id) && it.id > 0) &&
+        items[0].id < items[1].id && items[1].id < items[2].id;
+    check('#146 RA-16-06 / INT-RUNTIME-06 notifications: refused reload preserves mutes & dirty edits; MAX_SAFE_INTEGER exhaustion compacts monotonic safe IDs', reloadThrew && keptMuteOnRefusal && preservedDirtyAndLoaded && compactOk, JSON.stringify({ reloadThrew, keptMuteOnRefusal, preservedDirtyAndLoaded, ids: items.map((i) => i.id) }));
 }
 /* #146 LM-ORG-01: the real cloud-settings.js: of two cloud downloads of the same login, only the later
  * one is imported; the earlier one's answer, arriving after it, imports nothing */
