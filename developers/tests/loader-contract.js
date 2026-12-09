@@ -3681,7 +3681,7 @@ async function verifyUserscriptBatch3b() {
         const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
         const openedPopups = [];
         const vcBtnListeners = [];
-        const fakeVoiceBtn = { id: 'VoiceBtn', addEventListener: (_t, fn) => vcBtnListeners.push(fn), onclick: null };
+        const fakeVoiceBtn = { id: 'VoiceBtn', addEventListener: (_t, fn) => vcBtnListeners.push(fn), blur() { }, onclick: null };
         const fakeSpectate = { className: 'btn btn-warning btn-spectate', parentNode: { insertBefore() { } } };
         const vcIntervals = [];
         const vcCtx = {
@@ -3691,8 +3691,8 @@ async function verifyUserscriptBatch3b() {
                 querySelector: (s) => s.includes('spectate') ? fakeSpectate : null,
                 getElementById: (id) => id === 'clantag' ? { value: 'ROOM1' } : id === 'VoiceBtn' ? null : null
             },
-            location: { href: 'https://agar.io/' },
-            legendmod: { ws: 'wss://live-arena-xyz123.agar.io:443' },
+            /* host agar.io: the script runs only there (without it this harness ran nothing and fell back to the regex below) */
+            location: { href: 'https://agar.io/', host: 'agar.io' }, WebSocket: { prototype: { send() { } } }, addEventListener() { },
             window: null,
             open: () => {
                 const w = { location: { href: 'about:blank' }, opener: vcCtx, closed: false, close() { this.closed = true; } };
@@ -3702,23 +3702,62 @@ async function verifyUserscriptBatch3b() {
             crypto: { subtle: { digest: async () => new Uint8Array(32).buffer } },
             setInterval: (fn) => { vcIntervals.push(fn); return vcIntervals.length; },
             clearInterval() { },
-            TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, console: { warn() { }, log() { } }
+            TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, URL, console: { warn() { }, log() { } }
         };
         vcCtx.window = vcCtx;
         vm.runInNewContext(vcCode, vcCtx);
+        /* the game socket sends once (the wrapped send keeps it as the room's socket) */
+        vcCtx.WebSocket.prototype.send.call({ url: 'wss://live-arena-xyz123.agar.io:443', readyState: 1 });
         vcIntervals.forEach((fn) => fn());
         const triggerOpen = vcBtnListeners[0] || fakeVoiceBtn.onclick;
         if (triggerOpen) {
-            triggerOpen();
-            triggerOpen();
+            const clickEv = { preventDefault() { }, stopPropagation() { } };
+            triggerOpen(clickEv);
+            triggerOpen(clickEv);
             await new Promise((r) => setImmediate(r));
             assert.equal(openedPopups.length, 2, 'R7: two Voicechat clicks open two placeholders cleanly');
             assert.equal(openedPopups[0].closed, true, 'R7: superseded first about:blank placeholder is closed');
             assert.ok(openedPopups[1].location.href.startsWith('https://talky.io/'), 'R7: latest click navigates second popup');
         }
         else {
-            assert.match(vcCode, /_pendingPopup[\s\S]*closeOwnedBlankPopup/, 'R7: Voicechat closes superseded about:blank placeholders');
+            assert.fail('R7: the Voice Chat button was not placed, so its clicks were not run');
         }
+    }
+    /* C5 (the real Voicechat.user.js): agar.io redraws its menu; the Voice Chat button goes back after a redraw
+     * later than the first minute too (the check stopped after 40 runs, so the button was gone for the session),
+     * while the wait for a first menu stays bounded */
+    {
+        const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
+        const mkVc = (withMenu) => {
+            let btnInDom = false, inserts = 0, cleared = false;
+            const ticks = [];
+            const ctx = {
+                document: {
+                    head: { appendChild() { } },
+                    createElement: () => ({ id: '', addEventListener() { } }),
+                    querySelector: (s) => withMenu && s.includes('spectate') ? { parentNode: { insertBefore() { btnInDom = true; inserts++; } } } : null,
+                    getElementById: (id) => id === 'VoiceBtn' && btnInDom ? {} : null
+                },
+                location: { href: 'https://agar.io/', host: 'agar.io' }, WebSocket: { prototype: { send() { } } },
+                setInterval: (fn) => { ticks.push(fn); return 1; }, clearInterval: () => { cleared = true; },
+                addEventListener() { }, console: { warn() { }, log() { } }
+            };
+            ctx.window = ctx;
+            vm.runInNewContext(vcCode, ctx);
+            return { tick: () => { if (!cleared)
+                    ticks[0](); }, inserted: () => inserts, redraw: () => { btnInDom = false; }, stopped: () => cleared };
+        };
+        const vcMenu = mkVc(true);
+        vcMenu.tick();
+        for (let i = 0; i < 60; i++)
+            vcMenu.tick();
+        vcMenu.redraw();
+        vcMenu.tick();
+        assert.equal(vcMenu.inserted(), 2, 'C5: a menu redraw after the first minute gets the Voice Chat button back');
+        const vcNoMenu = mkVc(false);
+        for (let i = 0; i < 41; i++)
+            vcNoMenu.tick();
+        assert.ok(vcNoMenu.stopped() && vcNoMenu.inserted() === 0, 'C5: the wait for a first menu stops after 40 checks');
     }
     /* R05 (#132 WEB-R01): shared.js lmxAddInitCall waits through pageBoot.stage === 'stalled' and emits lmx-init-ok on recovery */
     {

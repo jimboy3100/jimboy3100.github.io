@@ -3992,8 +3992,8 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     {
         const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
         const openedPopups: Array<{ location: { href: string }; opener: unknown; closed: boolean; close(): void }> = [];
-        const vcBtnListeners: Array<() => void> = [];
-        const fakeVoiceBtn = { id: 'VoiceBtn', addEventListener: (_t: string, fn: () => void) => vcBtnListeners.push(fn), onclick: null as (() => void) | null };
+        const vcBtnListeners: Array<(ev: unknown) => void> = [];
+        const fakeVoiceBtn = { id: 'VoiceBtn', addEventListener: (_t: string, fn: (ev: unknown) => void) => vcBtnListeners.push(fn), blur() { }, onclick: null as ((ev: unknown) => void) | null };
         const fakeSpectate = { className: 'btn btn-warning btn-spectate', parentNode: { insertBefore() {} } };
         const vcIntervals: Array<() => void> = [];
         const vcCtx: Record<string, unknown> = {
@@ -4003,8 +4003,8 @@ async function verifyUserscriptBatch3b(): Promise<void> {
                 querySelector: (s: string) => s.includes('spectate') ? fakeSpectate : null,
                 getElementById: (id: string) => id === 'clantag' ? { value: 'ROOM1' } : id === 'VoiceBtn' ? null : null
             },
-            location: { href: 'https://agar.io/' },
-            legendmod: { ws: 'wss://live-arena-xyz123.agar.io:443' },
+            /* host agar.io: the script runs only there (without it this harness ran nothing and fell back to the regex below) */
+            location: { href: 'https://agar.io/', host: 'agar.io' }, WebSocket: { prototype: { send() { } } }, addEventListener() { },
             window: null as unknown,
             open: () => {
                 const w = { location: { href: 'about:blank' }, opener: vcCtx, closed: false, close() { this.closed = true; } };
@@ -4014,22 +4014,58 @@ async function verifyUserscriptBatch3b(): Promise<void> {
             crypto: { subtle: { digest: async () => new Uint8Array(32).buffer } },
             setInterval: (fn: () => void) => { vcIntervals.push(fn); return vcIntervals.length; },
             clearInterval() {},
-            TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, console: { warn() {}, log() {} }
+            TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, URL, console: { warn() {}, log() {} }
         };
         vcCtx.window = vcCtx;
         vm.runInNewContext(vcCode, vcCtx);
+        /* the game socket sends once (the wrapped send keeps it as the room's socket) */
+        (vcCtx.WebSocket as { prototype: { send(this: unknown): void } }).prototype.send.call({ url: 'wss://live-arena-xyz123.agar.io:443', readyState: 1 });
         vcIntervals.forEach((fn) => fn());
         const triggerOpen = vcBtnListeners[0] || fakeVoiceBtn.onclick;
         if (triggerOpen) {
-            triggerOpen();
-            triggerOpen();
+            const clickEv = { preventDefault() { }, stopPropagation() { } };
+            triggerOpen(clickEv);
+            triggerOpen(clickEv);
             await new Promise((r) => setImmediate(r));
             assert.equal(openedPopups.length, 2, 'R7: two Voicechat clicks open two placeholders cleanly');
             assert.equal(openedPopups[0].closed, true, 'R7: superseded first about:blank placeholder is closed');
             assert.ok(openedPopups[1].location.href.startsWith('https://talky.io/'), 'R7: latest click navigates second popup');
         } else {
-            assert.match(vcCode, /_pendingPopup[\s\S]*closeOwnedBlankPopup/, 'R7: Voicechat closes superseded about:blank placeholders');
+            assert.fail('R7: the Voice Chat button was not placed, so its clicks were not run');
         }
+    }
+    /* C5 (the real Voicechat.user.js): agar.io redraws its menu; the Voice Chat button goes back after a redraw
+     * later than the first minute too (the check stopped after 40 runs, so the button was gone for the session),
+     * while the wait for a first menu stays bounded */
+    {
+        const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
+        const mkVc = (withMenu: boolean): { tick: () => void; inserted: () => number; redraw: () => void; stopped: () => boolean } => {
+            let btnInDom = false, inserts = 0, cleared = false;
+            const ticks: Array<() => void> = [];
+            const ctx: Record<string, unknown> = {
+                document: {
+                    head: { appendChild() { } },
+                    createElement: () => ({ id: '', addEventListener() { } }),
+                    querySelector: (s: string) => withMenu && s.includes('spectate') ? { parentNode: { insertBefore() { btnInDom = true; inserts++; } } } : null,
+                    getElementById: (id: string) => id === 'VoiceBtn' && btnInDom ? {} : null
+                },
+                location: { href: 'https://agar.io/', host: 'agar.io' }, WebSocket: { prototype: { send() { } } },
+                setInterval: (fn: () => void) => { ticks.push(fn); return 1; }, clearInterval: () => { cleared = true; },
+                addEventListener() { }, console: { warn() { }, log() { } }
+            };
+            ctx.window = ctx;
+            vm.runInNewContext(vcCode, ctx);
+            return { tick: () => { if (!cleared) ticks[0](); }, inserted: () => inserts, redraw: () => { btnInDom = false; }, stopped: () => cleared };
+        };
+        const vcMenu = mkVc(true);
+        vcMenu.tick();
+        for (let i = 0; i < 60; i++) vcMenu.tick();
+        vcMenu.redraw();
+        vcMenu.tick();
+        assert.equal(vcMenu.inserted(), 2, 'C5: a menu redraw after the first minute gets the Voice Chat button back');
+        const vcNoMenu = mkVc(false);
+        for (let i = 0; i < 41; i++) vcNoMenu.tick();
+        assert.ok(vcNoMenu.stopped() && vcNoMenu.inserted() === 0, 'C5: the wait for a first menu stops after 40 checks');
     }
 
     /* R05 (#132 WEB-R01): shared.js lmxAddInitCall waits through pageBoot.stage === 'stalled' and emits lmx-init-ok on recovery */

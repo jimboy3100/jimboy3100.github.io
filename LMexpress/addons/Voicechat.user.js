@@ -248,11 +248,13 @@ SOFTWARE.
                 closeOwnedBlankPopup(popup);
         });
     }
-    /* agar.io's menu is drawn (and redrawn) by its own code: bounded polling stops on Legend Mod or timeout */
-    var pollCount = 0;
+    /* agar.io's menu is drawn (and redrawn) by its own code: the button goes back after a redraw. The check
+     * stops on Legend Mod and at pagehide; only the wait for the first menu is bounded (60 s): once the button
+     * was placed, a redraw later in the session gets it back as before (one getElementById per 1.5 s) */
+    var pollCount = 0, mountedOnce = false;
     var timer = setInterval(function () {
         pollCount++;
-        if (legendModPage() || pollCount > 40) {
+        if (legendModPage() || (!mountedOnce && pollCount > 40)) {
             if (timer) {
                 clearInterval(timer);
                 timer = null;
@@ -263,8 +265,10 @@ SOFTWARE.
             }
             return;
         }
-        if (document.getElementById('VoiceBtn'))
+        if (document.getElementById('VoiceBtn')) {
+            mountedOnce = true;
             return;
+        }
         var spectate = document.querySelector('.btn.btn-warning.btn-spectate') || document.querySelector('.btn-spectate');
         if (!spectate || !spectate.parentNode || !document.head)
             return;
@@ -288,6 +292,7 @@ SOFTWARE.
             btn.blur();
         });
         spectate.parentNode.insertBefore(btn, spectate.nextSibling);
+        mountedOnce = true;
     }, 1500);
     window.addEventListener('pagehide', function (ev) {
         if (!ev.persisted && timer) {
