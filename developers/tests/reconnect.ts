@@ -8500,25 +8500,27 @@ pending.push((async () => {
             blockedClosed && blockedConnecting && blockedWait && openedWhenLive && once, JSON.stringify({ blockedClosed, blockedConnecting, blockedWait, openedWhenLive, once, added }));
     }
 
-    /* LM-B12 & LM-B20: empty / rejected / ignored inbound messages never cancel handshake watchdog or advance lastValidPacket */
+    /* LM-B12, LM-B20, RA-04-02: empty / rejected / ignored inbound messages never cancel handshake watchdog or advance lastValidPacket (real ws-packet-guard handleMessage) */
     {
         const recJs = rd('LMexpress/engine/core/world/ws-receive.js');
         const guardJs = rd('LMexpress/engine/core/world/ws-packet-guard.js');
         const pdJs = rd('LMexpress/engine/core/world/packet-dispatcher.js');
         const ctrs: Record<string, number> = {};
-        let cleared = 0, rxCalls = 0, handleCalls = 0;
+        let cleared = 0, rxCalls = 0, handleCalls = 0, nowMs = 20000;
         const r12Ctx: Record<string, unknown> = {
-            console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array, TextDecoder,
+            console: { log() { }, warn() { }, error() { } }, Date: { now: () => nowMs }, Math, ArrayBuffer, DataView, Uint8Array, Uint16Array, Object, Array, TextDecoder, RangeError,
             performance: { now: () => 1000 },
+            setTimeout: () => 0,
             clearTimeout() { cleared++; },
             lmCounters: { inc: (k: string) => { ctrs[k] = (ctrs[k] || 0) + 1; } },
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             lmProtocolAdapterFor: () => ({ onMessage(_lm: unknown, ev: { data: ArrayBuffer }) { (r12Lm as { handleMessage(d: DataView): void }).handleMessage(new DataView(ev.data)); } }),
-            legendmod: null, LM: null, ogario: null, application: {}, drawRender: {}, core: {}, master: {}, LMEvents: { _has: () => false }, defaultmapsettings: {}, _lmRecLive: false
+            legendmod: null, LM: null, ogario: null, application: {}, drawRender: {}, core: {}, master: {}, LMEvents: { _has: () => false }, defaultmapsettings: {}, _lmRecLive: false,
+            _lmIsRecording: () => false, _lmRecPush() { }
         };
         const r12Lm: Record<string, unknown> = {
-            serverType: 'agario', socket: { readyState: 1 }, _lmConnWatchTimer: 99, _lmConnState: 'handshaking',
-            _lmBadPktN: 0, _lmIgnPktN: 0, _lmWuBadN: 0, _lmND: { msgAt: 0 },
+            serverType: 'agario', socket: { readyState: 1 }, _connectSeq: 1, _lmConnWatchTimer: 99, _lmConnState: 'handshaking',
+            _lmBadPktN: 0, _lmIgnPktN: 0, _lmAbortedPktN: 0, _lmWuBadN: 0, lastValidPacket: 123, _lmND: { msgAt: 0 },
             _lmConnRx() { rxCalls++; r12Lm._lmConnState = 'open'; },
             onMobileData() { }
         };
@@ -8527,10 +8529,9 @@ pending.push((async () => {
         vm.createContext(r12Ctx);
         vm.runInContext(pdJs + '\n' + recJs + '\n' + guardJs, r12Ctx);
         r12Lm._lmOp18 = () => { handleCalls++; };
-        r12Lm.handleMessage = r12Lm._lmHandlePacket;
         const onMsg = (r12Lm as { onMessage(m: { data: ArrayBuffer }): void }).onMessage.bind(r12Lm);
         onMsg({ data: new ArrayBuffer(0) });
-        const afterEmpty = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99;
+        const afterEmpty = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99 && r12Lm.lastValidPacket === 123;
         onMsg({ data: new Uint8Array([239]).buffer }); /* unknown opcode -> ignored */
         onMsg({ data: new Uint8Array([250]).buffer }); /* unsupported opcode -> ignored */
         onMsg({ data: new Uint8Array([102]).buffer }); /* truncated 102 -> rejected */
@@ -8543,17 +8544,106 @@ pending.push((async () => {
         onMsg({ data: new Uint8Array([102, 255]).buffer });
         onMsg({ data: new Uint8Array([102, 255, 255]).buffer });
         const afterBad = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99 &&
-            (r12Lm._lmIgnPktN as number) >= 2 && (r12Lm._lmBadPktN as number) >= 4 && (r12Lm as { lastValidPacket?: number }).lastValidPacket === undefined;
+            (r12Lm._lmIgnPktN as number) >= 2 && (r12Lm._lmBadPktN as number) >= 4 && r12Lm.lastValidPacket === 123;
         onMsg({ data: new Uint8Array([18]).buffer });
-        const afterValid = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === null && r12Lm._lmConnState === 'open' && handleCalls === 1;
-        /* a handler that connects again synchronously (opcode 85's bots auto-respawn, a script hook): the new
-         * connection's watchdog and state are not the received message's to end */
-        r12Lm._connectSeq = 1; r12Lm._lmConnState = 'handshaking'; r12Lm._lmConnWatchTimer = 99;
-        r12Lm._lmOp18 = () => { r12Lm._connectSeq = 2; r12Lm.socket = { readyState: 0 }; r12Lm._lmConnWatchTimer = 55; r12Lm._lmConnState = 'connecting'; };
+        const afterValid = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === null && r12Lm._lmConnState === 'open' &&
+            handleCalls === 1 && r12Lm.lastValidPacket === 20000;
+        /* RA-04-02: a handler that connects again synchronously (opcode 85's bots auto-respawn, a script hook):
+         * neither the replacement's watchdog nor its lastValidPacket is stamped by the retiring message */
+        nowMs = 30000;
+        r12Lm._connectSeq = 1; r12Lm.socket = { readyState: 1 }; r12Lm._lmConnState = 'handshaking'; r12Lm._lmConnWatchTimer = 99; r12Lm.lastValidPacket = 123;
+        r12Lm._lmOp18 = () => {
+            r12Lm._connectSeq = 2; r12Lm.socket = { readyState: 0 };
+            r12Lm._lmConnWatchTimer = 55; r12Lm._lmConnState = 'connecting'; r12Lm.lastValidPacket = 0;
+        };
         onMsg({ data: new Uint8Array([18]).buffer });
-        const reentryKept = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === 55 && r12Lm._lmConnState === 'connecting';
-        check('handshake LM-B12 & LM-B20: empty, unknown/unsupported (ignored), and truncated/malformed (rejected) frames keep watchdog armed; valid frame ends it; a reconnect inside the handler keeps the new watchdog',
-            afterEmpty && afterBad && afterValid && reentryKept, JSON.stringify({ afterEmpty, afterBad, afterValid, reentryKept, cleared, rxCalls, ign: r12Lm._lmIgnPktN, bad: r12Lm._lmBadPktN }));
+        const reentryKept = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === 55 && r12Lm._lmConnState === 'connecting' && r12Lm.lastValidPacket === 0;
+        check('handshake LM-B12, LM-B20 & RA-04-02: real handleMessage keeps lastValidPacket and watchdog untouched across empty, unknown, malformed and generation-replacing messages',
+            afterEmpty && afterBad && afterValid && reentryKept, JSON.stringify({ afterEmpty, afterBad, afterValid, reentryKept, cleared, rxCalls, ign: r12Lm._lmIgnPktN, bad: r12Lm._lmBadPktN, lastValid: r12Lm.lastValidPacket }));
+    }
+
+    /* RA-04-04, RA-04-04-R1, RA-04-04-R2: Sigmally & Senpa enforce ArrayBuffer contract, reject invalid borders/layouts and report ignored opcodes before clearing watchdog */
+    {
+        const mbJs = rd('LMexpress/engine/core/world/map-bounds.js');
+        const sigJs = rd('LMexpress/engine/core/protocols/sigmally.js');
+        const spJs = rd('LMexpress/engine/core/protocols/senpa.js');
+        const recJs = rd('LMexpress/engine/core/world/ws-receive.js');
+        const guardJs = rd('LMexpress/engine/core/world/ws-packet-guard.js');
+        let cleared = 0, rxCalls = 0, sentAuth = 0, sigCloses = 0;
+        const aCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Uint16Array, Number, Object, Array, String, TextDecoder, RangeError,
+            performance: { now: () => 1000 },
+            setTimeout: () => 0,
+            clearTimeout() { cleared++; },
+            lmCounters: { inc() { } },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmProtocolAdapters: {} as Record<string, { onMessage(c: unknown, m: { data: unknown }): void }>,
+            lmProtocolAdapterFor: (c: { serverType: string }) => (aCtx.lmProtocolAdapters as Record<string, { onMessage(c: unknown, m: { data: unknown }): void }>)[c.serverType],
+            LMEvents: { _has: () => false, emit() { } }, ogario: {}, application: {}, drawRender: {}, core: {}, master: {}, userBots: { startedBots: false },
+            defaultmapsettings: {}, _lmHooks: null
+        };
+        const sock = { readyState: 1, send() { sentAuth++; }, close() { sigCloses++; } };
+        const conn: Record<string, unknown> = {
+            serverType: 'sigmally', socket: sock, _connectSeq: 1, _lmConnWatchTimer: 11, _lmConnState: 'handshaking',
+            _lmBadPktN: 0, _lmIgnPktN: 0, _lmAbortedPktN: 0, _lmWuBadN: 0, _lmND: { msgAt: 0 },
+            sigHandshakeDone: true, sigOpcodeMapInverse: Uint8Array.from({ length: 256 }, (_, i) => i),
+            vector: [[0, 0]], vnr: 0, viewX: 0, viewY: 0, viewXTrue: 0, viewYTrue: 0, play: true,
+            setMapOffset() { },
+            addSpect() { },
+            _lmConnRx() { rxCalls++; conn._lmConnState = 'open'; }
+        };
+        aCtx.legendmod = aCtx.LM = conn;
+        aCtx.window = aCtx;
+        vm.createContext(aCtx);
+        vm.runInContext(mbJs + '\n' + recJs + '\n' + guardJs + '\n' + sigJs + '\n' + spJs, aCtx);
+        const onMsg = (conn as { onMessage(m: { data: unknown }): void }).onMessage.bind(conn);
+
+        /* Sigmally: text "abc", Uint16Array([199]), unknown opcode 199, and 4 invalid opcode64 borders must preserve watchdog 11 */
+        onMsg({ data: 'abc' });
+        onMsg({ data: new Uint16Array([199]) });
+        onMsg({ data: new DataView(new ArrayBuffer(1)) });
+        onMsg({ data: new ArrayBuffer(0) });
+        onMsg({ data: new Uint8Array([199]).buffer });
+        const mkBorder = (a: number, b: number, c: number, d: number): ArrayBuffer => {
+            const dv = new DataView(new ArrayBuffer(33));
+            dv.setUint8(0, 64); dv.setFloat64(1, a, true); dv.setFloat64(9, b, true); dv.setFloat64(17, c, true); dv.setFloat64(25, d, true);
+            return dv.buffer;
+        };
+        onMsg({ data: mkBorder(NaN, 0, 100, 100) });
+        onMsg({ data: mkBorder(100, 0, 50, 100) });
+        onMsg({ data: mkBorder(-1e308, -100, 1e308, 100) });
+        onMsg({ data: mkBorder(-1e308, 0, -9.7e307, 100) });
+        const sigPreserved = cleared === 0 && rxCalls === 0 && conn._lmConnWatchTimer === 11 && conn._lmConnState === 'handshaking' &&
+            (conn._lmBadPktN as number) === 4 && (conn._lmIgnPktN as number) >= 5;
+
+        /* Senpa (RA-04-04 & R1/R2): text/Uint16Array([8])/unknown 199/worldSize=0 init & resize/truncated [23] while play=true keep watchdog 11 and block auth/clientID */
+        conn.serverType = 'senpa';
+        conn._senpaMyClientID = 999;
+        conn._senpaAuthSent = false;
+        onMsg({ data: 'abc' });
+        onMsg({ data: new Uint16Array([8]) }); /* R2: element view must NOT trigger auth opcode 8! */
+        onMsg({ data: new Uint8Array([199]).buffer });
+        const init0 = new DataView(new ArrayBuffer(8));
+        init0.setUint8(0, 0); init0.setUint32(1, 0, true); init0.setUint16(5, 5, true); init0.setUint8(7, 0);
+        onMsg({ data: init0.buffer }); /* R1: worldSize=0 init must reject without setting _senpaMyClientID=5 or sending auth */
+        const resz0 = new DataView(new ArrayBuffer(5));
+        resz0.setUint8(0, 1); resz0.setUint32(1, 0, true);
+        onMsg({ data: resz0.buffer });
+        conn.play = true;
+        onMsg({ data: new Uint8Array([23]).buffer }); /* R1: truncated [23] while playing must reject */
+        const senpaBlockedBad = cleared === 0 && rxCalls === 0 && conn._lmConnWatchTimer === 11 &&
+            conn._senpaMyClientID === 999 && sentAuth === 0 && (conn._lmBadPktN as number) === 7 && sigCloses === 0;
+
+        /* Valid Senpa Init control (worldSize=14142, clientID=5) accepts, sets clientID=5, sends auth once, and clears watchdog */
+        const initOk = new DataView(new ArrayBuffer(8));
+        initOk.setUint8(0, 0); initOk.setUint32(1, 14142, true); initOk.setUint16(5, 5, true); initOk.setUint8(7, 0);
+        onMsg({ data: initOk.buffer });
+        const senpaValidCtrl = cleared === 1 && rxCalls === 1 && conn._lmConnWatchTimer === null && conn._lmConnState === 'open' &&
+            conn._senpaMyClientID === 5 && sentAuth === 1;
+
+        check('handshake RA-04-04 & R1/R2: Sigmally & Senpa reject invalid borders/init-zero/truncated-23, enforce ArrayBuffer contract and keep watchdog until valid frame',
+            sigPreserved && senpaBlockedBad && senpaValidCtrl,
+            JSON.stringify({ sigPreserved, senpaBlockedBad, senpaValidCtrl, cleared, rxCalls, sentAuth, clientID: conn._senpaMyClientID, bad: conn._lmBadPktN, ign: conn._lmIgnPktN }));
     }
 
     /* LM-B13: agario / legacy / raga adapters keep connectionOpened=false when mandatory sends fail */

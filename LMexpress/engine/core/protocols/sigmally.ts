@@ -69,7 +69,12 @@
             } catch (eCaptcha) { }
         },
         onMessage(conn, message) {
-            var raw = new Uint8Array(/** @type {LmSocketMessage} */ ((message) as LmSocketMessage).data);
+            var rawData: unknown = message ? message.data : null;
+            if (Object.prototype.toString.call(rawData) !== '[object ArrayBuffer]') {
+                if (conn._lmIgnorePkt) conn._lmIgnorePkt();
+                return;
+            }
+            var raw = new Uint8Array(/** @type {ArrayBuffer} */ ((rawData) as ArrayBuffer));
             if (!conn.sigHandshakeDone) {
                 // First message: hello echo + 256-byte opcode mapping table
                 // Read zero-terminated hello string
@@ -79,6 +84,7 @@
                 var helloStr = textDec.decode(raw.subarray(0, helloEnd));
                 if (helloStr !== 'SIG 0.0.1') {
                     console.warn('%c[Sigmally]%c Invalid hello response: "' + helloStr + '", disconnecting', 'color:#3af', 'color:inherit');
+                    if (conn._lmIgnorePkt) conn._lmIgnorePkt();
                     /** @type {WebSocket} */ ((conn.socket) as WebSocket).close(); /* the socket the message came from */
                     return;
                 }
@@ -86,6 +92,7 @@
                 var mapStart = helloEnd + 1; // skip null terminator
                 if (raw.length < mapStart + 256) {
                     console.warn('%c[Sigmally]%c Hello response too short for opcode map', 'color:#3af', 'color:inherit');
+                    if (conn._lmIgnorePkt) conn._lmIgnorePkt();
                     /** @type {WebSocket} */ ((conn.socket) as WebSocket).close(); /* the socket the message came from */
                     return;
                 }
@@ -96,6 +103,7 @@
                     var mapped = raw[mapStart + mi];
                     if (seenMap[mapped]) {
                         console.warn('%c[Sigmally]%c Non-bijective opcode map (duplicate ' + mapped + '), disconnecting', 'color:#3af', 'color:inherit');
+                        if (conn._lmIgnorePkt) conn._lmIgnorePkt();
                         /** @type {WebSocket} */ ((conn.socket) as WebSocket).close();
                         return;
                     }
@@ -113,7 +121,10 @@
 
             // Subsequent messages: decode opcode byte 0 through inverse map
             // Modify in-place before creating DataView
-            if (raw.length === 0) return; // empty frame: getUint8(0) would throw
+            if (raw.length === 0) {
+                if (conn._lmIgnorePkt) conn._lmIgnorePkt();
+                return; // empty frame: getUint8(0) would throw
+            }
             raw[0] = /** @type {Uint8Array} */ ((conn.sigOpcodeMapInverse) as Uint8Array)[raw[0]]; /* set with sigHandshakeDone */
             var data = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
             var opcode = data.getUint8(0);
@@ -187,7 +198,10 @@
                      * border snapshot (_lmServerBorder), setMapOffset's private-server map (bounds,
                      * mapOffsetX = -(min + max) / 2, mapSize / mapOffset) and LMEvents connectionReady.
                      * An invalid border changes nothing. */
-                    if (!conn._lmOnServerBorder(minX, minY, maxX, maxY, 'sigmally')) break;
+                    if (!conn._lmOnServerBorder(minX, minY, maxX, maxY, 'sigmally')) {
+                        if (conn._lmRejectPkt) conn._lmRejectPkt();
+                        break;
+                    }
                     conn.mapSizeW = maxX - minX;
                     conn.mapSizeH = maxY - minY;
                     console.log('%c[Sigmally]%c Map bounds: ' + minX + ',' + minY + ' → ' + maxX + ',' + maxY, 'color:#3af', 'color:inherit');
@@ -209,8 +223,7 @@
                     break;
                 }
                 default:
-                    // For any other opcodes, pass through to normal handler
-                    // (opcode already decoded, DataView is ready)
+                    if (conn._lmIgnorePkt) conn._lmIgnorePkt();
                     break;
             }
             } catch (eSg) {

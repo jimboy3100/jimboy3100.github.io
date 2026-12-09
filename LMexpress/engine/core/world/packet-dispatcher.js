@@ -967,9 +967,13 @@
                 if (this._playerCellIDSet)
                     this._playerCellIDSet.clear();
                 if (!window._lmReplayQuiet) {
-                    window.userBots.isAlive = false;
-                    if (window.userBots.startedBots)
-                        window.connectionBots.send(new Uint8Array([5, 0]).buffer);
+                    /* RA-10-03: normal playback is not quiet, but its recorded death does
+                     * not own the live bots' life or socket. Keep replay presentation unchanged. */
+                    if (!(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)) {
+                        window.userBots.isAlive = false;
+                        if (window.userBots.startedBots)
+                            window.connectionBots.send(new Uint8Array([5, 0]).buffer);
+                    }
                     /* not while a player of ours still lives (the living multibox unit you
                      * control, or one playing on in the background): lmMbDeathMenuDue */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())
@@ -2590,11 +2594,15 @@
                 _d241.keyReady = !_lmKeyFailed && this.clientKey != null;
             }
             //legendmod.generateClientKey("wss://live-arena-19y1u3v.agar.io:443",new Uint8Array(window.testobjectsOpcode241['buffer'], 5))
-            if (_lmKeyFailed && this.connectionIntegrity && this.socket) {
-                try {
-                    this.socket.close();
+            if (_lmKeyFailed && this.connectionIntegrity) {
+                if (this._lmRejectPkt)
+                    this._lmRejectPkt();
+                if (this.socket) {
+                    try {
+                        this.socket.close();
+                    }
+                    catch (eClose) { }
                 }
-                catch (eClose) { }
                 return;
             }
             /* a World Spectate the open could not send yet (no key then): now (#146 LM-B75) */
@@ -2673,9 +2681,11 @@
                     throw e;
                 }
             }
-            /* An update may return uncommitted after a synchronous session replacement. */
+            /* An update may return uncommitted after a synchronous session replacement or same-socket abort. */
             if (this.socket !== wuSock || this._connectSeq !== wuSeq)
                 return;
+            if (!accepted && this._lmAbortPkt)
+                this._lmAbortPkt();
             if (accepted && this._lmND)
                 this._lmWuRx();
             this.countPps();

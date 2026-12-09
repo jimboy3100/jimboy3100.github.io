@@ -172,8 +172,16 @@
             self._lmConnAfterSocket(true);
         },
         onMessage(conn, message) {
-            var raw = new Uint8Array(/** @type {LmSocketMessage} */ ((message) as LmSocketMessage).data);
-            if (raw.length < 1) return;
+            var rawData: unknown = message ? message.data : null;
+            if (Object.prototype.toString.call(rawData) !== '[object ArrayBuffer]') {
+                if (conn._lmIgnorePkt) conn._lmIgnorePkt();
+                return;
+            }
+            var raw = new Uint8Array(/** @type {ArrayBuffer} */ ((rawData) as ArrayBuffer));
+            if (raw.length < 1) {
+                if (conn._lmIgnorePkt) conn._lmIgnorePkt();
+                return;
+            }
             // Simple Reader for sequential binary parsing
             var _off = { v: 0 };
             var dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
@@ -212,16 +220,18 @@
                     var worldSize = rU32();
                     var clientID = rU16();
                     var count = rU8();
-                    self._senpaMyClientID = clientID;
-
-                    /* map bounds 0..worldSize through the one border path (_lmOnServerBorder: the
-                     * border snapshot, setMapOffset's private-server map, LMEvents connectionReady) */
-                    if (self._lmOnServerBorder(0, 0, worldSize, worldSize, 'senpa')) self.mapSizeW = self.mapSizeH = worldSize;
-
-                    // Read player IDs
+                    // Read player IDs before border validation so layout is verified before state mutation
                     for (var pi = 0; pi < count; pi++) {
                         rU16(); // playerID — unused for now
                     }
+                    /* map bounds 0..worldSize through the one border path (_lmOnServerBorder: the
+                     * border snapshot, setMapOffset's private-server map, LMEvents connectionReady) */
+                    if (!self._lmOnServerBorder(0, 0, worldSize, worldSize, 'senpa')) {
+                        if (self._lmRejectPkt) self._lmRejectPkt();
+                        break;
+                    }
+                    self._senpaMyClientID = clientID;
+                    self.mapSizeW = self.mapSizeH = worldSize;
 
                     // Send auth after init
                     if (!self._senpaAuthSent) {
@@ -247,7 +257,11 @@
                 case 1: { // Map resize
                     var worldSize = rU32();
                     /* as Init: through the one border path */
-                    if (self._lmOnServerBorder(0, 0, worldSize, worldSize, 'senpa')) self.mapSizeW = self.mapSizeH = worldSize;
+                    if (!self._lmOnServerBorder(0, 0, worldSize, worldSize, 'senpa')) {
+                        if (self._lmRejectPkt) self._lmRejectPkt();
+                        break;
+                    }
+                    self.mapSizeW = self.mapSizeH = worldSize;
                     break;
                 }
                 case 7: { // Captcha request
@@ -674,11 +688,11 @@
                     break;
                 }
                 case 23: { // Spectate point
+                    var sx = rI32();
+                    var sy = rI32();
                     if (!self.play) {
                         /* Delta subtracts maxX/2 because it shifts its cells into centred
                          * space; LM keeps Senpa cells at raw coords (+ rotation mirror). */
-                        var sx = rI32();
-                        var sy = rI32();
                         if (window.legendmod.vector[window.legendmod.vnr][0]) sx = self.translateX(sx);
                         if (window.legendmod.vector[window.legendmod.vnr][1]) sy = self.translateY(sy);
                         self.viewX = sx;
@@ -705,6 +719,7 @@
                     // Chat, server messages, server info/config — skip for now
                     break;
                 default:
+                    if (conn._lmIgnorePkt) conn._lmIgnorePkt();
                     console.log('%c[Senpa]%c Unknown opcode: ' + opcode, 'color:#fa3', 'color:inherit');
                     break;
             }

@@ -405,7 +405,18 @@
             return false;
         };
         /* from the samples: cells jump (splits not sent by this client), 1st place, big loss/gain */
-        var prev = null, maxWin = [], wasFirst = false, lostFirstAt = -Infinity, lossCool = -Infinity, gainCool = -Infinity;
+        var prev = null, wasFirst = false, lostFirstAt = -Infinity, lossCool = -Infinity, gainCool = -Infinity;
+        /* RA-10-05: chronological samples (including equal timestamps) have an amortized O(1)
+         * window update. Heads advance instead of shifting arrays. Keep the old window semantics
+         * for a direct, out-of-order helper call; imported sidecars are sorted by cleanFlat. */
+        var ordered = true;
+        for (var j = 4; j + 3 < s.length; j += 4) {
+            if (s[j] < s[j - 4]) {
+                ordered = false;
+                break;
+            }
+        }
+        var first = 0, maxHead = 0, minHead = 0, maxWin = [], minWin = [];
         var noKillEvents = !kills.length;
         for (var i = 0; i + 3 < s.length; i += 4) {
             var t = s[i], m = s[i + 1], c = s[i + 2], pos = s[i + 3];
@@ -426,14 +437,26 @@
                 lostFirstAt = t;
             }
             /* window of the last 2 s */
-            while (maxWin.length && t - maxWin[0][0] > 2000)
-                maxWin.shift();
+            while (first < i && t - s[first] > 2000)
+                first += 4;
             var hi = 0, lo = Infinity;
-            for (var w = 0; w < maxWin.length; w++) {
-                if (maxWin[w][1] > hi)
-                    hi = maxWin[w][1];
-                if (maxWin[w][1] < lo)
-                    lo = maxWin[w][1];
+            if (ordered) {
+                while (maxHead < maxWin.length && maxWin[maxHead] < first)
+                    maxHead++;
+                while (minHead < minWin.length && minWin[minHead] < first)
+                    minHead++;
+                if (maxHead < maxWin.length)
+                    hi = Math.max(0, s[maxWin[maxHead] + 1]);
+                if (minHead < minWin.length)
+                    lo = s[minWin[minHead] + 1];
+            }
+            else {
+                for (var w = first; w < i; w += 4) {
+                    if (s[w + 1] > hi)
+                        hi = s[w + 1];
+                    if (s[w + 1] < lo)
+                        lo = s[w + 1];
+                }
             }
             if (m > 0 && hi - m >= 300 && m <= hi * 0.65 && t >= lossCool && !near(feeds, t, 2000, 0)) {
                 marks.push({ t: t, k: 'loss', v: hi - m, n: 1 });
@@ -443,7 +466,14 @@
                 marks.push({ t: t, k: 'gain', v: m - lo, n: 1 });
                 gainCool = t + 3000;
             }
-            maxWin.push([t, m]);
+            if (ordered) {
+                while (maxWin.length > maxHead && s[maxWin[maxWin.length - 1] + 1] <= m)
+                    maxWin.pop();
+                while (minWin.length > minHead && s[minWin[minWin.length - 1] + 1] >= m)
+                    minWin.pop();
+                maxWin.push(i);
+                minWin.push(i);
+            }
             prev = { t: t, m: m, c: c };
         }
         /* a loss right before a death is part of that death */
@@ -1381,20 +1411,35 @@
      * -1: superseded while a checkpoint was put back (putBack null): no older checkpoint is tried, no
      * position written, the caller stops (#146 B69); also when a connect() inside the world reset's hooks
      * owns the connection now (its false): nothing of the replay is put back over it (#146 LM-B36) */
+    var rebuildDepth = 0;
     function rebuildAt(target) {
-        if (window.lmReplayResetWorld && window.lmReplayResetWorld() === false)
-            return -1;
-        var r = true;
-        for (var c = target > 0 ? startFor(target - 1) : 0; c > 0 && !(r = putBack(rsNeed(P.cpRec)[c])); c = startFor(target - 1)) {
-            if (r === null)
+        /* RA-10-02: the same socket may acquire a newer seek during a synchronous reset hook.
+         * Capture the existing playback owner before the reset, not after its subscribers run. */
+        var rec = REC, orig = P.origin, ep = playEpoch;
+        var owns = function () { return REC === rec && P.origin === orig && playEpoch === ep && active(); };
+        rebuildDepth++;
+        try {
+            if (window.lmReplayResetWorld && window.lmReplayResetWorld(owns) === false)
                 return -1;
-            delete rsNeed(P.cpRec)[c];
-            P.cpN--;
+            if (!owns())
+                return -1;
+            var r = true;
+            for (var c = target > 0 ? startFor(target - 1) : 0; c > 0 && !(r = putBack(rsNeed(P.cpRec)[c])); c = startFor(target - 1)) {
+                if (r === null || !owns())
+                    return -1;
+                delete rsNeed(P.cpRec)[c];
+                P.cpN--;
+            }
+            if (!c && putBack(P.base) === null)
+                return -1;
+            if (!owns())
+                return -1;
+            P.pos = c; /* the replay bar follows the rebuild (setPos) */
+            return c;
         }
-        if (!c && putBack(P.base) === null)
-            return -1;
-        P.pos = c; /* the replay bar follows the rebuild (setPos) */
-        return c;
+        finally {
+            rebuildDepth--;
+        }
     }
     /* quiet: a packet of a seek or a step backwards (seekTo). The game then changes only the world
      * (window._lmReplayQuiet, see lmReplayChatCut in ogario.v4.js): what the packets did besides was
@@ -1552,7 +1597,7 @@
          * between the packet handled and the next one), not from the last packet's time: no time
          * repeated or skipped (#146 LM-DEEP-REPLAY-06) */
         if (dir && P.playing && P.resumeT == null && P.driving && active())
-            P.resumeT = Math.max(tAt(P.pos), Math.min(tAt(P.pos + 1), committedTime()));
+            P.resumeT = Math.max(tAt(P.dir < 0 ? P.pos - 1 : P.pos), Math.min(tAt(P.dir < 0 ? P.pos : P.pos + 1), committedTime()));
         if (dir)
             P.dir = dir < 0 ? -1 : 1;
         if (!REC)
@@ -1658,7 +1703,8 @@
         /* back: the packets only add, change and remove, so the world is emptied and rebuilt from a
          * complete starting point (cells of the later position would stay as ghosts) */
         /* the chat lines of the packets from target on go too (they come again when played) */
-        if (target < P.pos) {
+        /* A nested forward seek also needs a starting world: the outer reset has emptied it. */
+        if (target < P.pos || rebuildDepth > 0) {
             if (rebuildAt(target) < 0)
                 return;
             if (target < P.chatTo) {
@@ -1765,7 +1811,8 @@
     }
     function leaveConfirmed(key, arr, l) {
         var c = leaveOk;
-        return !!c && Date.now() - c.at <= 4000 && c.key === key && c.arr === arr && c.lm === l && c.socket === l.socket && c.seq === (l._connectSeq || 0);
+        var age = c ? Date.now() - c.at : -1;
+        return !!c && age >= 0 && age <= 4000 && c.key === key && c.arr === arr && c.lm === l && c.socket === l.socket && c.seq === (l._connectSeq || 0);
     }
     /* opens the replay connection (the live server is left) and takes over in takeOver() */
     /* quiet: joined for the player (a link, Death recap), not added to the recent servers */
@@ -2677,15 +2724,14 @@
              * before the job stops; never a partial index), the type set on that world, then read again up to there.
              * Starting states kept at "clear all" packets were read the other way too. No new session or replayStart */
             var rec = REC, at = shownPos(), go = P.playing || !!(P.ff && P.ff.resume);
+            playEpoch++;
             stopTimers();
             P.playing = false;
             P.resumeT = null;
             P.cpRec = {};
             P.cpN = 0;
-            if (rebuildAt(0) < 0) {
-                ui();
+            if (rebuildAt(0) < 0)
                 return;
-            }
             window.lmReplayApplyType(rec.key);
             if (REC !== rec || !active()) {
                 ui();
@@ -2796,6 +2842,7 @@
         if (P.driving && REC && (REC.key !== key || REC.arr !== arr))
             dispose('stopped');
         if (!REC || REC.key !== key || REC.arr !== arr) {
+            leaveOk = null;
             openRec(key);
             P.pos = P.driving ? P.pos : 0;
             P.inMs = P.outMs = null;
@@ -2840,6 +2887,7 @@
     function ui() {
         /* the shown recording was dropped from memory (newer ones pushed it out) */
         if (REC && recArr(REC.key) !== REC.arr) {
+            leaveOk = null;
             REC = null;
             if (P.driving) {
                 dispose('stopped');

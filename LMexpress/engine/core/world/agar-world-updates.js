@@ -167,12 +167,26 @@
             var key = el ? (this._connectSeq || 0) : -1;
             if ((this._lmWuFaultAt || 0) > now - 5000 && this._lmWuFaultKey === key)
                 return;
-            this._lmWuFaultAt = now;
-            this._lmWuFaultKey = key;
-            if (el && typeof application.sendResyncRequest === 'function')
-                application.sendResyncRequest();
+            if (el && (this._lmWuFaultTryAt || 0) > now - 1000 && this._lmWuFaultTryKey === key)
+                return;
+            var resyncRequested = false;
+            if (el && typeof application.sendResyncRequest === 'function') {
+                resyncRequested = application.sendResyncRequest() !== false;
+                if (resyncRequested) {
+                    this._lmWuFaultAt = now;
+                    this._lmWuFaultKey = key;
+                }
+                else {
+                    this._lmWuFaultTryAt = now;
+                    this._lmWuFaultTryKey = key;
+                }
+            }
+            else {
+                this._lmWuFaultAt = now;
+                this._lmWuFaultKey = key;
+            }
             console.warn('[Protocol] A world update failed while it was applied: not committed, its eats and removals applied' +
-                (left ? ' (' + left + ' could not be)' : '') + (el ? ', resync requested' : ''));
+                (left ? ' (' + left + ' could not be)' : '') + (el ? (resyncRequested ? ', resync requested' : ', resync send failed') : ''));
         },
         /* one deletion of _lmWuFault: the cell listed under id (also one whose removeCell threw before
          * it left the lookup) is removed; 1 when that throws */

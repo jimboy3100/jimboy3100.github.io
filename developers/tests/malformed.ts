@@ -2484,6 +2484,142 @@ interface PoolCtx {
             afterOther === 0 && afterEl === 1 && sameConn === 1 && resync === 2);
         delete app.sendResyncRequest;
     }
+
+    /* #146 RA-04-06: failed EL sendResyncRequest does not consume the 5 s resync cooldown; real app-party-state helper returns boolean and retries after 1 s backoff while throttling sub-second bursts */
+    {
+        const partySrc = _lmReadSource(path.join(_root, 'LMexpress/engine/core/app/app-party-state.js'));
+        const appObj = L.g.application as Record<string, unknown>;
+        const sendResync = vm.runInContext('({' + testHelpers.needBlock(partySrc, 'sendResyncRequest() {', 'app-party-state.js') + '}).sendResyncRequest', L.g as vm.Context) as () => boolean;
+        appObj.sendResyncRequest = sendResync;
+        let sendSucceeds = false, sendCalls = 0, nowMs = 20000;
+        const origDate = L.g.Date;
+        L.g.Date = { now: () => nowMs };
+        reset(L, 'expandingland');
+        L._connectSeq = 10;
+        L._lmWuFaultAt = 0; L._lmWuFaultKey = 0; L._lmWuFaultTryAt = 0; L._lmWuFaultTryKey = 0;
+        L.createView = (n: number) => new DataView(new ArrayBuffer(n));
+        L.isSocketOpen = () => true;
+        L.sendMessage = () => { sendCalls++; return sendSucceeds; };
+        const boomAt = (t: number): void => {
+            nowMs = t;
+            const skins = L.vanillaskins;
+            L.vanillaskins = (name: string) => { if (name === 'Boom') throw new Error('injected record fault'); };
+            try { feed(world([], [{ id: 35, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [], false)); } catch (e) { /* injected fault */ }
+            L.vanillaskins = skins;
+        };
+        boomAt(20000); /* fails */
+        const at20k = sendCalls;
+        boomAt(20500); /* within 1 s retry backoff -> skipped */
+        const at20500 = sendCalls;
+        sendSucceeds = true;
+        boomAt(21000); /* >= 1 s after failed attempt -> retries and succeeds */
+        const at21k = sendCalls;
+        boomAt(25001); /* within 5 s of successful send at 21000 -> throttled */
+        const at25k = sendCalls;
+        boomAt(26001); /* > 5 s after 21000 -> allowed again */
+        const at26k = sendCalls;
+        L.g.Date = origDate;
+        delete L.isSocketOpen; delete L.sendMessage; delete L.createView;
+        delete appObj.sendResyncRequest;
+        check('#146 RA-04-06: failed Expanding Land resync attempt retries after 1 s backoff instead of consuming 5 s cooldown (' + [at20k, at20500, at21k, at25k, at26k].join() + ')',
+            at20k === 1 && at20500 === 1 && at21k === 2 && at25k === 2 && at26k === 3);
+    }
+
+    /* #146 RA-04-03, RA-04-05 & RE-AUDIT TAB 04 same-socket abort: invalid compressed inner packets (cut [64], NaN 33-byte 64, unknown 199), failed-key 241 close and same-socket uncommitted world replacement never stamp lastValidPacket or clear handshake watchdog */
+    {
+        const rdW = (rel: string): string => _lmReadSource(path.join(_root, rel));
+        const noop = (): void => { };
+        let clearedWatch = 0, rxConn = 0, wuRx = 0, closed241 = 0, nowMs = 20000;
+        const ctrs: Record<string, number> = {};
+        const wCtx: Record<string, unknown> = {
+            console: { log: noop, info: noop, warn: noop, error: noop },
+            consoleMsgLM: '[LM]',
+            Date: { now: () => nowMs }, Math, ArrayBuffer, DataView, Uint8Array, Array, Object, Number, String, RangeError, Error, TextDecoder,
+            performance: { now: () => 1000 },
+            setTimeout: () => 0,
+            clearTimeout: () => { clearedWatch++; },
+            lmCounters: { inc: (k: string) => { ctrs[k] = (ctrs[k] || 0) + 1; } },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            LMEvents: { _has: () => false, emit: noop },
+            defaultmapsettings: {}, application: {}, drawRender: {}, core: {}, master: {}, ogario: {}, userBots: { startedBots: false },
+            _lmRecLive: false, _lmIsRecording: () => false, _lmRecPush: noop,
+            _isExpandingLandClient: () => false, lmMbDeathMenuDue: () => true, lmIsReplayConn: () => false
+        };
+        const wLm: Record<string, unknown> = {
+            serverType: 'agario', socket: { readyState: 1, close() { closed241++; } }, _connectSeq: 1,
+            _lmConnWatchTimer: 77, _lmConnState: 'handshaking', lastValidPacket: 123,
+            _lmBadPktN: 0, _lmIgnPktN: 0, _lmAbortedPktN: 0, _lmWuBadN: 0, _lmND: { msgAt: 0 },
+            ws: 'wss://live-arena-test.agar.io:443', indexedCells: Object.create(null), cells: [], food: [], viruses: [], removedCells: [],
+            playerCells: [], playerCellIDs: [], leaderboard: [], vector: [[0, 0]], vnr: 0, play: false,
+            setMapOffset: noop, addSpect: noop, countPps: noop,
+            _lmConnRx() { rxConn++; wLm._lmConnState = 'open'; },
+            _lmWuRx() { wuRx++; },
+            onMobileData: noop
+        };
+        wCtx.lmProtocolAdapterFor = () => ({ onMessage(c: { handleMessage(d: DataView): void }, m: { data: ArrayBuffer }) { c.handleMessage(new DataView(m.data)); } });
+        wCtx.legendmod = wCtx.LM = wCtx.ogario = wLm;
+        wCtx.window = wCtx;
+        vm.createContext(wCtx);
+        vm.runInContext(byteReaderSrc, wCtx);
+        for (const rel of [
+            'LMexpress/engine/core/protocols/opcode-readers.js',
+            'LMexpress/engine/core/world/map-bounds.js',
+            'LMexpress/engine/core/world/ws-receive.js',
+            'LMexpress/engine/core/world/ws-packet-guard.js',
+            'LMexpress/engine/core/world/packet-dispatcher.js',
+            'LMexpress/engine/core/world/proto-arena.js',
+            'LMexpress/engine/core/world/private-world-updates.js',
+            'LMexpress/engine/core/world/agar-world-updates.js'
+        ]) {
+            vm.runInContext(rdW(rel), wCtx, { filename: rel });
+        }
+        const onMsg = (wLm as { onMessage(m: { data: ArrayBuffer }): void }).onMessage.bind(wLm);
+        let innerBytes: Uint8Array = new Uint8Array([64]);
+        wLm.decompressMessage = () => Object.assign(innerBytes, {
+            readUInt8: (o: number) => innerBytes[o],
+            readDoubleLE: (o: number) => new DataView(innerBytes.buffer, innerBytes.byteOffset, innerBytes.byteLength).getFloat64(o, true)
+        });
+        const feed255 = (u8: Uint8Array): void => { innerBytes = u8; onMsg({ data: new Uint8Array([255, 1, 0, 0, 0, 1]).buffer }); };
+        const bad0 = Number(wLm._lmBadPktN || 0), ign0 = Number(wLm._lmIgnPktN || 0);
+        feed255(new Uint8Array([64]));
+        const nanB = new Uint8Array(33); nanB[0] = 64; new DataView(nanB.buffer).setFloat64(1, NaN, true);
+        feed255(nanB);
+        const badAfterBorders = Number(wLm._lmBadPktN || 0) - bad0;
+        feed255(new Uint8Array([199]));
+        const ignAfterUnknown = Number(wLm._lmIgnPktN || 0) - ign0;
+        const after03 = wLm.lastValidPacket === 123 && wLm._lmConnWatchTimer === 77 && clearedWatch === 0 && rxConn === 0 &&
+            badAfterBorders === 2 && ignAfterUnknown === 1 && ctrs.invalidPackets === 2;
+
+        /* RA-04-05: 241 with connectionIntegrity=true and generateClientKey returning null closes socket once and rejects packet */
+        wLm.connectionIntegrity = true;
+        wLm.generateClientKey = () => null;
+        onMsg({ data: new Uint8Array([241, 1, 0, 0, 0]).buffer });
+        const badAfter241 = Number(wLm._lmBadPktN || 0) - bad0;
+        const after05 = closed241 === 1 && wLm.lastValidPacket === 123 && wLm._lmConnWatchTimer === 77 &&
+            clearedWatch === 0 && rxConn === 0 && badAfter241 === 3;
+        wLm.connectionIntegrity = false;
+
+        /* Same-socket world abort (RE-AUDIT TAB 04): updateCells replaces indexedCells on same sock/seq and returns false */
+        const origUpdate = wLm.updateCells;
+        wLm.updateCells = function () { wLm.indexedCells = Object.create(null); return false; };
+        onMsg({ data: new Uint8Array([16, 0, 0]).buffer });
+        feed255(new Uint8Array([16, 0, 0]));
+        wLm.updateCells = origUpdate;
+        const afterAbort = wLm.lastValidPacket === 123 && wLm._lmConnWatchTimer === 77 && clearedWatch === 0 && rxConn === 0 && wuRx === 0 && Number(wLm._lmAbortedPktN || 0) === 2;
+
+        /* Normal valid control: ClearAll (18) / valid compressed 64 advances lastValidPacket and clears watchdog */
+        nowMs = 25000;
+        const okB = new Uint8Array(33); okB[0] = 64;
+        const od = new DataView(okB.buffer);
+        od.setFloat64(1, -7000, true); od.setFloat64(9, -7000, true); od.setFloat64(17, 7000, true); od.setFloat64(25, 7000, true);
+        feed255(okB);
+        const afterCommit = wLm.lastValidPacket === 25000 && wLm._lmConnWatchTimer === null && clearedWatch === 1 && rxConn === 1;
+
+        const okTab04 = after03 && after05 && afterAbort && afterCommit;
+        check('#146 RA-04-03, RA-04-05 & same-socket abort: compressed bad/unknown inner packets, null-key 241 close and aborted world updates never stamp lastValidPacket or clear handshake watchdog' +
+            (okTab04 ? '' : ' (' + JSON.stringify({ after03, after05, afterAbort, afterCommit, badAfterBorders, ignAfterUnknown, badAfter241, closed241, lastValid: wLm.lastValidPacket, timer: wLm._lmConnWatchTimer, wuRx, clearedWatch, rxConn, ctrs }) + ')'),
+            okTab04);
+    }
 }
 /* #146 LM-COMBO-WORLD-REENTRY: an event of a world update's apply (here the free spectate follow's eat
  * callback, as LMEvents 'kill' or a script could) starts another connection synchronously (new socket,

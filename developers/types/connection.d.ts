@@ -895,6 +895,8 @@ interface LmConnection {
     _lmRejectPkt?(): void;
     _lmIgnPktN?: number | undefined;
     _lmIgnorePkt?(): void;
+    _lmAbortedPktN?: number | undefined;
+    _lmAbortPkt?(): void;
     _lmGarixOwnAdopt(cellObj: LmCell, color: string | null): void;
     _lmGarixOwnRevoke(cellObj: LmCell): void;
     _lmGarixReconcileOwn(cellObj: LmCell, id: CellId, accountID: number | null, color: string | null, isFood: boolean, isVirus: boolean, isEjected: boolean): void;

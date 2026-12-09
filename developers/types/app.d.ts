@@ -753,7 +753,7 @@ interface LmApplication {
     _lmResetSentPartyData(fresh?: boolean): void;
     flushPartyData(): void;
     flushCells(): void;
-    sendResyncRequest(): void;
+    sendResyncRequest(): boolean | void;
     flushSkinsMap(): void;
     flushChatData(): void;
     /* the connected server (null / empty: nothing changes; ws-client.js passes legendmod.ws) */
