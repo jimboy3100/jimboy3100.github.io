@@ -378,13 +378,32 @@
             cur = { t: x[0], n: Math.max(1, x[1]) };
         });
         flushSplit();
+        /* an entry of a list sorted by time within [t - before, t + after]: a binary search for the first
+         * at or after the window's start (a scan of the whole list per sample made a long recording's
+         * bookmarks cost samples x events, #146 LM-DEEP-REPLAY-10) */
         var near = function (list, t, before, after) {
-            for (var i = 0; i < list.length; i++)
-                if (list[i][0] >= t - before && list[i][0] <= t + after)
+            var lo = 0, hi = list.length, from = t - before;
+            while (lo < hi) {
+                var mid = (lo + hi) >> 1;
+                if (list[mid][0] < from)
+                    lo = mid + 1;
+                else
+                    hi = mid;
+            }
+            return lo < list.length && list[lo][0] <= t + after;
+        };
+        var splitMarks = marks.filter(function (m) { return m.k === 'split'; }).map(function (m) { return [m.t]; });
+        /* the splits seen in the samples, in sample order: sorted while the samples are (readSidecar
+         * sorts them; a live recording records them in order), else looked through one by one */
+        var jumps = [], jumpsSorted = true;
+        var nearJump = function (t, before, after) {
+            if (jumpsSorted)
+                return near(jumps, t, before, after);
+            for (var j = 0; j < jumps.length; j++)
+                if (jumps[j][0] >= t - before && jumps[j][0] <= t + after)
                     return true;
             return false;
         };
-        var splitMarks = marks.filter(function (m) { return m.k === 'split'; }).map(function (m) { return [m.t]; });
         /* from the samples: cells jump (splits not sent by this client), 1st place, big loss/gain */
         var prev = null, maxWin = [], wasFirst = false, lostFirstAt = -Infinity, lossCool = -Infinity, gainCool = -Infinity;
         var noKillEvents = !kills.length;
@@ -392,9 +411,11 @@
             var t = s[i], m = s[i + 1], c = s[i + 2], pos = s[i + 3];
             if (t > endT)
                 break;
-            if (prev && t - prev.t <= 700 && c - prev.c >= 6 && !near(splitMarks, t, 1000, 1000) && !near(viruses, t, 700, 100)) {
+            if (prev && t - prev.t <= 700 && c - prev.c >= 6 && !near(splitMarks, t, 1000, 1000) && !nearJump(t, 1000, 1000) && !near(viruses, t, 700, 100)) {
                 marks.push({ t: prev.t, k: 'split', v: c, n: c - prev.c });
-                splitMarks.push([prev.t]);
+                if (jumps.length && prev.t < jumps[jumps.length - 1][0])
+                    jumpsSorted = false;
+                jumps.push([prev.t]);
             }
             if (pos === 1 && !wasFirst && t - lostFirstAt >= 5000)
                 marks.push({ t: t, k: 'top1', v: m, n: 1 });
@@ -429,7 +450,7 @@
         marks = marks.filter(function (mk) {
             if (mk.k !== 'loss')
                 return true;
-            return !deaths.some(function (d) { return d[0] >= mk.t && d[0] - mk.t <= 1500; });
+            return !near(deaths, mk.t, 0, 1500);
         });
         marks.sort(function (a, b) { return a.t - b.t; });
         return marks;
@@ -613,8 +634,13 @@
     function viewBytes(dv) { return new Uint8Array(dv.buffer, dv.byteOffset || 0, dv.byteLength); }
     function packPackets(list) {
         var total = 0, i;
-        for (i = 0; i < list.length; i++)
-            total += list[i] ? list[i].byteLength : 0;
+        for (i = 0; i < list.length; i++) {
+            var len = list[i] ? list[i].byteLength : 0;
+            /* one packet within the budget of a .lm file's, as unpackPackets reads it (#146 LM-DEEP-REPLAY-09) */
+            if (len > LIMITS.packetBytes)
+                throw limitErr('packet ' + i);
+            total += len;
+        }
         /* checked before the copy is allocated */
         if (list.length > LIMITS.packets)
             throw limitErr('packets');
@@ -630,18 +656,29 @@
         }
         return { buf: buf.buffer, lens: lens.buffer };
     }
+    /* a stored entry's packet buffer and lengths as packPackets writes them, within the budgets of a
+     * .lm file (LIMITS: packets, one packet, all bytes) and with the lengths covering the buffer
+     * exactly; a library entry (a script's, an old or damaged one) was copied with a packet over the
+     * size limit, past the byte budget, or with bytes no packet held (#146 LM-DEEP-REPLAY-09) */
+    function packedOk(buf, lens) {
+        if (!(buf instanceof ArrayBuffer) || !(lens instanceof ArrayBuffer) || lens.byteLength % 4)
+            return false;
+        var L = new Uint32Array(lens), sum = 0;
+        if (L.length > LIMITS.packets || buf.byteLength > LIMITS.bytes)
+            return false;
+        for (var i = 0; i < L.length; i++) {
+            if (L[i] > LIMITS.packetBytes)
+                return false;
+            sum += L[i];
+        }
+        return sum === buf.byteLength;
+    }
     /* each packet gets its own buffer, like live ones (some handlers read data.buffer) */
     function unpackPackets(buf, lens) {
-        if (!(buf instanceof ArrayBuffer) || !(lens instanceof ArrayBuffer) || lens.byteLength % 4)
-            return null;
-        var L = new Uint32Array(lens), off = 0, i, sum = 0;
         /* the lengths must fit the stored bytes before any packet is copied */
-        if (L.length > LIMITS.packets)
+        if (!packedOk(buf, lens))
             return null;
-        for (i = 0; i < L.length; i++)
-            sum += L[i];
-        if (sum > buf.byteLength)
-            return null;
+        var L = new Uint32Array(lens), off = 0, i;
         var out = new Array(L.length);
         for (i = 0; i < L.length; i++) {
             if (off + L[i] > buf.byteLength)
@@ -2424,8 +2461,11 @@
         if (!arr)
             return null;
         var spec = savedSpec(key, (window.RecordedArenasSpecifications || {})[key]);
+        /* any Studio data it has goes with it: estimated times say only that the packets' times are not
+         * known, its samples, events, cursor points and clip start were dropped (#146 LM-DEEP-REPLAY-08) */
+        var rs = arr._lmSide;
         var side = arr._lm ? makeSidecar(arr._lm, arr.length)
-            : arr._lmSide && (!arr._lmSide.est || arr._lmSide.p || (arr._lmSide.dl && arr._lmSide.dl.length)) ? sideOut(arr._lmSide, arr.length) : null;
+            : rs && (!rs.est || rs.p || (rs.dl && rs.dl.length) || rs.s.length || rs.e.length || rs.c.length || rs.start > 0) ? sideOut(rs, arr.length) : null;
         return lmFileParts(arr.slice(0, arr.length), spec, side);
     }
     /* a file or link that could not be opened: told, the game goes on */
@@ -2874,7 +2914,15 @@
         }
     };
     /* the library for scripts and the smoke test */
-    RS.store = { list: libList, get: libGet, put: libPut, update: libUpdateMeta, remove: libDelete };
+    /* a script's entry: its packets as the library reads them back (unpackPackets), as many as the
+     * entry says; refused before anything is written (#146 LM-DEEP-REPLAY-09) */
+    function scriptPut(meta, data) {
+        var m = validateRecord(meta);
+        if (!m || !data || !packedOk(data.buf, data.lens) || data.lens.byteLength / 4 !== m.packets)
+            return Promise.reject(new Error('invalid entry'));
+        return libPut(m, data);
+    }
+    RS.store = { list: libList, get: libGet, put: scriptPut, update: libUpdateMeta, remove: libDelete };
     /* RP-CLOCK (replay-runtime.js lmReplayClockMs): the packets handled of the session the main client plays,
      * also between the slices of a rebuild (the replay bar holds a step's target meanwhile); else null */
     RS.committedPosition = function (lm) { return lm && lm === LM() && active() && REC && lm.playingReplayServer === REC.key ? P.pos : null; };

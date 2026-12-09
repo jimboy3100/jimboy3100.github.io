@@ -2374,6 +2374,42 @@ function verifyAutoJoinLifecycle() {
                 assert.equal(f.ctx.autoPlay, true);
                 assert.equal(f.values['#nick'], 'LM Autoplay');
             }],
+        /* #146 LM-SEARCH-15: the exact nickname before a longer one listed first (before: AliceFan's server) */
+        ['exact nickname first', {}, (f) => { f.ctx.joinPLAYERonstart(); f.clients[0].finish([record('aliceFan', 'other'), record(' ALICE ', 'correct')]); }, (f) => {
+                assert.deepEqual(connections(f), [['connectto', 'correct', 'lm-launch']], 'LM-SEARCH-15: the exact nickname is followed');
+            }],
+        ['server-only match is no player', {}, (f) => { f.ctx.joinPLAYERonstart(); f.clients[0].finish([record('bob', 'alice-arena')]); }, (f) => {
+                assert.equal(connections(f).length, 0, 'LM-SEARCH-15: a record that matched by its server is not followed');
+            }],
+        /* #146 LM-SEARCH-16: ?player= with autoplay: nothing before the lookup; the autoplay starts once the
+         * found server's join made its connection (before: Play and autoplay at once, on the server open then) */
+        ['autoplay waits for the player\'s server', {}, (f) => {
+                const ready = [];
+                f.ctx.LM.server.whenServerTokenReady = (cb) => { ready.push(cb); return () => { }; };
+                f.ctx.autoplayplayer = 'yes';
+                f.ctx.joinPLAYERonstart();
+                assert.equal(f.ctx.autoPlay, undefined, 'LM-SEARCH-16: no autoplay before the lookup');
+                assert.equal(f.values['#nick'], 'me');
+                f.clients[0].finish([record()]);
+                assert.equal(f.ctx.autoPlay, undefined, 'LM-SEARCH-16: no autoplay before the join connected');
+                assert.equal(ready.length, 1);
+                ready[0]('arena');
+            }, (f) => {
+                assert.equal(f.ctx.autoPlay, true);
+                assert.equal(f.values['#nick'], 'LM Autoplay');
+                assert.equal(f.timers.size, 0, 'the bound timer is cleared');
+            }],
+        ['autoplay: another server joined meanwhile', {}, (f) => {
+                const ready = [];
+                f.ctx.LM.server.whenServerTokenReady = (cb) => { ready.push(cb); return () => { }; };
+                f.ctx.autoplayplayer = 'yes';
+                f.ctx.joinPLAYERonstart();
+                f.clients[0].finish([record()]);
+                ready[0]('elsewhere');
+            }, (f) => { assert.equal(f.ctx.autoPlay, undefined); assert.equal(f.values['#nick'], 'me'); }],
+        ['autoplay: player not found plays here', {}, (f) => { f.ctx.autoplayplayer = 'yes'; f.ctx.joinPLAYERonstart(); f.clients[0].finish([]); }, (f) => {
+                assert.equal(f.ctx.autoPlay, true);
+            }],
         ['duplicate script', {}, (f) => {
                 const before = f.ctx.joinPLAYERonstart;
                 vm.runInContext(script, f.ctx);
@@ -2579,6 +2615,41 @@ function verifyServerSearch() {
     texts['#leaderboard-positions'] = '1. Alice 2. Carol';
     ctx.searchPlayer('1. Alice 2. Alice 3. Alice 4. Bob');
     assert(clicks.includes('#server-reconnect'), 'LM-DEEP-SEARCH-02: Alice three times is one name, Bob is missing');
+    /* LM-SEARCH-13: the search reads the board the server sent, not the shown column (row limit 1:
+     * before, HiddenPlayer in row 2 was "not here" and the search hopped) */
+    reset();
+    texts['#leaderboard-positions'] = '1. Alice';
+    const lbConn = ctx.legendmod;
+    lbConn.leaderboard = [{ nick: 'Alice' }, { nick: 'HiddenPlayer' }];
+    ctx.searchPlayer('HiddenPlayer');
+    assert(!clicks.includes('#server-reconnect') && !ctx.searching, 'LM-SEARCH-13: a player past the shown rows is found here');
+    reset();
+    ctx.searchPlayer('Nobody');
+    assert(clicks.includes('#server-reconnect'), 'LM-SEARCH-13: a name on no row still hops');
+    delete lbConn.leaderboard;
+    timers.clear();
+    /* LM-SEARCH-14: the join notice reads the session's server, not the token box; only the newest join
+     * speaks (before: a replaced join said its server was not available) */
+    const connectto = ctx.connectto;
+    const notAvail = () => toasts.filter((t) => t === 'error:lmx.ex.serverNotAvailable').length;
+    const app = { serverToken: 'old' };
+    ctx.application = app;
+    reset();
+    connectto('arenaA');
+    connectto('arenaB');
+    app.serverToken = 'arenab';
+    fire(1500);
+    assert.equal(notAvail(), 0, 'LM-SEARCH-14: a replaced join and a made one say nothing');
+    reset();
+    connectto('arenaC');
+    fire(1500);
+    assert.equal(notAvail(), 1, 'LM-SEARCH-14: a join that made no connection is said');
+    reset();
+    connectto('arenaD');
+    app.serverToken = 'elsewhere';
+    fire(1500);
+    assert.equal(notAvail(), 0, 'LM-SEARCH-14: another server joined meanwhile: no notice');
+    delete ctx.application;
     /* LM-SEARCH-05: an address is connected, not searched as a nickname with server hops */
     reset();
     realSearch('wss://example.test:8443/arena-a');
@@ -3170,6 +3241,25 @@ async function verifyUserscriptPluginLifecycle() {
     els['Userscripttexture4'].value = 'window.__x = 1;';
     ctx.jQuery('#userscriptBtn4').click();
     assert.equal(LMPlugins.list()[3].status, 'injected', 'R11/S4: self-removing legacy script settles as injected (unverified)');
+    /* #146 LM-MED-US-DRAFT: the code edited (and saved) while its URL downloads is newer than the download,
+     * which replaces nothing and runs nothing (before: box, saved code and runtime copy overwritten, Run clicked) */
+    {
+        const fetchesBefore = fetches.length;
+        els['Userscripttexture1'].value = 'saved draft';
+        els['UserscriptA'].value = 'https://example.com/draft.js';
+        jq('#UserscriptA').blur();
+        assert.equal(fetches.length, fetchesBefore + 1, 'US-DRAFT setup: the download started');
+        els['Userscripttexture1'].value = '// newer user draft';
+        jq('#Userscripttexture1').blur();
+        delete ctx.window._lmUsRan[1];
+        fetches[fetches.length - 1].resolve({ ok: true, status: 200, text: async () => '// fetched older intent' });
+        for (let i = 0; i < 6; i++)
+            await Promise.resolve();
+        assert.equal(els['Userscripttexture1'].value, '// newer user draft', 'LM-MED-US-DRAFT: the newer draft stays in the box');
+        assert.equal(ls.get('Userscripttexture1'), '// newer user draft', 'LM-MED-US-DRAFT: the newer draft stays saved');
+        assert.equal(ls.get('win:Userscripttexture1'), '// newer user draft', 'LM-MED-US-DRAFT: the runtime copy keeps the newer draft');
+        assert.equal(ctx.window._lmUsRan[1], undefined, 'LM-MED-US-DRAFT: the download runs nothing');
+    }
     /* S1 & S2 (#133): throwing onDisable OR async Promise onDisable locks slot reloadRequired across retries */
     const s1Code = '// ==LMPlugin==\n// @name S1\n// @id s1-pl\n// ==/LMPlugin==\n';
     els['Userscripttexture2'].value = s1Code;

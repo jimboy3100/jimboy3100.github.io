@@ -2855,8 +2855,8 @@ const roomPage = () => {
     const env = fakedom.makeEnv({}, {
         navigator: {},
         _lmMhT: (_k, en) => en, _lmTH: (_k, en) => en, lmT: (k) => k,
-        fetch: (url) => new Promise((resolve) => {
-            asks.push({ path: String(url).replace(/^.*\/el-rooms\//, ''), answer: (status, data) => resolve({ status, text: () => Promise.resolve(data === undefined ? '' : JSON.stringify(data)) }) });
+        fetch: (url, init) => new Promise((resolve) => {
+            asks.push({ path: String(url).replace(/^.*\/el-rooms\//, ''), body: String(init && init.body || ''), answer: (status, data) => resolve({ status, text: () => Promise.resolve(data === undefined ? '' : JSON.stringify(data)) }) });
         })
     });
     env.doc.createElementNS = (_ns, t) => fakedom.makeEl(env.doc, t);
@@ -2908,6 +2908,25 @@ pending.push((async () => {
     const c500 = await run(500, 'during');
     check('private room: a failed Close room after its window was closed keeps the room; its connection that ended meanwhile is reported (lost, Rejoin window)', /^ABCDEF true \{"ABCDEF".* ABCDEF window$/.test(c500), c500);
 })());
+/* #146 LM-MED-ROOM-CONFIRM: the Close room confirm is for the room shown when it was asked: another tab
+ * that owns a newer room meanwhile makes the Yes close nothing and ask again (before: the newer room
+ * DEF567 was closed); asked again, it closes that room */
+(() => {
+    const p = roomPage(), store = p.ctx.localStorage;
+    const keyA = { k: 'abcdefghijklmnop1234', t: Date.now() - 2000 };
+    store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABC234: keyA }));
+    p.ctx._lmRoomOpen();
+    p.click('lm-room-closeroom');
+    const named = p.env.doc.getElementById('lm-room-ownname');
+    const shown = !!named && named.style.display !== 'none' && named.textContent.indexOf('ABC234') >= 0;
+    store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABC234: keyA, DEF567: { k: 'qrstuvwxyzabcdef5678', t: Date.now() - 1000 } }));
+    p.click('lm-room-closeyes');
+    const stale = p.asks.filter((a) => a.path === 'close').length;
+    p.click('lm-room-closeroom');
+    p.click('lm-room-closeyes');
+    const closes = p.asks.filter((a) => a.path === 'close').map((a) => JSON.parse(a.body).code);
+    check('#146 LM-MED-ROOM-CONFIRM: the confirm names its room; a Yes after the owned rooms changed closes nothing, asked again it closes the room shown', shown && stale === 0 && closes.join() === 'DEF567', JSON.stringify({ shown, stale, closes }));
+})();
 /* the room link's QR code (_lmQrSvg): both copies of its format information (error correction M and
  * the mask) hold the same valid word where ISO 18004 puts them; the copy beside the top-left finder
  * was transposed (row and column swapped), so a reader of that copy found no valid format */
@@ -4837,7 +4856,9 @@ pending.push((async () => {
         const unit = Object.assign(Object.create(ctx.Spect.prototype), {
             integrity: true, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0,
             _lmSpawn(k) { log.push('spawn:' + k); return true; }, _lmUnitSync() { },
-            sendGplusToken(t) { log.push('gtoken:' + t); }, sendFbToken(t) { log.push('fbtoken:' + t); },
+            /* as sendAccessToken: a sent token marks the socket (accessTokenSent) */
+            sendGplusToken(t) { log.push('gtoken:' + t); this.accessTokenSent = true; },
+            sendFbToken(t) { log.push('fbtoken:' + t); this.accessTokenSent = true; },
             getTheOppositeSocialToken() { log.push('old flow'); }
         });
         const fn = (n) => ctx[n];
@@ -4985,7 +5006,9 @@ pending.push((async () => {
     const unit = (n) => {
         const log = [];
         return { log, u: { integrity: true, connectionGeneration: 1, slotId: n, number: n, closedByUser: false, accessTokenSent: false,
-                sendGplusToken(t) { log.push('g:' + t); }, sendFbToken(t) { log.push('fb:' + t); }, getTheOppositeSocialToken() { log.push('old flow'); } } };
+                sendGplusToken(t) { log.push('g:' + t); this.accessTokenSent = true; },
+                sendFbToken(t) { log.push('fb:' + t); this.accessTokenSent = true; },
+                getTheOppositeSocialToken() { log.push('old flow'); } } };
     };
     const s = boot();
     const save = s.fn('lmMbAccSave');
@@ -5018,6 +5041,106 @@ pending.push((async () => {
     const after = pick(p4.u), l2 = list();
     check('mbacc the remove button drops the account: gone from the list and the store, no unit picks it again, the old flow\'s cached token of it goes too; P2 plays on', !!before && before.id === 'f:99' && after === null && l2.length === 1 && l2[0].id === 'g:old' && s.rows().length === 1 &&
         s.master.accessTokenGPlus === null && p2.log.join() === 'g:jwt.u2.a', JSON.stringify({ before, after, l2: l2.map((a) => a.id), cached: s.master.accessTokenGPlus, p2: p2.log }));
+})();
+/* #146 LM-ACC-01..03: the saved multibox accounts' send result, token revision and unit wait (the real
+ * spect/mb-login.js with fake timers and a held One Tap). Each fails on the old code. */
+(() => {
+    const mbSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
+    const nowS = Math.floor(Date.now() / 1000);
+    const boot = (accounts) => {
+        let clock = 0;
+        const timers = [];
+        let tid = 0;
+        const held = [];
+        const store = { lmMbAccounts: JSON.stringify(accounts.map((a) => ({
+                id: 'g:' + a.sub, provider: 'google', name: a.sub, email: a.sub + '@example.com', token: 'jwt.' + a.sub + '.' + a.exp, exp: a.exp * 1000, used: 1
+            }))) };
+        const ctx = {
+            master: { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null },
+            console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
+            setInterval() { return 0; }, addEventListener() { },
+            setTimeout(fn, ms) { timers.push({ at: clock + ms, fn, id: ++tid }); return tid; },
+            clearTimeout(id) { const i = timers.findIndex((t) => t.id === id); if (i >= 0)
+                timers.splice(i, 1); },
+            localStorage: { getItem: (k) => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
+            document: { getElementById: () => null, addEventListener() { } },
+            toastr: { warning() { }, info() { } }, lmT: (k) => k, _lmG1e: (s) => String(s),
+            _lmDecodeJwtPayload: (t) => {
+                const p = typeof t === 'string' ? t.split('.') : [];
+                return p[0] === 'jwt' ? { sub: p[1], exp: Number(p[2]), email: p[1] + '@example.com' } : null;
+            },
+            _lmGisRefresh: (cb, email) => { held.push({ email, cb }); }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(mbSrc, ctx);
+        const advance = (ms) => {
+            const end = clock + ms;
+            for (;;) {
+                timers.sort((a, b) => a.at - b.at || a.id - b.id);
+                const t = timers[0];
+                if (!t || t.at > end)
+                    break;
+                timers.shift();
+                clock = t.at;
+                t.fn();
+            }
+            clock = end;
+        };
+        const fn = (n) => ctx[n];
+        const acc = (sub) => fn('lmMbAccById')('g:' + sub);
+        return { ctx, fn, acc, held, advance, now: () => clock };
+    };
+    const unit = (n, accepts) => {
+        const log = [];
+        const u = { integrity: true, connectionGeneration: 1, slotId: n, number: n, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0,
+            sendGplusToken(t) { log.push('g:' + t); if (accepts)
+                u.accessTokenSent = true; },
+            sendFbToken(t) { log.push('fb:' + t); if (accepts)
+                u.accessTokenSent = true; },
+            getTheOppositeSocialToken() { log.push('old flow'); }, _lmSpawn(k) { log.push('spawn:' + k); } };
+        return { u, log };
+    };
+    const far = nowS + 3600;
+    /* LM-ACC-01: the send refused (socket closed, no cipher): not reported as logged in, the account free
+     * for another unit, no "used by P2" (before: true, kept as P2's, P3 could not take it) */
+    {
+        const b = boot([{ sub: 'a', exp: far }]);
+        const p2 = unit(2, false), p3 = unit(3, true);
+        const login = b.fn('lmMbAccLogin');
+        const r2 = login(p2.u);
+        const a = b.acc('a');
+        const p3pick = b.fn('lmMbAccPick')(p3.u);
+        const r3 = login(p3.u);
+        check('#146 LM-ACC-01: a saved account\'s token refused on P2\'s socket: not logged in (the old flow runs), the account free, P3 logs in with it', r2 === false && p2.log.join() === 'g:jwt.a.' + far && !!p3pick && p3pick.id === 'g:a' && r3 === true && a.unit === p3.u && a.by === 'P3', JSON.stringify({ r2, p2: p2.log, pick: p3pick && p3pick.id, r3, by: a.by }));
+    }
+    /* LM-ACC-02: a silent refresh started before a newer login of the account answers with its older token:
+     * the newer one stays (before: the old token and its earlier expiry were saved over it and sent) */
+    {
+        const b = boot([{ sub: 'b', exp: nowS - 60 }]);
+        const p4 = unit(4, true);
+        const started = b.fn('lmMbAccLogin')(p4.u);
+        b.fn('lmMbAccSave')('google', 'jwt.b.' + (far + 600));
+        const one = b.held.length;
+        if (b.held[0])
+            b.held[0].cb('jwt.b.' + far);
+        const a = b.acc('b');
+        check('#146 LM-ACC-02: a refresh that answers after a newer login of the same account keeps the newer token and expiry; the unit logs in with it', started === true && one === 1 && a.token === 'jwt.b.' + (far + 600) && a.exp === (far + 600) * 1000 && p4.log.join() === 'g:jwt.b.' + (far + 600), JSON.stringify({ started, one, token: a.token, p4: p4.log }));
+    }
+    /* LM-ACC-03: a unit's login behind two background refreshes (One Tap never answers): its refresh goes
+     * next and its wait ends 20 s after its request (before: FIFO, 60 s) */
+    {
+        const b = boot([{ sub: 'c1', exp: nowS - 60 }, { sub: 'c2', exp: nowS - 60 }, { sub: 'c3', exp: nowS - 60 }]);
+        const refresh = b.fn('lmMbAccRefresh');
+        refresh(b.acc('c1'), () => { });
+        refresh(b.acc('c2'), () => { });
+        const p5 = unit(5, true);
+        b.acc('c3').unit = p5.u;
+        const started = b.fn('lmMbAccLogin')(p5.u);
+        b.advance(20000);
+        const at20 = p5.log.join(), order = b.held.map((h) => h.email.split('@')[0]).join();
+        check('#146 LM-ACC-03: a unit\'s saved-account refresh goes before the queued background ones and its wait ends 20 s after its request (the old flow then)', started === true && at20 === 'old flow' && order === 'c1,c3', JSON.stringify({ started, at20, order, now: b.now() }));
+    }
 })();
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
@@ -7816,7 +7939,8 @@ pending.push((async () => {
         const gToken = 'eyJhbGciOiJub25lIn0.' + jwtPayload + '.sig';
         const u = {
             number: 2, _lmAccClick: 1, _lmPendProv: 'google', MultiTokenReady: (t, ty) => logins.push(ty + ':' + t),
-            sendGplusToken: (t) => logins.push('g:' + t), sendFbToken: (t) => logins.push('f:' + t),
+            /* as sendAccessToken: a sent token marks the socket (accessTokenSent) */
+            sendGplusToken: (t) => { logins.push('g:' + t); u.accessTokenSent = true; }, sendFbToken: (t) => { logins.push('f:' + t); u.accessTokenSent = true; },
             _lmSpawn: (w) => spawns.push(w), _lmPendBound: () => true, facebook2: '', google2: ''
         };
         const store = {};
