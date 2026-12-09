@@ -3935,6 +3935,126 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             JSON.stringify({ sharedEnt, eatenA: !!pelA._lmFoodEaten, entA: !!pelA._lmFoodEnt, inList: list.includes(pelA), ax: pelA.x }));
         fApp._applyAbsoluteVnr(0);
     }
+    /* RA-06-01: actual food store, feed eligibility and orientation state, without a render
+     * between demotion and eat. Positive controls preserve valid local/duplicate eats. */
+    {
+        rCtxObj.performance = { now: () => 1000 };
+        vm.runInContext('var lmRA06OriMethods = {' +
+            ['_lmOriSet', '_lmFeedOk'].map(n => uxfAst.symbol(n)).join(',\n') + '};', rCtx);
+        const rows = vm.runInContext(`
+(function () {
+    const LM = window.legendmod, results = [];
+    for (const mode of ['demotion', 'quarantine', 'dead', 'staleActor', 'stalePeer', 'validEat', 'recovery', 'mainEats', 'staleVerified', 'threeSources', 'revAndDemote']) {
+        lmObsResetAll();
+        LM._lmCoordRev = 0;
+        const sp = Object.assign({
+            number: 1, connectionGeneration: 1, integrity: true, mapOffsetFixed: true, _lmOri: 'VERIFIED',
+            _lmTileQuarantined() { return !!this.quarantined; }, getX: x => x, getY: y => y
+        }, lmRA06OriMethods);
+        const sp2 = Object.assign({}, sp, { number: 2 });
+        window.spects = [sp, sp2];
+        const make = (id, src) => ({ id, x: 1000, y: 2000, targetX: 1000, targetY: 2000, size: 10, targetSize: 10, isFood: true, removed: false, spectator: src, _lmGen: 1 });
+        const a = make(1, 0), b = make(2, 1), c = make(3, 2);
+        LM.food = [a]; LM.cells = [a, b]; LM.indexedCells = {1:a, 2:b};
+        const observations = [a,b];
+        if (mode === 'threeSources') { observations.push(c); LM.cells.push(c); LM.indexedCells[3] = c; }
+        for (const cell of observations) { lmObsTrack(cell, cell.spectator); lmFoodAdd(cell); }
+        const linked = !!a._lmFoodEnt && a._lmFoodEnt === b._lmFoodEnt;
+        if (mode === 'demotion' || mode === 'recovery' || mode === 'threeSources') sp._lmOriSet('CONFLICTED');
+        if (mode === 'quarantine' || mode === 'revAndDemote') sp.quarantined = true;
+        if (mode === 'revAndDemote') LM._lmCoordRev++;
+        if (mode === 'dead') { sp.player = true; sp.active = false; }
+        if (mode === 'staleActor' || mode === 'stalePeer') sp.connectionGeneration = 2;
+        if (mode === 'recovery') {
+            sp._lmOriSet('VERIFIED'); lmFoodDrawList();
+            const restored = !!b._lmFoodEnt && a._lmFoodEnt === b._lmFoodEnt;
+            b.removed = true; lmFoodRemove(b, true); lmObsUntrack(b);
+            results.push({name:mode, pass:linked && restored && !!a._lmFoodEaten && !b._lmFoodEnt, detail:JSON.stringify({linked, restored, eaten:!!a._lmFoodEaten})});
+            continue;
+        }
+        if (mode === 'staleVerified') {
+            const prior = lmSrcContributes; lmSrcContributes = () => false;
+            lmFoodDrawList(); lmSrcContributes = prior;
+        }
+        const actor = mode === 'mainEats' || mode === 'stalePeer' ? a : mode === 'threeSources' ? c : b;
+        /* removeCell marks the local victim removed and leaves LM.food before the store step. */
+        actor.removed = true; if (actor === a) LM.food = [];
+        lmFoodRemove(actor, true); lmObsUntrack(actor);
+        const mainEaten = !!a._lmFoodEaten, peerEaten = !!b._lmFoodEaten;
+        const expected = mode === 'validEat' || mode === 'staleVerified' || mode === 'threeSources'
+            ? mainEaten && (mode !== 'threeSources' || !peerEaten)
+            : mode === 'mainEats' ? peerEaten : !mainEaten && !peerEaten;
+        results.push({name:mode, pass:linked && expected && !actor._lmFoodEnt, detail:JSON.stringify({linked, mainEaten, peerEaten, detached:!actor._lmFoodEnt})});
+    }
+    lmObsResetAll(); window.spects = []; LM.food = []; LM.cells = []; LM.indexedCells = {};
+    return results;
+})()`, rCtx) as Array<{ name: string; pass: boolean; detail: string }>;
+        for (const row of rows) check('RA-06-01 food ' + row.name, row.pass, row.detail);
+    }
+    /* RA-06-02: real packed views, real affine coordinate functions and actual held-to-step
+     * placement. The plain-point B48 check alone never exercised the angular slots. */
+    {
+        rCtxObj.drawRender = { scale: .061, _jellyFrameId: 2 };
+        rCtxObj.defaultSettings = { virusSpikesSize: 6 };
+        vm.runInContext('function ogarbasicassembly() {}', rCtx);
+        const readEngine = (relative: string): string => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', relative), 'utf8');
+        vm.runInContext(readEngine('spect/coords.js') + '\n' + readEngine('core/world/cell-jelly.js'), rCtx);
+        const wsAst = sourceAst.symbols(readEngine('core/world/world-state.js'), 'world-state.js');
+        vm.runInContext('window._lmMergeDescriptors(legendmod, {' +
+            ['prepareJellyCells', 'holdJellyCells', 'jellyInView'].map(n => wsAst.symbol(n)).join(',\n') + '});', rCtx);
+        const rows = vm.runInContext(`
+(function () {
+    const LM = window.legendmod, results = [];
+    const old = {ok:true,same:false,cx:0,cy:0,sx:1,sy:1,dx:0,dy:0,kx:1,ky:1,mx:0,my:0,mkx:1,mky:1};
+    const close = (a,b) => Math.abs(a-b) < 1e-6;
+    const snapshot = c => c.points.map((p,i) => [p.x,p.y,p.rl,c.pointsVel[i]]);
+    const same = (p,q) => close(p[0],q[0]) && close(p[1],q[1]) && p[2]===q[2] && p[3]===q[3];
+    const make = (n, kind) => {
+        const c = Object.assign(new ogarbasicassembly(), {id:10,x:1000,y:200,targetX:1000,targetY:200,_lmRawX:1000,_lmRawY:200,_lmGen:kind==='stale'?0:1,points:[],pointsVel:[],size:100,isVirus:kind==='virus',_lmJellyCX:1000,_lmJellyCY:200});
+        const buf = c.jellyFit(n);
+        for (let i=0;i<n;i++) { buf[i*3+2]=60+i; if (kind!=='liquid') c.pointsVel.push(i+.25); }
+        c.placeJellyPoints(c.x,c.y); return c;
+    };
+    for (const [name,n,kx,ky,kind] of [
+        ['x even',6,-1,1,'jelly'],['y odd',5,1,-1,'jelly'],['xy even',6,-1,-1,'jelly'],
+        ['x odd',5,-1,1,'jelly'],['scale',6,.8,1.3,'jelly'],['translation',6,1,1,'jelly'],
+        ['liquid',6,-1,1,'liquid'],['stale',6,-1,1,'stale'],['virus',100,-1,-1,'virus']
+    ]) {
+        const c = make(n,kind);
+        drawRender.scale = (n+.1)/100;
+        if (kind!=='liquid') LM.holdJellyCells([c]);
+        const original = snapshot(c);
+        const next = Object.assign({},old,{sx:kx<0?-1:1,sy:ky<0?-1:1,kx:Math.abs(kx),ky:Math.abs(ky),mx:50,my:-30});
+        lmTestReprojectUnit({number:2,connectionGeneration:1,_lmXf:()=>next,_lmForEachUnitCell:fn=>fn(c)},old);
+        const immediate = snapshot(c), held = c._lmJellyHeld, cx = c._lmJellyCX;
+        const expected = kind==='stale' ? original : original.map(p=>[kx*p[0]+50,ky*p[1]-30,p[2],p[3]]);
+        const exact = expected.every(p=>immediate.some(q=>same(p,q)));
+        let stable = true;
+        if (kind!=='liquid' && kind!=='stale') {
+            const out = LM.prepareJellyCells([c],[],false,0);
+            stable = out.length===1 && immediate.every((p,i)=>same(p,snapshot(c)[i]));
+        }
+        const settled = c.points.every((p,i)=>p.rl===100 && c.pointsVel[i]===0) && !held && Number.isNaN(cx);
+        const pass = kind==='liquid' ? exact && c.pointsVel.length===0 : kind==='stale' ? exact :
+            name==='x odd' || name==='scale' ? settled && stable : exact && stable;
+        results.push({name,pass,detail:JSON.stringify({exact,stable,settled,held})});
+    }
+    /* Global Rotate Map uses the same angular-state owner, including repeated flips. */
+    LM._lmSpecCellStop(); LM.vnr=0;
+    drawRender.scale=.061;
+    const c=make(6,'jelly'); LM.cells=[c]; LM.indexedCells={10:c};
+    const original=snapshot(c);
+    for (const rotation of [1,2,3,0,1,0]) {
+        LM.holdJellyCells([c]); window.application._applyAbsoluteVnr(rotation);
+        const immediate=snapshot(c), out=LM.prepareJellyCells([c],[],false,0);
+        const pass=out.length===1 && immediate.every((p,i)=>same(p,snapshot(c)[i]));
+        results.push({name:'global held-to-step rotation '+rotation,pass,detail:JSON.stringify({rotation,pass})});
+    }
+    results.push({name:'round trip restores angular radii and velocities',pass:original.every((p,i)=>same(p,snapshot(c)[i])),detail:'0→1→2→3→0→1→0'});
+    return results;
+})()`, rCtx) as Array<{ name: string; pass: boolean; detail: string }>;
+        for (const row of rows) check('RA-06-02 Jelly ' + row.name, row.pass, row.detail);
+    }
 }
 
 /* #146 B61, B62: the real gamepad.js, hotkeysCommand.js and input-handlers.js in one page.

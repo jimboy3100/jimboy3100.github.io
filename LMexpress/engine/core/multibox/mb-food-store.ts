@@ -670,6 +670,16 @@ function _lmFoodSyncOneSrc(src: ConnectionId): void {
     var F = _lmFood;
     if (!F.on || !(src > 0)) return;
     var sp = _lmFoodSpect(src);
+    /* RA-06-01: an orientation demotion, quarantine or dead unit is not food evidence.
+     * The frame's feed cache can still contain its links, even with an unchanged signature.
+     * Detach only this source; do not mark its authoritative observations eaten. */
+    if (!_lmFoodFeeds(sp)) {
+        F.feed.delete(src);
+        F.sig.delete(src);
+        var invalid = _lmSrcObs.get(src);
+        if (invalid) invalid.forEach(function (c) { if (c._lmFoodEnt) lmFoodRemove(c); });
+        return;
+    }
     var cur = _lmFoodSigOf(sp, _lmFoodChkSig), old = F.sig.get(src);
     if (old && Object.is(old[0], cur[0]) && Object.is(old[1], cur[1]) && Object.is(old[2], cur[2]) && Object.is(old[3], cur[3])) return;
     if (!old) F.sig.set(src, old = []);
@@ -692,7 +702,7 @@ function _lmFoodSyncBeforeOp(src?: ConnectionId, allSources?: boolean): void {
     var rev = _lmFoodCurRev();
     if ((F.coordRev || 0) !== rev) {
         _lmFoodReplaceAllNow();
-        return;
+        if (!F.on) return;
     }
     if (allSources) {
         F.sig.forEach(function (_old, s) { _lmFoodSyncOneSrc(s); });
@@ -718,6 +728,18 @@ function lmFoodAdd(cell: LmCell | null | undefined): void {
     }
     _lmFoodAttach(cell);
 }
+/* An irreversible cross-source eat needs current-generation evidence at both ends.
+ * The local victim has already been marked removed by removeCell: that is not a reason to
+ * refuse its legitimate eat. Unknown generations retain the old cached-core compatibility. */
+function _lmFoodEatCurrent(c: LmCell): boolean {
+    var src = _lmFoodSrcOf(c);
+    if (!(src > 0)) {
+        var LM = window.legendmod;
+        return !!LM && (c._lmGen === undefined || LM._connectSeq === undefined || c._lmGen === LM._connectSeq);
+    }
+    var sp = _lmFoodSpect(src);
+    return !!sp && _lmFoodFeeds(sp) && (c._lmGen === undefined || sp.connectionGeneration === undefined || c._lmGen === sp.connectionGeneration);
+}
 /* A pellet is gone from one connection (eaten, out of its view, its socket closed). Eaten (an eat
  * record, removeCell(true)): the pellet is gone from the world, so every other copy of it leaves the
  * list too and joins none again (_lmFoodEaten) until it is removed itself; before, the next copy was
@@ -738,11 +760,11 @@ function lmFoodRemove(cell: LmCell, eaten?: boolean): void {
         ent = cell._lmFoodEnt;
         if (!ent) return;
     }
-    if (eaten && ent.obs.length > 1) {
+    if (eaten && ent.obs.length > 1 && _lmFoodEatCurrent(cell) && ent.rep && _lmFoodEatCurrent(ent.rep)) {
         var held = _lmFood.eat, i, c;
         for (i = 0; i < ent.obs.length; i++) {
             c = ent.obs[i];
-            if (c === cell) continue;
+            if (c === cell || c.removed || !_lmFoodEatCurrent(c)) continue;
             c._lmFoodEaten = true;
             held.push(c);
         }
