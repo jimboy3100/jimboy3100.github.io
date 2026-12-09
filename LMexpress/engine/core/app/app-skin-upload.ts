@@ -438,6 +438,11 @@
             var paletteEntries = 0;
             var hasTRNS = false;
             var chunkOffset = 8; /* after 8-byte signature */
+            /* the image data (IDAT, after the palette) and the closing IEND with nothing after it are
+             * required, and the palette is whole entries that the bit depth can index: bytes without
+             * their image, or a palette of 4 bytes or of 3 entries at depth 1, went on to the account,
+             * token and upload steps (#146 LM-ENC-02) */
+            var plteBytes = -1, hasIDAT = false, idatFirst = false, hasIEND = false;
 
             while (chunkOffset + 12 <= imageUint8Array.length) {
                 var chunkLen = ihdrView.getUint32(chunkOffset, false);
@@ -457,20 +462,32 @@
 
                 if (chunkType === "PLTE") {
                     paletteEntries = chunkLen / 3;
+                    plteBytes = chunkLen;
+                    if (hasIDAT) idatFirst = true;
                 }
 
                 if (chunkType === "tRNS") {
                     hasTRNS = true;
                 }
 
+                if (chunkType === "IDAT") hasIDAT = true;
+
                 chunkOffset += 12 + chunkLen;
 
                 if (chunkType === "IEND") {
+                    hasIEND = true;
                     break;
                 }
             }
 
-            if (paletteEntries < 1 || paletteEntries > 16) {
+            if (!hasIDAT || !hasIEND || chunkOffset !== imageUint8Array.length) {
+                toastr.error(
+                    _lmG1tag('game1.tag.skin', 'game1.skin.truncated', [!hasIDAT ? 'IDAT' : 'IEND'])
+                );
+                return false;
+            }
+
+            if (plteBytes % 3 !== 0 || idatFirst || paletteEntries < 1 || paletteEntries > 16 || paletteEntries > (1 << pngBitDepth)) {
                 toastr.error(
                     _lmG1tag('game1.tag.skin', 'game1.skin.palette', [paletteEntries])
                 );

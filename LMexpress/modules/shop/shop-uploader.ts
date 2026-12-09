@@ -187,21 +187,34 @@
             window.module = undefined;
             window.require = undefined;
 
-            script.onload = function () {
-                window.module = savedModule;
-                window.require = savedRequire;
-                if (readyCheck()) {
-                    resolve();
-                } else {
-                    reject(new Error(id + ' loaded without exposing its API'));
-                }
-            };
-            script.onerror = function () {
-                window.module = savedModule;
-                window.require = savedRequire;
-                reject(new Error('Could not load ' + src));
-            };
-            document.head.appendChild(script);
+            /* one end for the load, the error, the 15 s bound and an append that throws: the page's
+             * module / require come back (unless something set them meanwhile), a failed script goes,
+             * and the promise settles once. Without the bound a script that never loaded kept the
+             * encoder (and every later image) waiting and the globals hidden; a throwing append left
+             * them hidden for good (#146 LM-ENC-01) */
+            var done = false, bound: ReturnType<typeof setTimeout> | null = null;
+            function finish(err: Error | null) {
+                if (done) return;
+                done = true;
+                if (bound !== null) clearTimeout(bound);
+                script.onload = null;
+                script.onerror = null;
+                if (window.module === undefined) window.module = savedModule;
+                if (window.require === undefined) window.require = savedRequire;
+                if (!err && !readyCheck()) err = new Error(id + ' loaded without exposing its API');
+                if (err) {
+                    if (script.parentNode) script.parentNode.removeChild(script);
+                    reject(err);
+                } else resolve();
+            }
+            script.onload = function () { finish(null); };
+            script.onerror = function () { finish(new Error('Could not load ' + src)); };
+            bound = setTimeout(function () { finish(new Error('Timed out loading ' + src)); }, 15000);
+            try {
+                document.head.appendChild(script);
+            } catch (e) {
+                finish(e instanceof Error ? e : new Error('Could not load ' + src));
+            }
         });
     }
 
@@ -536,6 +549,10 @@
         var colorType = pngBytes[25];
         var paletteEntries = 0;
         var offset = 8;
+        /* the image data (IDAT, after the palette) and the closing IEND with nothing after it are
+         * required, and the palette is whole entries that the bit depth can index: a file without its
+         * image, or a palette of 4 bytes or of 3 entries at depth 1, passed (#146 LM-ENC-02) */
+        var plteBytes = -1, idat = false, idatFirst = false, iend = false;
 
         while (offset + 12 <= pngBytes.length) {
             var chunkLength = view.getUint32(offset, false);
@@ -547,19 +564,28 @@
             }
             if (chunkType === 'PLTE') {
                 paletteEntries = chunkLength / 3;
+                plteBytes = chunkLength;
+                if (idat) idatFirst = true;
             }
+            if (chunkType === 'IDAT') idat = true;
             offset += 12 + chunkLength;
-            if (chunkType === 'IEND') break;
+            if (chunkType === 'IEND') { iend = true; break; }
         }
 
         if (width !== 512 || height !== 512) {
             return { valid: false, error: _t('lmx.sd.pngSize', [width + 'x' + height]) };
         }
-        if (colorType !== 3 || paletteEntries < 1 || paletteEntries > 16) {
+        if (!idat || !iend || offset !== pngBytes.length) {
+            return { valid: false, error: _t('lmx.sd.pngTruncated') };
+        }
+        if (colorType !== 3 || plteBytes % 3 !== 0 || idatFirst || paletteEntries < 1 || paletteEntries > 16) {
             return { valid: false, error: _t('lmx.sd.pngNotIndexed') };
         }
         if (bitDepth !== 1 && bitDepth !== 2 && bitDepth !== 4 && bitDepth !== 8) {
             return { valid: false, error: _t('lmx.sd.pngBitDepth') };
+        }
+        if (paletteEntries > (1 << bitDepth)) {
+            return { valid: false, error: _t('lmx.sd.pngNotIndexed') };
         }
 
         return { valid: true, paletteEntries: paletteEntries };
