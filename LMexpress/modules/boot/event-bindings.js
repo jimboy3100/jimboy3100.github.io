@@ -447,10 +447,8 @@
                     window.adres(null, $('#gamemode').val(), $('#region').val());
             }, 50);
         });
-        $('#server-join').click(function () { if (typeof window.adres === 'function')
-            window.adres(null, null, null); });
-        $('#server-connect').click(function () { if (typeof window.adres === 'function')
-            window.adres(null, null, null); });
+        /* Join/Connect address waits are installed by app-ui-bindings, after the new
+         * explicit choice cancels old launch and metadata work, before the actual join. */
     }
     LM.boot.bindEvents = function () {
         bindLeaderboardCopyAndServerButtons();

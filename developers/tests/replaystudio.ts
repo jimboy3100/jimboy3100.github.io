@@ -2022,8 +2022,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const eTok = mkSkinsEnv();
             eTok.app.ws = 'wss://old.example:443'; eTok.app.createServerToken();
             const hadOld = eTok.app.serverToken === 'old.example:443';
-            eTok.app.ws = 'wss://weird.agario.unknown/path'; eTok.app.createServerToken();
+            eTok.app.ws = 'wss://weird.agar.io/path'; eTok.app.createServerToken();
             const clearedOnNoMatch = eTok.app.serverToken === '';
+            eTok.app.ws = 'wss://private.example/agario'; eTok.app.createServerToken();
+            const privatePathOk = eTok.app.serverToken === 'private.example/agario';
 
             // 2. Rapid A -> B within 500ms: plays [B] once, writes replay^B once, clears replayToken
             const eAB = mkSkinsEnv();
@@ -2069,8 +2071,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             eDef.advance(600);
             const plainOk = eDef.lastPlayed.length === 3 && eDef.lastPlayed[2].key === undefined && eDef.getTokenBox() === 'replay';
 
-            check('#46: app-skins recreateWS/getWS/createServerToken race & ownership ' + JSON.stringify({ hadOld, clearedOnNoMatch, abOk, liveOk, discAbortOk, deferredOk, repeatOk, bypassAbortOk, plainOk }),
-                hadOld && clearedOnNoMatch && abOk && liveOk && discAbortOk && deferredOk && repeatOk && bypassAbortOk && plainOk);
+            check('#46: app-skins recreateWS/getWS/createServerToken race & ownership ' + JSON.stringify({ hadOld, clearedOnNoMatch, privatePathOk, abOk, liveOk, discAbortOk, deferredOk, repeatOk, bypassAbortOk, plainOk }),
+                hadOld && clearedOnNoMatch && privatePathOk && abOk && liveOk && discAbortOk && deferredOk && repeatOk && bypassAbortOk && plainOk);
             /* #74 gate 7: deleteGamemode(true) of a replay join connects the selected Private server at once
              * (its #gamemode change handler, runtime-globals.js: 5001 by default) before the replay URL; that
              * connect's getWS counted as a newer join and the 500 ms timer never started the playback */
