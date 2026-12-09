@@ -1355,6 +1355,8 @@ interface Window {
     _lmHostIs?: (value: string, re: RegExp) => boolean;
     _lmSafeChatUrl?: (value: unknown) => boolean;
     _lmYoutubeId?: (url: string) => string | null;
+    /** the chat join link el is in (chat box or chat popup), else null (#146 LM-B15-R1) */
+    lmChatJoinTarget?: (el: EventTarget | null) => Element | null;
     MsgCommands1?: (MSGCOMMANDS: string, MSGNICK: string, MSGEL: { length: number; remove(): unknown; } | null | undefined, trusted?: boolean | undefined) => void;
     MSGCOMMANDS2a?: string;
     MSGCOMMANDS3?: string;

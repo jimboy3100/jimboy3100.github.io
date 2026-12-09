@@ -1815,39 +1815,64 @@ unnamedLeaderboard();
             getPressedKey: (ev) => (ev.key === ' ' ? 'SPACE' : ev.key === 'Enter' ? 'ENTER' : ev.key === 'Tab' ? 'TAB' : ev.key.toUpperCase())
         }
     };
+    /* the join-link test is chat-embeds.js's own (lmChatJoinTarget), loaded above */
+    ihCtx.window = { lmChatJoinTarget: jObj.lmChatJoinTarget };
     vm.createContext(ihCtx);
     vm.runInContext(keySlice, ihCtx);
     const ihDown = ihCtx.document.onkeydown;
-    const runPair = (first, key, keyCode, onCanvas) => {
-        const tgt = onCanvas
+    /* both handlers sit on document: stopPropagation stops neither (the DOM runs every listener of the target) */
+    const runPair = (first, key, keyCode, where) => {
+        const tgt = where === 'canvas'
             ? { id: 'canvas', tagName: 'CANVAS', closest: () => null }
-            : Object.assign({ id: '', tagName: 'A' }, mkTarget());
-        let stopped = false, defPrev = false;
+            : where === 'hud'
+                /* a HUD icon (#RotateLeft, <a href="#">) keeps the focus after its click */
+                ? { id: 'RotateLeft', tagName: 'A', closest(sel) { return /a\[href\]|^a$|^a,/.test(sel) ? this : null; } }
+                : Object.assign({ id: '', tagName: 'A' }, mkTarget());
+        let defPrev = false;
         const ev = {
             key, keyCode, target: tgt, repeat: false, defaultPrevented: false,
             preventDefault() { defPrev = true; this.defaultPrevented = true; },
-            stopPropagation() { stopped = true; }
+            stopPropagation() { }
         };
         if (first === 'ih') {
             ihDown(ev);
-            if (!stopped && kd)
+            if (kd)
                 kd(ev);
         }
         else {
             if (kd)
                 kd(ev);
-            if (!stopped)
-                ihDown(ev);
+            ihDown(ev);
         }
-        return { defPrev, stopped };
+        return { defPrev };
     };
     const tBefore = jToasts.length;
     const sp1 = runPair('ih', ' ', 32), en1 = runPair('ih', 'Enter', 13), tb1 = runPair('ih', 'Tab', 9);
     const sp2 = runPair('chat', ' ', 32), en2 = runPair('chat', 'Enter', 13), tb2 = runPair('chat', 'Tab', 9);
     const b15NoGame = cmdsFired.length === 0 && !tb1.defPrev && !tb2.defPrev && sp1.defPrev && en1.defPrev && sp2.defPrev && en2.defPrev && (jToasts.length - tBefore) === 4;
-    runPair('ih', ' ', 32, true);
+    runPair('ih', ' ', 32, 'canvas');
     const canvasSplits = cmdsFired.join() === 'split';
-    check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits', b15NoGame && canvasSplits, JSON.stringify({ b15NoGame, canvasSplits, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2 }));
+    /* a focused HUD link is not a join link: Space splits, Enter opens the chat, Tab switches and is cancelled
+     * (the wider test of e883247fd2 sent all three to the link: no split, the icon clicked again, focus moved) */
+    cmdsFired.length = 0;
+    /* the canvas Space above is still held (the slice has no keyup): released */
+    for (const k of Object.keys(ihCtx.keyBlind))
+        delete ihCtx.keyBlind[k];
+    ihCtx._lmHeldByCode = {};
+    ihCtx._lmHeldCmd = {};
+    ihCtx._lmKeyPressId = {};
+    const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
+    const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
+    check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key', b15NoGame && canvasSplits && hudKeysPlay, JSON.stringify({ b15NoGame, canvasSplits, hudKeysPlay, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2, hSp, hEn, hTb }));
+    /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
+    let blurred = 0;
+    const ck = docHandlers.click;
+    const clickTgt = () => Object.assign({ blur() { blurred++; } }, mkTarget());
+    if (ck) {
+        ck({ detail: 1, target: clickTgt(), preventDefault() { } });
+        ck({ detail: 0, target: clickTgt(), preventDefault() { } });
+    }
+    check('chat links LM-B15-R1: a mouse click on a join link leaves no focus on it', typeof ck === 'function' && blurred === 1, JSON.stringify({ blurred }));
 }
 outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

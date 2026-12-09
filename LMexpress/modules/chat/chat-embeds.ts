@@ -459,23 +459,32 @@
         return true;
     }
 
+    /** The join link of the chat box or a chat popup that el is in, else null: the one test of the click
+     * and key handlers here and of the game keys (input-handlers.js: a focused join link keeps Enter,
+     * Space and Tab; any other link or button does not, #146 LM-B15-R1).
+     * @param {EventTarget | null} el @returns {Element | null} */
+    function _lmChatJoinTarget(el: EventTarget | null): Element | null {
+        var node = el as Element | null;
+        if (!node || typeof node.closest !== 'function') return null;
+        var link = node.closest('a[data-lm-join]');
+        return link && link.closest('#chat-box, #toast-container') ? link : null;
+    }
+    window.lmChatJoinTarget = _lmChatJoinTarget;
     /* one delegated listener for the join links of the chat box and the chat popups (no inline handler) */
     /** @param {MouseEvent} e */
     function onChatJoinClick(e: MouseEvent) {
-        var el = e.target;
-        if (!el || !(el as Element).closest) return;
-        var link = (el as Element).closest('a[data-lm-join]');
-        if (!link || !link.closest('#chat-box, #toast-container')) return;
+        var link = _lmChatJoinTarget(e.target);
+        if (!link) return;
         e.preventDefault();
+        /* a mouse click leaves no focus on the link: Space and Enter go on splitting and opening the chat */
+        if (e.detail > 0 && typeof (link as HTMLElement).blur === 'function') (link as HTMLElement).blur();
         _lmJoinFromChat(link.textContent);
     }
     /** @param {KeyboardEvent} e */
     function onChatJoinKeyDown(e: KeyboardEvent) {
         if (!e || e.repeat || e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar')) return;
-        var el = e.target;
-        if (!el || !(el as Element).closest) return;
-        var link = (el as Element).closest('a[data-lm-join]');
-        if (!link || !link.closest('#chat-box, #toast-container')) return;
+        var link = _lmChatJoinTarget(e.target);
+        if (!link) return;
         e.preventDefault();
         if (typeof e.stopPropagation === 'function') e.stopPropagation();
         _lmJoinFromChat(link.textContent);

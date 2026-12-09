@@ -414,13 +414,12 @@
     var _lmBrowserKeys = {};
     ['ALT', 'F1', 'F3', 'F6', 'F7', 'F10'].concat('Z D F G H S B L . O U M /'.split(' ').map(function (k) { return 'CTRL+' + k; }))
         .forEach(function (k) { _lmBrowserKeys[k] = true; });
-    /** Interactive controls (e.g. focusable chat join links, buttons) own Tab/Enter/Space navigation (#146 B15-R1). */
+    /** A focused chat join link owns Tab/Enter/Space (#146 B15-R1). Only it: the HUD icons, top 5 and chat
+     * menu links keep the focus after a click (none blurs it), so a wider test (any link, button or
+     * tabindex) stopped split, chat and the Multibox switch until focus moved.
+     * @param {EventTarget | null} el */
     function _isInteractiveUi(el) {
-        var node = el;
-        if (!node || typeof node.closest !== 'function')
-            return false;
-        var hit = node.closest('a[data-lm-join], a[href], button, [role="button"], [tabindex]:not([tabindex="-1"])');
-        return !!hit && hit.id !== 'canvas';
+        return typeof window.lmChatJoinTarget === 'function' && !!window.lmChatJoinTarget(el);
     }
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);
