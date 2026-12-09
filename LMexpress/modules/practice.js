@@ -1146,6 +1146,22 @@
         var ms = run.w.tick * S.TICK_MS;
         return isFinite(ms) && ms >= 0 ? ms : null;
     };
+    /* the merge timing's Practice deadline (mergetimer.js, #146 LM-COMBO-PRACTICE-MERGE): on the clock
+     * of liquidClockMs, the time own cell id of the run whose stand-in socket is lm's may merge again
+     * (the simulation's merge seconds and ticks, S.mergeTicks), else null (unknown) */
+    P.mergeAtMs = function (lm, id) {
+        if (P.liquidClockMs(lm) === null || !ses || !ses.w)
+            return null;
+        var own = S.human(ses.w).cells;
+        for (var i = 0; i < own.length; i++) {
+            var c = own[i];
+            if (c.id !== id || c.dead)
+                continue;
+            var ms = c.mergeAt * S.TICK_MS;
+            return isFinite(ms) && ms >= 0 ? ms : null;
+        }
+        return null;
+    };
     P.config = function () { return S.sanitizeConfig(cfg); };
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
      * Start writes the old settings back over it; a running session keeps its own until restart() */

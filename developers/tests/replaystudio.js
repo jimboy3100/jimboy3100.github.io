@@ -69,6 +69,10 @@ check('sidecar: unusable live times are not saved (no t) and read back as estima
 check('sidecar: not an object is ignored', !!L.readSidecar('x', 4).est && L.readSidecar([1], 4).s.length === 0);
 const bad = L.readSidecar({ lmrs: 1, s: [0, 1, 2, 3, 'x', 1, 2, 3, 5, 6, 7, 8], e: [1, 'z', 3, 2, 'k', 50, 3, 'k'], c: [1, 2], start: 99 }, 4);
 check('sidecar: bad tuples and unknown event types are dropped', same(bad.s, [0, 1, 2, 3, 5, 6, 7, 8]) && same(bad.e, [2, 'k', 50]) && same(bad.c, []) && bad.start === 0);
+/* #146 LM-DEEP-REPLAY-04: imported tuples out of time order are put in order (whole tuples, the same
+ * time as they came), as the binary search of the overlays (lastIdx) needs */
+const disordered = L.readSidecar({ lmrs: 1, c: [0, 0, 0, 1000, 10, 10, 500, 5, 5], e: [700, 'k', 1, 200, 'd', 2, 700, 'v', 3] }, 4);
+check('#146 LM-DEEP-REPLAY-04: sidecar tuples out of time order are sorted whole, same times kept in order', same(disordered.c, [0, 0, 0, 500, 5, 5, 1000, 10, 10]) && same(disordered.e, [200, 'd', 2, 700, 'k', 1, 700, 'v', 3]));
 check('sidecar: found in the game info array', L.findSidecar([1, 'm', 'r', 'n', '{}', side]) === side && L.findSidecar([1, 2]) === null && L.findSidecar(null) === null);
 /* 3. bookmarks */
 const ev = [];
@@ -3120,6 +3124,131 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('replay eviction: older engine without shared helpers preserves protected entries', legacyKey === 'legacy-new' && c.RecordedProtocolArenas.length === 10 &&
             !!c.RecordedProtocol.r0 && !!c.RecordedProtocol.r1 && !!c.RecordedProtocol.r2 && legacyRemoved.length === 1);
     })());
+}
+/* #146 replay deep paths, each with its real functions of replaystudio.js / replaystudio-ui.js and the
+ * rest of the Studio mocked: the transport clock at a turn (LM-DEEP-REPLAY-06), the leave notice's
+ * confirmation (05), a save that ends after the recording grew (02), the URL download's library match
+ * (01), an Expanding Land clip before its checkpoint was watched (03) and Smart Ramp backwards (07) */
+{
+    const lmRsSrc = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
+    const ast = sourceAst.symbols(lmRsSrc, 'replaystudio.js');
+    const lmRsUiSrc = _lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n');
+    const uiAst = sourceAst.symbols(lmRsUiSrc, 'replaystudio-ui.js');
+    const load = (c, parts) => {
+        /* this realm's buffers (the fixtures' packets pass instanceof ArrayBuffer there) */
+        Object.assign(c, { ArrayBuffer, Uint8Array, Uint32Array, DataView, JSON });
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(withNeed(lmRsSrc, parts.join('\n')), c);
+        return c;
+    };
+    /* 06: forwards at 1500 ms (packets at 0, 1000, 2000; two handled), then backwards: from 1500 ms */
+    {
+        const P = { driving: true, playing: true, pos: 2, speed: 1, dir: 1, baseT: 1000, baseWall: 0, resumeT: null, ff: null, timer: 0 };
+        const c = load({
+            P, REC: { key: 'k', n: 3, t: [0, 1000, 2000], side: { start: 0 } }, performance: { now: () => 500 },
+            cancelPendingSelection() { }, urlJob: { cancel() { } }, active: () => true, startReplay() { }, seekTo() { }, atEnd() { },
+            setPaused() { }, tick() { }, ui() { }, overlayOn() { }, clearTimeout() { }
+        }, ['tAt', 'vNow', 'committedTime', 'play'].map((n) => ast.symbol('/' + n)));
+        c.play(-1);
+        check('#146 LM-DEEP-REPLAY-06: a turn while playing goes on from the playback\'s time (1500 ms), not the last packet\'s (' + P.baseT + ')', P.baseT === 1500 && P.dir === -1 && P.resumeT === null);
+    }
+    /* 05: the notice given for recording A on connection 1 does not let recording B join on connection 2 */
+    {
+        let now = 10000, joins = 0;
+        const notices = [], recs = { A: [], B: [] };
+        const lm = { _connectSeq: 1, socket: {} };
+        const c = load({
+            Date: { now: () => now }, P: { pending: null }, LM: () => lm, recArr: (k) => recs[k] || null, inReplayOf: () => false, inReplay: () => false,
+            urlPlan: () => 'ask', toast: (_k, m) => { notices.push(m); }, T: (k) => k, application: {},
+            $: () => ({ val() { }, trigger() { joins++; } })
+        }, [ast.through('/leaveOk', 'startReplay')]);
+        const start = c.startReplay;
+        start('A', 0, true);
+        now = 11000;
+        lm._connectSeq = 2;
+        lm.socket = {};
+        start('B', 0, true);
+        const replaced = joins;
+        now = 11500;
+        start('B', 0, true);
+        const pend = c.P.pending;
+        check('#146 LM-DEEP-REPLAY-05: the leave notice confirms one recording on one live connection (' + notices.length + ' notices, ' + joins + ' joins)', replaced === 0 && notices.length === 2 && joins === 1 && !!pend && pend.key === 'B');
+    }
+    /* 02: a save started on a live recording of 11 packets that grew to 13 and ended before the copy was stored */
+    pending.push((async () => {
+        const saves = [];
+        const stored = [];
+        const arr = Array.from({ length: 11 }, () => new DataView(new ArrayBuffer(1)));
+        const ctl = { live: 'A', rp: { A: arr } };
+        const c = load({
+            RecordedArenasSpecifications: {}, recArr: (k) => ctl.rp[k] || null, liveKey: () => ctl.live, savedSpec: () => [], makeSidecar: () => ({}), sideOut: () => ({}),
+            defaultName: () => 'n', buildEntry: (o) => { stored.push(o.packets.length); return { meta: {}, data: {} }; },
+            libPut: () => new Promise((r) => saves.push(r)), toast() { }, T: (k) => k, refreshLibrary() { }, ui() { }, importError() { }, libError() { }
+        }, [ast.symbol('/saveMemory')]);
+        c.saveMemory('A');
+        arr.push(new DataView(new ArrayBuffer(1)), new DataView(new ArrayBuffer(1)));
+        ctl.live = 'B';
+        saves[0]({ id: 'stored-A', name: 'x' });
+        await new Promise((r) => setImmediate(r));
+        const grown = arr._lmLib;
+        c.saveMemory('A');
+        saves[1]({ id: 'stored-A2', name: 'x' });
+        await new Promise((r) => setImmediate(r));
+        check('#146 LM-DEEP-REPLAY-02: a recording that grew while its copy was stored stays unsaved; saved again it is (' + stored.join(',') + ')', grown === undefined && arr._lmLib === 'stored-A2' && !arr._lmSaving && stored.join(',') === '11,13');
+    })());
+    /* 01: a link's download (same name, packet count and size as a library entry) uses that entry only
+     * when its packets are the same */
+    pending.push((async () => {
+        const kept = [];
+        const packed = (b) => ({ buf: new Uint8Array([b, 1, 2]).buffer, lens: new Uint32Array([3]).buffer });
+        let storedByte = 65;
+        const c = load({
+            urlLoader: (o) => o, fetch() { }, LIMITS: { fileBytes: 1 },
+            readLm: (_t, _n) => ({ entry: { meta: { key: 'same.lm', packets: 11, bytes: 7 }, data: Object.assign(packed(66), { spec: [], side: {} }) } }),
+            validateRecord: (m) => m, libList: () => Promise.resolve([{ id: 'A', key: 'same.lm', packets: 11, bytes: 7 }]),
+            libGet: () => Promise.resolve({ meta: {}, data: Object.assign(packed(storedByte), { spec: [], side: {} }) }),
+            keepLm: (_n, _r, id) => { kept.push(id); return 'k'; }, urlOpen() { }
+        }, [ast.symbol('/sameEntryData'), ast.symbol('/urlJob')]);
+        const done = c.urlJob.done;
+        done('x', { name: 'same.lm' }, () => true);
+        await new Promise((r) => setTimeout(r, 0));
+        storedByte = 66;
+        done('x', { name: 'same.lm' }, () => true);
+        await new Promise((r) => setTimeout(r, 0));
+        check('#146 LM-DEEP-REPLAY-01: a download of other packets with the same name, count and size is stored apart; the same packets reuse the entry (' + kept.join(',') + ')', kept.length === 2 && kept[0] === null && kept[1] === 'A');
+    })());
+    /* 03: an Expanding Land clip from In = packet 4 (checkpoint 3; own cell 42 declared at packet 1) */
+    {
+        const arr = Array.from({ length: 7 }, (_v, i) => { const dv = new DataView(new ArrayBuffer(2)); dv.setUint8(0, 100 + i); return dv; });
+        const P = { inMs: 160, outMs: 240, cpRec: null };
+        const c = load({
+            REC: { key: 'k', n: 7, t: [0, 40, 80, 120, 160, 200, 240], arr, cps: [0, 3], carry: [0, 'el'], own: [1, 42], side: {}, spec: [] },
+            P, OPT: { compact: false }, toast() { }, T: (k) => k, refreshRec() { }, LM: () => null, cutSide: () => ({ s: [], e: [], c: [], dl: [] }),
+            encodeTimes: (x) => x, recProto: () => '', savedSpec: () => [], defaultName: () => 'n', fmtTime: String
+        }, ['isNum', 'posAtTime', 'firstAtOrAfter', 'checkpointBefore', 'cutInterval', 'ownBefore', 'makeClip'].map((n) => ast.symbol('/' + n)));
+        const clip = () => c.makeClip().packets.map((d) => d.getUint8(0) - 100);
+        const fresh = clip();
+        P.cpRec = { 3: { play: true, isLegendWorld: true, playerCellIDs: [42] } };
+        const watched = clip();
+        check('#146 LM-DEEP-REPLAY-03: an Expanding Land clip keeps its own cell\'s opcode 32 whether its checkpoint was watched (' + watched.join(',') + ') or not (' + fresh.join(',') + ')', fresh.join(',') === '0,1,2,3,4,5,6' && watched.join(',') === '0,1,3,4,5,6');
+    }
+    /* 07: Smart Ramp at 4x forwards (chosen 0.5x), then backwards: the chosen speed */
+    {
+        const P = { playing: true, ff: null, dir: 1, speed: 0.5 };
+        const c = {
+            P, C: { REC: { marks: [] } }, SPEEDS: [0.25, 0.5, 1, 2, 4], tAt: () => 0, shownPos: () => 0, ui() { },
+            setSpeed: (v) => { P.speed = v; }
+        };
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(['smartRamp', 'HIGHLIGHT_KINDS', 'computeSmartSpeed', 'toggleSmartRamp', 'tickSmartRamp'].map((n) => uiAst.symbol('/' + n)).join('\n'), c);
+        c.toggleSmartRamp();
+        const fwd = P.speed;
+        P.dir = -1;
+        c.tickSmartRamp();
+        check('#146 LM-DEEP-REPLAY-07: Smart Ramp is forwards only: backwards plays at the chosen speed (' + fwd + 'x then ' + P.speed + 'x)', fwd === 4 && P.speed === 0.5);
+    }
 }
 /* The stats of the Replays window (analytics.js): a death is stored after the packet handler that
  * reported it (one deferred flush), at pagehide, or first thing when a view reads the games. */
