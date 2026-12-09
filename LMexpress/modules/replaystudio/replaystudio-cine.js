@@ -520,6 +520,7 @@
     var statusText = '';
     var progressPct = 0;
     var taintedWarned = false;
+    var selKey = null;
     var uiRefs = null;
     var activeExport = null;
     function loadStoredMap() {
@@ -558,6 +559,7 @@
         if (!core.REC) {
             var hadRec = curProj !== null;
             curProj = null;
+            selKey = null;
             undoStack = [];
             redoStack = [];
             localAudioBuf = null;
@@ -577,6 +579,7 @@
         var switchedRec = curProj !== null;
         var map = loadStoredMap();
         curProj = map[id] ? validateCineProject(map[id], core.REC.endT) || makeDefaultProject(id, core.REC.endT) : makeDefaultProject(id, core.REC.endT);
+        selKey = null;
         undoStack = [];
         redoStack = [];
         localAudioBuf = null;
@@ -589,6 +592,21 @@
                 cancelExport(T('cineCancelled'), true);
         }
         return curProj;
+    }
+    function selectAndSeekKey(track, idx) {
+        var p = ensureProject();
+        if (!p)
+            return;
+        selKey = { track: track, index: idx };
+        var tMs = 0;
+        if (track === 'cam' && p.cameraTrack[idx])
+            tMs = p.cameraTrack[idx].sourceMs;
+        else if (track === 'speed' && p.speedTrack[idx])
+            tMs = p.speedTrack[idx].sourceMs;
+        else if (track === 'ov' && p.overlays[idx])
+            tMs = p.overlays[idx].startMs;
+        core.seekTime(tMs, true);
+        paint();
     }
     function activeMusicBuffer(proj) {
         if (!proj || !localAudioBuf || !localAudioMeta || !proj.audio.enabled || !proj.audio.fileName || !proj.audio.assetSig)
@@ -916,12 +934,10 @@
         }
         ctx.restore();
     }
-    function applyCameraOverrideForTime(proj, srcMs) {
+    function computeCameraStateForTime(proj, srcMs) {
         var lg = window.legendmod, dr = window.drawRender;
-        if (!proj.cameraTrack.length) {
-            window._lmReplayCineCam = null;
-            return;
-        }
+        if (!proj.cameraTrack.length)
+            return { x: 0, y: 0, zoom: 1, active: false, cut: false, clamped: false };
         var rx = dr && Number.isFinite(dr._lmRecCamX) ? dr._lmRecCamX : (dr && Number.isFinite(dr.camX) ? dr.camX : (lg && Number.isFinite(lg.viewX) ? lg.viewX : 0));
         var ry = dr && Number.isFinite(dr._lmRecCamY) ? dr._lmRecCamY : (dr && Number.isFinite(dr.camY) ? dr.camY : (lg && Number.isFinite(lg.viewY) ? lg.viewY : 0));
         var rz = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && Number.isFinite(dr.scale) && dr.scale > 0 ? dr.scale : 1);
@@ -946,7 +962,28 @@
             }
             return Number.isFinite(c.x) && Number.isFinite(c.y) ? { x: c.x, y: c.y } : null;
         };
-        var cam = evaluateCameraAt(proj.cameraTrack, srcMs, fb, bnd, resolveCell);
+        return evaluateCameraAt(proj.cameraTrack, srcMs, fb, bnd, resolveCell);
+    }
+    function hasOutOfBoundsCamKey(proj) {
+        var lg = window.legendmod;
+        if (!lg || !Number.isFinite(lg.mapMinX) || !Number.isFinite(lg.mapMaxX) || lg.mapMaxX <= lg.mapMinX ||
+            !Number.isFinite(lg.mapMinY) || !Number.isFinite(lg.mapMaxY) || lg.mapMaxY <= lg.mapMinY)
+            return false;
+        for (var i = 0; i < proj.cameraTrack.length; i++) {
+            var k = proj.cameraTrack[i];
+            if (k.followCellId || k.followCam)
+                continue;
+            if (k.x < lg.mapMinX || k.x > lg.mapMaxX || k.y < lg.mapMinY || k.y > lg.mapMaxY)
+                return true;
+        }
+        return false;
+    }
+    function applyCameraOverrideForTime(proj, srcMs) {
+        if (!proj.cameraTrack.length) {
+            window._lmReplayCineCam = null;
+            return;
+        }
+        var cam = computeCameraStateForTime(proj, srcMs);
         window._lmReplayCineCam = cam.active ? { x: cam.x, y: cam.y, zoom: cam.zoom } : null;
     }
     function stopPreview(restoreTransport) {
@@ -1475,7 +1512,8 @@
         emptyEl.textContent = T('noRecYet');
         host.appendChild(emptyEl);
         var wrapEl = document.createElement('div');
-        wrapEl.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:4px 0;';
+        wrapEl.tabIndex = -1;
+        wrapEl.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:4px 0;outline:none;';
         var warnEl = document.createElement('div');
         warnEl.style.cssText = 'padding:6px 8px;border-left:3px solid #f0ad4e;background:rgba(240,173,78,0.12);font-size:11px;';
         warnEl.textContent = T('cineBlockedLive');
@@ -1483,6 +1521,10 @@
         var editArea = document.createElement('div');
         editArea.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
         wrapEl.appendChild(editArea);
+        var covWarnEl = document.createElement('div');
+        covWarnEl.style.cssText = 'display:none;padding:3px 8px;border-left:3px solid #f0ad4e;background:rgba(240,173,78,0.1);font-size:11px;';
+        covWarnEl.textContent = T('cineOutOfBounds');
+        editArea.appendChild(covWarnEl);
         /* Top bar: Preset, FPS, Fit, Grade, Letterbox */
         var row1 = document.createElement('div');
         row1.className = 'lm-rs-row lm-rs-scroll';
@@ -1668,18 +1710,48 @@
         });
         rowPriv.appendChild(btnMute);
         editArea.appendChild(rowPriv);
-        /* Timeline editing controls: Keyframes, Auto-cut, Auto-speed, Titles, Undo/Redo, JSON sidecar */
-        var rowTrack = document.createElement('div');
-        rowTrack.className = 'lm-rs-row lm-rs-scroll';
-        var selCamMode = document.createElement('select');
-        [['fixed', 'cineCamFixed'], ['track', 'cineCamTrack'], ['recorded', 'cineCamRecorded']].forEach(function (pair) {
-            var o = document.createElement('option');
-            o.value = pair[0];
-            o.textContent = T(pair[1]);
-            selCamMode.appendChild(o);
-        });
-        rowTrack.appendChild(selCamMode);
-        rowTrack.appendChild(mkBtn(T('cineAddCam'), T('cineAddCamTip'), function () {
+        /* Soundtrack mix row: Gain, Trim, Fade In, Fade Out */
+        var rowAudio = document.createElement('div');
+        rowAudio.className = 'lm-rs-row lm-rs-scroll';
+        rowAudio.style.display = 'none';
+        var mkNumField = function (lbl, minV, maxV, stepV, onVal) {
+            var lb = document.createElement('label');
+            lb.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-right:6px;font-size:11px;';
+            var sp = document.createElement('span');
+            sp.textContent = lbl;
+            var inp = document.createElement('input');
+            inp.type = 'number';
+            inp.min = String(minV);
+            inp.max = String(maxV);
+            inp.step = String(stepV);
+            inp.style.cssText = 'width:58px;';
+            inp.addEventListener('change', function () {
+                if (!canEnterCinematic().ok || activeExport)
+                    return;
+                var p = ensureProject();
+                if (!p)
+                    return;
+                var v = Number(inp.value);
+                if (!Number.isFinite(v)) {
+                    paint();
+                    return;
+                }
+                pushUndo();
+                onVal(p, clamp(v, minV, maxV));
+                saveProject();
+                paint();
+            });
+            lb.appendChild(sp);
+            lb.appendChild(inp);
+            rowAudio.appendChild(lb);
+            return inp;
+        };
+        var inpAudGain = mkNumField(T('cineAudioGain'), 0, 150, 5, function (p, v) { p.audio.gain = +(v / 100).toFixed(2); });
+        var inpAudTrim = mkNumField(T('cineAudioTrim'), 0, 3600, 0.5, function (p, v) { p.audio.trimMs = Math.round(v * 1000); });
+        var inpAudFadeIn = mkNumField(T('cineAudioFadeIn'), 0, 10000, 100, function (p, v) { p.audio.fadeInMs = Math.round(v); });
+        var inpAudFadeOut = mkNumField(T('cineAudioFadeOut'), 0, 10000, 100, function (p, v) { p.audio.fadeOutMs = Math.round(v); });
+        editArea.appendChild(rowAudio);
+        var addCameraKeyAtPlayhead = function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1718,9 +1790,154 @@
             pushUndo();
             p.cameraTrack.push(camEntry);
             p.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
+            selKey = { track: 'cam', index: Math.max(0, p.cameraTrack.indexOf(camEntry)) };
             saveProject();
             paint();
-        }));
+        };
+        var addSpeedKeyAtPlayhead = function () {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p)
+                return;
+            if (p.speedTrack.length >= MAX_SPEED_KEYS) {
+                toast('warning', T('cineMaxSpeed'));
+                return;
+            }
+            var cur = Math.round(core.tAt(core.shownPos()));
+            var spVal = +clamp(evaluateSpeedAt(p.speedTrack, cur) === 1 ? 1.5 : evaluateSpeedAt(p.speedTrack, cur), 0.25, 4).toFixed(2);
+            var spEntry = { sourceMs: Math.round(clamp(cur, 0, p.recDurMs)), speed: spVal };
+            pushUndo();
+            p.speedTrack.push(spEntry);
+            p.speedTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
+            selKey = { track: 'speed', index: Math.max(0, p.speedTrack.indexOf(spEntry)) };
+            saveProject();
+            paint();
+        };
+        var moveSelectedKeyToMs = function (targetMs) {
+            if (!selKey || !canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p)
+                return;
+            var ms = Math.round(clamp(targetMs, 0, p.recDurMs));
+            if (selKey.track === 'cam' && p.cameraTrack[selKey.index]) {
+                var ck = p.cameraTrack[selKey.index];
+                pushUndo();
+                ck.sourceMs = ms;
+                p.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
+                selKey = { track: 'cam', index: Math.max(0, p.cameraTrack.indexOf(ck)) };
+            }
+            else if (selKey.track === 'speed' && p.speedTrack[selKey.index]) {
+                var sk = p.speedTrack[selKey.index];
+                pushUndo();
+                sk.sourceMs = ms;
+                p.speedTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
+                selKey = { track: 'speed', index: Math.max(0, p.speedTrack.indexOf(sk)) };
+            }
+            else if (selKey.track === 'ov' && p.overlays[selKey.index]) {
+                var ov = p.overlays[selKey.index];
+                var durOv = Math.max(100, ov.endMs - ov.startMs);
+                pushUndo();
+                ov.startMs = ms;
+                ov.endMs = Math.round(clamp(ms + durOv, ms + 100, p.recDurMs));
+                p.overlays.sort(function (a, b) { return a.startMs - b.startMs; });
+                selKey = { track: 'ov', index: Math.max(0, p.overlays.indexOf(ov)) };
+            }
+            else {
+                return;
+            }
+            saveProject();
+            paint();
+        };
+        var nudgeSelectedKey = function (deltaMs) {
+            if (!selKey || !canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p)
+                return;
+            var curMs = 0;
+            if (selKey.track === 'cam' && p.cameraTrack[selKey.index])
+                curMs = p.cameraTrack[selKey.index].sourceMs;
+            else if (selKey.track === 'speed' && p.speedTrack[selKey.index])
+                curMs = p.speedTrack[selKey.index].sourceMs;
+            else if (selKey.track === 'ov' && p.overlays[selKey.index])
+                curMs = p.overlays[selKey.index].startMs;
+            else
+                return;
+            moveSelectedKeyToMs(curMs + deltaMs);
+        };
+        var deleteSelectedKey = function () {
+            if (!selKey || !canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p)
+                return;
+            if (selKey.track === 'cam' && p.cameraTrack[selKey.index]) {
+                pushUndo();
+                p.cameraTrack.splice(selKey.index, 1);
+            }
+            else if (selKey.track === 'speed' && p.speedTrack[selKey.index]) {
+                pushUndo();
+                p.speedTrack.splice(selKey.index, 1);
+            }
+            else if (selKey.track === 'ov' && p.overlays[selKey.index]) {
+                pushUndo();
+                p.overlays.splice(selKey.index, 1);
+            }
+            else {
+                return;
+            }
+            selKey = null;
+            saveProject();
+            paint();
+        };
+        /* Interactive timeline track (clip In..Out + playhead + clickable keyframe markers) */
+        var timelineEl = document.createElement('div');
+        timelineEl.className = 'lm-rs-track';
+        timelineEl.title = T('cineTimelineTip');
+        var tlIoEl = document.createElement('div');
+        tlIoEl.className = 'lm-rs-io';
+        var tlMkLayer = document.createElement('div');
+        tlMkLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+        var tlHeadEl = document.createElement('div');
+        tlHeadEl.className = 'lm-rs-head';
+        timelineEl.appendChild(tlIoEl);
+        timelineEl.appendChild(tlMkLayer);
+        timelineEl.appendChild(tlHeadEl);
+        timelineEl.addEventListener('click', function (ev) {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p)
+                return;
+            var me = ev;
+            var rect = typeof timelineEl.getBoundingClientRect === 'function' ? timelineEl.getBoundingClientRect() : null;
+            var u = 0.5;
+            if (rect && rect.width > 0 && Number.isFinite(me.clientX)) {
+                u = clamp((me.clientX - rect.left) / rect.width, 0, 1);
+            }
+            else if (Number.isFinite(me.offsetX)) {
+                var cw = timelineEl.clientWidth || 100;
+                u = cw > 0 ? clamp(me.offsetX / cw, 0, 1) : 0.5;
+            }
+            core.seekTime(Math.round(u * p.recDurMs), true);
+            paint();
+        });
+        editArea.appendChild(timelineEl);
+        /* Timeline editing controls: Keyframes, Speed, Auto-cut, Auto-speed, Titles, Undo/Redo, JSON sidecar */
+        var rowTrack = document.createElement('div');
+        rowTrack.className = 'lm-rs-row lm-rs-scroll';
+        var selCamMode = document.createElement('select');
+        [['fixed', 'cineCamFixed'], ['track', 'cineCamTrack'], ['recorded', 'cineCamRecorded']].forEach(function (pair) {
+            var o = document.createElement('option');
+            o.value = pair[0];
+            o.textContent = T(pair[1]);
+            selCamMode.appendChild(o);
+        });
+        rowTrack.appendChild(selCamMode);
+        rowTrack.appendChild(mkBtn(T('cineAddCam'), T('cineAddCamTip'), addCameraKeyAtPlayhead));
+        rowTrack.appendChild(mkBtn(T('cineAddSpeed'), T('cineAddSpeedTip'), addSpeedKeyAtPlayhead));
         rowTrack.appendChild(mkBtn(T('cineDelCam'), T('cineDelCamTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
@@ -1729,6 +1946,8 @@
                 return;
             pushUndo();
             p.cameraTrack.pop();
+            if (selKey && selKey.track === 'cam' && selKey.index >= p.cameraTrack.length)
+                selKey = null;
             saveProject();
             paint();
         }));
@@ -1897,6 +2116,108 @@
             impJson.click();
         }));
         editArea.appendChild(rowTrack);
+        /* Selected keyframe inspector row */
+        var rowKeyEdit = document.createElement('div');
+        rowKeyEdit.className = 'lm-rs-row lm-rs-scroll';
+        rowKeyEdit.style.display = 'none';
+        var selKeyInfoEl = document.createElement('span');
+        selKeyInfoEl.className = 'lm-rs-tag';
+        rowKeyEdit.appendChild(selKeyInfoEl);
+        var btnNudgePrev = mkBtn(T('cineSelNudgePrev'), '', function () { nudgeSelectedKey(-200); });
+        rowKeyEdit.appendChild(btnNudgePrev);
+        var btnNudgeNext = mkBtn(T('cineSelNudgeNext'), '', function () { nudgeSelectedKey(200); });
+        rowKeyEdit.appendChild(btnNudgeNext);
+        var btnToHead = mkBtn(T('cineSelToPlayhead'), '', function () {
+            moveSelectedKeyToMs(core.tAt(core.shownPos()));
+        });
+        rowKeyEdit.appendChild(btnToHead);
+        var selKeyEase = document.createElement('select');
+        [['hold', 'cineEaseHold'], ['linear', 'cineEaseLinear'], ['smoothstep', 'cineEaseSmooth'], ['cubic', 'cineEaseCubic']].forEach(function (pair) {
+            var o = document.createElement('option');
+            o.value = pair[0];
+            o.textContent = T(pair[1]);
+            selKeyEase.appendChild(o);
+        });
+        selKeyEase.addEventListener('change', function () {
+            if (!selKey || selKey.track !== 'cam' || !canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p || !p.cameraTrack[selKey.index])
+                return;
+            var eVal = selKeyEase.value;
+            var nextEase = eVal === 'hold' || eVal === 'linear' || eVal === 'cubic' ? eVal : 'smoothstep';
+            pushUndo();
+            p.cameraTrack[selKey.index].easing = nextEase;
+            saveProject();
+            paint();
+        });
+        rowKeyEdit.appendChild(selKeyEase);
+        var inpKeySpeed = document.createElement('input');
+        inpKeySpeed.type = 'number';
+        inpKeySpeed.min = '0.25';
+        inpKeySpeed.max = '4';
+        inpKeySpeed.step = '0.25';
+        inpKeySpeed.style.cssText = 'width:56px;';
+        inpKeySpeed.addEventListener('change', function () {
+            if (!selKey || selKey.track !== 'speed' || !canEnterCinematic().ok || activeExport)
+                return;
+            var p = ensureProject();
+            if (!p || !p.speedTrack[selKey.index])
+                return;
+            var nv = Number(inpKeySpeed.value);
+            if (!Number.isFinite(nv)) {
+                paint();
+                return;
+            }
+            pushUndo();
+            p.speedTrack[selKey.index].speed = +clamp(nv, 0.25, 4).toFixed(2);
+            saveProject();
+            paint();
+        });
+        rowKeyEdit.appendChild(inpKeySpeed);
+        var btnDelSelKey = mkBtn(T('cineSelDel'), '', deleteSelectedKey);
+        rowKeyEdit.appendChild(btnDelSelKey);
+        editArea.appendChild(rowKeyEdit);
+        wrapEl.addEventListener('keydown', function (ev) {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
+            var tgt = ev.target;
+            if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable))
+                return;
+            var ke = ev;
+            if (ke.key === 'k' || ke.key === 'K') {
+                ke.preventDefault();
+                ke.stopPropagation();
+                addCameraKeyAtPlayhead();
+            }
+            else if (ke.key === '[') {
+                ke.preventDefault();
+                ke.stopPropagation();
+                nudgeSelectedKey(ke.shiftKey ? -1000 : -200);
+            }
+            else if (ke.key === ']') {
+                ke.preventDefault();
+                ke.stopPropagation();
+                nudgeSelectedKey(ke.shiftKey ? 1000 : 200);
+            }
+            else if (ke.key === 'Delete' || ke.key === 'Backspace') {
+                if (selKey) {
+                    ke.preventDefault();
+                    ke.stopPropagation();
+                    deleteSelectedKey();
+                }
+            }
+            else if (ke.key === ' ') {
+                ke.preventDefault();
+                ke.stopPropagation();
+                if (stateMode === 'preview') {
+                    stopPreview(true);
+                    paint();
+                }
+                else
+                    startPreview();
+            }
+        });
         /* Preview & Export bar + miniature compositor preview */
         var rowExp = document.createElement('div');
         rowExp.className = 'lm-rs-row lm-rs-scroll';
@@ -1923,10 +2244,15 @@
         editArea.appendChild(rowExp);
         host.appendChild(wrapEl);
         return {
-            host: host, emptyEl: emptyEl, wrapEl: wrapEl, warnEl: warnEl, editArea: editArea,
+            host: host, emptyEl: emptyEl, wrapEl: wrapEl, warnEl: warnEl, covWarnEl: covWarnEl, editArea: editArea,
             selPreset: selPreset, selFps: selFps, selFit: selFit, selGrade: selGrade,
             btnLetterbox: btnLetterbox, cbHideHud: cbHideHud, cbHideChat: cbHideChat,
             cbHideNames: cbHideNames, cbSafeArea: cbSafeArea, btnMusic: btnMusic, btnMute: btnMute,
+            rowAudio: rowAudio, inpAudGain: inpAudGain, inpAudTrim: inpAudTrim,
+            inpAudFadeIn: inpAudFadeIn, inpAudFadeOut: inpAudFadeOut, selCamMode: selCamMode,
+            timelineEl: timelineEl, tlIoEl: tlIoEl, tlMkLayer: tlMkLayer, tlHeadEl: tlHeadEl,
+            rowKeyEdit: rowKeyEdit, selKeyInfoEl: selKeyInfoEl, selKeyEase: selKeyEase, inpKeySpeed: inpKeySpeed,
+            btnNudgePrev: btnNudgePrev, btnNudgeNext: btnNudgeNext, btnToHead: btnToHead, btnDelSelKey: btnDelSelKey,
             pvBtn: pvBtn, exBtn: exBtn, infoEl: infoEl
         };
     }
@@ -2012,6 +2338,102 @@
         ui.btnMusic.title = missingMusic ? T('cineMusicMissingInfo') : T('cineMusicTip');
         ui.btnMute.style.display = proj.audio.enabled ? '' : 'none';
         ui.btnMute.textContent = proj.audio.mute ? T('cineAudioMuted') : T('cineAudioOn');
+        ui.rowAudio.style.display = proj.audio.enabled ? 'flex' : 'none';
+        if (act !== ui.inpAudGain)
+            ui.inpAudGain.value = String(Math.round(clamp(proj.audio.gain, 0, 1.5) * 100));
+        if (act !== ui.inpAudTrim)
+            ui.inpAudTrim.value = String(+(proj.audio.trimMs / 1000).toFixed(2));
+        if (act !== ui.inpAudFadeIn)
+            ui.inpAudFadeIn.value = String(Math.round(proj.audio.fadeInMs));
+        if (act !== ui.inpAudFadeOut)
+            ui.inpAudFadeOut.value = String(Math.round(proj.audio.fadeOutMs));
+        ui.inpAudGain.disabled = locked;
+        ui.inpAudTrim.disabled = locked;
+        ui.inpAudFadeIn.disabled = locked;
+        ui.inpAudFadeOut.disabled = locked;
+        /* Timeline bar + keyframe markers + selected-key inspector */
+        var dur = Math.max(1000, proj.recDurMs || 1000);
+        var curSrcMs = core.tAt(core.shownPos());
+        ui.tlIoEl.style.left = clamp((proj.inMs / dur) * 100, 0, 100).toFixed(2) + '%';
+        ui.tlIoEl.style.width = clamp(((proj.outMs - proj.inMs) / dur) * 100, 0.5, 100).toFixed(2) + '%';
+        ui.tlHeadEl.style.left = clamp((curSrcMs / dur) * 100, 0, 100).toFixed(2) + '%';
+        ui.tlMkLayer.textContent = '';
+        var appendMarker = function (track, idx, ms, color) {
+            var mk = document.createElement('button');
+            mk.type = 'button';
+            mk.className = 'lm-rs-mk';
+            mk.style.left = clamp((ms / dur) * 100, 0, 100).toFixed(2) + '%';
+            mk.style.pointerEvents = 'auto';
+            mk.style.background = 'transparent';
+            mk.style.border = 'none';
+            mk.style.padding = '0';
+            var bar = document.createElement('i');
+            var isSel = !!(selKey && selKey.track === track && selKey.index === idx);
+            bar.style.background = color;
+            if (isSel) {
+                bar.style.width = '6px';
+                bar.style.boxShadow = '0 0 0 1px #ffffff';
+            }
+            mk.appendChild(bar);
+            mk.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (!canEnterCinematic().ok || activeExport)
+                    return;
+                selectAndSeekKey(track, idx);
+            });
+            ui.tlMkLayer.appendChild(mk);
+        };
+        for (var ci = 0; ci < proj.cameraTrack.length; ci++)
+            appendMarker('cam', ci, proj.cameraTrack[ci].sourceMs, '#01d9cc');
+        for (var si = 0; si < proj.speedTrack.length; si++)
+            appendMarker('speed', si, proj.speedTrack[si].sourceMs, '#ffd700');
+        for (var oi = 0; oi < proj.overlays.length; oi++)
+            appendMarker('ov', oi, proj.overlays[oi].startMs, '#b88cff');
+        if (selKey) {
+            if ((selKey.track === 'cam' && !proj.cameraTrack[selKey.index]) ||
+                (selKey.track === 'speed' && !proj.speedTrack[selKey.index]) ||
+                (selKey.track === 'ov' && !proj.overlays[selKey.index])) {
+                selKey = null;
+            }
+        }
+        if (selKey) {
+            ui.rowKeyEdit.style.display = 'flex';
+            ui.btnNudgePrev.disabled = locked;
+            ui.btnNudgeNext.disabled = locked;
+            ui.btnToHead.disabled = locked;
+            ui.btnDelSelKey.disabled = locked;
+            if (selKey.track === 'cam') {
+                var ckSel = proj.cameraTrack[selKey.index];
+                ui.selKeyInfoEl.textContent = T('cineSelCamFmt', [core.fmtTime(ckSel.sourceMs), ckSel.zoom]);
+                ui.selKeyEase.style.display = '';
+                ui.selKeyEase.disabled = locked;
+                if (act !== ui.selKeyEase)
+                    ui.selKeyEase.value = ckSel.easing;
+                ui.inpKeySpeed.style.display = 'none';
+            }
+            else if (selKey.track === 'speed') {
+                var skSel = proj.speedTrack[selKey.index];
+                ui.selKeyInfoEl.textContent = T('cineSelSpeedFmt', [core.fmtTime(skSel.sourceMs), skSel.speed]);
+                ui.selKeyEase.style.display = 'none';
+                ui.inpKeySpeed.style.display = '';
+                ui.inpKeySpeed.disabled = locked;
+                if (act !== ui.inpKeySpeed)
+                    ui.inpKeySpeed.value = String(skSel.speed);
+            }
+            else {
+                var ovSel = proj.overlays[selKey.index];
+                ui.selKeyInfoEl.textContent = T('cineSelOvFmt', [core.fmtTime(ovSel.startMs), ovSel.text]);
+                ui.selKeyEase.style.display = 'none';
+                ui.inpKeySpeed.style.display = 'none';
+            }
+        }
+        else {
+            ui.rowKeyEdit.style.display = 'none';
+        }
+        var camEval = computeCameraStateForTime(proj, curSrcMs);
+        var outOfBounds = camEval.clamped || hasOutOfBoundsCamKey(proj);
+        ui.covWarnEl.style.display = outOfBounds ? '' : 'none';
         ui.pvBtn.textContent = stateMode === 'preview' ? T('cineStopPreview') : T('cinePreview');
         ui.pvBtn.disabled = !guard.ok || !!activeExport;
         ui.exBtn.textContent = activeExport ? T('cineCancel') + ' (' + progressPct + '%)' : T('cineExportVideo');
@@ -2024,7 +2446,7 @@
             overNote + (noteText ? ' \u00b7 ' + noteText : '');
         var pCv = ensurePreviewCanvas(ui.editArea);
         if (!activeExport && stateMode !== 'preview') {
-            renderCompositeFrame(pCv, proj, core.tAt(core.shownPos()), true);
+            renderCompositeFrame(pCv, proj, curSrcMs, true);
         }
     }
     function onHide() {
@@ -2038,6 +2460,7 @@
         jsonImportGen++;
         localAudioBuf = null;
         localAudioMeta = null;
+        selKey = null;
         stopPreview(false);
         cancelExport(undefined, true);
         if (reason === 'left')

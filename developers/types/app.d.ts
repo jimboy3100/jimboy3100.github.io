@@ -46,6 +46,9 @@ interface LmAudioPlayOpts {
     skipDedup?: boolean;
     cooldownMs?: number;
     dedupKey?: string;
+    obsAt?: number | undefined;
+    maxAgeMs?: number | undefined;
+    epoch?: number | undefined;
 }
 interface LmAudioRtVoice {
     id: number;
@@ -145,7 +148,8 @@ interface LmApplication {
     setSound(audioUrl: string | null | undefined): HTMLAudioElement | null;
     playSound(audio: HTMLAudioElement | null | undefined, worldX?: number, worldY?: number | LmAudioPlayOpts, opts?: LmAudioPlayOpts): void;
     playMenuSound?(): void;
-    playVirusFeedSound(worldX?: number, worldY?: number, cellId?: number): void;
+    playVirusFeedSound(worldX?: number, worldY?: number, cellId?: number, opts?: LmAudioPlayOpts): void;
+    _lmIsStaleAudioEvent?(opts?: LmAudioPlayOpts): boolean;
     _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
     _lmResetAudioSession?(reason?: string): void;
     _lmGetAudioListener?(profile?: string): { x: number; y: number; mode: 'camera' | 'unit' | 'none' };

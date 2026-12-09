@@ -149,6 +149,7 @@
             var worldY: number | undefined = typeof arg2 === 'number' ? arg2 : (opts && typeof opts.worldY === 'number' ? opts.worldY : undefined);
             /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
             if (!audio || typeof audio.play !== 'function' || window._lmReplayQuiet) return;
+            if (opts && this._lmIsStaleAudioEvent && this._lmIsStaleAudioEvent(opts)) return;
             var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
             var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
             var mono = this._lmAudioMono ? this._lmAudioMono() : false;
@@ -775,8 +776,19 @@
             if (!cue) return false;
             return this._lmPlayAudioCue ? this._lmPlayAudioCue(cue, worldX, worldY, opts) : false;
         },
+        _lmIsStaleAudioEvent(opts) {
+            if (!opts) return false;
+            var st = this._lmAudioState ? this._lmAudioState() : null;
+            if (typeof opts.epoch === 'number' && isFinite(opts.epoch) && st && opts.epoch !== st.epoch) return true;
+            if (typeof opts.obsAt === 'number' && isFinite(opts.obsAt)) {
+                var maxAge = typeof opts.maxAgeMs === 'number' && isFinite(opts.maxAgeMs) ? opts.maxAgeMs : 1500;
+                if (maxAge >= 0 && Date.now() - opts.obsAt > maxAge) return true;
+            }
+            return false;
+        },
         _lmPlayAudioCue(cue, worldX, worldY, opts) {
             if (typeof window === 'undefined' || window._lmReplayQuiet) return false;
+            if (opts && this._lmIsStaleAudioEvent && this._lmIsStaleAudioEvent(opts)) return false;
             var st = this._lmAudioState();
             var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
             var pack = this._lmAudioPack ? this._lmAudioPack() : 'classic';
@@ -949,7 +961,13 @@
             var cellIdArg: number | undefined = arguments.length > 2 && typeof arguments[2] === 'number' && isFinite(arguments[2]) ? arguments[2] : undefined;
             var prof = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
             var isLegacy = prof === 'classic' && (this._lmAudioPack ? this._lmAudioPack() : 'classic') === 'classic' && !(this._lmAudioMono && this._lmAudioMono());
+            var vfExtra = arguments.length > 3 && typeof arguments[3] === 'object' && arguments[3] !== null ? (arguments[3] as LmAudioPlayOpts) : undefined;
             var vfOpts: LmAudioPlayOpts = { channel: 'gameplay', family: 'virusFeed', priority: 45, bypassScheduler: isLegacy };
+            if (vfExtra) {
+                if (typeof vfExtra.obsAt === 'number') vfOpts.obsAt = vfExtra.obsAt;
+                if (typeof vfExtra.maxAgeMs === 'number') vfOpts.maxAgeMs = vfExtra.maxAgeMs;
+                if (typeof vfExtra.epoch === 'number') vfOpts.epoch = vfExtra.epoch;
+            }
             if (cellIdArg !== undefined) {
                 var rawCid = typeof lmRawCellId === 'function' ? lmRawCellId(cellIdArg) : (cellIdArg % 4294967296);
                 vfOpts.dedupKey = 'vfeed:id:' + rawCid;

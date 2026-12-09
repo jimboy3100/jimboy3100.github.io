@@ -1013,6 +1013,124 @@ void (async function () {
     if (!b29Ok)
         console.log('LM-B29 diag:', JSON.stringify({ afterA, afterB, undoMetaA, undoShowsMissing, undoExpWarned, redoMatchesB, legacyDeclinedMissing, info: infoSpan ? infoSpan.textContent : '', busy: env.cine.isBusy() }));
     check('audit guard LM-B29: content digest prevents same-name/size/duration collisions and legacy import declines unverified filename match', b29Ok);
+    /* 15. Interactive timeline seek/selection, manual Speed key, Keyframe inspector, Audio mix controls, Scoped shortcuts & Bounds warning */
+    {
+        const stored15 = {
+            'wss://eu.arena:1:50': {
+                v: 1, recId: 'wss://eu.arena:1:50', recDurMs: 20000, inMs: 0, outMs: 10000,
+                cameraTrack: [], speedTrack: [], overlays: [],
+                output: { preset: '1080p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+                audio: { enabled: true, fileName: 'mix.wav', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+            }
+        };
+        const env15 = loadCineVm(true);
+        env15.ctx.lmUtil.lsGetJson = () => stored15;
+        env15.ctx.lmUtil.lsSetJson = (_k, v) => {
+            Object.assign(stored15, v);
+        };
+        let playheadMs = 2000;
+        let seekedMs = -1;
+        env15.coreObj.tAt = () => playheadMs;
+        env15.coreObj.seekTime = (ms) => { seekedMs = ms; playheadMs = ms; };
+        const doc15 = env15.ctx.document;
+        const origCreate15 = doc15.createElement;
+        const btns15 = [];
+        const sels15 = [];
+        const inputs15 = [];
+        const divs15 = [];
+        doc15.createElement = function (tag) {
+            const node = origCreate15.call(this, tag);
+            if (tag === 'button') {
+                const cbs = [];
+                node.addEventListener = function (_ev, fn) { cbs.push(fn); };
+                node.click = function () { cbs.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+                btns15.push(node);
+            }
+            else if (tag === 'select') {
+                node._ch = [];
+                node.options = [];
+                const baseApp = node.appendChild;
+                node.appendChild = function (c) { node.options.push(c); return baseApp.call(this, c); };
+                node.addEventListener = function (_ev, fn) { node._ch.push(fn); };
+                sels15.push(node);
+            }
+            else if (tag === 'input') {
+                node._ch = [];
+                node.addEventListener = function (_ev, fn) { node._ch.push(fn); };
+                inputs15.push(node);
+            }
+            else if (tag === 'div') {
+                node._cbs = {};
+                node.addEventListener = function (ev, fn) {
+                    (node._cbs[ev] = node._cbs[ev] || []).push(fn);
+                };
+                divs15.push(node);
+            }
+            return node;
+        };
+        const host15 = doc15.createElement('div');
+        env15.cine.mount(host15);
+        const key15 = 'wss://eu.arena:1:50';
+        /* Timeline seek by click */
+        const trackDiv = divs15.find((d) => d.className === 'lm-rs-track');
+        trackDiv.getBoundingClientRect = () => ({ left: 10, width: 200 });
+        trackDiv._cbs['click']?.forEach((fn) => fn({ clientX: 110, preventDefault() { }, stopPropagation() { } }));
+        const timelineSeekOk = seekedMs === 10000;
+        /* Manual + Speed key and inspector speed/nudge edits */
+        const addSpeedBtn = btns15.find((b) => String(b.textContent || '') === 'cineAddSpeed');
+        addSpeedBtn.click();
+        const speedAdded = (stored15[key15].speedTrack || []).length === 1;
+        const speedNumInp = inputs15.filter((i) => i.type === 'number').slice(-1)[0];
+        speedNumInp.value = '2.5';
+        speedNumInp._ch.forEach((f) => f());
+        const speedEdited = stored15[key15].speedTrack[0].speed === 2.5;
+        const nudgeNextBtn = btns15.find((b) => String(b.textContent || '') === 'cineSelNudgeNext');
+        nudgeNextBtn.click();
+        const nudgedOk = stored15[key15].speedTrack[0].sourceMs === 10200;
+        /* Audio mix inputs (Gain, Trim, Fade In, Fade Out) */
+        const numInputs = inputs15.filter((i) => i.type === 'number');
+        const audGainInp = numInputs[0], audTrimInp = numInputs[1], audInInp = numInputs[2], audOutInp = numInputs[3];
+        audGainInp.value = '120';
+        audGainInp._ch.forEach((f) => f());
+        audTrimInp.value = '2.5';
+        audTrimInp._ch.forEach((f) => f());
+        audInInp.value = '900';
+        audInInp._ch.forEach((f) => f());
+        audOutInp.value = '1500';
+        audOutInp._ch.forEach((f) => f());
+        const audMix = stored15[key15].audio;
+        const audioMixOk = Math.abs(audMix.gain - 1.2) < 1e-6 && audMix.trimMs === 2500 && audMix.fadeInMs === 900 && audMix.fadeOutMs === 1500;
+        /* Scoped keyboard shortcuts on wrapEl (K adds cam key, [ nudges, typing inside input is ignored, Delete removes) */
+        const wrapDiv = divs15.find((d) => !!d._cbs && !!d._cbs['keydown']);
+        const dr15 = env15.ctx.drawRender;
+        dr15.camX = 9500;
+        dr15.camY = 200; /* beyond [-7000..7000] map bounds -> triggers out-of-bounds warning */
+        let keyPrevented = 0;
+        wrapDiv._cbs['keydown'].forEach((fn) => fn({ key: 'k', target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        const camAddedByKey = stored15[key15].cameraTrack.length === 1;
+        const covDiv = divs15.find((d) => String(d.textContent || '') === 'cineOutOfBounds');
+        const covWarnShown = covDiv.style.display === '';
+        /* Easing selector edits selected cam key */
+        const easeSel = sels15.find((s) => s.options.some((o) => o.value === 'cubic'));
+        easeSel.value = 'cubic';
+        easeSel._ch.forEach((f) => f());
+        const easeUpdated = stored15[key15].cameraTrack[0].easing === 'cubic';
+        /* Typing target guard: 'k' in <input> does NOT add a second key */
+        wrapDiv._cbs['keydown'].forEach((fn) => fn({ key: 'k', target: { tagName: 'INPUT' }, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        const inputIgnored = stored15[key15].cameraTrack.length === 1;
+        /* Shift+[ nudges -1000ms */
+        wrapDiv._cbs['keydown'].forEach((fn) => fn({ key: '[', shiftKey: true, target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        const keyNudged = stored15[key15].cameraTrack[0].sourceMs === 9000;
+        /* Delete removes selected camera key and hides bounds warning */
+        wrapDiv._cbs['keydown'].forEach((fn) => fn({ key: 'Delete', target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        const keyDeleted = stored15[key15].cameraTrack.length === 0;
+        const covWarnCleared = covDiv.style.display === 'none';
+        const ok15 = timelineSeekOk && speedAdded && speedEdited && nudgedOk && audioMixOk &&
+            camAddedByKey && covWarnShown && easeUpdated && inputIgnored && keyNudged && keyDeleted && covWarnCleared && keyPrevented >= 3;
+        if (!ok15)
+            console.log('Editor test 15 diag:', JSON.stringify({ timelineSeekOk, speedAdded, speedEdited, nudgedOk, audioMixOk, camAddedByKey, covWarnShown, easeUpdated, inputIgnored, keyNudged, keyDeleted, covWarnCleared, keyPrevented }));
+        check('editor controls: interactive timeline seek, manual speed key, keyframe easing/nudge/delete, audio mix fields, scoped shortcuts & bounds warning', ok15);
+    }
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);

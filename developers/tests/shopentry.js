@@ -3365,7 +3365,8 @@ async function runRest() {
         bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_18', false);
         const nextFrameOne = (bd._lmSkinReady || []).length === 3 && (bd._lmSkinReady || []).every((j) => j.sync === true) && bd._lmSkinBmpN === 8;
         check('skin upload LM-B16: a busy healthy context waits for a decode slot; only a context stuck 2 s uploads on the main thread, 2 per frame', busyNoSync && stillWaits && stuckTwo && nextFrameOne, { busyNoSync, stillWaits, stuckTwo, nextFrameOne, ready: (bd._lmSkinReady || []).length, bmpN: bd._lmSkinBmpN });
-        /* LM-B17: failed node 1 records -1; repeat calls with failed node 1 skip re-upload; healthy node 2 clears -1 and retries */
+        /* LM-B17: real _lmUploadSkinJob failure on tainted node 1 records -1 in glSkinMap & glSkinNodeMap;
+         * repeat calls with failed node 1 skip re-upload; healthy node 2 clears -1 and uploads cleanly */
         const n1 = new FakeHtmlImg(), n2 = new FakeHtmlImg();
         const key17 = 'https://skins.example/b17.png';
         dr.glSkinNodeMap.set(n1, -1);
@@ -3379,7 +3380,51 @@ async function runRest() {
             return 7;
         };
         const r2 = dr._lmSkinLayerOf(key17, n2, false);
-        check('skin upload LM-B16/B16-R1 & LM-B17: hung old-GL decodes trigger bounded CPU fallback without leaking empty generation entries; replacement healthy node retries', gen1AtCap && gen2Queued && gen2Active && b16R1NoLeak && b16FallbackOk && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2, { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
+        const gpuSym17 = sourceAst.symbols(rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js'), 'render-pixi-skin-gpu.js');
+        let throwPut17 = true;
+        const jobUploads17 = [];
+        const b17Ctx = {
+            console: { log() { }, warn() { }, error() { } }, Date, Map, Set, WeakMap, Object, Array, Math, String, Number,
+            HTMLImageElement: FakeHtmlImg, HTMLCanvasElement: class {
+            },
+            createImageBitmap: () => new Promise(() => { }),
+            requestAnimationFrame: () => 1,
+            document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ clearRect() { }, drawImage() { } }) }) },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: {
+                _lmGlGen: 1, glSkinTexSize: 256, glSkinMaxLayers: 128, _glSkinFrame: 1,
+                glSkinArray: {}, glSkinMap: {}, glSkinNodeMap: new WeakMap(),
+                _lmScheduleSkinUploads() { },
+                _lmSkinGl: () => ({}), _lmRawGlLost: () => false, _lmRawGlArrayUnbind() { },
+                _lmSkinLayerFree: () => 3, _lmSkinArrayOf: () => ({}), _lmSkinLayerStore() { },
+                _lmSkinMips() { }, _lmSkinPutSame: () => true, _lmSkinGpuPut: () => false,
+                _lmRawGlLayerPut(_gl, _dst, _slot, _sz, cv) {
+                    if (throwPut17)
+                        throw new Error('SecurityError: tainted');
+                    jobUploads17.push(cv);
+                },
+                uploadSkinTexture(k, node) {
+                    const job = { node, keys: [k], gen: this._lmGlGen, sync: true };
+                    this._lmUploadSkinJob(job, null);
+                    return this.glSkinMap[k] !== undefined ? this.glSkinMap[k] : -1;
+                }
+            },
+            legendmod: {}
+        };
+        b17Ctx.window = b17Ctx;
+        vm.createContext(b17Ctx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), b17Ctx);
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + packAst.members('_lmSkinLayerOf') + ',' + gpuSym17.members('_lmSkinSized') + ',' + gpuSym17.members('_lmUploadSkinJob') + '});', b17Ctx);
+        const bd17 = b17Ctx.drawRender;
+        const realN1 = new FakeHtmlImg(), realN2 = new FakeHtmlImg();
+        bd17._lmUploadSkinJob({ node: realN1, keys: [key17], gen: 1, sync: true }, null);
+        const realN1Neg = bd17.glSkinMap[key17] === -1 && bd17.glSkinNodeMap.get(realN1) === -1;
+        const realR1Repeat = bd17._lmSkinLayerOf(key17, realN1, false);
+        throwPut17 = false;
+        const realR2 = bd17._lmSkinLayerOf(key17, realN2, false);
+        const realB17Ok = realN1Neg && realR1Repeat === -1 && realR2 === 3 &&
+            bd17.glSkinMap[key17] === 3 && bd17.glSkinNodeMap.get(realN2) === 3 && jobUploads17.length === 1;
+        check('skin upload LM-B16/B16-R1 & LM-B17: hung old-GL decodes trigger bounded CPU fallback without leaking empty generation entries; real _lmUploadSkinJob failure caches -1 and healthy node retries', gen1AtCap && gen2Queued && gen2Active && b16R1NoLeak && b16FallbackOk && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2 && realB17Ok, { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length, realB17Ok, realN1Neg, realR1Repeat, realR2 });
         /* #146 LM-COMBO-GPU-PENDING-REVISION: the real uploadSkinTexture (render-pixi-skin-gpu.js) over the real upload
          * queue, decodes that never settle. A new picture (a graphics change) under the key of a pending one was folded
          * into the old job and kept it fresh, so it never queued; a decode of the drawn picture itself that never settles

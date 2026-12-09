@@ -914,6 +914,31 @@ let audioReadRun: Promise<void> = Promise.resolve();
 }
 
 void sourcePaths;
+/* #144 observation-time & connection-generation staleness guards */
+{
+    const e = createAudioEnv({ profile: 'spatial', pack: 'competitive' });
+    (e.defaults as Record<string, unknown>).virusFeedSound = true;
+    const msgEl = (e.app.messageSound as unknown as MockAudioEl) || new e.MockAudio();
+    msgEl.src = 'https://www.legendmod.ml/msg.mp3';
+    const stFn = e.app._lmAudioState as () => { epoch: number };
+    const cueFn = e.app._lmPlayAudioCue as (c: string, x?: number, y?: number, o?: Record<string, unknown>) => boolean;
+    const vfFn = e.app.playVirusFeedSound as (x?: number, y?: number, cid?: number, o?: Record<string, unknown>) => void;
+    const ep1 = stFn().epoch;
+    const oscBefore = e.nodes.filter((n) => n.kind === 'osc').length;
+    const staleAgeCue = cueFn.call(e.app, 'kill', 100, 100, { obsAt: Date.now() - 5000, epoch: ep1 });
+    (e.app.playSound as (a: unknown, x?: number, y?: number, o?: Record<string, unknown>) => void)(msgEl, 100, 100, { obsAt: Date.now() - 5000, epoch: ep1 });
+    const playCountAfterStale = msgEl.playCalls;
+    (e.app._lmResetAudioSession as () => void)();
+    const ep2 = stFn().epoch;
+    const staleEpochCue = cueFn.call(e.app, 'kill', 100, 100, { obsAt: Date.now(), epoch: ep1 });
+    vfFn.call(e.app, 100, 100, 777, { obsAt: Date.now(), epoch: ep1 });
+    const freshCue = cueFn.call(e.app, 'kill', 100, 100, { obsAt: Date.now(), epoch: ep2 });
+    const oscAfterFresh = e.nodes.filter((n) => n.kind === 'osc').length;
+    check('#144 staleness guards: drops old obsAt events and mismatched epoch events while accepting fresh current-epoch cues',
+        ep2 > ep1 && !staleAgeCue && playCountAfterStale === 0 && !staleEpochCue && oscAfterFresh === oscBefore + 1 && freshCue,
+        JSON.stringify({ ep1, ep2, staleAgeCue, playCountAfterStale, staleEpochCue, freshCue, oscBefore, oscAfterFresh }));
+}
+
 void Promise.all([pipRun, audioReadRun]).then(() => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');

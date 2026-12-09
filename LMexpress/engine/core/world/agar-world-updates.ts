@@ -580,8 +580,10 @@
             if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti)) {
                 this._lmSndVirusPopAt = Date.now();
                 if (window.application && defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
-                    this._lmVirSndAt = Date.now();
-                    application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + victimRawID });
+                    var _vObsAt = Date.now();
+                    var _vEpoch = application._lmAudioState ? application._lmAudioState().epoch : undefined;
+                    this._lmVirSndAt = _vObsAt;
+                    application.playSound(application.virusSoundurl, victimID.x, victimID.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + victimRawID, obsAt: _vObsAt, epoch: _vEpoch });
                 }
             }
             /* Confirmed eat / elimination audio feedback (strictly off confirmed eat observations). */
@@ -589,7 +591,9 @@
                 (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))) &&
                 !victimID.isFood && !victimID.isEjected && !victimID.isVirus && !lmMbOwnUnitCell(victimID, victimRawID) &&
                 window.application && typeof application._lmPlayAudioCue === 'function') {
-                application._lmPlayAudioCue('kill', victimID.x, victimID.y, { channel: 'gameplay', family: 'eat', priority: 80, cooldownMs: 120, dedupKey: 'kill:' + victimRawID });
+                var _kObsAt = Date.now();
+                var _kEpoch = application._lmAudioState ? application._lmAudioState().epoch : undefined;
+                application._lmPlayAudioCue('kill', victimID.x, victimID.y, { channel: 'gameplay', family: 'eat', priority: 80, cooldownMs: 120, dedupKey: 'kill:' + victimRawID, obsAt: _kObsAt, epoch: _kEpoch });
             }
             /* Death recap (LMexpress/modules/deathrecap.js): exact eats by and of my cells
              * (merges, viruses, kills, who ate my pieces); one flag check while its options are off */

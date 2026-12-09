@@ -1092,7 +1092,8 @@
                 if (!cell._virusSoundAt || virusSoundNow - cell._virusSoundAt > 300) {
                     cell._virusSoundAt = virusSoundNow;
                     var _vGlRid = typeof lmRawCellId === 'function' ? lmRawCellId(cell.id) : (Number(cell.id) % 4294967296);
-                    void application.playSound(application.virusSoundurl, cell.x, cell.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + _vGlRid });
+                    var _vGlEpoch = application._lmAudioState ? application._lmAudioState().epoch : undefined;
+                    void application.playSound(application.virusSoundurl, cell.x, cell.y, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:' + _vGlRid, obsAt: virusSoundNow, epoch: _vGlEpoch });
                 }
             }
             if (defaultmapsettings.virusFeedSound && cell._virusSoundMass && rawVirusMass > cell._virusSoundMass) {
