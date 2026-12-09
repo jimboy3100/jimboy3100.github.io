@@ -93,6 +93,7 @@
         },
         /** Reset Sigmally opcode tables and handshake state for the closed socket. */
         _lmResetSigHandshake() {
+            this._lmFsTok = null; /* pending or incomplete transition belongs to the old handshake */
             this.sigOpcodeMap = null; // qe - 256-byte outgoing opcode mapping
             this.sigOpcodeMapInverse = null; // Re - 256-byte incoming opcode decode
             this.sigHandshakeDone = false; // true after hello echo + mapping received

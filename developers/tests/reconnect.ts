@@ -9583,6 +9583,60 @@ pending.push((async () => {
             JSON.stringify({ normal, spawned, rapid, after }));
     }
 
+    /* RA-02-08: run the real emitted Sigmally transition with controlled sends and timers. */
+    {
+        const timers: Array<() => void> = [], sends: number[] = [], notices: string[] = [];
+        const ctx: Record<string, unknown> = {
+            console: quiet, _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmSetFreeSpectate: (c: {isFreeSpectate: boolean}, v: boolean) => { c.isFreeSpectate = v; },
+            lmT: (k: string) => k, setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+            application: {}, lmSpecMode: 'off'
+        };
+        const c = { serverType: 'sigmally', sigOpcodeMap: {}, isFreeSpectate: false, isSpectateEnabled: true,
+            play: false, socket: {readyState: 1}, _connectSeq: 1, _lmFsTok: null as {state: string} | null,
+            _lmSpecLb: null as number | null, _lmSpecCell: null as object | null,
+            _lmUiNotice: (_k: string, m: string) => { notices.push(m); },
+            sendAction: (_op: number): boolean => true,
+            sendFreeSpectate: (): boolean => false, sendSpectate: (): boolean | void => false,
+            _lmSpawnEndsSpectate: (): void => {}, _lmResetSigHandshake: (): void => {} };
+        ctx.legendmod = c; ctx.window = ctx; vm.createContext(ctx);
+        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
+        const flush = () => { while (timers.length) timers.shift()!(); };
+        const normal = (op: number) => { sends.push(op); return true; };
+        c.sendAction = op => { sends.push(op); return op !== 19; };
+        const first = c.sendFreeSpectate(), pending = c._lmFsTok?.state === 'pending';
+        c._lmSpecLb = 3; c._lmSpecCell = {id: 1}; flush();
+        const incomplete = c._lmFsTok?.state === 'incomplete' && !c.isFreeSpectate && !c.isSpectateEnabled &&
+            c._lmSpecLb === null && c._lmSpecCell === null && notices.length === 1;
+        const refusedAgain = c.sendFreeSpectate() === false && c.sendSpectate() === false;
+        check('#146 RA-02-08 partial Sigmally toggle becomes incomplete and refuses further toggles',
+            first && pending && incomplete && refusedAgain && sends.join() === '18,19' && timers.length === 0, JSON.stringify({first,pending,incomplete,refusedAgain,sends,notices}));
+        c._lmSpawnEndsSpectate(); c.sendAction = normal; sends.length = 0;
+        const afterSpawn = c.sendFreeSpectate(); flush();
+        check('#146 RA-02-08 confirmed spawn clears incomplete transition and next toggle completes',
+            afterSpawn && c.isFreeSpectate && c._lmFsTok === null && sends.join() === '18,19', sends.join());
+        c._lmSpawnEndsSpectate(); sends.length = 0; c.sendAction = op => { sends.push(op); return false; };
+        check('#146 RA-02-08 phase one refusal leaves no token or mode change', !c.sendFreeSpectate() && c._lmFsTok === null &&
+            !c.isFreeSpectate && sends.join() === '18' && timers.length === 0, sends.join());
+        c.sendAction = normal; sends.length = 0; c.sendFreeSpectate();
+        c.socket = {readyState: 1}; c._connectSeq++; c._lmResetSigHandshake(); c.sigOpcodeMap = {};
+        c.isFreeSpectate = false; const replacement = c.sendFreeSpectate(); flush();
+        check('#146 RA-02-08 replacement handshake cancels old phase two and owns the new transition',
+            replacement && sends.join() === '18,18,19' && c.isFreeSpectate && c._lmFsTok === null, sends.join());
+        c._lmSpawnEndsSpectate(); sends.length = 0; c.sendAction = op => { sends.push(op); if (op === 18) {
+            c.socket = {readyState: 1}; c._connectSeq++; c._lmResetSigHandshake(); c.sigOpcodeMap = {}; }
+            return true; };
+        const oldFirst = c.sendFreeSpectate(); flush();
+        check('#146 RA-02-08 replacement during phase one cannot commit local mode or schedule phase two',
+            !oldFirst && !c.isFreeSpectate && c._lmFsTok === null && sends.join() === '18', sends.join());
+        sends.length = 0; c.sendAction = op => { sends.push(op); if (op === 19) {
+            c.socket = {readyState: 1}; c._connectSeq++; c._lmResetSigHandshake(); c.sigOpcodeMap = {}; c.isFreeSpectate = true; c.isSpectateEnabled = true;
+            return false; } return true; };
+        const oldSecond = c.sendFreeSpectate(); flush();
+        check('#146 RA-02-08 obsolete phase two refusal cannot invalidate replacement mode or notify',
+            oldSecond && c.isFreeSpectate && c.isSpectateEnabled && c._lmFsTok === null && notices.length === 1 && sends.join() === '18,19', sends.join());
+    }
+
     /* pass 13 LM-B49: the death menu auto-respawn put off (showMenu within 1 s of autoResp, shown 3 s later if
      * still dead) is dropped by a hideMenu since (a replay, Practice, Spectate or a Play started) and by a
      * session of another kind; a still-dead solo player gets it (the real app-menu-visibility.js) */

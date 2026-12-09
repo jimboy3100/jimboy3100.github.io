@@ -96,6 +96,9 @@
             if (window._lmHooks && window._lmHooks.has('ejectSent')) window._lmHooks.emit('ejectSent', { conn: this });
         },
         sendSpectate() {
+            const fs = this._lmFsTok;
+            if (this.serverType === 'sigmally' && fs && fs.state === 'incomplete' &&
+                fs.socket === this.socket && fs.seq === this._connectSeq) return false;
             /* RA-07-03: leaving World Spectate is the first phase of a follow transition.
              * Do not change the local camera or send phase two when opcode 1 was refused. */
             const worldExit = this._isWorldSpectating && this.serverType === 'expandingland';
@@ -201,33 +204,51 @@
                 this._senpaSpecMode = this.isFreeSpectate ? 1 : 2;
                 return true;
             }
-            /* Sigmally's two commands are one toggle: another toggle before its 19 went out is refused
-             * (it sent 18, 18, 19, 19; #146 LM-B54). The timer ends the wait in any case (100 ms). */
-            var sig = this.serverType === 'sigmally' && !!this.sigOpcodeMap;
-            if (sig && this._lmFsTok) return false;
-            if (!this.sendAction(18)) return false;
+            /* Sigmally's two commands are one transition. Keep the token through both sends,
+             * including synchronous callbacks, and distinguish refused phase two from completion. */
+            const sig = this.serverType === 'sigmally' && !!this.sigOpcodeMap;
+            const socket = this.socket, seq = this._connectSeq, old = this._lmFsTok;
+            if (sig && old && old.socket === socket && old.seq === seq) return false;
+            const tok: NonNullable<LmConnection['_lmFsTok']> | null = sig ? { socket, seq, state: 'pending' } : null;
+            if (tok) this._lmFsTok = tok;
+            const owns = () => this.socket === socket && this._connectSeq === seq && (!tok || this._lmFsTok === tok);
+            if (!this.sendAction(18) || !owns()) {
+                if (tok && this._lmFsTok === tok) this._lmFsTok = null;
+                return false;
+            }
             this._lmSpecLb = null;
             this._lmSpecCell = null;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry, like sendSpectate */
             /* Expanding Land: Q in World Spectate goes to the follow camera (client.c
-             * on_spectate_toggle: full map -> grouped); elsewhere it toggles free roam */
-            lmSetFreeSpectate(this, nextFree);
+             * on_spectate_toggle: full map -> grouped); elsewhere it toggles free roam. */
             if (_lmFromWorld) this.isSpectateEnabled = true;
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
-            // Sigmally: free spectate requires two opcodes: qe[18] + qe[19] with delay
-            if (sig) {
-                /* the 19 belongs to this socket: a server change or reconnect in the 100 ms sends nothing
-                 * (the new socket has its own opcode map and handshake); and to this spectator: a spawn
-                 * in the 100 ms (_lmSpawnEndsSpectate) sends nothing either (#146 LM-B54) */
-                var self = this, _lmFsSock = this.socket, _lmFsSeq = this._connectSeq;
-                var tok = this._lmFsTok = {};
-                setTimeout(function () {
-                    if (self._lmFsTok !== tok) return;
-                    self._lmFsTok = null;
-                    if (self.socket !== _lmFsSock || self._connectSeq !== _lmFsSeq) return;
-                    self.sendAction(19);
+            /* Preserve immediate local camera intent on the normal path; for Sigmally it is still
+             * pending, not completed, until the delayed second command is queued. */
+            lmSetFreeSpectate(this, nextFree);
+            if (!owns()) return false;
+            if (tok) {
+                setTimeout(() => {
+                    if (this._lmFsTok !== tok) return;
+                    if (!owns()) { this._lmFsTok = null; return; }
+                    const sent = this.sendAction(19);
+                    if (!owns()) {
+                        if (this._lmFsTok === tok) this._lmFsTok = null;
+                        return;
+                    }
+                    if (sent) { this._lmFsTok = null; return; }
+                    /* RA-02-08: the remote result of 18 alone is unknown. Do not retry, send
+                     * another toggle, or claim a rollback. Disable local follow authority until
+                     * a confirmed spawn or a new connection resets the transaction. */
+                    tok.state = 'incomplete';
+                    this.isSpectateEnabled = false;
+                    this._lmSpecLb = null;
+                    this._lmSpecCell = null;
+                    lmSetFreeSpectate(this, false);
+                    if (owns() && typeof this._lmUiNotice === 'function')
+                        this._lmUiNotice('warning', lmT('game1.sigmally.spectateIncomplete'));
                 }, 100);
             }
             return true;
