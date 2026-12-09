@@ -5223,6 +5223,98 @@ pending.push((async () => {
         refreshing === 'g:free' && onlyMain === 'none' && loggedIn === 'none' && loggedOut === 'g:main', JSON.stringify({ refreshing, onlyMain, loggedIn, loggedOut }));
 })();
 
+
+/* INT-GAME-02: actual emitted spawn, nickname and manual-respawn methods, with a
+ * controlled synchronous transport or lifecycle callback replacing their owner. */
+(() => {
+    const dir = path.join(root, 'LMexpress', 'engine');
+    const read = (f: string): string => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
+    const ast = sourceAst.symbols(read('spect.js'), 'spect.js');
+    const scene = () => {
+        let current = true, sent = 0, skins = 0, syncs = 0, tid = 0;
+        const timers = new Map<number, () => void>();
+        const reg = { isCurrent: () => current, unitCan: () => true, ST: { RESPAWN_REQUESTED: 1, SPAWN_REQUESTED: 2, CONNECTING: 3 }, unitSync: () => { syncs++; } };
+        const ctx: Record<string, unknown> = {
+            Spect: function Spect() {}, _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            lmMbPlayers: reg, defaultmapsettings: { mbAutoRespawn: true }, LM_MB_SPAWN_GAP_MS: 2000, LM_MB_AUTORESP_FALLBACK_MS: 3000,
+            profiles: [{ nick: 'old', skinURL: 'oldskin' }], lmUnitProfileIdx: () => 0, lmPreloadUnitSkin: () => { skins++; },
+            setTimeout: (f: () => void) => { timers.set(++tid, f); return tid; }, clearTimeout: (id: number) => timers.delete(id),
+            Date: class extends Date { static override now() { return 100000; } }, unescape, encodeURIComponent
+        };
+        ctx.window = ctx; vm.createContext(ctx);
+        vm.runInContext(read('spect/unit-spawn.js') + '\n' + read('spect/unit-send.js'), ctx);
+        const methods = vm.runInContext('({' + ast.symbol('Spect/handleSendNick') + ',' + ast.symbol('Spect/respawn') + '})', ctx) as object;
+        const unit = Object.assign(Object.create((ctx.Spect as {prototype: object}).prototype) as {
+            _lmSpawn(k: string): boolean; _lm102(t: number): boolean; respawn(): void; _lmArmAutoResp(delay: number, kind: string): boolean;
+            _lmUnitSync(why: string): void; handleSendNick(): boolean;
+        }, methods, {
+            player: true, active: false, closedByUser: false, _lmRemoved: false,
+            socket: {readyState: 1}, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2,
+            _lmLife: 1, _lmHasSpawned: true, _lmSpawnGen: 0, _lmLastSpawnReq: 0, _lmDeadIdle: false, _lmHoldGuest: false,
+            _lmIdleReq: 0, _lmRespAuth: null as object | null, _lmAutoRespFor: 0, _lmAutoRespGen: 0,
+            _lmAutoRespTimer: null as number | null, _lmRespKind: '', _lmLoginAnswered: false,
+            _lmFocusOnSpawn: false, _lmFocusWait: 0, _lmWantFocusAt: 0, _lmElSpawnNotice: null as object | null,
+            _lmServerType: 'agar', integrity: false, connectionOpened: true, nick: 'before', playerNick: 'before',
+            isSocketOpen: () => true, createView: (n: number) => new DataView(new ArrayBuffer(n)),
+            sendMessage: (_view: DataView): boolean => { sent++; return true; }
+        });
+        const snapshot = () => JSON.stringify([unit._lmSpawnGen, unit._lmLastSpawnReq, unit._lmDeadIdle, unit._lmHoldGuest,
+            unit._lmIdleReq, unit._lmRespAuth, unit._lmAutoRespFor, unit._lmAutoRespGen, unit._lmAutoRespTimer, unit._lmRespKind,
+            unit._lmLoginAnswered, unit.nick, unit.playerNick, unit._lmFocusOnSpawn, unit._lmFocusWait, unit._lmWantFocusAt, unit._lmElSpawnNotice]);
+        const replace = (kind: string) => {
+            if (kind === 'socket') { unit.socket = {readyState: 1}; unit.connectionGeneration++; unit.slotEpoch++; }
+            if (kind === 'life') unit._lmLife++;
+            if (kind === 'slot') current = false;
+            if (kind === 'closed') unit.closedByUser = true;
+            if (kind === 'active') unit.active = true;
+            Object.assign(unit, { _lmSpawnGen: 0, _lmLastSpawnReq: 555, _lmDeadIdle: true, _lmHoldGuest: true,
+                _lmIdleReq: 2, _lmRespAuth: {id: 'B'}, _lmAutoRespFor: 9, _lmAutoRespGen: 8, _lmAutoRespTimer: 777,
+                _lmRespKind: 'manual', _lmLoginAnswered: false, nick: 'B', playerNick: 'B', _lmFocusOnSpawn: true,
+                _lmFocusWait: 4, _lmWantFocusAt: 10, _lmElSpawnNotice: {id:'B'} });
+            return snapshot();
+        };
+        return {unit, reg, timers, replace, snapshot, count: () => [sent, skins, syncs].join('/')};
+    };
+    const normal = scene(), ok = normal.unit._lm102(11);
+    check('#146 INT-GAME-02 current login commits exactly one spawn and both nick fields', ok && normal.unit._lmSpawnGen === 1 &&
+        normal.unit.nick === 'old' && normal.unit.playerNick === 'old' && normal.count() === '1/1/1', normal.count());
+    const refused = scene(), before = refused.snapshot();
+    refused.unit.sendMessage = () => false;
+    check('#146 INT-GAME-02 current refused spawn leaves identity and recovery unchanged', !refused.unit._lmSpawn('login') &&
+        refused.snapshot() === before && refused.count() === '0/0/0', refused.snapshot());
+    for (const kind of ['socket', 'life', 'slot', 'closed', 'active']) for (const accepted of [true, false]) {
+        const s = scene(); let expected = '', sends = 0;
+        s.unit.sendMessage = () => { sends++; expected = s.replace(kind); return accepted; };
+        const r = s.unit._lm102(11);
+        check('#146 INT-GAME-02 ' + kind + ' replacement during send (' + accepted + ') preserves replacement state',
+            !r && sends === 1 && s.snapshot() === expected && s.count() === '0/0/0', s.snapshot());
+    }
+    const manual = scene(); let manualState = '';
+    manual.unit.sendMessage = () => { manualState = manual.replace('socket'); return false; };
+    manual.unit.respawn();
+    check('#146 INT-GAME-02 manual refusal cannot drop replacement focus or authorization',
+        !!manualState && manual.snapshot() === manualState, manual.snapshot());
+    const timed = scene(); let timedState = '';
+    timed.unit._lmArmAutoResp(0, 'manual');
+    timed.unit.sendMessage = () => { timedState = timed.replace('socket'); return true; };
+    for (const f of [...timed.timers.values()]) f();
+    check('#146 INT-GAME-02 deferred respawn cannot mutate replacement or sync its lifecycle',
+        !!timedState && timed.snapshot() === timedState && timed.count() === '0/0/1', timed.count());
+    const gate = scene(); let gateState = '';
+    gate.reg.unitCan = () => { gateState = gate.replace('socket'); return true; };
+    check('#146 INT-GAME-02 obsolete lifecycle gate dispatches no spawn', !gate.unit._lmSpawn('login') &&
+        !!gateState && gate.snapshot() === gateState && gate.count() === '0/0/0', gate.count());
+    const manualGate = scene(); let manualGateState = '';
+    manualGate.reg.unitCan = () => { manualGateState = manualGate.replace('socket'); return true; };
+    manualGate.unit.respawn();
+    check('#146 INT-GAME-02 obsolete manual lifecycle gate cannot assign replacement focus', !!manualGateState &&
+        manualGate.snapshot() === manualGateState && manualGate.count() === '0/0/0', manualGate.snapshot());
+    const gameOver = scene(); let gameOverState = '';
+    gameOver.reg.unitSync = () => { gameOverState = gameOver.replace('socket'); };
+    check('#146 INT-GAME-02 game over callback cannot spawn or arm recovery on replacement', !gameOver.unit._lm102(62) &&
+        !!gameOverState && gameOver.snapshot() === gameOverState && gameOver.count() === '0/0/0' && gameOver.timers.size === 0, gameOver.snapshot());
+})();
+
 /* mbgis: a saved Google account past its 1 h token on agar.io's own page (gapi.auth2, no _lmGisRefresh: the
  * silent refresh is GIS's, our sites only). The real spect/mb-login.js and spect/unit-spawn.js (the login
  * wait). It was skipped (lmMbAccCanRefresh) and the unit went to the old flow, whose Google click without a
@@ -7809,14 +7901,20 @@ pending.push((async () => {
         const src = rd('LMexpress/addons/compatibility/libLM.user.js');
         const fn = testHelpers.needBlock(src, 'prot.updateTeamPlayerPosition = function (rcvBuf) {', 'libLM.user.js');
         const prot: Record<string, unknown> = {};
-        (new Function('prot', fn + ';') as (p: unknown) => void)(prot);
-        const mk = () => ({ teamPlayers: [{ id: 42, x: 0, y: 0, mass: 0, alive: false }], checkPlayerID(this: { teamPlayers: Array<{ id: number }> }, id: number) { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; } });
+        // Independent packet arrivals may occur at different real milliseconds. Inject a clock and
+        // assert the first and final timestamps explicitly, rather than compare wall-clock races.
+        let libNow = 1000;
+        (new Function('prot', 'Date', fn + ';') as (p: unknown, d: {now(): number}) => void)(prot, {now: () => libNow});
+        const mk = () => ({ teamPlayers: [{ id: 42, x: 0, y: 0, mass: 0, alive: false, updateTime: 0 }], checkPlayerID(this: { teamPlayers: Array<{ id: number }> }, id: number) { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; } });
         const a = mk(), b = mk();
         const upd = prot.updateTeamPlayerPosition as (this: unknown, v: DataView) => void;
         upd.call(a, new DataView(pkts[0]!));
-        for (const x of pkts) upd.call(b, new DataView(x));
-        libInfo = { a: a.teamPlayers, b: b.teamPlayers };
-        libOk = JSON.stringify(a.teamPlayers) === JSON.stringify(b.teamPlayers) && b.teamPlayers.length === 1 && b.teamPlayers[0]!.alive === true;
+        libNow = 999; upd.call(b, new DataView(pkts[0]!));
+        const firstTimestamp = b.teamPlayers[0]!.updateTime;
+        libNow = 1000; upd.call(b, new DataView(pkts[1]!));
+        libInfo = { a: a.teamPlayers, b: b.teamPlayers, firstTimestamp };
+        libOk = JSON.stringify(a.teamPlayers) === JSON.stringify(b.teamPlayers) && b.teamPlayers.length === 1 && b.teamPlayers[0]!.alive === true &&
+            firstTimestamp === 999 && b.teamPlayers[0]!.updateTime === 1000 && a.teamPlayers[0]!.updateTime === 1000;
     } catch (e) { libInfo = e instanceof Error ? e.message : String(e); }
     /* the relay wrapper: its socket's ID at byte 1, the block kept */
     let wrapOk = false, wrapInfo: unknown = null;

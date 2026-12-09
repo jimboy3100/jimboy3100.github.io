@@ -431,7 +431,11 @@
         /** @param {string} nick @param {string} [profileSkin] @returns {boolean} */
         /* true when the spawn request was queued on the socket (sendMessage); a living unit sends none */
         sendNick(nick, profileSkin) {
-            if (!this.active) { //if cell didn't start
+            const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
+            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
+                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
+                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            if (owns()) { //if cell didn't start
                 //console.log(nick)
                 //this.sendNickOnce=true
                 const self = this;
@@ -460,14 +464,14 @@
                     pos++;
                     for (let length = 0; length < token.length; length++, pos++)
                         view.setUint8(pos, token.charCodeAt(length));
-                    return self.sendMessage(view) === true;
+                    return owns() && self.sendMessage(view) === true;
                 };
                 /* Like the main client (LM.sendNick) and Delta: spawn with token "0" on every
                  * server. agar.io asks for a v3 token with opcode 87 when it wants one (case 87
                  * answers it with 88), so the unit no longer waits up to 20 s for reCAPTCHA. */
                 /* MB-R31: the nick it spawned with (playerNick) only for a request that went out:
                  * a refused send changes no identity its cells or sounds read */
-                if (!sendSpawn("0"))
+                if (!owns() || !sendSpawn("0") || !owns())
                     return false;
                 this.playerNick = nick;
                 return true;

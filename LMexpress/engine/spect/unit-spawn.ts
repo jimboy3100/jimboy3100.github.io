@@ -199,7 +199,12 @@
          * request that did not go out changes nothing.
          */
         _lmSpawn(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean {
-            if (!this.player || this.active) return false;
+            /* A synchronous dispatch or lifecycle callback can replace the slot/socket/life. */
+            const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
+            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
+                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
+                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            if (!owns()) return false;
             if (kind === 'manual' && this._lmElInitialPending(Date.now())) return false;
             if (this._lmServerType === 'expandingland' && !this.integrity) {
                 if ((kind === 'hello' || kind === 'login') &&
@@ -214,7 +219,8 @@
              * or no longer in its slot, sends no spawn (a stray event or an old socket's timer revives none) */
             var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
             if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, why, this._lmLife > 0 ? reg.ST.RESPAWN_REQUESTED : reg.ST.SPAWN_REQUESTED)) return false;
-            if ((kind === 'hello' || kind === 'login' || kind === 'manual') && this._lmSelectionObsolete()) return false;
+            if (!owns() || ((kind === 'hello' || kind === 'login' || kind === 'manual') && this._lmSelectionObsolete())) return false;
+            if (!owns()) return false;
             /* a respawn asked for that lifted the dead wait is for its own connection attempt only
              * (respawn, _lmIdleReq): another socket's hello / login answer finds the unit dead again
              * (a drop and reconnect spawned a dead unit nobody asked for) */
@@ -222,6 +228,7 @@
                 this._lmIdleReq = 0;
                 this._lmDeadIdle = true;
                 this._lmUnitSync(why);
+                if (!owns()) return false;
             }
             if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn !== true) return false;
             /* a unit that never lived, held after its login wait ran out (_lmLoginEnd): a later hello
@@ -235,8 +242,8 @@
              * no spawn): refused inside the limit of the last socket's request, nothing waited for it
              * and the respawn asked for was lost (AUTH-1 L1). Who may spawn is decided above (MB-R12). */
             if (!((kind === 'hello' || kind === 'login') && this._lmSpawnGen !== this.connectionGeneration) && this._lmSpawnWait(now) > 0) return false;
-            if (!this.handleSendNick()) return false;
-            this._lmSpawnGen = this.connectionGeneration;
+            if (!owns() || !this.handleSendNick() || !owns()) return false;
+            this._lmSpawnGen = gen;
             this._lmElSpawnNotice = null;
             this._lmLastSpawnReq = now;
             this._lmDeadIdle = false;
@@ -247,12 +254,13 @@
              * left to do; one automatic recovery per death (the game over and the fallback do not both
              * spawn it, nor do they after the player's own respawn) */
             this._lmCancelAutoResp();
+            if (!owns()) return false;
             /* the death this request recovers: the life that ended, on this socket (_lmRecovered). The
              * first spawn of a unit that never lived (a socket's hello or login answer) recovers none. */
             this._lmAutoRespFor = (kind === 'hello' || kind === 'login') && !(this._lmLife > 0) ? undefined : this._lmLife || 0;
-            this._lmAutoRespGen = this.connectionGeneration;
+            this._lmAutoRespGen = gen;
             this._lmUnitSync(why);
-            return true;
+            return owns();
         },
 
         /** @returns {boolean} */
@@ -309,9 +317,14 @@
             kind = manual ? 'manual' : 'auto';
             var sock = this.socket, gen = this.connectionGeneration, life = this._lmLife, epoch = this.slotEpoch, again = true, id = 0;
             /* each run, then the state its end left (a spawn sent, waiting again, or refused) */
+            const slot = this.slotId;
+            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
+                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
+                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
             var tick = () => {
+                if (this._lmAutoRespTimer !== id || !owns()) return;
                 run();
-                this._lmUnitSync('request refused');
+                if (owns()) this._lmUnitSync('request refused');
             };
             var run = () => {
                 /* obsolete: a timer cancelled or replaced since (its own id no longer armed), another
@@ -321,13 +334,13 @@
                 if (this.closedByUser || this.socket !== sock || this.connectionGeneration !== gen || this.slotEpoch !== epoch || this.active || this._lmLife !== life) return;
                 if (this.slotId && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this)) return;
                 if (manual && this._lmSelectionObsolete()) return;
-                if (!this._lmSpawnOk(kind)) return;
+                if (!owns() || !this._lmSpawnOk(kind) || !owns()) return;
                 var wait = this._lmSpawnWait(Date.now());
                 if (wait > 0) {
                     if (again) { again = false; id = this._lmAutoRespTimer = setTimeout(tick, wait); return; }
                 } else if (this._lmSpawn(kind)) return;
                 /* the respawn asked for went nowhere: the focus it was to take ends with it */
-                if (manual) this._lmFocusDrop();
+                if (manual && owns()) this._lmFocusDrop();
             };
             id = this._lmAutoRespTimer = setTimeout(tick, Math.max(delay === undefined ? LM_MB_AUTORESP_FALLBACK_MS : delay, this._lmSpawnWait(Date.now())));
             this._lmRespKind = kind;
@@ -487,6 +500,11 @@
          * socket's login popup is open, the hello / login answer spawns it): a repeated or late one
          * leaves them as they are. */
         _lm102(type: number, at?: LmSpect102At | null): boolean {
+            const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
+            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true &&
+                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
+                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            if (!owns()) return false;
             /* a game over while a world reset left the living unit without own cells: its death (the
              * world updates waited for its cells, _lmOwnLost), then this game over as for any death.
              * MB-R33: one of an earlier life (inflated late) ends nothing, before any change; only a
@@ -495,6 +513,7 @@
             if (type === 62) {
                 if (at && at.life !== (this._lmLife || 0)) return false;
                 if (this._lmResetGen && this._lmResetGen === this.connectionGeneration && this._lmOwnLost(true)) at = null;
+                if (!owns()) return false;
             }
             if (type === 11) this._lmLoginAnswered = true;
             /* disconnect (20) after this socket's token and before its login answer: the server refused
@@ -506,12 +525,14 @@
                 else if (master.context === 'google') master.accessTokenFB = null;
                 /* a saved account's token (spect/mb-login.js) is dropped too: refreshed at its next login */
                 if (typeof lmMbAccRefused === 'function') lmMbAccRefused(this);
+                if (!owns()) return false;
                 this._lmGuestNext = true;
             }
+            if (!owns()) return false;
             var kind = this._lm102Kind(type);
             if (!kind) return false;
             if (type === 62 && at && (at.active || at.life !== (this._lmLife || 0))) return false;
-            if (!this._lmSpawnOk(kind)) return false;
+            if (!this._lmSpawnOk(kind) || !owns()) return false;
             /* the server ended this life: it waits dead (a reconnect does not bring it back with
              * Background auto-respawn off), unless the player asked for its respawn, which waits for
              * the 2 s limit */
@@ -520,7 +541,9 @@
                 this._lmUnitSync('game over');
             }
             /* the spawn that went out ends the death's fallback (_lmSpawn) */
+            if (!owns()) return false;
             if (this._lmSpawn(kind)) return true;
+            if (!owns() || this.active) return false;
             /* a game over inside the 2 s limit: the death's one auto-respawn is kept, moved to the first
              * ms the limit allows; the new life of a spawn asked for meanwhile ends it (refused for
              * another reason: an armed fallback stays as it is; a respawn waiting stays the one) */
