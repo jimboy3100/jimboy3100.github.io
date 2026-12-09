@@ -3230,6 +3230,10 @@ async function runRest(): Promise<void> {
              * doubled once more). Now both are as before the retry, and the URL is no longer pending */
             const sqq = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: unknown[]; cancelAll(l: unknown[]): void };
             const retried = 'https://skins.example/retriedThenDropped.png', failedAt = now - 700000; /* past the longest cooldown (10 min) */
+            /* The restoration-only fixture must start within the existing 500-entry bound. */
+            const displaced = Object.keys(fails)[0]!;
+            delete fails[displaced]; delete cApp._failedSkinRetries![displaced];
+            if (cApp._failedSkinCors) delete cApp._failedSkinCors[displaced];
             fails[retried] = failedAt; cApp._failedSkinRetries![retried] = 1;
             const maxWas = sqq.maxConcurrent;
             sqq.maxConcurrent = sqq.activeCount; /* no free slot: the download waits in the queue */
@@ -3242,6 +3246,61 @@ async function runRest(): Promise<void> {
             check('bhsmall: a skin retry dropped from the queue before it starts leaves no retry count without its failure entry (both as before the retry; no longer pending)',
                 askedAgain && after.fail === failedAt && after.retries === 1 && !after.pending, { askedAgain, after });
         }
+
+        /* RA-12-03 regression: a real terminal failure refills the cache before a queued retry is cancelled. */
+        {
+            function retryCapCase(refill: boolean, rollback: boolean): boolean {
+                const at = 1000000, failedAt = rollback ? at + 1000 : at - 700000;
+                const retry = 'https://skins.example/old.png', newer = 'https://skins.example/new.png';
+                const fails: Record<string, number> = {}, retries: Record<string, number> = {}, cors: Record<string, number> = {};
+                for (let i = 0; i < 499; i++) {
+                    const key = 'https://skins.example/recent' + i + '.png';
+                    fails[key] = at - 1000; retries[key] = 1; cors[key] = at - 1000;
+                }
+                fails[retry] = failedAt; retries[retry] = 2; cors[retry] = failedAt;
+                const queued: { run(done: () => void): void; cancel(): void }[] = [];
+                class CapImage {
+                    onerror: (() => void) | null = null;
+                    set src(_url: string) { if (this.onerror) this.onerror(); }
+                }
+                const capCtx: Record<string, unknown> = {
+                    console: { warn() { } }, Date: { now: () => at }, fetch: undefined, Image: CapImage,
+                    setTimeout: () => 1, clearTimeout() { }, _lmBlankSkins: {},
+                    _lmSkinRes: () => ({ resolve: (u: string) => ({ key: u, cands: [u] }) }),
+                    _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                    _skinLoadQueue: { push(run: (done: () => void) => void, _priority: boolean, cancel: () => void) { queued.push({ run, cancel }); } },
+                    application: { _failedSkinURLs: fails, _failedSkinRetries: retries, _failedSkinCors: cors }
+                };
+                capCtx.window = capCtx;
+                vm.createContext(capCtx);
+                vm.runInContext(rd('LMexpress/engine/core/app/app-skins.js'), capCtx);
+                const a = capCtx.application as {
+                    loadSkin(img: object, url: string, animated: undefined, priority: boolean): void;
+                    _pendingSkinLoads: Set<string>;
+                };
+                const cache = {};
+                a.loadSkin(cache, retry, undefined, false);
+                const taken = queued.length === 1 && Object.keys(fails).length === 499 && retries[retry] === 3;
+                if (refill) {
+                    a.loadSkin(cache, newer, undefined, false);
+                    queued[1]!.run(() => { }); /* actual terminal Image failure */
+                }
+                const fullBeforeCancel = Object.keys(fails).length === (refill ? 500 : 499) &&
+                    (!refill || fails[newer] === at);
+                queued[0]!.cancel();
+                queued[0]!.cancel(); /* cancellation is idempotent */
+                return taken && fullBeforeCancel && Object.keys(fails).length === 500 &&
+                    !a._pendingSkinLoads.has(retry) && !a._pendingSkinLoads.has(newer) &&
+                    (refill ? fails[retry] === undefined && retries[retry] === undefined && cors[retry] === undefined && fails[newer] === at :
+                        fails[retry] === failedAt && retries[retry] === 2 && cors[retry] === failedAt) &&
+                    Object.keys(retries).every(k => fails[k] !== undefined) &&
+                    Object.keys(cors).every(k => fails[k] !== undefined);
+            }
+            const capCases = [retryCapCase(false, false), retryCapCase(true, false),
+                retryCapCase(false, true), retryCapCase(true, true)];
+            check('RA-12-03: cancellation restores retry history within the bound; a refill evicts expired/rollback history with its companions', capCases.every(Boolean), { capCases });
+        }
+        /* end RA-12-03 */
 
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails
          * again; real app-ppv7.js connect/closeConnection + real app-party-state.js _lmRelayFlush) leaves game
@@ -4135,6 +4194,86 @@ async function runRest(): Promise<void> {
         const fellBack = ready.length === 1 && ready[0]!.node === nB && ready[0]!.sync === true && gd._lmSkinPend!.keys[keyG] === ready[0] && gd._lmSkinBmpN === 2;
         check('skin upload #146 LM-COMBO-GPU-PENDING-REVISION: a new picture under a pending key queues its own decode (the old job is not kept fresh by it); a decode past its deadline gives the drawn picture the main-thread upload (reservations kept)',
             aliasMoved && waitsBeforeDeadline && fellBack, { aliasMoved, waitsBeforeDeadline, fellBack, ready: ready.length, bmpN: gd._lmSkinBmpN, seenA: jobA.seen });
+
+        /* RA-12-01 regression: aliases move to an already pending or resident replacement, even if the old upload fails. */
+        {
+            async function aliasCase(newFirst: boolean, failOld: boolean, resident: boolean): Promise<boolean> {
+                class RevisionImage {
+                    complete = true; naturalWidth = 256; naturalHeight = 256; width = 256; height = 256;
+                }
+                type TestBitmap = { close(): void };
+                type TestJob = { node: object; keys: string[]; seen: number; own: boolean; bmp: TestBitmap | null };
+                const pending: ((bmp: TestBitmap) => void)[] = [];
+                const context: Record<string, unknown> = {
+                    Date, Map, Set, WeakMap, Object, Array, Math, String, Number,
+                    HTMLImageElement: RevisionImage, HTMLCanvasElement: class { },
+                    createImageBitmap: () => new Promise<TestBitmap>(resolve => { pending.push(resolve); }),
+                    requestAnimationFrame: () => 1,
+                    document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({
+                        save() { }, restore() { }, clearRect() { }, drawImage() { }
+                    }) }) },
+                    _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                    drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {} },
+                    legendmod: {}
+                };
+                context.window = context;
+                vm.createContext(context);
+                vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), context);
+                vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js'), context);
+                const d = context.drawRender as {
+                    _glSkinFrame: number; _lmSkinBmpN: number; _lmSkinQBytes: number; _lmSkinReady: TestJob[];
+                    _lmSkinPend: { nodes: WeakMap<object, TestJob>; keys: Record<string, TestJob> };
+                    glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>;
+                    uploadSkinTexture(k: string, node: object, own: boolean): number;
+                    _lmUploadSkinJob(job: TestJob, bmp: TestBitmap | null): void;
+                };
+                let layer = 1, closes = 0, fail = false;
+                const gl = {}, dst = {};
+                Object.assign(d, {
+                    _lmScheduleSkinUploads() { }, _lmSkinGl: () => gl, _lmRawGlLost: () => false,
+                    _lmRawGlArrayUnbind() { }, _lmSkinLayerFree: (peek: boolean) => peek ? layer : layer++,
+                    _lmSkinArrayOf: () => dst, _lmSkinLayerStore() { }, _lmSkinMips() { },
+                    _lmSkinLayerKey() { }, _lmSkinPutSame: () => true,
+                    _lmSkinGpuPut() { if (fail) throw new Error('test upload failure'); return true; }
+                });
+                const a = new RevisionImage(), b = new RevisionImage();
+                d.uploadSkinTexture('K', a, false); d.uploadSkinTexture('A', a, false);
+                d.uploadSkinTexture('L', b, false);
+                const old = d._lmSkinPend.nodes.get(a)!, next = d._lmSkinPend.nodes.get(b)!;
+                const finish = async (ix: number, failed: boolean): Promise<boolean> => {
+                    pending[ix]!({ close() { closes++; } });
+                    await Promise.resolve();
+                    const job = d._lmSkinReady?.shift();
+                    if (!job) return false;
+                    const bmp = job.bmp; job.bmp = null; fail = failed;
+                    d._lmUploadSkinJob(job, bmp);
+                    return job === (ix === 0 ? old : next);
+                };
+                const bothReserved = d._lmSkinBmpN === 2 && d._lmSkinQBytes === 2 * 256 * 256 * 4;
+                let bDone = true;
+                if (resident) bDone = await finish(1, false);
+                d._glSkinFrame = 2;
+                d.uploadSkinTexture('K', b, true); d.uploadSkinTexture('K', b, true);
+                const moved = old.keys.join() === 'A' && old.seen === 1 && d._lmSkinPend.keys.A === old &&
+                    (resident ? d._lmSkinPend.keys.K === undefined && d.glSkinMap.K === d.glSkinMap.L :
+                        d._lmSkinPend.keys.K === next && next.keys.join() === 'L,K' && next.own);
+                const reserved = d._lmSkinBmpN === (resident ? 1 : 2) &&
+                    d._lmSkinQBytes === (resident ? 1 : 2) * 256 * 256 * 4 && pending.length === 2;
+                if (!resident && newFirst) bDone = await finish(1, false);
+                const aDone = await finish(0, failOld);
+                const oldCannotPublish = !newFirst && !resident ? d.glSkinMap.K === undefined :
+                    d.glSkinMap.K === d.glSkinMap.L;
+                if (!resident && !newFirst) bDone = await finish(1, false);
+                return bothReserved && moved && reserved && aDone && bDone && oldCannotPublish &&
+                    d.glSkinMap.K === d.glSkinMap.L && d.glSkinMap.K === d.glSkinNodeMap.get(b) &&
+                    d.glSkinMap.A === (failOld ? -1 : d.glSkinNodeMap.get(a)) &&
+                    d._lmSkinBmpN === 0 && d._lmSkinQBytes === 0 && closes === 2;
+            }
+            const aliasCases = [await aliasCase(false, false, false), await aliasCase(true, false, false),
+                await aliasCase(false, true, false), await aliasCase(true, true, false), await aliasCase(true, true, true)];
+            check('RA-12-01: pre-existing pending/resident replacement owns K in both settlement orders, including old upload failure; other aliases and reservations survive', aliasCases.every(Boolean), { aliasCases });
+        }
+        /* end RA-12-01 */
 
         /* #146 LM-COMBO-VIDEO-FRESHNESS: a video skin's picture on a removed cell or an effect (the real
          * _lmPixiRemovedVideoFrame and _lmPixiFxSprite) is refreshed when its net playback count moves on under the same
