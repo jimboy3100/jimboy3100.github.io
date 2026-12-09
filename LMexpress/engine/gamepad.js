@@ -614,6 +614,12 @@
                 run(action);
                 if (isSplit(action))
                     rumble(pad, 60, 0.4);
+                /* #146 LM-B53 (pass 14b): Start opened the menu (or Quick Respawn changed it) in this
+                 * sample: the later buttons, sticks and pads of the same sample, and the holds already
+                 * collected, go by the new state. Only ever stricter within one sample, so a menu closed
+                 * here does not replay the gameplay presses that were already skipped. */
+                if (MENU_ACTIONS[action] && !blockGame && (typing() || menuOpen()))
+                    blockGame = true;
             }
             var dz = deadZone();
             var axes = pad.axes || [];
@@ -633,8 +639,11 @@
                         mouseAt(px, py);
                     }
                 }
+            }
+            if (!blockGame) {
                 /* P1 fix #72: guard zoom with a flag like movement, so a second
-                 * controller's zoom axis doesn't conflict with the first. */
+                 * controller's zoom axis doesn't conflict with the first. Its own winner (#146 LM-B52,
+                 * pass 14b): one pad's movement does not take the zoom of another. */
                 if (!zoomed) {
                     var z = Number(axes[AXIS_ZOOM]) || 0;
                     var now = Math.abs(z) > dz ? Date.now() : 0; // the clock only for a tilted axis
@@ -658,6 +667,10 @@
                 holdOwn[pi] = null;
             }
         }
+        /* a hold collected before the menu opened in this sample is not applied (#146 LM-B53) */
+        if (blockGame)
+            for (var hb in holdWanted)
+                holdWanted[hb] = false;
         setHolds(holdWanted);
         requestAnimationFrame(frame);
     }

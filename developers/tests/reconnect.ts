@@ -6002,6 +6002,31 @@ pending.push((async () => {
         check('134 LM-B02 Watch killer: ignores other nick cell, provisional ghost leaves t.at immutable & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')',
             started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
     }
+    /* #146 LM-B52 (pass 14a): Watch killer follows only when free spectate really started, on the connection
+     * and death the killer is of (a menu callback that connected again leaves him) */
+    {
+        type WkLm = FLm & { _lmKiller: unknown; isSpectateEnabled: boolean; _lmWatchKiller(): boolean };
+        const wkRun = (freeOk: boolean, onSpectate: ((L: WkLm) => void) | null): { r: boolean; spec: unknown; sends: string[] } => {
+            const sends: string[] = [];
+            let L: WkLm | null = null;
+            const app = { onSpectate() { if (onSpectate && L) onSpectate(L); } };
+            const win = onSpectate ? { application: app } : {};
+            const proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'application', '$', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
+                () => false, () => -1, { info() { } }, () => '', win, () => 1, app, () => ({ is: () => true }));
+            L = Object.assign(Object.create(proto), {
+                play: false, isFreeSpectate: false, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null,
+                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now() },
+                sendSpectate() { sends.push('1'); },
+                sendFreeSpectate(this: WkLm) { sends.push('18@' + this._connectSeq); if (!freeOk) return false; this.isFreeSpectate = true; return true; }
+            }) as WkLm;
+            const r = L._lmWatchKiller();
+            return { r, spec: L._lmSpecCell, sends };
+        };
+        const ok = wkRun(true, null), refused = wkRun(false, null), moved = wkRun(true, (L) => { L._connectSeq = 2; });
+        check('#146 LM-B52 (pass 14a) Watch killer: a refused free spectate follows nothing (false, card stays); a callback that moved to another connection leaves the old killer; a sent one follows',
+            ok.r === true && !!ok.spec && refused.r === false && refused.spec === null && moved.r === false && moved.spec === null && moved.sends.length === 0,
+            JSON.stringify({ ok, refused, moved }));
+    }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)',
         /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
@@ -8028,6 +8053,43 @@ pending.push((async () => {
         check('gamepad LM-B53 (pass 14b): Start opening the menu in a sample drops that sample\'s later split, the collected feed hold and the stick (control without Start: both run)',
             withStart.log.join() === 'menu' && withStart.ev.length === 0 && control.log.join() === 'split,feedDown',
             JSON.stringify({ withStart, control: control.log }));
+    }
+
+    /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;
+     * a second toggle before it is refused (no 18, 18, 19, 19); the real ws-actions.js */
+    {
+        const timers: Array<() => void> = [];
+        const sent: number[] = [];
+        const sCtx: Record<string, unknown> = {
+            console: quiet, Date, Math, Object, Array, ArrayBuffer, DataView,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmSetFreeSpectate: (c: { isFreeSpectate: boolean }, v: boolean) => { c.isFreeSpectate = !!v; },
+            setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+            application: {}, lmSpecMode: 'off'
+        };
+        const sock = { readyState: 1 };
+        const lmS: Record<string, unknown> = { serverType: 'sigmally', sigOpcodeMap: {}, isFreeSpectate: false, play: false, _connectSeq: 1, socket: sock };
+        sCtx.legendmod = lmS;
+        sCtx.window = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
+        const S = lmS as { sendFreeSpectate(): boolean; _lmSpawnEndsSpectate(): void; sendAction(op: number): boolean; isFreeSpectate: boolean };
+        S.sendAction = (op: number) => { sent.push(op); return true; };
+        const flush = (): void => { while (timers.length) timers.shift()!(); };
+        const r1 = S.sendFreeSpectate(); flush();
+        const normal = sent.join();
+        sent.length = 0;
+        S.sendFreeSpectate(); S._lmSpawnEndsSpectate(); flush();
+        const spawned = sent.join();
+        sent.length = 0;
+        const t1 = S.sendFreeSpectate(), t2 = S.sendFreeSpectate(); flush();
+        const rapid = sent.join() + '|' + t1 + ',' + t2;
+        sent.length = 0;
+        const t3 = S.sendFreeSpectate(); flush();
+        const after = sent.join() + '|' + t3;
+        check('world LM-B54 (pass 14a): Sigmally free spectate sends 18 then 19; a spawn in the 100 ms cancels the 19; a second toggle before it is refused, the next after it works',
+            r1 && normal === '18,19' && spawned === '18' && rapid === '18,19|true,false' && after === '18,19|true',
+            JSON.stringify({ normal, spawned, rapid, after }));
     }
 })();
 

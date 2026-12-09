@@ -159,6 +159,8 @@
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
             if (this._worldSpectatePending) this._lmClearWorldSpectatePending();
+            /* and a Sigmally 19 still waiting for its 100 ms belonged to the spectator before (#146 LM-B54) */
+            this._lmFsTok = null;
             if (this === window.legendmod && window.lmSpecMode === 'ingame') this._lmSpecSetMode('off');
         },
         sendFreeSpectate() {
@@ -179,6 +181,10 @@
                 this._senpaSpecMode = this.isFreeSpectate ? 1 : 2;
                 return true;
             }
+            /* Sigmally's two commands are one toggle: another toggle before its 19 went out is refused
+             * (it sent 18, 18, 19, 19; #146 LM-B54). The timer ends the wait in any case (100 ms). */
+            var sig = this.serverType === 'sigmally' && !!this.sigOpcodeMap;
+            if (sig && this._lmFsTok) return false;
             if (!this.sendAction(18)) return false;
             this._lmSpecLb = null;
             this._lmSpecCell = null;
@@ -191,11 +197,15 @@
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
             // Sigmally: free spectate requires two opcodes: qe[18] + qe[19] with delay
-            if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
+            if (sig) {
                 /* the 19 belongs to this socket: a server change or reconnect in the 100 ms sends nothing
-                 * (the new socket has its own opcode map and handshake) */
+                 * (the new socket has its own opcode map and handshake); and to this spectator: a spawn
+                 * in the 100 ms (_lmSpawnEndsSpectate) sends nothing either (#146 LM-B54) */
                 var self = this, _lmFsSock = this.socket, _lmFsSeq = this._connectSeq;
+                var tok = this._lmFsTok = {};
                 setTimeout(function () {
+                    if (self._lmFsTok !== tok) return;
+                    self._lmFsTok = null;
                     if (self.socket !== _lmFsSock || self._connectSeq !== _lmFsSeq) return;
                     self.sendAction(19);
                 }, 100);

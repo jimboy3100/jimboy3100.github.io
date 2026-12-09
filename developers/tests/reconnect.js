@@ -5869,6 +5869,29 @@ pending.push((async () => {
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
         check('134 LM-B02 Watch killer: ignores other nick cell, provisional ghost leaves t.at immutable & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')', started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
     }
+    /* #146 LM-B52 (pass 14a): Watch killer follows only when free spectate really started, on the connection
+     * and death the killer is of (a menu callback that connected again leaves him) */
+    {
+        const wkRun = (freeOk, onSpectate) => {
+            const sends = [];
+            let L = null;
+            const app = { onSpectate() { if (onSpectate && L)
+                    onSpectate(L); } };
+            const win = onSpectate ? { application: app } : {};
+            const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'application', '$', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', win, () => 1, app, () => ({ is: () => true }));
+            L = Object.assign(Object.create(proto), {
+                play: false, isFreeSpectate: false, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null,
+                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now() },
+                sendSpectate() { sends.push('1'); },
+                sendFreeSpectate() { sends.push('18@' + this._connectSeq); if (!freeOk)
+                    return false; this.isFreeSpectate = true; return true; }
+            });
+            const r = L._lmWatchKiller();
+            return { r, spec: L._lmSpecCell, sends };
+        };
+        const ok = wkRun(true, null), refused = wkRun(false, null), moved = wkRun(true, (L) => { L._connectSeq = 2; });
+        check('#146 LM-B52 (pass 14a) Watch killer: a refused free spectate follows nothing (false, card stays); a callback that moved to another connection leaves the old killer; a sent one follows', ok.r === true && !!ok.spec && refused.r === false && refused.spec === null && moved.r === false && moved.spec === null && moved.sends.length === 0, JSON.stringify({ ok, refused, moved }));
+    }
     const wu = rd('LMexpress/engine/core/world/agar-world-updates.js');
     check('137 gap 4 the world update reports each eat of another player\'s cell to the follow (_lmWuEatEvents calls _lmSpecCellEaten)', /_lmWuEatEvents\([^)]*\)\s*\{(?:(?!\n {8}\},)[\s\S])*?this\._lmSpecCellEaten\(eaterRawID, eaterID, victimID\)[\s\S]*?\n {8}\},/.test(wu));
 })();
@@ -7926,6 +7949,106 @@ pending.push((async () => {
             npLm.user.level === 1 && !npCtx._xpCalls && !npCtx._idCalls && !npCtx._chCalls && !npCtx._prCalls && !npCtx._potCalls;
         check('proto LM-B27: delayed game over with mismatched account preserves gameplay killer but blocks account stats/XP/challenges/products', killerSet && accountClean, JSON.stringify({ killerSet, accountClean, killer: npLm._lmKiller, level: npLm.user.level }));
     })());
+})();
+/* #146 combined-feature passes 11-14 (LM-B43..LM-B55; pass 14 came in two versions, "14b" is the gamepad / video one) */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const quiet = { log() { }, warn() { }, error() { }, info() { } };
+    /* pass 14b LM-B52 / LM-B53: the real gamepad.js IIFE, Gamepad API, DOM and frames stubbed */
+    {
+        const mkPad = (index, axes, down) => ({
+            index, id: 'pad' + index, connected: true, axes,
+            buttons: Array.from({ length: 16 }, (_v, i) => ({ pressed: down.indexOf(i) >= 0, value: down.indexOf(i) >= 0 ? 1 : 0 }))
+        });
+        const gpSrc = rd('LMexpress/engine/gamepad.js');
+        const runPads = (padsNow, frames) => {
+            const log = [], ev = [];
+            let menu = false, raf = null;
+            const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
+            const canvas = { dispatchEvent(e) { ev.push(e.type); return true; } };
+            class Ev {
+                constructor(t, o) { this.type = t; Object.assign(this, o || {}); }
+            }
+            const at = () => (menu ? '@menu' : '');
+            const ctx = {
+                console: quiet, Math, Date, JSON, Object, Array, Number, String, Map, isFinite,
+                lmUtil: { hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k) }, _lmG1e: (s) => s,
+                navigator: { getGamepads: () => padsNow }, innerWidth: 1000, innerHeight: 800,
+                MouseEvent: Ev, WheelEvent: Ev, Event: Ev,
+                requestAnimationFrame: (f) => { raf = f; return 1; },
+                addEventListener() { },
+                localStorage: { getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { } },
+                document: {
+                    hidden: false, activeElement: null, hasFocus: () => true, addEventListener() { },
+                    dispatchEvent(e) { ev.push(e.type); return true; },
+                    getElementById: (id) => (id === 'overlays' ? overlays : id === 'canvas' ? canvas : null)
+                },
+                hotkeysCommand: {
+                    'hk-split': { keyDown() { log.push('split' + at()); } },
+                    'hk-macroFeed': { keyDown() { log.push('feedDown' + at()); }, keyUp() { log.push('feedUp' + at()); } }
+                },
+                application: { showMenu() { menu = true; log.push('menu'); }, hideMenu() { menu = false; log.push('hide'); } }
+            };
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            vm.runInContext(gpSrc, ctx);
+            for (let f = 0; f < frames && raf; f++) {
+                const r = raf;
+                raf = null;
+                r();
+            }
+            return { log, ev };
+        };
+        /* B52: pad 0 moves (left stick), pad 1 zooms (right stick Y): both apply in the same frame */
+        const twoPads = runPads([mkPad(0, [1, 0, 0, 0], []), mkPad(1, [0, 0, 0, 1], [])], 1);
+        const oneBoth = runPads([mkPad(0, [1, 0, 0, 1], [])], 1);
+        check('gamepad LM-B52 (pass 14b): one pad\'s movement does not take another pad\'s zoom (one zoom group per frame, single pad moves and zooms)', twoPads.ev.filter((t) => t === 'mousemove').length === 1 && twoPads.ev.filter((t) => t === 'wheel').length === 1 &&
+            oneBoth.ev.filter((t) => t === 'mousemove').length === 1 && oneBoth.ev.filter((t) => t === 'wheel').length === 1, JSON.stringify({ twoPads: twoPads.ev, oneBoth: oneBoth.ev }));
+        /* B53: B (macro feed hold), Start (menu) and D-pad Up (split) in one sample: only the menu opens */
+        const withStart = runPads([mkPad(0, [0.9, 0, 0, 1], [1, 9, 12])], 2);
+        const control = runPads([mkPad(0, [0, 0, 0, 0], [1, 12])], 1);
+        check('gamepad LM-B53 (pass 14b): Start opening the menu in a sample drops that sample\'s later split, the collected feed hold and the stick (control without Start: both run)', withStart.log.join() === 'menu' && withStart.ev.length === 0 && control.log.join() === 'split,feedDown', JSON.stringify({ withStart, control: control.log }));
+    }
+    /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;
+     * a second toggle before it is refused (no 18, 18, 19, 19); the real ws-actions.js */
+    {
+        const timers = [];
+        const sent = [];
+        const sCtx = {
+            console: quiet, Date, Math, Object, Array, ArrayBuffer, DataView,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmSetFreeSpectate: (c, v) => { c.isFreeSpectate = !!v; },
+            setTimeout: (f) => { timers.push(f); return timers.length; },
+            application: {}, lmSpecMode: 'off'
+        };
+        const sock = { readyState: 1 };
+        const lmS = { serverType: 'sigmally', sigOpcodeMap: {}, isFreeSpectate: false, play: false, _connectSeq: 1, socket: sock };
+        sCtx.legendmod = lmS;
+        sCtx.window = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
+        const S = lmS;
+        S.sendAction = (op) => { sent.push(op); return true; };
+        const flush = () => { while (timers.length)
+            timers.shift()(); };
+        const r1 = S.sendFreeSpectate();
+        flush();
+        const normal = sent.join();
+        sent.length = 0;
+        S.sendFreeSpectate();
+        S._lmSpawnEndsSpectate();
+        flush();
+        const spawned = sent.join();
+        sent.length = 0;
+        const t1 = S.sendFreeSpectate(), t2 = S.sendFreeSpectate();
+        flush();
+        const rapid = sent.join() + '|' + t1 + ',' + t2;
+        sent.length = 0;
+        const t3 = S.sendFreeSpectate();
+        flush();
+        const after = sent.join() + '|' + t3;
+        check('world LM-B54 (pass 14a): Sigmally free spectate sends 18 then 19; a spawn in the 100 ms cancels the 19; a second toggle before it is refused, the next after it works', r1 && normal === '18,19' && spawned === '18' && rapid === '18,19|true,false' && after === '18,19|true', JSON.stringify({ normal, spawned, rapid, after }));
+    }
 })();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');

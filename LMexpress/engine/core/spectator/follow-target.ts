@@ -657,12 +657,19 @@
                 var wtw = ic._lmMbTwin;
                 if (wkValid(wtw) && !wtw.invisible && !wtw._lmMbPosDup) best = wtw;
             }
+            var wkSeq = this._connectSeq || 0;
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();
+            /* the killer is of this connection and this death: a callback above that connected again or
+             * spawned leaves him (#146 LM-B52 pass 14a) */
+            if ((this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k) return false;
             /* from World Spectate Q goes to the follow camera: Spectate first leaves it */
             if ((!this.isSpectateEnabled || this._isWorldSpectating) && !this.isFreeSpectate) this.sendSpectate();
             /* both stop a previous follow (set again below); the main connection's sendFreeSpectate
              * toggles (no argument): only from off, or Watch killer turned free spectate off */
             if (!this.isFreeSpectate) this.sendFreeSpectate();
+            /* a refused send (no socket, Sigmally's toggle still pending) left free spectate off: nothing is
+             * followed, the card stays (#146 LM-B52) */
+            if (!this.isFreeSpectate || (this._connectSeq || 0) !== wkSeq) return false;
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             var now = Date.now();

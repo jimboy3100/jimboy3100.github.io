@@ -1136,6 +1136,9 @@ interface LmConnection {
     zoomValue: number;
     /* LMexpress/engine/core/world/ws-actions.ts */
     _lmSpawnRetrySeq?: number | undefined;
+    /* Sigmally free spectate's second command (19), 100 ms after its 18: the pending one's token, null none;
+     * a spawn cancels it (#146 LM-B54 pass 14a) */
+    _lmFsTok?: object | null | undefined;
     /* LMexpress/engine/core/world/ws-aim-auth.ts */
     _lmLineDir?: number | undefined;
     distX: number;

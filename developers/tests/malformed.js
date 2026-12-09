@@ -2204,6 +2204,37 @@ function timeIt(LL) {
     check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync, once within 5 s (' + out.join(' | ') + ')', out.every((s) => /:1111111111 /.test(s)));
     delete L.g.lmFmFault;
     check('#119: each fault is one delta-apply-fault entry of the fault ring (source 0, the deletions that could not be applied: ' + faults.join() + ')', faults.join() === Array(3).fill('delta-apply-fault:0:0,delta-apply-fault:0:2,delta-apply-fault:0:0').join());
+    /* #146 LM-B53 (pass 14a): the 5 s are the asked connection's own: a fault of another server (or a replay)
+     * just before does not hold back the first request of the Expanding Land connection after it, nor
+     * one Expanding Land connection's fault the next one's; the same connection still asks once */
+    {
+        const boom = (kind, seq) => {
+            if (kind) {
+                reset(L, kind);
+                L._connectSeq = seq;
+            }
+            const skins = L.vanillaskins;
+            L.vanillaskins = (name) => { if (name === 'Boom')
+                throw new Error('injected record fault'); };
+            try {
+                feed(world([], [{ id: 35, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [], false));
+            }
+            catch (e) { /* the injected fault */ }
+            L.vanillaskins = skins;
+        };
+        app.sendResyncRequest = () => { resync++; };
+        resync = 0;
+        L._lmWuFaultAt = 0;
+        boom('agario', 1);
+        const afterOther = resync;
+        boom('expandingland', 2);
+        const afterEl = resync;
+        boom('', 2);
+        const sameConn = resync;
+        boom('expandingland', 3);
+        check('#146 LM-B53 (pass 14a): a fault of another server just before does not throttle the first Expanding Land resync; the next Expanding Land connection asks again, the same one once in 5 s (' + [afterOther, afterEl, sameConn, resync].join() + ')', afterOther === 0 && afterEl === 1 && sameConn === 1 && resync === 2);
+        delete app.sendResyncRequest;
+    }
 }
 /* #126 A10, A25: with Liquid running (LM._lmLqRt), a main world update opens its accepted motion after
  * the walk, stages the accepted position of each record whose cell holds a slot (not a pellet's) and
