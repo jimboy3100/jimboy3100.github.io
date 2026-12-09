@@ -36,7 +36,11 @@ function setGUIEvents() {
     document.getElementById('botsNameLM').addEventListener('change', /** @this {HTMLInputElement} */ function () {
         document.getElementById('botsNameLM').value = document.getElementById('botsNameLM').value.replace(/[^\x20-\x7E]/g, '');
         window.bots.nameLM = this.value;
-        localStorage.setItem('localStoredBotsName', window.bots.nameLM);
+        /* a full or blocked storage: the name is used, not kept (inline try: see above) */
+        try {
+            localStorage.setItem('localStoredBotsName', window.bots.nameLM);
+        }
+        catch (e) { }
     });
     document.getElementById('botsAmount').addEventListener('change', /** @this {HTMLInputElement} */ function () {
         /* Update first, then save the new value (it used to save the previous one). */
@@ -44,7 +48,10 @@ function setGUIEvents() {
         /* the number as text: what the value setter and setItem made of it */
         if (String(this.value) !== String(window.bots.amount))
             this.value = String(window.bots.amount);
-        localStorage.setItem('localStoredBotsAmount', String(window.bots.amount));
+        try {
+            localStorage.setItem('localStoredBotsAmount', String(window.bots.amount));
+        }
+        catch (e) { }
     });
     /* Start: one click. Checks first, then connects to the bots when needed (browser worker or
        the bot server of the address field: connectionBots.ensure) and starts once connected
