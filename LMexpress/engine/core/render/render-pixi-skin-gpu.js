@@ -51,7 +51,25 @@
                     this._lmUnlinkSkinJob(byKey);
                     byKey = null;
                 }
+                /* #146 LM-COMBO-GPU-PENDING-REVISION: the key's job of another picture (a replacement, a
+                 * graphics change) loses only that key: the new picture queues its own job. Folded into the
+                 * old one, it kept it fresh (seen) and never queued while that decode had not settled. */
+                if (!byNode && byKey && byKey.node !== node && typeof sourceNode === 'string') {
+                    delete pend.keys[sourceNode];
+                    var _ki = byKey.keys.indexOf(sourceNode);
+                    if (_ki >= 0)
+                        byKey.keys.splice(_ki, 1);
+                    byKey = null;
+                }
                 var pendJob = byNode || byKey;
+                /* a decode that has not settled in _lmSkinDecodeMs: its picture goes the main-thread way
+                 * (_lmBmpFail) instead of waiting body-only for as long as it is drawn; the old decode keeps
+                 * its reservation until it settles (and is dropped then) */
+                if (pendJob && pendJob.decoding && Date.now() - (pendJob.at || 0) > this._lmSkinDecodeMs) {
+                    pendJob.node._lmBmpFail = true;
+                    this._lmUnlinkSkinJob(pendJob);
+                    pendJob = null;
+                }
                 if (pendJob) {
                     /* still wanted: a draw asked for it in this frame (_lmSkinPurge) */
                     pendJob.seen = this._glSkinFrame || 0;

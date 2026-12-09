@@ -3609,6 +3609,95 @@ async function runRest(): Promise<void> {
         check('skin upload LM-B16/B16-R1 & LM-B17: hung old-GL decodes trigger bounded CPU fallback without leaking empty generation entries; replacement healthy node retries',
             gen1AtCap && gen2Queued && gen2Active && b16R1NoLeak && b16FallbackOk && r1 === -1 && r1Again === -1 && callsAfterN1 === 1 && r2 === 7 && uploadedCalls.length === 2,
             { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
+
+        /* #146 LM-COMBO-GPU-PENDING-REVISION: the real uploadSkinTexture (render-pixi-skin-gpu.js) over the real upload
+         * queue, decodes that never settle. A new picture (a graphics change) under the key of a pending one was folded
+         * into the old job and kept it fresh, so it never queued; a decode of the drawn picture itself that never settles
+         * kept it body-only for good. Now the key's alias moves to the new picture (the old decode keeps its
+         * reservation) and a decode past its deadline gives its picture the main-thread upload. */
+        let gNow = 70000;
+        const gCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Date: { now: () => gNow }, Map, Set, WeakMap, Object, Array, Math, String, Number,
+            HTMLImageElement: FakeHtmlImg, HTMLCanvasElement: class { },
+            createImageBitmap: () => new Promise(() => { }),
+            requestAnimationFrame: () => 1,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: {
+                _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {} as Record<string, number>,
+                _lmScheduleSkinUploads() { }, _lmSkinGl: () => ({}), _lmSkinLayerFree: () => 0, _lmSkinLayerKey() { }
+            },
+            legendmod: {}
+        };
+        gCtx.window = gCtx;
+        vm.createContext(gCtx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), gCtx);
+        const gpuJs = rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js');
+        const gpuAst = sourceAst.symbols(gpuJs, 'render-pixi-skin-gpu.js');
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + gpuAst.members('uploadSkinTexture') + ',' + gpuAst.members('_lmSkinStale') + '});', gCtx);
+        type GJob = { node: unknown; seen: number; sync?: boolean; keys: string[] };
+        const gd = gCtx.drawRender as {
+            _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: GJob[];
+            _lmSkinPend?: { nodes: WeakMap<object, GJob>; keys: Record<string, GJob> };
+            uploadSkinTexture(k: string, node: unknown, own?: boolean): number;
+        };
+        const keyG = 'https://skins.example/rev.png';
+        const nA = new FakeHtmlImg(), nB = new FakeHtmlImg();
+        gd.uploadSkinTexture(keyG, nA, false);
+        const jobA = gd._lmSkinPend!.nodes.get(nA)!;
+        for (let f = 2; f <= 30; f++) { gd._glSkinFrame = f; gd.uploadSkinTexture(keyG, nB, false); }
+        const jobB = gd._lmSkinPend!.nodes.get(nB);
+        const aliasMoved = !!jobB && jobB !== jobA && gd._lmSkinPend!.keys[keyG] === jobB && jobA.seen === 1 && jobA.keys.indexOf(keyG) === -1 && gd._lmSkinBmpN === 2;
+        /* B itself is drawn on; its decode never settles: past the deadline it is uploaded from the main thread */
+        gd._glSkinFrame = 31; gNow += 1000; gd.uploadSkinTexture(keyG, nB, false);
+        const waitsBeforeDeadline = (gd._lmSkinReady || []).length === 0;
+        gd._glSkinFrame = 32; gNow += 10000; gd.uploadSkinTexture(keyG, nB, false);
+        const ready = gd._lmSkinReady || [];
+        const fellBack = ready.length === 1 && ready[0]!.node === nB && ready[0]!.sync === true && gd._lmSkinPend!.keys[keyG] === ready[0] && gd._lmSkinBmpN === 2;
+        check('skin upload #146 LM-COMBO-GPU-PENDING-REVISION: a new picture under a pending key queues its own decode (the old job is not kept fresh by it); a decode past its deadline gives the drawn picture the main-thread upload (reservations kept)',
+            aliasMoved && waitsBeforeDeadline && fellBack, { aliasMoved, waitsBeforeDeadline, fellBack, ready: ready.length, bmpN: gd._lmSkinBmpN, seenA: jobA.seen });
+
+        /* #146 LM-COMBO-VIDEO-FRESHNESS: a video skin's picture on a removed cell or an effect (the real
+         * _lmPixiRemovedVideoFrame and _lmPixiFxSprite) is refreshed when its net playback count moves on under the same
+         * decoded serial, as the live video layer is (_lmPixiVideoQuality); an unchanged or unknown count uploads nothing */
+        let vUpdates = 0, vCount: number | null = 1;
+        const vClock = { presented: true, serial: 1, epoch: 0 };
+        const vCtx: Record<string, unknown> = {
+            Number, Map, Object,
+            PIXI: {
+                ImageSource: class { destroyed = false; style = {}; update() { vUpdates++; } },
+                Texture: class { destroyed = false; source: unknown; constructor(o: { source: unknown }) { this.source = o.source; } },
+                Sprite: class { destroyed = false; visible = false; texture: unknown; constructor(t: unknown) { this.texture = t; } }
+            },
+            _lmVideoSkins: { frameClock: () => vClock },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: { _lmPixi: {}, _glSkinFrame: 1, _lmMkClean: () => true }
+        };
+        vCtx.window = vCtx;
+        vm.createContext(vCtx);
+        const vMembers = [
+            sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-removed.js'), 'render-2d-pixi-removed.js').members('_lmPixiRemovedVideoFrame'),
+            sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-ctx.js'), 'render-2d-pixi-ctx.js').members('_lmPixiFxSprite'),
+            gpuAst.members('_lmPixiVideoQuality')
+        ];
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + vMembers.join(',') + '});', vCtx);
+        const vd = vCtx.drawRender as { _glSkinFrame: number; _lmPixiRemovedVideoFrame(u: string, v: unknown): unknown; _lmPixiFxSprite(L: unknown, img: unknown, tile: boolean, fv?: unknown): unknown };
+        const video = {
+            tagName: 'VIDEO', readyState: 4, seeking: false, videoWidth: 64, videoHeight: 64, currentSrc: 'https://v.example/a.mp4', currentTime: 1,
+            getVideoPlaybackQuality: () => (vCount == null ? null : { totalVideoFrames: vCount, droppedVideoFrames: 0 })
+        };
+        const vDraw = (): boolean => {
+            vd._glSkinFrame++;
+            const L = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+            return !!vd._lmPixiFxSprite(L, video, false, vd._lmPixiRemovedVideoFrame('https://v.example/a.mp4', video));
+        };
+        const drawn = vDraw();                       /* frame 1: texture made, nothing to update */
+        vCount = 2; vDraw();                          /* the picture moved on, same serial: one update */
+        const afterMove = vUpdates;
+        vDraw();                                      /* unchanged: none */
+        vCount = null; vDraw();                       /* unknown count: none */
+        vClock.serial = 2; vCount = 3; vDraw();       /* serial and count move: one update */
+        check('video skin picture of a removed cell / effect: refreshed when its net playback count moves on under the same decoded serial; an unchanged or unknown count uploads nothing (#146 LM-COMBO-VIDEO-FRESHNESS)',
+            drawn && afterMove === 1 && vUpdates === 2, { drawn, afterMove, updates: vUpdates });
     }
 
     /* #146 LM-SOFT-BOOST-01: the boost selector (modules/profile/boost-dropdown.js, the real script) rebuilt its

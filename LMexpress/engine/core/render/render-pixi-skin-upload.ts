@@ -27,6 +27,8 @@
          * Returns false when the node has no size at all (the synchronous upload is used then). */
         _lmSkinBmpMax: 8,
         _lmSkinQueueBytesMax: 32 * 1048576,
+        /* a decode not settled after this many ms is given up for its picture (uploadSkinTexture) */
+        _lmSkinDecodeMs: 5000,
         _lmQueueSkinUpload(node, key, own) {
             if (!node) return false;
             /* a cell frame decodes its own part of its picture, at its size, cut to its circle: all
@@ -109,6 +111,8 @@
             /* at: the last decode of this context started or settled (a full one is stuck 2 s after it) */
             genSlot.at = Date.now();
             job.decoding = true;
+            /* when its decode started: uploadSkinTexture gives up on one past _lmSkinDecodeMs (#146 LM-COMBO-GPU-PENDING-REVISION) */
+            job.at = genSlot.at;
             var releaseGenBmp = function () {
                 var gEntry = self._lmSkinGenBmp && self._lmSkinGenBmp[job.gen];
                 if (!gEntry) return;

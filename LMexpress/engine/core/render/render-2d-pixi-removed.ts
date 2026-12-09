@@ -610,7 +610,10 @@
             var decoded = clock && clock.presented;
             var stamp = clock && decoded ? clock.serial : video.currentTime;
             if (!Number.isFinite(stamp)) return null;
-            return { clock: clock, kind: decoded ? 'decoded' : 'time', stamp: stamp, epoch: clock ? clock.epoch : 0 };
+            /* the net playback count too, as the live video layer (_lmPixiVideoLayer): a picture that moved on
+             * under the same decoded serial was kept here and refreshed there (#146 LM-COMBO-VIDEO-FRESHNESS) */
+            var quality = typeof this._lmPixiVideoQuality === 'function' ? this._lmPixiVideoQuality(video as unknown as HTMLVideoElement) : null;
+            return { clock: clock, kind: decoded ? 'decoded' : 'time', stamp: stamp, epoch: clock ? clock.epoch : 0, quality: quality };
         },
         /* CSS hue-rotate, with straight-RGB clamping before premultiplication.
          * The generic Pixi color matrix does not clamp before multiplying alpha;

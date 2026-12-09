@@ -784,6 +784,9 @@
             var h = img.naturalHeight || img.videoHeight || img.height || 0;
             var v = frameVersion ? frameVersion.stamp : img._lmDrawn || 0, u = img.currentSrc || img.src || '', needTile = !!tile;
             var vc = frameVersion && frameVersion.clock, vk = frameVersion && frameVersion.kind, ve = frameVersion && frameVersion.epoch;
+            /* a video's net playback count: a change under the same serial is a new picture, an unknown count
+             * on either side is none (as _lmPixiVideoLayer) (#146 LM-COMBO-VIDEO-FRESHNESS) */
+            var vq = frameVersion && frameVersion.quality != null ? frameVersion.quality : null;
             var f = this._glSkinFrame || 0;
             var stored = B.get(img);
             var e = typeof stored === "number" ? undefined : stored;
@@ -799,7 +802,7 @@
                         { resource: img, autoGarbageCollect: false });
                     if (needTile && src.style) src.style.addressMode = 'repeat';
                     next = new X.Texture({ source: src });
-                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f, vc: vc, vk: vk, ve: ve };
+                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f, vc: vc, vk: vk, ve: ve, vq: vq };
                     B.set(img, e);
                     tex = next;
                 } catch (err) {
@@ -813,7 +816,7 @@
                 /* a live source its texture no longer holds (texture dead or re-sourced) is freed once the replacement exists */
                 if (oldSrc && !oldSrc.destroyed && (!oldTex || oldTex.source !== oldSrc)) { try { oldSrc.destroy(); } catch (eo) { } }
             } else {
-                if (e.v !== v || e.vc !== vc || e.vk !== vk || e.ve !== ve) {
+                if (e.v !== v || e.vc !== vc || e.vk !== vk || e.ve !== ve || (vq != null && e.vq != null && vq !== e.vq)) {
                     try {
                         if (tex.source && typeof tex.source.update === 'function') tex.source.update();
                     } catch (eu) {
@@ -821,6 +824,7 @@
                     }
                     e.v = v; e.vc = vc; e.vk = vk; e.ve = ve;
                 }
+                if (vq != null) e.vq = vq;
                 e.at = f;
             }
             if (!tex) return null;

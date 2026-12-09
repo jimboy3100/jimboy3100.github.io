@@ -3499,11 +3499,13 @@
             if (!now)
                 return false;
             var v = saved.version;
+            /* a known net playback count that moved on is a new picture too (#146 LM-COMBO-VIDEO-FRESHNESS) */
             return v.kind === 'decoded' &&
                 now.kind === 'decoded' &&
                 now.clock === v.clock &&
                 now.stamp === v.stamp &&
-                now.epoch === v.epoch;
+                now.epoch === v.epoch &&
+                (now.quality == null || v.quality == null || now.quality === v.quality);
         },
         _lmPixiSuffixClipPicture(cell, style, img, x, y, r, sx, sy, videoURL) {
             var recorded = false;
@@ -3545,7 +3547,7 @@
                     sh = img.videoHeight;
                     stamp = {
                         url: videoURL,
-                        version: { kind: frame.kind, stamp: frame.stamp, clock: frame.clock, epoch: frame.epoch }
+                        version: { kind: frame.kind, stamp: frame.stamp, clock: frame.clock, epoch: frame.epoch, quality: frame.quality ?? null }
                     };
                 }
                 else {

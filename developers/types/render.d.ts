@@ -661,7 +661,8 @@ type LmFxVideo = HTMLVideoElement & Pick<LmMarkSource,
     { naturalWidth?: never; naturalHeight?: never; complete?: never };
 type LmFxPicture = LmMarkSource | LmFxVideo;
 interface LmFxVideoClock { presented: boolean; serial: number; epoch: number }
-interface LmFxFrameVersion { kind: 'canvas' | 'decoded' | 'time'; stamp: number; clock: LmFxVideoClock | null; epoch: number }
+/* quality: a video's net playback count (_lmPixiVideoQuality; null unknown), as the live video layer reads it */
+interface LmFxFrameVersion { kind: 'canvas' | 'decoded' | 'time'; stamp: number; clock: LmFxVideoClock | null; epoch: number; quality?: number | null }
 /* PixiJS 8.23 keeps no destroyed flag on a GlProgram or a Filter (a Shader's is _destroyed and
  * Shader.destroy returns when it is set), so LM keeps no destroyed guard on them */
 type LmFxProgram = import('pixi.js').GlProgram;
@@ -677,6 +678,7 @@ type LmFxGraphic = import('pixi.js').Graphics & { _lmVirusAlpha?: LmFxAlphaFilte
 interface LmFxTextureEntry {
     tex: LmFxTexture; src: LmFxImageSource; w: number; h: number; v: number; u: string; tile: boolean; at: number;
     vc?: LmFxVideoClock | null | undefined; vk?: LmFxFrameVersion['kind'] | undefined; ve?: number | undefined;
+    vq?: number | null | undefined;
 }
 interface LmFxPictureLayer { sprites: LmFxSprite[]; tiles: LmFxSprite[]; spriteN: number; tileN: number; virusGraphics?: LmFxGraphic[]; virusGraphicN?: number }
 /* O3: Cell.paint's replay colour filter (its CSS), its 3x3 matrix on straight RGB and the picture filter */
@@ -1298,7 +1300,8 @@ interface LmSkinJob {
     sync: boolean; bmp: ImageBitmap | null; own: boolean;
     /* DrawRender._lmGlGen when it was queued: a job of an earlier context is dropped */
     gen: number;
-    decoding?: boolean;
+    /* decoding: its createImageBitmap has not settled; at: when it started (Date.now()) */
+    decoding?: boolean; at?: number;
     video?: boolean; arr?: LmSkinArray | null; url?: string; e?: LmVideoLayerState; P?: LmPixiState;
     wall?: number; src?: string; w?: number; h?: number; cover?: boolean;
 }
@@ -2222,6 +2225,7 @@ interface DrawRender {
     _lmSkinSized(node: LmSkinNode, size: number): LmSkinNode;
     _lmSkinBmpMax: number;
     _lmSkinQueueBytesMax: number;
+    _lmSkinDecodeMs: number;
     /* generation of gl: one up on every context loss and restore */
     _lmGlGen: number;
     /* true: queued (or waiting for room); false: upload it now */
