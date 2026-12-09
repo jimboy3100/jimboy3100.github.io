@@ -221,6 +221,8 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
     vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
     base.lmSetLegendWorld = setters.lmSetLegendWorld;
     base.lmSetGameMode = setters.lmSetGameMode;
+    /* the live recording flag's one writer (ws-replay.js lmSetRecLive, STATE-14) over this window */
+    base.lmSetRecLive = (on: boolean): void => { win._lmRecLive = !!on; };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
     installAdapters(scope);
@@ -396,6 +398,27 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     w.sockets[opened - 1].readyState = 1; /* the picked server opened (else its 10 s connect timeout retries it) */
     w.run(200000);
     check('...and no retry opens a socket later (the handler\'s connection is left alone)', w.sockets.length === opened && L.ws === PICK, JSON.stringify(w.sockets.slice(opened).map((x) => x.url)));
+})();
+
+/* 4b3. A connection the server closed is no longer recorded (lmSetRecLive false, as closeConnection
+ * does): Replay Studio showed it live and kept a save of it unsaved; a connect made inside onClose's
+ * 'disconnect' handler records its own connection (its replayfunctions runs after the clear) */
+(() => {
+    const w = world({ loggedIn: false }), L = w.LM;
+    w.win.legendmod = L;
+    L.replayfunctions = (): void => { w.win._lmRecLive = true; };
+    L.connect(EL); const s = L.socket!; s.readyState = 1;
+    const recording = w.win._lmRecLive === true;
+    w.now = 10000; s.readyState = 3; s.onclose!({ code: 1006 });
+    const closed = w.win._lmRecLive;
+    const x = world({ loggedIn: false }), X = x.LM;
+    x.win.legendmod = X;
+    X.replayfunctions = (): void => { x.win._lmRecLive = true; };
+    X.connect(EL); const xs = X.socket!; xs.readyState = 1;
+    x.win.LMEvents = { _has: () => true, emit: () => { x.win.LMEvents = undefined; X.connect('wss://picked.legendmod.ml:8080'); } };
+    x.now = 10000; xs.readyState = 3; xs.onclose!({ code: 1006 });
+    check('a connection the server closed is no longer recorded; a connect inside its disconnect handler records its own (' + [recording, closed, x.win._lmRecLive].join() + ')',
+        recording && closed === false && x.win._lmRecLive === true && X.ws === 'wss://picked.legendmod.ml:8080');
 })();
 
 /* 4c. Connection state (ws-client _lmConnTable): the real connect, _finishConnect, onOpen, onMessage

@@ -149,6 +149,10 @@
              * them makes a new one) */
             var _lmClosedAlive = !!this.play;
             this._lmConnCloseStart();
+            /* the closed connection is no longer recorded, as after closeConnection (its recording stays
+             * in memory as the latest game): no live marker or "still recording" save in Replay Studio.
+             * Before the hooks below: a connect() inside them records its own connection (replayfunctions) */
+            if (this === window.legendmod) lmSetRecLive(false, 'close');
             if (this === window.legendmod) this._lmResetFreezeDetector();
             if (this === window.legendmod && this._lmND) this._lmNetDiagEnd();
             /* #146 LM-B01: the hooks below (worldFlush of the flush, connectionClosed, LMEvents
