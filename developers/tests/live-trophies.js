@@ -1321,6 +1321,56 @@ async function familyTests() {
     check('F5 the update that ends the life: the own cell\'s eat (victim owned by the life, a remote eater), the earning life dead with no cells, no own cells and nothing incomplete', !!o4 && !!e4 && e4.victimOwner === fr4.localLife && e4.eaterOwner === null && e4.mass === 25 && !o4.incomplete.length && !(o4.ownCells || []).length &&
         JSON.stringify((o4.units || []).map(u => u.state + ':' + u.cells)) === '["dead:0"]', o4);
     await f.game().stop();
+    /* one family only (own cells, as a motion day would ask): nothing of the others is read or built;
+     * a spectator source's copy is never observed; an ineligible mode stops the families with the life */
+    const oneKinds = {};
+    const { p: m, a: ma } = await familyPage(['lifecycle', 'observe.own-cells', 'ownership', 'world.cells', 'world.mass'], oneKinds);
+    const mReads = familySpy(m);
+    let md = 0;
+    const m0 = m.sink.length;
+    for (let i = 0; i < 3; i++)
+        m.packet(h => {
+            if (h.deltas())
+                md++;
+            h.eat(m.conn, 700, remote, 980 + i, { id: 980 + i, targetSize: 30, size: 30 });
+            h.eat(m.conn, 51, ma, 985 + i, { id: 985 + i, targetSize: 30, size: 30, spectator: 1 });
+        });
+    await until(() => m.sink.slice(m0).filter(x => x['kind'] === 'frame').length >= 3);
+    const mf = m.sink.slice(m0).filter(x => x['kind'] === 'frame');
+    /* (spects: the detail's own unit list, x.world, read as for January 1) */
+    const oneOk = md === 0 && !Object.keys(mReads).some(k => k !== 'spects') && Object.keys(oneKinds).sort().join() === 'x.own.cells,x.world' &&
+        mf.every(x => !!x.observed && JSON.stringify(Object.keys(x.observed)) === '["incomplete","ownCells"]' && (x.observed.ownCells || []).length === 1);
+    m.conn.gameMode = ':teams';
+    const mBefore = JSON.stringify(oneKinds);
+    for (let i = 0; i < 2; i++)
+        m.packet();
+    check('F8 one family requested (own cells): no per-record call, none of the other families\' inputs read, only own cells and the world detail built, a spectator copy\'s eat ignored; a mode change (ineligible) stops it with the life', oneOk && JSON.stringify(oneKinds) === mBefore, [md, mReads, oneKinds, mf.map(x => x.observed)]);
+    await m.game().stop();
+    /* every slot of the day already awarded: the plan requests nothing, so the collector stays idle:
+     * a world update reads nothing of the connection and nothing reaches the day */
+    const done = page([{ date: '06-15', revision: 1 }], 'none', OBSERVE_ALL);
+    done.idb.data.set('days', new Map());
+    done.idb.data.set('awards', new Map([1, 2, 3, 4, 5].map(s => ['local|2027|06-15|' + s, { id: 'local|2027|06-15|' + s, scope: 'local', year: 2027, date: '06-15', slot: s, trophies: s, revision: 1, at: 0 }])));
+    const da = own(done, 51, 50);
+    done.conn.play = true;
+    done.conn._lmLife = 1;
+    done.game().spawn(done.conn);
+    await until(() => !!done.hooks() && done.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    let touched = 0;
+    for (const k of ['playerCells', '_playerCellIDSet', 'play']) {
+        const o = done.conn;
+        let v = o[k];
+        Object.defineProperty(o, k, { get() { touched++; return v; }, set(x) { v = x; }, configurable: true, enumerable: true });
+    }
+    const d0 = done.sink.length;
+    let dd = 0;
+    for (let i = 0; i < 5; i++)
+        done.packet(h => { if (h.deltas())
+            dd++; h.eat(done.conn, 51, da, 970 + i, { id: 970 + i, targetSize: 10, size: 10, isFood: true }); });
+    await settle();
+    check('F7 every slot of the day already awarded: the plan requests nothing and the collector is idle (a world update reads no own cell, play state or id, no per-record call, nothing reaches the day)', touched === 0 && dd === 0 && done.sink.length === d0 && !!done.hooks(), [touched, dd, done.sink.length - d0]);
+    await done.game().stop();
     /* the cost of an update (collector, adapter, builder; the day evaluates later): families off as for
      * January 1 and 2, then all seven; counts exact, times reported only */
     const onKinds = {};
