@@ -28,16 +28,20 @@
             return;
         var inventory = typeof window._lmGetBoostInventory === 'function' ? window._lmGetBoostInventory() : {};
         var selectedBefore = sel.val() || '';
-        var signatureParts = [];
+        /* every value an option shows or carries (#146 LM-SOFT-BOOST-01: a new purchase id, boost type,
+         * multiplier or duration at the same price kept the old options until a forced rebuild), and the
+         * language of their labels */
+        var signatureParts = [_ur('lmx.ui.selectBoost')];
         for (var si = 0; si < catalog.length; si++) {
             var sInfo = catalog[si];
-            signatureParts.push(sInfo.productId + ':' +
-                (Number(inventory[sInfo.productId]) || 0) + ':' +
-                String(sInfo.price) + ':' +
-                String(sInfo.currency || '') + ':' +
-                (sInfo.bestDeal ? '1' : '0'));
+            if (!sInfo)
+                continue;
+            signatureParts.push([
+                sInfo.productId, Number(inventory[sInfo.productId]) || 0, String(sInfo.price), String(sInfo.currency || ''),
+                !!sInfo.bestDeal, sInfo.purchaseId || '', sInfo.type || '', sInfo.multiplier || 1, sInfo.durationMins || 0
+            ]);
         }
-        var signature = signatureParts.join('|');
+        var signature = JSON.stringify(signatureParts);
         if (!force && sel.attr('data-lm-boost-signature') === signature) {
             return;
         }

@@ -213,9 +213,12 @@
             });
         });
 
+        /* an overlay hidden (style, class or the hidden attribute) and not removed frees the queue too */
         observer.observe(document.body, {
             childList: true,
-            subtree: true
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['style', 'class', 'hidden']
         });
         window._lmConfigPopupObserver = observer;
     }
@@ -275,6 +278,22 @@
 
     /* ---- pump ---------------------------------------------------------- */
 
+    /* An LM modal the user can see. One left in the page but hidden (the hidden attribute, no box:
+     * display none on it or a parent, or visibility hidden) is in nobody's way: it held every queued
+     * popup back for as long as it stayed (#146 LM-SOFT-POPUP-01). */
+    function _lmVisibleModalOverlay(): Element | null {
+        var list = document.querySelectorAll('.lm-modal-overlay');
+        for (var i = 0; i < list.length; i++) {
+            var el = list[i] as HTMLElement;
+            if (el.hidden) continue;
+            if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) continue;
+            var cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+            if (cs && cs.visibility === 'hidden') continue;
+            return el;
+        }
+        return null;
+    }
+
     function _lmPumpConfigPopupQueue() {
         if (window._lmConfigPopupActive) {
             return false;
@@ -290,7 +309,7 @@
         /*
          * Do not cover another unrelated LM modal.
          */
-        var existingOverlay = document.querySelector('.lm-modal-overlay');
+        var existingOverlay = _lmVisibleModalOverlay();
 
         if (existingOverlay) {
             window._lmEnsureConfigPopupObserver();

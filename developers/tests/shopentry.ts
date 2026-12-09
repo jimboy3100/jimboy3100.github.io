@@ -3530,6 +3530,93 @@ async function runRest(): Promise<void> {
             { gen1AtCap, gen2Queued, gen2Active, b16R1NoLeak, b16FallbackOk, fbAdded, genKeysAfterCanvas, bmpN: dr._lmSkinBmpN, r1, r1Again, callsAfterN1, r2, uploaded: uploadedCalls.length });
     }
 
+    /* #146 LM-SOFT-BOOST-01: the boost selector (modules/profile/boost-dropdown.js, the real script) rebuilt its
+     * options only when the product, owned count, price, currency or best deal changed: a new purchase id, boost
+     * type, multiplier or duration at the same price kept the old options until a forced rebuild */
+    {
+        type Opt = { value: string; attrs: Record<string, string>; text: string };
+        const box = { opts: [] as Opt[], attrs: {} as Record<string, string>, value: '', empties: 0 };
+        const optApi = (o: Opt) => {
+            const api = {
+                _o: o,
+                val(v: unknown) { o.value = String(v); return api; },
+                attr(k: string, v: unknown) { o.attrs[k] = String(v); return api; },
+                text(t: string) { o.text = t; return api; },
+                appendTo() { box.opts.push(o); return api; }
+            };
+            return api;
+        };
+        const selApi = {
+            length: 1,
+            val(v?: string) { if (v === undefined) return box.value; box.value = v; return selApi; },
+            attr(k: string, v?: string) { if (v === undefined) return box.attrs[k]; box.attrs[k] = v; return selApi; },
+            empty() { box.opts = []; box.empties++; return selApi; },
+            append(x: { _o: Opt }) { box.opts.push(x._o); return selApi; },
+            children() { return { filter(fn: (this: Opt) => boolean) { return { length: box.opts.filter((o) => fn.call(o)).length }; } }; }
+        };
+        let catalog: Array<Record<string, unknown>> = [{ productId: 'p', purchaseId: 'old', type: 'mass', multiplier: 2, durationMins: 10, price: 1, currency: 'USD' }];
+        const bCtx: Record<string, unknown> = {
+            console, JSON, String, Number,
+            $: (s: string, props?: { value: string; text: string }) => (s === '#s-boost' ? selApi : optApi({ value: props ? props.value : '', attrs: {}, text: props ? props.text : '' })),
+            LM: { theme: { formatPrice: (p: unknown, c: unknown) => String(p) + ' ' + String(c) } },
+            _lmUR: (k: string, a?: unknown[]) => k + (a ? '(' + a.join(',') + ')' : ''),
+            getAgarBoostCatalog: () => catalog, _lmGetBoostInventory: () => ({})
+        };
+        bCtx.window = bCtx;
+        vm.createContext(bCtx);
+        vm.runInContext(rd('LMexpress/modules/profile/boost-dropdown.js'), bCtx);
+        const init = bCtx.initBoostDropdown as (force?: boolean) => void;
+        init(false);
+        const first = box.opts[1] ? box.opts[1].attrs['data-purchase-id'] : '';
+        init(false);
+        const keptSame = box.empties === 1;
+        catalog = [{ productId: 'p', purchaseId: 'new', type: 'xp', multiplier: 3, durationMins: 20, price: 1, currency: 'USD' }];
+        init(false);
+        const o = box.opts[1];
+        check('boost selector (#146 LM-SOFT-BOOST-01): a new purchase id, type, multiplier or duration at the same price rebuilds the options; an unchanged catalog does not',
+            first === 'old' && keptSame && box.empties === 2 && !!o && o.attrs['data-purchase-id'] === 'new' && o.attrs['data-boost-type'] === 'xp' &&
+            o.attrs['data-multiplier'] === '3' && o.attrs['data-duration-mins'] === '20',
+            { first, keptSame, empties: box.empties, attrs: o && o.attrs });
+    }
+
+    /* #146 LM-SOFT-POPUP-01: the popup queue (modules/ui/popup-queue.js, the real script) waited for any
+     * .lm-modal-overlay in the page, also one hidden by style and left there, and its observer saw only added or
+     * removed nodes: a hidden overlay held every queued popup back for good */
+    {
+        type Ov = { hidden: boolean; shown: boolean; getClientRects(): unknown[] };
+        const overlay: Ov = { hidden: false, shown: true, getClientRects() { return this.shown ? [{}] : []; } };
+        let observed: (() => void) | null = null;
+        let observeOpts: Record<string, unknown> | null = null;
+        let opened = 0;
+        const pCtx: Record<string, unknown> = {
+            console, Promise, Number, String, Object, Array,
+            document: {
+                body: {},
+                querySelector: (s: string) => (s === '.lm-modal-overlay' ? overlay : null),
+                querySelectorAll: (s: string) => (s === '.lm-modal-overlay' ? [overlay] : []),
+                dispatchEvent() { }
+            },
+            CustomEvent: function () { },
+            getComputedStyle: () => ({ visibility: 'visible' }),
+            MutationObserver: function (fn: () => void) { observed = fn; return { observe(_t: unknown, o: Record<string, unknown>) { observeOpts = o; }, disconnect() { } }; },
+            setTimeout: () => 0
+        };
+        pCtx.window = pCtx;
+        pCtx.lmWinGet = (n: string) => pCtx[n];
+        pCtx.lmWinSet = (n: string, v: unknown) => { pCtx[n] = v; };
+        vm.createContext(pCtx);
+        vm.runInContext(rd('LMexpress/modules/ui/popup-queue.js'), pCtx);
+        const enqueue = pCtx.enqueueAgarConfigPopup as (o: { open(): boolean }) => string | null;
+        enqueue({ open() { opened++; return true; } });
+        const heldByVisible = opened === 0;
+        overlay.shown = false;
+        if (observed) (observed as () => void)();
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        check('popup queue (#146 LM-SOFT-POPUP-01): a visible LM modal holds a queued popup back; once it is hidden (not removed) the popup opens, and the observer watches style/class changes',
+            heldByVisible && opened === 1 && !!observeOpts && (observeOpts as Record<string, unknown>).attributes === true,
+            { heldByVisible, opened, observeOpts });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }
