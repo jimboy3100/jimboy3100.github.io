@@ -611,7 +611,7 @@
         if (track === 'cam' && p.cameraTrack[idx]) tMs = p.cameraTrack[idx].sourceMs;
         else if (track === 'speed' && p.speedTrack[idx]) tMs = p.speedTrack[idx].sourceMs;
         else if (track === 'ov' && p.overlays[idx]) tMs = p.overlays[idx].startMs;
-        core.seekTime(tMs, true);
+        core.seekTime(tMs);
         paint();
     }
 
@@ -1642,7 +1642,7 @@
                 var cw = (timelineEl as { clientWidth?: number }).clientWidth || 100;
                 u = cw > 0 ? clamp(me.offsetX / cw, 0, 1) : 0.5;
             }
-            core.seekTime(Math.round(u * p.recDurMs), true);
+            core.seekTime(Math.round(u * p.recDurMs));
             paint();
         });
         editArea.appendChild(timelineEl);

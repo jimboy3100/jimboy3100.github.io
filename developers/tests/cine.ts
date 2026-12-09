@@ -1061,8 +1061,9 @@ void (async function () {
         };
         let playheadMs = 2000;
         let seekedMs = -1;
+        let seekResumeArg: unknown = 'unset';
         env15.coreObj.tAt = () => playheadMs;
-        env15.coreObj.seekTime = (ms: number) => { seekedMs = ms; playheadMs = ms; };
+        env15.coreObj.seekTime = (ms: number, res?: boolean) => { seekedMs = ms; seekResumeArg = res; playheadMs = ms; };
 
         const doc15 = env15.ctx.document as { createElement: (t: string) => unknown };
         const origCreate15 = doc15.createElement;
@@ -1111,7 +1112,7 @@ void (async function () {
         const trackDiv = divs15.find((d) => d.className === 'lm-rs-track')!;
         trackDiv.getBoundingClientRect = () => ({ left: 10, width: 200 });
         trackDiv._cbs!['click']?.forEach((fn) => fn({ clientX: 110, preventDefault() { }, stopPropagation() { } }));
-        const timelineSeekOk = seekedMs === 10000;
+        const timelineSeekOk = seekedMs === 10000 && seekResumeArg === undefined;
 
         /* Manual + Speed key and inspector speed/nudge edits */
         const addSpeedBtn = btns15.find((b) => String(b.textContent || '') === 'cineAddSpeed')!;
