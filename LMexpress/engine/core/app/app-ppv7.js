@@ -2150,6 +2150,15 @@
                 return;
             }
             /*
+             * Practice and replays are no arena of the relay's teammates: Practice starts unrotated
+             * (practice.js sets vnr 0 and keeps the bgpi of the arena before it), a replay carries the
+             * orientation it was taken in. A living teammate of the live room flipped their world.
+             */
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay') {
+                return;
+            }
+            /*
              * Need a trustworthy local orientation.
              *
              * calculatebgpi() deliberately returns 4 while crossing the
