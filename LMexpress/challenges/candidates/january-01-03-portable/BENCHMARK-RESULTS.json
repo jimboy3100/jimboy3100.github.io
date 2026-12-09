@@ -1,0 +1,61 @@
+{
+  "node": "v22.16.0",
+  "rounds": 5,
+  "sink": 0,
+  "results": [
+    {
+      "day": "01",
+      "workload": "ordinary",
+      "framesPerRun": 100000,
+      "baseline_us": 0.6115782799999999,
+      "optimized_array_us": 0.11917905000000019,
+      "optimized_mask_us": 0.10582788999999991,
+      "speedup": 5.7789896406325445
+    },
+    {
+      "day": "01",
+      "workload": "128-event burst",
+      "framesPerRun": 10000,
+      "baseline_us": 41.06214579999996,
+      "optimized_array_us": 24.29131090000001,
+      "optimized_mask_us": 24.092208599999957,
+      "speedup": 1.7043744922580504
+    },
+    {
+      "day": "02",
+      "workload": "ordinary",
+      "framesPerRun": 100000,
+      "baseline_us": 0.19094167999999626,
+      "optimized_array_us": 0.06987884999999551,
+      "optimized_mask_us": 0.06073333999999704,
+      "speedup": 3.1439351104353155
+    },
+    {
+      "day": "02",
+      "workload": "128-event burst",
+      "framesPerRun": 10000,
+      "baseline_us": 7.3580012999999775,
+      "optimized_array_us": 6.890533899999992,
+      "optimized_mask_us": 6.39190550000003,
+      "speedup": 1.1511436300176752
+    },
+    {
+      "day": "03",
+      "workload": "ordinary",
+      "framesPerRun": 100000,
+      "baseline_us": 0.4549687199999971,
+      "optimized_array_us": 0.07857275999999729,
+      "optimized_mask_us": 0.07500481000000037,
+      "speedup": 6.065860576141649
+    },
+    {
+      "day": "03",
+      "workload": "33-event tricksplit",
+      "framesPerRun": 10000,
+      "baseline_us": 10.602987299999949,
+      "optimized_array_us": 9.053856599999927,
+      "optimized_mask_us": 9.250833800000146,
+      "speedup": 1.1461655813122251
+    }
+  ]
+}

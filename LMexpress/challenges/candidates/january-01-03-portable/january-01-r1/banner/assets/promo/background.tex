@@ -1,0 +1,20 @@
+\fill[base] (0,0) rectangle (24,8);
+\shade[inner color=blue!37!base,outer color=base] (18.7,4.2) circle (9.5);
+\draw[cyan,opacity=.065,step=.55] (0,0) grid (24,8);
+\foreach \r in {2.1,2.7,3.35,4.1,4.85,5.6}{\draw[cyan,opacity=.12,line width=.6pt] (19.1,4.25) circle (\r);}
+\foreach \a in {15,75,135,195,255,315}{\draw[gold,opacity=.32,line width=.65pt] ($(19.1,4.25)+(\a:4.85)$) -- ($(19.1,4.25)+(\a:5.1)$);}
+\foreach \i in {1,...,65}{\pgfmathsetmacro\xx{mod(\i*3.731,24)}\pgfmathsetmacro\yy{mod(\i*1.927,8)}\fill[cyan,opacity={.12+0.12*mod(\i,4)}] (\xx,\yy) circle ({.022+.012*mod(\i,3)});}
+\orb{22.5}{6.6}{1.35}{red}
+\orb{14.6}{1.15}{.85}{blue}
+\orb{22.9}{1.4}{.62}{blue}
+\orb{15.6}{6.95}{.52}{red}
+\orb{19.1}{4.25}{2.18}{blue}
+\orb{16.05}{3.13}{.76}{blue}
+\orb{22.0}{3.0}{.56}{red}
+\orb{21.5}{1.88}{.38}{red}
+\begin{scope}[shift={(19.1,4.25)}]
+\draw[gold,line width=1.35pt,line join=round] (-1.02,-.48)--(-1.27,.62)--(-.54,.12)--(0,.94)--(.54,.12)--(1.27,.62)--(1.02,-.48)--cycle;
+\draw[gold,line width=.8pt] (-.98,-.66)--(.98,-.66);
+\foreach \x/\y in {-1.27/.62,0/.94,1.27/.62}{\fill[gold] (\x,\y) circle (.075);}
+\end{scope}
+% A transparent dark overlay protects the text without hiding the arena.

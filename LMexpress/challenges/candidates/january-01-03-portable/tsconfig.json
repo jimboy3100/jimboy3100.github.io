@@ -1,0 +1,1 @@
+{"compilerOptions":{"strict":true,"target":"ES2020","module":"CommonJS","rootDir":".","outDir":"build","noEmitOnError":true},"include":["contracts/*.ts","january-*/src/*.ts"]}

@@ -1,0 +1,58 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,calc}
+\definecolor{bg}{HTML}{0C211D}
+\definecolor{grid}{HTML}{25433A}
+\definecolor{blue}{HTML}{59B7EA}
+\definecolor{enemy}{HTML}{E67463}
+\definecolor{virus}{HTML}{82CD62}
+\definecolor{ink}{HTML}{E5F4EB}
+\definecolor{muted}{HTML}{9EBEAF}
+\definecolor{gold}{HTML}{F3D28B}
+\newcommand{\cell}[4]{\fill[#4] (#1,#2) circle (#3);\draw[white,opacity=.5,line width=.35pt] (#1,#2) circle (#3);}
+\newcommand{\vir}[2]{\fill[virus] plot[domain=0:360,samples=81,smooth cycle] ({#1+(.38+.055*cos(20*\x))*cos(\x)},{#2+(.38+.055*cos(20*\x))*sin(\x)});}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (0,0) rectangle (20,10.5);
+\clip (0,0) rectangle (20,10.5);
+\fill[bg] (0,0) rectangle (20,10.5);
+\draw[grid,step=.5,opacity=.65] (0,0) grid (20,10.5);
+\fill[bg,opacity=.94] (0,7.7) rectangle (20,10.5);
+\node[anchor=west,text=virus,font=\sffamily\bfseries\small] at (.7,9.79) {LEGEND MOD / DAILY CHALLENGES};
+\node[anchor=west,text=ink,font=\sffamily\bfseries\fontsize{29}{32}\selectfont] at (.7,8.94) {THE ART OF THE POPSPLIT};
+\node[anchor=west,text=muted,font=\sffamily\small] at (.72,8.13) {Split. Sacrifice. Pop. Counterattack.};
+\node[anchor=east,text=gold,font=\sffamily\bfseries\Large] at (19.25,9.7) {01 / 02};
+\node[anchor=east,text=gold,font=\sffamily\bfseries\small] at (19.25,8.2) {15 TROPHIES};
+\draw[virus,opacity=.85] (.7,7.66)--(19.3,7.66);
+% Three distinct schematic stages. This is a conceptual illustration, not a simulator.
+\foreach \x/\lab/\num in {.7/SACRIFICE/01,7.12/VIRUS CONTACT/02,13.54/COUNTERATTACK/03}{
+ \draw[grid,line width=.7pt,rounded corners=3pt] (\x,3.2) rectangle ({\x+5.76},7.24);
+ \node[anchor=west,text=gold,font=\sffamily\bfseries\scriptsize] at ({\x+.24},6.91) {\num};
+ \node[anchor=west,text=ink,font=\sffamily\bfseries\small] at ({\x+.89},6.91) {\lab};}
+\cell{1.8}{4.95}{.68}{blue}
+\cell{3.05}{4.95}{.34}{blue}
+\cell{4.68}{4.95}{.72}{enemy}
+\vir{5.83}{5.35}
+\draw[blue,line width=1.15pt,-{Stealth[length=2.2mm]}] (3.45,4.95)--(3.84,4.95);
+\node[text=muted,font=\sffamily\scriptsize] at (3.58,3.6) {Enemy consumes a split cell};
+\cell{8.18}{4.95}{.68}{blue}
+\cell{10.81}{5.05}{.89}{enemy}
+\vir{11.59}{5.5}
+\draw[virus,line width=.9pt,opacity=.8] (11.59,5.5) circle (.64);
+\node[text=muted,font=\sffamily\scriptsize] at (10,3.6) {Enemy grows into the virus};
+\cell{14.74}{4.94}{.68}{blue}
+\cell{16.12}{4.94}{.45}{blue}
+\foreach \x/\y/\r in {17.18/5.25/.28,17.89/4.86/.24,18.3/5.55/.21,18.84/4.85/.18,17.38/4.38/.19,18.36/4.16/.16}{\cell{\x}{\y}{\r}{enemy}}
+\draw[blue,line width=1.15pt,-{Stealth[length=2.2mm]}] (16.6,4.94)--(16.85,4.94);
+\node[text=muted,font=\sffamily\scriptsize] at (16.42,3.6) {Consume the vulnerable pieces};
+% Unique bottom score strip, not a shared template.
+\fill[bg,opacity=.96] (0,0) rectangle (20,3);
+\draw[grid] (.7,2.96)--(19.3,2.96);
+\foreach \x/\n/\label/\count in {.7/1/FIRST SACRIFICE/10,4.48/2/DOUBLE IMPACT/15,8.26/3/EQUAL GROUND/12,12.04/4/SURGICAL PRECISION/15,15.82/5/POPSPLIT LEGEND/50}{
+ \draw[virus,line width=1.1pt] (\x,2.66)--({\x+3.46},2.66);
+ \node[anchor=west,text=gold,font=\sffamily\bfseries\fontsize{22}{24}\selectfont] at (\x,1.94) {\count};
+ \node[anchor=west,text=ink,font=\sffamily\bfseries\fontsize{6.5}{7.3}\selectfont] at (\x,1.22) {\label};
+ \node[anchor=west,text=muted,font=\sffamily\scriptsize] at (\x,.7) {Reward: \n};}
+\end{tikzpicture}
+\end{document}

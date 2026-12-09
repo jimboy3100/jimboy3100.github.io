@@ -1,0 +1,12 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{calc,shadings,arrows.meta}
+\definecolor{base}{HTML}{12132B}
+\definecolor{violet}{HTML}{9677E8}
+\definecolor{mint}{HTML}{87E5D2}
+\definecolor{blue}{HTML}{6696FF}
+\definecolor{red}{HTML}{EF847F}
+\definecolor{gold}{HTML}{F4D398}
+\definecolor{soft}{HTML}{D6D9F4}
+\newcommand{\orb}[4]{\shade[inner color=#4!72!white,outer color=#4!55!base] (#1,#2) circle (#3);\draw[#4!65!white,opacity=.85,line width=.6pt] (#1,#2) circle (#3);}
