@@ -139,6 +139,8 @@ function world(opts) {
     vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
     base.lmSetLegendWorld = setters.lmSetLegendWorld;
     base.lmSetGameMode = setters.lmSetGameMode;
+    /* the live recording flag's one writer (ws-replay.js lmSetRecLive, STATE-14) over this window */
+    base.lmSetRecLive = (on) => { win._lmRecLive = !!on; };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
     installAdapters(scope);
@@ -358,6 +360,33 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     w.sockets[opened - 1].readyState = 1; /* the picked server opened (else its 10 s connect timeout retries it) */
     w.run(200000);
     check('...and no retry opens a socket later (the handler\'s connection is left alone)', w.sockets.length === opened && L.ws === PICK, JSON.stringify(w.sockets.slice(opened).map((x) => x.url)));
+})();
+/* 4b3. A connection the server closed is no longer recorded (lmSetRecLive false, as closeConnection
+ * does): Replay Studio showed it live and kept a save of it unsaved; a connect made inside onClose's
+ * 'disconnect' handler records its own connection (its replayfunctions runs after the clear) */
+(() => {
+    const w = world({ loggedIn: false }), L = w.LM;
+    w.win.legendmod = L;
+    L.replayfunctions = () => { w.win._lmRecLive = true; };
+    L.connect(EL);
+    const s = L.socket;
+    s.readyState = 1;
+    const recording = w.win._lmRecLive === true;
+    w.now = 10000;
+    s.readyState = 3;
+    s.onclose({ code: 1006 });
+    const closed = w.win._lmRecLive;
+    const x = world({ loggedIn: false }), X = x.LM;
+    x.win.legendmod = X;
+    X.replayfunctions = () => { x.win._lmRecLive = true; };
+    X.connect(EL);
+    const xs = X.socket;
+    xs.readyState = 1;
+    x.win.LMEvents = { _has: () => true, emit: () => { x.win.LMEvents = undefined; X.connect('wss://picked.legendmod.ml:8080'); } };
+    x.now = 10000;
+    xs.readyState = 3;
+    xs.onclose({ code: 1006 });
+    check('a connection the server closed is no longer recorded; a connect inside its disconnect handler records its own (' + [recording, closed, x.win._lmRecLive].join() + ')', recording && closed === false && x.win._lmRecLive === true && X.ws === 'wss://picked.legendmod.ml:8080');
 })();
 /* 4c. Connection state (ws-client _lmConnTable): the real connect, _finishConnect, onOpen, onMessage
  * and onClose walk connect > open > close > retries > give-up and a replay with no illegal step;
@@ -990,6 +1019,28 @@ pending.push((async () => {
     box.value = 'wss://live-arena-x.agar.io';
     rec();
     check('a live box write while _lmRecLive=false does not resume recording', n() === 16, n());
+    /* the memory budget (runtime-globals.js, the real check, keep-latest and drop) and a connection that
+     * got 10 packets or fewer (a failed reconnect): the last game, which reached the budget, stays in
+     * memory until the new one is a game (its 11th packet); the new recording is not stopped */
+    const budgetSrc = ['lmRecPacketBytes', 'lmRecArrBytes', 'lmRecBudgetPlan', 'lmRecCanEvict', 'lmRecDrop', 'window._lmRecBudgetCheck', 'window._lmRecKeepLatest']
+        .map((s) => srcAst.symbol(s)).join('\n');
+    const pkt = (n) => new DataView(new ArrayBuffer(n));
+    const game = Array.from({ length: 20 }, () => pkt(100));
+    const bw = {
+        _lmRecLive: true, RecordedProtocol: { 'old.example': game, 'new.example': [] }, RecordedProtocolArenas: ['old.example', 'new.example'],
+        RecordedArenasSpecifications: { 'old.example': [1], 'new.example': [2] }, temporaryRecordedProtocol: 'new.example',
+        catholicCalculator: 0, _lmRecSlotBytes: 0, _lmRecFull: false, _lmRecChkAt: 0, _lmRecBudget: 3000, legendmod: { playingReplayServer: null }
+    };
+    const bf = new Function('window', '$', 'document', 'navigator', 'isMobile', 'console', 'data', 'var LM_REC_PKT_OVERHEAD = 64;\n' + rf + '\n' + budgetSrc + '\n' + step);
+    const brec = () => bf(bw, $, doc, {}, false, { info() { } }, pkt(10));
+    const rp = bw.RecordedProtocol;
+    for (let i = 0; i < 5; i++)
+        brec();
+    const keptEarly = !!rp['old.example'] && bw.RecordedProtocolArenas.indexOf('old.example') === 0;
+    for (let i = 0; i < 7; i++)
+        brec();
+    check('memory budget: a connection of 10 packets or fewer keeps the last game that reached the budget; the 11th frees it, the new one goes on (' +
+        [keptEarly, !rp['old.example'], rp['new.example'].length, bw._lmRecFull].join() + ')', keptEarly && !rp['old.example'] && rp['new.example'].length === 12 && bw._lmRecFull === false);
 })();
 /* 6-10. Realm rejection (reason 11), direct-join logout, party rejoin, scoped disconnect, and stale OAuth callbacks */
 (() => {
