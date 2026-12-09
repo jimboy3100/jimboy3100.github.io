@@ -112,7 +112,9 @@
     var root = null, panel = null, frames = {}, guideX = null, guideY = null;
     var draft = {}, curName = '', baseSig = '', selected = '', drag = null, pdrag = null;
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
-    var menuWasOpen = false, /** @type {unknown} */ hint = null, escAt = 0, delArm = 0, userMoved = false;
+    /* escAt/escSig: the time and the draft of the last unsaved-changes warning on Esc (a second
+     * Esc within 3 s discards only that same draft) */
+    var menuWasOpen = false, /** @type {unknown} */ hint = null, escAt = 0, escSig = '', delArm = 0, userMoved = false;
     var listEl = null, layoutSel = null, nameIn = null, snapCb = null, gridSel = null, delBtn = null;
     function isOpen() { return !!(root && root.parentNode); }
     function sig() { return JSON.stringify(core.cleanComps(draft)); }
@@ -730,8 +732,13 @@
         e.stopPropagation();
         if (e.key === 'Escape' || e.key === 'Esc') {
             e.preventDefault();
-            if (dirty() && Date.now() - escAt > 3000) {
+            /* a held Esc (auto-repeat) is not a second press, and the warning confirms only the draft it
+             * was shown for: an edit after it, or a reopened editor, warns again (#146 LM-MED-HUD-ESC) */
+            if (e.repeat)
+                return;
+            if (dirty() && (Date.now() - escAt > 3000 || escSig !== sig())) {
                 escAt = Date.now();
+                escSig = sig();
                 toast('info', t('unsaved'));
                 return;
             }
@@ -840,6 +847,8 @@
         hint = toast('info', t('hint'), HINT_OPTS);
         selected = '';
         userMoved = false;
+        escAt = 0;
+        escSig = '';
         loadLayout(HE.active());
         dockPanel();
         /* the popups box appears with the hint a moment later */

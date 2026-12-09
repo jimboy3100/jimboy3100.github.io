@@ -112,7 +112,9 @@
     var root: HeRoot | null = null, panel: HTMLDivElement | null = null, frames: Record<string, HTMLDivElement> = {}, guideX: HTMLDivElement | null = null, guideY: HTMLDivElement | null = null;
     var draft: HeComps = {}, curName = '', baseSig = '', selected = '', drag: HeDrag | null = null, pdrag: { id: number, x0: number, y0: number, l: number, t: number } | null = null;
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
-    var menuWasOpen = false, /** @type {unknown} */ hint: unknown = null, escAt = 0, delArm = 0, userMoved = false;
+    /* escAt/escSig: the time and the draft of the last unsaved-changes warning on Esc (a second
+     * Esc within 3 s discards only that same draft) */
+    var menuWasOpen = false, /** @type {unknown} */ hint: unknown = null, escAt = 0, escSig = '', delArm = 0, userMoved = false;
     var listEl: HTMLDivElement | null = null, layoutSel: HTMLSelectElement | null = null, nameIn: HTMLInputElement | null = null, snapCb: HTMLInputElement | null = null, gridSel: HTMLSelectElement | null = null, delBtn: HTMLButtonElement | null = null;
 
     function isOpen() { return !!(root && root.parentNode); }
@@ -643,7 +645,10 @@
         e.stopPropagation();
         if (e.key === 'Escape' || e.key === 'Esc') {
             e.preventDefault();
-            if (dirty() && Date.now() - escAt > 3000) { escAt = Date.now(); toast('info', t('unsaved')); return; }
+            /* a held Esc (auto-repeat) is not a second press, and the warning confirms only the draft it
+             * was shown for: an edit after it, or a reopened editor, warns again (#146 LM-MED-HUD-ESC) */
+            if (e.repeat) return;
+            if (dirty() && (Date.now() - escAt > 3000 || escSig !== sig())) { escAt = Date.now(); escSig = sig(); toast('info', t('unsaved')); return; }
             close(false);
             return;
         }
@@ -715,6 +720,7 @@
         hint = toast('info', t('hint'), HINT_OPTS);
         selected = '';
         userMoved = false;
+        escAt = 0; escSig = '';
         loadLayout(HE.active());
         dockPanel();
         /* the popups box appears with the hint a moment later */

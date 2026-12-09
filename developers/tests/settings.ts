@@ -2755,5 +2755,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         answered51 && sendsToNew && burst === 50, JSON.stringify({ answered51, sendsToNew, burst, n: sent.length }));
 }
 
+/* #146 LM-MED-HUD-ESC: the real onKey of hudeditor-ui.js with a dirty draft: a held Esc (repeat) never
+ * confirms the discard, a second press within 3 s does, and an edit after the warning warns again */
+{
+    const heSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8');
+    const onKeySrc = sourceAst.symbols(heSrc, 'hudeditor-ui.js').symbol('onKey');
+    const hCtx: Record<string, unknown> = { now: 10000, draftSig: 'A', warns: 0, closes: 0 };
+    vm.createContext(hCtx);
+    vm.runInContext('var escAt = 0, escSig = "", selected = "", Date = { now: function () { return now; } };\n' +
+        'function isOpen() { return true; } function inFront() { return false; } function sig() { return draftSig; }\n' +
+        'function dirty() { return draftSig !== "base"; } function t(k) { return k; } function toast() { warns++; }\n' +
+        'function close() { closes++; } function done() { } function nudge() { } function scaleBy() { }\n' + onKeySrc, hCtx, { filename: 'hudeditor-ui.js#onKey' });
+    const esc = (at: number, repeat: boolean) => { hCtx.now = at; (hCtx.onKey as (e: unknown) => void)({ type: 'keydown', key: 'Escape', repeat, target: null, stopPropagation() { }, preventDefault() { } }); return hCtx.warns + '/' + hCtx.closes; };
+    const seq = [esc(10000, false), esc(10300, true), esc(10400, true)];
+    hCtx.draftSig = 'B';                                        /* a new edit after the warning */
+    seq.push(esc(10600, false), esc(11000, false));
+    check('#146 LM-MED-HUD-ESC (hudeditor-ui onKey): a held Esc does not discard the draft, an edit after the warning warns again, a fresh second press discards',
+        seq.join(',') === '1/0,1/0,1/0,2/0,2/1', seq.join(','));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);
