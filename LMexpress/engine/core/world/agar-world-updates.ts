@@ -350,7 +350,7 @@
             /* last packet's team colours (two maps in turn, nothing made per packet): a teammate
              * whose relay colour changed or came (again) has its live pieces recoloured once
              * (lmMbTeamRecolour); its new pieces only took the new colour, the old ones kept theirs */
-            var _tcmWas = this._teamColorPrev || (this._teamColorPrev = new Map());
+            var _tcmWas = this._teamColorPrev || (this._teamColorPrev = new Map<string, string>());
             var _tcm = _tcmWas;
             this._teamColorPrev = this._teamColorMap;
             this._teamColorMap = _tcm;
