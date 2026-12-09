@@ -243,6 +243,10 @@ function CaptchaRouter(arg) {
                 requestCaptchaV3(queued.t, queued.e, 0, queued.retried, queued.owner, queued.at);
         }
         function fail() {
+            /* #146 LM-CAP-LIFE-02: success, rejection, timeout and a thrown request end it once: a late
+             * rejection after the timeout (or a token) armed a second retry and a second callback */
+            if (settled)
+                return;
             next();
             /* #136 DEP-01: the socket that asked is gone (a reconnect or server change while this check
              * ran, up to its 15 s timeout): no retry, no failed(), toast or menu for a request nobody

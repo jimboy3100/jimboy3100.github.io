@@ -2338,6 +2338,17 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     run(clock + 3000);
     const a1 = rootAnim();
     check('obs: unchanged numbers are not written again; the heartbeat re-arms the window\'s fade-out each second', writes() === w2 && !!a1 && a1 === a0 && a1.plays >= plays + 3, writes() + ' ' + w2);
+    /* #146 LM-OBS-THEME-REVISION: a theme change while running (same layout, background and size, same numbers)
+     * repaints the labels at the next heartbeat; the look key held only layout|bg|font */
+    {
+        const label = (): string => { const r0 = W.cur ? W.cur.document.body.children[0] : null; const row = r0 ? r0.children[0] : null; const sp = row && row.children.length > 1 ? row.children[0] : null; return (r0 ? r0.getAttribute('data-lm-label') : '') + '/' + (sp ? sp.style.color : ''); };
+        g.lmThemeEffective = () => ({ menuMainColor: '#123456', menuPanelColor: '#000011' });
+        run(clock + 1000);
+        const tl = label();
+        delete g.lmThemeEffective;
+        run(clock + 1000);
+        check('#146 LM-OBS-THEME-REVISION obs: a running window takes a new theme colour (and back) with unchanged numbers', tl === '#123456/#123456' && label() === '#01d9cc/#01d9cc', tl + ' ' + label());
+    }
     /* multibox: the main player died, P2 lives and is controlled */
     LMf.play = false; unit.active = true; mbReg.activeSlot = 2;
     listeners.playerDied[0]();

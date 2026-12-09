@@ -69,8 +69,10 @@ function _apSeen(c: LmCell | null | undefined): c is LmCell {
     if (!c || c.removed || _apOwn.has(c) || !_apSrc(c)) return false;
     if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || !(c.size > 0)) return false;
     /* #137: a unit reads only what its own socket saw (_apSrc); a cell there of another of your
-     * players (P1 or another unit) is no danger, prey or teammate (_apFriend) */
-    if (_apU) return !_apFriend(c);
+     * players (P1 or another unit) is no danger, prey or teammate (_apFriend). That match by place and
+     * size is for player cells only: a virus, food or ejected mass is never one of your players' cells
+     * (#146 LM-COMB-AP-HAZARD-01: a virus where your P1 is dropped out of the unit's hazards) */
+    if (_apU) return !!(c.isVirus || c.isFood || c.isEjected) || !_apFriend(c);
     return !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(c, c.id));
 }
 /* the connection a decision reads: the main player's (spectator 0 / none) or the unit's own

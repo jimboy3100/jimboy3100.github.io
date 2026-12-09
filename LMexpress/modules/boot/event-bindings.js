@@ -367,15 +367,15 @@
         $('#SHOSHOBtn').click(/** @this {HTMLElement} */ function () {
             var checked = $(this).attr('aria-pressed') !== 'true';
             $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
+            /* the saved choice ('true' / 'false', read back as text by boot-state.js) is best effort: a full
+             * or blocked storage (lsSet) no longer stops the row and its label after the button changed */
             if (checked) {
-                /* setItem stores String(true) ('true', read back as text by boot-state.js) */
-                localStorage.setItem('SHOSHOBtn', /** @type {string} */ /** @type {unknown} */ ((true)));
+                window.lmUtil.lsSet('SHOSHOBtn', 'true');
                 $('#shortcuts-hud').show();
                 $(this).html('<i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter43));
             }
             else {
-                /* setItem stores String(false) ('false', read back as text by boot-state.js) */
-                localStorage.setItem('SHOSHOBtn', /** @type {string} */ /** @type {unknown} */ ((false)));
+                window.lmUtil.lsSet('SHOSHOBtn', 'false');
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
                 $(this).html('<i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter42));
                 /* its rows close through panel-toggles.js, which also resets their flags: one press reopens a row */
@@ -388,18 +388,21 @@
             var checked = $(this).attr('aria-pressed') !== 'true';
             $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
             var hudSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud';
+            /* the shortcuts row comes back only while its own button (SHOSHOBtn) shows it: turned off during
+             * Hide All, it stays off (#146 LM-SOFT-HUD-02) */
+            var noRow = $('#SHOSHOBtn').attr('aria-pressed') !== 'true' ? '#shortcuts-hud' : '';
             if (checked) {
                 window._lmHiddenHuds = $(hudSel).filter(/** @this {HTMLElement} */ function () { return $(this).css('display') !== 'none'; });
                 $(hudSel).hide();
                 $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter48));
             }
             else if (window._lmHiddenHuds) {
-                window._lmHiddenHuds.show();
+                (noRow ? window._lmHiddenHuds.not(noRow) : window._lmHiddenHuds).show();
                 window._lmHiddenHuds = null;
                 $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
             }
             else {
-                $('#shortcuts-hud,#exp-bar,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-panel-hud,#target-hud').show();
+                $((noRow ? '' : '#shortcuts-hud,') + '#exp-bar,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-panel-hud,#target-hud').show();
                 $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
             }
         });

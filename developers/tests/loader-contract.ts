@@ -2993,6 +2993,76 @@ function runOrderedRunner(html: string, preload: boolean): { log: RunnerTag[]; d
     };
     return { log, drain };
 }
+/* #146 LM-SOFT-HUD-01 / 02: the shortcuts button (SHOSHOBtn) and Hide All (HideAllBthn), their real click handlers
+ * of boot/event-bindings.js on a stateful jQuery stand-in: a full or blocked storage does not stop the row and its
+ * label after the button changed; a row turned off during Hide All stays off when Hide All ends */
+function verifyHudToggles(): void {
+    type H = (this: unknown, e: unknown) => void;
+    interface El { id: string; display: string; attrs: Record<string, string>; cls: Set<string>; html: string }
+    const els: Record<string, El> = {};
+    const el = (id: string): El => els[id] || (els[id] = { id, display: 'block', attrs: {}, cls: new Set(), html: '' });
+    const handlers: Record<string, H[]> = {};
+    const idsOf = (sel: string): string[] => sel.split(',').map((s) => s.trim()).filter((s) => s.startsWith('#')).map((s) => s.slice(1));
+    const jq = (list: El[], sel: string): unknown => {
+        const self: unknown = new Proxy(function () { }, {
+            get(_t, k) {
+                if (k === 'length') return list.length;
+                if (k === 'attr') return (n: string, v?: unknown) => { if (v === undefined) return list[0] ? list[0].attrs[n] : undefined; list.forEach((e) => { e.attrs[n] = String(v); }); return self; };
+                if (k === 'toggleClass') return (c: string, on: boolean) => { list.forEach((e) => { if (on) e.cls.add(c); else e.cls.delete(c); }); return self; };
+                if (k === 'show') return () => { list.forEach((e) => { e.display = 'block'; }); return self; };
+                if (k === 'hide') return () => { list.forEach((e) => { e.display = 'none'; }); return self; };
+                if (k === 'html') return (h: string) => { list.forEach((e) => { e.html = h; }); return self; };
+                if (k === 'css') return (p: string) => (p === 'display' && list[0] ? list[0].display : self);
+                if (k === 'filter') return (f: (this: El) => boolean) => jq(list.filter((e) => f.call(e)), sel);
+                if (k === 'not') return (s: string) => { const out = idsOf(s); return jq(list.filter((e) => out.indexOf(e.id) < 0), sel); };
+                if (k === 'click') return (fn?: H) => {
+                    if (typeof fn === 'function') { (handlers[sel] = handlers[sel] || []).push(fn); return self; }
+                    for (const e of list) for (const h of handlers['#' + e.id] || []) h.call(e, {});
+                    return self;
+                };
+                return () => self;
+            }
+        });
+        return self;
+    };
+    let quota = true;
+    const ctx: Record<string, unknown> = {
+        console: { log() { }, warn() { } },
+        localStorage: { getItem: () => null, setItem: () => { if (quota) throw new Error('QuotaExceededError'); } },
+        $: (s: unknown) => (typeof s === 'string' ? jq(idsOf(s).map(el), s) : jq(s && typeof s === 'object' && 'id' in s ? [s as El] : [], '(node)')),
+        esc: (s: unknown) => String(s), LM: {}, Premadeletter42: 'SHOW', Premadeletter43: 'HIDE', Premadeletter48: 'ALL-HIDDEN', Premadeletter49: 'ALL-SHOWN'
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    testHelpers.loadNamespace(ctx);
+    const js = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.js'), 'utf8');
+    for (const id of ['SHOSHOBtn', 'HideAllBthn']) vm.runInContext(testHelpers.needBlock(js, "$('#" + id + "').click(/** @this {HTMLElement} */ function () {", 'event-bindings.js') + ');', ctx);
+    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud'];
+    huds.forEach(el);
+    el('shortcuts-hud').display = 'none'; el('target-hud').display = 'none';
+    el('SHOSHOBtn').attrs['aria-pressed'] = 'false'; el('HideAllBthn').attrs['aria-pressed'] = 'false';
+    const click = (id: string): string => { try { (ctx.$ as (s: string) => { click(): void })('#' + id).click(); return ''; } catch (e) { return String(e); } };
+    /* HUD-01: storage full: the press still shows the row, its label and pressed state; the next press hides it */
+    const err1 = click('SHOSHOBtn');
+    const on = el('SHOSHOBtn').attrs['aria-pressed'] === 'true' && el('SHOSHOBtn').cls.has('active') && el('shortcuts-hud').display === 'block' && /HIDE/.test(el('SHOSHOBtn').html);
+    const err2 = click('SHOSHOBtn');
+    const off = el('SHOSHOBtn').attrs['aria-pressed'] === 'false' && el('shortcuts-hud').display === 'none' && /SHOW/.test(el('SHOSHOBtn').html);
+    assert(!err1 && !err2 && on && off, '#146 LM-SOFT-HUD-01: a full storage stops neither press (' + JSON.stringify({ err1, err2, on, off }) + ')');
+    /* HUD-02: shortcuts on, Hide All, shortcuts turned off, Hide All ends: the row stays off, the rest comes back
+     * as it was (the target HUD hidden before stays hidden) */
+    quota = false;
+    click('SHOSHOBtn');
+    click('HideAllBthn');
+    const allHidden = huds.every((id) => el(id).display === 'none');
+    click('SHOSHOBtn');
+    click('HideAllBthn');
+    const back = el('shortcuts-hud').display === 'none' && el('minimap-hud').display === 'block' && el('leaderboard-hud').display === 'block' && el('target-hud').display === 'none';
+    /* with the row on, Hide All gives it back */
+    click('SHOSHOBtn'); click('HideAllBthn'); click('HideAllBthn');
+    const rowBack = el('shortcuts-hud').display === 'block';
+    assert(allHidden && back && rowBack, '#146 LM-SOFT-HUD-02: Hide All gives back only what its row button still shows (' + JSON.stringify({ allHidden, back, rowBack, row: el('shortcuts-hud').display }) + ')');
+    console.log('ok #146 LM-SOFT-HUD-01/02 shortcuts button and Hide All: a full storage stops no press; a row turned off during Hide All stays off');
+}
 function verifyOrderedRunnerPreload(): void {
     const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
     const sharedCtx = vm.createContext({ performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} }) as vm.Context & { lmxPrepareOrderedWrite(h: string): string };
@@ -3444,6 +3514,100 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     assert.equal(t2DisCalls, 1, 'T2: disable invokes onDisable once');
     assert.equal((ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(4, repCode, false), true, 'T2: replacement after clean disable is allowed');
     assert.equal(t2DisCalls, 1, 'T2: replacement after clean disable does NOT invoke onDisable a 2nd time');
+
+    /* #146 LM-PLUGIN-03: the plugin list's fetch that times out (15 s) is aborted (its own controller); the retry's is not */
+    {
+        const sigs: Array<{ aborted: boolean }> = [];
+        const ctxF = ctx as unknown as { fetch: unknown };
+        const fetchSaved = ctxF.fetch;
+        ctxF.fetch = (_u: string, init?: { signal?: { aborted: boolean } }) => { if (init && init.signal) sigs.push(init.signal); return new Promise(() => { }); };
+        /* a clock of its own: the 15 s timers of the fetches above (never cleared by this stand-in) are not this one */
+        currentClock += 1;
+        const hangFire = (): boolean => { const i = timers.findIndex((t) => t.t === currentClock + 15000); if (i < 0) return false; timers.splice(i, 1)[0]!.f(); return true; };
+        LMPlugins.setEnabled(1, false, true);
+        LMPlugins.setEnabled(1, true, true);
+        const fired = hangFire();
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+        LMPlugins.setEnabled(1, false, true);
+        const n0 = sigs.length;
+        LMPlugins.setEnabled(1, true, true);
+        const retryLive = sigs.length === n0 + 1 && sigs[n0]!.aborted === false;
+        assert(fired && sigs.length >= 1 && sigs[0]!.aborted === true && retryLive, '#146 LM-PLUGIN-03: a timed-out plugin fetch is aborted, a newer one is not (' + JSON.stringify({ fired, sigs }) + ')');
+        LMPlugins.setEnabled(1, false, true);
+        ctxF.fetch = fetchSaved;
+    }
+
+    /* #146 LM-PLUGIN-01: a script that registered (ready()) and then threw: its onDisable runs once at the failure
+     * (the off switch then runs none again); without an onDisable the slot needs a reload */
+    {
+        let p1Dis = 0;
+        const p1Code = '// ==LMPlugin==\n// @name P146\n// @id p146-pl\n// ==/LMPlugin==\n';
+        els['Userscripttexture4'].value = p1Code; ls.set('Userscripttexture4', p1Code); ls.set('UserscriptEnabled4', '1');
+        (ctx.window._lmUsRan as Record<number, string>)[4] = p1Code;
+        const readyIn = (gen: number, opts: Record<string, unknown>) => {
+            ctx.document.currentScript = Object.assign(makeDomEl('script'), { text: p1Code, getAttribute(k: string) { return k === 'data-lm-slot' ? '4' : k === 'data-lm-gen' ? String(gen) : null; } });
+            const id = LMPlugins.ready(opts).id;
+            ctx.document.currentScript = null;
+            return id;
+        };
+        const reg = readyIn(90, { onDisable() { p1Dis++; } });
+        onSlotResult(4, false, 90);
+        const atFail = p1Dis, stFail = LMPlugins.list()[3].status;
+        LMPlugins.setEnabled(4, false, true);
+        assert(reg === 'p146-pl' && atFail === 1 && stFail === 'error' && p1Dis === 1, '#146 LM-PLUGIN-01: ready() then a throw disposes once (' + JSON.stringify({ reg, atFail, stFail, p1Dis }) + ')');
+        readyIn(91, {});
+        onSlotResult(4, false, 91);
+        assert.equal(LMPlugins.list()[3].status, 'reloadOn', '#146 LM-PLUGIN-01: ready() without onDisable then a throw: reload needed');
+    }
+
+    /* #146 LM-PLUGIN-02: the settings form open while a new script registers on its slot: its Save writes nothing for
+     * the new plugin (no settings, no onSettingsChange) and shows the new plugin's form; that form then saves */
+    {
+        type DomEl = ReturnType<typeof makeDomEl> & { id?: string; type?: string; checked?: boolean; disabled?: boolean };
+        const made: DomEl[] = [];
+        const doc = ctx.document as unknown as { createElement(t: string): DomEl; getElementById(id: string): unknown; querySelectorAll(s: string): unknown[] };
+        const ui = (ctx.LM as { ui: { el(t: string, c?: unknown, x?: string): DomEl } }).ui;
+        const mkSaved = doc.createElement, elSaved = ui.el, byIdSaved = doc.getElementById, qsaSaved = doc.querySelectorAll;
+        doc.createElement = (t: string) => { const e = mkSaved(t); made.push(e); return e; };
+        ui.el = (t: string, c?: unknown, x?: string) => { const e = elSaved(t, c, x); made.push(e); return e; };
+        doc.getElementById = (id: string) => els[id] || made.find((e) => e.id === id) || null;
+        let formFrom = 0;
+        doc.querySelectorAll = (s: string) => (s === '#lm-us-ext [data-key]' ? made.slice(formFrom).filter((e) => 'data-key' in e.attrs) : []);
+        const clicks: Array<(e: unknown) => void> = [];
+        els['Userscriptshud2'] = Object.assign(makeDomEl('div'), { querySelector: () => null });
+        for (const id of ['OpenuserScripts', 'EraseScripter']) els[id] = Object.assign(els[id] || {}, { addEventListener() { } });
+        els['userscripts'] = Object.assign(makeDomEl('div'), { addEventListener(t: string, f: (e: unknown) => void) { if (t === 'click') clicks.push(f); } });
+        const act = (a: string, n: number) => { const b = { disabled: false, getAttribute: (k: string) => (k === 'data-act' ? a : k === 'data-n' ? String(n) : null) }; clicks.forEach((f) => f({ target: { closest: (s: string) => (/data-act/.test(s) ? b : null) }, preventDefault() { } })); };
+        const setCode = (id: string) => '// ==LMPlugin==\n// @name ' + id + '\n// @id ' + id + '\n// ==/LMPlugin==\n';
+        const regOn = (code: string, opts: Record<string, unknown>) => {
+            els['Userscripttexture1'].value = code; ls.set('Userscripttexture1', code); ls.delete('Userscript1');
+            (ctx.window._lmUsRan as Record<number, string>)[1] = code;
+            ctx.document.currentScript = Object.assign(makeDomEl('script'), { text: code, getAttribute(k: string) { return k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '95' : null; } });
+            const id = LMPlugins.ready(opts).id;
+            ctx.document.currentScript = null;
+            return id;
+        };
+        const settings = [{ key: 'volume', type: 'number', label: 'Volume', min: 0, max: 100, default: 10 }];
+        const changed: unknown[] = [];
+        regOn(setCode('orig-pl'), { settings });
+        (ctx.window.LMPlugins as { open(): void }).open();
+        formFrom = made.length;
+        act('settings', 1);
+        const oldInput = made.slice(formFrom).find((e) => e.attrs['data-key'] === 'volume');
+        if (oldInput) oldInput.value = '80';
+        regOn(setCode('replacement-pl'), { settings, onSettingsChange(v: unknown) { changed.push(v); } });
+        const reFrom = made.length;
+        act('saveSettings', 1);
+        const stale = ls.get('lmPluginSettings.replacement-pl') === undefined && changed.length === 0;
+        formFrom = reFrom;
+        const newInput = made.slice(formFrom).find((e) => e.attrs['data-key'] === 'volume');
+        if (newInput) newInput.value = '55';
+        act('saveSettings', 1);
+        const saved = ls.get('lmPluginSettings.replacement-pl') === '{"volume":55}' && changed.length === 1;
+        assert(!!oldInput && stale && !!newInput && saved, '#146 LM-PLUGIN-02: a stale settings form saves nothing for the replacement; its new form saves (' +
+            JSON.stringify({ oldInput: !!oldInput, stale, newInput: !!newInput, saved, stored: ls.get('lmPluginSettings.replacement-pl'), changed }) + ')');
+        doc.createElement = mkSaved; ui.el = elSaved; doc.getElementById = byIdSaved; doc.querySelectorAll = qsaSaved;
+    }
 
     /* R1 & T5 follow-up: statusOf separates verified stRunning from unverified stInjected and keeps enabled error above stopped */
     assert.match(pluginsSrc, /if \(st === 'running'\)[\s\S]*?if \(st === 'injected'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1/T5: statusOf distinguishes running vs injected and keeps enabled fetch error above stopped');
@@ -5072,6 +5236,7 @@ if (require.main === module) {
     verifyStartupCoordination();
     verifyAutoJoinLifecycle();
     verifyServerSearch();
+    verifyHudToggles();
     verifyRegistrations();
     verifyLoaderSources();
     verifyUserscriptConnect();

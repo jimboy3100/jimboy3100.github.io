@@ -589,6 +589,18 @@ function perms(a) {
     u._lmWorldAt++;
     const r3 = tick(w, u3), r2 = tick(w, u);
     check('#137 P3 and P2 decide each on their own view', r3 === 'true: u3 aim 8000,1000' && r2 === 'true: u2 aim 4200,1030', r3 + ' | ' + r2);
+    /* #146 LM-COMB-AP-HAZARD-01: the other-own-player match (_apFriend: place and size) is for player cells only:
+     * a virus (or ejected mass) where P1 is, of P1's size, stays in the unit's view; P1's copy is still dropped */
+    {
+        const wh = world([own(0, 0, 100)], []);
+        unitOf(wh, 2, [own(3000, 0, 100)], []);
+        const seenBy = (c) => { c.spectator = 2; wh.ctx._hc = c; return wh.run('(function () { _apU = _u2; _apFriends(); var r = _apSeen(_hc); _apU = null; return r; })()'); };
+        const virus = seenBy(cell(25, 0, 100, '', { isVirus: true }));
+        const ejected = seenBy(Object.assign(cell(25, 0, 100, ''), { isEjected: true }));
+        const copy = seenBy(cell(25, 0, 100, 'Me'));
+        const farVirus = seenBy(cell(400, 0, 100, '', { isVirus: true }));
+        check('#146 LM-COMB-AP-HAZARD-01 a unit sees a virus / ejected mass at P1\'s place and size (no own-player match); P1\'s copy is still no cell of its view', virus === true && ejected === true && copy === false && farVirus === true, JSON.stringify([virus, ejected, copy, farVirus]));
+    }
     /* #146 LM-B25: Rotate Map orientation flip invalidates cached stuck/escape heading for both main and unit */
     const wf = world([own(3000, 0, 200)], [], [cell(3600, 0, 1, '', { isFood: true })]);
     wf.LM.vector = [[false, false], [true, false], [true, true], [false, true]];

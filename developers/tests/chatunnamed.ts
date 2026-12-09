@@ -561,6 +561,65 @@ const msgText = (html: string): string | null => {
 }
 
 {
+    /* #146 AgarTool team transport (the real agartool.js on a fake socket and timers): a join not sent is no room
+     * (LM-MED-AT-JOIN); a message cut short changes no member (LM-MED-AT-ATOMIC); a new life at the same place
+     * sends its position (LM-MED-AT-RESPAWN) */
+    const sent: number[][] = [];
+    let throwOn = -1;
+    const socks: Array<{ readyState: number; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null }> = [];
+    class FakeWs {
+        readyState = 0; binaryType = ''; onopen: (() => void) | null = null; onmessage: ((e: { data: ArrayBuffer }) => void) | null = null; onclose: (() => void) | null = null; onerror: (() => void) | null = null;
+        constructor() { socks.push(this); }
+        send(b: ArrayBuffer) { const u = Array.from(new Uint8Array(b)); if (u[0] === throwOn) throw new Error('send refused'); sent.push(u); }
+        close() { }
+    }
+    const ticks: Array<() => void> = [];
+    const game = { play: true, mapOffsetX: 0, mapOffsetY: 0, playerMass: 100 };
+    const ctx: Record<string, unknown> = {
+        TextEncoder, TextDecoder, ArrayBuffer, Uint8Array, DataView, RangeError, Object, Math, JSON, Date, Number, String, Array, Map, console,
+        setTimeout: () => 0, clearTimeout() { }, setInterval: (f: () => void) => { ticks.push(f); return 1; }, clearInterval() { },
+        WebSocket: FakeWs, defaultmapsettings: { agarToolTeam: true }, legendmod: { integrity: true, ws: 'wss://live-arena-abc.agar.io:443' },
+        ogario: game, application: { teamPlayers: [], getPlayerX: () => 10, getPlayerY: () => 20 },
+        document: { getElementById: (id: string) => ({ value: id === 'clantag' ? 'team' : id === 'nick' ? 'Me' : '' }) }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), ctx);
+    type AtM = { nick: string; mass: number };
+    const AT = ctx.LMAgarTool as { status(): { ready: boolean; room: string }; sendChat(t: string, e?: boolean): boolean; _test: { state: { members: Map<string, AtM> }; onMessage(d: ArrayBuffer): void } };
+    const str = (s: string): number[] => Array.from(Buffer.from(s, 'utf8')).concat([0]);
+    const le = (n: number, k: number): number[] => { const o: number[] = []; for (let i = 0; i < k; i++) o.push((n >>> (8 * i)) & 255); return o; };
+    const msg = (a: number[]): void => AT._test.onMessage(new Uint8Array(a).buffer);
+    const ws = socks[0]!;
+    ws.readyState = 1; if (ws.onopen) ws.onopen();
+    throwOn = 0x9d;
+    msg([0x9b].concat(str('me')));
+    const refused = AT.status(), stateSent = sent.some((p) => p[0] === 0xa1), chatRefused = AT.sendChat('hello', false);
+    throwOn = -1;
+    ticks[0]!();
+    const joined = AT.status(), chatOk = AT.sendChat('hello', false);
+    check('#146 LM-MED-AT-JOIN AgarTool: a join that did not go out is no room (no state, no chat); the next tick joins',
+        refused.ready && refused.room === '' && !stateSent && !chatRefused && joined.room === 'team @ abc' && sent.filter((p) => p[0] === 0x9d).length === 1 && chatOk,
+        JSON.stringify({ refused, stateSent, chatRefused, joined, chatOk }));
+    /* respawn at the same place: alive, x, y and mass (120), not alive and mass only (72) */
+    const flags = (): number => { const s = sent.filter((p) => p[0] === 0xa1); return s.length ? s[s.length - 1]![1]! : -1; };
+    const first = flags();
+    game.play = false; ticks[0]!(); const death = flags();
+    game.play = true; ticks[0]!(); const respawn = flags();
+    check('#146 LM-MED-AT-RESPAWN AgarTool: a new life at the same place sends its position (alive + x + y + mass)', first === 255 && death === 72 && respawn === 120, [first, death, respawn].join());
+    /* a whole player, then a cut update and a cut roster: neither changes the member */
+    msg([0xc9].concat(str('p'), str('Original'), str(''), str(''), [1], le(5, 4), le(6, 4), le(100, 4), str('{}')));
+    msg([0xc8].concat(le(1, 2), str('p'), [65], str('Changed'), [7]));
+    msg([0x82].concat(le(1, 2), str('q')));
+    const m = AT._test.state.members.get('p');
+    const kept = AT._test.state.members.size === 1 && !!m && m.nick === 'Original' && m.mass === 100;
+    msg([0xc8].concat(le(1, 2), str('p'), [64], le(300, 4)));
+    const whole = !!m && m.mass === 300;
+    check('#146 LM-MED-AT-ATOMIC AgarTool: a cut update or roster changes no member; a whole update still applies',
+        kept && whole, JSON.stringify({ size: AT._test.state.members.size, m }));
+}
+
+{
     /* Expanding Land team chat (opcode 202): the server does not send your line back, so the local copy
      * is shown with the type you sent: a command (102) as a command (commandHistory, no chat bubble) */
     const b = boot();

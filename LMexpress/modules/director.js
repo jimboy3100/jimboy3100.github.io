@@ -73,9 +73,11 @@
         return (isKey(EASE, name) ? EASE[name] : EASE.smooth)(t);
     }
     function easingOf(v) { return typeof v === 'string' && isKey(EASE, v) ? v : 'smooth'; } /* the easing named v, else 'smooth' */
+    /* a drawn player cell: not a hidden copy of a cell another connection draws (invisible, _lmMbPosDup: Full Map
+     * and Multibox), which would count its mass twice and pull the centre to a stale spot */
     /** @param {DirectorCell | null | undefined} c @returns {c is DirectorCell} */
     function isPlayerCell(c) {
-        return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 && fin(c.x) && fin(c.y));
+        return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && !c.invisible && !c._lmMbPosDup && c.size > 0 && fin(c.x) && fin(c.y));
     }
     /** @param {string} nick @param {DirectorColor} color @returns {string} */
     function groupKey(nick, color) { return nick + '\u0001' + (color == null ? '' : String(color)); }
@@ -868,18 +870,9 @@
             var ox = _obs.x, oy = _obs.y;
             return ox === null || oy === null ? null : hold(ox, oy, tm);
         }
-        var sk = st.sel.key, cut = sk.indexOf('\u0001');
-        var nick = sk.slice(0, cut), col = sk.slice(cut + 1), cur = null;
-        /* the colour comes back as a string in the key: find the group by its key */
-        for (var i = 0; i < st.ranked.length; i++)
-            if (st.ranked[i].key === sk) {
-                cur = st.ranked[i];
-                break;
-            }
+        var sk = st.sel.key;
         _tgt.id = 'a:' + sk;
-        if (!cur && !col)
-            return held(tm);
-        p = playerPos(LM, nick, cur ? cur.color : col);
+        p = keyPos(LM, sk);
         if (!p)
             return held(tm);
         var x = p.x, y = p.y;
@@ -898,6 +891,20 @@
             }
         }
         return hold(x, y, tm);
+    }
+    /* centre and mass of the one group of a key (nick + colour): the colour comes back as a string in the
+     * key, so the group is found by its key first; the camera and the broadcast HUD resolve the same group */
+    /** @param {LmConnection} LM @param {string} key @returns {DirectorPos | null} */
+    function keyPos(LM, key) {
+        var cut = key.indexOf('\u0001'), col = key.slice(cut + 1), cur = null;
+        for (var i = 0; i < st.ranked.length; i++)
+            if (st.ranked[i].key === key) {
+                cur = st.ranked[i];
+                break;
+            }
+        if (!cur && !col)
+            return null;
+        return playerPos(LM, key.slice(0, cut), cur ? cur.color : col);
     }
     /** @param {number} x @param {number} y @param {number} tm @returns {DirectorTarget} */
     function hold(x, y, tm) {
@@ -923,11 +930,21 @@
     }
     function clearHold() { st.hold = null; st.holdAt = 0; st.holdId = ''; }
     /* the transient camera (glide, follow point, hold, zoom) belongs to one connection, socket (_connectSeq)
-     * and watch: another one, or the end of watching (play, Multibox, the menu), drops it (polled: camPoint, loop, setManual) */
+     * and watch: another one, or the end of watching (play, Multibox, the menu), drops it (polled: camPoint, loop, setManual).
+     * The scoring (tracks, ranking, the auto choice and its cadence) belongs to one world: another connection or
+     * socket (or disable, which forgets the connection) starts it afresh, so a same nick + colour on the new server
+     * gets no activity or split from the old one. The end of a watch on the same world keeps it (updateTracks counts
+     * no change across a gap of more than 1 s). */
     function clearCameraTransient() { st.has = false; st.lastId = ''; st.lastT = 0; st.tr = null; st.zoomTr = null; clearHold(); }
     /** @param {LmConnection} LM @param {boolean} w */
     function syncCameraScope(LM, w) {
         var seq = +(LM._connectSeq || 0);
+        if (LM !== st.camLM || seq !== st.camSeq) {
+            st.tracks = {};
+            st.ranked = [];
+            st.lastScore = 0;
+            st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
+        }
         if (LM !== st.camLM || seq !== st.camSeq || (st.camWatching && !w))
             clearCameraTransient();
         st.camLM = LM;
@@ -1188,9 +1205,10 @@
             toast(t('noCell'));
             return false;
         }
-        if (addWatch(n))
+        var ok = addWatch(n); /* false: the watchlist is full (addWatch shows that) */
+        if (ok)
             toast(t('watchAdded', n));
-        return true;
+        return ok;
     }
     /** @returns {boolean} */
     function addUnderCursor() {
@@ -1489,14 +1507,19 @@
         }
         return t('stIdle');
     }
+    /* the auto camera steers (its choice or the #1's ghost): not while a manual override has the camera (releasedUntil) */
+    /** @param {LmConnection | null} LM @returns {boolean} */
+    function autoSteers(LM) {
+        return st.auto && !st.manual && camMode(LM) === 'cam' && now() >= st.releasedUntil;
+    }
     /* nick of the player the viewers are looking at */
     /** @param {LmConnection | null} LM @returns {string | null} */
     function followed(LM) {
         if (st.manual && st.manual.type === 'player')
             return st.manual.nick;
-        if (st.auto && st.sel.key && !st.manual && camMode(LM) === 'cam')
+        if (st.sel.key && autoSteers(LM))
             return st.sel.key.slice(0, st.sel.key.indexOf('\u0001'));
-        if (st.auto && !st.sel.key && !st.manual && camMode(LM) === 'cam' && lbNick(LM, 0) && rowPlaced(LM, 0))
+        if (!st.sel.key && autoSteers(LM) && lbNick(LM, 0) && rowPlaced(LM, 0))
             return lbNick(LM, 0);
         if (LM && LM._lmSpecCell)
             return LM._lmSpecCell.nick || '';
@@ -2343,8 +2366,10 @@
         var sig;
         if (f != null) {
             /* the mass: of his cells in view, else of the #1's ghost the camera goes to (rowPlaced),
-             * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one) */
-            var p = f && LM ? playerPos(LM, f, undefined, st.manual && st.manual.type === 'player' ? st.manual.color : undefined) : null, mass = p ? p.mass : null, g;
+             * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one). The auto
+             * camera's choice is its own group (nick + colour, as target() finds it), not the biggest of that nick */
+            var ak = st.sel.key && autoSteers(LM) ? st.sel.key : null;
+            var p = !f || !LM ? null : ak ? keyPos(LM, ak) : playerPos(LM, f, undefined, st.manual && st.manual.type === 'player' ? st.manual.color : undefined), mass = p ? p.mass : null, g;
             if (!p) {
                 if (!st.manual && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0))
                     mass = _obs.mass;

@@ -188,13 +188,18 @@
         var want = ar ? t + '\n' + ar : '';
         if (want === S.joined)
             return;
+        /* a room counts only once its packet went out (#146 LM-MED-AT-JOIN): a leave or join not sent keeps
+         * the room as it was (no state or chat goes to a room we are not in) and the next tick tries again */
         if (S.joined) {
-            send(new Writer(0xa3));
+            if (!send(new Writer(0xa3)))
+                return;
+            S.joined = '';
+            S.last = {};
             S.members.clear();
             syncTeam();
         }
-        if (ar)
-            send(new Writer(0x9d).str(t).str(ar));
+        if (ar && !send(new Writer(0x9d).str(t).str(ar)))
+            return;
         S.joined = want;
         S.last = {};
     }
@@ -239,6 +244,14 @@
             f |= 64;
         if (next.og !== L.og)
             f |= 128;
+        /* a new life sends its whole position, also where it equals the last one: the receiver drops the
+         * position at a death and shows the player again only with one (#146 LM-MED-AT-RESPAWN) */
+        if ((f & 8) && next.alive) {
+            if (next.x !== undefined)
+                f |= 16;
+            if (next.y !== undefined)
+                f |= 32;
+        }
         if (!f)
             return;
         var w = new Writer(0xa1).u8(f);
@@ -297,27 +310,34 @@
         }
         return m || null;
     }
-    /** @param {Reader} r */
+    /* A message is read whole before it changes anything (#146 LM-MED-AT-ATOMIC): a cut roster (0x82) kept
+     * no member and a cut update (0xc8) left some of its fields written; now a message that does not read
+     * to its end (RangeError) changes nothing. */
+    /** @param {Reader} r @returns {AtMember} a player as read (not yet in S.members) */
     function readPlayer(r) {
         var id = r.str(), name = r.str(), skin = r.str();
         r.str(); /* agar.io skin name */
-        var alive = r.u8() !== 0, x = r.i32(), y = r.i32(), mass = r.u32(), og = r.str();
-        var m = member(id);
+        var alive = r.u8() !== 0, x = r.i32(), y = r.i32(), mass = r.u32(), og = parseOg(r.str());
+        return { id: id, nick: name, skin: skin, alive: alive, x: x, y: y, mass: mass, og: og, hasPos: alive };
+    }
+    /** @param {AtMember} p */
+    function applyPlayer(p) {
+        var m = member(p.id);
         if (!m)
             return;
-        m.nick = name;
-        m.skin = skin;
-        m.alive = alive;
-        m.x = x;
-        m.y = y;
-        m.mass = mass;
-        m.og = parseOg(og);
-        m.hasPos = alive;
+        m.nick = p.nick;
+        m.skin = p.skin;
+        m.alive = p.alive;
+        m.x = p.x;
+        m.y = p.y;
+        m.mass = p.mass;
+        m.og = p.og;
+        m.hasPos = p.hasPos;
     }
-    /** @param {Reader} r */
+    /** @param {Reader} r @returns {{ id: string, t: Partial<AtMember> }} the changed fields as read */
     function readUpdate(r) {
         var id = r.str(), f = r.u8();
-        var m = member(id), t = /** @type {Partial<AtMember>} */ (m || {}); /* every field is read, also our own, so the offset stays right */
+        var t = {}; /* every field is read, also our own, so the offset stays right */
         if (f & 1)
             t.nick = r.str();
         if (f & 2)
@@ -343,6 +363,29 @@
             if (r.u8() & 1)
                 t.og = parseOg(r.str());
         }
+        return { id: id, t: t };
+    }
+    /** @param {{ id: string, t: Partial<AtMember> }} u */
+    function applyUpdate(u) {
+        var m = member(u.id), t = u.t;
+        if (!m)
+            return;
+        if (t.nick !== undefined)
+            m.nick = t.nick;
+        if (t.skin !== undefined)
+            m.skin = t.skin;
+        if (t.alive !== undefined)
+            m.alive = t.alive;
+        if (t.x !== undefined)
+            m.x = t.x;
+        if (t.y !== undefined)
+            m.y = t.y;
+        if (t.hasPos !== undefined)
+            m.hasPos = t.hasPos;
+        if (t.mass !== undefined)
+            m.mass = t.mass;
+        if (t.og !== undefined)
+            m.og = t.og;
     }
     /** @param {Reader} r */
     function readChat(r) {
@@ -386,24 +429,30 @@
                 case 0xc5:
                     send(new Writer(0xc5));
                     break;
-                case 0x82:
-                    S.members.clear();
+                case 0x82: {
+                    var ps = [];
                     for (var n = r.u16(); n > 0; n--)
-                        readPlayer(r);
+                        ps.push(readPlayer(r));
+                    S.members.clear();
+                    ps.forEach(applyPlayer);
                     syncTeam();
                     break;
+                }
                 case 0xc9:
-                    readPlayer(r);
+                    applyPlayer(readPlayer(r));
                     syncTeam();
                     break;
                 case 0xca:
                     S.members.delete(r.str());
                     syncTeam();
                     break;
-                case 0xc8:
+                case 0xc8: {
+                    var us = [];
                     for (var k = r.u16(); k > 0; k--)
-                        readUpdate(r);
+                        us.push(readUpdate(r));
+                    us.forEach(applyUpdate);
                     break;
+                }
                 case 0x42:
                     readChat(r);
                     break;

@@ -684,6 +684,22 @@ declare var module: { exports: unknown } | undefined;
         }
         r.fetchStatus = '';
         liveGen[n] = ok && typeof execGen === 'number' ? execGen : 0;
+        if (!ok && r.opts && !r.disposed && r.status === 'running' && (typeof execGen !== 'number' || !r.execGen || r.execGen === execGen)) {
+            /* #146 LM-PLUGIN-01: this run registered (ready()) and then threw: what it set up ends now, once (its
+             * onDisable), else a reload is needed. It kept running with its status 'error', which the off switch,
+             * the gate and Erase no longer disposed. */
+            var failDis = callOpt(n, 'onDisable');
+            r.lifeGen = (r.lifeGen || 0) + 1;
+            if (failDis !== 'ok') {
+                r.reloadRequired = true;
+                r.status = 'reloadOn';
+            } else {
+                r.disposed = true;
+                r.status = 'error';
+            }
+            refresh();
+            return;
+        }
         if (!ok) {
             r.status = 'error';
             r.disposed = false;
@@ -882,6 +898,9 @@ declare var module: { exports: unknown } | undefined;
                 go(code);
             }, function (err: Error | null | undefined) {
                 if (fetchCtrl[n] === ac) fetchCtrl[n] = null;
+                /* #146 LM-PLUGIN-03: a timeout (fetchText's 15 s) ends the transfer too: its own controller only,
+                 * never a newer request's; after an error or an abort it changes nothing */
+                if (ac) { try { ac.abort(); } catch (e) { } }
                 if (fetchGen[n] !== gen) return;
                 r.fetchStatus = 'error';
                 if (r.status !== 'running' && !r.opts) r.status = 'error';
@@ -985,6 +1004,8 @@ declare var module: { exports: unknown } | undefined;
     /* the list of the 5 slots is the main view; the editor of one slot opens from its Edit button
      * (a separate Editor tab showed the same slots a second way) */
     var view: string | null = 'plugins', settingsFor = 0, opening = false;
+    /* the plugin the settings form on screen was made for (renderSettings): Save checks it */
+    var settingsOwner: { n: number, id: string, schema: PlSetting[] } | null = null;
     var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
         /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
         return plNeed(plNeed(window.LM && window.LM.ui).el)(tag, null, text, cls ? { 'class': cls } : undefined); /* cls: its class */
@@ -1225,7 +1246,8 @@ declare var module: { exports: unknown } | undefined;
     /** @param {HTMLElement} body */
     function renderSettings(body: HTMLElement) {
         var n = settingsFor, r = rt[n], s = slot(n);
-        if (!r || !r.schema.length || !r.id) { settingsFor = 0; render(); return; }
+        if (!r || !r.schema.length || !r.id) { settingsFor = 0; settingsOwner = null; render(); return; }
+        settingsOwner = { n: n, id: r.id, schema: r.schema };
         body.appendChild(el('div', 'lm-us-name', (s.meta ? s.meta.name : tx('slot', n)) + ' \u00b7 ' + tx('settings')));
         var vals = cleanValues(r.schema, lsGet(SET_KEY + r.id));
         r.schema.forEach(function (f) {
@@ -1297,6 +1319,10 @@ declare var module: { exports: unknown } | undefined;
         else if (act === 'saveSettings') {
             var r = rt[n];
             if (!r || !r.id) return;
+            /* #146 LM-PLUGIN-02: the form is of the plugin it was made for (slot, id and settings list): one that
+             * a new script replaced meanwhile saves nothing for the new one; the new plugin's form is shown */
+            var fo = settingsOwner;
+            if (!fo || fo.n !== n || fo.id !== r.id || fo.schema !== r.schema) { settingsFor = r.schema.length ? n : 0; render(); return; }
             var raw: Record<string, string | boolean> = {}, inputs: NodeListOf<HTMLInputElement> = document.querySelectorAll('#lm-us-ext [data-key]');
             for (var i = 0; i < inputs.length; i++) {
                 var k = /** @type {string} */ ((inputs[i].getAttribute('data-key')) as string); /* selected by it */

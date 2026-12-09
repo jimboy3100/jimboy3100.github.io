@@ -4778,6 +4778,25 @@ pending.push((async () => {
     const liveTold = told.join() === 'L' && toasts.length === 1;
     check('#136 DEP-01 captcha: a check whose socket is gone when it fails (error or 15 s timeout) is neither retried nor reported (no failed(), toast or menu); a live one still is',
         staleErr && staleHang && liveTold, JSON.stringify({ staleErr, staleHang, liveTold, told, toasts, c4, timers: [...t4.values()].map((t) => t.ms) }));
+    /* #146 LM-CAP-LIFE-02: a check that timed out (15 s) and is then rejected late fails once: one 500 ms retry,
+     * not a second one (and later a second token callback); a late rejection of a timed-out retry tells nobody twice */
+    {
+        t4.clear(); told.length = 0; toasts.length = 0;
+        const n0 = runs4.length;
+        r4.requestCaptchaV3('R', () => { }, 0, false, own('R', { on: true }));
+        const hangR = [...t4.entries()].find(([, t]) => t.ms === 15000);
+        if (hangR) { t4.delete(hangR[0]); hangR[1].fn(); }
+        runs4[n0]!.then.bad('late');
+        const retries = [...t4.values()].filter((t) => t.ms === 500).length;
+        const retry = [...t4.entries()].find(([, t]) => t.ms === 500);
+        if (retry) { t4.delete(retry[0]); retry[1].fn(); }
+        const hangR2 = [...t4.entries()].find(([, t]) => t.ms === 15000);
+        if (hangR2) { t4.delete(hangR2[0]); hangR2[1].fn(); }
+        const n1 = runs4.length;
+        if (runs4[n0 + 1]) runs4[n0 + 1]!.then.bad('late');
+        check('#146 LM-CAP-LIFE-02 captcha: timeout then a late rejection arms one retry; the retry\'s timeout then late rejection tells its owner once',
+            !!hangR && retries === 1 && n1 === n0 + 2 && told.join() === 'R' && toasts.length === 1, JSON.stringify({ retries, n0, n1, told, toasts }));
+    }
     /* the role timing while a capture is on: each check's wait from its request to its execute() (with its
      * class; the queue keeps the request's time) and each execute() to its end; off, no clock is read (the
      * contexts above have no performance at all) */
@@ -5410,6 +5429,81 @@ pending.push((async () => {
             near(seqGlide, 5000, 0) && seqHold === null && near(objGlide, 5000, 0) && watchHold === null && disHold === null, JSON.stringify([seqGlide, seqHold, objGlide, watchHold, disHold]));
         check('115 P13 B008 camera scope: config, bookmarks and watchlist survive it',
             D.config().transitionMs === cfg0 && D.bookmarks().length === 1 && D.watchlist().join() === 'A');
+    }
+    /* #146 Director audit: hidden copies (Full Map / Multibox) are no cells of a group; the scoring belongs to one
+     * world (another _connectSeq starts fresh: no activity or split inherited by a same nick + colour, no old choice);
+     * the broadcast mass is the auto choice's own group; a manual override yields the followed player; a full
+     * watchlist refuses add-under-cursor */
+    {
+        type DApiX = Omit<DApi, 'config' | '_pure'> & { setAuto(on: boolean): boolean; setBroadcast(on: boolean): boolean; followed(): string | null; watchAddUnderCursor(): boolean;
+            removeWatch(n: string): boolean; config(): { transitionMs: number; overrideSec: number };
+            _pure: DApi['_pure'] & { groupCells(c: unknown[]): Array<{ mass: number; count: number; x: number }>; LIMITS: { MAX_WATCH: number } } };
+        const hid = (c: DCell, k: 'invisible' | '_lmMbPosDup'): DCell => Object.assign(c, { [k]: true });
+        {
+            const r = mk(), D = r.D as DApiX;
+            const g1 = D._pure.groupCells([cell('A', 1, 1000, 0)]), g2 = D._pure.groupCells([cell('A', 1, 1000, 0), hid(cell('A', 2, 3000, 0), '_lmMbPosDup')]);
+            const g3 = D._pure.groupCells([hid(cell('A', 2, 3000, 0), 'invisible'), cell('A', 1, 1000, 0)]);
+            check('#146 LM-DIR-CANON-VISIBILITY a hidden copy (_lmMbPosDup or invisible, either order) adds no mass, cell or centre to a Director group',
+                [g2, g3].every((g) => g.length === 1 && g[0].mass === g1[0].mass && g[0].count === 1 && g[0].x === 1000), JSON.stringify([g1, g2, g3]));
+        }
+        {
+            /* world 1: A red mass 100 (1 cell); world 2 (new _connectSeq) within 1 s: A red 4 cells (mass 400) and B mass 420.
+             * Fresh scoring picks B (bigger); A with world 1's track gets activity 0.75 and a split bonus and wins */
+            const r = mk(), { LM } = r, D = r.D as DApiX;
+            LM.cells = [cell('A', 1, 0, 0)];
+            D.setAuto(true); r.run(20);
+            const w1 = D.followed();
+            LM._connectSeq = 2; LM.cells = [];
+            r.frame(16);
+            const lost = D.followed();
+            LM.cells = [cell('A', 1, 0, 0), cell('A', 2, 300, 0), cell('A', 3, 600, 0), cell('A', 4, 900, 0), cell('B', 5, 9000, 0, Math.sqrt(42000), '#0000ff')];
+            r.frame(16); r.run(20);
+            const w2 = D.followed();
+            check('#146 LM-COMB-DIR-01 / LM-DIR-TRACK-SCOPE a new _connectSeq drops the old choice at once and the tracks: a same nick + colour inherits no activity or split',
+                w1 === 'A' && lost === null && w2 === 'B', JSON.stringify([w1, lost, w2]));
+        }
+        {
+            /* two groups with the same nick: the auto camera follows red (100); the HUD mass was the biggest (blue 400) */
+            const r = mk(), { LM, ctx } = r, D = r.D as DApiX;
+            const masses: number[] = [];
+            ctx.application = { shortMassFormat: (m: number) => { masses.push(m); return String(m); } };
+            const doc = ctx.document as { createTextNode?: (s: string) => unknown; createElement?: () => unknown };
+            doc.createTextNode = (s: string) => ({ textContent: s });
+            doc.createElement = () => ({ style: { setProperty() { } }, setAttribute() { }, appendChild() { }, removeChild() { }, firstChild: null, classList: { toggle() { }, add() { } }, offsetWidth: 100, offsetHeight: 20 });
+            const pl: Record<string, (e: unknown) => void> = {};
+            ctx.addEventListener = (n: string, f: (e: unknown) => void) => { pl[n] = f; };
+            LM.cells = [cell('Twin', 1, 10, 20)];
+            D.setAuto(true); r.run(20);
+            LM.cells = [cell('Twin', 1, 10, 20), cell('Twin', 2, 900, 20, 200, '#0000ff')];
+            r.run(10);
+            const camAt = r.cam(LM);
+            masses.length = 0; D.setBroadcast(true);
+            const hudMass = masses[masses.length - 1];
+            check('#146 LM-COMB-DIR-02 the broadcast mass is the auto camera\'s group (Twin red 100), not the biggest Twin (400)',
+                hudMass === 100 && !!camAt && Math.abs(camAt.x - 10) < 50, JSON.stringify([hudMass, camAt]));
+            /* a manual override (pointer down on the canvas while the Director steers) yields the camera: no followed player
+             * until the override ends, then the auto choice again */
+            const before = D.followed();
+            if (pl.pointerdown) pl.pointerdown({ target: { tagName: 'CANVAS' } });
+            const during = D.followed(), camDuring = r.cam(LM);
+            r.rt.clock += D.config().overrideSec * 1000 + 16; r.frame(16);
+            const after = D.followed();
+            check('#146 LM-COMB-DIR-03 a manual override yields the followed player (HUD) with the camera: before / during / after',
+                before === 'Twin' && !!pl.pointerdown && during === null && camDuring === null && after === 'Twin', JSON.stringify([before, during, camDuring, after]));
+        }
+        {
+            const r = mk(), D = r.D as DApiX;
+            const LMc = r.LM as DLM & { cursorX?: number; cursorY?: number };
+            const max = D._pure.LIMITS.MAX_WATCH;
+            for (let i = 0; i < max; i++) D.addWatch('W' + i);
+            LMc.cursorX = 0; LMc.cursorY = 0; LMc.cells = [cell('New', 1, 0, 0)];
+            const full = D.watchAddUnderCursor();
+            const dup = D.watchAddUnderCursor(); /* still refused: not in the list */
+            D.removeWatch('W0');
+            const ok = D.watchAddUnderCursor(), again = D.watchAddUnderCursor();
+            check('#146 LM-DIR-WATCH-CAPACITY add-under-cursor reports false on a full watchlist, true when added and for one already listed',
+                full === false && dup === false && ok === true && again === true && D.watchlist().length === max && D.watchlist().indexOf('New') >= 0, JSON.stringify([full, dup, ok, again, D.watchlist().length]));
+        }
     }
     /* the zoom of a bookmark only while the Director steers: locked, following, playing, Multibox and fixed spectate
      * write none, and a cancelled zoom never resumes */
@@ -6192,6 +6286,42 @@ pending.push((async () => {
     M.miniMapSectors = {}; M._lmMmSectorsMemo = {}; cv.on.contextrestored!.forEach((f) => f());
     const restored = M.miniMapSectors === null && M._lmMmSectorsMemo === null;
     check('141 item 6 minimap: contextlost and contextrestored reset the sectors (listened once per canvas)', lost && restored && cv.on.contextlost!.length === 1 && cv.on.contextrestored!.length === 1);
+
+    /* #146 LM-SOFT-MAP-01 / 02: the World Spectate minimap click (the real _lmMmSpecPE / _lmMmSpecClick): a click
+     * on a shortcut row above the map or on a button pans nothing, a click on the map pans; a rebuilt minimap node
+     * gets the mouse and its listeners (once per node) and the old node's hover is dropped */
+    {
+        interface MmNode { id: string; on: Record<string, Array<(e?: unknown) => void>>; style: { pointerEvents: string; cursor: string; getPropertyPriority(p: string): string }; addEventListener(t: string, f: (e?: unknown) => void): void }
+        const node = (id: string): MmNode => ({ id, on: {}, style: { pointerEvents: '', cursor: '', getPropertyPriority: () => '' }, addEventListener(t, f) { (this.on[t] || (this.on[t] = [])).push(f); } });
+        let cur = node('A');
+        const nA = cur;
+        const LMw: { _isWorldSpectating: boolean; isLegendWorld: boolean; play: boolean; _lmMmHover?: boolean; mapSize: number; viewX: number; viewY: number; mapMinX: number; mapMaxX: number; mapMinY: number; mapMaxY: number; _worldSpecPanX?: number; _worldSpecPanY?: number } =
+            { _isWorldSpectating: true, isLegendWorld: true, play: false, mapSize: 1000, viewX: 0, viewY: 0, mapMinX: -500, mapMaxX: 500, mapMinY: -500, mapMaxY: 500 };
+        const S = (new Function('LM', 'document', 'ogario', 'defaultSettings', 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});') as (...a: unknown[]) => { miniMap?: unknown; _lmMmSpecPE(): void; _lmMmSpecClick(e: unknown): void })(
+            LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 });
+        S.miniMap = { getBoundingClientRect: () => ({ left: 100, top: 200, width: 200, height: 220 }) };
+        S._lmMmSpecPE();
+        const n = (m: MmNode): number => Object.keys(m.on).reduce((a, k) => a + m.on[k]!.length, 0);
+        const onCanvas = { closest: () => null }, inButton = { closest: (s: string) => (/button/.test(s) ? {} : null) };
+        S._lmMmSpecClick({ clientX: 240, clientY: 185, target: onCanvas });
+        const above = LMw._worldSpecPanX === undefined;
+        S._lmMmSpecClick({ clientX: 200, clientY: 300, target: inButton });
+        const button = LMw._worldSpecPanX === undefined;
+        S._lmMmSpecClick({ clientX: 200, clientY: 310, target: onCanvas });
+        const map = Number.isFinite(LMw._worldSpecPanX) && Number.isFinite(LMw._worldSpecPanY);
+        check('#146 LM-SOFT-MAP-01 World Spectate minimap: a click above the map (shortcut row) or on a button pans nothing; on the map it pans',
+            above && button && map, JSON.stringify({ above, button, map, pan: [LMw._worldSpecPanX, LMw._worldSpecPanY] }));
+        nA.on.mouseenter![0]!();
+        const hovered = LMw._lmMmHover === true;
+        const nB = node('B'); cur = nB;
+        S._lmMmSpecPE();
+        const rebuilt = n(nB) === 3 && nB.style.pointerEvents === 'auto' && nB.style.cursor === 'crosshair' && LMw._lmMmHover === false;
+        cur = nA; S._lmMmSpecPE();
+        const back = n(nA) === 3 && n(nB) === 3;
+        S._lmMmSpecPE();
+        check('#146 LM-SOFT-MAP-02 a rebuilt minimap node in World Spectate gets the mouse and its listeners, the old node\'s hover is dropped; A, B, A adds none twice',
+            hovered && rebuilt && back, JSON.stringify({ hovered, rebuilt, back, a: n(nA), b: n(nB), pe: nB.style.pointerEvents, hover: LMw._lmMmHover }));
+    }
 })();
 
 /* Expanding Land down (2026-12-08): runtime-globals.js's external bot relay guard (loaded after

@@ -59,11 +59,17 @@
          * pointer-events (tap to expand) and it is left alone. */
         _lmMmSpecPE() {
             var on = !!(LM && LM._isWorldSpectating && LM.isLegendWorld && !LM.play);
-            if (!!this._lmMmSpecOn === on)
+            if (!on && !this._lmMmSpecOn)
                 return;
+            /* on: the minimap node of now (a rebuilt HUD is a new node: it gets the mouse and the
+             * listeners too, and the old node's hover goes with it: no stale hover stops the pan) */
             var mm = document.getElementById('minimap-hud');
+            if (on && this._lmMmSpecOn && this._lmMmSpecEl === mm)
+                return;
             if (!mm || mm.style.getPropertyPriority('pointer-events') === 'important')
                 return;
+            if (this._lmMmSpecEl && this._lmMmSpecEl !== mm)
+                LM._lmMmHover = false;
             this._lmMmSpecOn = on;
             mm.style.pointerEvents = on ? 'auto' : '';
             mm.style.cursor = on ? 'crosshair' : '';
@@ -71,11 +77,16 @@
                 LM._lmMmHover = false;
             if (on && this._lmMmSpecEl !== mm) {
                 this._lmMmSpecEl = mm;
-                var app = this;
-                mm.addEventListener('click', function (e) { app._lmMmSpecClick(e); });
-                mm.addEventListener('mouseenter', function () { if (app._lmMmSpecOn)
-                    LM._lmMmHover = true; });
-                mm.addEventListener('mouseleave', function () { LM._lmMmHover = false; });
+                /* once per node: a node that comes back (A, B, A) is not given its listeners twice */
+                var bound = this._lmMmSpecBound || (this._lmMmSpecBound = new WeakSet());
+                if (!bound.has(mm)) {
+                    bound.add(mm);
+                    var app = this;
+                    mm.addEventListener('click', function (e) { app._lmMmSpecClick(e); });
+                    mm.addEventListener('mouseenter', function () { if (app._lmMmSpecOn)
+                        LM._lmMmHover = true; });
+                    mm.addEventListener('mouseleave', function () { LM._lmMmHover = false; });
+                }
             }
         },
         _lmMmSpecClick(e) {
@@ -85,6 +96,13 @@
                 return;
             var rect = this.miniMap.getBoundingClientRect();
             if (!rect.width || !rect.height)
+                return;
+            /* only a click on the map: the shortcut rows above it (children of the minimap box) and any
+             * button over it keep their own click, no pan (#146 LM-SOFT-MAP-01) */
+            if (!(e.clientX >= rect.left && e.clientX <= rect.left + rect.width && e.clientY >= rect.top && e.clientY <= rect.top + rect.height))
+                return;
+            var tg = e.target;
+            if (tg && typeof tg.closest === 'function' && tg.closest('button, a, input, select, textarea'))
                 return;
             /* inverse of drawMiniMap's projection: px = 9.5 + (x + r) * n, py = miniMapTop + 9.5 + (y + l) * n
              * (r/l = mapOffsetX/Y on Expanding Land) */

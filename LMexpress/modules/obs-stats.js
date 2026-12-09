@@ -200,9 +200,9 @@
         return { mc: hex.test(String(ds.menuMainColor || '')) ? String(ds.menuMainColor) : '#01d9cc', pc: hex.test(String(ds.menuPanelColor || '')) ? String(ds.menuPanelColor) : '#00243e' };
     }
     var BG_COLOR = { green: '#00ff00', magenta: '#ff00ff', black: '#000000', theme: '' };
-    /** @param {HTMLElement} body @param {HTMLElement} root @param {ObsOpts} o */
-    function applyLook(body, root, o) {
-        var c = themeColors();
+    /** @param {HTMLElement} body @param {HTMLElement} root @param {ObsOpts} o @param {{ mc: string, pc: string }} [tc] */
+    function applyLook(body, root, o, tc) {
+        var c = tc || themeColors();
         body.style.margin = '0';
         body.style.overflow = 'hidden';
         body.style.background = BG_COLOR[o.bg] || c.pc;
@@ -299,10 +299,11 @@
         }
         s.lastAt = Date.now();
         try {
-            var o = opts(), look = o.layout + '|' + o.bg + '|' + o.font, lines = formatLines(buildSnapshot(readRaw()), o.fields, o.other);
+            /* the look key holds the theme colours too: a theme change while running repaints the window */
+            var o = opts(), tc = themeColors(), look = o.layout + '|' + o.bg + '|' + o.font + '|' + tc.mc + '|' + tc.pc, lines = formatLines(buildSnapshot(readRaw()), o.fields, o.other);
             if (look !== s.lookKey) {
                 s.lookKey = look;
-                applyLook(w.document.body, s.root, o);
+                applyLook(w.document.body, s.root, o, tc);
                 s.lastText = '\u0000';
             }
             var text = lines.map(function (l) { return l.label + '\u0001' + l.value; }).join('\u0002') + (o.layout === 'minimal' ? '' : '\u0003');

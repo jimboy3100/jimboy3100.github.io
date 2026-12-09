@@ -818,6 +818,8 @@ interface LmApplication {
     graphics?: number;
     _lmMmSpecOn?: boolean;
     _lmMmSpecEl?: HTMLElement;
+    /* the minimap nodes that have the World Spectate click / hover listeners (once per node) */
+    _lmMmSpecBound?: WeakSet<HTMLElement>;
     _miniMapCircle?: boolean;
     _lmTrailMap?: number;
     _lmTrailT?: number;
