@@ -6998,6 +6998,97 @@ pending.push((async () => {
         oldOk && libOk && wrapOk, JSON.stringify({ oldOk, both, plain, libOk, libInfo, wrapOk, wrapInfo }));
 })();
 
+/* #146 LM-TEAM-01..03, the teamboard: the real displayTop5 (both list styles) of app-hud.js, updateTeamPlayers of
+ * app-ppv7.js and lmTeamSkinMap / lmTeamSkinFor / lmTop5TempTeammates of ui/team-panels.js.
+ * 01: of two fresh ghosts with the teammate's nick the first of the list gave its sector (it followed the list's
+ *     order): now neither, the teammate's own relay position; a single ghost of that nick still gives it.
+ * 02: two teammates of one nick with different skins: the exact map kept the first one (by the mass order), now
+ *     none (as the loose map); a skin they share stays.
+ * 03: a temporary (socket 3) teammate 7 s after its last update was expired only by the teamboard with skins, and
+ *     its row already copied into top5 stayed: now updateTeamPlayers drops it whatever the teamboard shows. */
+(function teamboardIdentity(): void {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    interface Row { id: number; nick: string; x: number; y: number; mass: number; alive?: boolean; lbgpi: number; lastUpdatedTime?: number; color?: string; skinURL?: string }
+    interface HudApp { top5: Row[]; teamPlayers: Row[]; displayTop5(): void; updateTeamPlayers(): void }
+    type SkinMap = { exact: Map<string, string>; loose: Map<string, string> };
+    let made: { g: Record<string, unknown>; app: HudApp; rows: string[]; settings: Record<string, unknown>; ghosts: Array<{ nick: string; x: number; y: number }> } | null = null;
+    try {
+        const tp = rd('LMexpress/engine/core/ui/team-panels.js');
+        const timeout = /var LM_TEMP_TEAMMATE_TIMEOUT = \d+;/.exec(tp);
+        if (!timeout) throw new Error('team-panels.js: LM_TEMP_TEAMMATE_TIMEOUT not found');
+        const tpCode = [timeout[0], testHelpers.codeBlock(tp, 'function lmTempTeammateExpired(') || ''].concat(['function lmLooseNick(', 'function lmTeamSkinMap(', 'function lmTeamSkinFor(', 'function lmTop5TempTeammates(']
+            .map((h) => testHelpers.needBlock(tp, h, 'team-panels.js'))).join('\n');
+        const rows: string[] = [];
+        const settings: Record<string, unknown> = { top5skins: false, showTop5: true, teamboardlimit: 10, showTargeting: false };
+        const ghosts: Array<{ nick: string; x: number; y: number }> = [];
+        const LMc = { integrity: true, ghostCells: ghosts, mapOffsetX: 0, mapOffsetY: 0, gameMode: ':ffa', delstate: -1 };
+        const g: Record<string, unknown> = {
+            console, legendmod: LMc, application: {}, ogario: { play: false }, defaultmapsettings: settings, predictedGhostCells: ghosts,
+            externalScriptMassBar: [], LM_THEME_COLOR: /^#[0-9a-f]{3,8}$/i, lmThemeEffective: () => ({}), lmGhostListExpired: () => false
+        };
+        g.window = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        vm.runInContext(tpCode, ctx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-hud.js'), ctx, { filename: 'app-hud.js' });
+        const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        vm.runInContext('application.updateTeamPlayers = ({' + ppv7.symbol('application/updateTeamPlayers') + '}).updateTeamPlayers;', ctx);
+        const app = g.application as HudApp;
+        Object.assign(app, {
+            top5: [], teamPlayers: [], targetStatus: 0, targetID: 0, targeting: false,
+            calculateMapSector: (x: number) => (x < 0 ? 'A1' : 'E5'),
+            escapeHTML: (s: unknown) => String(s), shortMassFormat: (m: number) => String(m),
+            _lmTop5Write(html: string) { rows.push(html); },
+            _lmTeamboardSkinUrl: () => '', _lmTeamboardSkinSrc: () => '',
+            sendPlayerPosition() { }, updatevnr() { }, isChatUserMuted: () => false, addChatUser() { }, _lmTeamUnitsTick() { }, setTargetStatus() { }, cancelTargeting() { }
+        });
+        made = { g, app, rows, settings, ghosts };
+    } catch (e) {
+        check('#146 LM-TEAM-01..03: the real teamboard scripts load', false, e instanceof Error ? e.message : String(e));
+    }
+    if (!made) return;
+    const { g, app, rows, settings, ghosts } = made;
+    const sectorOf = (): string => { const m = /\[(A1|E5)\]/.exec(rows[rows.length - 1] || ''); return m ? m[1]! : '-'; };
+    const mate = (): Row => ({ id: 7, nick: 'X', x: 100, y: 0, mass: 500, lbgpi: 0 });
+    const sectors: string[] = [];
+    for (const skins of [false, true]) {
+        settings.top5skins = skins;
+        for (const list of [[-100, 100], [100, -100], [-100]]) {
+            ghosts.length = 0;
+            for (const x of list) ghosts.push({ nick: 'X', x, y: 0 });
+            app.teamPlayers = []; app.top5 = [mate()];
+            app.displayTop5();
+            sectors.push(sectorOf());
+        }
+    }
+    check('#146 LM-TEAM-01: two ghosts with the teammate\'s nick give no sector by the list\'s order (its own position, both orders, both list styles); a single one still gives it',
+        sectors.join() === 'E5,E5,A1,E5,E5,A1', sectors.join());
+
+    const map = g.lmTeamSkinMap as (top5: Row[], check?: null, blank?: null) => SkinMap;
+    const skinFor = g.lmTeamSkinFor as (team: SkinMap, nick: string, loose?: boolean) => string | null;
+    const two = (a: string, b: string) => [{ ...mate(), skinURL: a }, { ...mate(), id: 8, skinURL: b }];
+    const ab = map(two('https://s.example/a.png', 'https://s.example/b.png')), ba = map(two('https://s.example/b.png', 'https://s.example/a.png'));
+    const shared = map(two('https://s.example/a.png', 'https://s.example/a.png'));
+    const skinsGot = [skinFor(ab, 'X'), skinFor(ba, 'X'), skinFor(ab, 'X', true), skinFor(shared, 'X'), skinFor(shared, 'X', true)];
+    check('#146 LM-TEAM-02: two teammates of one nick with different skins get neither (exact and loose, any order); a skin they share stays',
+        skinsGot[0] === null && skinsGot[1] === null && skinsGot[2] === null && skinsGot[3] === 'https://s.example/a.png' && skinsGot[4] === 'https://s.example/a.png', JSON.stringify(skinsGot));
+
+    ghosts.length = 0;
+    const expired: string[] = [];
+    for (const skins of [false, true]) {
+        settings.top5skins = skins;
+        const temp: Row = { id: 1, nick: 'T', x: 100, y: 0, mass: 500, alive: true, lbgpi: -2, lastUpdatedTime: Date.now() - 7000, color: '#ffffff' };
+        const fresh: Row = { id: 2, nick: 'F', x: 100, y: 0, mass: 300, alive: true, lbgpi: -2, lastUpdatedTime: Date.now() - 1000, color: '#ffffff' };
+        app.teamPlayers = [temp, fresh];
+        app.updateTeamPlayers();
+        const html = rows[rows.length - 1] || '';
+        expired.push(JSON.stringify({ alive: temp.alive, rows: app.top5.map((r) => r.id), shownT: html.indexOf('T') >= 0 && /\bT\b/.test(html.replace(/<[^>]*>/g, ' ')), freshAlive: fresh.alive }));
+    }
+    const exOk = expired.every((s) => { const v = JSON.parse(s) as { alive: boolean; rows: number[]; shownT: boolean; freshAlive: boolean }; return v.alive === false && v.rows.join() === '2' && !v.shownT && v.freshAlive === true; });
+    check('#146 LM-TEAM-03: a temporary teammate 7 s after its last update leaves the team list and the teamboard in both list styles; a fresh one stays',
+        exOk, expired.join(' '));
+})();
+
 /* RELAY-GOLDEN: today's team relay on /ws, byte for byte (developers/tests/fixtures/relay-ws-golden.json).
  * The real scripts run on a fake window: standby-server.js (the relay wrapper: its socket, cache, keepalive
  * and retry), protocols/ppv7.js, app-core.js, app-party-state.js, app-chat-upload.js (sendChatMessage,

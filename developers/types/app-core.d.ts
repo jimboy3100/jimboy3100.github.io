@@ -349,6 +349,8 @@ interface LmApplication {
     _lmTeamboardSkinSrc(skinUrl: unknown): string;
     /* the skin URL of a teamboard row: its Legend Mod skin, else the one its cells show (customSkinKey) */
     _lmTeamboardSkinUrl(p: LmTop5Row): string;
+    /* the sector cell of a teamboard row (both list styles); pgExpired: the ghost list is too old to read */
+    _lmTop5SectorHtml(p: LmTop5Row, pgExpired: boolean): string;
     displayChatHistory(on: boolean): void;
     clearChatHistory(on: boolean): void;
     setHideChat(): void;

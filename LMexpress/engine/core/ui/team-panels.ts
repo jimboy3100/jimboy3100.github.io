@@ -109,7 +109,9 @@ function lmTeamSkinMap(top5: ArrayLike<{ nick?: unknown, skinURL?: string, skin?
         if (typeof u !== 'string' || !u) continue;
         if (check) u = check(u);
         if (!/^https?:\/\/[^/]+\.[^/]+/i.test(u) || (blank && blank[u])) continue;
-        if (!team.exact.has(p.nick)) team.exact.set(p.nick, u);
+        /* two teammates of one nick with different skins: neither (as the loose map), so a teammate does not
+         * get the other's skin by the list's mass order (#146 LM-TEAM-02); a skin they share stays */
+        team.exact.set(p.nick, team.exact.has(p.nick) && team.exact.get(p.nick) !== u ? '' : u);
         var k = lmLooseNick(p.nick);
         if (k) team.loose.set(k, team.loose.has(k) && team.loose.get(k) !== u ? '' : u);
     }
@@ -144,6 +146,14 @@ function lmTeamSkinFor(team: LmTeamSkins | null | undefined, nick: string, loose
  * updateTeamPlayers already lists live teammates as copies, so only a missing one is added
  * (displayTop5 also runs on its own when the row limit changes). */
 var LM_TEMP_TEAMMATE_TIMEOUT = 6000;
+/* a temporary (socket 3) teammate whose last update is over 6 s old: it has left. updateTeamPlayers
+ * expires it whatever the teamboard shows (#146 LM-TEAM-03: only the teamboard with skins did, and it
+ * left the row already copied into top5) */
+/** @param {LmTeamMate | null | undefined} p @param {number} now */
+function lmTempTeammateExpired(p: LmTeamMate | null | undefined, now: number): boolean {
+    var t = p ? (p as LmTeamMate & { lastUpdatedTime?: number }).lastUpdatedTime : 0;
+    return !!p && p.lbgpi === -2 && !!t && now - t > LM_TEMP_TEAMMATE_TIMEOUT;
+}
 /**
  * @param {Record<string, LmTeamMate> | LmTeamMate[] | null | undefined} teamPlayers application.teamPlayers (team player objects: no contract yet)
  * @param {LmTop5Row[] | null | undefined} top5 application.top5 (same objects)
@@ -155,9 +165,13 @@ function lmTop5TempTeammates(teamPlayers: Record<string, LmTeamMate> | LmTeamMat
     for (var k = 0; k < keys.length; k++) {
         var p = (teamPlayers as unknown as Record<string, LmTeamMate & {lastUpdatedTime?: number}>)[keys[k]];
         if (!p || p.lbgpi !== -2 || !(p.mass > 1)) continue;
-        if (p.lastUpdatedTime && now - p.lastUpdatedTime > LM_TEMP_TEAMMATE_TIMEOUT) {
+        if (lmTempTeammateExpired(p, now)) {
             p.mass = 1;
             p.alive = false;
+            /* and its row (updateTeamPlayers lists copies) */
+            for (var r = top5.length - 1; r >= 0; r--) {
+                if (top5[r] === p || (top5[r] && top5[r].id === p.id)) top5.splice(r, 1);
+            }
             continue;
         }
         if (p.alive === false) continue;

@@ -2678,8 +2678,10 @@
             for (; t < this.teamPlayers.length; t++) {
                 var e = this.teamPlayers[t];
                 /* positions arrive once per second: two lost updates (2 s) hid a live teammate */
-                /* an alive teammate has its updateTime (set with alive) */
-                if (e.alive && Date.now() - /** @type {number} */ ((e.updateTime) as number) >= 3000 || 0 === e.mass) {
+                /* an alive teammate has its updateTime (set with alive); a temporary (socket 3) one has none
+                 * and leaves 6 s after its last update (lmTempTeammateExpired, team-panels.js) */
+                if (e.alive && Date.now() - /** @type {number} */ ((e.updateTime) as number) >= 3000 || 0 === e.mass ||
+                    (e.alive && typeof lmTempTeammateExpired === 'function' && lmTempTeammateExpired(e, Date.now()))) {
                     e.alive = false;
                     if (this.targeting && this.targetID && e.id === this.targetID) {
                         this.setTargetStatus(2);

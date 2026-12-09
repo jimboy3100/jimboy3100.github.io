@@ -403,6 +403,27 @@
             }
             this.activeParties.innerHTML = text;
         },
+        /* The sector cell of a teamboard row (both list styles of displayTop5). The ghost named so by its
+         * list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank,
+         * and only when exactly one ghost has the teammate's nick: of two players of that name the first of
+         * the list was shown, so the sector followed the list's order (#146 LM-TEAM-01). A teammate without a
+         * nick has no ghost of its own; an expired ghost list (pgExpired, LB-R11) is not read. Otherwise the
+         * teammate's own position by the rules below, nothing when none applies. */
+        _lmTop5SectorHtml(p, pgExpired) {
+            var ghost: { x: number, y: number } | null = null, found = 0;
+            for (var et = 0; !pgExpired && p.nick && et < legendmod.ghostCells.length; et++) {
+                var g = window.predictedGhostCells[et];
+                if (g && p.nick === g.nick) { ghost = g; found++; }
+            }
+            var cell = function (s: string) { return '<span class="hud-main-color">[' + s + ']</span>'; };
+            if (found === 1 && ghost) return cell(this.calculateMapSector(ghost.x + legendmod.mapOffsetX, ghost.y + legendmod.mapOffsetY));
+            /* no lbgpi: undefined >= 0 is false */
+            if (((p.lbgpi as number) >= 0) || !LM.integrity) return cell(this.calculateMapSector(p.x, p.y));
+            if (this.calculateMapSector(p.x, p.y) === "C3" || legendmod.gameMode === ":party") return cell(this.calculateMapSector(p.x, p.y));
+            /* temporary socket 3 */
+            if (p.lbgpi === -2) return cell(p.temp === true ? 'Temp. Socket' : this.calculateMapSector(p.x, p.y));
+            return '';
+        },
         /*
                     displayTop5() {
                         if (defaultmapsettings.showTop5) {
@@ -462,42 +483,7 @@
                             this.u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(this.top5[o].y) : this.top5[o].y;   
                             */
                             //
-                            var flag = false;
-                            for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
-                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank;
-                                 * a teammate without a nick has no ghost of its own (it took the first unnamed player's) */
-                                if (window.predictedGhostCells[et] && this.top5[o].nick && this.top5[o].nick === window.predictedGhostCells[et].nick) {
-                                    if (flag === false && window.predictedGhostCells[et]) {
-                                        //
-                                        var w = window.predictedGhostCells[et].x;
-                                        var u = window.predictedGhostCells[et].y;
-                                        /*
-                                        w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(window.predictedGhostCells[e].x) : window.predictedGhostCells[e].x;
-                                        u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(window.predictedGhostCells[e].y) : window.predictedGhostCells[e].y;  		
-                                        */
-                                        //									
-                                        //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(window.predictedGhostCells[e].x, window.predictedGhostCells[e].y) + "]</span>");	
-                                        t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + "]</span>");
-                                        flag = true;
-                                    }
-                                }
-                            }                            //t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>';
-
-                            /* no lbgpi: undefined >= 0 is false */
-                            if (flag === false && ((/** @type {number} */ ((this.top5[o].lbgpi) as number) >= 0) || !LM.integrity)) {
-                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
-                            }
-                            else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
-                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
-                            }
-                            //temporary socket 3
-                            else if (flag === false && this.top5[o].lbgpi === -2) {
-                                if (this.top5[o].temp === true) {
-                                    t = t + ('<span class="hud-main-color">[' + 'Temp. Socket' + "]</span>");
-                                } else {
-                                    t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
-                                }
-                            }
+                            t = t + this._lmTop5SectorHtml(this.top5[o], lmPgExpired);
                             t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>';
                         }
                     }
@@ -538,41 +524,7 @@
                             /* if (defaultmapsettings["showTargeting"]) {
                               t = t + ('<a href="#" data-user-id="' + this.top5[o].id + '" class="set-target ogicon-target"></a> ');
                             } */
-                            var flag = false;
-                            for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
-                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank;
-                                 * a teammate without a nick has no ghost of its own (it took the first unnamed player's) */
-                                if (window.predictedGhostCells[et] && this.top5[o].nick && this.top5[o].nick === window.predictedGhostCells[et].nick) {
-                                    if (flag === false && window.predictedGhostCells[et]) {
-                                        //
-                                        var w = window.predictedGhostCells[et].x;
-                                        var u = window.predictedGhostCells[et].y;
-                                        /*
-                                        w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(window.predictedGhostCells[e].x) : window.predictedGhostCells[e].x;
-                                        u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(window.predictedGhostCells[e].y) : window.predictedGhostCells[e].y;  		
-                                        */
-                                        //									
-                                        //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(window.predictedGhostCells[e].x, window.predictedGhostCells[e].y) + "]</span>");	
-                                        t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + "]</span>");
-                                        flag = true;
-                                    }
-                                }
-                            }
-                            /* no lbgpi: undefined >= 0 is false */
-                            if (flag === false && ((/** @type {number} */ ((this.top5[o].lbgpi) as number) >= 0) || !LM.integrity)) {
-                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
-                            }
-                            else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
-                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
-                            }
-                            //temporary socket 3
-                            else if (flag === false && this.top5[o].lbgpi === -2) {
-                                if (this.top5[o].temp === true) {
-                                    t = t + ('<span class="hud-main-color">[' + 'Temp. Socket' + "]</span>");
-                                } else {
-                                    t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
-                                }
-                            }
+                            t = t + this._lmTop5SectorHtml(this.top5[o], lmPgExpired);
                             //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
                             //external script
                             if (!window.externalScriptMassBar[o]) window.externalScriptMassBar[o] = ""
