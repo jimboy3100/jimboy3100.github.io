@@ -1422,8 +1422,11 @@
             var userId =
                 this.checkPlayerID(id);
 
-            /* same teammate cap as readPpv7 */
-            if (userId === null && !this._lmTeamRoom()) {
+            /* same teammate cap as readPpv7. Player id 0 is no player (a sender before its relay id:
+             * packetForSocket writes 0 then): checkPlayerID(0) never finds it, so each such packet added
+             * one more teammate that no position, update or opcode 12 (0 ends its list) ever reaches,
+             * until they filled the cap and real teammates were refused. Its skin is still kept below. */
+            if (userId === null && id && !this._lmTeamRoom()) {
                 return;
             }
 
@@ -1446,7 +1449,7 @@
                     defaultColor,
                     customColor
                 );
-            } else {
+            } else if (id) {
                 var map =
                     new (minimapCell as unknown as new (envId: string | number, cb: string, i: string, s: string) => minimapCell)(
                         id,

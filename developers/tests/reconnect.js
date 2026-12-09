@@ -7543,6 +7543,56 @@ pending.push((async () => {
     a.setParty();
     check('#146 LM-CONCEPT-PARTY-01: a draft in the party box does not replace the party of the server\'s address nor flush its skins, chat users or target', draft.party === 'ABCDEF' && draft.roster === 1 && draft.skins === 1 && draft.events === '' && a.partyToken === 'ABCDEF' && events.length === 0, JSON.stringify(draft));
 })();
+/* Team relay packets from other players, crafted (app-ppv7.js readMessage and its readers, the real code with
+ * protocols/ppv7.js and the real minimapCell): each check fails on the code before its fix. */
+(function relayCrafted() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    let make;
+    try {
+        const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
+        const body = ['readMessage', 'readPlayerRemove', '_lmTeamRoom', 'readPpv7', 'checkPlayerID', 'updateTeamPlayer', 'updateTeamPlayerPosition', 'lmTeamScale', 'lmTeamWorldIn',
+            '_lmTeamUnitsIn'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+        const g = {
+            console: { log() { }, warn() { }, error() { }, debug() { } }, defaultSettings: { miniMapTeammatesColor: '#ffffff' }, defaultmapsettings: {},
+            LM: { isLegendWorld: false }, lmSessionType: () => 'live'
+        };
+        g.window = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext(rd('LMexpress/engine/core/protocols/ppv7.js'), ctx);
+        vm.runInContext(cellSrc, ctx);
+        const methods = vm.runInContext('({' + body + '})', ctx);
+        make = () => {
+            const skins = [];
+            const app = Object.assign(Object.create(methods), {
+                teamPlayers: [], playerID: 4242, gameMode: ':ffa', targeting: false, targetID: 0,
+                _lmTeamSkinUrl: (u) => (/^https:\/\/[^/]+\.[^/]+/.test(String(u)) ? u : ''),
+                cacheCustomSkin: (nick, _c, url) => { skins.push(nick + ' ' + url); }
+            });
+            return { app, skins };
+        };
+    }
+    catch (e) {
+        check('relay crafted packets: the real readers load', false, e instanceof Error ? e.message : String(e));
+        return;
+    }
+    const u16 = (s) => { const o = []; for (let i = 0; i < s.length; i++)
+        o.push(s.charCodeAt(i) & 255, s.charCodeAt(i) >> 8); return o; };
+    const le = (v, n) => { const o = []; for (let i = 0; i < n; i++)
+        o.push((v >>> (8 * i)) & 255); return o; };
+    const pkt = (b) => new DataView(Uint8Array.from(b).buffer);
+    const op20 = (id, nick, skin) => pkt([20].concat(le(id, 4), u16(nick), [0, 0], u16(skin), [0, 0], u16('#abcdef'), [0, 0], u16('#123456'), [0, 0]));
+    /* 1: a player info 20 with player id 0 (a sender before its relay id: packetForSocket writes 0) added one more
+     * teammate per packet, which no position, update or remove 12 ever reached, until the cap refused real ones */
+    {
+        const { app, skins } = make();
+        for (let i = 0; i < 300; i++)
+            app.readMessage(op20(0, 'NoId', 'https://i.imgur.com/noid.png'));
+        app.readMessage(op20(501, 'Mate', 'https://i.imgur.com/mate.png'));
+        const ids = app.teamPlayers.map((p) => p.id);
+        check('relay crafted 1: a player info 20 with player id 0 adds no teammate (300 of them added 250 unreachable entries and refused the next real teammate); its skin is still kept for its nick', ids.join() === '501' && skins.indexOf('NoId https://i.imgur.com/noid.png') >= 0, JSON.stringify({ count: ids.length, first: ids.slice(0, 3), last: ids[ids.length - 1], skins: skins.length }));
+    }
+})();
 /* RELAY-GOLDEN: today's team relay on /ws, byte for byte (developers/tests/fixtures/relay-ws-golden.json).
  * The real scripts run on a fake window: standby-server.js (the relay wrapper: its socket, cache, keepalive
  * and retry), protocols/ppv7.js, app-core.js, app-party-state.js, app-chat-upload.js (sendChatMessage,
