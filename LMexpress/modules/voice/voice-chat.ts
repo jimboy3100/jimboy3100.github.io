@@ -86,12 +86,17 @@
         type LmSpeechRecognition = { lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void };
         var recognition: LmSpeechRecognition | undefined;
         var recognitionRunning = false;
+        /* failures in a row (network, audio-capture...; not no-speech or a stop): after
+         * MAX_FAILS the automatic restart ends with a message instead of retrying forever (#146 B57) */
+        var MAX_FAILS = 3;
+        var failsInRow = 0;
         if (typeof window.SpeechRecognition !== 'undefined') {
             recognition = /** @type {LmSpeechRecognition} */ ((new window.SpeechRecognition()) as LmSpeechRecognition);
             if (cfg.lang !== 'default') {
                 recognition.lang = cfg.lang;
             }
             recognition.addEventListener('result', function (event) {
+                failsInRow = 0;
                 if (!window.voiceStarted) return;
                 var textTo = event.results.item(0).item(0).transcript;
                 if (window.application && typeof window.application.sendChatMessage === 'function') {
@@ -106,6 +111,13 @@
                 if (event && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
                     window.voiceStarted = null;
                     if (window.toastr) toastr.warning(_lmvoE('lmx.vo.micBlocked'));
+                } else if (event && event.error !== 'no-speech' && event.error !== 'aborted' && window.voiceStarted) {
+                    failsInRow++;
+                    if (failsInRow >= MAX_FAILS) {
+                        failsInRow = 0;
+                        window.voiceStarted = null;
+                        if (window.toastr) toastr.warning(_lmvoE('lmx.vo.failed'));
+                    }
                 }
             }, false);
         } else {
@@ -116,6 +128,7 @@
         $('.voice-start').click(function () {
             if (!window.voiceStarted) {
                 window.voiceStarted = true;
+                failsInRow = 0;
                 doNextStartStep();
             } else {
                 window.voiceStarted = null;
@@ -135,20 +148,32 @@
             }
         }
 
+        /* a start that cannot happen (no recognizer, start() throws) leaves both buttons and
+         * voiceStarted idle, so the next click tries again (#146 B56) */
+        function voiceIdle() {
+            window.voiceStarted = null;
+            $('.voice-start').css('background-color', '');
+            $('#VoiceBtn1').css('background-color', '');
+        }
+
         function fnRecognitionStart() {
+            if (!recognition) {
+                voiceIdle();
+                if (window.toastr) toastr.warning(_lmvoE('lmx.vo.unsupported'));
+                return;
+            }
+            if (recognitionRunning) return;
+            try {
+                recognition.start();
+                recognitionRunning = true;
+            } catch (err) {
+                console.warn('[voice] recognition start failed', err);
+                voiceIdle();
+                if (window.toastr) toastr.warning(_lmvoE('lmx.vo.failed'));
+                return;
+            }
             $('.voice-start').css('background-color', 'green');
             $('#VoiceBtn1').css('background-color', 'green');
-            if (recognition) {
-                if (recognitionRunning) return;
-                try {
-                    recognition.start();
-                    recognitionRunning = true;
-                } catch (err) {
-                    console.warn('[voice] recognition start failed', err);
-                }
-            } else if (window.toastr) {
-                toastr.warning(_lmvoE('lmx.vo.unsupported'));
-            }
         }
 
         function fnRecognitionEnd() {

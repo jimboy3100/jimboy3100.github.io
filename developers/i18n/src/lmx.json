@@ -12818,5 +12818,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "lmx.vo.failed": {
+    "en": "Voice chat stopped: speech recognition is not working right now. Click the microphone to try again.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

@@ -1974,6 +1974,70 @@ unnamedLeaderboard();
     check('chat links LM-B15-R1: a mouse click on a join link leaves no focus on it', typeof ck === 'function' && blurred === 1, JSON.stringify({ blurred }));
 }
 
+/* #146 B56, B57: the real voice-chat.js (speech to chat). A start that cannot happen (no recognizer,
+ * start() throws) leaves the microphone buttons and voiceStarted idle, so the next click tries again;
+ * a recognizer that keeps failing (network) stops after a few restarts with a message instead of
+ * restarting every 500 ms forever. */
+{
+    const voice = (mode: 'none' | 'throw' | 'ok') => {
+        const css: Record<string, string> = {}, clicks: Record<string, () => void> = {}, timers: Array<() => void> = [], warns: string[] = [];
+        const rec = { starts: 0, on: {} as Record<string, Array<(e?: unknown) => void>> };
+        const jq = (sel: unknown) => {
+            const s = String(sel);
+            const o: Record<string, unknown> = {
+                length: s === '#og-settings' ? 0 : 1,
+                mousedown: () => o, append: () => o, blur: () => o, change: () => o, is: () => false, val: () => '',
+                click: (f?: () => void) => { if (f) clicks[s] = f; return o; },
+                css: (k: string, val?: string) => { if (val !== undefined) css[s + ' ' + k] = val; return o; }
+            };
+            return o;
+        };
+        function Rec(this: { lang: string; start(): void; abort(): void; addEventListener(t: string, f: (e?: unknown) => void): void }) {
+            this.lang = '';
+            this.start = () => { rec.starts++; if (mode === 'throw') throw new Error('not-allowed'); };
+            this.abort = () => { };
+            this.addEventListener = (t, f) => { (rec.on[t] = rec.on[t] || []).push(f); };
+        }
+        const c: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, $: jq, LM: {},
+            document: { getElementById: (id: string) => (id === 'message-box' ? {} : null) },
+            localStorage: { getItem: () => null, setItem() { } },
+            setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+            toastr: { warning: (m: string) => { warns.push(m); }, info() { } },
+            lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
+        };
+        if (mode !== 'none') c.SpeechRecognition = Rec;
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), c, { filename: 'voice-chat.js' });
+        return {
+            c, css, rec, warns,
+            click: () => clicks['.voice-start']!(),
+            fire: (t: string, e?: unknown) => (rec.on[t] || []).forEach((f) => f(e)),
+            runTimers: () => { const t = timers.splice(0); t.forEach((f) => f()); }
+        };
+    };
+    const rows: string[] = [];
+    for (const mode of ['none', 'throw', 'ok'] as const) {
+        const v = voice(mode);
+        v.click();
+        rows.push(mode + ':' + String(v.c.voiceStarted) + ',' + (v.css['.voice-start background-color'] || '') + ',' + v.rec.starts);
+    }
+    check('#146 B56: voice chat stays idle (voiceStarted, both buttons) when there is no recognizer or start() throws; a real start is green',
+        rows.join(' ') === 'none:null,,0 throw:null,,1 ok:true,green,1', rows.join(' '));
+    const v = voice('ok');
+    v.click();
+    for (let i = 0; i < 5; i++) { v.fire('error', { error: 'network' }); v.fire('end'); v.runTimers(); }
+    const failStarts = v.rec.starts, failState = v.c.voiceStarted, failWarn = v.warns.indexOf('lmx.vo.failed') !== -1;
+    /* no-speech is no failure: it restarts as before */
+    const n = voice('ok');
+    n.click();
+    for (let i = 0; i < 5; i++) { n.fire('error', { error: 'no-speech' }); n.fire('end'); n.runTimers(); }
+    check('#146 B57: a recognizer that keeps failing (network) stops after 3 starts with a message; no-speech keeps restarting',
+        failStarts === 3 && failState === null && failWarn && n.rec.starts === 6 && n.c.voiceStarted === true,
+        JSON.stringify({ failStarts, failState, failWarn, noSpeechStarts: n.rec.starts }));
+}
+
 outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(() => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
