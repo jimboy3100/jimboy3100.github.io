@@ -490,6 +490,44 @@ function loadCineVm(withDom?: boolean) {
         aDone && bAlive, 'aDone=' + aDone + ' bAlive=' + bAlive);
 }
 
+/* 9d. The stored projects keep the last edited: with 15 stored, an edit of the first stored one and
+ * then of a new recording dropped the one edited a moment ago (assigned in place, it stayed first) */
+{
+    const env = loadCineVm(true);
+    let store: Record<string, unknown> = {};
+    const curKey = 'wss://eu.arena:1:50';
+    store[curKey] = env.pure.makeDefaultProject(curKey, 20000);
+    for (let i = 0; i < 14; i++) store['wss://old.arena:' + i + ':10'] = env.pure.makeDefaultProject('wss://old.arena:' + i + ':10', 20000);
+    env.ctx.lmUtil = {
+        lsGetJson: () => JSON.parse(JSON.stringify(store)),
+        lsSetJson: (_k: string, v: unknown) => { store = JSON.parse(JSON.stringify(v)) as Record<string, unknown>; }
+    };
+    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const origCreate = doc.createElement;
+    const btns: Array<{ click(): void; textContent?: string }> = [];
+    doc.createElement = function (tag: string) {
+        const node = origCreate.call(this, tag) as { textContent: string; click(): void; _cbs?: Array<(ev: unknown) => void>; addEventListener(ev: string, fn: (ev: unknown) => void): void };
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev: string, fn: (ev: unknown) => void) { node._cbs!.push(fn); };
+            node.click = function () { node._cbs!.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    env.cine.mount(doc.createElement('div'));
+    const lbBtn = btns.find((b) => String(b.textContent || '').includes('cineLetterboxFull'));
+    if (lbBtn) lbBtn.click(); /* an edit of the first stored project */
+    env.coreObj.REC = { key: 'wss://new.arena:7', n: 30, endT: 15000, marks: [], side: { s: [] } };
+    env.cine.paint();
+    if (lbBtn) lbBtn.click(); /* an edit of a new recording: 16 projects, one goes */
+    const keys = Object.keys(store);
+    const keptRecent = keys.length === 15 && keys.indexOf(curKey) !== -1 && keys.indexOf('wss://new.arena:7:30') !== -1 &&
+        keys.indexOf('wss://old.arena:0:10') === -1;
+    check('stored projects: the limit drops the project edited longest ago, never the one edited a moment ago',
+        keptRecent, keys.join(' '));
+}
+
 /* 8. Live-play boundary contracts in render-frame.js and replaystudio.js */
 {
     const rfJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8');

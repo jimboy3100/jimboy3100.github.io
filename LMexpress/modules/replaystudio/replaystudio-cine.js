@@ -521,6 +521,10 @@
         if (!curProj)
             return;
         var map = loadStoredMap();
+        /* written last, so the key order is the order of the last edits: the limit drops the project
+         * edited longest ago (assigned in place, the project edited a moment ago went first if it was
+         * stored first) */
+        delete map[curProj.recId];
         map[curProj.recId] = curProj;
         var keys = Object.keys(map);
         while (keys.length > MAX_STORED_PROJECTS) {
