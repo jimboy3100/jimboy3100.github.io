@@ -1703,16 +1703,21 @@ class Spect {
      * profile 0, often P1's).
      */
     handleSendNick(): boolean {
+        const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
+        const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
+            this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
+            (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+        if (!owns()) return false;
         var prof = profiles[lmUnitProfileIdx(this)];
         var nick = !prof ? '' : prof.nick ? prof.nick : this._lmServerType === 'expandingland' ? '' : $("#nick").val();
         /* the request was queued (sendNick): _lmSpawn counts only such a one. MB-R31: a refused
          * one sets no nick and loads no skin (the cells keep showing the nick they spawned with) */
-        if (this.sendNick(nick, (prof && prof.skinURL) || undefined) !== true) return false;
+        if (!owns() || this.sendNick(nick, (prof && prof.skinURL) || undefined) !== true || !owns()) return false;
         this.nick = nick;
         if (prof && prof.nick && prof.skinURL) {
             lmPreloadUnitSkin(prof.skinURL);
         }
-        return true;
+        return owns();
     }
 
     /* orientation, calibration and transform (GhostFix .. setMapOffset): spect/unit-transform.js (ARCH-A11) */
@@ -1825,12 +1830,17 @@ class Spect {
          * while its place is not known). The marks below left it a choice waiting to take the focus
          * (lmMbPendingUnit: the roster marked it, lmMbAutoFocusOk held other spawns back) until
          * its death; a dead unit is the one this asks a spawn for. */
-        if (!this.player || this.active) return;
+        const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
+        const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
+            this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
+            (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+        if (!owns()) return;
         /* the lifecycle gate (lmMbPlayers.unitCan), before any flag changes: a removed unit, or one no
          * longer in its slot, is never revived (no focus mark, no connect); a failed one only through
          * the connect below (its socket not open: that connect is the step) */
         var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers, open = this.isSocketOpen();
         if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, open ? 'respawn' : 'connect', open ? reg.ST.RESPAWN_REQUESTED : reg.ST.CONNECTING)) return;
+        if (!owns()) return;
         /* The player switched to this dead unit: keep the focus on it until it
          * spawns (beforecalculation used to hand it back on the next packet). */
         var pendingSel = this._lmPendingSelAuth || null;
@@ -1851,6 +1861,7 @@ class Spect {
         this._lmDeadIdle = false;
         /* lifecycle: asked for (its request, refusal or new socket below write their own steps) */
         this._lmUnitSync('respawn');
+        if (!owns()) return;
         if (this._lmElInitialPending(Date.now())) return;
         if (this.isSocketOpen() && !this._lmSpawnReady()) {
             /* open, its handshake not done: its hello (242) spawns it (a spawn now was dropped
@@ -1870,8 +1881,8 @@ class Spect {
              * focus it was to take (_lmFocusDrop). */
             var wait = this._lmSpawnWait(Date.now());
             if (wait > 0) {
-                if (!this._lmManualPend() && !this._lmRecovered() && !this._lmArmAutoResp(wait, 'manual')) this._lmFocusDrop();
-            } else if (!this._lmSpawn('manual')) this._lmFocusDrop();
+                if (!this._lmManualPend() && !this._lmRecovered() && !this._lmArmAutoResp(wait, 'manual') && owns()) this._lmFocusDrop();
+            } else if (!this._lmSpawn('manual') && owns()) this._lmFocusDrop();
         } else if (this.socket && this.socket.readyState === WebSocket.CONNECTING) {
             /* already connecting: the server's hello (242) or login reply (opcode 102) spawns it */
             return;

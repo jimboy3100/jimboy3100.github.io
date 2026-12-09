@@ -1144,9 +1144,9 @@ interface LmConnection {
     zoomValue: number;
     /* LMexpress/engine/core/world/ws-actions.ts */
     _lmSpawnRetrySeq?: number | undefined;
-    /* Sigmally free spectate's second command (19), 100 ms after its 18: the pending one's token, null none;
-     * a spawn cancels it (#146 LM-B54 pass 14a) */
-    _lmFsTok?: object | null | undefined;
+    /* Sigmally two-command spectator transition: pending until 19 queues; incomplete after refusal.
+     * An incomplete mode is not safe to toggle again on that socket. Spawn or handshake reset cancels it. */
+    _lmFsTok?: { socket: WebSocket | null; seq: ConnectionGeneration | undefined; state: 'pending' | 'incomplete' } | null | undefined;
     /* LMexpress/engine/core/world/ws-aim-auth.ts */
     _lmAimAttemptSeq?: number | undefined;
     _lmAimCommitSeq?: number | undefined;

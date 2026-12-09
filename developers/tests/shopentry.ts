@@ -3632,6 +3632,48 @@ async function runRest(): Promise<void> {
         const noApp = mk(() => undefined);
         (noApp.rctx.claimAllRewardsAndGifts as () => void)();
         const noAppOk = noApp.gifts() === 1 && noApp.toasts.indexOf('success') < 0;
+
+    /* RA-16-04 follow-up / LM-PERSIST-03: open succeeds, but a cache read stalls or aborts. */
+    for (const mode of ['silent-read', 'aborted-read', 'successful-read'] as const) {
+        type R = { result?: unknown; onsuccess?: () => void; onerror?: () => void };
+        type Tx = { onabort?: () => void; onerror?: () => void; abort(): void; objectStore(): unknown };
+        const timers = new Map<number, { f: () => void; ms: number }>(); let seq = 0;
+        const reads: R[] = [], txs: Tx[] = [], fetched: string[] = [];
+        const ver = 'v15/100/';
+        const db = { close() { }, transaction(_n: string, access: string) {
+            const tx: Tx = { abort() { if (tx.onabort) tx.onabort(); }, objectStore() { return {
+                get() { const r: R = {}; reads.push(r); return r; }, put() { }
+            }; } };
+            if (access === 'readonly') txs.push(tx);
+            return tx;
+        } };
+        const open: R = { result: db };
+        const ctx = vm.createContext({ AbortController: globalThis.AbortController, Promise, Date, Object, Math,
+            setTimeout: (f: () => void, ms: number) => { timers.set(++seq, { f, ms }); return seq; },
+            clearTimeout: (id: number) => { timers.delete(id); }, indexedDB: { open: () => open },
+            fetch: (u: string) => { fetched.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve({ gameConfig: {} }) }); },
+            agarversionDestinations: { 0: ver }, LM: { utils: { escapeHtml: (s: string) => s } }
+        }) as vm.Context & { window: unknown; LM: { shop: { searchLibraryVersions(q: string, o: unknown): () => void } } };
+        ctx.window = ctx; vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx);
+        const updates: Array<{ finished: boolean; deals: unknown[] }> = [];
+        const run = () => ctx.LM.shop.searchLibraryVersions('doge', { needDeals: true, needSkins: true, skipVer: '',
+            onUpdate: (u: { finished: boolean; deals: unknown[] }) => updates.push(u) });
+        const tick = async () => { for (let i = 0; i < 10; i++) await new Promise<void>(r => setImmediate(r)); };
+        run(); await tick(); if (open.onsuccess) open.onsuccess(); await tick();
+        if (mode === 'aborted-read') txs[0]?.abort();
+        else if (mode === 'silent-read') {
+            for (const [id, t] of Array.from(timers)) if (t.ms === 5000) { timers.delete(id); t.f(); }
+        } else if (reads[0]) { reads[0].result = { ver, deals: [], skins: [] }; reads[0].onsuccess?.(); }
+        await tick();
+        const done = updates[updates.length - 1]?.finished && fetched.length === (mode === 'successful-read' ? 0 : 1) && reads.length === 1;
+        if (reads[0] && mode !== 'successful-read') {
+            reads[0].result = { ver, deals: [{ kind: 'test', id: 'old', hay: 'doge' }], skins: [] }; reads[0].onsuccess?.();
+        }
+        updates.length = 0; run(); await tick();
+        check('LM-PERSIST-03 cache read ' + mode + ': completes once, no duplicate read, late result cannot overwrite network cache',
+            !!done && updates[updates.length - 1]?.finished === true && updates[updates.length - 1]?.deals.length === 0 && reads.length === 1,
+            { reads: reads.length, fetched, updates });
+    }
         const sentEnv = mk(() => true);
         (sentEnv.rctx._lmUpdateClaimLabel as (f: boolean) => void)(true);
         const label = sentEnv.st.textContent;
