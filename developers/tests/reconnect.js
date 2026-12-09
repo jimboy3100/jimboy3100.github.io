@@ -7496,6 +7496,30 @@ pending.push((async () => {
             void r1;
             check('#168 agile URL & toggle: _lmRelayV7Url overrides /delta7 target when relayDeltaV7=true, toggling false switches to /ws', made.length === 2 && made[0].url === 'wss://relay.example.test/delta7?protocol=v2' &&
                 made[1].url === 'wss://chat.delt.io/ws?020', JSON.stringify(made.map((m) => m.url)));
+            /* Custom non-ogario publicIP via _lmNextRelay works both ways (/delta7 <-> /ws) and preserves path/fallback */
+            made.length = 0;
+            delete w._lmRelayV7Url;
+            settings.relayDeltaV7 = true;
+            w._lmNextRelay = 'wss://alt.relay.example/delta7?protocol=v2';
+            const rAltV7 = new Ctor('wss://alt.relay.example/delta7?protocol=v2');
+            const altOpen = made[0];
+            altOpen.readyState = 1;
+            if (altOpen.onopen)
+                altOpen.onopen();
+            if (altOpen.onmessage)
+                altOpen.onmessage({ data: bytes('fe') }); /* disconnect -> fallback to custom /ws */
+            settings.relayDeltaV7 = false;
+            delete w._lmRelayV7Off;
+            w._lmNextRelay = 'wss://other.relay.example:8443/team';
+            const rAltWs = new Ctor('wss://other.relay.example:8443/team');
+            /* Plain game socket without _lmNextRelay is NOT wrapped */
+            const rGame = new Ctor('wss://ffa.agar.io:443');
+            void rAltV7;
+            void rAltWs;
+            check('#168 custom wss both ways: non-ogario /delta7 preserves endpoint and falls back to derived /ws; custom /ws connects directly; game sockets stay unwrapped', made.length === 4 && made[0].url === 'wss://alt.relay.example/delta7?protocol=v2' &&
+                made[1].url === 'wss://alt.relay.example/ws?020' &&
+                made[2].url === 'wss://other.relay.example:8443/team' &&
+                made[3].url === 'wss://ffa.agar.io:443' && rGame === made[3], JSON.stringify(made.map((m) => m.url)));
         }
     }
 })();

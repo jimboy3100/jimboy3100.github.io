@@ -115,11 +115,12 @@ var weirdoitem: string | undefined = undefined;
  * /delta7 socket failed (captcha, server disconnect, no handshake, closed before registration) the page
  * stays on /ws (_lmRelayV7Off holds the reason). */
 var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
-function lmRelayV7Url(legacyUrl?: string): string {
+function lmRelayV7Url(legacyUrl?: string, customUrl?: string): string {
     try {
         var custom = (window as LmStandbyWindow)._lmRelayV7Url;
         if (typeof custom === 'string' && /^wss?:\/\/[^\s/]+/.test(custom)) return custom;
     } catch (e) { }
+    if (typeof customUrl === 'string' && /\/delta7\b/i.test(customUrl)) return customUrl;
     var m = typeof legacyUrl === 'string' ? /^(wss?:\/\/[^/?#]+)/i.exec(legacyUrl) : null;
     return m ? m[1] + '/delta7?protocol=v1' : LM_RELAY_V7_URL;
 }
@@ -158,7 +159,11 @@ if (!(window as LmStandbyWindow).recovery) {
         var self = this;
         this.isFake = true;
 
-        if (!!~url.indexOf('ogario')) {
+        var isOgario = !!~url.indexOf('ogario');
+        var wRelay = window as LmStandbyWindow;
+        var isCustomRelay = !isOgario && typeof wRelay._lmNextRelay === 'string' && wRelay._lmNextRelay === url;
+        if (isCustomRelay) { try { delete wRelay._lmNextRelay; } catch (e) { } }
+        if (isOgario || isCustomRelay) {
         } else return new this.WebSocket(url, protocol) as unknown as LmRelayWrapper;
 
         this.url = url;
@@ -352,7 +357,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (_lmClosed) return;
                 var useV7 = i === masterid && lmRelayV7Wanted();
                 /* /delta7 gets no subprotocol: Delta's is its own transformed fingerprint, never imitated */
-                var so = (self.sockets[i] = (useV7 ? new self.WebSocket(lmRelayV7Url(relayUrl)) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)) as unknown as LmInnerSocket);
+                var so = (self.sockets[i] = (useV7 ? new self.WebSocket(lmRelayV7Url(relayUrl, isCustomRelay ? url : undefined)) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)) as unknown as LmInnerSocket);
                 so._lmV7 = useV7 ? v7Transport(so) : null;
                 so.master = (self.sockets.length === 1) || (masterid == i); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
@@ -1116,8 +1121,16 @@ if (!(window as LmStandbyWindow).recovery) {
             query = '?' + r + m + s;
         } catch (e) {}
 
+        var defaultWsUrl = ('wss://snez.dev:8080/ws' + query).replace('snez.dev:8080', 'chat.delt.io');
+        try {
+            var overrideWs = wRelay._lmRelayWsUrl;
+            if (typeof overrideWs === 'string' && /^wss?:\/\/[^\s/]+/.test(overrideWs)) defaultWsUrl = overrideWs;
+            else if (isCustomRelay && /^wss?:\/\/[^\s/]+/i.test(url)) {
+                defaultWsUrl = /\/delta7(?:[?#].*)?$/i.test(url) ? url.replace(/\/delta7(?:[?#].*)?$/i, '/ws' + query) : url;
+            }
+        } catch (e) { }
         //this.sockets.push(this.url)
-        var masterid = this.sockets.push(('wss://snez.dev:8080/ws' + query).replace('snez.dev:8080', 'chat.delt.io'));
+        var masterid = this.sockets.push(defaultWsUrl);
         //this.sockets.push('')
         //this.sockets.push("wss://map-srv.fly.dev/ws"+query);
 
@@ -1303,6 +1316,8 @@ interface LmStandbyWindow extends Window {
     wsinjected?: boolean;
     lmMbUnits?: () => unknown[];
     _lmRelayV7Url?: string;
+    _lmRelayWsUrl?: string;
+    _lmNextRelay?: string;
     /* why this page's /delta7 relay fell back to /ws (lmRelayV7Wanted is false then) */
     _lmRelayV7Off?: LmRelayV7Reason;
 }

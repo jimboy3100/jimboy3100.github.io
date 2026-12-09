@@ -49,10 +49,19 @@
             this.setParty();
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Connecting to ogario socket'),
             /* standby-server restores the original WebSocket after the first relay.
-             * Reuse the same adapter for this relay URL, not the obsolete OGARio host. */
+             * Reuse the standby relay wrapper ctor even when publicIP points to another relay URL. */
             var relayAdapter = this._lmRelayAdapter;
-            var Relay = relayAdapter && relayAdapter.url === _lmTarget ? relayAdapter.ctor : WebSocket;
-            this.socket = new Relay(this.publicIP);
+            var Relay = relayAdapter && relayAdapter.ctor ? relayAdapter.ctor : WebSocket;
+            var _lmWin = window;
+            if (typeof window !== 'undefined' && _lmTarget && _lmTarget.indexOf('ogario') < 0)
+                _lmWin._lmNextRelay = _lmTarget;
+            try {
+                this.socket = new Relay(this.publicIP);
+            }
+            finally {
+                if (typeof window !== 'undefined' && _lmWin._lmNextRelay === _lmTarget)
+                    delete _lmWin._lmNextRelay;
+            }
             if (typeof window !== 'undefined' && this.socket === window.ogarioWS) {
                 /* the relay wrapper's own constructor: window.WebSocket can be runtime-globals.js's bot
                  * guard over it, which forwards to the native constructor once the wrapper gave it back */
