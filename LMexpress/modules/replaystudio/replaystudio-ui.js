@@ -885,6 +885,26 @@
         if (W.proto.value !== p)
             W.proto.value = p;
     }
+    /* The window's own bottom (not moved by hand) while the replay bar shows: above the bar as it is
+     * drawn and its count above it (#146 LM-C14: the inline bottom of the bar, 14px, was read, but
+     * the phone's stylesheet draws it at 64px and 26px high, so the window covered the whole seek
+     * bar). '' (the stylesheet's place) without a bar, or for a window too tall to go above it. */
+    function barClearBottom() {
+        var lb = document.getElementById('lm-replay-bar');
+        if (!W || !lb || lb.style.display === 'none')
+            return '';
+        var q = lb.getBoundingClientRect(), top = q.top;
+        if (!(q.width >= 1 && q.height >= 1))
+            return '';
+        var tx = lb.lastChild;
+        if (tx instanceof Element) {
+            var t = tx.getBoundingClientRect();
+            if (t.height >= 1 && t.top < top)
+                top = t.top;
+        }
+        var off = Math.max(0, Math.round(innerHeight - top + 4));
+        return W.offsetHeight < innerHeight - off ? off + 'px' : '';
+    }
     /* the window's part of the core's ui(), after its state checks */
     function paint() {
         if (!W || W.style.display === 'none')
@@ -908,8 +928,10 @@
         }
         if (C.REC)
             W.sel.value = C.REC.key;
-        var lb = document.getElementById('lm-replay-bar');
-        W.style.bottom = lb && lb.style.display !== 'none' && W.offsetHeight < innerHeight - 80 ? (parseInt(lb.style.bottom, 10) || 14) + 16 + 'px' : '';
+        /* a window moved by hand keeps its place (placeAt: its top, bottom auto); writing the bottom
+         * too stretched it between the two */
+        if (!W.style.top)
+            W.style.bottom = barClearBottom();
         W.rampB.classList.toggle('on', smartRamp);
         if (clipCap) {
             var secLeft = Math.max(0, Math.ceil((clipCap.deadline - Date.now()) / 1000));

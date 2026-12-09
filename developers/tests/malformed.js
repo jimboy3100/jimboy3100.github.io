@@ -815,6 +815,18 @@ compressedLimits('');
             cl('x');
         check('popup queue LM-B70: a popup whose open() completes at once sends enqueued, closed and no opened (' + sync + '); a popup that stays open: opened, then closed (' + events.join() + ')', sync === 'enqueued,closed' && syncActive === null && opened === 'enqueued,opened' && events.join() === 'enqueued,opened,closed');
     }
+    /* #146 LM-C17: the Gamepad tuning grids and the Small Tools radial editor grid: every repeated column
+     * minimum is capped to the body's width (min(<px>,100%)), so a 280px screen gets one column, not a
+     * 260px track wider than the body */
+    {
+        const grids = ['gamepad-ui.js', 'smalltools.js'].map((f) => {
+            const s = _lmReadSource(_lmResolvePath('ogario/modules/' + f));
+            return { f, all: (s.match(/repeat\(auto-fill,minmax\([^;']*\)/g) || []) };
+        });
+        const fixed = grids.flatMap((g) => g.all.filter((m) => /minmax\(\d+px,/.test(m)).map((m) => g.f + ': ' + m));
+        check('#146 LM-C17: the Gamepad and Small Tools settings grids have no fixed-width column minimum (' + grids.map((g) => g.f + ' ' + g.all.length).join(', ') + ')' +
+            (fixed.length ? ' [' + fixed.join('; ') + ']' : ''), fixed.length === 0 && grids[0].all.length === 2 && grids[1].all.length >= 1);
+    }
     /* LM-B71 / LM-B72: the screenshot composer and capture of smalltools.js */
     {
         const drawn = [];

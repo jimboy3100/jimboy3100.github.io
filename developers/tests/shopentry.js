@@ -448,6 +448,9 @@ async function runRest() {
             const tabsClicked = [];
             const errors = [];
             const modalEls = {};
+            /* the jquery-ui resizable calls (the dialog) and the elements made (the style element) */
+            const resizes = [];
+            const made = [];
             const mkEl = (id) => ({
                 id, style: {}, className: '', innerHTML: '', appendChild() { }, addEventListener() { },
                 remove() { delete modalEls[id]; }, querySelectorAll() { return []; }, querySelector() { return null; },
@@ -469,6 +472,7 @@ async function runRest() {
                     },
                     remove() { if (typeof sel === 'string')
                         delete modalEls[sel.replace(/^#/, '')]; return api; },
+                    resizable(...a) { resizes.push(a); return api; },
                     trigger(ev) {
                         if (ev === 'click' && typeof sel === 'string') {
                             const m = /data-tab="([^"]+)"/.exec(sel);
@@ -481,8 +485,9 @@ async function runRest() {
                 const api = new Proxy(raw, { get(t, k) { return k in t ? Reflect.get(t, k) : () => api; } });
                 return api;
             });
-            $.fn = {};
+            $.fn = { resizable: true };
             const ctx = {
+                innerWidth: 320, innerHeight: 280,
                 console: { log() { }, warn() { }, error() { } },
                 Promise, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { },
                 $: $, jQuery: $, addEventListener() { },
@@ -498,7 +503,7 @@ async function runRest() {
                 set loggedIn(v) { loggedIn = v; },
                 document: {
                     getElementById: (id) => modalEls[id] || null,
-                    createElement: (tag) => mkEl(tag),
+                    createElement: (tag) => { const el = mkEl(tag); made.push(el); return el; },
                     querySelector: () => null,
                     querySelectorAll: () => [],
                     head: { appendChild() { } },
@@ -527,7 +532,7 @@ async function runRest() {
                 vm.runInContext(modalSrc, ctx, { filename: 'shop-modal.js' });
             };
             return {
-                ctx, errors, tabsClicked, getReqs: () => reqs, defers, finishLoad,
+                ctx, errors, tabsClicked, getReqs: () => reqs, defers, finishLoad, resizes, made,
                 setRoomOff: (v) => { roomOff = v; }, setAuth: (l, u) => { loggedIn = l; uid = u; },
                 hasModal: () => !!modalEls['specialShopModal'], clearModal: () => { delete modalEls['specialShopModal']; }
             };
@@ -550,6 +555,35 @@ async function runRest() {
         await Promise.resolve();
         check('#69 cold load rapid clicks + reject/retry + real shop-modal bootstrap opens last clicked tab ("upload") once', rapidReqs === 1 && e1.getReqs() === 2 && afterRejectLoading === false &&
             e1.errors.join() === 'lmx.ex.shopLoadFailed' && e1.hasModal() && e1.tabsClicked.includes('upload'), { rapidReqs, reqs: e1.getReqs(), afterRejectLoading, errors: e1.errors, hasModal: e1.hasModal(), tabsClicked: e1.tabsClicked });
+        /* #146 LM-C05: the Special Deals window on a 320x280 screen: its minimum size is never above its
+         * maximum (the dialog's resize bounds and the content's CSS), and a resize started after a rotation
+         * takes the bounds of the new screen */
+        {
+            const first = (e1.resizes[0] || [])[0];
+            const fits = (b) => !!b && b.minWidth <= b.maxWidth && b.minHeight <= b.maxHeight;
+            const css = e1.made.map((el) => el.textContent || '').join('\n');
+            const cssOk = /#specialShopModal \.modal-content \{ max-height: calc\(100vh - 16px\);[^}]*min-height: min\(300px, calc\(100vh - 16px\)\)/.test(css);
+            e1.ctx.innerWidth = 1366;
+            e1.ctx.innerHeight = 768;
+            try {
+                if (first && first.start)
+                    first.start.call({});
+            }
+            catch (_e) { /* the fake dialog has no box to measure */ }
+            const later = e1.resizes.find((a) => a[0] === 'option');
+            const lb = later ? later[1] : undefined;
+            check('#146 LM-C05: Special Deals at 320x280: resize bounds 280x240 max with the minimum capped to them, the content\'s 300px minimum height capped to the screen; a resize at 1366x768 takes 340x300..900x728', fits(first) && first.maxWidth === 280 && first.minWidth === 280 && first.maxHeight === 240 && first.minHeight === 240 && cssOk &&
+                !!lb && lb.minWidth === 340 && lb.minHeight === 300 && lb.maxWidth === 900 && lb.maxHeight === 728, JSON.stringify({ first, cssOk, lb }));
+        }
+        /* #146 LM-C16: the XP / mass and Rush boost catalogues: no fixed two columns (a 320px phone: the Use
+         * button and the icon ran past their card); still at most two columns, one below a 220px card */
+        {
+            const bs = rd('LMexpress/modules/store/boost-store.js');
+            const two = (bs.match(/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/g) || []).length;
+            const grid = /var CATALOG_GRID = '([^']*)'/.exec(bs);
+            const uses = (bs.match(/\.style\.cssText = CATALOG_GRID;/g) || []).length;
+            check('#146 LM-C16: both boost catalogues use the responsive grid (two columns where a card has 220px, one below), no fixed repeat(2, ...)', two === 0 && uses === 2 && !!grid && grid[1].indexOf('repeat(auto-fill,minmax(max(min(100%,220px),calc(50% - 7px)),1fr))') !== -1, { two, uses, grid: grid && grid[1] });
+        }
         /* Room changes to shop-off during async load: real bootstrap + .then must NOT open and must clear _pendingShopTab */
         const e2 = mkColdEnv();
         e2.ctx.BeforeSpecialDeals('upload');

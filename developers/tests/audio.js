@@ -645,6 +645,22 @@ function createAudioEnv(opts) {
     const st = (nextId) => NA._core.parseStore(JSON.stringify({ items: [item(6), item(7)], nextId }));
     const ids = [st(7.5).nextId, st(7).nextId, st(8).nextId, st(9.9).nextId, st(-1).nextId, st('x').nextId, st(9e15).nextId];
     check('#146 B60: parseStore gives a nextId above every stored id after flooring (7.5 -> 8, 7 -> 8, 8, 9.9 -> 9, bad -> 8)', ids.join(',') === '8,8,8,9,8,8,8', ids.join(','));
+    const pickSpot = NA._core.pickSpot;
+    const S = (s) => (s ? s.x + ',' + s.y + (s.free ? '' : ' covered') : 'kept');
+    if (!pickSpot)
+        check('#146 LM-C10 / C11: notifications.js has pickSpot (the bell\'s place)', false);
+    else {
+        const p32 = pickSpot(300, 200, 32, [], null);
+        const same = pickSpot(300, 200, 32, [], { x: p32.x, y: p32.y, w: 300, h: 200 });
+        const grown = pickSpot(300, 200, 48, [], { x: p32.x, y: p32.y, w: 300, h: 200 });
+        check('#146 LM-C10: a bell grown from 32 to 48px on the same 300x200 screen leaves a spot that runs past the edge (' + [S(p32), S(same), S(grown)].join(' / ') + ')', !!p32 && p32.x + 32 <= 292 && same === null && !!grown && grown.free && grown.x + 48 <= 292 && grown.y + 48 <= 192);
+        /* the auditor's case: a 6px-clear gap at x 96..104 of the top edge, between the 36px steps */
+        const rects = [{ left: 0, top: 0, right: 90, bottom: 200 }, { left: 142, top: 0, right: 300, bottom: 200 }, { left: 90, top: 50, right: 142, bottom: 200 }];
+        const gapSpot = pickSpot(300, 200, 32, rects, null);
+        const clear = !!gapSpot && rects.every((r) => !(gapSpot.x < r.right + 6 && gapSpot.x + 32 > r.left - 6 && gapSpot.y < r.bottom + 6 && gapSpot.y + 32 > r.top - 6));
+        const blocked = pickSpot(300, 200, 32, [{ left: 0, top: 0, right: 300, bottom: 200 }], null);
+        check('#146 LM-C11: a free gap the 36px steps miss is found (' + S(gapSpot) + ', it took 260,8 over an obstacle); a fully covered screen still says covered (' + S(blocked) + ')', !!gapSpot && gapSpot.free && clear && gapSpot.x >= 96 && gapSpot.x <= 104 && gapSpot.y === 8 && !!blocked && !blocked.free);
+    }
 }
 /* 13. #146 group D: the troll effect's sound (modules/ui/effects.js, LM-B79) and the HUD threat arrows
  * (modules/hudhelpers.js: another connection's arrow, LM-B73; an enemy that only shares your nick, LM-B74) */
