@@ -639,6 +639,11 @@
                 if (prev >= profiles.length) return false;
             }
             this._lmHiddenSel = null;
+            /* P1's profile changes: its edits (and a colour still waiting for its delayed save) go to
+             * the outgoing profile first, as an ordinary selection does (_lmPromoteProfile).
+             * setPlayerSettings returns while playing, and the delayed save then read the new
+             * profile's fields (#146 LM-ORG-11) */
+            if ((slot === 1 || holder === 0) && typeof this.saveProfileFields === 'function') this.saveProfileFields();
             if ((slot === 1 || holder === 0) && typeof this.setPlayerSettings === 'function') {
                 this.setPlayerSettings();
             }

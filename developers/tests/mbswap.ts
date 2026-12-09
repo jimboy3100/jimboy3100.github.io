@@ -2685,6 +2685,11 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const rNext = runStep('nextProfile while P3 active', () => app.nextProfile());
         const rPrev = runStep('prevProfile while P3 active', () => app.prevProfile());
         const rRight = runStep('explicit right-click swap', () => app.assignMbSlot(2, 6));
+        /* #146 LM-ORG-11: an explicit P1 assignment saves the outgoing P1 profile's edits (a colour
+         * still waiting for its delayed save) before P1 changes, as an ordinary selection does */
+        const rP1 = runStep('explicit P1 assignment', () => app.assignMbSlot(1, 4));
+        check('#146 LM-ORG-11 explicit P1 assignment' + tag + ': the outgoing P1 profile\'s fields are saved to it first (once), then P1 has the new one',
+            rP1.saved === '[2]' && rP1.sel === 4 && rRight.saved === '[]', JSON.stringify({ rP1, rRight: rRight.saved }));
         const lcr = rec.report('mbpromote' + tag); rec.detach();
         const uniq = (arr: Array<number | null>): boolean => arr.length === new Set(arr).size;
         check('promotion table' + tag + ': P6, P1 no-op, 7th eviction, existing P3 (unchanged slots not refreshed), active P3 unchanged focus & right-click swap',
