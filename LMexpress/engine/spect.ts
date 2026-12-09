@@ -54,6 +54,9 @@ function lmSpectNextGen(sp: Spect | null | undefined): ConnectionGeneration {
 
 /* scratch of Spect._lmServerViewWorld / _lmServerViewDisplay (used at once, never kept) */
 var _lmSvSize = [0, 0], _lmSvWorld = [0, 0, 0, 0];
+/* LM-R01: a unit's compressed 102s in the shared inflate queue at once (Spect#_lmOnProto102): five units
+ * hold at most 40 of its 64 waiting places, so the main connection's next one is never refused for them */
+var LM_SPECT_INFLATE_MAX = 8;
 /* Full Map only on a server with at most 180 players, again at 170 or fewer (LM._lmFullMapCrowdCheck) */
 var LM_FULLMAP_MAX_PLAYERS = 180, LM_FULLMAP_REOPEN_PLAYERS = 170;
 /* a tile camera within 4 of its target has arrived (live: they settle within 0.5). At most half
@@ -1337,7 +1340,14 @@ class Spect {
         if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, /** @type {LmProtoEnvelope} decoded (its type was read) */ ((_lm102) as LmProtoEnvelope).uncompressedData); }
         var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
             typeof window.decodeCompressedMobileData === 'function');
-        if (this.player && _lm102Z) {
+        if (this.player && _lm102Z && (this._lm102Inflates | 0) >= LM_SPECT_INFLATE_MAX) {
+            /* LM-R01: at most LM_SPECT_INFLATE_MAX of this unit's compressed 102s wait in or run through the
+             * shared inflate queue (native-proto.js, 4 at a time and 64 waiting, the main connection's too).
+             * A burst of one unit filled it, and the main connection's next compressed 102 was refused there
+             * (lmOverload: its socket dropped, proto-account.js _lmProtoOverflow), another unit's lost. One
+             * more is this unit's own loss: counted, not inflated (no order chain: nothing applies over it). */
+            window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
+        } else if (this.player && _lm102Z) {
             /* a compressed envelope (the main client inflates it too): decided once inflated,
              * only for the socket and slot it came on, a game over only for the unit's life
              * as it was when it came (_lm102: not one read while it lived, nor before a life
@@ -1349,14 +1359,18 @@ class Spect {
              * _lmWithInflateSlot), so the inflate of a unit removed or reconnected while it waits is
              * skipped or evicted there, never run ahead of a live connection's (P1's) */
             var _lm102Ok = () => this.socket === _lm102Sock && this.connectionGeneration === _lm102Gen && this.slotEpoch === _lm102Epoch && !this.closedByUser;
-            window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ ((_lm102) as LmProtoEnvelope & { compressedData: Uint8Array }).compressedData, _lm102Ok).then(/** @param {LmProtoMessage | null | undefined} u */ (u: LmProtoMessage | null | undefined) => {
+            this._lm102Inflates = (this._lm102Inflates | 0) + 1;
+            var _lm102P: Promise<LmProtoMessage>;
+            try { _lm102P = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ ((_lm102) as LmProtoEnvelope & { compressedData: Uint8Array }).compressedData, _lm102Ok); } catch (eZ) { _lm102P = Promise.reject(eZ); }
+            _lm102P.then(/** @param {LmProtoMessage | null | undefined} u */ (u: LmProtoMessage | null | undefined) => {
+                this._lm102Inflates--;
                 /* AP-01: counted as the main connection's stale inflate (no replay here: these
                  * sockets never open for a replay, so no protocol epoch to compare) */
                 if (!_lm102Ok()) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                 if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit); window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit); }
                 /* still the unit it was (a spectator's 102 never plays) */
                 if (this.player === true) { this._lm102(u ? u.type : -1, _lm102At); this._lmEconomyFrom(u); }
-            }, () => { if (!_lm102Ok()) window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); });
+            }, () => { this._lm102Inflates--; if (!_lm102Ok()) window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); });
         } else {
             /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
              * inventory while it is on (its inner type and field presence; nothing of it

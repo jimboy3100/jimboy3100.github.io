@@ -2328,6 +2328,35 @@ let fmInflateProbe = () => Promise.resolve();
         }
         await Promise.all(mains);
         check('bhmb 4 (LM-R01): a unit removed during its own inflate: running, nothing of it applies and its slot is freed (' + (running ? 'ok' : started.join() + ' ' + seen.join() + ' ' + inQueue()) + '); waiting, the main connection\'s inflate takes the next free slot, the removed unit\'s never runs (next ' + next + ', started ' + started.join() + ')', running && next === '2' && started.join() === '1,1,1,1,2' && ctx.lmCounters.n.obsoleteAsyncProto === 2 && inQueue() === '0/0');
+        /* bhmb 5 (LM-R01): one live unit's burst of 80 compressed 102s (its server, or inflates slowed by a
+         * busy page) against the shared queue's 4 running and 64 waiting places. It filled them, so the main
+         * connection's next compressed 102 was refused there (lmOverload: proto-account.js drops its socket)
+         * and another unit's was lost. Now a unit holds at most LM_SPECT_INFLATE_MAX of them: the main
+         * connection's and the other unit's are queued and inflated, the rest of the burst is counted */
+        started.length = 0;
+        const p4 = unit(), p5 = unit(), seen4 = [], seen5 = [];
+        const o4 = p4._lm102;
+        p4._lm102 = function (t, at) { seen4.push(t); return o4.call(this, t, at); };
+        const o5 = p5._lm102;
+        p5._lm102 = function (t, at) { seen5.push(t); return o5.call(this, t, at); };
+        for (let i = 0; i < 80; i++)
+            p4._lmOnProto102(p102(4));
+        await tick();
+        let mainErr = '';
+        const main = ctx.decodeCompressedMobileData(new Uint8Array([3]), () => true).then(() => 'ok', (e) => { mainErr = (e && e.message) + (e && e.lmOverload ? ' (lmOverload)' : ''); return 'refused'; });
+        p5._lmOnProto102(p102(5));
+        await tick();
+        const held = inQueue();
+        while (gates.length) {
+            gates.shift()();
+            await tick();
+            await tick();
+        }
+        const mainRes = await main;
+        await tick();
+        await tick();
+        const cap = vm.runInContext('typeof LM_SPECT_INFLATE_MAX === "number" ? LM_SPECT_INFLATE_MAX : 0', ctx);
+        check('bhmb 5 (LM-R01): a burst of 80 compressed 102s of one unit leaves the main connection\'s next inflate and another unit\'s their place in the shared queue (main ' + mainRes + (mainErr ? ': ' + mainErr : '') + ', unit P' + p5.slotId + ' ' + seen5.length + ', bursting unit ' + seen4.length + ' inflated, ' + (ctx.lmCounters.n.protoQueueOverflow || 0) + ' counted, queue held ' + held + ')', mainRes === 'ok' && seen5.length === 1 && seen4.length === cap && (ctx.lmCounters.n.protoQueueOverflow || 0) === 80 - cap && started.indexOf(3) >= 0 && inQueue() === '0/0');
     };
 }
 {
