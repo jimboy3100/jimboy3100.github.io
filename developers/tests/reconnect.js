@@ -5096,6 +5096,23 @@ pending.push((async () => {
     const helloD = d.hello();
     check('    ... P1 on Google: no wait, notice or popup for the unit (the old flow); with GIS (our sites): the silent refresh instead of a click', helloC === 'false/false' && c.ctx.MultiPending === null && c.toasts.length === 0 && c.log.length === 0 &&
         helloD === 'true/true' && d.log[0] === 'gis' && !d.toasts.some((t) => !!t.onclick), JSON.stringify({ helloC, c: c.log, helloD, d: d.log, dt: d.toasts.map((t) => t.msg) }));
+    /* bhmbiso (LM-R01): P2 waits for the click that signs its saved Google account in again (no tokenSlot
+     * taken); another unit's hello (P3 reconnecting, or added meanwhile) runs the old flow (the real spect.js
+     * getTheOppositeSocialToken). Its own login wait (_lmPendLogin) ended P2's at once and P2 spawned as a guest
+     * by itself, its notice dead. Now P3 plays as guest (one popup at a time) and P2 keeps its wait and notice.
+     * Fails on the old code (spawn:hello of P2, P3's click) */
+    const e = scene({ p1: 'facebook' });
+    e.hello();
+    const spSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n'), 'spect.js');
+    const realGet = vm.runInContext('({' + spSyms.symbol('Spect/getTheOppositeSocialToken') + '})', e.ctx);
+    const p3 = Object.assign(Object.create(e.ctx.Spect.prototype), {
+        integrity: true, connectionGeneration: 4, slotEpoch: 2, slotId: 3, number: 3, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0, _lmServerType: 'official',
+        _lmSpawn(k) { e.log.push('p3 spawn:' + k); return true; }, _lmUnitSync() { },
+        getTheOppositeSocialToken: realGet.getTheOppositeSocialToken
+    });
+    p3.getTheOppositeSocialToken.call(p3);
+    const p2Offer = e.toasts.filter((t) => !!t.onclick);
+    check('bhmbiso (LM-R01): P2 waiting for its saved account\'s sign-in click keeps its wait when P3\'s hello runs the old flow: P3 plays as guest, P2 is not spawned as a guest and its notice still signs it in', e.ctx.MultiPending === e.unit && e.log.join() === 'p3 spawn:hello' && p2Offer.length === 1 && [...e.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ log: e.log, p2Waits: e.ctx.MultiPending === e.unit }));
 })();
 /* mbacc: the saved multibox accounts in Settings > MultiBox (owner request 2026-12-09: "saved when someone
  * uses them, delete from there"). The real spect/mb-login.js and master-oauth.js. Every multibox login path of

@@ -509,9 +509,17 @@ class Spect {
          * a dead one or logging that player out. */
         if (master.accessTokenGPlus && !lmMbTokenUsable(this, master.accessTokenGPlus, master.accessTokenGPlusAt)) master.accessTokenGPlus = null;
         if (master.accessTokenFB && !lmMbTokenUsable(this, master.accessTokenFB, master.accessTokenFBAt)) master.accessTokenFB = null;
+        /* LM-R01: another unit's login wait is open (its saved account's click notice, lmMbAccAskClick, which
+         * holds no tokenSlot): one popup at a time, this one plays as guest as lmMbTokenSlot's others do. Its
+         * own wait (_lmPendLogin) ended that unit's at once and spawned it as a guest by itself (a reconnect
+         * of this unit, or one added meanwhile, took the other unit's login away) */
+        var otherWaits = !!window.MultiPending && window.MultiPending !== this && window.MultiPending._lmPendBound();
         if (master.context === "facebook") {
             if (master.accessTokenGPlus) {
                 MultiTokenReady(this)
+            } else if (otherWaits) {
+                console.log('[SPECT] Login Tokens - Multi: another unit waits for its login; this one plays as guest')
+                this._lmSpawn('hello')
             } else {
                 /* no Google login button (master-oauth.js checks it too): the click threw after the
                  * login wait was set (window.MultiPending held until its 60 s timer). Guest instead. */
@@ -547,6 +555,9 @@ class Spect {
                     this._fbUnavailableToastShown = true;
                     toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.spFbGuest'));
                 }
+                this._lmSpawn('hello')
+            } else if (otherWaits) {
+                console.log('[SPECT] Login Tokens - Multi: another unit waits for its login; this one plays as guest')
                 this._lmSpawn('hello')
             } else {
                 /* FB.login opens a popup too: without a click or key just now, a notice's click */
