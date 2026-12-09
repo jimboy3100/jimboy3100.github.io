@@ -2288,6 +2288,9 @@ unnamedLeaderboard();
         _lmBrowserKeys: {} as Record<string, boolean>,
         _lmHeldByCode: {} as Record<number, string>,
         _lmKeyPressId: {} as Record<string, number>,
+        /* the focus a key was pressed at (6134f78af7): the player you control never changes here */
+        _lmKeyFocus: {} as Record<string, number>,
+        _lmFocusNow: () => 0,
         _lmHeldCmd: {} as Record<string, string>,
         _lmPressSeq: 0,
         hotkeys: { SPACE: 'hk-split', ENTER: 'hk-chat', TAB: 'hk-mb' } as Record<string, string>,
@@ -2335,7 +2338,7 @@ unnamedLeaderboard();
     cmdsFired.length = 0;
     /* the canvas Space above is still held (the slice has no keyup): released */
     for (const k of Object.keys(ihCtx.keyBlind as Record<string, boolean>)) delete (ihCtx.keyBlind as Record<string, boolean>)[k];
-    ihCtx._lmHeldByCode = {}; ihCtx._lmHeldCmd = {}; ihCtx._lmKeyPressId = {};
+    ihCtx._lmHeldByCode = {}; ihCtx._lmHeldCmd = {}; ihCtx._lmKeyPressId = {}; ihCtx._lmKeyFocus = {};
     const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
     const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
     check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key',
