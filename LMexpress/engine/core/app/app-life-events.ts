@@ -405,7 +405,8 @@
             if (this.pause) this.setPause(false);
             /* Permanent feed (toggle) ends with the life too: it kept ejecting while dead
              * and fed the new cell away right after respawn */
-            if (this.feedIntervalPerm) {
+            this._lmPermFeedTok = null; // also cancels a send in progress, before its timer exists
+            if (this.feedIntervalPerm != null) {
                 clearTimeout(this.feedIntervalPerm);
                 this.feedIntervalPerm = null;
             }

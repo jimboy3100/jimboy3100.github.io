@@ -4241,6 +4241,74 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
 
 }
 
+
+/* #146: permanent feed owns a token before its first send and through timer callbacks.
+ * Eject hooks can synchronously end a life, toggle a run or start its replacement. */
+{
+    const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-input-actions.js'), 'utf8');
+    const lifeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-life-events.js'), 'utf8');
+    const autoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'autoplay.js'), 'utf8');
+    const build = () => {
+        const callbacks: Array<() => void> = [];
+        const cancelled = new Set<number>();
+        const app: Record<string, unknown> = { feedIntervalPerm: null };
+        const target = {};
+        const c: Record<string, unknown> = {
+            application: app, legendmod: {}, lmActiveUnit: () => ({ target }), resetonkeydown() {},
+            defaultmapsettings: { macroFeeding: 10 },
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            performance: { now: () => 0 },
+            setTimeout: (f: () => void) => { callbacks.push(f); return callbacks.length; },
+            clearTimeout: (id: number) => { cancelled.add(id); }
+        };
+        c.window = c;
+        vm.createContext(c); vm.runInContext(appSrc, c); vm.runInContext(lifeSrc, c);
+        const busy = block(autoSrc, 'function _apMacroBusy(');
+        if (!busy) throw new Error('missing _apMacroBusy');
+        vm.runInContext(busy + '\nwindow.busy = _apMacroBusy;', c);
+        const call = (name: string, arg?: boolean) => (app[name] as (v?: boolean) => void)(arg);
+        return { app, callbacks, cancelled, call, busy: c.busy as () => boolean };
+    };
+    {
+        const h = build(); let busyDuring = false;
+        h.app.feed = () => { busyDuring = h.busy(); h.call('_lmLifeInputEnd', true); return true; };
+        h.call('macroFeedPerm', true);
+        check('permanent feed: life end during first send leaves no timer; autoplay protected during send',
+            busyDuring && h.callbacks.length === 0 && !h.app.feedIntervalPerm && !h.busy());
+    }
+    {
+        const h = build(); let sends = 0;
+        h.app.feed = () => { sends++; if (sends === 1) h.call('macroFeedPerm', true); return true; };
+        h.call('macroFeedPerm', true);
+        check('permanent feed: toggle off during first send neither recurses nor schedules',
+            sends === 1 && h.callbacks.length === 0 && !h.busy(), String(sends));
+    }
+    for (const throws of [false, true]) {
+        const h = build(); h.app.feed = () => true;
+        h.call('macroFeedPerm', true);
+        h.app._lmFeedTick = () => {
+            h.call('macroFeedPerm', true); h.call('macroFeedPerm', true);
+            if (throws) throw new Error('old callback');
+            return true;
+        };
+        try { h.callbacks[0](); } catch (e) { if (!throws) throw e; }
+        const next = h.app.feedIntervalPerm;
+        let staleThrew = false;
+        try { h.callbacks[0](); } catch (e) { staleThrew = true; }
+        check('permanent feed: stale timer cannot rearm/clear replacement, throw=' + throws,
+            !staleThrew && h.callbacks.length === 2 && next === 2 && h.app.feedIntervalPerm === 2 && !h.cancelled.has(2) && h.busy(),
+            String(h.callbacks.length) + '/' + String(h.app.feedIntervalPerm));
+    }
+    {
+        const h = build(); h.app.feed = () => true;
+        h.call('macroFeedPerm', true);
+        h.app._lmFeedTick = () => { h.call('_lmLifeInputEnd', true); return true; };
+        h.callbacks[0]();
+        check('permanent feed: life end during recurring send leaves no rearmed timer',
+            h.callbacks.length === 1 && !h.app.feedIntervalPerm && !h.busy());
+    }
+}
+
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
  * real code, with the real account test _lmMbAccountConflict of mb-feed-match.js): a copy linked to a unit's live
  * own cell (_lmMbTwin) whose account turns out to be another one (agar.io) is not that unit's cell any more

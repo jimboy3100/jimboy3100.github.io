@@ -197,6 +197,7 @@ interface LmApplication {
     /* the feed macros: timers (null: none), the timer of the held and bot feed loops */
     feedInterval: number | null;
     feedIntervalPerm: number | null;
+    _lmPermFeedTok?: object | null;
     macroFeedActive?: boolean;
     macroFeedTimer?: number | null;
     macrobotFeedActive?: boolean;
