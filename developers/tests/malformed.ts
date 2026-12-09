@@ -1099,6 +1099,54 @@ compressedLimits('');
     check('bh21: fake detector store over 600 rows: the 400 oldest switched rows are deleted from IndexedDB at its first read (deleted ' +
         deleted.length + ': ' + oldest[0] + '..' + oldest[deleted.length - 1] + ')',
         deleted.length === 400 && oldest[0] === 'srv::1' && oldest[399] === 'srv::400');
+
+    /* #146 LM-PERSIST-01/02: the localStorage cache mirrors the IndexedDB rows. A reload with both holding
+     * the same record keeps its 2 switches (not 4); a switch seen before the rows are read is counted once
+     * (3, not 6); a Clear while the store opens, or while its first read runs, never brings the deleted
+     * history back, and a nick seen after the Clear starts fresh. */
+    {
+        type FakeE = { k: string; server: string; wireId: number; lastNick: string; switches: number; updatedAt: number; history: Array<{ nick: string; at: number }> };
+        type Req = { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null };
+        const stored: FakeE = { k: 'srv::7', server: 'srv', wireId: 7, lastNick: 'Beta', switches: 2, updatedAt: 100,
+            history: [{ nick: 'Alpha', at: 1 }, { nick: 'Gamma', at: 50 }, { nick: 'Beta', at: 100 }] };
+        const env = () => {
+            const st = { rows: [JSON.parse(JSON.stringify(stored)) as FakeE], clears: 0, reads: [] as Req[] };
+            const store = {
+                getAll() { const r: Req = { result: st.rows.map(x => JSON.parse(JSON.stringify(x))), onsuccess: null, onerror: null }; st.reads.push(r); return r; },
+                put(e: FakeE) { st.rows = st.rows.filter(x => x.k !== e.k).concat([JSON.parse(JSON.stringify(e))]); },
+                clear() { st.clears++; st.rows = []; }, delete() { }
+            };
+            const db = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }) };
+            const openReq: Req & { onupgradeneeded: unknown } = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null };
+            const ls = JSON.stringify([stored]);
+            const c = { console: { log() { }, warn() { } }, setTimeout: () => 1, clearTimeout() { }, addEventListener() { },
+                localStorage: { getItem: (k: string) => (k === 'lmFakeDetectorCache' ? ls : null), setItem() { }, removeItem() { } },
+                indexedDB: { open: () => openReq } } as unknown as vm.Context & { window: unknown; LM: { ui: {
+                    getFakeHistory(): FakeE[]; clearFakeHistory(): void; recordFakeLeaderboard(rows: unknown[], ws: string): unknown } } };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/ui/hud-logs.js')), c);
+            const ui = c.LM.ui;
+            return {
+                st, ui,
+                open() { if (openReq.onsuccess) openReq.onsuccess(); },
+                read() { const r = st.reads.shift(); if (r && r.onsuccess) r.onsuccess(); },
+                see(nick: string) { ui.recordFakeLeaderboard([{ nick, id: 7, wireId: 7, hasWireId: true }], 'wss://srv'); },
+                sw() { const h = ui.getFakeHistory(); return h.length ? h[0]!.switches + ':' + h[0]!.history.map(x => x.nick).join('>') : 'none'; }
+            };
+        };
+        const a = env(); a.ui.getFakeHistory(); a.open(); a.read();
+        const mirror = a.sw();
+        const b = env(); b.see('Delta'); b.open(); b.read();
+        const live = b.sw() + '/' + b.st.rows[0]!.switches;
+        const c1 = env(); c1.ui.getFakeHistory(); c1.ui.clearFakeHistory(); c1.see('Delta'); c1.open(); c1.read();
+        const clearOpen = c1.sw() + '/' + c1.st.clears + '/' + c1.st.rows.length;
+        const c2 = env(); c2.ui.getFakeHistory(); c2.open(); c2.ui.clearFakeHistory(); c2.read();
+        const clearRead = c2.sw() + '/' + c2.st.clears;
+        check('#146 LM-PERSIST-01/02: fake detector reload keeps 2 switches (' + mirror + '), a switch seen before the read counts once (' + live +
+            '), a Clear during the open (' + clearOpen + ') or the first read (' + clearRead + ') brings nothing back',
+            mirror === '2:Alpha>Gamma>Beta' && live === '3:Alpha>Gamma>Beta>Delta/3' && clearOpen === 'none/1/0' && clearRead === 'none/1');
+    }
 }
 
 /* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */

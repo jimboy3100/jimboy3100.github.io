@@ -106,6 +106,18 @@
     var _fakeDb: IDBDatabase | null = null;
     var _fakeDbOpening = false;
     var _fakeModalRefresh: (() => void) | null = null;
+    /* #146 LM-PERSIST-01/02. The localStorage cache mirrors the IndexedDB rows (it is not a stream of new
+     * switches): _fakeBase keeps each entry as loaded from it, _fakeObs the nicks this page saw before the
+     * rows were read (bounded; null once read or when the store cannot open). The read replays only those
+     * on the newest stored copy, so a reload never counts the stored history twice. _fakeGen: bumped by
+     * Clear (a read begun before it is not merged); _fakeClearPending: a Clear while the store was not
+     * open, done on the store before it is read. */
+    var FAKE_MAX_OBS = 64;
+    var _fakeBase: Record<string, LmUiFakeEntry> = Object.create(null);
+    var _fakeObs: Record<string, Array<{ nick: string; at: number }>> | null = Object.create(null);
+    var _fakeObsKeys = 0;
+    var _fakeGen = 0;
+    var _fakeClearPending = false;
 
     function fkT(key: string, vars?: Record<string, string>): string {
         var out = typeof window._lmxT === 'function' ? window._lmxT(key) : key;
@@ -147,6 +159,7 @@
                     var item: LmUiFakeEntry | null = arr[i]; /* a stored entry: its key and wire id checked */
                     if (item && typeof item.k === 'string' && typeof item.wireId === 'number') {
                         _fakeCache[item.k] = item;
+                        _fakeBase[item.k] = cloneFakeEntry(item);
                     }
                 }
             }
@@ -193,8 +206,45 @@
     }
     window.addEventListener('pagehide', flushFakeSave);
 
+    function cloneFakeEntry(e: LmUiFakeEntry): LmUiFakeEntry {
+        var c: LmUiFakeEntry = JSON.parse(JSON.stringify(e));
+        if (!Array.isArray(c.history)) c.history = [];
+        return c;
+    }
+    /* a nick seen for rec: a switch when both the old and the new nick are set; returns that change */
+    function applyFakeNick(rec: LmUiFakeEntry, nick: string, ts: number, serverKey: string): LmUiFakeChange | null {
+        if (rec.lastNick === nick || !(rec.lastNick || nick)) return null;
+        var prev = rec.lastNick, change: LmUiFakeChange | null = null;
+        if (prev && nick) {
+            rec.switches++;
+            change = { wireId: rec.wireId, prevNick: prev, nextNick: nick, switches: rec.switches, at: ts, server: serverKey };
+        }
+        rec.lastNick = nick;
+        rec.updatedAt = ts;
+        if (nick && (!rec.history.length || rec.history[rec.history.length - 1].nick !== nick)) {
+            rec.history.push({ nick: nick, at: ts });
+            if (rec.history.length > FAKE_MAX_HISTORY) rec.history.shift();
+        }
+        return change;
+    }
+    /* a nick this page saw before the stored rows were read (replayed on them once, in openFakeDb) */
+    function logFakeObs(k: string, nick: string, ts: number) {
+        if (!_fakeObs) return;
+        var list = _fakeObs[k];
+        if (!list) {
+            if (_fakeObsKeys >= FAKE_MAX_ENTRIES) return;
+            list = _fakeObs[k] = [];
+            _fakeObsKeys++;
+        }
+        list.push({ nick: nick, at: ts });
+        if (list.length > FAKE_MAX_OBS) list.shift();
+    }
+    /* no stored rows will be read (no IndexedDB, or it failed): the cache stands as it is */
+    function endFakeObs() { _fakeObs = null; _fakeObsKeys = 0; }
+
     function openFakeDb() {
-        if (_fakeDb || _fakeDbOpening || typeof indexedDB === 'undefined') return;
+        if (_fakeDb || _fakeDbOpening) return;
+        if (typeof indexedDB === 'undefined') { endFakeObs(); return; }
         _fakeDbOpening = true;
         try {
             var req = indexedDB.open(FAKE_DB_NAME, 1);
@@ -207,34 +257,40 @@
             req.onsuccess = function () {
                 _fakeDb = req.result;
                 _fakeDbOpening = false;
+                /* a Clear while the store was not open: its rows go before they are read */
+                if (_fakeClearPending) {
+                    _fakeClearPending = false;
+                    try { _fakeDb.transaction(FAKE_STORE, 'readwrite').objectStore(FAKE_STORE).clear(); } catch (eClr) { }
+                }
+                var gen = _fakeGen;
                 try {
                     var tx = _fakeDb.transaction(FAKE_STORE, 'readonly');
                     var getAll = tx.objectStore(FAKE_STORE).getAll();
+                    getAll.onerror = endFakeObs;
                     getAll.onsuccess = function () {
+                        var obs = _fakeObs || Object.create(null) as Record<string, Array<{ nick: string; at: number }>>;
+                        endFakeObs();
+                        /* cleared while this read ran: these rows are the deleted ones */
+                        if (gen !== _fakeGen) return;
                         var rows = getAll.result;
                         if (Array.isArray(rows)) {
                             var mergedLive = false;
                             for (var i = 0; i < rows.length; i++) {
                                 var r = rows[i] as LmUiFakeEntry;
                                 if (!r || !r.k) continue;
-                                var cur = _fakeCache[r.k];
+                                var cur = _fakeCache[r.k], seen = obs[r.k], lb = _fakeBase[r.k];
                                 if (!cur) {
                                     _fakeCache[r.k] = r;
+                                } else if (seen) {
+                                    /* the newest stored copy (this row or the local mirror as loaded), then the
+                                     * nicks this page saw on it, once */
+                                    var merged = cloneFakeEntry(lb && lb.updatedAt > r.updatedAt ? lb : r);
+                                    for (var si = 0; si < seen.length; si++) applyFakeNick(merged, seen[si].nick, seen[si].at, merged.server);
+                                    _fakeCache[r.k] = merged;
+                                    mergedLive = true;
+                                    putFakeDb(merged);
                                 } else if (r.updatedAt > cur.updatedAt) {
                                     _fakeCache[r.k] = r;
-                                } else if (r.switches > 0 || (r.lastNick && cur.lastNick && r.lastNick !== cur.lastNick)) {
-                                    /* Session already observed this wireId before IDB opened: preserve earlier switches + transition. */
-                                    var prevHist = Array.isArray(r.history) ? r.history.slice() : [];
-                                    var curHist = Array.isArray(cur.history) ? cur.history : [];
-                                    for (var hi = 0; hi < curHist.length; hi++) {
-                                        var item = curHist[hi];
-                                        if (!prevHist.length || prevHist[prevHist.length - 1].nick !== item.nick) prevHist.push(item);
-                                    }
-                                    while (prevHist.length > FAKE_MAX_HISTORY) prevHist.shift();
-                                    cur.history = prevHist;
-                                    cur.switches = (r.switches || 0) + (cur.switches || 0) + (r.lastNick && cur.lastNick && r.lastNick !== cur.lastNick ? 1 : 0);
-                                    mergedLive = true;
-                                    putFakeDb(cur);
                                 }
                             }
                             if (mergedLive) saveFakeLocal();
@@ -253,10 +309,10 @@
                             if (typeof _fakeModalRefresh === 'function') _fakeModalRefresh();
                         }
                     };
-                } catch (eRead) { }
+                } catch (eRead) { endFakeObs(); }
             };
-            req.onerror = function () { _fakeDbOpening = false; };
-        } catch (e) { _fakeDbOpening = false; }
+            req.onerror = function () { _fakeDbOpening = false; endFakeObs(); };
+        } catch (e) { _fakeDbOpening = false; endFakeObs(); }
     }
 
     function putFakeDb(entry: LmUiFakeEntry) {
@@ -290,21 +346,16 @@
                     lastNick: nick, switches: 0, updatedAt: ts,
                     history: nick ? [{ nick: nick, at: ts }] : []
                 };
+                if (nick) logFakeObs(k, nick, ts);
                 added++;
                 continue;
             }
             if (rec.lastNick !== nick && (rec.lastNick || nick)) {
-                var prev = rec.lastNick;
-                if (prev && nick) {
-                    rec.switches++;
-                    changes.push({ wireId: wid, prevNick: prev, nextNick: nick, switches: rec.switches, at: ts, server: serverKey });
+                logFakeObs(k, nick, ts);
+                var change = applyFakeNick(rec, nick, ts, serverKey);
+                if (change) {
+                    changes.push(change);
                     dirty = true;
-                }
-                rec.lastNick = nick;
-                rec.updatedAt = ts;
-                if (nick && (!rec.history.length || rec.history[rec.history.length - 1].nick !== nick)) {
-                    rec.history.push({ nick: nick, at: ts });
-                    if (rec.history.length > FAKE_MAX_HISTORY) rec.history.shift();
                 }
                 if (dirty) putFakeDb(rec);
             }
@@ -351,6 +402,11 @@
     function clearFakeHistory() {
         _fakeCache = Object.create(null);
         _fakeLoaded = true;
+        /* a read of the store begun before this is not merged, the nicks seen before it are not replayed,
+         * and a store not open yet is cleared when it opens, before it is read (#146 LM-PERSIST-02) */
+        _fakeGen++;
+        _fakeBase = Object.create(null);
+        if (_fakeObs) { _fakeObs = Object.create(null); _fakeObsKeys = 0; }
         clearTimeout(_fakeSaveT);
         _fakeSaveT = 0;
         try { localStorage.removeItem(FAKE_LS_KEY); } catch (e) { }
@@ -359,6 +415,8 @@
                 var tx = _fakeDb.transaction(FAKE_STORE, 'readwrite');
                 tx.objectStore(FAKE_STORE).clear();
             } catch (eDb) { }
+        } else if (typeof indexedDB !== 'undefined') {
+            _fakeClearPending = true;
         }
     }
 
