@@ -46,7 +46,9 @@
             var lay = this.serverType === 'garix' ? this._lmWuLay.garix : undefined;
             var rem = this._lmWorldWalk(view, offset, null, lay);
             if (rem < 0) return false;
-            if (!mem) return true;
+            /* Garix has its own record/identity apply path. Its sentinel-terminated remove list
+             * must not be interpreted by this agar/legacy identity scanner. */
+            if (!mem || lay) return true;
             var str = /** @param {number} at */ function (at: number) {
                 for (var text = ''; view[at]; at++) text += String.fromCharCode(view[at]);
                 try { return decodeURIComponent(escape(text)); } catch (e) { return text; }
@@ -76,7 +78,7 @@
                 if (skin !== null) e.skin = skin;
                 if (named) { e.name = name; e.named = true; }
                 if (accKnown) { e.acc = view.readUInt32LE(r.acc); e.accKnown = true; }
-            }, lay);
+            });
             for (n = view.readUInt16LE(rem), i = 0; i < n; i++) mem.delete(view.readUInt32LE(rem + 2 + 4 * i));
             return true;
         },
