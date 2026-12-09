@@ -1621,6 +1621,24 @@ let fmInflateProbe = () => Promise.resolve();
             out.push(key241(o, true, [241, 7, 0, 0, 0]) + '|' + key241(o, true, [241, 7, 0, 0, 0, 49, 46, 48]) + '|' + key241(o, false, [241, 7, 0, 0, 0]));
         check('fzspect: opcode 241 without a server version on a keyed unit, tile and follow view closes the socket (no silent socket without a client key); with one the key is made, without the cipher nothing closes (' + out.join() + ')', out.join() === '1:null|0:4321|0:null,1:null|0:4321|0:null,1:null|0:4321|0:null');
     }
+    /* fzspect: an opcode 64 border whose span is finite but whose centre overflows (top -1e308, bottom
+     * -9.7e307: top + bottom is -Infinity) fixed the frame at an infinite offset (mapOffsetY, the camera
+     * and every cell's y Infinity); it is refused (counted) as any invalid border, through the packet
+     * and setMapOffset, and the next whole border fixes the frame */
+    {
+        const b64 = (l, t, r, b) => { const d = new DataView(new ArrayBuffer(33)); d.setUint8(0, 64); [l, t, r, b].forEach((v, i) => d.setFloat64(1 + 8 * i, v, true)); return [...new Uint8Array(d.buffer)]; };
+        const ctx = fmEnv(), t = mk(ctx, { integrity: false }), t2 = mk(ctx, { tile: 4, integrity: false });
+        /* the sends of the frame's spectate step: not what is checked here */
+        vm.runInContext('function lmSendCipherSequence() { return true; }', ctx);
+        t.mapOffsetFixed = false;
+        t2.mapOffsetFixed = false;
+        const y0 = t.mapOffsetY, v0 = t.viewY;
+        t.onmessage(msg(b64(-7071, -1e308, 7071, -9.7e307)));
+        t2.setMapOffset(-1e308, -7071, -9.7e307, 7071);
+        const refused = !t.mapOffsetFixed && !t2.mapOffsetFixed && t._lmDecodeErrors === 1 && t.mapOffsetY === y0 && t.viewY === v0;
+        t.onmessage(msg(b64(-7071, -7071, 7071, 7071)));
+        check('fzspect: an opcode 64 border whose centre overflows is refused (no frame at an infinite offset), the next whole one is taken (' + refused + ' ' + t.mapOffsetFixed + ' ' + t.mapOffsetY + ')', refused && t.mapOffsetFixed && t.mapOffsetY === 0 && t.viewY === 0 && t._lmDecodeErrors === 1);
+    }
     /* P06 NET-TQRUN: the tile queue's accounting on one fake clock (performance.now and Date.now);
      * the age shed costs shedCost ms, the handlers add their own ms; tileQSlice snapshots the queue
      * (head, length, slices posted) when it reports */

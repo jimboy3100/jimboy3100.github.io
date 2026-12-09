@@ -649,10 +649,12 @@
          */
         /** @param {number} l @param {number} t @param {number} r @param {number} b @returns {boolean} */
         _lmAcceptBorder(l, t, r, b) {
-            /* as setMapOffset: a span that overflows (-1e308 .. 1e308) is no border either */
+            /* as setMapOffset: a span that overflows (-1e308 .. 1e308) is no border either, nor one whose
+             * centre does (-1e308 .. -9e307: the sum is -Infinity, the frame's offset and camera Infinity) */
             if (!Number.isFinite(l) || !Number.isFinite(t) ||
                 !Number.isFinite(r) || !Number.isFinite(b) ||
-                !(r - l >= 1 && r - l < Infinity && b - t >= 1 && b - t < Infinity))
+                !(r - l >= 1 && r - l < Infinity && b - t >= 1 && b - t < Infinity) ||
+                !Number.isFinite(l + r) || !Number.isFinite(t + b))
                 return false;
             this.viewMinX = l;
             this.viewMinY = t;
@@ -718,9 +720,11 @@
         setMapOffset(left, top, right, bottom) {
             /* four finite numbers with max at least 1 above min on both axes and a finite span, as the
              * main client's _lmBorderValid: Math.abs took a reversed border (min > max) and fixed a frame
-             * from it; -1e308 .. 1e308 fixed one of scale 0 (_lmKX: LM_WORLD_SIZE / Infinity) */
+             * from it; -1e308 .. 1e308 fixed one of scale 0 (_lmKX: LM_WORLD_SIZE / Infinity); a centre that
+             * overflows (-1e308 .. -9e307) one at an infinite offset (mapOffsetX/Y, the camera, every cell) */
             if (!(Number.isFinite(left) && Number.isFinite(top) && Number.isFinite(right) && Number.isFinite(bottom) &&
-                right - left >= 1 && bottom - top >= 1 && right - left < Infinity && bottom - top < Infinity))
+                right - left >= 1 && bottom - top >= 1 && right - left < Infinity && bottom - top < Infinity &&
+                Number.isFinite(left + right) && Number.isFinite(top + bottom)))
                 return;
             if (this._lmServerType === 'expandingland' || (this._lmServerType == null && legendmod.isLegendWorld)) {
                 this._lmServerType = 'expandingland';
