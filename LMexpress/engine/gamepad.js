@@ -82,6 +82,8 @@
     var prevPressed = [], padSeen = [], frameNo = 0, padList = [], holdWanted = {};
     /** @type {Record<string, boolean>} */
     var holdActive = {}; // hotkey id -> keyDown sent, keyUp not yet
+    /** @type {Record<string, number>} */
+    var holdFocus = {}; // hotkey id -> lmMbPlayers.focusSeq at its keyDown (isHeld)
     /* per pad index, per button: its hold press is live (pressed while the game took it). A hold that
      * the menu, typing or the Gamepad window cut stays cut until the button is let go: after the
      * menu closes it does not start again, on the player the focus moved to meanwhile, without a
@@ -459,6 +461,8 @@
         for (id in wanted) {
             if (wanted[id] && !holdActive[id]) {
                 holdActive[id] = true;
+                var reg = window.lmMbPlayers;
+                holdFocus[id] = reg ? +reg.focusSeq || 0 : 0;
                 hk(id, false);
             }
         }
@@ -932,8 +936,9 @@
             }
         },
         buttonDown: function (b, i) { return buttonDown(b, i, opt('gamepadTrigger')); },
-        /* true while a button holds this hotkey command (the radial menu does not release it) */
-        isHeld: function (id) { return !!(hasOwn(holdActive, id) && holdActive[id]); },
+        /* true while a button holds this hotkey command (the radial menu does not release it); with
+         * focus >= 0 only a hold that started at that lmMbPlayers.focusSeq (input-handlers.js _lmInputHeld) */
+        isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
         suggestDeadzone: suggestDeadzone,
         testRumble: function (pad) { return rumble(pad, 250, 0.7, true); },
         canVibrate: canVibrate,

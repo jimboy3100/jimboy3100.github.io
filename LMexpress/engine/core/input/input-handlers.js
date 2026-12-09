@@ -369,6 +369,19 @@
     var _lmKeyPressId = {};
     /** @type {Record<number, number>} */
     var _lmMousePressId = {};
+    /* The holds a change of the player you control ends (application._lmFocusInputEnd): a key, mouse or
+     * pad button still down from before the change starts nothing on the player switched to, so it does
+     * not keep such a hold on for it either (_lmInputHeld). Zoom and chat history are the view's, not a
+     * player's: they stay held. */
+    /** @type {Record<string, boolean>} */
+    var _lmFocusHolds = { 'hk-macroFeed': true, 'hk-bots-macrofeed': true, 'hk-dance': true, 'hk-limitposition': true, 'hk-scanTrick': true };
+    /** @returns {number} the change counter of the player you control (lmMbPlayers.focusSeq) */
+    function _lmFocusNow() { var r = window.lmMbPlayers; return r ? +r.focusSeq || 0 : 0; }
+    /* key name / mouse button -> _lmFocusNow() at its press */
+    /** @type {Record<string, number>} */
+    var _lmKeyFocus = {};
+    /** @type {Record<number, number>} */
+    var _lmMouseFocus = {};
     /* hotkey name -> command its keydown ran: the keyup releases that one, also when the key
      * was unbound or bound to another command while held (a hold such as Scan Trick or macro
      * feed stayed on until the window lost focus) */
@@ -473,6 +486,7 @@
         if (((!_isTypingTarget && !_isUiKey) || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
             _lmHeldByCode[event.keyCode] = pressedKey;
             _lmKeyPressId[pressedKey] = ++_lmPressSeq;
+            _lmKeyFocus[pressedKey] = _lmFocusNow();
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
                 /* the menu opened by hand is the player's: no unit's spawn hides it (the death
                  * menu's latch, Spect.beforecalculation) */
@@ -611,52 +625,54 @@
         if (!hotkeysCommand[command] || !hotkeysCommand[command].keyDown)
             return;
         _lmMouseCmdHeld[which] = command;
+        _lmMouseFocus[which] = _lmFocusNow();
         hotkeysCommand[command].keyDown();
     }
     /* true while a key, mouse button or gamepad button holds this hotkey command: the input
      * that pressed a hold command owns its release (radial menu presses check it) */
-    /* Original press-time command identity for keyboard holds (#134 LM-B31), ignoring live rebinds/bind fields. */
-    function _lmHeldKeyboardCommand(command) {
+    /* Original press-time command identity for keyboard holds (#134 LM-B31), ignoring live rebinds/bind fields.
+     * focus >= 0: only a key pressed at that focus (_lmFocusNow) */
+    function _lmHeldKeyboardCommand(command, focus) {
         for (var k in keyBlind) {
             if (!keyBlind[k])
                 continue;
             var cmd = Object.prototype.hasOwnProperty.call(_lmHeldCmd, k) ? _lmHeldCmd[k] : hotkeys[k];
-            if (cmd === command)
+            if (cmd === command && (focus < 0 || _lmKeyFocus[k] === focus))
                 return true;
         }
+        return false;
+    }
+    /* A key, mouse button or pad button holds this command. One of _lmFocusHolds counts only when
+     * pressed since the last change of the player you control: held from before the change (E kept
+     * down across Tab), a release of the input pressed for the new player (the mouse button bound to
+     * macro feed, a pad button) kept that player's feed or Dance going until the old key was let go. */
+    /** @param {string} command @returns {boolean} */
+    function _lmInputHeld(command) {
+        var f = Object.prototype.hasOwnProperty.call(_lmFocusHolds, command) ? _lmFocusNow() : -1;
+        if (_lmHeldKeyboardCommand(command, f))
+            return true;
+        for (var w in _lmMouseCmdHeld) {
+            if (_lmMouseCmdHeld[w] === command && (f < 0 || _lmMouseFocus[w] === f))
+                return true;
+        }
+        try {
+            if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld(command, f))
+                return true;
+        }
+        catch (e) { }
         return false;
     }
     window._lmHotkeyHeld = /** @param {string} command @returns {boolean} */ function (command) {
         if (!command)
             return false;
-        if (_lmHeldKeyboardCommand(command))
-            return true;
-        for (var w in _lmMouseCmdHeld) {
-            if (_lmMouseCmdHeld[w] === command)
-                return true;
-        }
-        try {
-            if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld(command))
-                return true;
-        }
-        catch (e) { }
-        return false;
+        return _lmInputHeld(command);
     };
     /* true while a key, mouse button, gamepad button or the phone Feed button bound to macro feed is
      * still held (the gamepad and the phone button clear their own hold before they release: letting
      * E go stopped a feed the pad or the Feed button held) */
     window._lmMacroFeedHeld = function () {
-        if (_lmHeldKeyboardCommand('hk-macroFeed'))
+        if (_lmInputHeld('hk-macroFeed'))
             return true;
-        for (var w in _lmMouseCmdHeld) {
-            if (_lmMouseCmdHeld[w] === 'hk-macroFeed')
-                return true;
-        }
-        try {
-            if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld('hk-macroFeed'))
-                return true;
-        }
-        catch (e) { }
         try {
             if (typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld())
                 return true;

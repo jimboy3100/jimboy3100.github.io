@@ -4076,6 +4076,27 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     ].join(' ');
     check('gamepad: a radial menu held by a pad button closes without running its command when the menu, Start or the Gamepad window cuts the hold; letting the button go runs it',
         rr === 'menu:radial:open,radial:close start:radial:open,radial:close window:radial:open,radial:close release:radial:open,radial:run', rr);
+    /* a key held across a change of the player you control (lmMbPlayers.focusSeq; _lmFocusInputEnd ended its
+     * hold) does not hold the command for the player switched to: D (Dance) down on P1, Tab, pad X (Dance)
+     * pressed and let go for P2 ended Dance only when D was let go too; E (macro feed) or pad B down from
+     * before the switch kept the feed a new press started for P2 going after that press was let go */
+    {
+        const h = build({ 2: 'hk-dance' });
+        const reg = { focusSeq: 0 };
+        h.ctx.lmMbPlayers = reg;
+        const switchTo = () => { reg.focusSeq++; h.st.dance = false; }; /* Tab: _lmFocusInputEnd ends Dance */
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        h.key(68, true);                          /* D: Dance on P1 */
+        switchTo();
+        h.btn(2, true); h.frame();                /* pad X pressed for P2 */
+        const on = h.st.dance;
+        h.btn(2, false); h.frame();               /* X let go, D still down */
+        const row = ['dance:' + on + ',' + h.st.dance];
+        h.key(69, true); const eNow = fed(); switchTo(); row.push('key:' + eNow + ',' + fed()); h.key(69, false);
+        h.btn(1, true); h.frame(); const bNow = fed(); switchTo(); row.push('pad:' + bNow + ',' + fed());
+        check('#146 a key or pad button held across a change of the player you control does not keep Dance or the macro feed on for the player switched to',
+            row.join(' ') === 'dance:true,false key:true,false pad:true,false', row.join(' '));
+    }
 }
 
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
