@@ -3665,6 +3665,66 @@ let fmInflateProbe = () => Promise.resolve();
         console.log(JSON.stringify({ queuedBefore, queuedAfterSweep, recovered, lateOk, heldWhileConverting, freedAfterConvert, stHeld, stGone, stAgain, posts: posted.map((p) => p.url) }));
     check('gif-skins: stuck decodes end at the job deadline (worker replaced, late answer dropped), a freed queued animation leaves the queue, a result holds its slot until converted, a static picture is forgotten when not drawn (#146 LM-ANIM-01..04)', ok);
 }
+/* RA-12-02 regression: stable source identities, replacement of negative/ready entries, and a late obsolete reply. */
+{
+    let clock = 1000;
+    const posted = [];
+    class RevisionWorker {
+        constructor() {
+            this.onmessage = null;
+        }
+        postMessage(m) { posted.push({ id: m.id, blob: m.blob, w: this }); }
+        terminate() { }
+    }
+    const ctx = {
+        performance: { now: () => clock }, setTimeout: () => 1, clearTimeout() { },
+        setInterval: () => 7, clearInterval() { },
+        Worker: RevisionWorker, Blob: class {
+        }, URL: { createObjectURL: () => 'blob:gif' }, ImageData: class {
+        },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), ctx);
+    const gs = ctx.LM.skins.gifSkins, url = 'revision.gif';
+    const a = { size: 1 }, b = { size: 1 }, c = { size: 1 }, d = { size: 1 };
+    const staticResult = { ok: false, why: 'static', size: 0, frames: [], ms: [] };
+    const readyResult = () => ({ ok: true, why: '', size: 1, frames: [new ArrayBuffer(4), new ArrayBuffer(4)], ms: [100, 100] });
+    const reply = (blob, r) => {
+        const p = posted.find(x => x.blob === blob);
+        if (p && p.w.onmessage)
+            p.w.onmessage({ data: { id: p.id, r } });
+    };
+    gs.frame(url, { _lmBlob: a }, null);
+    reply(a, staticResult);
+    clock += 60000;
+    gs.frame(url, { _lmBlob: a }, null); /* new wrapper, identical source */
+    const stableNegative = posted.length === 1 && gs.stats().running === 0;
+    gs.frame(url, { _lmBlob: b }, null);
+    reply(b, readyResult());
+    const bKey = gs.frame(url, { _lmBlob: b }, null)?.key;
+    const replacedNegative = !!bKey && posted.length === 2 && gs.stats().bytes === 8;
+    const cPending = gs.frame(url, { _lmBlob: c }, null) === null;
+    const releasedReady = gs.stats().bytes === 0;
+    gs.frame(url, { _lmBlob: d }, null);
+    reply(c, readyResult()); /* superseded while decoding: its slot settles, frames must not publish */
+    const staleDropped = gs.frame(url, { _lmBlob: d }, null) === null && gs.stats().running === 1 && gs.stats().bytes === 0;
+    reply(d, readyResult());
+    const dKey = gs.frame(url, { _lmBlob: d }, null)?.key;
+    const replacementReady = !!dKey && dKey !== bKey && gs.stats().running === 0 && gs.stats().bytes === 8 &&
+        posted.length === 4 && gs.stats().held === 1;
+    const noBlob = {};
+    gs.frame('no-blob.gif', noBlob, null);
+    const plainPost = posted[posted.length - 1];
+    if (plainPost.w.onmessage)
+        plainPost.w.onmessage({ data: { id: plainPost.id, r: staticResult } });
+    gs.frame('no-blob.gif', noBlob, null);
+    const stableNoBlob = posted.length === 5;
+    check('RA-12-02: replacement invalidates negative/ready animation, same Blob or picture is stable, superseded reply cannot publish', stableNegative && replacedNegative &&
+        cPending && releasedReady && staleDropped && replacementReady && stableNoBlob);
+}
+/* end RA-12-02 */
 /* An animated skin download that stalls after its headers ends at the decoder's deadline as an error tried again
  * later: it held one of the two decode slots for good (two of them stopped every later animated skin). */
 async function gifFetchDeadline() {

@@ -439,9 +439,8 @@
      * (#146 LM-ANIM-01); NEG_IDLE: a not animated or failed entry not drawn for that long is forgotten
      * (#146 LM-ANIM-04) */
     var JOB_MS = 60000, NEG_IDLE = 300000;
-    /* state: 0 decoding, 1 ready, 2 not animated or failed (until retryAt) */
-    /** @type {Map<string, LmGifEntry>} */
     var entries = new Map();
+    var sourceIds = new WeakMap(), sourceSerial = 0;
     /** @type {LmGifEntry[]} */
     var queue = [];
     var running = 0, serial = 0, jobId = 0, bytesHeld = 0;
@@ -755,13 +754,27 @@
      */
     function frame(url, src, dr) {
         var t = nowMs();
-        var e = entries.get(url);
+        var e = entries.get(url), sourceId = 0;
+        if (src && !src._failed) {
+            var source = src._lmBlob || src;
+            sourceId = sourceIds.get(source) || 0;
+            if (!sourceId) {
+                sourceId = ++sourceSerial;
+                sourceIds.set(source, sourceId);
+            }
+            if (e && e.sourceId !== sourceId) {
+                /* free removes a queued entry and its Blob; an active job retains its slot until
+                 * settle observes the replaced entry. Ready frames and negative decisions are obsolete. */
+                free(e);
+                e = undefined;
+            }
+        }
         if (!e) {
             /* only once the static picture loaded: it passed loadSkin's checks (no blank, no failure) */
             if (!src || src._failed)
                 return null;
             e = {
-                url: url, serial: ++serial, state: 0, blob: src._lmBlob || null, depth: depth(),
+                url: url, serial: ++serial, sourceId: sourceId, state: 0, blob: src._lmBlob || null, depth: depth(),
                 frames: [], keys: [], ends: [], dur: 0, bytes: 0, lastDraw: t, retryAt: 0,
                 shown: -1, cur: 0, curFrom: 0, curTo: 0
             };

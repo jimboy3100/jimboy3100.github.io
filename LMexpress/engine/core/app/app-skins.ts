@@ -5,6 +5,29 @@
 (function () {
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
 
+    /* The failed-URL bound applies to every insertion, including a cancelled retry restoring its
+     * old entry (#146 RA-12-03). Forget expired/clock-rollback entries first, with their companion
+     * counters; if still over capacity, drop the oldest remaining entries, keeping a fresh failure. */
+    function trimFailedSkinURLs(app: LmApplication, keep: string, now: number): void {
+        var fails = app._failedSkinURLs;
+        if (!fails || Object.keys(fails).length <= 500) return;
+        function forget(key: string): void {
+            delete fails![key];
+            if (app._failedSkinRetries) delete app._failedSkinRetries[key];
+            if (app._failedSkinCors) delete app._failedSkinCors[key];
+        }
+        for (var key in fails) {
+            if (!(now - fails[key] >= 0 && now - fails[key] < 600000)) forget(key);
+        }
+        var left = Object.keys(fails), drop = left.length - 500;
+        for (var i = 0; i < left.length && drop > 0; i++) {
+            var old = left[i];
+            if (old === undefined || old === keep) continue;
+            forget(old);
+            drop--;
+        }
+    }
+
     window._lmMergeDescriptors(application, {
         loadSkin(img, url, animated, isPriority) {
             var app = this;
@@ -416,30 +439,7 @@
                     } else {
                         delete _lmCorsFails[url];
                     }
-                    /* bounded: past 500 failed URLs, those whose longest cooldown (10 min) is over
-                     * are forgotten with their retry count (asked again, they load as a new URL) */
-                    if (Object.keys(_lmFails).length > 500) {
-                        for (var _lmFk in _lmFails) {
-                            /* or failed before a wall clock set back (a negative time): kept, the map grew past 500 */
-                            if (!(_lmFailNow - _lmFails[_lmFk] >= 0 && _lmFailNow - _lmFails[_lmFk] < 600000)) {
-                                delete _lmFails[_lmFk];
-                                if (app._failedSkinRetries) delete app._failedSkinRetries[_lmFk];
-                                delete _lmCorsFails[_lmFk];
-                            }
-                        }
-                        /* still past 500 (a stream of different URLs that fail within 10 min: skin URLs other
-                         * players or a server send) the oldest failures are forgotten too, this one last: the map,
-                         * and this pass that every failure past 500 runs, stayed unbounded for those 10 min */
-                        var _lmFLeft = Object.keys(_lmFails), _lmFDrop = _lmFLeft.length - 500;
-                        for (var _lmFi = 0; _lmFi < _lmFLeft.length && _lmFDrop > 0; _lmFi++) {
-                            var _lmFOld = _lmFLeft[_lmFi];
-                            if (_lmFOld === undefined || _lmFOld === url) continue;
-                            _lmFDrop--;
-                            delete _lmFails[_lmFOld];
-                            if (app._failedSkinRetries) delete app._failedSkinRetries[_lmFOld];
-                            delete _lmCorsFails[_lmFOld];
-                        }
-                    }
+                    trimFailedSkinURLs(app, url, _lmFailNow);
                     if (_lmFirstFail) console.warn("[LM] Skin URL failed to load: " + url);
                 }
             };
@@ -944,11 +944,15 @@
                      * retry; dropped, it failed nothing: both are put back as they were (past the cooldown, so the
                      * next ask retries at once). The count stayed without its failure entry, so the 500 bound
                      * never removed it and the next failure's cooldown doubled once more */
-                    if (app._failedSkinURLs && app._failedSkinURLs[url] === undefined) app._failedSkinURLs[url] = failTime;
+                    if (!app._failedSkinURLs || app._failedSkinURLs[url] !== undefined) return;
+                    app._failedSkinURLs[url] = failTime;
                     if (app._failedSkinRetries) {
                         if (failRetries) app._failedSkinRetries[url] = failRetries;
                         else delete app._failedSkinRetries[url];
                     }
+                    /* another request may have filled the cache while this retry waited. An expired
+                     * restored entry can be evicted by the same policy as any other old failure. */
+                    trimFailedSkinURLs(app, url, Date.now());
                 });
             };
 

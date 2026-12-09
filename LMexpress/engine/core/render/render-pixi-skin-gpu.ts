@@ -28,8 +28,24 @@
                 this.glSkinNodeMap = new WeakMap();
             }
 
-            var existingLayer = this.glSkinNodeMap.get(node);
+            /* #146 RA-12-01: transfer a key away from a different picture before the resident-node
+             * fast path or the pending-node lookup. The replacement can already own another key's
+             * decode or layer. Leave the old job's other aliases, node identity and native reservation
+             * alone; its eventual success or failure must no longer publish the transferred key. */
+            var pend = this._lmSkinPend;
+            var byKey = pend && typeof sourceNode === 'string' ? pend.keys[sourceNode] : null;
+            if (byKey && byKey.gen !== this._lmGlGen) {
+                this._lmUnlinkSkinJob(byKey);
+                byKey = null;
+            }
+            if (pend && byKey && byKey.node !== node && typeof sourceNode === 'string') {
+                delete pend.keys[sourceNode];
+                var _ki = byKey.keys.indexOf(sourceNode);
+                if (_ki >= 0) byKey.keys.splice(_ki, 1);
+                byKey = null;
+            }
 
+            var existingLayer = this.glSkinNodeMap.get(node);
             if (typeof existingLayer === 'number') {
                 if (typeof sourceNode === 'string' && this.glSkinMap) {
                     this.glSkinMap[sourceNode] = existingLayer;
@@ -39,29 +55,13 @@
             }
 
             /* already being decoded for the GPU (see _lmQueueSkinUpload): body only until then */
-            var pend = this._lmSkinPend;
             if (pend) {
-                /* the node's job and the key's job are looked up apart: a job of an earlier
-                 * context under either loses only its pending identity (#74 PX-SKIN-PENDING-EPOCH);
-                 * its decode keeps its bytes until it settles or the ready queue drops it */
+                /* a job of an earlier context loses only its pending identity; its decode keeps
+                 * its bytes until it settles or the ready queue drops it (#74 PX-SKIN-PENDING-EPOCH) */
                 var byNode = pend.nodes.get(node);
-                var byKey = typeof sourceNode === 'string' ? pend.keys[sourceNode] : null;
                 if (byNode && byNode.gen !== this._lmGlGen) {
                     this._lmUnlinkSkinJob(byNode);
                     byNode = undefined;
-                }
-                if (byKey && byKey.gen !== this._lmGlGen) {
-                    this._lmUnlinkSkinJob(byKey);
-                    byKey = null;
-                }
-                /* #146 LM-COMBO-GPU-PENDING-REVISION: the key's job of another picture (a replacement, a
-                 * graphics change) loses only that key: the new picture queues its own job. Folded into the
-                 * old one, it kept it fresh (seen) and never queued while that decode had not settled. */
-                if (!byNode && byKey && byKey.node !== node && typeof sourceNode === 'string') {
-                    delete pend.keys[sourceNode];
-                    var _ki = byKey.keys.indexOf(sourceNode);
-                    if (_ki >= 0) byKey.keys.splice(_ki, 1);
-                    byKey = null;
                 }
                 var pendJob = byNode || byKey;
                 /* a decode that has not settled in _lmSkinDecodeMs: its picture goes the main-thread way
