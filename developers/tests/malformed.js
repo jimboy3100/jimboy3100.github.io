@@ -802,7 +802,7 @@ compressedLimits('');
         class CustomEvent {
             constructor(t) { this.type = t; }
         }
-        const pq = ui('ui/popup-queue.js', { CustomEvent, document: { dispatchEvent: (e) => { events.push(e.type.replace('lm-config-popup-', '')); return true; }, querySelector: () => null, body: null } });
+        const pq = ui('ui/popup-queue.js', { CustomEvent, document: { dispatchEvent: (e) => { events.push(e.type.replace('lm-config-popup-', '')); return true; }, querySelector: () => null, querySelectorAll: () => [], body: null } });
         const enqueue = pq.LM.ui.enqueueAgarConfigPopup;
         enqueue({ open: (done) => { done('immediate'); return true; } });
         const sync = events.join(), syncActive = pq._lmConfigPopupActive;
