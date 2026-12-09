@@ -2278,12 +2278,16 @@ let fmInflateProbe = () => Promise.resolve();
             Object.assign(c, {
                 _lmProtoRoot: { lookupType: (n) => n === 'Data' ? {} : { decode: (u8) => ({ type: u8[0] }) } },
                 DecompressionStream: class {
+                    constructor() {
+                        this.writable = {};
+                        this.readable = { getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve(), releaseLock() { } }; } };
+                    }
                 },
                 Blob: class {
                     constructor(parts) { this.tag = parts[0][0]; }
                     stream() {
                         started.push(this.tag);
-                        return { pipeThrough: () => ({ getReader: () => { let step = 0; return { read: () => step++ === 0 ? new Promise((res) => { gates.push(() => res({ done: false, value: new Uint8Array([62]) })); }) : Promise.resolve({ done: true }), cancel: () => Promise.resolve() }; } }) };
+                        return { pipeThrough: (decoder) => decoder.readable, pipeTo: () => Promise.resolve() };
                     }
                 }
             });

@@ -8871,30 +8871,31 @@ pending.push((async () => {
         /* LM-B28: test global waiter cap & stale epoch eviction using real decodeCompressedMobileData */
         const gates: Array<() => void> = [];
         let activeReaders = 0, peakActiveReaders = 0;
+        const makeInflateReader = () => ({
+            getReader() {
+                let step = 0;
+                return {
+                    read() {
+                        if (step++ === 0) return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
+                        activeReaders--;
+                        return Promise.resolve({ done: true, value: undefined });
+                    },
+                    cancel() { activeReaders--; return Promise.resolve(); },
+                    releaseLock() { }
+                };
+            }
+        });
         npCtx.Blob = class {
             stream() {
                 activeReaders++;
                 if (activeReaders > peakActiveReaders) peakActiveReaders = activeReaders;
-                return {
-                    pipeThrough() {
-                        return {
-                            getReader() {
-                                let step = 0;
-                                return {
-                                    read() {
-                                        if (step++ === 0) return new Promise((res) => gates.push(() => res({ done: false, value: new Uint8Array([8, 20]) })));
-                                        activeReaders--;
-                                        return Promise.resolve({ done: true, value: undefined });
-                                    },
-                                    cancel() { activeReaders--; return Promise.resolve(); }
-                                };
-                            }
-                        };
-                    }
-                };
+                return { pipeThrough: makeInflateReader, pipeTo: () => Promise.resolve() };
             }
         };
-        npCtx.DecompressionStream = class { };
+        npCtx.DecompressionStream = class {
+            writable = {};
+            readable = makeInflateReader();
+        };
         let epoch1Valid = true;
         const stalePs: Array<Promise<unknown>> = [];
         for (let i = 0; i < 68; i++) stalePs.push(npApi.decodeCompressedMobileData(new Uint8Array([1]), () => epoch1Valid).catch((e) => e));
@@ -8936,8 +8937,8 @@ pending.push((async () => {
 
         /* #146 LM-B28: exercise the generated semaphore directly. Fresh VM per scenario,
          * and observe settlement after tick() rather than await a potentially orphaned waiter. */
-        const inflateFixture = () => {
-            const ctx: Record<string, unknown> = { console, Promise, Error, Uint8Array };
+        const inflateFixture = (extra: Record<string, unknown> = {}) => {
+            const ctx: Record<string, unknown> = { console, Promise, Error, Uint8Array, ...extra };
             ctx.window = ctx;
             vm.createContext(ctx);
             vm.runInContext(npJs, ctx);
@@ -9081,6 +9082,50 @@ pending.push((async () => {
                 capacityOk && owners.every(o => o.settled && o.ok) &&
                 queued.slice(0, 64).every((o, i) => o.settled && o.ok && o.value === i) &&
                 started.length === 64 && started.every((v, i) => v === i) && inflateIdle(f));
+        }
+
+        /* RA-05-03: a permit covers the entire decoder pipeline, including cancellation.
+         * Run through the actual emitted public decoder, with independently gated stream ends. */
+        for (const cancelRejects of [false, true]) {
+            let finishReader!: () => void, finishPipe!: () => void, cancelCalls = 0, decoded = 0;
+            const readerSettlement = new Promise<void>((resolve, reject) => {
+                finishReader = cancelRejects ? () => reject(new Error('cancel rejected')) : resolve;
+            });
+            const pipeSettlement = new Promise<void>((resolve) => { finishPipe = resolve; });
+            const readable = {
+                getReader: () => ({
+                    read: () => Promise.resolve({ done: false, value: new Uint8Array(16 * 1024 * 1024 + 1) }),
+                    cancel: () => { cancelCalls++; return readerSettlement; },
+                    releaseLock() { }
+                })
+            };
+            const f = inflateFixture({
+                _lmProtoRoot: { lookupType: () => ({ decode: () => { decoded++; return {}; } }) },
+                Blob: class { stream() { return { pipeThrough: () => readable, pipeTo: () => pipeSettlement }; } },
+                DecompressionStream: class { writable = {}; readable = readable; }
+            });
+            const unblock: Array<() => void> = [];
+            const owners = Array.from({ length: 3 }, () =>
+                observeInflate(f._lmWithInflateSlot(() => new Promise<void>(resolve => unblock.push(resolve)))));
+            const oversized = observeInflate(f.decodeCompressedMobileData(new Uint8Array([1])));
+            const successor = observeInflate(f._lmWithInflateSlot(async () => 9));
+            await tick();
+            const beforeCancel = cancelCalls === 1 && !oversized.settled && !successor.settled &&
+                f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 1;
+            finishReader();
+            await tick();
+            const afterCancel = !oversized.settled && !successor.settled &&
+                f._lmActiveInflates === 4 && f._lmInflateWaiters.length === 1;
+            finishPipe();
+            await tick();
+            const afterPipe = oversized.settled && !oversized.ok &&
+                (oversized.error as Error | undefined)?.name === 'RangeError' && decoded === 0 &&
+                successor.settled && successor.ok && successor.value === 9;
+            unblock.forEach(resolve => resolve());
+            await tick();
+            check('proto RA-05-03: oversized output retains permit until reader and input settle (cancel rejects=' + cancelRejects + ')',
+                beforeCancel && afterCancel && afterPipe && owners.every(o => o.settled && o.ok) && inflateIdle(f),
+                JSON.stringify({ beforeCancel, afterCancel, afterPipe, cancelCalls, decoded }));
         }
 
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
