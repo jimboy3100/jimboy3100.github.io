@@ -543,6 +543,10 @@
         }
 
         var view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+        /* #146 RA-17-04: dimensions are IHDR fields, not arbitrary bytes in the first chunk. */
+        if (view.getUint32(8, false) !== 13 || String.fromCharCode(pngBytes[12], pngBytes[13], pngBytes[14], pngBytes[15]) !== 'IHDR') {
+            return { valid: false, error: _t('lmx.sd.pngTruncated') };
+        }
         var width = view.getUint32(16, false);
         var height = view.getUint32(20, false);
         var bitDepth = pngBytes[24];
@@ -560,6 +564,11 @@
                 pngBytes[offset + 4], pngBytes[offset + 5], pngBytes[offset + 6], pngBytes[offset + 7]
             );
             if (offset + 12 + chunkLength > pngBytes.length) {
+                return { valid: false, error: _t('lmx.sd.pngTruncated') };
+            }
+            if ((chunkType === 'IHDR' && offset !== 8) ||
+                (chunkType === 'PLTE' && plteBytes !== -1) ||
+                (chunkType === 'IEND' && chunkLength !== 0)) {
                 return { valid: false, error: _t('lmx.sd.pngTruncated') };
             }
             if (chunkType === 'PLTE') {
