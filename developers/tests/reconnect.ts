@@ -7089,6 +7089,82 @@ pending.push((async () => {
         exOk, expired.join(' '));
 })();
 
+/* #146 LM-CONCEPT-PARTY-01..03, the party of the game server's address (the real createServerToken of
+ * app-server-session.js with its server codec, app-party-state.js setParty and the flushes):
+ * 03: another party_id on the same arena kept the old party's roster, chat users, target and skins (only a
+ *     server change reset them); 02: leaving the party on the same arena never sent the relay the empty party
+ *     (its sent-data cache was not marked stale); 01: a draft typed in the party box became the party at the next
+ *     relay update and flushed the skins, chat users and target. The world's cells and the game's life stay. */
+(function partyOfAddress(): void {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    interface PApp {
+        ws: string; serverToken: string; partyToken: string; teamPlayers: unknown[]; chatUsers: Record<string, string>; cells: Record<string, unknown>;
+        customSkinsMap: Record<string, string>; lastSentPartyToken: string; _lmRelayStale?: Record<string, boolean> | null;
+        createServerToken(): void; setParty(): void;
+    }
+    const box: Record<string, string> = { '#party-token': '', '#gamemode': ':party' };
+    const events: string[] = [];
+    let app: PApp | null = null;
+    const ogario = { play: true, playerColor: '#ff0000' };
+    try {
+        const g: Record<string, unknown> = {
+            console, $: (sel: string) => ({ length: 1, val: () => (box[sel] !== undefined ? box[sel] : '') }), application: {}, ogario,
+            _lmElTeamsActive: () => false, lmSetGameMode: Object.assign(() => { }, { copy(v: string, _w: unknown, a: { gameMode: string }) { a.gameMode = v; } }),
+            LMEvents: { _has: () => false }, _lmHostOnly: (w: string) => w, changeUrl: () => { }, RecordedArenasSpecifications: {}
+        };
+        g.window = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        const rg = rd('LMexpress/engine/core/boot/runtime-globals.js'), ss = rd('LMexpress/engine/core/app/app-server-session.js');
+        const ra = rg.indexOf('const ranges'), rb = rg.indexOf('];', rg.indexOf('const awsRegions')) + 2;
+        const ca = ss.indexOf('/* lm-server-codec:begin */'), cb = ss.indexOf('/* lm-server-codec:end */', ca);
+        if (ra < 0 || ca < 0 || cb < ca) throw new Error('the server codec is not found');
+        vm.runInContext(rg.slice(ra, rb) + '\n' + ss.slice(ca, cb) + '\nwindow.deriveServerIdentity = deriveServerIdentity;', ctx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-party-state.js'), ctx, { filename: 'app-party-state.js' });
+        vm.runInContext('application.createServerToken = ({' + sourceAst.symbols(ss, 'app-server-session.js').symbol('application/createServerToken') + '}).createServerToken;', ctx);
+        app = g.application as PApp;
+        Object.assign(app, {
+            serverToken: '', partyToken: '', teamPlayers: [], chatUsers: {}, cells: {}, customSkinsMap: {},
+            syncQuickPanels() { }, cancelTargeting() { events.push('cancelTargeting'); }
+        });
+    } catch (e) {
+        check('#146 LM-CONCEPT-PARTY: the real createServerToken and setParty load', false, e instanceof Error ? e.message : String(e));
+    }
+    if (!app) return;
+    const a = app;
+    const join = (ws: string): void => {
+        a.ws = ws; a.createServerToken();
+        box['#party-token'] = a.partyToken;
+    };
+    const fill = (): void => {
+        a.teamPlayers = [{ id: 1 }]; a.chatUsers = { 1: 'mate' }; a.customSkinsMap = { mate: 'https://s.example/m.png' }; a.cells = { 9: {} };
+        a.lastSentPartyToken = a.partyToken; a._lmRelayStale = null; events.length = 0; ogario.play = true;
+    };
+    join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
+    a.setParty();
+    fill();
+    join('wss://live-arena-abc.agar.io/?party_id=ZZZZZZ');
+    const p03 = { token: a.serverToken + '/' + a.partyToken, roster: a.teamPlayers.length, chat: Object.keys(a.chatUsers).length, skins: Object.keys(a.customSkinsMap).length, cells: Object.keys(a.cells).length, play: ogario.play, events: events.join() };
+    check('#146 LM-CONCEPT-PARTY-03: another party on the same arena resets the old party\'s roster, chat users, target and skins; cells and life stay',
+        p03.token === 'abc/ZZZZZZ' && p03.roster === 0 && p03.chat === 0 && p03.skins === 0 && p03.cells === 1 && p03.play === true && p03.events === 'cancelTargeting', JSON.stringify(p03));
+    fill();
+    join('wss://live-arena-abc.agar.io/?party_id=ZZZZZZ');
+    const same = a.teamPlayers.length === 1 && events.length === 0;
+    join('wss://live-arena-abc.agar.io/');
+    const left = { party: a.partyToken, stale: !!(a._lmRelayStale && a._lmRelayStale.lastSentPartyToken), sent: a.lastSentPartyToken, roster: a.teamPlayers.length };
+    check('#146 LM-CONCEPT-PARTY-02: leaving the party on the same arena marks the relay\'s party stale (the empty party goes out once); a reconnect to the same party resets nothing',
+        same && left.party === '' && left.stale && left.sent === '' && left.roster === 0, JSON.stringify({ same, left }));
+    join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
+    fill();
+    box['#party-token'] = 'XY';
+    a.setParty();
+    const draft = { party: a.partyToken, roster: a.teamPlayers.length, skins: Object.keys(a.customSkinsMap).length, events: events.join() };
+    box['#party-token'] = 'agar.io/#ABCDEF';
+    a.setParty();
+    check('#146 LM-CONCEPT-PARTY-01: a draft in the party box does not replace the party of the server\'s address nor flush its skins, chat users or target',
+        draft.party === 'ABCDEF' && draft.roster === 1 && draft.skins === 1 && draft.events === '' && a.partyToken === 'ABCDEF' && events.length === 0, JSON.stringify(draft));
+})();
+
 /* RELAY-GOLDEN: today's team relay on /ws, byte for byte (developers/tests/fixtures/relay-ws-golden.json).
  * The real scripts run on a fake window: standby-server.js (the relay wrapper: its socket, cache, keepalive
  * and retry), protocols/ppv7.js, app-core.js, app-party-state.js, app-chat-upload.js (sendChatMessage,

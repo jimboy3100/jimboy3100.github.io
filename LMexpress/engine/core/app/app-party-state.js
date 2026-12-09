@@ -34,6 +34,13 @@
                 value = value.split('#');
                 newValue = value[1];
             }
+            /* the party of the game server's address (createServerToken: agar.io's party_id) is the party we
+             * are in; other text in the box is a draft until a join connects with it (#146
+             * LM-CONCEPT-PARTY-01: a relay update or reconnect made a half-typed code the party and flushed
+             * the skins, chat users and target) */
+            if (this._lmWsParty && newValue !== this._lmWsParty) {
+                return;
+            }
             if (this.partyToken !== newValue) {
                 this.partyToken = newValue;
                 this.flushSkinsMap();

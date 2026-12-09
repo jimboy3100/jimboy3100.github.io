@@ -929,6 +929,9 @@ interface LmApplication {
     serverArena: string;
     serverToken: string;
     partyToken: string;
+    /* app-server-session.js createServerToken: the party_id of the game server's address ('' none); setParty
+     * keeps it against a draft in the party box */
+    _lmWsParty?: string;
     /* app-party-state.js: the party box's text ('' without it), read by the world core's spawn */
     readonly partyInput: string;
     tokenNeedToBtoa: boolean;

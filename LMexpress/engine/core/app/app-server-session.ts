@@ -130,6 +130,13 @@
             if ('serverIP' in identity) this.serverIP = /** @type {string} */ ((identity.serverIP) as string);
             if ('serverArena' in identity) this.serverArena = /** @type {string} */ ((identity.serverArena) as string);
             var text = identity.text;
+            /* the party of the address (agar.io's party_id) before and after: a change on the same server
+             * (arena) is a new party, whose roster, chat users, target, skins and relay data are not the old
+             * one's (#146 LM-CONCEPT-PARTY-03: they stayed; LM-CONCEPT-PARTY-02: leaving the party on the same
+             * server never told the relay the empty party). _lmWsParty: setParty keeps it (a draft in the box
+             * is no party) */
+            var prevWsParty = this._lmWsParty || '';
+            var sameServer = !!text && this.serverToken === text;
             if (text) {
                 if (this.serverToken !== text) {
                     this.serverToken = text;
@@ -147,9 +154,17 @@
                     this.partyToken = matchPartyId[1];
                     changeUrl();
                 }
+                this._lmWsParty = matchPartyId ? matchPartyId[1] : '';
+                if (sameServer && this._lmWsParty !== prevWsParty) {
+                    /* the relay's own data (roster, parties, the sent-data cache: the new party, an empty one
+                     * too, goes out again), chat users and target; the world's cells and the game's life stay */
+                    this._lmRelayFlush();
+                    this.flushSkinsMap();
+                }
             } else {
                 this.serverToken = '';
                 this.partyToken = '';
+                this._lmWsParty = '';
             }
         },
         updateServerInfo() {
