@@ -306,7 +306,7 @@ function loadCineVm(withDom) {
     const warnedOnTaint = env.tracked.warnCalls === 1;
     let exportBtn = null;
     for (const b of btns.values()) {
-        if (String(b.textContent || '').includes('Export Video'))
+        if (String(b.textContent || '').includes('cineExportVideo'))
             exportBtn = b;
     }
     if (exportBtn)
@@ -349,7 +349,7 @@ function loadCineVm(withDom) {
     };
     const host = doc.createElement('div');
     env.cine.mount(host);
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     if (expBtn)
         expBtn.click();
     const busyAtStart = env.cine.isBusy();
@@ -377,7 +377,7 @@ function loadCineVm(withDom) {
     };
     const host = doc.createElement('div');
     env.cine.mount(host);
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     if (expBtn)
         expBtn.click();
     const busyBeforeSwitch = env.cine.isBusy();
@@ -405,7 +405,7 @@ function loadCineVm(withDom) {
     const runRafs = () => { const fns = [...env.rafQueue.values()]; env.rafQueue.clear(); fns.forEach((f) => f()); };
     const host = doc.createElement('div');
     env.cine.mount(host);
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     if (expBtn)
         expBtn.click();
     runRafs(); /* beginCapture: the recorder starts */
@@ -458,7 +458,7 @@ function loadCineVm(withDom) {
     };
     const eHost = doc.createElement('div');
     expEnv.cine.mount(eHost);
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     if (expBtn)
         expBtn.click();
     const blockedTainted = !expEnv.cine.isBusy() && expEnv.tracked.warnCalls >= 1;
@@ -530,7 +530,7 @@ function loadCineVm(withDom) {
     const prevBtn2 = findBtn('Preview');
     if (prevBtn2)
         prevBtn2.click();
-    const expBtn = findBtn('Export Video');
+    const expBtn = findBtn('cineExportVideo');
     if (expBtn)
         expBtn.click();
     env.cine.cancel('stopped');
@@ -564,7 +564,7 @@ function loadCineVm(withDom) {
     };
     const host = doc.createElement('div');
     env.cine.mount(host);
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     if (expBtn)
         expBtn.click();
     const drainNextRaf = () => {
@@ -617,7 +617,7 @@ function loadCineVm(withDom) {
     };
     const host = doc.createElement('div');
     env.cine.mount(host);
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     env.tracked.gameTainted = true;
     if (expBtn)
         expBtn.click();
@@ -731,9 +731,9 @@ void (async function () {
     env.cine.mount(host);
     const infoSpan = spans[spans.length - 1];
     /* C32: missing music clearly surfaced in info span and warned on export */
-    const c32InfoShown = String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required');
+    const c32InfoShown = String(infoSpan ? infoSpan.textContent : '').includes('cineMusicMissingInfo');
     const warnsBeforeMusicExp = env.tracked.warnCalls;
-    const expBtn = btns.find((b) => String(b.textContent || '').includes('Export Video'));
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
     if (expBtn)
         expBtn.click();
     const c32WarnOnExport = env.tracked.warnCalls > warnsBeforeMusicExp;
@@ -775,10 +775,10 @@ void (async function () {
     drainLastRaf();
     void lastRec;
     const c28CompFpsLabel = !env.cine.isBusy() && env.tracked.downloads === 1 &&
-        String(infoSpan ? infoSpan.textContent : '').includes('compositor ~');
+        String(infoSpan ? infoSpan.textContent : '').includes('cineCompositorFps');
     /* C30: manual + Cam Key defaults to Fixed, and supports Track Cell / Recorded explicitly */
     const camModeSel = sels.find((s) => s.options.some((o) => o.value === 'track'));
-    const addCamBtn = btns.find((b) => String(b.textContent || '').includes('Cam Key'));
+    const addCamBtn = btns.find((b) => String(b.textContent || '').includes('cineAddCam'));
     const key = 'wss://eu.arena:1:50';
     stored[key].cameraTrack = [];
     camModeSel.value = 'fixed';
@@ -844,7 +844,7 @@ void (async function () {
     const afterB = Object.assign({}, stored[key].audio);
     undoBtn.click();
     const undoMetaA = Object.assign({}, stored[key].audio);
-    const undoShowsMissing = String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required');
+    const undoShowsMissing = String(infoSpan ? infoSpan.textContent : '').includes('cineMusicMissingInfo');
     const warnsBeforeUndoExp = env.tracked.warnCalls;
     if (expBtn)
         expBtn.click();
@@ -853,7 +853,7 @@ void (async function () {
     if (scheduledTimeouts.length)
         scheduledTimeouts[scheduledTimeouts.length - 1]();
     redoBtn.click();
-    const redoMatchesB = !String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required') &&
+    const redoMatchesB = !String(infoSpan ? infoSpan.textContent : '').includes('cineMusicMissingInfo') &&
         stored[key].audio.fileName === 'sameTrack.wav';
     /* Legacy JSON without assetSig sharing same filename rejects auto-bind when declined */
     const legacyNoSigJson = JSON.stringify({
@@ -867,7 +867,7 @@ void (async function () {
     if (jsonInp._ch)
         jsonInp._ch.forEach((f) => f());
     await new Promise((r) => origSetTimeout(() => r(undefined), 15));
-    const legacyDeclinedMissing = String(infoSpan ? infoSpan.textContent : '').includes('Music file missing: reimport required');
+    const legacyDeclinedMissing = String(infoSpan ? infoSpan.textContent : '').includes('cineMusicMissingInfo');
     const b29Ok = afterA.fileName === 'sameTrack.wav' && !!afterA.assetSig && afterB.fileName === 'sameTrack.wav' &&
         !!afterB.assetSig && afterA.assetSig !== afterB.assetSig &&
         undoMetaA.fileName === 'sameTrack.wav' && undoShowsMissing && undoExpWarned && redoMatchesB && legacyDeclinedMissing;

@@ -37,6 +37,7 @@
     "LMexpress/modules/director.js",
     "LMexpress/modules/replaystudio.js",
     "LMexpress/modules/replaystudio/replaystudio-ui.js",
+    "LMexpress/modules/replaystudio/replaystudio-cine.js",
     "LMexpress/modules/practice.js",
     "LMexpress/modules/practice-sim.js",
     "LMexpress/modules/deathrecap.js",

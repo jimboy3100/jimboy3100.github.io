@@ -24,13 +24,15 @@
     var MAX_STORED_PROJECTS = 15;
     var MAX_UNDO = 30;
     var STORAGE_KEY = 'lmCineProjects';
+    /* label: the key of its text (modules.replaystudio.*) */
     var PRESETS = {
-        '1080p': { w: 1920, h: 1080, label: '1920\u00d71080 (16:9 YouTube)' },
-        'shorts': { w: 1080, h: 1920, label: '1080\u00d71920 (9:16 Shorts/TikTok)' },
-        'square': { w: 1080, h: 1080, label: '1080\u00d71080 (1:1 Square)' },
-        '720p': { w: 1280, h: 720, label: '1280\u00d7720 (16:9 Fast)' },
-        '720pPortrait': { w: 720, h: 1280, label: '720\u00d71280 (9:16 Fast)' }
+        '1080p': { w: 1920, h: 1080, label: 'cinePreset1080p' },
+        'shorts': { w: 1080, h: 1920, label: 'cinePresetShorts' },
+        'square': { w: 1080, h: 1080, label: 'cinePresetSquare' },
+        '720p': { w: 1280, h: 720, label: 'cinePreset720p' },
+        '720pPortrait': { w: 720, h: 1280, label: 'cinePreset720pPortrait' }
     };
+    var GRADE_KEYS = { none: 'cineGradeNone', bw: 'cineGradeBw', sepia: 'cineGradeSepia', vibrant: 'cineGradeVibrant', cinematic: 'cineGradeCinematic' };
     var EASINGS = ['hold', 'linear', 'smoothstep', 'cubic'];
     var GRADES = ['none', 'bw', 'sepia', 'vibrant', 'cinematic'];
     function clamp(v, lo, hi) {
@@ -477,16 +479,8 @@
     }
     /* Browser page runtime below (never loaded during live competitive gameplay) */
     var core = RS.core;
+    /* the texts: Replay Studio's T (modules.replaystudio.*, developers/i18n/src/modules.json) */
     var T = core.T, toast = core.toast;
-    function TC(k, def) {
-        var full = 'modules.replaystudio.' + k;
-        if (typeof window.lmT === 'function') {
-            var out = window.lmT(full);
-            if (out && out !== full)
-                return out;
-        }
-        return def;
-    }
     var stateMode = 'inactive';
     var sessionGen = 1;
     var exportGen = 0;
@@ -548,7 +542,7 @@
             if (hadRec) {
                 stopPreview(false);
                 if (activeExport)
-                    cancelExport(TC('cineCancelled', 'Cancelled'), true);
+                    cancelExport(T('cineCancelled'), true);
             }
             return null;
         }
@@ -567,7 +561,7 @@
         if (switchedRec) {
             stopPreview(false);
             if (activeExport)
-                cancelExport(TC('cineCancelled', 'Cancelled'), true);
+                cancelExport(T('cineCancelled'), true);
         }
         return curProj;
     }
@@ -651,7 +645,7 @@
         var dr = window.drawRender;
         var lowRender = !!(dr && dr.fps > 0 && dr.fps < 48);
         if (lowRender && announce) {
-            toast('warning', TC('cineLow60Fps', 'Current display FPS is below 60; 60 FPS export may drop frames'));
+            toast('warning', T('cineLow60Fps'));
         }
         return !lowRender;
     }
@@ -785,7 +779,7 @@
             if (bg instanceof HTMLCanvasElement && bg.width > 0 && bg.height > 0 && !taintedWarned) {
                 if (!probeCanvasClean(bg)) {
                     taintedWarned = true;
-                    toast('warning', TC('cineTainted', 'External background asset skipped due to CORS'));
+                    toast('warning', T('cineTainted'));
                 }
                 else {
                     try {
@@ -794,7 +788,7 @@
                     }
                     catch (eTaint) {
                         taintedWarned = true;
-                        toast('warning', TC('cineTainted', 'External background asset skipped due to CORS'));
+                        toast('warning', T('cineTainted'));
                     }
                 }
             }
@@ -1020,7 +1014,7 @@
     function startPreview() {
         var guard = canEnterCinematic();
         if (!guard.ok) {
-            toast('warning', TC('cineBlockedLive', 'Exit live gameplay before cinematic preview'));
+            toast('warning', T('cineBlockedLive'));
             return;
         }
         if (activeExport || (rsRef.isRecorderBusy && rsRef.isRecorderBusy())) {
@@ -1067,7 +1061,7 @@
     function startExport() {
         var guard = canEnterCinematic();
         if (!guard.ok) {
-            toast('warning', TC('cineBlockedLive', 'Exit live gameplay before cinematic export'));
+            toast('warning', T('cineBlockedLive'));
             return;
         }
         if (activeExport || (rsRef.isRecorderBusy && rsRef.isRecorderBusy())) {
@@ -1079,12 +1073,12 @@
             return;
         var rawOutMs = computeOutputDurationMs(proj0.speedTrack, proj0.inMs, proj0.outMs);
         if (rawOutMs > MAX_EXPORT_MS) {
-            toast('warning', TC('cineOverDur', 'Export duration exceeds 60s limit; trim In/Out or add speed ramps'));
+            toast('warning', T('cineOverDur'));
             return;
         }
         var srcCheck = activeGameCanvas();
         if (srcCheck && !probeCanvasClean(srcCheck)) {
-            toast('warning', TC('cineTainted', 'Canvas contains cross-origin media that cannot be exported'));
+            toast('warning', T('cineTaintedExport'));
             return;
         }
         if (typeof MediaRecorder !== 'function') {
@@ -1122,7 +1116,7 @@
         var expAudioSrc = null;
         var expGainNode = null;
         if (proj.audio.enabled && !proj.audio.mute && proj.audio.fileName && !matchedAudioBuf) {
-            toast('warning', TC('cineMusicMissingInfo', 'Music file missing: reimport required'));
+            toast('warning', T('cineMusicMissingInfo'));
         }
         if (proj.audio.enabled && !proj.audio.mute && matchedAudioBuf) {
             try {
@@ -1185,17 +1179,17 @@
         var lastPv = 0;
         stateMode = 'exporting';
         progressPct = 0;
-        statusText = TC('cineExporting', 'Exporting...');
+        statusText = T('cineExporting');
         applyPrivacyMasks(true, proj.output);
         var onVisAbort = function () {
             if (document.hidden && activeExport === job && !job.cancelled) {
-                toast('warning', TC('cineTabHidden', 'Export cancelled: tab hidden'));
-                cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                toast('warning', T('cineTabHidden'));
+                cancelExport(T('cineTabHidden'));
             }
         };
         var onPageHideAbort = function () {
             if (activeExport === job && !job.cancelled)
-                cancelExport(TC('cineCancelled', 'Cancelled'), true);
+                cancelExport(T('cineCancelled'), true);
         };
         document.addEventListener('visibilitychange', onVisAbort);
         window.addEventListener('pagehide', onPageHideAbort);
@@ -1212,15 +1206,15 @@
                 return;
             totalBytes += ev.data.size;
             if (totalBytes > MAX_EXPORT_BYTES) {
-                toast('warning', TC('cineExportFailed', 'Export exceeded size limit'));
-                cancelExport(TC('cineExportFailed', 'Export exceeded size limit'));
+                toast('warning', T('cineSizeLimit'));
+                cancelExport(T('cineSizeLimit'));
                 return;
             }
             chunks.push(ev.data);
         };
         rec.onerror = function () {
             if (job.gen === myGen)
-                cancelExport(TC('cineExportFailed', 'Export failed'));
+                cancelExport(T('cineExportFailed'));
             toast('warning', T('recNoSup'));
         };
         rec.onstop = function () {
@@ -1264,8 +1258,8 @@
                 stateMode = canEnterCinematic().ok ? 'editing' : 'inactive';
                 progressPct = 0;
                 statusText = abortedEarly
-                    ? TC('cineTimeoutAbort', 'Export incomplete: timeline did not reach endpoint')
-                    : TC('cineCancelled', 'Cancelled');
+                    ? T('cineTimeoutAbort')
+                    : T('cineCancelled');
                 if (abortedEarly)
                     toast('warning', statusText);
                 paint();
@@ -1276,8 +1270,8 @@
             progressPct = 100;
             var compFps = outTotalMs >= 500 ? Math.round((drawnFrames * 1000) / outTotalMs) : proj.output.fps;
             statusText = proj.output.fps === 60 && compFps < 45
-                ? TC('cineDone', 'Export complete') + ' (compositor ~' + compFps + ' fps)'
-                : TC('cineDone', 'Export complete');
+                ? T('cineDone') + T('cineCompositorFps', [compFps])
+                : T('cineDone');
             paint();
             if (!chunks.length)
                 return;
@@ -1313,7 +1307,7 @@
                     job.raf = requestAnimationFrame(beginCapture);
                     return;
                 }
-                cancelExport(TC('cineExportFailed', 'Export failed'));
+                cancelExport(T('cineExportFailed'));
                 toast('warning', T('recNoSup'));
                 return;
             }
@@ -1351,11 +1345,11 @@
             job.timeoutTimer = window.setTimeout(function () {
                 if (activeExport === job && !job.cancelled) {
                     if (document.hidden) {
-                        cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                        cancelExport(T('cineTabHidden'));
                         return;
                     }
                     if (!job.completedCleanly) {
-                        var msg = TC('cineTimeoutAbort', 'Export cancelled: timeline did not reach endpoint');
+                        var msg = T('cineTimeoutAbort');
                         toast('warning', msg);
                         cancelExport(msg);
                         return;
@@ -1375,8 +1369,8 @@
                     return;
                 }
                 if (document.hidden) {
-                    toast('warning', TC('cineTabHidden', 'Export cancelled: tab hidden'));
-                    cancelExport(TC('cineTabHidden', 'Export cancelled: tab hidden'));
+                    toast('warning', T('cineTabHidden'));
+                    cancelExport(T('cineTabHidden'));
                     return;
                 }
                 var nowPerf = performance.now();
@@ -1384,8 +1378,8 @@
                     if (!ffSince)
                         ffSince = nowPerf;
                     if (nowPerf - ffSince > 600) {
-                        toast('warning', TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
-                        cancelExport(TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
+                        toast('warning', T('cineDesyncAbort'));
+                        cancelExport(T('cineDesyncAbort'));
                         return;
                     }
                     job.raf = requestAnimationFrame(tickFrame);
@@ -1397,8 +1391,8 @@
                 var actualCur = core.tAt(core.shownPos());
                 var driftMs = srcMs - actualCur;
                 if (Math.abs(driftMs) > 1600 && elapsedOut < outTotalMs - 250) {
-                    toast('warning', TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
-                    cancelExport(TC('cineDesyncAbort', 'Export cancelled: replay seek lost A/V sync'));
+                    toast('warning', T('cineDesyncAbort'));
+                    cancelExport(T('cineDesyncAbort'));
                     return;
                 }
                 var baseSpd = evaluateSpeedAt(proj.speedTrack, srcMs);
@@ -1461,7 +1455,7 @@
         wrapEl.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:4px 0;';
         var warnEl = document.createElement('div');
         warnEl.style.cssText = 'padding:6px 8px;border-left:3px solid #f0ad4e;background:rgba(240,173,78,0.12);font-size:11px;';
-        warnEl.textContent = TC('cineBlockedLive', 'Cinematic tools require a replay (exit live gameplay first).');
+        warnEl.textContent = T('cineBlockedLive');
         wrapEl.appendChild(warnEl);
         var editArea = document.createElement('div');
         editArea.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
@@ -1473,7 +1467,7 @@
         Object.keys(PRESETS).forEach(function (k) {
             var o = document.createElement('option');
             o.value = k;
-            o.textContent = PRESETS[k].label;
+            o.textContent = T(PRESETS[k].label);
             selPreset.appendChild(o);
         });
         selPreset.addEventListener('change', function () {
@@ -1504,7 +1498,7 @@
         });
         row1.appendChild(selFps);
         var selFit = document.createElement('select');
-        [['contain', 'Contain'], ['crop', 'Crop']].forEach(function (pair) { var o = document.createElement('option'); o.value = pair[0]; o.textContent = pair[1]; selFit.appendChild(o); });
+        [['contain', 'cineFitContain'], ['crop', 'cineFitCrop']].forEach(function (pair) { var o = document.createElement('option'); o.value = pair[0]; o.textContent = T(pair[1]); selFit.appendChild(o); });
         selFit.addEventListener('change', function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
@@ -1518,7 +1512,7 @@
         });
         row1.appendChild(selFit);
         var selGrade = document.createElement('select');
-        GRADES.forEach(function (g) { var o = document.createElement('option'); o.value = g; o.textContent = 'Look: ' + g; selGrade.appendChild(o); });
+        GRADES.forEach(function (g) { var o = document.createElement('option'); o.value = g; o.textContent = T('cineLook', [T(GRADE_KEYS[g])]); selGrade.appendChild(o); });
         selGrade.addEventListener('change', function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
@@ -1531,7 +1525,7 @@
             paint();
         });
         row1.appendChild(selGrade);
-        var btnLetterbox = mkBtn('Full', 'Toggle cinema letterbox', function () {
+        var btnLetterbox = mkBtn(T('cineLetterboxFull'), T('cineLetterboxTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1567,10 +1561,10 @@
             rowPriv.appendChild(lb);
             return cb;
         };
-        var cbHideHud = mkFlag(TC('cineHideHud', 'Hide HUD'), function (p, b) { p.output.hideHud = b; });
-        var cbHideChat = mkFlag(TC('cineHideChat', 'Hide chat'), function (p, b) { p.output.hideChat = b; });
-        var cbHideNames = mkFlag(TC('cineHideNames', 'Hide nicks'), function (p, b) { p.output.hideNames = b; });
-        var cbSafeArea = mkFlag(TC('cineSafeGuide', 'Safe guides'), function (p, b) { p.output.safeArea = b; });
+        var cbHideHud = mkFlag(T('cineHideHud'), function (p, b) { p.output.hideHud = b; });
+        var cbHideChat = mkFlag(T('cineHideChat'), function (p, b) { p.output.hideChat = b; });
+        var cbHideNames = mkFlag(T('cineHideNames'), function (p, b) { p.output.hideNames = b; });
+        var cbSafeArea = mkFlag(T('cineSafeGuide'), function (p, b) { p.output.safeArea = b; });
         var audInp = document.createElement('input');
         audInp.type = 'file';
         audInp.accept = 'audio/*';
@@ -1581,7 +1575,7 @@
             if (!f || !canEnterCinematic().ok || activeExport)
                 return;
             if (f.size > MAX_AUDIO_BYTES) {
-                toast('warning', 'Audio file too large (max 20 MB)');
+                toast('warning', T('cineAudioTooBig'));
                 return;
             }
             var p = ensureProject();
@@ -1604,11 +1598,11 @@
                     var decodedCh = Math.max(1, decoded.numberOfChannels | 0);
                     var decodedBytes = decoded.length * decodedCh * 4;
                     if (decodedCh > MAX_AUDIO_CHANNELS) {
-                        toast('warning', 'Audio channels exceed stereo limit (max 2)');
+                        toast('warning', T('cineAudioChannels'));
                         return;
                     }
                     if (decoded.duration > MAX_AUDIO_SECS || !Number.isFinite(decodedBytes) || decodedBytes > MAX_AUDIO_DECODED_BYTES) {
-                        toast('warning', 'Audio decoded memory or duration exceeds limit');
+                        toast('warning', T('cineAudioLimit'));
                         return;
                     }
                     pushUndo();
@@ -1622,24 +1616,24 @@
                     paint();
                 }, function () {
                     if (audioImportGen === reqGen && sessionGen === reqSess)
-                        toast('warning', 'Audio decode failed');
+                        toast('warning', T('cineAudioDecodeFailed'));
                 }).finally(function () { try {
                     void tmp.close();
                 }
                 catch (e) { } });
             }, function () {
                 if (audioImportGen === reqGen && sessionGen === reqSess)
-                    toast('warning', 'Audio read failed');
+                    toast('warning', T('cineAudioReadFailed'));
             });
         });
         rowPriv.appendChild(audInp);
-        var btnMusic = mkBtn(TC('cineAddMusic', '+ Music'), 'Import local audio file', function () {
+        var btnMusic = mkBtn(T('cineAddMusic'), T('cineMusicTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             audInp.click();
         });
         rowPriv.appendChild(btnMusic);
-        var btnMute = mkBtn('Audio On', 'Toggle music mute', function () {
+        var btnMute = mkBtn(T('cineAudioOn'), T('cineMuteTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1655,21 +1649,21 @@
         var rowTrack = document.createElement('div');
         rowTrack.className = 'lm-rs-row lm-rs-scroll';
         var selCamMode = document.createElement('select');
-        [['fixed', 'Cam: Fixed'], ['track', 'Cam: Track Cell'], ['recorded', 'Cam: Recorded']].forEach(function (pair) {
+        [['fixed', 'cineCamFixed'], ['track', 'cineCamTrack'], ['recorded', 'cineCamRecorded']].forEach(function (pair) {
             var o = document.createElement('option');
             o.value = pair[0];
-            o.textContent = pair[1];
+            o.textContent = T(pair[1]);
             selCamMode.appendChild(o);
         });
         rowTrack.appendChild(selCamMode);
-        rowTrack.appendChild(mkBtn(TC('cineAddCam', '+ Cam Key'), 'Add camera key using selected mode at current playhead', function () {
+        rowTrack.appendChild(mkBtn(T('cineAddCam'), T('cineAddCamTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
             if (!p)
                 return;
             if (p.cameraTrack.length >= MAX_CAM_KEYS) {
-                toast('warning', 'Max camera keyframes reached');
+                toast('warning', T('cineMaxCam'));
                 return;
             }
             var camMode = selCamMode.value === 'track' || selCamMode.value === 'recorded' ? selCamMode.value : 'fixed';
@@ -1690,7 +1684,7 @@
             else if (camMode === 'track') {
                 var leadCell = lgCam && lgCam.playerCells && lgCam.playerCells.length ? lgCam.playerCells[0] : null;
                 if (!leadCell || !Number.isFinite(leadCell.id) || leadCell.id <= 0) {
-                    toast('warning', TC('cineNoTrackCell', 'No owned player cell at playhead to track'));
+                    toast('warning', T('cineNoTrackCell'));
                     return;
                 }
                 camEntry.followCellId = Math.round(leadCell.id);
@@ -1704,7 +1698,7 @@
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn('- Cam', 'Remove last camera key', function () {
+        rowTrack.appendChild(mkBtn(T('cineDelCam'), T('cineDelCamTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1715,7 +1709,7 @@
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn(TC('cineAutoShots', 'Auto Shots'), 'Suggest camera keys from bookmarks', function () {
+        rowTrack.appendChild(mkBtn(T('cineAutoShots'), T('cineAutoShotsTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1726,7 +1720,7 @@
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn(TC('cineAutoRamp', 'Auto Ramp'), 'Generate highlight speed ramp (1x/4x)', function () {
+        rowTrack.appendChild(mkBtn(T('cineAutoRamp'), T('cineAutoRampTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1738,26 +1732,26 @@
             paint();
         }));
         var selOvKind = document.createElement('select');
-        [['title', 'Title'], ['intro', 'Intro'], ['subtitle', 'Sub']].forEach(function (pair) {
+        [['title', 'cineKindTitle'], ['intro', 'cineKindIntro'], ['subtitle', 'cineKindSub']].forEach(function (pair) {
             var o = document.createElement('option');
             o.value = pair[0];
-            o.textContent = pair[1];
+            o.textContent = T(pair[1]);
             selOvKind.appendChild(o);
         });
         rowTrack.appendChild(selOvKind);
-        rowTrack.appendChild(mkBtn(TC('cineAddTitle', '+ Title'), 'Add plain-text title, team intro or subtitle at playhead', function () {
+        rowTrack.appendChild(mkBtn(T('cineAddTitle'), T('cineAddTitleTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
             if (!p)
                 return;
             if (p.overlays.length >= MAX_OVERLAYS) {
-                toast('warning', 'Max title overlays reached');
+                toast('warning', T('cineMaxTitles'));
                 return;
             }
             var cur = Math.round(core.tAt(core.shownPos()));
             var kind = selOvKind.value === 'intro' || selOvKind.value === 'subtitle' ? selOvKind.value : 'title';
-            var txt = window.prompt ? window.prompt(TC('cineTitlePrompt', 'Title text (plain text):'), 'LEGEND') : 'LEGEND';
+            var txt = window.prompt ? window.prompt(T('cineTitlePrompt'), 'LEGEND') : 'LEGEND'; // i18n-ok: the default title is the mod's name
             var clean = sanitizeText(txt, MAX_TEXT_LEN);
             if (!clean)
                 return;
@@ -1766,7 +1760,7 @@
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn('- Title', 'Remove last title card', function () {
+        rowTrack.appendChild(mkBtn(T('cineDelTitle'), T('cineDelTitleTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1777,7 +1771,7 @@
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn('Sync In/Out', 'Use current replay In/Out markers', function () {
+        rowTrack.appendChild(mkBtn(T('cineSyncInOut'), T('cineSyncInOutTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -1791,9 +1785,9 @@
             saveProject();
             paint();
         }));
-        rowTrack.appendChild(mkBtn('\u21b6', 'Undo', function () { if (!activeExport && canEnterCinematic().ok)
+        rowTrack.appendChild(mkBtn('\u21b6', T('cineUndo'), function () { if (!activeExport && canEnterCinematic().ok)
             applyUndo(false); }));
-        rowTrack.appendChild(mkBtn('\u21b7', 'Redo', function () { if (!activeExport && canEnterCinematic().ok)
+        rowTrack.appendChild(mkBtn('\u21b7', T('cineRedo'), function () { if (!activeExport && canEnterCinematic().ok)
             applyUndo(true); }));
         var impJson = document.createElement('input');
         impJson.type = 'file';
@@ -1832,17 +1826,17 @@
                     ? sanitizeText(rawObj.recId, 120) : '';
                 if (srcRecId && srcRecId !== curProj.recId) {
                     var okReassign = typeof window.confirm === 'function'
-                        ? window.confirm(TC('cineConfirmRecImport', 'Project belongs to recording "' + srcRecId + '". Reassign to current recording?'))
+                        ? window.confirm(T('cineConfirmRecImport', [srcRecId]))
                         : false;
                     if (!okReassign) {
-                        toast('info', TC('cineCancelled', 'Cancelled'));
+                        toast('info', T('cineCancelled'));
                         return;
                     }
                 }
                 if (parsed.audio.enabled && parsed.audio.fileName && !parsed.audio.assetSig &&
                     localAudioBuf && localAudioMeta && parsed.audio.fileName === localAudioMeta.fileName &&
                     typeof window.confirm === 'function' &&
-                    window.confirm(TC('cineConfirmLegacyAudio', 'Project has no audio digest. Bind loaded "' + localAudioMeta.fileName + '"?'))) {
+                    window.confirm(T('cineConfirmLegacyAudio', [localAudioMeta.fileName]))) {
                     parsed.audio.assetSig = localAudioMeta.sig;
                 }
                 pushUndo();
@@ -1856,7 +1850,7 @@
             });
         });
         rowTrack.appendChild(impJson);
-        rowTrack.appendChild(mkBtn('Export JSON', 'Save .lmcine.json project', function () {
+        rowTrack.appendChild(mkBtn(T('cineExportJson'), T('cineExportJsonTip'), function () {
             var p = ensureProject();
             if (!p)
                 return;
@@ -1874,7 +1868,7 @@
                 setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
             }
         }));
-        rowTrack.appendChild(mkBtn('Import JSON', 'Load .lmcine.json project', function () {
+        rowTrack.appendChild(mkBtn(T('cineImportJson'), T('cineImportJsonTip'), function () {
             if (!canEnterCinematic().ok || activeExport)
                 return;
             impJson.click();
@@ -1883,7 +1877,7 @@
         /* Preview & Export bar + miniature compositor preview */
         var rowExp = document.createElement('div');
         rowExp.className = 'lm-rs-row lm-rs-scroll';
-        var pvBtn = mkBtn(TC('cinePreview', 'Preview'), '', function () {
+        var pvBtn = mkBtn(T('cinePreview'), '', function () {
             if (stateMode === 'preview') {
                 stopPreview(true);
                 paint();
@@ -1892,9 +1886,9 @@
                 startPreview();
         });
         rowExp.appendChild(pvBtn);
-        var exBtn = mkBtn(TC('cineExportVideo', 'Export Video'), '', function () {
+        var exBtn = mkBtn(T('cineExportVideo'), '', function () {
             if (activeExport)
-                cancelExport(TC('cineCancelled', 'Cancelled'));
+                cancelExport(T('cineCancelled'));
             else
                 startExport();
         });
@@ -1973,7 +1967,7 @@
             ui.selFit.value = proj.output.fit;
         if (act !== ui.selGrade && ui.selGrade.value !== proj.output.grade)
             ui.selGrade.value = proj.output.grade;
-        ui.btnLetterbox.textContent = proj.output.letterbox > 0 ? '2.39:1' : 'Full';
+        ui.btnLetterbox.textContent = proj.output.letterbox > 0 ? '2.39:1' : T('cineLetterboxFull');
         var locked = !!activeExport;
         ui.selPreset.disabled = locked;
         ui.selFps.disabled = locked;
@@ -1991,20 +1985,20 @@
         var missingMusic = !!(proj.audio.enabled && proj.audio.fileName && !activeMusicBuffer(proj));
         ui.btnMusic.textContent = missingMusic
             ? '\u26a0 ' + proj.audio.fileName.slice(0, 12) + ' (?)'
-            : (proj.audio.fileName ? '\u266b ' + proj.audio.fileName.slice(0, 16) : TC('cineAddMusic', '+ Music'));
-        ui.btnMusic.title = missingMusic ? TC('cineMusicMissingInfo', 'Music file missing: reimport required') : 'Import local audio file';
+            : (proj.audio.fileName ? '\u266b ' + proj.audio.fileName.slice(0, 16) : T('cineAddMusic'));
+        ui.btnMusic.title = missingMusic ? T('cineMusicMissingInfo') : T('cineMusicTip');
         ui.btnMute.style.display = proj.audio.enabled ? '' : 'none';
-        ui.btnMute.textContent = proj.audio.mute ? 'Muted' : 'Audio On';
-        ui.pvBtn.textContent = stateMode === 'preview' ? TC('cineStopPreview', 'Stop Preview') : TC('cinePreview', 'Preview');
+        ui.btnMute.textContent = proj.audio.mute ? T('cineAudioMuted') : T('cineAudioOn');
+        ui.pvBtn.textContent = stateMode === 'preview' ? T('cineStopPreview') : T('cinePreview');
         ui.pvBtn.disabled = !guard.ok || !!activeExport;
-        ui.exBtn.textContent = activeExport ? TC('cineCancel', 'Cancel Export') + ' (' + progressPct + '%)' : TC('cineExportVideo', 'Export Video');
+        ui.exBtn.textContent = activeExport ? T('cineCancel') + ' (' + progressPct + '%)' : T('cineExportVideo');
         ui.exBtn.disabled = !guard.ok && !activeExport;
         var outMs = computeOutputDurationMs(proj.speedTrack, proj.inMs, proj.outMs);
         var overNote = outMs > MAX_EXPORT_MS ? ' (>60s)' : '';
-        var missingNote = missingMusic ? TC('cineMusicMissingInfo', 'Music file missing: reimport required') : '';
+        var missingNote = missingMusic ? T('cineMusicMissingInfo') : '';
         var noteText = statusText && missingNote ? statusText + ' \u00b7 ' + missingNote : (statusText || missingNote);
-        ui.infoEl.textContent = 'Cam ' + proj.cameraTrack.length + ' \u00b7 Speed ' + proj.speedTrack.length + ' \u00b7 Titles ' + proj.overlays.length +
-            ' \u00b7 Out ' + core.fmtTime(outMs) + overNote + (noteText ? ' \u00b7 ' + noteText : '');
+        ui.infoEl.textContent = T('cineInfo', [proj.cameraTrack.length, proj.speedTrack.length, proj.overlays.length, core.fmtTime(outMs)]) +
+            overNote + (noteText ? ' \u00b7 ' + noteText : '');
         var pCv = ensurePreviewCanvas(ui.editArea);
         if (!activeExport && stateMode !== 'preview') {
             renderCompositeFrame(pCv, proj, core.tAt(core.shownPos()), true);
