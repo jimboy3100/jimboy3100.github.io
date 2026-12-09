@@ -939,6 +939,26 @@ void sourcePaths;
         JSON.stringify({ ep1, ep2, staleAgeCue, playCountAfterStale, staleEpochCue, freshCue, oscBefore, oscAfterFresh }));
 }
 
+/* #144 Dying Light pack tied to Dying Light theme without overriding explicit player pack choice */
+{
+    const e = createAudioEnv({ profile: 'spatial', pack: 'classic' });
+    const packFn = e.app._lmAudioPack as () => string;
+    const def = e.defaults as Record<string, unknown>;
+    const pBefore = packFn.call(e.app);
+    def.dyingLight = true;
+    e.ctx._lmDl = true;
+    const pWhileDl = packFn.call(e.app);
+    def.audioPack = 'retro';
+    const pExplicit = packFn.call(e.app);
+    def.audioPack = 'classic';
+    def.dyingLight = false;
+    e.ctx._lmDl = false;
+    const pAfterOff = packFn.call(e.app);
+    check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack, restores classic when off',
+        pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic',
+        JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff }));
+}
+
 void Promise.all([pipRun, audioReadRun]).then(() => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');

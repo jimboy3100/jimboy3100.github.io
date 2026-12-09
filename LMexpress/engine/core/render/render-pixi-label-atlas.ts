@@ -808,21 +808,33 @@
                 /* glyphs of another style or font revision leave by the text cache's own trimming */
                 gs = this._lmMassGlyphs = { font: font, fill: fillStyle, stroke: strokeStyle, sw: strokeWidth, rev: rev, sep: !!(strokeStyle && strokeWidth > 0), g: [] };
             }
-            if (gs.sep && (defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1) < 1) return false;
+            var combo = !!(gs.sep && (defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1) < 1);
             var frame = this._lmTextFrame || 0, list = this._lmMassGlyphList || (this._lmMassGlyphList = []), total = 0, i, g;
             try {
                 for (i = 0; i < n; i++) {
-                    g = this._lmMassGlyph(gs, text.charCodeAt(i), frame);
+                    g = this._lmMassGlyph(gs, text.charCodeAt(i), frame, combo);
                     if (!g) return false;
                     list[i] = g;
                     total += g.adv;
                 }
-                var h = list[0]!.fill!.h;
+                var firstE = combo ? list[0]!.both! : list[0]!.fill!;
+                var h = firstE.h;
                 if (!(h > 0)) return false;
                 /* world units per raster pixel; the centre moved as drawPixiTextQuad moves it */
                 var k = worldH / h, halfH = worldH * 0.5;
                 var pt = this.getLegendWorldAttachedRenderPoint(worldX, worldY, this._elMapPointA);
                 var cx = pt.x, cy = pt.y;
+                if (combo) {
+                    /* Single pre-composited stroke+fill glyph per character avoids double alpha blending on textAlpha < 1 (#142). */
+                    var penC = -0.5 * total;
+                    for (i = 0; i < n; i++) {
+                        g = list[i]!;
+                        var ec = g.both!;
+                        this._lmTextQuadAt(ec, cx + (penC + 0.5 * g.adv) * k, cy, 0.5 * ec.w * k, halfH, offsetY, z, -1);
+                        penC += g.adv;
+                    }
+                    return true;
+                }
                 /* pass 0: the strokes (a stroked style only), pass 1: the fills */
                 for (var pass = gs.sep ? 0 : 1; pass < 2; pass++) {
                     var pen = -0.5 * total;
@@ -848,12 +860,12 @@
          * keeps a raster of its own (_lmMassTexture). The stroke raster of a glyph has a
          * transparent fill (rgba(0,0,0,0): fillText draws no pixel). (Constants here, not in the
          * file's scope: the tests rebuild the engine from the _lmMergeDescriptors blocks.) */
-        _lmMassGlyph(gs, c, frame) {
+        _lmMassGlyph(gs, c, frame, combo) {
             var g = gs.g[c];
-            if (g && g.at === frame) return g;
+            if (g && g.at === frame && (combo ? g.both : g.fill)) return g;
             if (!g) {
-                /* 0-9 . k M x = */
-                if (!((c >= 48 && c <= 57) || c === 46 || c === 107 || c === 77 || c === 120 || c === 61)) return null;
+                /* 0-9 . , - k M x = */
+                if (!((c >= 48 && c <= 57) || c === 46 || c === 44 || c === 45 || c === 107 || c === 77 || c === 120 || c === 61)) return null;
                 var ctx = this._textCtx;
                 if (!ctx) return null;
                 var ch = String.fromCharCode(c);
@@ -863,10 +875,18 @@
                 /* the fill raster keeps the stroke width for its box padding (no stroke drawn in
                  * it): fill and stroke rasters of a character have the same box */
                 g = gs.g[c] = {
-                    ch: ch, adv: adv, at: -1, fill: null, line: null,
+                    ch: ch, adv: adv, at: -1, fill: null, line: null, both: null,
                     fillKey: this._lmTextKey(ch, gs.font, gs.fill, gs.sep ? null : gs.stroke, gs.sw, gs.rev),
-                    lineKey: gs.sep ? this._lmTextKey(ch, gs.font, 'rgba(0,0,0,0)', gs.stroke, gs.sw, gs.rev) : ''
+                    lineKey: gs.sep ? this._lmTextKey(ch, gs.font, 'rgba(0,0,0,0)', gs.stroke, gs.sw, gs.rev) : '',
+                    bothKey: gs.sep ? this._lmTextKey(ch, gs.font, gs.fill, gs.stroke, gs.sw, gs.rev) : ''
                 };
+            }
+            if (combo) {
+                var both = this._lmTextCached(g.bothKey || '', null, g.ch, gs.font, gs.fill, gs.stroke, gs.sw);
+                if (!both) return null;
+                g.both = both;
+                g.at = frame;
+                return g;
             }
             var line: LmTextEntry | null = null;
             if (gs.sep) {

@@ -869,6 +869,23 @@ void sourcePaths;
     const oscAfterFresh = e.nodes.filter((n) => n.kind === 'osc').length;
     check('#144 staleness guards: drops old obsAt events and mismatched epoch events while accepting fresh current-epoch cues', ep2 > ep1 && !staleAgeCue && playCountAfterStale === 0 && !staleEpochCue && oscAfterFresh === oscBefore + 1 && freshCue, JSON.stringify({ ep1, ep2, staleAgeCue, playCountAfterStale, staleEpochCue, freshCue, oscBefore, oscAfterFresh }));
 }
+/* #144 Dying Light pack tied to Dying Light theme without overriding explicit player pack choice */
+{
+    const e = createAudioEnv({ profile: 'spatial', pack: 'classic' });
+    const packFn = e.app._lmAudioPack;
+    const def = e.defaults;
+    const pBefore = packFn.call(e.app);
+    def.dyingLight = true;
+    e.ctx._lmDl = true;
+    const pWhileDl = packFn.call(e.app);
+    def.audioPack = 'retro';
+    const pExplicit = packFn.call(e.app);
+    def.audioPack = 'classic';
+    def.dyingLight = false;
+    e.ctx._lmDl = false;
+    const pAfterOff = packFn.call(e.app);
+    check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack, restores classic when off', pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic', JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff }));
+}
 void Promise.all([pipRun, audioReadRun]).then(() => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');

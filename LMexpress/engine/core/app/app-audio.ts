@@ -350,8 +350,14 @@
             return p === 'spatial' || p === 'immersive' ? p : 'classic';
         },
         _lmAudioPack() {
-            var p = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings.audioPack : undefined;
-            return p === 'competitive' || p === 'minimal' || p === 'retro' || p === 'dyinglight' ? p : 'classic';
+            var s = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings : null;
+            var p = s ? s.audioPack : undefined;
+            if (p === 'competitive' || p === 'minimal' || p === 'retro' || p === 'dyinglight') return p;
+            /* Tie Dying Light theme to its synthesized audio pack when the user kept Classic default (#144). */
+            if (s && s.dyingLight && typeof window !== 'undefined' && window._lmDl && (!p || p === 'classic')) {
+                return 'dyinglight';
+            }
+            return 'classic';
         },
         _lmAudioListenerMode() {
             var l = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings.audioListener : undefined;

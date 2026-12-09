@@ -523,8 +523,8 @@ interface LmMassEntry extends LmTextEntry {
  * its fill raster and (a stroked style) its stroke raster, current in text frame at */
 interface LmMassGlyph {
     ch: string; adv: number; at: number;
-    fill: LmTextEntry | null; line: LmTextEntry | null;
-    fillKey: string; lineKey: string;
+    fill: LmTextEntry | null; line: LmTextEntry | null; both?: LmTextEntry | null;
+    fillKey: string; lineKey: string; bothKey?: string;
 }
 /* the mass glyphs of one font, colours, stroke and font revision; sep: stroke rasters apart
  * from the fills; g: by character code */
@@ -1633,7 +1633,7 @@ interface DrawRender {
     _lmMassTexture(cell: LmCell, text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number): LmMassEntry | null;
     /* the mass text drawn from the glyph atlas; false: not drawn (the caller uses _lmMassTexture) */
     _lmMassGlyphDraw(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, worldX: number, worldY: number, offsetY: number, worldH: number, z: number): boolean;
-    _lmMassGlyph(gs: LmMassGlyphSet, c: number, frame: number): LmMassGlyph | null;
+    _lmMassGlyph(gs: LmMassGlyphSet, c: number, frame: number, combo?: boolean): LmMassGlyph | null;
     _lmMassGlyphs: LmMassGlyphSet | null;
     _lmMassGlyphList: (LmMassGlyph | null)[];
     /* the mass text shown per cell and when it was set (massUpdateInterval) */

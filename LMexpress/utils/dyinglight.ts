@@ -2359,8 +2359,17 @@
         name: 'theme',
         /* the colours are part of the look: when they cannot be set the theme does not turn on */
         essential: true,
-        start: function () { if (typeof W.lmThemeOverride === 'function') W.lmThemeOverride('dyinglight', COLORS); },
-        stop: function () { if (typeof W.lmThemeOverride === 'function') W.lmThemeOverride('dyinglight', null); }
+        start: function () {
+            if (typeof W.lmThemeOverride === 'function') W.lmThemeOverride('dyinglight', COLORS);
+            var s = W.defaultmapsettings;
+            if (typeof lmSettingsOverride === 'function' && (!s || !s.audioPack || s.audioPack === 'classic')) {
+                lmSettingsOverride('dyinglight', { audioPack: 'dyinglight' });
+            }
+        },
+        stop: function () {
+            if (typeof W.lmThemeOverride === 'function') W.lmThemeOverride('dyinglight', null);
+            if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides('dyinglight');
+        }
     });
     DL.addPart({ name: 'threat', start: tStart, stop: tStop, threat: tAsk, changed: tChanged });
     /* read-only view for diagnostics and tests */
