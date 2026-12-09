@@ -54,10 +54,16 @@
                 /* Per-generation queue limit prevents hung createImageBitmap jobs in an old context
                  * from starving new generations, while global hard caps keep native memory bounded.
                  * When native slots are exhausted, fall back to a bounded per-frame CPU upload (#146 B16). */
-                if ((genSlot && genSlot.n >= this._lmSkinBmpMax) ||
-                    (genSlot && genSlot.bytes > 0 && genSlot.bytes + bytes > this._lmSkinQueueBytesMax) ||
-                    (this._lmSkinBmpN || 0) >= this._lmSkinBmpMax * 4 ||
-                    ((this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax * 2)) {
+                var genFull = !!genSlot && (genSlot.n >= this._lmSkinBmpMax || (genSlot.bytes > 0 && genSlot.bytes + bytes > this._lmSkinQueueBytesMax));
+                var globalFull = (this._lmSkinBmpN || 0) >= this._lmSkinBmpMax * 4 ||
+                    ((this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax * 2);
+                if (genFull || globalFull) {
+                    /* only a stuck lane uses the main-thread path (each such upload decodes and uploads on the
+                     * main thread, 3-10 ms): the global caps held by decodes of older contexts that never
+                     * settled, or this context's own decodes, none settled or started for 2 s. A busy healthy
+                     * context waits a frame or two for its next slot, as before. */
+                    if (!globalFull && genSlot && Date.now() - (genSlot.at || 0) < 2000)
+                        return true;
                     var curFrame = this._glSkinFrame || 0;
                     if (this._lmSkinCpuFbFrame !== curFrame) {
                         this._lmSkinCpuFbFrame = curFrame;
@@ -103,16 +109,19 @@
             if (!genMap)
                 genMap = this._lmSkinGenBmp = {};
             if (!genSlot)
-                genSlot = genMap[curGen] = { n: 0, bytes: 0 };
+                genSlot = genMap[curGen] = { n: 0, bytes: 0, at: 0 };
             this._lmSkinBmpN = (this._lmSkinBmpN || 0) + 1;
             this._lmSkinQBytes = (this._lmSkinQBytes || 0) + bytes;
             genSlot.n++;
             genSlot.bytes += bytes;
+            /* at: the last decode of this context started or settled (a full one is stuck 2 s after it) */
+            genSlot.at = Date.now();
             job.decoding = true;
             var releaseGenBmp = function () {
                 var gEntry = self._lmSkinGenBmp && self._lmSkinGenBmp[job.gen];
                 if (!gEntry)
                     return;
+                gEntry.at = Date.now();
                 if (gEntry.n > 0)
                     gEntry.n--;
                 if (bytes && gEntry.bytes >= bytes)

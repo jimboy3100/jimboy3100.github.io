@@ -2295,7 +2295,8 @@ interface DrawRender {
     _lmGridGlClear: boolean;
     _lmSkinBankNo: boolean;
     _lmSkinBmpN: number;
-    _lmSkinGenBmp?: Record<number, { n: number; bytes: number }> | undefined;
+    /** per GL generation: decodes running, their bytes, and when the last one started or settled (Date.now) */
+    _lmSkinGenBmp?: Record<number, { n: number; bytes: number; at: number }> | undefined;
     _lmSkinCpuFbFrame?: number;
     _lmSkinCpuFbN?: number;
     _lmSkinCpuScratch: LmSkinCanvas | null;

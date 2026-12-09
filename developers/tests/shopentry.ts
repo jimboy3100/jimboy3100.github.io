@@ -3218,11 +3218,28 @@ async function runRest(): Promise<void> {
         Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
         const url = 'https://skins.example/memfail.png';
         (memCtx._skinMemoryCache as Map<string, MemSkinSrc>).set(url, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
+        const origJobAdd = app._lmSkinJobAdd;
         app._lmSkinJobAdd = () => { throw new Error('boom'); };
         let err = '';
         try { app.loadSkin(app.customSkinsCache, url); } catch (e) { err = String(e); }
         check('skin loader LM-B14: memory-cache job submission failure cleans up _pendingSkinLoads instead of throwing or wedging URL',
             !err && !app._pendingSkinLoads.has(url), { err, pending: app._pendingSkinLoads.has(url) });
+        /* a throw after the job was registered (its schedule): the half-made job goes too, and the next ask submits */
+        const url2 = 'https://skins.example/memfail2.png';
+        (memCtx._skinMemoryCache as Map<string, MemSkinSrc>).set(url2, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
+        app._lmSkinJobAdd = origJobAdd; /* the real one of app-skin-jobs.js again */
+        const appS = app as MemSkinApp & { _lmSkinJobsSchedule(): void; _lmSkinJobs?: unknown[] };
+        const origSchedule = appS._lmSkinJobsSchedule;
+        appS._lmSkinJobsSchedule = () => { throw new Error('after registration'); };
+        let err2 = '';
+        try { app.loadSkin(app.customSkinsCache, url2); } catch (e) { err2 = String(e); }
+        const cleanAfterReg = !err2 && !app._pendingSkinLoads.has(url2) && !(app._lmSkinJobMap && app._lmSkinJobMap.has(url2));
+        appS._lmSkinJobsSchedule = function () { };
+        app.loadSkin(app.customSkinsCache, url2);
+        const retried = app._pendingSkinLoads.has(url2) && !!app._lmSkinJobMap && app._lmSkinJobMap.has(url2);
+        appS._lmSkinJobsSchedule = origSchedule;
+        check('skin loader LM-B14: a throw after the job was registered drops the half-made job and the next ask submits again',
+            cleanAfterReg && retried, { err2, cleanAfterReg, retried });
     }
 
     /* #146 LM-B16 & LM-B17: Pixi skin decode per-GL-generation isolation and negative node retry */
@@ -3309,6 +3326,37 @@ async function runRest(): Promise<void> {
         const fbAdded = readyList.length - preReady;
         const b16FallbackOk = dr._lmSkinBmpN === 32 && fbAdded === 2 && readyList.slice(preReady).every((j) => j.sync === true);
         dr._lmGlGen = 2;
+
+        /* B16: a burst on a healthy context (its 8 decodes running, none stuck) waits for its next slot as before,
+         * no main-thread upload; only 2 s with none of its decodes settled or started makes it stuck: then at
+         * most 2 per frame go the main-thread way (e883247fd2 sent 2 per frame of every burst of more than 8) */
+        let tNow = 50000;
+        const bCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Date: { now: () => tNow }, Map, Set, WeakMap, Object, Array, Math, String, Number,
+            HTMLImageElement: FakeHtmlImg, HTMLCanvasElement: class { },
+            createImageBitmap: () => new Promise(() => { }),
+            requestAnimationFrame: () => 1,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, _lmScheduleSkinUploads() { } },
+            legendmod: {}
+        };
+        bCtx.window = bCtx;
+        vm.createContext(bCtx);
+        vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), bCtx);
+        const bd = bCtx.drawRender as { _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: Array<{ sync?: boolean }>; _lmQueueSkinUpload(n: unknown, k: string, own: boolean): boolean };
+        for (let i = 0; i < 12; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
+        const busyNoSync = bd._lmSkinBmpN === 8 && (bd._lmSkinReady || []).length === 0;
+        bd._glSkinFrame = 2; tNow += 1000;
+        for (let i = 12; i < 15; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
+        const stillWaits = (bd._lmSkinReady || []).length === 0;
+        bd._glSkinFrame = 3; tNow += 1500;
+        for (let i = 15; i < 18; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
+        const stuckTwo = (bd._lmSkinReady || []).length === 2;
+        bd._glSkinFrame = 4;
+        bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_18', false);
+        const nextFrameOne = (bd._lmSkinReady || []).length === 3 && (bd._lmSkinReady || []).every((j) => j.sync === true) && bd._lmSkinBmpN === 8;
+        check('skin upload LM-B16: a busy healthy context waits for a decode slot; only a context stuck 2 s uploads on the main thread, 2 per frame',
+            busyNoSync && stillWaits && stuckTwo && nextFrameOne, { busyNoSync, stillWaits, stuckTwo, nextFrameOne, ready: (bd._lmSkinReady || []).length, bmpN: bd._lmSkinBmpN });
 
         /* LM-B17: failed node 1 records -1; repeat calls with failed node 1 skip re-upload; healthy node 2 clears -1 and retries */
         const n1 = new FakeHtmlImg(), n2 = new FakeHtmlImg();
