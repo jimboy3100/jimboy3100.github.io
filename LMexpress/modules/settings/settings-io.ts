@@ -135,6 +135,9 @@
     function importEmpty(key: string, value: unknown) {
         var v = String(value);
         if (key === 'lastIP') return v === '' || v === '0.0.0.0:0';
+        /* the start counter boot-state.js counts up with ++: any other text became NaN there and
+         * stayed NaN at every later start (the menu showed NaN, its tips never came again) */
+        if (key === 'timesopened') return !/^\d{1,9}$/.test(v);
         if (key !== 'languagemod') return false;
         var I = window.LMi18n;
         return I && typeof I.code === 'function' ? !I.code(v) : !/^\d{1,2}$/.test(v);

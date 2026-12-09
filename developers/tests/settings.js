@@ -2464,6 +2464,17 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const storedT = JSON.parse(ctx.localStorage.getItem('ogarioThemeSettings'));
     check('history Undo: a theme value is fitted to its range as the load does (border glow 100 -> 40), an unusable one is the default, live and stored', rolled && T.borderGlowSize === 40 && storedT.borderGlowSize === 40 && T.hudScale === TD.hudScale && !('hudScale' in storedT), J([T.borderGlowSize, T.hudScale, storedT.borderGlowSize]));
     check('history Undo: a hotkey binding that is not a command name is left out, the others come back', J(ctx.hotkeys) === J({ W: 'hk-feed' }) && ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed' }), J(ctx.hotkeys));
+    /* the Legend Mod part of an import (legendSettings): the start counter that boot-state.js counts up
+     * with ++ is taken only as a count; other text became NaN there at the next start, for good */
+    {
+        ctx.localStorage.setItem('timesopened', '7');
+        const toBad = ['abc', '<b>x</b>', 'true', true, '-1', '1e3', ' 5', ''].map((x) => { io.importSet('timesopened', x); return ctx.localStorage.getItem('timesopened'); });
+        io.importSet('timesopened', '42');
+        const s42 = ctx.localStorage.getItem('timesopened');
+        io.importSet('timesopened', 43);
+        check('legendSettings import: a start counter that is not a count is not taken (the stored one stays), a count is', toBad.every((v) => v === '7') && s42 === '42' && ctx.localStorage.getItem('timesopened') === '43', J(toBad));
+        ctx.localStorage.removeItem('timesopened');
+    }
     T.borderGlowSize = TD.borderGlowSize;
     /* a pull of newer settings from another Legend Mod site: each changed setting is announced
      * (settingsChange), so the add-ons that follow it (text size, notification centre) take it */
