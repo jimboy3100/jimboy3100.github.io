@@ -11,6 +11,8 @@
     window._lmMergeDescriptors(LM, {
         /** @param {boolean=} preserveMapGeometry */
         flushCellsData(preserveMapGeometry?: boolean) {
+            /* #146 RA-01-01: synchronous listeners may establish another connection. */
+            var flushSock = this.socket, flushSeq = this._connectSeq;
             /*
              * Called without an argument only for connection changes (connect,
              * socket error/close). Packet-driven flushes (ClearAll 18/20,
@@ -41,6 +43,7 @@
                 if (keep) { /* no session reset */ }
                 else if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'session');
                 else lmSetMbUnit(0);
+                if (this.socket !== flushSock || this._connectSeq !== flushSeq) return;
                 /* the Expanding Land spawn gate (onPlay) waits for opcode 32 of this connection:
                  * left on, it dropped the next connection's world updates for up to 3 s and its
                  * opcode 32 wiped that world */
@@ -65,6 +68,7 @@
                     if (!keep && typeof application._lmResetAudioSession === 'function') application._lmResetAudioSession('flush');
                 }
                 lmTimeAlive(this, -1);
+                if (this.socket !== flushSock || this._connectSeq !== flushSeq) return;
             }
             /* Reset camera so the render view doesn't stay at the old server's position.
              * Without this, the camera drifts slowly (1/30 per frame) to the new view
@@ -84,6 +88,7 @@
              * their one reset (_lmWorldReset below); a ClearAll or respawn flush keeps the multibox
              * and spectator sockets' cells */
             this._lmWorldReset(keep ? 'main-lost' : _connectionLevelFlush ? 'connection' : 'connection-keep-spect', keep ? 'main connection lost, units kept' : _connectionLevelFlush ? 'connection flush' : 'packet flush');
+            if (this.socket !== flushSock || this._connectSeq !== flushSeq) return;
             /* the Sticky cell target (a cell id) was of this world: the next one (a server change,
              * ClearAll, a respawn wipe) reuses ids, and its ring and right-button aim went to
              * whatever cell got that id */
@@ -91,6 +96,7 @@
             /* the merge timing of the cells that left ends here, also when no accepted update
              * follows (ClearAll, a respawn flush, a connection change; the units: their own flush) */
             if (window._lmHooks) window._lmHooks.emit('worldFlush', { conn: this, connectionLevel: _connectionLevelFlush });
+            if (this.socket !== flushSock || this._connectSeq !== flushSeq) return;
             /* Clear stale server-color → team-color mappings to prevent
              * colors from a previous server leaking into a new one */
             if (this._colorByRawMap) this._colorByRawMap.clear();
@@ -125,6 +131,7 @@
                     /* one that throws must not keep the flush below (flushSpecsData) from closing them all */
                     if (spects[s] && typeof spects[s].flushCellsData === "function") {
                         try { spects[s].flushCellsData(); } catch (e) { console.error('[SPECT] flush of connection ' + spects[s].number + ' failed:', e); }
+                        if (this.socket !== flushSock || this._connectSeq !== flushSeq) return;
                     }
                 }
             }

@@ -46,7 +46,7 @@
          * A fault while a whole packet is applied (#119) leaves it uncommitted and still throws, after
          * its deletions are applied (_lmWuFault). */
         /** @param {LmWuBuffer} view @param {number} offset */
-        updateCells(view: LmWuBuffer, offset: number) {
+        updateCells(view: LmWuBuffer, offset: number): boolean {
             var rem = this._lmWorldWalk(view, offset);
             if (rem < 0) {
                 throw new RangeError('World update: a section does not fit the packet');
@@ -68,23 +68,23 @@
             }
             var _txSock = this.socket, _txSeq = this._connectSeq || 0;
             try {
-                this._lmUpdateCellsRun(view, offset, lqMt);
+                return this._lmUpdateCellsRun(view, offset, lqMt);
             } catch (e) {
                 /* a failed update shows none of its eats (#126 A24, A28 §7), feeds, nor its motion (A10) */
-                if (lqMt && this._lmLqRt) {
+                if (this._lmWuSame(_txSock, _txSeq) && lqMt && this._lmLqRt) {
                     if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
                     if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
                     this.liquidMotionDrop(lqMt);
                 }
                 /* nor its live trophy evidence (#140: challenges/core/live-game.js drops it, continuity breaks) */
-                if (window._lmLive && this === window.legendmod) window._lmLive.fault(this);
+                if (this._lmWuSame(_txSock, _txSeq) && window._lmLive && this === window.legendmod) window._lmLive.fault(this);
                 /* its deletions are its own world's: none in a world started during its apply (#146
                  * LM-COMBO-WORLD-REENTRY: they removed that world's cells under the same ids) */
                 if (this._lmWuSame(_txSock, _txSeq)) this._lmWuFault(view, offset, rem);
                 throw e;
             } finally {
-                /* an update that did not reach its commit publishes nothing */
-                if (lqMt && this._lmLqRt) {
+                /* an update that did not reach its commit publishes nothing; never clear a newer world's staging */
+                if (this._lmWuSame(_txSock, _txSeq) && lqMt && this._lmLqRt) {
                     if (this._lmLqRt.feed) this._lmLqRt.feed.length = 0;
                     if (typeof this.liquidEatsDrop === 'function') this.liquidEatsDrop();
                     this.liquidMotionDrop(lqMt);
@@ -197,7 +197,7 @@
          * and its events (merge timing, own death check, auto play). Each phase reads its section at
          * the offset the one before it ended at; nothing is made per cell. */
         /** @param {LmWuBuffer} view @param {number} offset @param {number} [lqMt] */
-        _lmUpdateCellsRun(view: LmWuBuffer, offset: number, lqMt?: number) {
+        _lmUpdateCellsRun(view: LmWuBuffer, offset: number, lqMt?: number): boolean {
             /* (updateCells walked the whole packet first: every read below is inside it) */
             var _lqTok = lqMt !== undefined ? lqMt : (this._lmLqRt ? this._lmLqRt.mtk : 0);
             var _lqOwns = !!(_lqTok && this._lmLqRt && this._lmLqRt.mtk === _lqTok);
@@ -275,18 +275,18 @@
             /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
             var _lmMtPop = this._lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx, _lqOwns);
             offset += eatEventsLength * 8; /* eater, victim: 4 bytes each */
-            this._lmWuStep = 1; /* the eats are applied (_lmWuFault) */
             /* the update belongs to the world it came for (#146 LM-COMBO-WORLD-REENTRY): a listener of an
              * eat's events (LMEvents 'kill', a script) that synchronously started another connection,
              * Practice or a replay ends it here, uncommitted: its records, removals and commit went
              * into the new world (records stamped with the new generation, its cells removed) */
-            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return;
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return false;
 
+            this._lmWuStep = 1; /* the eats are applied (_lmWuFault), still in their own world */
             /* the cell records, up to id 0, then the remove list */
             offset = this._lmWuRecords(view, offset, _lmIdMem, _lqTok);
-            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return;
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return false;
             this._lmWuRemovals(view, offset, _lmIdMem);
-            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return;
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return false;
 
             /* a packet that passed the walk in updateCells: a committed world update */
             this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
@@ -307,10 +307,14 @@
             if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(this); /* an accepted world update in the role timing (profiler-net.js) */
             if (window._lmHooks && window._lmHooks.has('worldCommitted')) window._lmHooks.emit('worldCommitted', { conn: this, cells: this.playerCells, pop: _lmMtPop }); /* an accepted update: the merge timing follows it (mergetimer.js) */
 
+            /* #146 RA-01-04: a commit listener may replace the session before the death check. */
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return false;
             this._lmOwnDeathCheck();
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return false;
             /* the committed update's live trophy evidence, after its own death check: the eats and
              * losses of a final packet count once, before the life ends (#140) */
             if (_lmLv) _lmLv.commit(this);
+            if (!this._lmWuSame(_lmTxSock, _lmTxSeq)) return false;
 
             //window.counterCell=0;
             if (
@@ -323,9 +327,7 @@
 
             //if(defaultmapsettings.clickTargeting) clickTargeting.check();
             //if (window.historystate && legendmod.play) {historystate();}
-
-
-
+            return this._lmWuSame(_lmTxSock, _lmTxSeq);
         },
         /* Own-cell bookkeeping at the start of a world update: the own ids of this packet. Pre-build
          * O(1) lookup structures once per packet instead of O(N) forEach/indexOf inside the per-cell

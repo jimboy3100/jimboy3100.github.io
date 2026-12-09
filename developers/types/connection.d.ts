@@ -753,14 +753,14 @@ interface LmConnection {
     /* LMexpress/engine/core/world/agar-world-updates.ts */
     _lmKiller?: LmKillerRecord | null | undefined;
     _lmLookSeq?: 0 | ConnectionGeneration | undefined;
-    _lmUpdateCellsRun(view: LmWuBuffer, offset: number, lqMt?: number): void;
+    _lmUpdateCellsRun(view: LmWuBuffer, offset: number, lqMt?: number): boolean;
     _lmVirSndAt?: number | undefined;
     _lmWorldWalk(view: Uint8Array, offset: number, onRec?: ((r: LmWuRecord) => void) | null | undefined, lay?: LmWuLayout | undefined): number;
     _lmWuLegacy(): boolean;
     _playerCellIDSet?: Set<number> | undefined;
     _teamColorMap?: Map<string, string> | undefined;
     _teamColorPrev?: Map<string, string> | undefined;
-    updateCells(view: LmWuBuffer, offset: number): void;
+    updateCells(view: LmWuBuffer, offset: number): boolean;
     /* LMexpress/engine/core/world/aim-controller.ts */
     SCAN_TRICK_DIRECTIONS: number;
     SCAN_TRICK_DISTANCE: number;
@@ -779,7 +779,7 @@ interface LmConnection {
     stopLineSplit(): void;
     updateLineSplitStatus(): void;
     /* LMexpress/engine/core/world/cell-identity-scan.ts */
-    _lmCellIdentityScan(view: LmWuBuffer, offset: number): void;
+    _lmCellIdentityScan(view: LmWuBuffer, offset: number): boolean;
     _lmKeepMainSuppressed(): boolean;
     _lmMultiCellsSeenAt?: number | undefined;
     /* LMexpress/engine/core/world/cell-jelly.ts */

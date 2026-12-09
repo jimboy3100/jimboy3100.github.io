@@ -4014,7 +4014,7 @@ pending.push((async () => {
         _lmWuBadN: 0, _spawnTransitGate: false, accept: false, pps: 0,
         _lmKeepMainSuppressed: () => false, isSocketOpen: () => true,
         _lmWuIncomplete(this: Op16Lm) { this._lmWuBadN++; },
-        updateCells(this: Op16Lm) { if (!this.accept) throw new RangeError('cut short'); },
+        updateCells(this: Op16Lm) { if (!this.accept) throw new RangeError('cut short'); return true; },
         countPps(this: Op16Lm) { this.pps++; }
     }) as unknown as Op16Lm;
     const pkt = new DataView(new Uint8Array([16]).buffer);
@@ -4025,6 +4025,47 @@ pending.push((async () => {
     const accepted = lm._lmND.worldApplied && lm._lmND.wMsgAt === 9000 && lm._reconnAttempts === 0 && lm._reconnStartTime === 0 && marks.join() === 'lm:first-world-update';
     check('#146 B38: a rejected world update marks no world applied and keeps the reconnect budget; an accepted one marks it and resets the budget',
         rejected && accepted, JSON.stringify({ rejected, accepted, nd: lm._lmND, att: lm._reconnAttempts, marks }));
+})();
+
+
+/* #146 RA-01-01/02: real flush continuation and real connect/link reset, with synchronous replacement. */
+(() => {
+    for (const packet of [true, false]) {
+        const noop = (): void => { };
+        const conn: Record<string, unknown> = {
+            _connectSeq: 1, socket: {}, _lmWorldReset: noop, connectionIntegrity: false,
+            flushSpecsData() { conn.specFlush = true; }
+        };
+        const w = { legendmod: conn, _lmHooks: { emit(n: string) {
+            if (n !== 'worldFlush') return;
+            Object.assign(conn, { _connectSeq: 2, socket: {}, ghostCells: [42], _colorByRawMap: new Map([['B', 'blue']]),
+                srvViewMinX: 123, Waves: [42], mapMaxX: 9999 });
+        } } };
+        const make = new Function('LM', 'drawRender', 'ogario', 'lmMbPlayers', 'lmSetMbUnit', 'lmTimeAlive', 'spects', 'window', '_lmFoodBox',
+            'return ({' + srcAst.members('LM/flushCellsData') + '});') as (...a: unknown[]) => { flushCellsData(this: unknown, keep?: boolean): void };
+        const host = make(conn, {}, {}, { selectPlayer: noop }, noop, noop, [], w, undefined);
+        if (packet) host.flushCellsData.call(conn, true);
+        else host.flushCellsData.call(conn);
+        check('#146 RA-01-01: reentry in worldFlush preserves replacement world (packet=' + packet + ')',
+            (conn.ghostCells as number[]).length === 1 && (conn._colorByRawMap as Map<string, string>).size === 1 &&
+            conn.srvViewMinX === 123 && (conn.Waves as number[]).length === 1 && conn.mapMaxX === 9999 && !conn.specFlush);
+    }
+    const w = world({ loggedIn: false }), L = w.LM;
+    const A = 'wss://imsolo.pro:2102/';
+    let entered = false;
+    L.flushCellsData = () => {
+        if (entered) return;
+        entered = true;
+        L.connect(EL);
+        Object.assign(L, { clientKey: 44, protocolKey: 55, loginConfirmed: true, connectionIntegrity: true,
+            _lmAuthSentSeq: L._connectSeq, _lmND: { seq: L._connectSeq, live: true, worldApplied: true }, _lmServerBorder: { owner: 'B' } });
+    };
+    L.connect(A);
+    const d = L._lmND as { seq: number; live: boolean; worldApplied: boolean };
+    check('#146 RA-01-02: real nested connect during link flush keeps replacement keys, auth, diagnostics and border',
+        entered && L._connectSeq === 2 && L.ws === EL && w.sockets.length === 1 &&
+        L.clientKey === 44 && L.protocolKey === 55 && L.loginConfirmed === true && L.connectionIntegrity === true &&
+        L._lmAuthSentSeq === 2 && d.seq === 2 && d.live && d.worldApplied && !!L._lmServerBorder);
 })();
 
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */

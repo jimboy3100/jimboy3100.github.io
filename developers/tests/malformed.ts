@@ -1193,7 +1193,7 @@ compressedLimits('');
     {
         const op16With = vm.runInNewContext('(function(window){return ({' + op16 + '})._lmOp16;})') as (
             w: { LmByteReader: new (buf: ArrayBuffer, off: number, len: number) => Uint8Array }
-        ) => (this: { _spawnTransitGate: boolean; _lmCellIdentity: Map<number, unknown>; updateCells: (b: Uint8Array, s: number) => void; _lmCellIdentityScan: (b: Uint8Array, s: number) => void; countPps: () => void }, d: DataView) => void;
+        ) => (this: { _spawnTransitGate: boolean; _lmCellIdentity: Map<number, unknown>; updateCells: (b: Uint8Array, s: number) => boolean; _lmCellIdentityScan: (b: Uint8Array, s: number) => boolean; countPps: () => void }, d: DataView) => void;
         function PacketBuffer(this: unknown, buf: ArrayBuffer, off: number, len: number): Uint8Array {
             return new Uint8Array(buf, off, len);
         }
@@ -1205,8 +1205,8 @@ compressedLimits('');
             const rec = {
                 _spawnTransitGate: gate,
                 _lmCellIdentity: new Map<number, unknown>(),
-                updateCells(b: Uint8Array, s: number) { calls.push(['apply', Array.from(b), s]); },
-                _lmCellIdentityScan(b: Uint8Array, s: number) { calls.push(['identity', Array.from(b), s]); },
+                updateCells(b: Uint8Array, s: number) { calls.push(['apply', Array.from(b), s]); return true; },
+                _lmCellIdentityScan(b: Uint8Array, s: number) { calls.push(['identity', Array.from(b), s]); return true; },
                 countPps() { }
             };
             op16With({ LmByteReader: PacketBuffer as unknown as new (buf: ArrayBuffer, off: number, len: number) => Uint8Array }).call(rec, dv);
@@ -2499,6 +2499,9 @@ interface PoolCtx {
     const Lx = L as unknown as Record<string, unknown>;
     const stamp = L._lmLastWorldUpdate = 7;
     let fresh: MalformedCell | null = null;
+    let readiness = 0;
+    Lx._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    Lx._lmWuRx = () => { readiness++; };
     Lx._lmSpecCell = {};
     Lx._lmSpecCellEaten = () => {
         Lx.socket = {};
@@ -2516,7 +2519,49 @@ interface PoolCtx {
     check('#146 LM-COMBO-WORLD-REENTRY: a world started by an eat event during an update keeps its own cells (' + ids + ', ' + L.cells.length +
         ' cell, stamp ' + L._lmLastWorldUpdate + (threw ? ', threw ' + threw : '') + '), gets none of the old update\'s records or removals and no commit stamp',
         !threw && !!fresh && ids === '33' && L.indexedCells[33] === fresh && !(fresh as MalformedCell).removed && L.cells.length === 1 && L._lmLastWorldUpdate === stamp);
+    check('#146 RA-01-03: aborted eat update never marks replacement world ready', readiness === 0);
+    delete Lx._lmND; delete Lx._lmWuRx;
     delete Lx.socket; delete Lx._connectSeq;
+}
+
+/* #146 RA-01-03: a held update needs a complete layout even without a retained identity map. */
+{
+    for (const pack of [(p: number[]) => p, compressed]) {
+        reset(L, 'agario');
+        L._spawnTransitGate = true;
+        let readiness = 0;
+        L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+        L._lmWuRx = () => { readiness++; };
+        feed(pack([16]));
+        const rejected = readiness === 0;
+        feed(pack(world([], [], [])));
+        check('#146 RA-01-03: held malformed opcode 16 cannot grant readiness; valid held update can', rejected && Number(readiness) === 1);
+        delete L._lmND; delete L._lmWuRx;
+    }
+    reset(L, 'agario');
+}
+/* #146 RA-01-04: a replacement created in the commit hook must not receive the old death check. */
+{
+    reset(L, 'agario');
+    let deaths = 0, readiness = 0, hooks = 0;
+    const oldDeath = L._lmOwnDeathCheck, oldHooks = L.g._lmHooks;
+    L._lmOwnDeathCheck = () => { deaths++; };
+    L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    L._lmWuRx = () => { readiness++; };
+    L.g._lmHooks = { has: (n: string) => n === 'worldCommitted', emit(n: string) {
+        if (n !== 'worldCommitted') return;
+        hooks++;
+        L.socket = {};
+        L._connectSeq = (+(L._connectSeq as number || 0)) + 1;
+    } };
+    try {
+        feed(world([], [], []));
+        check('#146 RA-01-04: commit callback replacement receives no stale death check or readiness',
+            hooks === 1 && deaths === 0 && readiness === 0);
+    } finally {
+        L._lmOwnDeathCheck = oldDeath; L.g._lmHooks = oldHooks;
+        delete L._lmND; delete L._lmWuRx; delete L.socket; delete L._connectSeq;
+    }
 }
 /* #126 A10, A25: with Liquid running (LM._lmLqRt), a main world update opens its accepted motion after
  * the walk, stages the accepted position of each record whose cell holds a slot (not a pellet's) and
