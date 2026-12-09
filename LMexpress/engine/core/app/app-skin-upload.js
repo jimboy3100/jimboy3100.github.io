@@ -124,17 +124,15 @@
         },
         openPotion(slot, isUserAction) {
             var n = parseInt(/** @type {string} */ (slot), 10); /* a number works too: parseInt reads its text */
+            /* #146 RA-17-02: reserve capacity before transmission; never evict a sent request to admit a duplicate.
+             * Keep the existing response age policy pending confirmation of the protocol's late-response contract. */
+            var now = Date.now();
+            var q = (window._lmPotionOpens || []).filter(function (o) { return now - o.at < 15000; });
+            if (q.length >= 3 || q.some(function (o) { return o.slot === n; }))
+                return false;
             var sent = this.sendProto(124, { openPotionForSlotRequestField: { slot: n } });
-            /* Read by the 125 handler (proto-economy.js): one entry per request that was sent, its slot and
-             * whether the player asked, answered in order on this socket; a refused send records nothing
-             * and a later automatic open never changes an earlier manual one (#146 LM-ECON-01). Bounded:
-             * at most 3, each for 15 s. */
             if (sent) {
-                var now = Date.now();
-                var q = (window._lmPotionOpens || []).filter(function (o) { return now - o.at < 15000; });
                 q.push({ slot: n, at: now, user: isUserAction !== false });
-                if (q.length > 3)
-                    q.shift();
                 window._lmPotionOpens = q;
                 window._lmLastPotionOpen = { slot: n, at: now };
             }
@@ -308,8 +306,8 @@
                     contentType: 1,
                     uncompressedData: Object.assign({ type: type }, payload)
                 }).finish();
-                window.core.proxyMobileData(buffer);
-                return true;
+                /* #146 RA-17-02/03: a refused transport must not create pending account work. */
+                return window.core.proxyMobileData(buffer) === true;
             }
             catch (e) {
                 console.error("[LM] Protobuf encode error (type " + type + "):", e);
@@ -366,7 +364,7 @@
             var ihdrView = new DataView(imageUint8Array.buffer, imageUint8Array.byteOffset, imageUint8Array.byteLength);
             /* First chunk must be IHDR: 4-byte length + "IHDR" */
             var ihdrChunkType = String.fromCharCode(imageUint8Array[12], imageUint8Array[13], imageUint8Array[14], imageUint8Array[15]);
-            if (ihdrChunkType !== "IHDR") {
+            if (ihdrChunkType !== "IHDR" || ihdrView.getUint32(8, false) !== 13) {
                 toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.firstChunk', [_lmG1e(ihdrChunkType)]));
                 return false;
             }
@@ -415,6 +413,13 @@
                 var chunkLen = ihdrView.getUint32(chunkOffset, false);
                 var chunkType = String.fromCharCode(imageUint8Array[chunkOffset + 4], imageUint8Array[chunkOffset + 5], imageUint8Array[chunkOffset + 6], imageUint8Array[chunkOffset + 7]);
                 if (chunkOffset + 12 + chunkLen > imageUint8Array.length) {
+                    toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.truncated', [_lmG1e(chunkType)]));
+                    return false;
+                }
+                /* #146 RA-17-04: critical chunk boundaries, before any account/upload operation. */
+                if ((chunkType === "IHDR" && chunkOffset !== 8) ||
+                    (chunkType === "PLTE" && plteBytes !== -1) ||
+                    (chunkType === "IEND" && chunkLen !== 0)) {
                     toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.truncated', [_lmG1e(chunkType)]));
                     return false;
                 }

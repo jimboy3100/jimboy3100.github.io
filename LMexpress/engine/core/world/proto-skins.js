@@ -11,6 +11,14 @@
         _lmProtoSkinDelete(sdr) {
             // Skin delete response/notification
             try {
+                /* clear the recovery timer of this skin's delete only (skin-equip.js): another pending delete
+                 * keeps its own; a response without an id settles none (#146 LM-SHOP-OP-02) */
+                var delTimers = window._lmSkinDeleteTimers, delId = sdr && sdr.skinId ? String(sdr.skinId) : '';
+                var delTimer = delId && delTimers ? delTimers[delId] : undefined;
+                if (delTimers && delTimer) {
+                    clearTimeout(delTimer);
+                    delete delTimers[delId];
+                }
                 if (sdr) {
                     var deletedId = sdr.skinId || '';
                     console.log("[LM] Skin Delete Response — skinId: " + deletedId);
@@ -23,9 +31,21 @@
                             delete this.user.skins[skinLink[0]];
                     }
                     // Unequip if this skin was currently equipped
-                    if (localStorage.getItem('equippedSkinId') === deletedId) {
-                        localStorage.removeItem('equippedSkinId');
-                        localStorage.removeItem('equippedSkinImage');
+                    /* #146 RA-17-01: storage is optional; the acknowledged delete must settle even if reads or writes throw. */
+                    if (deletedId) {
+                        try {
+                            if (localStorage.getItem('equippedSkinId') === deletedId) {
+                                try {
+                                    localStorage.removeItem('equippedSkinImage');
+                                }
+                                catch (e) { }
+                                try {
+                                    localStorage.removeItem('equippedSkinId');
+                                }
+                                catch (e) { }
+                            }
+                        }
+                        catch (e) { }
                     }
                     /* the server's equipped id and a pending equip of the deleted skin go too: the shop's
                      * next sync (syncEquippedSkinFromServer) wrote the deleted id back from them
@@ -47,14 +67,6 @@
                 }
                 catch (e) { }
                 this._lmRefreshPurchaseUi(true, false);
-                /* clear the recovery timer of this skin's delete only (skin-equip.js): another pending delete
-                 * keeps its own; a response without an id settles none (#146 LM-SHOP-OP-02) */
-                var delTimers = window._lmSkinDeleteTimers, delId = sdr && sdr.skinId ? String(sdr.skinId) : '';
-                var delTimer = delId && delTimers ? delTimers[delId] : undefined;
-                if (delTimers && delTimer) {
-                    clearTimeout(delTimer);
-                    delete delTimers[delId];
-                }
             }
             catch (sdErr) {
                 console.warn("[LM] Error handling skin delete:", sdErr);

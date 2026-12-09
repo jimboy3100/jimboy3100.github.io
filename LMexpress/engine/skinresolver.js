@@ -286,8 +286,9 @@
             if (s.charAt(0) === '%')
                 s = s.substring(1);
             s = s.replace(/^(?:skin_)+/i, '');
+            // Strip exactly one separator: the asset suffix is opaque and can begin with an underscore.
             if (/^custom/i.test(s))
-                s = s.slice(6).replace(/^_+/, '');
+                s = s.slice(6).replace(/^_/, '');
             s = 'skin_custom_' + s;
         }
         if (!/^skin_custom_[A-Za-z0-9_-]+$/.test(s))

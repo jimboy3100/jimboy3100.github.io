@@ -68,8 +68,8 @@ function world(ownCells, others, food, o) {
             return undefined;
         },
         sendAction(a) { log.push('act ' + a); return !opt.actionRefused; },
-        sendSplit() { log.push('split'); },
-        sendEject() { log.push('eject'); },
+        sendSplit() { log.push('split'); return !opt.actionRefused; },
+        sendEject() { log.push('eject'); return !opt.actionRefused; },
         _senpaCanSend() { return true; }
     };
     const $ = () => ({ html: (s) => { hud.push(s); }, text: () => { }, show: () => { }, hide: () => { } });
@@ -300,7 +300,7 @@ function perms(a) {
 // ws-aim-auth.js) with autoplay on; a crazy double split holds autoplay's aim, your held feed its actions
 {
     const aimSrc = _lmReadSource('LMexpress/engine/core/world/ws-aim-auth.js');
-    const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
+    const head = '        sendPosition(cell, target2, specialcommand, periodic, forAction) {';
     const st = aimSrc.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(aimSrc.slice(st + head.length));
     const sendPos = mm ? aimSrc.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;

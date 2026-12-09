@@ -377,11 +377,22 @@
     var _lmFocusHolds = { 'hk-macroFeed': true, 'hk-bots-macrofeed': true, 'hk-dance': true, 'hk-limitposition': true, 'hk-scanTrick': true };
     /** @returns {number} the change counter of the player you control (lmMbPlayers.focusSeq) */
     function _lmFocusNow() { var r = window.lmMbPlayers; return r ? +r.focusSeq || 0 : 0; }
+    /* One focus policy for all physical inputs; -1 denotes a view-level hold. */
+    function _lmInputHoldFocus(command) {
+        return Object.prototype.hasOwnProperty.call(_lmFocusHolds, command) ? _lmFocusNow() : -1;
+    }
+    window._lmInputHoldFocus = _lmInputHoldFocus;
     /* key name / mouse button -> _lmFocusNow() at its press */
     /** @type {Record<string, number>} */
     var _lmKeyFocus = {};
     /** @type {Record<number, number>} */
     var _lmMouseFocus = {};
+    var _lmKeyFeedEpoch = {};
+    var _lmMouseFeedEpoch = {};
+    /* Ordinary feed alone is life-scoped: Dance and view commands keep their existing semantics. */
+    function _lmFeedPressValid(command, epoch) {
+        return command !== 'hk-macroFeed' || (epoch || 0) === (window._lmFeedInputEpoch || 0);
+    }
     /* hotkey name -> command its keydown ran: the keyup releases that one, also when the key
      * was unbound or bound to another command while held (a hold such as Scan Trick or macro
      * feed stayed on until the window lost focus) */
@@ -487,6 +498,7 @@
             _lmHeldByCode[event.keyCode] = pressedKey;
             _lmKeyPressId[pressedKey] = ++_lmPressSeq;
             _lmKeyFocus[pressedKey] = _lmFocusNow();
+            _lmKeyFeedEpoch[pressedKey] = window._lmFeedInputEpoch || 0;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
                 /* the menu opened by hand is the player's: no unit's spawn hides it (the death
                  * menu's latch, Spect.beforecalculation) */
@@ -626,6 +638,7 @@
             return;
         _lmMouseCmdHeld[which] = command;
         _lmMouseFocus[which] = _lmFocusNow();
+        _lmMouseFeedEpoch[which] = window._lmFeedInputEpoch || 0;
         hotkeysCommand[command].keyDown();
     }
     /* true while a key, mouse button or gamepad button holds this hotkey command: the input
@@ -637,7 +650,7 @@
             if (!keyBlind[k])
                 continue;
             var cmd = Object.prototype.hasOwnProperty.call(_lmHeldCmd, k) ? _lmHeldCmd[k] : hotkeys[k];
-            if (cmd === command && (focus < 0 || _lmKeyFocus[k] === focus))
+            if (cmd === command && _lmFeedPressValid(command, _lmKeyFeedEpoch[k]) && (focus < 0 || _lmKeyFocus[k] === focus))
                 return true;
         }
         return false;
@@ -648,11 +661,11 @@
      * macro feed, a pad button) kept that player's feed or Dance going until the old key was let go. */
     /** @param {string} command @returns {boolean} */
     function _lmInputHeld(command) {
-        var f = Object.prototype.hasOwnProperty.call(_lmFocusHolds, command) ? _lmFocusNow() : -1;
+        var f = _lmInputHoldFocus(command);
         if (_lmHeldKeyboardCommand(command, f))
             return true;
         for (var w in _lmMouseCmdHeld) {
-            if (_lmMouseCmdHeld[w] === command && (f < 0 || _lmMouseFocus[w] === f))
+            if (_lmMouseCmdHeld[w] === command && _lmFeedPressValid(command, _lmMouseFeedEpoch[w]) && (f < 0 || _lmMouseFocus[w] === f))
                 return true;
         }
         try {

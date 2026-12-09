@@ -48,7 +48,7 @@
             btn.disabled = true;
             btn.innerHTML = '⏳ ' + _lmUE('lmx.ui.claiming');
         }
-        var _claimed = [], _waiting = [];
+        var _claimed = [], _waiting = [], _giftSent = false;
         /** @param {number} s seconds */
         var _fmtLeft = function (s) {
             var mins = Math.ceil(Math.max(0, s) / 60);
@@ -97,7 +97,8 @@
              * stays claimable until the server's answer (opcode 101) takes it off (#146 LM-ECON-02) */
             var _gift = claimableFakeGift();
             if (_gift && typeof window.claimGifts === 'function' && window.claimGifts([_gift.id]) === true) {
-                _claimed.push(_lmUE('itemGift'));
+                /* #146 RA-17-03: dispatch is not confirmation; opcode 101 owns gift success. */
+                _giftSent = true;
                 window._lmGiftClaimPending = { from: _gift.from, at: Date.now() };
             }
         }
@@ -109,7 +110,7 @@
                 if (_claimed.length) {
                     toastr.success('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('claimed').replace('{0}', _claimed.join(', ')) + (_waiting.length ? '. ' + _lmUE('claimWaiting').replace('{0}', _waiting.join(', ')) : '') + '.');
                 }
-                else if (!_dchSent) {
+                else if (!_dchSent && !_giftSent) {
                     toastr.info('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('nothingToClaim') + (_waiting.length ? ': ' + _waiting.join(', ') : '') + '. ' + _lmUE('levelRewardsNote'));
                 }
             }

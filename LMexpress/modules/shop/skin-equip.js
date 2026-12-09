@@ -89,15 +89,14 @@
         /* a full or blocked storage must not stop the shop update below; the id and its image are one
          * pair: without a new image the old one (another skin's) is dropped (#146 LM-CONCEPT-SKIN-03) */
         var prevId = window.lmUtil.lsGet('equippedSkinId');
-        window.lmUtil.lsSet('equippedSkinId', productId);
-        if (imageName)
-            window.lmUtil.lsSet('equippedSkinImage', imageName);
-        else if (prevId !== productId) {
-            try {
+        /* #146 RA-17-05: do not pair the new id with a previous image, even on a partial storage failure. */
+        try {
+            if (prevId !== productId)
                 localStorage.removeItem('equippedSkinImage');
-            }
-            catch (e) { }
+            if (window.lmUtil.lsSet('equippedSkinId', productId) && imageName)
+                window.lmUtil.lsSet('equippedSkinImage', imageName);
         }
+        catch (e) { }
         window.serverEquippedSkinId = productId;
         if (window.ogario && imageName) {
             window.ogario.customSkinUrl = skinAssetUrl(productId, imageName);
@@ -167,11 +166,15 @@
         var idChanged = serverSkinId !== window.lmUtil.lsGet('equippedSkinId');
         if (idChanged || !window.lmUtil.lsGet('equippedSkinImage')) {
             if (idChanged) {
-                window.lmUtil.lsSet('equippedSkinId', serverSkinId);
+                /* Keep the old id/image association if deleting the old image or writing the id fails. */
                 try {
                     localStorage.removeItem('equippedSkinImage');
                 }
-                catch (e) { }
+                catch (e) {
+                    return;
+                }
+                if (!window.lmUtil.lsSet('equippedSkinId', serverSkinId))
+                    return;
             }
             var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(serverSkinId) : null;
             if (skinData && skinData.image) {
@@ -185,8 +188,16 @@
     function updateEquippedSkinUI() {
         syncEquippedSkinFromServer();
         var t = getShopTheme();
-        var equippedId = window.lmUtil.lsGet('equippedSkinId');
-        var equippedImg = window.lmUtil.lsGet('equippedSkinImage');
+        /* #146 RA-17-05: use the existing runtime id when known, including an explicit unequip.
+         * Storage is a cache, and its image belongs only to its own id. */
+        var storedId = window.lmUtil.lsGet('equippedSkinId');
+        var equippedId = window.application && window.application.user && typeof window.serverEquippedSkinId === 'string'
+            ? window.serverEquippedSkinId : storedId;
+        var configuredUnequippedSkinTag = typeof window.getAgarUserSetting === 'function'
+            ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty') : 'skin_empty';
+        if (equippedId === configuredUnequippedSkinTag || equippedId === 'skin_empty')
+            equippedId = '';
+        var equippedImg = equippedId && equippedId === storedId ? window.lmUtil.lsGet('equippedSkinImage') : null;
         var bannerName = $('#activeSkinName');
         var bannerImg = $('#activeSkinImg');
         var unequipBtn = $('#unequipSkinBtn');
