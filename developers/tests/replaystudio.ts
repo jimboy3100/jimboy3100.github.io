@@ -2891,6 +2891,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         error: null;
         aborted: boolean;
         failMeta?: boolean;
+        missing?: boolean;
         onabort?: () => void;
         oncomplete?: () => void;
         abort(): void;
@@ -2913,6 +2914,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         libGet?: (id: string) => Promise<{ meta: { store: string }; data: { store: string } }>;
         libPut?: (meta: Record<string, unknown>, data: Record<string, unknown>) => Promise<unknown>;
         libDelete?: (id: string) => Promise<unknown>;
+        libUpdateMeta?: (meta: Record<string, unknown>, fields?: string[]) => Promise<unknown>;
     } = {
         navigator: {}, validateRecord: (v) => v || null,
         indexedDB: { open() { const rq: OpenReq = {}; opens.push(rq); return rq; } }
@@ -2930,7 +2932,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 objectStore(name: string) {
                     return {
                         getAll() { const rq = { result: [{ id: 'r1' }] }; tx.requests.push(rq); return rq; },
-                        get(id: string) { const rq = { result: { id, store: name } }; tx.requests.push(rq); return rq; },
+                        get(id: string) { const rq = { result: tx.missing ? undefined : { id, store: name } }; tx.requests.push(rq); return rq; },
+                        getKey(id: string) { const rq = { result: tx.missing ? undefined : id }; tx.requests.push(rq); return rq; },
                         put(v: unknown) { if (tx.failMeta && name === 'meta') throw new Error('clone fixture'); tx.writes.push([name, v]); },
                         delete(id: string) { tx.writes.push([name, id]); }
                     };
@@ -2990,6 +2993,21 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const del = result(c.libDelete!('r1'));
         await tick(); tx = txs.at(-1)!; tx.onabort!();
         check('library: aborted delete reports failure', !(await del).ok);
+
+        /* #146 LM-PERSIST-04: a tags edit writes only the tags onto the stored entry (a rename saved
+         * meanwhile stays), and an edit of a deleted replay (entry and packets gone) writes nothing and fails */
+        const deliver = (t: MockIdbTx) => { for (const rq of t.requests) { const f = (rq as { onsuccess?: () => void }).onsuccess; if (f) f(); } };
+        const tagEdit = result(c.libUpdateMeta!({ id: 'r1', name: 'Stale', tags: ['t'] }, ['tags']));
+        await tick(); tx = txs.at(-1)!; deliver(tx); tx.oncomplete!();
+        const tagOk = (await tagEdit).ok;
+        const written = JSON.stringify(tx.writes);
+        d1.transaction = function () { const t2 = original.call(this); t2.missing = true; return t2; };
+        const goneEdit = result(c.libUpdateMeta!({ id: 'r1', name: 'Renamed' }, ['name']));
+        await tick(); tx = txs.at(-1)!; deliver(tx); tx.oncomplete!();
+        const gone = await goneEdit;
+        d1.transaction = original;
+        check('#146 LM-PERSIST-04: a replay tags edit changes only the tags of the stored entry; an edit of a deleted replay writes nothing and fails (' + written + ')',
+            tagOk && written === '[["meta",{"id":"r1","store":"meta","tags":["t"]}]]' && !gone.ok && tx.writes.length === 0);
     })());
 }
 /* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)

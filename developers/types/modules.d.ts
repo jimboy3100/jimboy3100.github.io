@@ -1022,7 +1022,7 @@ interface RsCore {
     libList(): Promise<RsRecord[]>;
     libGet(id: string): Promise<{ meta?: RsRecord | null, data?: RsData }>;
     libDelete(id: string): Promise<void>;
-    libUpdateMeta(meta: unknown): Promise<void>;
+    libUpdateMeta(meta: unknown, fields?: readonly string[]): Promise<void>;
     libError(e: unknown): void;
     importError(e: unknown): void;
     saveMemory(key: string): Promise<void> | undefined;

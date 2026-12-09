@@ -883,7 +883,8 @@
                 /** @type {RsRecord} */
                 var c: RsRecord = JSON.parse(JSON.stringify(m));
                 if (field === 'name') c.name = inp.value; else c.tags = parseTags(inp.value);
-                libUpdateMeta(c).then(function () {
+                /* only the edited field of the stored entry (#146 LM-PERSIST-04) */
+                libUpdateMeta(c, [field]).then(function () {
                     /* on the shown record too, once saved (a failed save kept the unsaved value on
                      * the row): an edit opened before the list is drawn again starts from it */
                     if (field === 'name') m.name = c.name; else m.tags = c.tags;
