@@ -15,13 +15,16 @@
         handleMessage(data) {
             var _lmRx = this.lastPacketReceived = Date.now();
             if (!data || typeof data.getUint8 !== 'function' || !(data.byteLength >= 1)) return;
+            var _lmRxSock = this.socket, _lmRxSeq = this._connectSeq;
             var _lmWuBad = this._lmWuBadN, _lmPktBad = this._lmBadPktN || 0, _lmPktIgn = this._lmIgnPktN || 0;
             try {
                 this._lmHandlePacket(data);
                 /* a world update read only in part (_lmWuIncomplete), a handler rejection (_lmRejectPkt) or an ignored unknown/unsupported packet
                  * counts received but never advances lastValidPacket (#134 LM-B27, #146 LM-B20) */
-                if (this._lmWuBadN === _lmWuBad && (this._lmBadPktN || 0) === _lmPktBad && (this._lmIgnPktN || 0) === _lmPktIgn) this.lastValidPacket = _lmRx;
+                if (this.socket === _lmRxSock && this._connectSeq === _lmRxSeq && this._lmWuBadN === _lmWuBad && (this._lmBadPktN || 0) === _lmPktBad && (this._lmIgnPktN || 0) === _lmPktIgn) this.lastValidPacket = _lmRx;
             } catch (e) {
+                /* A stale RangeError must not update the replacement connection's counters. */
+                if (this.socket !== _lmRxSock || this._connectSeq !== _lmRxSeq) { if (!(e instanceof RangeError)) throw e; return; }
                 this._lmBadPacket('Protocol', data.getUint8(0), data.byteLength, e);
             }
         },
