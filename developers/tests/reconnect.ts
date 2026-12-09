@@ -4580,6 +4580,31 @@ pending.push((async () => {
         live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
 })();
 
+/* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
+ * is drawn in the live arena, not into the Practice arena or a replay. */
+(() => {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const body = ['readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmPingLabel', 'addLmPing']
+        .map((n) => ppv7.symbol('application/' + n)).join(',\n');
+    interface WaveApp { teamPlayers: unknown[]; readWavePing(v: DataView): void }
+    const run = (session: string): number => {
+        const lm = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, Waves: [] as unknown[], _lmPings: [] as unknown[],
+            sendWaves(this: { Waves: unknown[] }) { this.Waves.push({}); } };
+        const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'return ({' + body + '});') as
+            (w: unknown, l: unknown, o: unknown, s: () => string, t: (k: string) => string) => object)({ legendmod: lm }, lm, lm, () => session, (k: string) => k), {
+            teamPlayers: [] as unknown[]
+        }) as unknown as WaveApp;
+        const v = new DataView(new ArrayBuffer(14));
+        v.setUint8(0, 45); v.setUint16(1, 9, true); v.setUint16(3, 9, true); v.setUint8(5, 5); v.setInt32(6, 100, true); v.setInt32(10, 200, true);
+        app.readWavePing(v);
+        return lm.Waves.length + lm._lmPings.length;
+    };
+    const live = run('live'), practice = run('practice'), replay = run('replay');
+    check('team relay waves: a teammate\'s wave and typed ping are drawn in the live arena, not in Practice or a replay',
+        live === 2 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
+})();
+
 /* #136 join timer (LM-R01): Play, Spectate and Join with the team relay down or connecting (app-play-entry.js
  * play / onJoin with app-ppv7.js connect, closeConnection and the relay states, the real code). The relay's
  * onopen sends the party data once; a join made meanwhile (death, then join state) goes out once at the open

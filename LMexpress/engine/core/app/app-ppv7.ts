@@ -872,6 +872,10 @@
             var wy = view.getInt32(10, true);
             var lm = window.legendmod;
             if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves)) return;
+            /* a point of the teammates' live arena: never drawn into the Practice arena or a replay (as
+             * sendWavePing sends none from Practice); it showed there, with its label on the minimap */
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay') return;
             if (this.lmWaveSeen(userID, playerID, type, wx, wy, Date.now())) return;
             /* no border yet on this server (connecting, or just switched): the offset is not
              * known and the wave can still be one from the room we left */
