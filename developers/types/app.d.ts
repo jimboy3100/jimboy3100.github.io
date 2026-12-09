@@ -147,7 +147,6 @@ interface LmApplication {
     playMenuSound?(): void;
     playVirusFeedSound(worldX?: number, worldY?: number, cellId?: number): void;
     _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
-    _lmPreviewAudio?(cue?: string): boolean;
     _lmResetAudioSession?(reason?: string): void;
     _lmGetAudioListener?(profile?: string): { x: number; y: number; mode: 'camera' | 'unit' | 'none' };
     _lmAudioStats?(): { active: number; epoch: number; maxVoices: number; dropped: number; stolen: number; profile: string; pack: string; hrtf: boolean };

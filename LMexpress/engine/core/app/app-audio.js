@@ -1132,11 +1132,6 @@
                     void self._lmPlayAudioCue('swap', wx, wy, { channel: 'notifications', family: 'swap', priority: 60, cooldownMs: 120, dedupKey: 'swap' });
             });
         },
-        _lmPreviewAudio(cue) {
-            if (this._lmEnsureAudioCtx)
-                this._lmEnsureAudioCtx(true);
-            return this._lmPlayAudioCue ? this._lmPlayAudioCue(cue || 'test', undefined, undefined, { channel: 'notifications', priority: 95 }) : false;
-        },
         _lmResetAudioSession() {
             var st = this._lmAudioState();
             st.epoch++;

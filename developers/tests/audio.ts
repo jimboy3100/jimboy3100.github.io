@@ -426,9 +426,10 @@ function createAudioEnv(opts?: {
     customEl.src = 'https://my.custom.example/pop.mp3';
     (e.app as unknown as { virusSoundurl: unknown }).virusSoundurl = customEl;
     e.app.playSound(customEl, 200, 100);
-    const previewOk = e.app._lmPreviewAudio('test');
+    e.app._lmEnsureAudioCtx(true);
+    const previewOk = e.app._lmPlayAudioCue('test', undefined, undefined, { channel: 'notifications', priority: 95 });
     const oscTypes = e.nodes.filter((n) => n.kind === 'osc').map((n) => n.type);
-    check('sound packs: switching to retro preserves custom virusSoundurl element playback while preview synthesizes retro square cue',
+    check('sound packs: switching to retro preserves custom virusSoundurl element playback while the test cue synthesizes retro square',
         e.defaults.virusSoundurl === 'https://my.custom.example/pop.mp3' &&
         customEl.playCalls === 1 && previewOk === true && oscTypes.indexOf('square') >= 0);
 }
