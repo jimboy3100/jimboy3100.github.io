@@ -92,6 +92,9 @@ interface LmConnection {
     _lmWuStep?: number;
     /* the last _lmWuFault console line (at most one each 5 s) */
     _lmWuFaultAt?: number;
+    /* whose 5 s that is (#146 LM-B53 pass 14a): the Expanding Land connection (_connectSeq) that was asked
+     * for a resync, -1 for a connection that is not asked (replay, other servers) */
+    _lmWuFaultKey?: number;
 }
 /* LM.Waves (sendWaves / changeWaves; drawn by render drawWaves): a team wave on the map */
 interface LmWave {

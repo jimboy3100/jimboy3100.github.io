@@ -141,11 +141,16 @@
                 lmFmFault('delta-apply-fault', 0, this._connectSeq || 0, 0, left);
             /* at most one resync request and one warning every 5 s: a fault that comes back with each
              * packet asks the server once, not per packet (a replay has no server to ask) */
+            /* the 5 s are per connection asked (#146 LM-B53 pass 14a): a fault of a replay or another server
+             * just before, or of the Expanding Land connection before this one, does not hold back this
+             * connection's first request */
             var now = Date.now();
-            if ((this._lmWuFaultAt || 0) > now - 5000)
+            var el = _isExpandingLandClient(this) && !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(this));
+            var key = el ? (this._connectSeq || 0) : -1;
+            if ((this._lmWuFaultAt || 0) > now - 5000 && this._lmWuFaultKey === key)
                 return;
             this._lmWuFaultAt = now;
-            var el = _isExpandingLandClient(this) && !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(this));
+            this._lmWuFaultKey = key;
             if (el && typeof application.sendResyncRequest === 'function')
                 application.sendResyncRequest();
             console.warn('[Protocol] A world update failed while it was applied: not committed, its eats and removals applied' +
