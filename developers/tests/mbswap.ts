@@ -4190,6 +4190,55 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             h.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', h.log.join());
     }
 
+    /* RA-08-02: different buttons of one pad can share an imported hold binding. A focus
+     * generation, not a player slot number, owns each press (switch away and back to P1). */
+    {
+        const h = build({ 1: 'hk-macroFeed', 2: 'hk-macroFeed' });
+        const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        h.btn(1, true); h.frame();
+        reg.focusSeq++; h.st.focus = 'P2'; h.btn(2, true); h.frame();
+        const newOwner = fed() && h.log.join() === 'feed:down:P1,feed:down:P2';
+        reg.focusSeq++; h.st.focus = 'P1'; h.frame();
+        const noOld = !fed() && h.log.join() === 'feed:down:P1,feed:down:P2';
+        h.btn(2, false); h.frame(); h.btn(2, true); h.frame();
+        h.btn(1, false); h.frame(); const survived = fed();
+        h.btn(2, false); h.frame();
+        check('RA-08-02 duplicate binding on one pad, switch away/back requires a fresh press',
+            newOwner && noOld && survived && !fed() &&
+            h.log.join() === 'feed:down:P1,feed:down:P2,feed:down:P1,feed:up:P1', h.log.join());
+    }
+    /* Exercise the real mouse handlers and command-level ownership guard with both release orders. */
+    for (const mouseFirst of [true, false]) {
+        const h = build({ 2: 'hk-dance' });
+        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-dance';
+        const mouse = (down: boolean) => (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
+            which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() { }
+        });
+        mouse(true); h.btn(2, true); h.frame();
+        const both = h.st.dance;
+        if (mouseFirst) mouse(false); else { h.btn(2, false); h.frame(); }
+        const one = h.st.dance;
+        if (mouseFirst) { h.btn(2, false); h.frame(); } else mouse(false);
+        check('RA-08-02 Dance mouse/pad release order mouse-first=' + mouseFirst, both && one && !h.st.dance);
+    }
+    {
+        const h = build(null); let phone = true;
+        h.ctx._lmMobileFeedHeld = () => phone;
+        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        h.btn(1, true); h.frame(); h.btn(1, false); h.frame();
+        const phoneSurvived = fed();
+        phone = false;
+        check('shared feed-held predicate retains the phone owner after pad release', phoneSurvived && !fed());
+    }
+    for (const event of [false, true]) {
+        const h = build({ 4: 'hk-radialMenu' }); h.btn(4, true); h.frame();
+        h.disconnect(0, event); h.frame();
+        check('RA-08-01 final controller unplug (event=' + event + ')',
+            h.log.join() === 'radial:open,radial:close', h.log.join());
+    }
+
 }
 
 /* #146 LM-COMBO-OWN-EVIDENCE: the one ownership read of a main-connection copy (mb-ghosts.js lmMbOwnUnitCell,
