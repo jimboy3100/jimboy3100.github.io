@@ -648,7 +648,7 @@
             /** @type {LmCounterName[]} */
             var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
-                'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow',
+                'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow', 'protoAuditDropped',
                 'captchaStaleSkip', 'captchaAhead', 'captchaShed', 'captchaTimeout'];
             var v = /** @type {LmCounterValues} */ (Object.create(null)), since = Date.now();
             for (var i = 0; i < NAMES.length; i++)

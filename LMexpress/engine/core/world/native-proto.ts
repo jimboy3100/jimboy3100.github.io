@@ -54,14 +54,19 @@ window._lmTakePendingLeagueRequest = function (type?: number, queueType?: number
 var LM_MAX_INFLATE_BYTES = 16 * 1024 * 1024;
 var LM_MAX_CONCURRENT_INFLATE = 4;
 var LM_MAX_INFLATE_WAITERS = 64;
+var LM_MAX_OPTIONAL_CONCURRENT_INFLATE = 1;
+var LM_MAX_OPTIONAL_INFLATE_WAITERS = 8;
 var _lmActiveInflates = 0;
-var _lmInflateWaiters: Array<{ run: () => void; cancel: (e: unknown) => void; valid?: (() => boolean) | undefined }> = [];
+var _lmActiveOptionalInflates = 0;
+var _lmInflateWaiters: Array<{ run: () => void; cancel: (e: unknown) => void; valid?: (() => boolean) | undefined; optional?: boolean }> = [];
 
-async function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => boolean): Promise<T> {
+async function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => boolean, options?: { optional?: boolean }): Promise<T> {
     if (stillValid && !stillValid()) throw new Error('Obsolete inflate cancelled');
+    var isOptional = !!(options && options.optional);
     var acquire: Promise<void>;
-    if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE) {
+    if (_lmActiveInflates < LM_MAX_CONCURRENT_INFLATE && (!isOptional || _lmActiveOptionalInflates < LM_MAX_OPTIONAL_CONCURRENT_INFLATE)) {
         _lmActiveInflates++;
+        if (isOptional) _lmActiveOptionalInflates++;
         acquire = Promise.resolve();
     } else {
         /* Evict stale waiters first so obsolete epochs never consume scarce global queue capacity.
@@ -78,7 +83,29 @@ async function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => bo
             _lmInflateWaiters.splice(wi, 1);
             w.cancel(new Error('Obsolete inflate evicted'));
         }
-        if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+        /* Mandatory work may shed a queued optional waiter when the shared queue is full, never active work. */
+        if (!isOptional && _lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+            for (var oi = _lmInflateWaiters.length - 1; oi >= 0; oi--) {
+                if (_lmInflateWaiters[oi].optional) {
+                    var shed = _lmInflateWaiters.splice(oi, 1)[0];
+                    var shedErr: Error & { lmOptionalDropped?: boolean } = new Error('Optional inflate shed for mandatory work');
+                    shedErr.lmOptionalDropped = true;
+                    shed.cancel(shedErr);
+                    break;
+                }
+            }
+        }
+        if (isOptional) {
+            var optWaiting = 0;
+            for (var owi = 0; owi < _lmInflateWaiters.length; owi++) {
+                if (_lmInflateWaiters[owi].optional) optWaiting++;
+            }
+            if (optWaiting >= LM_MAX_OPTIONAL_INFLATE_WAITERS || _lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
+                var optFull: Error & { lmOptionalDropped?: boolean } = new Error('Optional inflate queue full');
+                optFull.lmOptionalDropped = true;
+                throw optFull;
+            }
+        } else if (_lmInflateWaiters.length >= LM_MAX_INFLATE_WAITERS) {
             /* lmOverload: refused for capacity, not a broken or an obsolete message (proto-account.js
              * onMobileData ends that session's queue rather than skip it: #146 LM-B55) */
             var full: Error & { lmOverload?: boolean } = new Error('Global inflate queue full');
@@ -86,25 +113,35 @@ async function _lmWithInflateSlot<T>(fn: () => Promise<T>, stillValid?: () => bo
             throw full;
         }
         acquire = new Promise<void>(function (resolve, reject) {
-            _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid });
+            _lmInflateWaiters.push({ run: resolve, cancel: reject, valid: stillValid, optional: isOptional });
         });
     }
     var release = function () {
-        while (_lmInflateWaiters.length > 0) {
-            var next = _lmInflateWaiters.shift()!;
-            try {
-                if (next.valid && !next.valid()) {
-                    next.cancel(new Error('Obsolete inflate skipped'));
+        if (isOptional && _lmActiveOptionalInflates > 0) _lmActiveOptionalInflates--;
+        var wakeFirst = function (wantOptional: boolean): boolean {
+            for (var wi = 0; wi < _lmInflateWaiters.length; ) {
+                var next = _lmInflateWaiters[wi];
+                if (!!next.optional !== wantOptional) { wi++; continue; }
+                _lmInflateWaiters.splice(wi, 1);
+                try {
+                    if (next.valid && !next.valid()) {
+                        next.cancel(new Error('Obsolete inflate skipped'));
+                        continue;
+                    }
+                } catch (err) {
+                    /* No permit has been granted to this waiter. Keep handing off the owner's permit. */
+                    next.cancel(err);
                     continue;
                 }
-            } catch (err) {
-                /* No permit has been granted to this waiter. Keep handing off the owner's permit. */
-                next.cancel(err);
-                continue;
+                if (wantOptional) _lmActiveOptionalInflates++;
+                next.run();
+                return true;
             }
-            next.run();
-            return;
-        }
+            return false;
+        };
+        /* Mandatory FIFO always precedes eligible optional work. */
+        if (wakeFirst(false)) return;
+        if (_lmActiveOptionalInflates < LM_MAX_OPTIONAL_CONCURRENT_INFLATE && wakeFirst(true)) return;
         if (_lmActiveInflates > 0) _lmActiveInflates--;
     };
     /* B28-R1: a rejected acquisition has no permit. Await outside the finally;
@@ -151,7 +188,7 @@ async function _lmReadBoundedStream(reader: ReadableStreamDefaultReader<Uint8Arr
 }
 
 /** @param {Uint8Array | ArrayBuffer} bytes @param {() => boolean} [stillValid] @returns {Promise<LmProtoMessage>} the inflated message (uncompressedData) */
-window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer, stillValid?: () => boolean): Promise<LmProtoMessage> {
+window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer, stillValid?: () => boolean, options?: { optional?: boolean }): Promise<LmProtoMessage> {
     try {
         if (stillValid && !stillValid()) return Promise.reject(new Error('Obsolete inflate skipped'));
     } catch (err) {
@@ -191,7 +228,7 @@ window.decodeCompressedMobileData = function (bytes: Uint8Array | ArrayBuffer, s
             throw err;
         }
     };
-    return _lmWithInflateSlot(function () { return attempt(0); }, stillValid);
+    return _lmWithInflateSlot(function () { return attempt(0); }, stillValid, options);
 };
 
 /** @param {number} value @returns {number[]} */

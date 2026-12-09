@@ -2194,6 +2194,34 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const cap = vm.runInContext('typeof LM_SPECT_INFLATE_MAX === "number" ? LM_SPECT_INFLATE_MAX : 0', ctx) as number;
         check('bhmb 5 (LM-R01): a burst of 80 compressed 102s of one unit leaves the main connection\'s next inflate and another unit\'s their place in the shared queue (main ' + mainRes + (mainErr ? ': ' + mainErr : '') + ', unit P' + p5.slotId + ' ' + seen5.length + ', bursting unit ' + seen4.length + ' inflated, ' + (ctx.lmCounters.n.protoQueueOverflow || 0) + ' counted, queue held ' + held + ')',
             mainRes === 'ok' && seen5.length === 1 && seen4.length === cap && (ctx.lmCounters.n.protoQueueOverflow || 0) === 80 - cap && started.indexOf(3) >= 0 && inQueue() === '0/0');
+
+        /* Actual passive spectator caller and actual shared scheduler. Diagnostic jobs
+         * stay optional, while P1 and P2-P6 use the existing mandatory decoder path. */
+        started.length = 0;
+        const auditCalls: number[] = [];
+        const audit = { epoch: 1, add: (sp: FmTile) => auditCalls.push(sp.number), protoFields() {} };
+        Object.assign(ctx, { _lmProtocolAuditEnabled: true, lmProtocolAudit: audit });
+        const passive = [0, 1, 2].map(tile => mk(ctx, { tile }) as MbUnit);
+        for (const t of passive) for (let i = 0; i < 4; i++) t._lmOnProto102(p102(8));
+        await tick();
+        const optionalBound = inQueue() === '1/8' && started.join() === '8' &&
+            (ctx.lmCounters.n.protoAuditDropped || 0) === 3;
+        const primary = ctx.decodeCompressedMobileData(new Uint8Array([3]));
+        p5._lmOnProto102(p102(5));
+        await tick();
+        const direct = started.join() === '8,3,5' && inQueue() === '3/8';
+        gates.splice(1, 2).forEach(resolve => resolve());
+        await primary;
+        await tick();
+        const mandatoryFirst = seen5.length === 2 && auditCalls.length === 1 && inQueue() === '1/8';
+        // P5's compressed gameplay audit is the single observation so far.
+        audit.epoch++;
+        while (gates.length) { gates.shift()!(); await tick(); }
+        await tick();
+        check('RA-05-01: actual passive 102 path is optional, loss counted separately; P1 and P5 proceed, old audit epoch cannot publish ' +
+            JSON.stringify({ optionalBound, direct, mandatoryFirst, auditCalls, counters: ctx.lmCounters.n, queue: inQueue() }),
+            optionalBound && direct && mandatoryFirst && auditCalls.length === 1 &&
+            (ctx.lmCounters.n.protoAuditDropped || 0) === 3 && inQueue() === '0/0');
     };
 }
 

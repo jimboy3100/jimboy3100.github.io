@@ -8943,14 +8943,15 @@ pending.push((async () => {
             vm.createContext(ctx);
             vm.runInContext(npJs, ctx);
             return ctx as unknown as {
-                _lmWithInflateSlot<T>(fn: () => Promise<T>, valid?: () => boolean): Promise<T>;
+                _lmWithInflateSlot<T>(fn: () => Promise<T>, valid?: () => boolean, options?: { optional?: boolean }): Promise<T>;
                 decodeCompressedMobileData(bytes: Uint8Array, valid?: () => boolean): Promise<unknown>;
                 _lmActiveInflates: number;
+                _lmActiveOptionalInflates: number;
                 _lmInflateWaiters: unknown[];
             };
         };
         type InflateFixture = ReturnType<typeof inflateFixture>;
-        const inflateIdle = (f: InflateFixture): boolean => f._lmActiveInflates === 0 && f._lmInflateWaiters.length === 0;
+        const inflateIdle = (f: InflateFixture): boolean => f._lmActiveInflates === 0 && f._lmActiveOptionalInflates === 0 && f._lmInflateWaiters.length === 0;
         const observeInflate = <T>(p: Promise<T>) => {
             const r: { settled: boolean; ok: boolean; value?: T; error?: unknown } = { settled: false, ok: false };
             void p.then(v => { r.settled = true; r.ok = true; r.value = v; }, e => { r.settled = true; r.error = e; });
@@ -9082,6 +9083,55 @@ pending.push((async () => {
                 capacityOk && owners.every(o => o.settled && o.ok) &&
                 queued.slice(0, 64).every((o, i) => o.settled && o.ok && o.value === i) &&
                 started.length === 64 && started.every((v, i) => v === i) && inflateIdle(f));
+        }
+
+        /* RA-05-01: actual scheduler, mandatory FIFO and optional capacity isolation. */
+        {
+            const f = inflateFixture();
+            const unblock: Array<() => void> = [];
+            const order: string[] = [];
+            const hold = () => new Promise<void>(resolve => unblock.push(resolve));
+            const optionalOwner = observeInflate(f._lmWithInflateSlot(hold, undefined, { optional: true }));
+            const optional = Array.from({ length: 63 }, (_, i) =>
+                observeInflate(f._lmWithInflateSlot(async () => { order.push('o' + i); return i; }, undefined, { optional: true })));
+            const mandatoryOwners = Array.from({ length: 3 }, () => observeInflate(f._lmWithInflateSlot(hold)));
+            const mandatory = Array.from({ length: 38 }, (_, i) =>
+                observeInflate(f._lmWithInflateSlot(async () => { order.push('m' + i); return i; })));
+            const dropped = (o: typeof optional[number]) => o.settled && !o.ok &&
+                (o.error as { lmOptionalDropped?: boolean; lmOverload?: boolean })?.lmOptionalDropped === true &&
+                !(o.error as { lmOverload?: boolean })?.lmOverload;
+            await tick();
+            const pinned = unblock.length === 4 && f._lmActiveInflates === 4 && f._lmActiveOptionalInflates === 1 &&
+                f._lmInflateWaiters.length === 46 && optional.slice(8).every(dropped) && order.length === 0;
+            unblock.slice(1).forEach(resolve => resolve());
+            await tick();
+            const gameplayFirst = mandatory.every(o => o.settled && o.ok) && mandatoryOwners.every(o => o.settled && o.ok) &&
+                order.join() === Array.from({ length: 38 }, (_, i) => 'm' + i).join() &&
+                !optionalOwner.settled && optional.slice(0, 8).every(o => !o.settled);
+            unblock[0]();
+            await tick();
+            check('proto RA-05-01: mixed 64 diagnostic requests cannot crowd out 41 mandatory requests; 1 active/8 queued optional',
+                pinned && gameplayFirst && optionalOwner.settled && optionalOwner.ok &&
+                optional.slice(0, 8).every(o => o.settled && o.ok) &&
+                optional.slice(8).every(dropped) && inflateIdle(f));
+        }
+        {
+            const f = inflateFixture();
+            const { unblock, owners } = await pinnedInflates(f);
+            const order: number[] = [];
+            const optional = Array.from({ length: 8 }, (_, i) =>
+                observeInflate(f._lmWithInflateSlot(async () => { order.push(-1); return i; }, undefined, { optional: true })));
+            const mandatory = Array.from({ length: 65 }, (_, i) =>
+                observeInflate(f._lmWithInflateSlot(async () => { order.push(i); return i; })));
+            await tick();
+            const full = f._lmInflateWaiters.length === 64 && f._lmActiveInflates === 4 &&
+                optional.every(o => o.settled && !o.ok && (o.error as { lmOptionalDropped?: boolean }).lmOptionalDropped) &&
+                mandatory[64].settled && !mandatory[64].ok && (mandatory[64].error as { lmOverload?: boolean }).lmOverload;
+            unblock.forEach(resolve => resolve(7));
+            await tick();
+            check('proto RA-05-01: full queue sheds only queued optional work; true mandatory saturation remains B55 overload',
+                full && owners.every(o => o.settled && o.ok) && mandatory.slice(0, 64).every(o => o.settled && o.ok) &&
+                order.length === 64 && order.every((v, i) => v === i) && inflateIdle(f));
         }
 
         /* RA-05-03: a permit covers the entire decoder pipeline, including cancellation.

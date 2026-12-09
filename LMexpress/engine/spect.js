@@ -1578,33 +1578,42 @@ class Spect {
             /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
              * inventory while it is on (its inner type and field presence; nothing of it
              * plays: it goes on as an unreadable 102, below, as with the inventory off), at
-             * most 4 at a time per spectator, one more dropped and counted as a stale inflate */
+             * most 4 at a time per spectator; excess diagnostic work is dropped, not a gameplay refusal. */
             if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
                 if ((this._lm102Audits | 0) >= 4) {
-                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                    window.lmCounters && window.lmCounters.inc('protoAuditDropped');
                 }
                 else {
-                    var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
-                    var _lm102AOk = () => this.socket === _lm102ASock && this.connectionGeneration === _lm102AGen && this.slotEpoch === _lm102AEpoch && !this.closedByUser;
+                    var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null;
+                    var _lm102AuditInst = window.lmProtocolAudit, _lm102AAudit = _lm102AuditInst.epoch;
+                    var _lm102AOk = () => this.socket === _lm102ASock && this.connectionGeneration === _lm102AGen && this.slotEpoch === _lm102AEpoch && !this.closedByUser &&
+                        !this.player && !!window._lmProtocolAuditEnabled && window.lmProtocolAudit === _lm102AuditInst && _lm102AuditInst.epoch === _lm102AAudit;
+                    /* RA-05-01: passive inventory is diagnostic-only; it cannot exhaust gameplay admission. */
                     try {
-                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102AOk);
+                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102AOk, { optional: true });
                     }
                     catch (eZ) {
                         _lm102AP = null;
                     }
                     if (_lm102AP && typeof _lm102AP.then === 'function') {
                         this._lm102Audits = (this._lm102Audits | 0) + 1;
-                        _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
+                        _lm102AP.then((u) => {
                             this._lm102Audits--;
                             if (!_lm102AOk()) {
                                 window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                                 return;
                             }
-                            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
-                                window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102AAudit);
-                                window.lmProtocolAudit.protoFields(this, u.type, u, _lm102AAudit);
+                            if (u && Number.isInteger(u.type)) {
+                                _lm102AuditInst.add(this, 'proto', u.type, 0, _lm102AAudit);
+                                _lm102AuditInst.protoFields(this, u.type, u, _lm102AAudit);
                             }
-                        }, () => { this._lm102Audits--; });
+                        }, (err) => {
+                            this._lm102Audits--;
+                            if (!_lm102AOk())
+                                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                            else if (err && err.lmOptionalDropped)
+                                window.lmCounters && window.lmCounters.inc('protoAuditDropped');
+                        });
                     }
                 }
             }
