@@ -4049,6 +4049,24 @@
     "ja": "",
     "it": ""
   },
+  "game1.relay.altOpen": {
+    "en": "Socket down, alternative socket open",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
   "game1.chat.routeChanged": {
     "en": "The chat target changed before the translation was ready: the message was not sent.",
     "el": "",

@@ -20,6 +20,9 @@ developers/node_modules/
 # Local incremental build caches of build-typescript.js and build-node-typescript.js
 developers/.cache/
 
+# Rust Cargo build artifacts
+server/**/target/
+
 # Secrets and local data never go into a commit (developers/tests/secrets.js checks these patterns)
 lm.db*
 *.db

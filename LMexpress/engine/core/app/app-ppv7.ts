@@ -84,6 +84,7 @@
                  * mode 18; a new wrapper, an application reconnect, has none of them cached), then
                  * all party data and the room 9, then a living player's spawn (the last life state). */
                 app._lmResetSentPartyData(true);
+                app._lmSentBgpi = -1;
                 if (app.serverToken) {
                     app.sendServerToken();
                     app.sendPlayerJoin();
@@ -1153,6 +1154,7 @@
             }
             /* the room (9) of the new server (_lmConnAfterSocket): only sendPartyData sent it, so the
              * relay kept the previous server's room until the next Play, Spectate or Join */
+            this._lmSentBgpi = -1;
             this.sendDeltaRoom();
         },
         sendDeltaRoom() {
@@ -1173,6 +1175,7 @@
             this.sendPartyToken();
             this.sendServerToken();
             this.sendPlayerNick();
+            this._lmSentBgpi = -1;
             this.sendDeltaRoom();
             //
             if (window._lmRecLive && window.RecordedArenasSpecifications[String(window.temporaryRecordedProtocol)]) {
@@ -1237,6 +1240,17 @@
                 }
                 this.sendBuffer(view);
                 this._lmTeamUnitsOut(view);
+                var ownBgpi = Number(LM.bgpi);
+                if (!LM.isLegendWorld && Number.isFinite(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3) {
+                    var qOut = ownBgpi | 0;
+                    if (this._lmSentBgpi !== qOut) {
+                        this._lmSentBgpi = qOut;
+                        var qv = this.createView(2);
+                        qv.setUint8(0, 43);
+                        qv.setUint8(1, qOut);
+                        this.sendBuffer(qv);
+                    }
+                }
             }
         },
         /* #141 item 12: teammates saw only the player you control (the opcode 30 just sent). Our other

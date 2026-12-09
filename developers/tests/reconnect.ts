@@ -7047,7 +7047,7 @@ pending.push((async () => {
             WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, defaultmapsettings: { relayDeltaV7: on },
             document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
             console: { log: (s: unknown) => logs.push(String(s)), warn() { }, error() { } },
-            toastr: { warning: (s: string) => toasts.push(s) }, lmT: (k: string, p?: Record<string, string>) => k + (p ? ' ' + JSON.stringify(p) : ''),
+            toastr: { warning: (s: string) => toasts.push(s), info: (s: string) => toasts.push(s) }, lmT: (k: string, p?: Record<string, string>) => k + (p ? ' ' + JSON.stringify(p) : ''),
             setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms, done: false }); return timers.length; },
             clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1]!.done = true; }, setInterval: () => 0, clearInterval() { }
         };
@@ -7234,6 +7234,74 @@ pending.push((async () => {
             /^\[Relay\] \/delta7 fallback to \/ws: captcha requested \(opcode 15\) \(after op 0 \(connection id 4660\); open \d+ ms; first server opcode 246\)$/.test(ld) &&
             a.toasts.length === 1 && a.toasts[0] === 'game1.relay.v7Fallback {"reason":"game1.relay.v7Reason.closed"}',
             JSON.stringify({ la, lb, lc, ld, toasts: a.toasts }));
+    }
+
+    /* Agile alternative relay (wss://api.legendmod.ml/team-ws): extras-only when Delta /ws is up,
+     * toast + full communication failover when Delta /ws is down, and recovery back to extras-only. */
+    {
+        const p = page(false), s0 = p.made[0]!;
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* deltaPid = 4242 */
+        p.relay.send(lmChat(101, 0, 'Legend: primary chat'));
+        p.relay.send(lmPos());
+        const beforeAlt = p.made.length;
+        /* Send v7 quadrant extra (opcode 43) -> lazily opens alternative socket in extras-only mode */
+        p.relay.send(new Uint8Array([43, 2]).buffer);
+        const s1 = p.made[1];
+        const openedOnDemand = beforeAlt === 1 && p.made.length === 2 && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws';
+        if (s1) p.open(s1);
+        const altSentHex = s1 ? s1.sent.map(hex) : [];
+        const onlyRoomAnd43 = altSentHex.every((h) => ['09', '0b', '0f', '10', '11', '12', '2b'].indexOf(h.slice(0, 2)) >= 0) &&
+            altSentHex.indexOf('2b0292100000') >= 0;
+        /* Send more primary traffic after s1 is open: 30 and 100 must NOT duplicate to s1 */
+        const n1 = s1 ? s1.sent.length : 0;
+        p.relay.send(lmPos());
+        p.relay.send(lmChat(101, 0, 'Legend: second'));
+        const noDupOut = s1 ? s1.sent.length === n1 : false;
+        /* Incoming duplicates on s1 (0, 1, 20, 30, 100) ignored while s0 open; opcode 16 quadrant delivered */
+        p.got.length = 0;
+        if (s1) {
+            p.recv(s1, '0055000000');
+            p.recv(s1, '01');
+            p.recv(s1, '1455000000');
+            p.recv(s1, '1e55000000');
+            p.recv(s1, '646555000000000000004100');
+            p.recv(s1, '10780308020000');
+        }
+        check('agile alt relay extras-only: opens lazily on opcode 43 to /team-ws, sends only room+43 (with deltaPid), ignores duplicate incoming 0/1/20/30/100, delivers opcode 16',
+            openedOnDemand && onlyRoomAnd43 && noDupOut && p.got.join() === '10780308020000' && p.toasts.length === 0,
+            JSON.stringify({ openedOnDemand, altSentHex, noDupOut, got: p.got, toasts: p.toasts }));
+    }
+    {
+        const p = page(false), s0 = p.made[0]!;
+        /* Primary Delta /ws refuses/closes before ever opening */
+        s0.readyState = 3; s0.onclose!();
+        const s1 = p.made[1];
+        /* Retry timer fires and s2 also fails to open -> must NOT duplicate toast */
+        p.fire(5000);
+        const s2 = p.made[2];
+        if (s2) { s2.readyState = 3; s2.onclose!(); }
+        const singleToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open' && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws';
+        if (s1) p.open(s1);
+        p.recv(s1!, '00f9010000'); /* altPid = 505 */
+        p.relay.send(lmPos());
+        p.relay.send(lmChat(101, 0, 'Legend: alt works'));
+        p.relay.send(lmWave());
+        const s1Hex = s1!.sent.map(hex);
+        const fullOut = s1Hex.some((h) => h.indexOf('1ef9010000') === 0) && s1Hex.some((h) => h.indexOf('6465f9010000') === 0) && s1Hex.some((h) => h.indexOf('2df901f901') === 0);
+        p.got.length = 0;
+        p.recv(s1!, '6465780300000000000042006f0062003a00200068006900');
+        const fullIn = p.got.length === 1 && p.got[0]!.slice(0, 4) === '6465';
+        /* Now Delta primary recovers on retry -> reverts alt socket to extras-only */
+        p.fire(10000);
+        const s3 = p.made[p.made.length - 1]!;
+        p.open(s3);
+        const n1 = s1!.sent.length;
+        p.relay.send(lmChat(101, 0, 'Legend: back on primary'));
+        const revertedToPrimary = s1!.sent.length === n1 && s3.sent.map(hex).some((h) => h.indexOf('6465') === 0);
+        check('agile alt relay failover: primary refusal shows "game1.relay.altOpen" once, switches full chat/pos/wave onto /team-ws, and reverts cleanly on primary recovery',
+            singleToast && fullOut && fullIn && revertedToPrimary,
+            JSON.stringify({ singleToast, toasts: p.toasts, fullOut, fullIn, revertedToPrimary }));
     }
 })();
 

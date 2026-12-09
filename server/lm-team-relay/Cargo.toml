@@ -1,0 +1,17 @@
+[package]
+name = "lm-team-relay"
+version = "0.1.0"
+edition = "2021"
+description = "Agile Legend Mod team chat, position, wave, and quadrant rotation WebSocket relay"
+publish = false
+
+[dependencies]
+bytes = "1"
+futures-util = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync"] }
+tokio-tungstenite = "0.26"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

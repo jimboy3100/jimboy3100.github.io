@@ -258,6 +258,7 @@ interface LmApplication {
     _targetRequestedSkin?: string;
     _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
+    _lmSentBgpi?: number | undefined;
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
  * of which these are the fields the modules read; dna / coins from the wallet amounts) or the

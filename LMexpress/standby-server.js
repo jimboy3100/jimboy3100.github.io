@@ -106,7 +106,29 @@ var weirdoitem = undefined;
  * /delta7 socket failed (captcha, server disconnect, no handshake, closed before registration) the page
  * stays on /ws (_lmRelayV7Off holds the reason). */
 var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
+var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var lmRelayV7Said = {};
+function lmRelayAltUrl() {
+    try {
+        var custom = window._lmAltRelayUrl;
+        if (typeof custom === 'string')
+            return custom;
+    }
+    catch (e) { }
+    return LM_RELAY_ALT_DEFAULT;
+}
+function lmNotifyAltRelayOpen() {
+    var msg = typeof lmT === 'function' ? lmT('game1.relay.altOpen') : '';
+    if (!msg || msg === 'game1.relay.altOpen')
+        msg = 'Socket down, alternative socket open';
+    console.log('[Relay] ' + msg);
+    try {
+        if (typeof toastr !== 'undefined' && toastr && typeof toastr.info === 'function') {
+            toastr.info(msg);
+        }
+    }
+    catch (e) { }
+}
 var LM_RELAY_V7_REASONS = {
     captcha: 'captcha requested (opcode 15)',
     disconnect: 'server disconnect (opcode 254)',
@@ -156,6 +178,91 @@ if (!window.recovery) {
         }.bind(this);
         var _lmClosed = false;
         this._lmClosed = false;
+        var altUrl = lmRelayAltUrl();
+        var altIdx = -1;
+        var altRoomBufs = {};
+        var _lmAltToastShown = false;
+        var _lmAppOpenFired = false;
+        this._lmAltFullMode = false;
+        function altOp43Packet(raw) {
+            var rv = new DataView(raw);
+            if (rv.byteLength < 2)
+                return raw;
+            var q = rv.getUint8(1);
+            var head = self.sockets[0];
+            var deltaPid = typeof head === 'object' && head !== null && head.isOpened() && head.playerID ? (head.playerID >>> 0) : 0;
+            if (!deltaPid)
+                return raw;
+            var p = new ArrayBuffer(6);
+            var pv = new DataView(p);
+            pv.setUint8(0, 43);
+            pv.setUint8(1, q);
+            pv.setUint32(2, deltaPid, true);
+            return p;
+        }
+        function replayAltExtras(so) {
+            if (_lmClosed || so.readyState !== 1)
+                return;
+            var order = [16, 17, 18, 11, 15, 9, 43];
+            for (var k = 0; k < order.length; k++) {
+                var code = order[k];
+                var b = altRoomBufs[code];
+                if (!b)
+                    continue;
+                var out = code === 43 ? altOp43Packet(b) : b;
+                try {
+                    so.send(out);
+                }
+                catch (e) {
+                    break;
+                }
+            }
+        }
+        function replayAltFull(so) {
+            if (_lmClosed || so.readyState !== 1)
+                return;
+            for (var opcode in self.cached) {
+                var op = Number(opcode);
+                if (op === 20 && !so.playerID)
+                    continue;
+                var out = packetForSocket(self.cached[opcode].buffer, so);
+                if (out && !_lmClosed && so.readyState === 1) {
+                    try {
+                        so.send(out);
+                    }
+                    catch (e) {
+                        break;
+                    }
+                }
+            }
+            replayAltExtras(so);
+        }
+        function ensureAltSocket(mode) {
+            if (_lmClosed || !altUrl)
+                return null;
+            if (mode === 'full')
+                self._lmAltFullMode = true;
+            if (altIdx >= 0) {
+                var cur = self.sockets[altIdx];
+                if (typeof cur === 'object' && cur !== null) {
+                    if (mode === 'full' && cur.readyState === 1) {
+                        if (!_lmAppOpenFired && typeof self.onopen === 'function') {
+                            _lmAppOpenFired = true;
+                            self.onopen();
+                        }
+                        else {
+                            replayAltFull(cur);
+                        }
+                    }
+                    return cur;
+                }
+                return null;
+            }
+            altIdx = self.sockets.push(altUrl) - 1;
+            socketInit(altUrl, altIdx);
+            var created = self.sockets[altIdx];
+            return typeof created === 'object' && created !== null ? created : null;
+        }
         function packetForSocket(buffer, socket) {
             if (Object.prototype.toString.call(buffer) !== '[object ArrayBuffer]' || !buffer.byteLength)
                 return null;
@@ -226,17 +333,30 @@ if (!window.recovery) {
             var message = new DataView(event.data);
             var opcode = message.getUint8(0);
             var head = self.sockets[0];
-            var masterOpen = typeof head === 'object' && head !== null && head.isOpened();
+            var masterOpen = typeof head === 'object' && head !== null && head.isOpened() && !self._lmAltFullMode;
             try {
                 switch (opcode) {
                     case 0:
                         if (message.byteLength < 5)
                             return;
                         this.playerID = message.getUint32(1, true);
+                        if (this.master && altIdx >= 0 && altRoomBufs[43]) {
+                            var altSock = self.sockets[altIdx];
+                            if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
+                                try {
+                                    altSock.send(altOp43Packet(altRoomBufs[43]));
+                                }
+                                catch (e) { }
+                            }
+                        }
                         if (typeof self.settedOnmsg === 'function' && (this.master || !masterOpen)) {
                             self.settedOnmsg(event);
                         }
                         return;
+                    case 1:
+                        if (!this.master && masterOpen)
+                            return;
+                        break;
                     //todo: hello server toast
                     case 100:
                         if (!this.master && masterOpen && message.byteLength >= p + 2 && message.getInt16(p) == t)
@@ -249,8 +369,12 @@ if (!window.recovery) {
                         if (!this.master && masterOpen)
                             return;
                         break;
+                    case 12:
                     case 20:
                     case 30:
+                    case 41:
+                    case 42:
+                    case 45:
                         if (!this.master && masterOpen)
                             return;
                         break;
@@ -295,10 +419,25 @@ if (!window.recovery) {
                     self.cached[opcode] = new DataView(message.buffer.slice(0));
                     break;
             }
-            socketsEach(function (entry) {
+            if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43) {
+                altRoomBufs[opcode] = message.buffer.slice(0);
+            }
+            if (opcode === 43 && altIdx < 0 && altUrl && !_lmClosed) {
+                ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras');
+            }
+            var head = self.sockets[0];
+            var altFull = self._lmAltFullMode || !(typeof head === 'object' && head !== null && head.isOpened());
+            socketsEach(function (entry, idx) {
                 if (typeof entry === 'string')
                     return;
                 var s = entry;
+                var isAltSock = altIdx >= 0 && idx === altIdx;
+                if (!isAltSock && opcode === 43)
+                    return;
+                if (isAltSock && !altFull) {
+                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43)
+                        return;
+                }
                 if (s.readyState !== undefined && s.readyState !== 1) {
                     /* Drop transient positions and ephemeral chat while disconnected; only bound
                      * connecting-time handshake writes so outage loops cannot grow queues unbounded. */
@@ -332,6 +471,9 @@ if (!window.recovery) {
                     var out = packetForSocket(data, s);
                     if (!out)
                         continue;
+                    if (altIdx >= 0 && s === self.sockets[altIdx] && new DataView(out).getUint8(0) === 43) {
+                        out = altOp43Packet(out);
+                    }
                     try {
                         s.send(out);
                     }
@@ -360,6 +502,7 @@ if (!window.recovery) {
         var socketInit = function (s, i) {
             var relayUrl = typeof s === 'string' ? s : s.url;
             var _lmRetryDelay = 0; /* per relay socket, survives reconnects */
+            var isAlt = altIdx >= 0 && i === altIdx;
             var socketCloseListener = function () {
                 if (_lmClosed)
                     return;
@@ -367,7 +510,8 @@ if (!window.recovery) {
                 /* /delta7 gets no subprotocol: Delta's is its own transformed fingerprint, never imitated */
                 var so = (self.sockets[i] = (useV7 ? new self.WebSocket(LM_RELAY_V7_URL) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)));
                 so._lmV7 = useV7 ? v7Transport(so) : null;
-                so.master = (self.sockets.length === 1) || (masterid == i); //(s.indexOf('ogario.eu') > -1)
+                so._lmOpened = false;
+                so.master = !isAlt && ((self.sockets.length === 1) || (masterid == i)); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
                 so.binaryType = 'arraybuffer';
                 so.queue = [];
@@ -402,12 +546,38 @@ if (!window.recovery) {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
                     _lmRetryDelay = 0;
+                    so._lmOpened = true;
+                    if (!isAlt && i === masterid) {
+                        self._lmAltFullMode = false;
+                        _lmAltToastShown = false;
+                    }
                     /* /delta7: Delta's handshake first; the party data below only fills its state */
                     if (so._lmV7)
                         so._lmV7.onOpen();
+                    if (isAlt) {
+                        if (self._lmAltFullMode) {
+                            var altAppOpen = false;
+                            if (!_lmAppOpenFired && typeof self.onopen === 'function') {
+                                _lmAppOpenFired = true;
+                                altAppOpen = true;
+                                self.onopen();
+                            }
+                            if (!(altAppOpen && self._lmOpenOwner === true)) {
+                                replayAltFull(so);
+                            }
+                        }
+                        else {
+                            replayAltExtras(so);
+                        }
+                        self.sendAll();
+                        if (!_lmClosed && self.sockets[i] === so && so.readyState === 1)
+                            so.imAlive();
+                        return;
+                    }
                     var appOpen = false;
                     if (so.master && typeof self.onopen === 'function') {
                         appOpen = true;
+                        _lmAppOpenFired = true;
                         self.onopen();
                     }
                     /* one owner of the open-time state: an application that says so (_lmOpenOwner, Legend
@@ -448,6 +618,13 @@ if (!window.recovery) {
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = null;
+                    if (!isAlt && i === masterid && !so._lmOpened && altUrl) {
+                        if (!_lmAltToastShown) {
+                            _lmAltToastShown = true;
+                            lmNotifyAltRelayOpen();
+                        }
+                        ensureAltSocket('full');
+                    }
                     /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
                      * a failed connection every 5 s forever; reset after a successful open */
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);

@@ -353,6 +353,44 @@
         "publicCompatibility": { "status": "n/a", "why": "no page loads it" }
       }
     },
+    "rust-source": {
+      "class": "first-party-source",
+      "gates": {
+        "sourceLanguage": { "status": "n/a", "why": "Rust source for standalone native server binary compiled cleanly by cargo on the Linux host" },
+        "strictTypes": { "status": "n/a", "why": "statically typed and memory-safe via rustc; not part of TypeScript tsconfig graphs" },
+        "moduleBoundaries": { "status": "n/a", "why": "scoped inside Cargo crate server/lm-team-relay" },
+        "lintFormat": { "status": "outstanding", "phase": 2, "why": "no CI rustfmt/clippy gate wired yet (verified via cargo test on VPS)" },
+        "documentation": { "status": "outstanding", "phase": 2, "why": "described by server/lm-team-relay/README.md" },
+        "publicApi": { "status": "n/a", "why": "standalone daemon binary, never loaded by pages" },
+        "dynamicLoading": { "status": "n/a", "why": "statically compiled binary" },
+        "lifecycle": { "status": "outstanding", "phase": 5, "why": "bounded channels, idle timeouts, and graceful shutdown verified in crate tests" },
+        "runtimeValidation": { "status": "outstanding", "phase": 5, "why": "packet length and bounds checked in Rust parser" },
+        "duplicationReachability": { "status": "n/a", "why": "self-contained crate outside browser scripts" },
+        "performance": { "status": "outstanding", "phase": 7, "why": "compiled release binary tested under concurrent load; not continuously profiled" },
+        "verification": { "status": "derived", "evidence": ["feature-tests"], "phase": 9, "why": "verified by cargo test on Linux host; client integration tested by tests/reconnect.ts" },
+        "reproducibility": { "status": "n/a", "why": "hand-written Rust source with Cargo.lock" },
+        "publicCompatibility": { "status": "outstanding", "phase": 9, "why": "deployed on VPS behind nginx /team-ws" }
+      }
+    },
+    "toml-config": {
+      "class": "first-party-source",
+      "gates": {
+        "sourceLanguage": { "status": "n/a", "why": "Cargo TOML manifest or lockfile, not browser code" },
+        "strictTypes": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "moduleBoundaries": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "lintFormat": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "documentation": { "status": "n/a", "why": "described by crate README.md" },
+        "publicApi": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "dynamicLoading": { "status": "n/a", "why": "read by cargo at build time" },
+        "lifecycle": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "runtimeValidation": { "status": "n/a", "why": "validated by cargo" },
+        "duplicationReachability": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "performance": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "verification": { "status": "n/a", "why": "Cargo manifest/lockfile" },
+        "reproducibility": { "status": "n/a", "why": "pinned in Cargo.toml / Cargo.lock" },
+        "publicCompatibility": { "status": "n/a", "why": "not loaded by any browser page" }
+      }
+    },
     "public-text": {
       "class": "first-party-source",
       "gates": {
@@ -901,6 +939,9 @@
       "owner": { "cite": "lm-server/", "doc": "server/README.md" },
       "why": "the files the host runs (npm start), written by developers/tools/build-node-typescript.js (generated.json native-typescript-lm-server)",
       "gates": { "publicCompatibility": { "status": "outstanding", "phase": 9, "why": "deployed by the host from its own copy; deployment parity and the relay message formats have no contract check" } } },
+    { "glob": "server/lm-team-relay/**", "profiles": { "rs": "rust-source", "toml": "toml-config", "lock": "toml-config", "md": "markdown-doc" },
+      "owner": { "cite": "lm-team-relay/", "doc": "server/README.md" },
+      "why": "Rust team chat and v7-extras relay server deployed to ExpandingLand VPS (/opt/lm-team-relay)" },
     { "path": "server/lmsettings-master/index.php", "profiles": { "php": "historical-record" },
       "owner": { "cite": "lmsettings-master/", "doc": "server/README.md" },
       "why": "the older PHP settings store; server/README.md: the deployed store is /opt/lm-settings/index.php on the host, which is not tracked here" },

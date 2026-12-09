@@ -1,0 +1,1180 @@
+#![forbid(unsafe_code)]
+
+use std::collections::{HashMap, HashSet};
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use bytes::{BufMut, Bytes, BytesMut};
+use futures_util::{SinkExt, StreamExt};
+use tokio::io::AsyncWriteExt;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::Message;
+
+const MAX_CONNECTIONS: usize = 20_000;
+const MAX_PER_IP: usize = 16;
+const MAX_MESSAGE_BYTES: usize = 4096;
+const MAX_POS_BYTES: usize = 512;
+const MAX_STRING_BYTES: usize = 256;
+const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
+const SEND_QUEUE_CAP: usize = 128;
+const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
+const TOKEN_BUCKET_CAP: f64 = 60.0;
+const TOKEN_BUCKET_REFILL_PER_SEC: f64 = 35.0;
+
+type RoomKey = (String, String);
+
+struct RateBucket {
+    tokens: f64,
+    last_refill: Instant,
+}
+
+impl RateBucket {
+    fn new(now: Instant) -> Self {
+        Self {
+            tokens: TOKEN_BUCKET_CAP,
+            last_refill: now,
+        }
+    }
+
+    fn take(&mut self, now: Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.last_refill).as_secs_f64();
+        self.tokens = (self.tokens + elapsed * TOKEN_BUCKET_REFILL_PER_SEC).min(TOKEN_BUCKET_CAP);
+        self.last_refill = now;
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+struct ClientRecord {
+    pid: u32,
+    delta_pid: u32,
+    ip: IpAddr,
+    tx: mpsc::Sender<Message>,
+    room: RoomKey,
+    joined: bool,
+    alive: bool,
+    quadrant: Option<u8>,
+    server_token: String,
+    clan_tag: String,
+    region: String,
+    game_mode: String,
+    party_token: String,
+    nick: String,
+    skin_url: String,
+    c_color: String,
+    p_color: String,
+    meta_packet: Option<Bytes>,
+    pos_packet: Option<Bytes>,
+    rate: RateBucket,
+}
+
+struct RelayInner {
+    next_pid: u32,
+    active_connections: usize,
+    rejected_per_ip: u64,
+    rejected_capacity: u64,
+    rejected_rate: u64,
+    dropped_outbound: u64,
+    clients: HashMap<u32, ClientRecord>,
+    per_ip: HashMap<IpAddr, usize>,
+    rooms: HashMap<RoomKey, HashSet<u32>>,
+}
+
+pub struct RelayState {
+    started_at: Instant,
+    inner: Mutex<RelayInner>,
+}
+
+struct ClientGuard {
+    state: Arc<RelayState>,
+    pid: u32,
+}
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.state.unregister_client(self.pid);
+    }
+}
+
+#[derive(Clone)]
+pub struct HealthSnapshot {
+    pub connections: usize,
+    pub rooms: usize,
+    pub rejected_per_ip: u64,
+    pub rejected_capacity: u64,
+    pub rejected_rate: u64,
+    pub dropped_outbound: u64,
+    pub uptime_sec: u64,
+}
+
+impl RelayState {
+    pub fn new() -> Self {
+        Self {
+            started_at: Instant::now(),
+            inner: Mutex::new(RelayInner {
+                next_pid: 1,
+                active_connections: 0,
+                rejected_per_ip: 0,
+                rejected_capacity: 0,
+                rejected_rate: 0,
+                dropped_outbound: 0,
+                clients: HashMap::new(),
+                per_ip: HashMap::new(),
+                rooms: HashMap::new(),
+            }),
+        }
+    }
+
+    pub fn health(&self) -> HealthSnapshot {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        HealthSnapshot {
+            connections: g.active_connections,
+            rooms: g.rooms.len(),
+            rejected_per_ip: g.rejected_per_ip,
+            rejected_capacity: g.rejected_capacity,
+            rejected_rate: g.rejected_rate,
+            dropped_outbound: g.dropped_outbound,
+            uptime_sec: self.started_at.elapsed().as_secs(),
+        }
+    }
+
+    pub fn health_json(&self) -> String {
+        let h = self.health();
+        format!(
+            "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},\"dropped_outbound\":{},\"uptime_sec\":{}}}",
+            h.connections,
+            h.rooms,
+            h.rejected_per_ip,
+            h.rejected_capacity,
+            h.rejected_rate,
+            h.dropped_outbound,
+            h.uptime_sec
+        )
+    }
+
+    fn try_register(&self, ip: IpAddr, tx: mpsc::Sender<Message>) -> Result<u32, StatusCode> {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.active_connections >= MAX_CONNECTIONS {
+            g.rejected_capacity += 1;
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        let ip_count = g.per_ip.get(&ip).copied().unwrap_or(0);
+        if ip_count >= MAX_PER_IP {
+            g.rejected_per_ip += 1;
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+
+        let Some(pid) = Self::alloc_pid(&mut g) else {
+            g.rejected_capacity += 1;
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        };
+
+        g.active_connections += 1;
+        g.per_ip.insert(ip, ip_count + 1);
+        g.clients.insert(
+            pid,
+            ClientRecord {
+                pid,
+                delta_pid: 0,
+                ip,
+                tx,
+                room: (String::new(), String::new()),
+                joined: false,
+                alive: false,
+                quadrant: None,
+                server_token: String::new(),
+                clan_tag: String::new(),
+                region: String::new(),
+                game_mode: String::new(),
+                party_token: String::new(),
+                nick: String::new(),
+                skin_url: String::new(),
+                c_color: String::new(),
+                p_color: String::new(),
+                meta_packet: None,
+                pos_packet: None,
+                rate: RateBucket::new(Instant::now()),
+            },
+        );
+        Ok(pid)
+    }
+
+    fn alloc_pid(g: &mut RelayInner) -> Option<u32> {
+        for _ in 0..65_535u32 {
+            let candidate = g.next_pid;
+            g.next_pid = if candidate >= 65_535 { 1 } else { candidate + 1 };
+            if candidate != 0 && !g.clients.contains_key(&candidate) {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    fn unregister_client(&self, pid: u32) {
+        let (leave_targets, leave_msg) = {
+            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(rec) = g.clients.remove(&pid) else {
+                return;
+            };
+
+            g.active_connections = g.active_connections.saturating_sub(1);
+            if let Some(count) = g.per_ip.get_mut(&rec.ip) {
+                if *count <= 1 {
+                    g.per_ip.remove(&rec.ip);
+                } else {
+                    *count -= 1;
+                }
+            }
+
+            if !rec.joined {
+                (Vec::new(), None)
+            } else {
+                let inner = &mut *g;
+                let peers =
+                    Self::remove_from_room(&mut inner.rooms, &rec.room, pid, &inner.clients);
+                let msg = build_opcode12(pid);
+                (peers, Some(msg))
+            }
+        };
+
+        if let Some(msg) = leave_msg {
+            let dropped = send_to_many(&leave_targets, msg);
+            if dropped > 0 {
+                self.record_dropped(dropped);
+            }
+        }
+    }
+
+    fn record_dropped(&self, n: u64) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.dropped_outbound += n;
+    }
+
+    fn remove_from_room(
+        rooms: &mut HashMap<RoomKey, HashSet<u32>>,
+        room: &RoomKey,
+        pid: u32,
+        clients: &HashMap<u32, ClientRecord>,
+    ) -> Vec<mpsc::Sender<Message>> {
+        let mut peers = Vec::new();
+        let mut empty = false;
+        if let Some(set) = rooms.get_mut(room) {
+            set.remove(&pid);
+            empty = set.is_empty();
+            if !empty {
+                peers.reserve(set.len());
+                for peer_id in set.iter() {
+                    if let Some(c) = clients.get(peer_id) {
+                        peers.push(c.tx.clone());
+                    }
+                }
+            }
+        }
+        if empty {
+            rooms.remove(room);
+        }
+        peers
+    }
+
+    fn send_greeting(&self, pid: u32) {
+        let tx = {
+            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            g.clients.get(&pid).map(|c| c.tx.clone())
+        };
+        if let Some(tx) = tx {
+            let mut hello = BytesMut::with_capacity(5);
+            hello.put_u8(0);
+            hello.put_u32_le(pid);
+            let _ = tx.try_send(Message::Binary(hello.freeze()));
+            let _ = tx.try_send(Message::Binary(Bytes::from_static(&[1u8])));
+        }
+    }
+
+    fn handle_binary(&self, pid: u32, data: &[u8]) {
+        if data.is_empty() || data.len() > MAX_MESSAGE_BYTES {
+            return;
+        }
+        // Keepalive byte '1'
+        if data == b"1" {
+            return;
+        }
+
+        let now = Instant::now();
+        let mut outgoing: Vec<(mpsc::Sender<Message>, Message)> = Vec::new();
+
+        {
+            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now)) else {
+                return;
+            };
+            if !allowed {
+                g.rejected_rate += 1;
+                return;
+            }
+
+            let op = data[0];
+            match op {
+                0 | 3 | 5 => {
+                    if let Some(c) = g.clients.get_mut(&pid) {
+                        if op == 3 {
+                            c.alive = false;
+                        }
+                    }
+                }
+                1 => {
+                    if let Some(c) = g.clients.get_mut(&pid) {
+                        c.alive = true;
+                    }
+                }
+                2 => {
+                    if let Some(c) = g.clients.get_mut(&pid) {
+                        c.alive = false;
+                        c.pos_packet = None;
+                        c.quadrant = None;
+                    }
+                }
+                9 => {
+                    if let Some([server_token, clan_tag, region, game_mode, party_token]) =
+                        parse_write9(data)
+                    {
+                        let server_changed = g
+                            .clients
+                            .get(&pid)
+                            .map(|c| c.server_token != server_token)
+                            .unwrap_or(false);
+                        if let Some(c) = g.clients.get_mut(&pid) {
+                            c.server_token = server_token.clone();
+                            c.clan_tag = clan_tag.clone();
+                            c.region = region;
+                            c.game_mode = game_mode;
+                            c.party_token = party_token;
+                        }
+                        Self::switch_room(
+                            &mut g,
+                            pid,
+                            (server_token, clan_tag),
+                            server_changed,
+                            &mut outgoing,
+                        );
+                    }
+                }
+                10..=18 => {
+                    let s = decode_utf16le_tail(&data[1..]);
+                    let mut maybe_switch: Option<(RoomKey, bool)> = None;
+                    if let Some(c) = g.clients.get_mut(&pid) {
+                        match op {
+                            10 => c.nick = s,
+                            11 => {
+                                c.clan_tag = s;
+                                maybe_switch = Some((
+                                    (c.server_token.clone(), c.clan_tag.clone()),
+                                    false,
+                                ));
+                            }
+                            12 => c.skin_url = s,
+                            13 => c.c_color = s,
+                            14 => c.p_color = s,
+                            15 => c.party_token = s,
+                            16 => {
+                                let changed = c.server_token != s;
+                                c.server_token = s;
+                                maybe_switch = Some((
+                                    (c.server_token.clone(), c.clan_tag.clone()),
+                                    changed,
+                                ));
+                            }
+                            17 => c.region = s,
+                            18 => c.game_mode = s,
+                            _ => {}
+                        }
+                    }
+                    if let Some((new_room, server_changed)) = maybe_switch {
+                        Self::switch_room(&mut g, pid, new_room, server_changed, &mut outgoing);
+                    }
+                }
+                20 => {
+                    if data.len() < 5 {
+                        return;
+                    }
+                    let mut buf = BytesMut::from(data);
+                    buf[1..5].copy_from_slice(&pid.to_le_bytes());
+                    let pkt = buf.freeze();
+                    let room_info = {
+                        let Some(c) = g.clients.get_mut(&pid) else {
+                            return;
+                        };
+                        c.meta_packet = Some(pkt.clone());
+                        if c.joined {
+                            Some(c.room.clone())
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(room) = room_info {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
+                }
+                30 => {
+                    if data.len() < 17 || data.len() > MAX_POS_BYTES {
+                        return;
+                    }
+                    let mut buf = BytesMut::from(data);
+                    buf[1..5].copy_from_slice(&pid.to_le_bytes());
+                    let pkt = buf.freeze();
+                    let room_info = {
+                        let Some(c) = g.clients.get_mut(&pid) else {
+                            return;
+                        };
+                        c.alive = true;
+                        c.pos_packet = Some(pkt.clone());
+                        if c.joined {
+                            Some(c.room.clone())
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(room) = room_info {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
+                }
+                41 => {
+                    if data.len() < 3 {
+                        return;
+                    }
+                    let target_pid = u16::from_le_bytes([data[1], data[2]]) as u32;
+                    if target_pid == 0 || target_pid == pid {
+                        return;
+                    }
+                    if let (Some(sender), Some(target)) =
+                        (g.clients.get(&pid), g.clients.get(&target_pid))
+                    {
+                        if sender.joined && target.joined && sender.room == target.room {
+                            let mut out = BytesMut::with_capacity(3);
+                            out.put_u8(41);
+                            out.put_u16_le(pid as u16);
+                            outgoing.push((target.tx.clone(), Message::Binary(out.freeze())));
+                        }
+                    }
+                }
+                42 => {
+                    if data.len() < 6 {
+                        return;
+                    }
+                    let target_pid = u16::from_le_bytes([data[3], data[4]]) as u32;
+                    if target_pid == 0 {
+                        return;
+                    }
+                    if let (Some(sender), Some(target)) =
+                        (g.clients.get(&pid), g.clients.get(&target_pid))
+                    {
+                        if sender.joined && target.joined && sender.room == target.room {
+                            let mut buf = BytesMut::from(data);
+                            buf[1..3].copy_from_slice(&(pid as u16).to_le_bytes());
+                            outgoing.push((target.tx.clone(), Message::Binary(buf.freeze())));
+                        }
+                    }
+                }
+                43 => {
+                    // Extra v7-style teammate rotation quadrant sync:
+                    // Client sends [43, quadrant] or [43, quadrant, u32 delta_pid LE].
+                    // Relay emits [16, ..., 0, 0] (`top & 8` quadrant flag in ppv7 format).
+                    if data.len() < 2 {
+                        return;
+                    }
+                    let q = data[1];
+                    let provided_delta_pid = if data.len() >= 6 {
+                        Some(u32::from_le_bytes([data[2], data[3], data[4], data[5]]))
+                    } else {
+                        None
+                    };
+                    let room_and_pkt = {
+                        let Some(c) = g.clients.get_mut(&pid) else {
+                            return;
+                        };
+                        if let Some(dpid) = provided_delta_pid {
+                            c.delta_pid = dpid;
+                        }
+                        if q <= 3 {
+                            c.quadrant = Some(q);
+                            if c.joined {
+                                Some((
+                                    c.room.clone(),
+                                    build_quadrant_opcode16(pid, c.delta_pid, q),
+                                ))
+                            } else {
+                                None
+                            }
+                        } else {
+                            c.quadrant = None;
+                            None
+                        }
+                    };
+                    if let Some((room, pkt)) = room_and_pkt {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
+                }
+                45 => {
+                    if data.len() < 14 {
+                        return;
+                    }
+                    let mut buf = BytesMut::from(data);
+                    let pid16 = (pid as u16).to_le_bytes();
+                    buf[1..3].copy_from_slice(&pid16);
+                    buf[3..5].copy_from_slice(&pid16);
+                    let pkt = buf.freeze();
+                    if let Some(c) = g.clients.get(&pid) {
+                        if c.joined {
+                            Self::collect_room_peers(
+                                &g,
+                                &c.room,
+                                None, // Include sender echo for wave confirmation
+                                Message::Binary(pkt),
+                                &mut outgoing,
+                            );
+                        }
+                    }
+                }
+                100 => {
+                    if data.len() < 12 {
+                        return;
+                    }
+                    let mut buf = BytesMut::from(data);
+                    buf[2..6].copy_from_slice(&pid.to_le_bytes());
+                    let target_pid = u32::from_le_bytes([buf[6], buf[7], buf[8], buf[9]]);
+                    let pkt = buf.freeze();
+                    if let Some(sender) = g.clients.get(&pid) {
+                        if sender.joined {
+                            if target_pid == 0 {
+                                // Broadcast to room including sender echo
+                                Self::collect_room_peers(
+                                    &g,
+                                    &sender.room,
+                                    None,
+                                    Message::Binary(pkt),
+                                    &mut outgoing,
+                                );
+                            } else {
+                                outgoing.push((sender.tx.clone(), Message::Binary(pkt.clone())));
+                                if target_pid != pid {
+                                    if let Some(target) = g.clients.get(&target_pid) {
+                                        if target.joined && target.room == sender.room {
+                                            outgoing.push((target.tx.clone(), Message::Binary(pkt)));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let dropped = send_outgoing(&outgoing);
+        if dropped > 0 {
+            self.record_dropped(dropped);
+        }
+    }
+
+    fn switch_room(
+        g: &mut RelayInner,
+        pid: u32,
+        new_room: RoomKey,
+        clear_world_state: bool,
+        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+    ) {
+        let (was_joined, old_room, self_tx) = {
+            let Some(c) = g.clients.get(&pid) else {
+                return;
+            };
+            (c.joined, c.room.clone(), c.tx.clone())
+        };
+
+        if was_joined && old_room == new_room {
+            return;
+        }
+
+        if was_joined {
+            let inner = &mut *g;
+            let old_peers = Self::remove_from_room(&mut inner.rooms, &old_room, pid, &inner.clients);
+            if !old_peers.is_empty() {
+                let leave = build_opcode12(pid);
+                for peer_tx in old_peers {
+                    outgoing.push((peer_tx, Message::Binary(leave.clone())));
+                }
+            }
+        }
+
+        if let Some(c) = g.clients.get_mut(&pid) {
+            c.room = new_room.clone();
+            c.joined = true;
+            if clear_world_state {
+                c.alive = false;
+                c.pos_packet = None;
+                c.quadrant = None;
+            }
+        }
+
+        let snapshot_peers: Vec<(Bytes, Option<Bytes>, Option<Bytes>)> = {
+            let set = g.rooms.entry(new_room).or_default();
+            let mut snaps = Vec::new();
+            for &peer_id in set.iter() {
+                if peer_id == pid {
+                    continue;
+                }
+                if snaps.len() >= MAX_ROOM_SNAPSHOT_PEERS {
+                    break;
+                }
+                if let Some(peer) = g.clients.get(&peer_id) {
+                    if let Some(meta) = &peer.meta_packet {
+                        let pos = if peer.alive {
+                            peer.pos_packet.clone()
+                        } else {
+                            None
+                        };
+                        let quad = peer
+                            .quadrant
+                            .map(|q| build_quadrant_opcode16(peer.pid, peer.delta_pid, q));
+                        snaps.push((meta.clone(), pos, quad));
+                    } else if let Some(q) = peer.quadrant {
+                        // Peers in Delta-primary extras mode still have valid quadrants to share
+                        let quad = build_quadrant_opcode16(peer.pid, peer.delta_pid, q);
+                        snaps.push((quad, None, None));
+                    }
+                }
+            }
+            set.insert(pid);
+            snaps
+        };
+
+        for (first, second, third) in snapshot_peers {
+            outgoing.push((self_tx.clone(), Message::Binary(first)));
+            if let Some(pos) = second {
+                outgoing.push((self_tx.clone(), Message::Binary(pos)));
+            }
+            if let Some(quad) = third {
+                outgoing.push((self_tx.clone(), Message::Binary(quad)));
+            }
+        }
+    }
+
+    fn collect_room_peers(
+        g: &RelayInner,
+        room: &RoomKey,
+        exclude_pid: Option<u32>,
+        msg: Message,
+        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+    ) {
+        if let Some(set) = g.rooms.get(room) {
+            for &peer_id in set {
+                if exclude_pid == Some(peer_id) {
+                    continue;
+                }
+                if let Some(c) = g.clients.get(&peer_id) {
+                    outgoing.push((c.tx.clone(), msg.clone()));
+                }
+            }
+        }
+    }
+}
+
+fn send_to_many(targets: &[mpsc::Sender<Message>], msg: Bytes) -> u64 {
+    let mut dropped = 0u64;
+    let m = Message::Binary(msg);
+    for tx in targets {
+        if tx.try_send(m.clone()).is_err() {
+            dropped += 1;
+        }
+    }
+    dropped
+}
+
+fn send_outgoing(outgoing: &[(mpsc::Sender<Message>, Message)]) -> u64 {
+    let mut dropped = 0u64;
+    for (tx, msg) in outgoing {
+        if tx.try_send(msg.clone()).is_err() {
+            dropped += 1;
+        }
+    }
+    dropped
+}
+
+fn build_opcode12(pid: u32) -> Bytes {
+    let mut b = BytesMut::with_capacity(5);
+    b.put_u8(12);
+    b.put_u16_le(pid as u16);
+    b.put_u16_le(0);
+    b.freeze()
+}
+
+fn build_quadrant_opcode16(pid: u32, delta_pid: u32, quadrant: u8) -> Bytes {
+    let pid16 = (pid & 0xFFFF) as u16;
+    let d16 = (delta_pid & 0xFFFF) as u16;
+    let has_delta_alias = delta_pid != 0 && d16 != 0 && d16 != pid16;
+    let cap = if has_delta_alias { 11 } else { 7 };
+    let mut b = BytesMut::with_capacity(cap);
+    b.put_u8(16);
+    b.put_u16_le(pid16);
+    b.put_u8(8);
+    b.put_u8(quadrant);
+    if has_delta_alias {
+        b.put_u16_le(d16);
+        b.put_u8(8);
+        b.put_u8(quadrant);
+    }
+    b.put_u16_le(0);
+    b.freeze()
+}
+
+fn parse_write9(data: &[u8]) -> Option<[String; 5]> {
+    let mut offset = 1usize;
+    let mut fields: [String; 5] = Default::default();
+    for field in &mut fields {
+        if offset >= data.len() {
+            return None;
+        }
+        let unit_count = data[offset] as usize;
+        offset += 1;
+        let byte_len = unit_count.saturating_mul(2);
+        if offset + byte_len > data.len() {
+            return None;
+        }
+        *field = decode_utf16le_tail(&data[offset..offset + byte_len]);
+        offset += byte_len;
+    }
+    Some(fields)
+}
+
+fn decode_utf16le_tail(slice: &[u8]) -> String {
+    let usable = (slice.len().min(MAX_STRING_BYTES)) & !1;
+    let mut units = Vec::with_capacity(usable / 2);
+    for chunk in slice[..usable].chunks_exact(2) {
+        let u = u16::from_le_bytes([chunk[0], chunk[1]]);
+        if u == 0 {
+            break;
+        }
+        units.push(u);
+    }
+    String::from_utf16_lossy(&units)
+}
+
+pub async fn serve_loop(listener: TcpListener, state: Arc<RelayState>) {
+    loop {
+        match listener.accept().await {
+            Ok((stream, peer_addr)) => {
+                let st = Arc::clone(&state);
+                tokio::spawn(async move {
+                    let _ = handle_tcp_connection(stream, peer_addr, st).await;
+                });
+            }
+            Err(_) => {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        }
+    }
+}
+
+pub async fn handle_tcp_connection(
+    mut stream: TcpStream,
+    peer_addr: SocketAddr,
+    state: Arc<RelayState>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let _ = stream.set_nodelay(true);
+
+    // Lightweight HTTP /health check without interfering with WebSocket upgrade frames
+    let mut peek_buf = [0u8; 512];
+    if let Ok(n) = tokio::time::timeout(Duration::from_secs(5), stream.peek(&mut peek_buf)).await? {
+        let head = &peek_buf[..n];
+        if head.starts_with(b"GET /health") || head.starts_with(b"GET /team-ws/health") {
+            let lower = head.to_ascii_lowercase();
+            let is_ws = lower.windows(18).any(|w| w == b"upgrade: websocket");
+            if !is_ws {
+                let body = state.health_json();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                stream.write_all(resp.as_bytes()).await?;
+                let _ = stream.shutdown().await;
+                return Ok(());
+            }
+        }
+    }
+
+    let (tx, mut rx) = mpsc::channel::<Message>(SEND_QUEUE_CAP);
+    let mut assigned_pid: Option<u32> = None;
+
+    let mut ws_config = WebSocketConfig::default();
+    ws_config.max_message_size = Some(MAX_MESSAGE_BYTES);
+    ws_config.max_frame_size = Some(MAX_MESSAGE_BYTES);
+
+    let ws_stream = tokio_tungstenite::accept_hdr_async_with_config(
+        stream,
+        |req: &Request, mut resp: Response| -> Result<Response, ErrorResponse> {
+            let client_ip = extract_client_ip(req, peer_addr.ip());
+            match state.try_register(client_ip, tx.clone()) {
+                Ok(pid) => {
+                    assigned_pid = Some(pid);
+                    // Echo offered subprotocol so browsers passing subprotocols complete WS handshake
+                    if let Some(proto_hdr) = req.headers().get("sec-websocket-protocol") {
+                        if let Ok(proto_str) = proto_hdr.to_str() {
+                            if let Some(first) =
+                                proto_str.split(',').map(str::trim).find(|s| !s.is_empty())
+                            {
+                                if let Ok(val) = first.parse() {
+                                    resp.headers_mut().insert("sec-websocket-protocol", val);
+                                }
+                            }
+                        }
+                    }
+                    Ok(resp)
+                }
+                Err(status) => {
+                    let mut err = ErrorResponse::new(Some("Connection limit reached".to_string()));
+                    *err.status_mut() = status;
+                    Err(err)
+                }
+            }
+        },
+        Some(ws_config),
+    )
+    .await?;
+
+    let Some(pid) = assigned_pid else {
+        return Ok(());
+    };
+    let _guard = ClientGuard {
+        state: Arc::clone(&state),
+        pid,
+    };
+
+    state.send_greeting(pid);
+
+    let (mut ws_sink, mut ws_source) = ws_stream.split();
+
+    let writer = tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            if ws_sink.send(msg).await.is_err() {
+                break;
+            }
+        }
+        let _ = ws_sink.close().await;
+    });
+
+    loop {
+        match tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()).await {
+            Ok(Some(Ok(msg))) => match msg {
+                Message::Binary(bytes) => state.handle_binary(pid, &bytes),
+                Message::Text(text) => {
+                    if text.as_str() == "1" {
+                        // keepalive ignored cleanly
+                    }
+                }
+                Message::Ping(payload) => {
+                    let _ = tx.try_send(Message::Pong(payload));
+                }
+                Message::Pong(_) => {}
+                Message::Close(_) => break,
+                _ => {}
+            },
+            Ok(Some(Err(_))) | Ok(None) | Err(_) => break,
+        }
+    }
+
+    drop(tx);
+    writer.abort();
+    Ok(())
+}
+
+fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
+    if let Some(val) = req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()) {
+        if let Ok(ip) = val.trim().parse::<IpAddr>() {
+            return ip;
+        }
+    }
+    if let Some(val) = req
+        .headers()
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(first) = val.split(',').next() {
+            if let Ok(ip) = first.trim().parse::<IpAddr>() {
+                return ip;
+            }
+        }
+    }
+    peer_ip
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_tungstenite::connect_async;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    async fn spawn_test_server() -> (SocketAddr, Arc<RelayState>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = Arc::new(RelayState::new());
+        let st = Arc::clone(&state);
+        tokio::spawn(async move {
+            serve_loop(listener, st).await;
+        });
+        (addr, state)
+    }
+
+    fn build_write9(server: &str, tag: &str) -> Vec<u8> {
+        let mut out = vec![9u8];
+        for s in [server, tag, "EU", "FFA", "party"] {
+            let units: Vec<u16> = s.encode_utf16().collect();
+            out.push(units.len() as u8);
+            for u in units {
+                out.extend_from_slice(&u.to_le_bytes());
+            }
+        }
+        out
+    }
+
+    fn build_utf16z(s: &str, buf: &mut Vec<u8>) {
+        for u in s.encode_utf16() {
+            buf.extend_from_slice(&u.to_le_bytes());
+        }
+        buf.extend_from_slice(&0u16.to_le_bytes());
+    }
+
+    fn build_op20(spoof_pid: u32, nick: &str) -> Vec<u8> {
+        let mut out = vec![20u8];
+        out.extend_from_slice(&spoof_pid.to_le_bytes());
+        build_utf16z(nick, &mut out);
+        build_utf16z("", &mut out);
+        build_utf16z("#ff0000", &mut out);
+        build_utf16z("#00ff00", &mut out);
+        out
+    }
+
+    fn build_op30(spoof_pid: u32, x: i32, y: i32, mass: u32) -> Vec<u8> {
+        let mut out = vec![30u8];
+        out.extend_from_slice(&spoof_pid.to_le_bytes());
+        out.extend_from_slice(&x.to_le_bytes());
+        out.extend_from_slice(&y.to_le_bytes());
+        out.extend_from_slice(&mass.to_le_bytes());
+        out
+    }
+
+    fn build_op100(spoof_pid: u32, target: u32, text: &str) -> Vec<u8> {
+        let mut out = vec![100u8, 1u8];
+        out.extend_from_slice(&spoof_pid.to_le_bytes());
+        out.extend_from_slice(&target.to_le_bytes());
+        for u in text.encode_utf16() {
+            out.extend_from_slice(&u.to_le_bytes());
+        }
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    async fn read_bin<S>(ws: &mut S) -> Vec<u8>
+    where
+        S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+    {
+        loop {
+            let msg = tokio::time::timeout(Duration::from_secs(3), ws.next())
+                .await
+                .expect("timed out waiting for frame")
+                .expect("stream closed")
+                .expect("ws error");
+            if let Message::Binary(b) = msg {
+                return b.to_vec();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn greeting_subprotocol_and_health_endpoint() {
+        let (addr, _state) = spawn_test_server().await;
+
+        let mut req = format!("ws://{addr}/team-ws").into_client_request().unwrap();
+        req.headers_mut()
+            .insert("sec-websocket-protocol", "lm-proto-v1".parse().unwrap());
+
+        let (mut ws, resp) = connect_async(req).await.unwrap();
+        assert_eq!(
+            resp.headers()
+                .get("sec-websocket-protocol")
+                .and_then(|v| v.to_str().ok()),
+            Some("lm-proto-v1")
+        );
+
+        let f0 = read_bin(&mut ws).await;
+        assert_eq!(f0.len(), 5);
+        assert_eq!(f0[0], 0);
+        let pid = u32::from_le_bytes([f0[1], f0[2], f0[3], f0[4]]);
+        assert!(pid >= 1);
+
+        let f1 = read_bin(&mut ws).await;
+        assert_eq!(f1, vec![1]);
+
+        let mut tcp = TcpStream::connect(addr).await.unwrap();
+        tcp.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .await
+            .unwrap();
+        let mut raw = Vec::new();
+        tcp.read_to_end(&mut raw).await.unwrap();
+        let txt = String::from_utf8_lossy(&raw);
+        assert!(txt.contains("HTTP/1.1 200 OK"), "unexpected health: {txt}");
+        assert!(txt.contains("\"connections\":1"), "unexpected body: {txt}");
+    }
+
+    #[tokio::test]
+    async fn room_isolation_spoof_rewrite_chat_wave_quadrant_and_leave() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let (mut c, _) = connect_async(&url).await.unwrap();
+
+        let a_f0 = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes([a_f0[1], a_f0[2], a_f0[3], a_f0[4]]);
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+
+        let b_f0 = read_bin(&mut b).await;
+        let b_pid = u32::from_le_bytes([b_f0[1], b_f0[2], b_f0[3], b_f0[4]]);
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        let c_f0 = read_bin(&mut c).await;
+        let _c_pid = u32::from_le_bytes([c_f0[1], c_f0[2], c_f0[3], c_f0[4]]);
+        assert_eq!(read_bin(&mut c).await, vec![1]);
+
+        // A and B join room R1; C joins R2
+        a.send(Message::Binary(build_write9("srv1", "TAG1").into()))
+            .await
+            .unwrap();
+        b.send(Message::Binary(build_write9("srv1", "TAG1").into()))
+            .await
+            .unwrap();
+        c.send(Message::Binary(build_write9("srv1", "TAG2").into()))
+            .await
+            .unwrap();
+
+        tokio::time::sleep(Duration::from_millis(30)).await;
+
+        // A sends meta (spoofing 99999), pos (spoofing 88888), chat (spoofing 77777), quadrant 2
+        a.send(Message::Binary(build_op20(99_999, "Alice").into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(build_op30(88_888, -120, 450, 2500).into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(build_op100(77_777, 0, "hello team").into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(vec![43u8, 2u8].into())).await.unwrap();
+
+        // A must receive ONLY own op100 broadcast echo with rewritten PID
+        let a_echo = read_bin(&mut a).await;
+        assert_eq!(a_echo[0], 100);
+        assert_eq!(
+            u32::from_le_bytes([a_echo[2], a_echo[3], a_echo[4], a_echo[5]]),
+            a_pid
+        );
+
+        // B must receive 20, 30, 100, and 16 (quadrant 2), all stamped with a_pid
+        let b20 = read_bin(&mut b).await;
+        assert_eq!(b20[0], 20);
+        assert_eq!(u32::from_le_bytes([b20[1], b20[2], b20[3], b20[4]]), a_pid);
+
+        let b30 = read_bin(&mut b).await;
+        assert_eq!(b30[0], 30);
+        assert_eq!(u32::from_le_bytes([b30[1], b30[2], b30[3], b30[4]]), a_pid);
+
+        let b100 = read_bin(&mut b).await;
+        assert_eq!(b100[0], 100);
+        assert_eq!(
+            u32::from_le_bytes([b100[2], b100[3], b100[4], b100[5]]),
+            a_pid
+        );
+
+        let b16 = read_bin(&mut b).await;
+        assert_eq!(b16[0], 16);
+        assert_eq!(u16::from_le_bytes([b16[1], b16[2]]), a_pid as u16);
+        assert_eq!(b16[3], 8);
+        assert_eq!(b16[4], 2);
+
+        // C in TAG2 must not receive anything
+        let c_res = tokio::time::timeout(Duration::from_millis(80), c.next()).await;
+        assert!(c_res.is_err(), "C in TAG2 leaked TAG1 traffic");
+
+        // Targeted DM A -> B
+        a.send(Message::Binary(build_op100(999, b_pid, "secret").into()))
+            .await
+            .unwrap();
+        let a_dm = read_bin(&mut a).await;
+        let b_dm = read_bin(&mut b).await;
+        assert_eq!(a_dm[0], 100);
+        assert_eq!(b_dm[0], 100);
+
+        // A disconnects -> B receives opcode 12 leave
+        drop(a);
+        let b12 = read_bin(&mut b).await;
+        assert_eq!(b12[0], 12);
+        assert_eq!(u16::from_le_bytes([b12[1], b12[2]]), a_pid as u16);
+    }
+
+    #[tokio::test]
+    async fn late_joiner_receives_delta_alias_quadrant_snapshot() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut a).await;
+        let _ = read_bin(&mut a).await;
+        a.send(Message::Binary(build_write9("srv", "TAG").into()))
+            .await
+            .unwrap();
+
+        // A sends extra opcode 43 with delta_pid = 4321
+        let mut op43 = vec![43u8, 3u8];
+        op43.extend_from_slice(&4321u32.to_le_bytes());
+        a.send(Message::Binary(op43.into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        let _ = read_bin(&mut b).await;
+        b.send(Message::Binary(build_write9("srv", "TAG").into()))
+            .await
+            .unwrap();
+
+        let snap = read_bin(&mut b).await;
+        assert_eq!(snap[0], 16);
+        assert_eq!(snap.len(), 11);
+        assert_eq!(u16::from_le_bytes([snap[5], snap[6]]), 4321u16);
+        assert_eq!(snap[7], 8);
+        assert_eq!(snap[8], 3);
+    }
+
+    #[tokio::test]
+    async fn per_ip_cap_enforced_cleanly() {
+        let (addr, state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+        let mut conns = Vec::new();
+        for _ in 0..MAX_PER_IP {
+            let (ws, _) = connect_async(&url).await.unwrap();
+            conns.push(ws);
+        }
+        let extra = connect_async(&url).await;
+        assert!(extra.is_err(), "17th same-IP connection should be rejected");
+        assert!(state.health().rejected_per_ip >= 1);
+    }
+}
