@@ -3428,6 +3428,54 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')',
         sent && m.top === 1 && m.hunt === 6);
 }
+/* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of
+ * replaystudio-ui.js. A late error of a stopped clip A leaves the newer clip B recording (its tracks,
+ * its timers); a browser-initiated stop of B (its tracks ended) releases the busy state and its timers,
+ * still saves the clip, and the next Record click starts a new clip. */
+{
+    const uiAst = sourceAst.symbols(_lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n'), 'replaystudio-ui.js');
+    type Trk = { stopped: number; stop(): void };
+    type Rec = { state: string; ondataavailable: ((e: { data: { size: number } }) => void) | null; onstop: (() => void) | null; onerror: (() => void) | null; start(): void; stop(): void; tracks: Trk[] };
+    const recs: Rec[] = [];
+    const live = new Set<number>();
+    let tid = 0, downloads = 0, toasts = 0;
+    const cx: Record<string, unknown> = {
+        console, Date, Array, Object, String,
+        MediaRecorder: Object.assign(function (this: Rec, s: { tracks: Trk[] }) {
+            this.state = 'inactive'; this.ondataavailable = null; this.onstop = null; this.onerror = null; this.tracks = s.tracks;
+            this.start = () => { this.state = 'recording'; };
+            this.stop = () => { this.state = 'inactive'; };            /* onstop is delivered later by the test */
+            recs.push(this);
+        }, { isTypeSupported: () => true }),
+        Blob: function () { }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
+        document: {
+            getElementById: () => ({ captureStream: () => { const tr: Trk = { stopped: 0, stop() { tr.stopped++; } }; return { tracks: [tr], getTracks: () => [tr] }; } }),
+            createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }), body: { appendChild() { } }
+        },
+        /* the clip's timers come from window.setTimeout / setInterval and are cleared by the globals */
+        setTimeout: () => 0, clearTimeout: (h: number) => { live.delete(h); }, clearInterval: (h: number) => { live.delete(h); },
+        toast: () => { toasts++; }, T: (k: string) => k, ui() { }, paint() { }
+    };
+    cx.window = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
+    vm.createContext(cx);
+    vm.runInContext('var W = null, clipCap = null, CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
+        uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
+    const toggle = cx.toggleVideoClip as () => void, busy = cx.busy as () => boolean;
+    toggle();                                             /* A records */
+    const A = recs[0]!;
+    toggle();                                             /* A stopped normally; its stop event not delivered yet */
+    toggle();                                             /* B records */
+    const B = recs[1]!;
+    A.onerror!();                                         /* A's late error */
+    const ownerOk = busy() && B.state === 'recording' && B.tracks[0]!.stopped === 0 && live.size === 2 && toasts === 0;
+    if (B.ondataavailable) B.ondataavailable({ data: { size: 5 } });
+    B.state = 'inactive'; if (B.onstop) B.onstop();       /* the browser stops B (its tracks ended) */
+    const endOk = !busy() && live.size === 0 && downloads === 1 && B.tracks[0]!.stopped >= 1;
+    toggle();                                             /* the next click starts a new clip */
+    const restartOk = recs.length === 3 && busy();
+    check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again',
+        ownerOk && endOk && restartOk);
+}
 Promise.all(pending).catch((e: Error) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
     process.exit(fail ? 1 : 0);

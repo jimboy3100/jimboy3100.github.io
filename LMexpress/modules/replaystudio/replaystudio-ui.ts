@@ -112,7 +112,11 @@
             }
             cap.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) { } });
         }
-        try { if (cap.rec.state !== 'inactive') cap.rec.stop(); } catch (e) { }
+        try { if (cap.rec.state !== 'inactive') cap.rec.stop(); } catch (e) {
+            /* no stop event will come: release this recorder's tracks and handlers here (#146 LM-MED-CLIP-END) */
+            try { cap.rec.ondataavailable = null; cap.rec.onstop = null; cap.rec.onerror = null; } catch (er) { }
+            cap.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
+        }
         if (W && W.recClipB) ui();
     }
     function toggleVideoClip() {
@@ -136,11 +140,22 @@
         }
         var chunks: BlobPart[] = [];
         rec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        /* the callbacks act on their own recorder only: a late event of a stopped clip leaves a newer
+         * recording alone (#146 LM-MED-CLIP-OWNER) */
+        var owns = function () { return !!clipCap && clipCap.rec === rec; };
         rec.onerror = function () {
-            stopVideoClip(true);
-            toast('warning', T('recNoSup'));
+            if (owns()) {
+                stopVideoClip(true);
+                toast('warning', T('recNoSup'));
+                return;
+            }
+            try { rec.ondataavailable = null; rec.onstop = null; } catch (er) { }
+            stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
         };
         rec.onstop = function () {
+            /* stopped by the browser (its tracks ended), not by stopVideoClip: release the clip (timers,
+             * busy flag, button) as a normal stop does (#146 LM-MED-CLIP-END) */
+            if (owns()) stopVideoClip(false);
             stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
             if (!chunks.length) return;
             var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
@@ -160,7 +175,7 @@
             stream: stream,
             mime: mime,
             deadline: Date.now() + CLIP_MAX_MS,
-            timer: window.setTimeout(function () { stopVideoClip(false); }, CLIP_MAX_MS),
+            timer: window.setTimeout(function () { if (owns()) stopVideoClip(false); }, CLIP_MAX_MS),
             tickTimer: window.setInterval(function () { if (W && W.recClipB && clipCap) paint(); }, 500)
         };
         try { rec.start(250); } catch (e) {
