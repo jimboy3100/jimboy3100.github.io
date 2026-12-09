@@ -860,7 +860,6 @@ interface LmConnection {
     imsoloPlayerID?: number | null | undefined;
     imsoloPlayersByID?: Map<number, LmImsoloGhost> | undefined;
     protocolFamily?: string | null | undefined;
-    top5totalPlayers?: HTMLElement | null | undefined;
     /* LMexpress/engine/core/world/player-metrics.ts */
     _cachePool?: boolean | undefined;
     _lmActCells?: LmCell[] | undefined;

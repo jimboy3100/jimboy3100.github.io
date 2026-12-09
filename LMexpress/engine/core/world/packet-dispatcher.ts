@@ -1005,14 +1005,9 @@
                     ogario.serverHz = _hz;
                     LM.serverHz = _hz;
                 }
-                if (s + 2 <= data.byteLength) {
-                    var aliveTotal = data.getUint16(s, true); s += 2;
-                    /* written only when it changed, as _lmTop5Write does (app-hud.js) */
-                    var _lmAliveTxt = String(aliveTotal);
-                    if (this.top5totalPlayers && this.top5totalPlayers.textContent !== _lmAliveTxt) {
-                        this.top5totalPlayers.textContent = _lmAliveTxt;
-                    }
-                }
+                /* the alive total (u16), skipped: the team box's player count is application's
+                 * (_lmTop5Write, app-hud.js) */
+                if (s + 2 <= data.byteLength) s += 2;
 
                 /* Section 2: Per-player decay info (old 0xCA) */
                 var _decayRem = data.byteLength - s;
@@ -2527,17 +2522,8 @@
             /* ── Expanding Land opcodes handled in default: so they never
              * interfere with the switch on non-LW servers ── */
             var _lwOp = data.getUint8(0);
-            /* Fallback: if opcode 102 reaches default: (e.g. on expanding.land),
-             * handle the protobuf login/game-over response here too. */
-            if (_lwOp === 102 && data.byteLength > 10) {
-                console.log('[LW 102 FALLBACK] opcode 102 in default: handler, len=' + data.byteLength);
-                var msg102 = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
-                try {
-                    this.onMobileData(msg102);
-                } catch (e102f) {
-                    console.error('[LW 102 FALLBACK] onMobileData error:', e102f);
-                }
-            } else if (_lwOp === 240 && data.byteLength >= 3 && data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57) {
+            /* 102 and 200 never come here: both are in the opcode tables (_lmOp102, _lmOp200) */
+            if (_lwOp === 240 && data.byteLength >= 3 && data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57) {
                 /*
                  * =====================================================
                  * AUTHORITATIVE EXPANDING LAND SERVER IDENTIFICATION
@@ -2673,29 +2659,6 @@
                         );
                 }
 
-            } else if (LM.isLegendWorld && _lwOp === 200 && data.byteLength >= 42) {
-                /* Map Event (needs 42 bytes: 1 opcode + 1 type + 4×8 f64 + 2×4 u32) */
-                var s2 = 1;
-                var eventType = data.getUint8(s2++);
-                var buf2 = data.buffer || data;
-                var dv2 = new DataView(buf2);
-                var baseOffset2 = s2 + (data.byteOffset || 0);
-                var currentSize = dv2.getFloat64(baseOffset2, true); s2 += 8;
-                var targetSize = dv2.getFloat64(baseOffset2 + 8, true); s2 += 8;
-                var centerX = dv2.getFloat64(baseOffset2 + 16, true); s2 += 8;
-                var centerY = dv2.getFloat64(baseOffset2 + 24, true); s2 += 8;
-                var transitionDur = data.getUint32(s2, true); s2 += 4;
-                var warningDur = data.getUint32(s2, true); s2 += 4;
-                var currentTier = (s2 < data.byteLength) ? data.getUint8(s2++) : -1;
-                this.handleMapEvent(eventType, currentSize, targetSize, centerX, centerY, transitionDur, warningDur, currentTier);
-
-                /* Feed the world-space deformation system */
-                if (window.drawRender && window.drawRender.onLegendWorldMapEvent) {
-                    window.drawRender.onLegendWorldMapEvent(
-                        eventType, currentSize, targetSize,
-                        centerX, centerY
-                    );
-                }
             } else {
                 if (this._lmIgnorePkt) this._lmIgnorePkt();
             }
