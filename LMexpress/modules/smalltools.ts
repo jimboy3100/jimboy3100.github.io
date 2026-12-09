@@ -445,7 +445,7 @@
         var ids = Object.keys(hc).filter(function (id) { return HK_RE.test(id) && !own(RADIAL_SKIP, id) && hkExists(id); });
         var opts = ids.map(function (id) { return [id, hkLabel(id)]; }).sort(function (a, b) { return a[1].localeCompare(b[1]); });
         var cur = radialItems();
-        var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px;');
+        var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:6px 12px;');
         /** @type {HTMLSelectElement[]} */
         var sels: HTMLSelectElement[] = [];
         for (var i = 0; i < RADIAL_MAX; i++) {

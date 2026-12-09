@@ -129,7 +129,9 @@
         var g = /** @type {LmGamepad} */ (G());
         var o = g.getOpts();
         var wrap = el('div');
-        var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px;');
+        /* #146 LM-C17: a column no wider than the body (min(260px,100%)): below a 302px screen the 260px
+         * minimum ran past it and the sliders scrolled sideways; wider screens keep their columns */
+        var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:4px 16px;');
         SLIDERS.forEach(function (d) {
             var k = d[0];
             var box = el('div', 'min-width:0;');
@@ -163,7 +165,7 @@
             grid.appendChild(box);
         });
         wrap.appendChild(grid);
-        var tg = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 16px;margin-top:8px;');
+        var tg = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:6px 16px;margin-top:8px;');
         TOGGLES.forEach(function (k) {
             var lab = el('label', 'display:flex;align-items:center;cursor:pointer;font-size:12px;min-height:28px;');
             var cb = document.createElement('input');
