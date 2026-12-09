@@ -3447,6 +3447,41 @@ async function botsCoreDeadline(): Promise<void> {
     check('#141 item 15: Raga.pw world update (agar.io layout, %rm_ skin address, config asked once), its 102 not read as agar.io\'s, its 241 key from the hello host, its config parsed strictly', ragaOk);
 }
 
+/* ---- opcode 64 (packet-dispatcher.js _lmOp64) with an invalid border: an Expanding Land border whose
+ * coordinates are NaN (or reversed) is refused by _lmOnServerBorder, and its game type (1: Teams) went into
+ * effect all the same (Teams on, the game mode written) from a packet that was otherwise dropped and not
+ * even counted as rejected. Now the whole packet is dropped and counted; a valid one still sets Teams. ---- */
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const code = sourceAst.symbols(src, 'ogario.v4.js');
+    const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
+    const modes: string[] = [];
+    g.lmSetGameMode = (m: string) => { modes.push(m); };
+    vm.runInContext(code.symbol('_lmElTeamsActive') + '\nthis._lmElTeamsActive = _lmElTeamsActive;', g);
+    /* the real border check and store (map-bounds.js), over the client's stubs (setMapOffset) */
+    vm.runInContext('with (__env) { Object.defineProperties(__h, Object.getOwnPropertyDescriptors({' + code.members('_lmBorderValid', '_lmServerBorderNow') +'})); }', g);
+    const border = (minX: number, minY: number, maxX: number, maxY: number, gameType: number): number[] => {
+        const b = new DataView(new ArrayBuffer(37));
+        b.setUint8(0, 64);
+        [minX, minY, maxX, maxY].forEach((v, i) => b.setFloat64(1 + 8 * i, v, true));
+        b.setUint32(33, gameType, true);
+        return [...new Uint8Array(b.buffer)];
+    };
+    const sock = {};
+    const run64 = (pkt: number[]): { teams: boolean; modes: string; bad: number } => {
+        reset(P, 'expandingland');
+        Object.assign(P, { socket: sock, _lmElTeamsSocket: null, _lmBadPktN: 0 });
+        modes.length = 0;
+        P.handleMessage(view(pkt));
+        return { teams: P._lmElTeamsSocket === sock, modes: modes.join(), bad: P._lmBadPktN as number };
+    };
+    const nan = run64(border(NaN, -7071, 7071, 7071, 1)), rev = run64(border(7071, -7071, -7071, 7071, 1)), ok = run64(border(-7071, -7071, 7071, 7071, 1));
+    const op64Ok = !nan.teams && nan.modes === '' && nan.bad === 1 && !rev.teams && rev.modes === '' && rev.bad === 1 &&
+        ok.teams && ok.modes === ':teams' && ok.bad === 0;
+    if (!op64Ok) console.log(JSON.stringify({ nan, rev, ok }));
+    check('opcode 64: an Expanding Land border with NaN or reversed coordinates is dropped whole and counted (its game type does not switch Teams on); a valid one sets Teams', op64Ok);
+}
+
 /* ---- #136 LAT-06: the LZ4 WASM decoder (ws-codec.js _lmLz4WasmInit, the real module, now started when a
  * connection opens) decodes as the JS fallback: the compressed golden worlds are the same, the malformed
  * packets of section 4 are dropped the same; Node's WebAssembly, a few ms ---- */

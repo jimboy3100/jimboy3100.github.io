@@ -2479,6 +2479,13 @@
                 if (this._lmRejectPkt) this._lmRejectPkt();
                 return;
             }
+            /* the border first: a NaN, infinite, reversed or empty one is a broken packet, refused (and warned
+             * about) by _lmOnServerBorder, and nothing else of it is taken; its game type switched Expanding
+             * Land Teams on or off while the border was refused */
+            if (this._lmOnServerBorder(_lmB64.minX, _lmB64.minY, _lmB64.maxX, _lmB64.maxY, 'packet') === false) {
+                if (this._lmRejectPkt) this._lmRejectPkt();
+                return;
+            }
 
             /* Expanding Land gameType (see _lmElTeamsActive); other servers are not affected */
             var _lmElWasTeams = _lmElTeamsActive(this);
@@ -2488,8 +2495,6 @@
             if (_lmB64.gameType === 0 || _lmB64.gameType === 1) this._lmElTeamsSocket = _lmB64.gameType === 1 ? this.socket : null;
             if (_lmElTeamsActive(this)) lmSetGameMode(':teams', 'el border');
             else if (_lmElWasTeams) lmSetGameMode(':expandingland', 'el border');
-
-            this._lmOnServerBorder(_lmB64.minX, _lmB64.minY, _lmB64.maxX, _lmB64.maxY, 'packet');
         },
         //2020 jimboy3100
         _lmOpDefault(data) {
