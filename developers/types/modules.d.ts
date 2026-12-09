@@ -481,7 +481,7 @@ interface LmServer {
     joinROOMonstart?: () => void;
     joinreplayURLonstart?: () => void;
     autoplayplaying?: () => void;
-    joinSERVERfindinfo?: () => void;
+    joinSERVERfindinfo?: (waitForReady?: boolean) => void;
     ModeRegionregion?: () => string | null | undefined;
     /* cancels the pending launch joins (boot/init.js on a failed start) */
     cancelLaunchWork?: () => void;
@@ -508,6 +508,8 @@ interface LmServer {
     getSNEZ?: (server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void, timeoutMs?: number) => void;
     /* server/snez-relay.js: the presence relay and the player search client */
     presenceSkinURL?: () => string;
+    relayPublicToken?: (value: unknown) => string | null;
+    sipToken?: (value: string) => string;
     startRelay?: () => void;
     searchRelay?: (ifcalled?: string, term?: string) => LmSnezClient;
     parseServer?: (serverValue: string | null | undefined) => { token: string, region: string, mode: string } | null;
@@ -1547,7 +1549,7 @@ interface Window {
     joinPLAYERonstart?: () => void;
     joinreplayURLonstart?: () => void;
     joinROOMonstart?: () => void;
-    joinSERVERfindinfo?: () => void;
+    joinSERVERfindinfo?: (waitForReady?: boolean) => void;
     joinSIPonstart?: () => void;
     /* modules/server/server-search.js */
     _lmSelectHasValue: (sel: string, value: unknown) => boolean;
