@@ -2449,6 +2449,7 @@
                 if (this.socket === wuSock && this._connectSeq === wuSeq && this._lmND) this._lmWuRx();
                 return;
             }
+            var wuBad = this._lmWuBadN, pktBad = this._lmBadPktN || 0, pktIgn = this._lmIgnPktN || 0;
             var accepted = false;
             try {
                 if (this.serverType === 'garix') {
@@ -2465,7 +2466,10 @@
             }
             /* An update may return uncommitted after a synchronous session replacement. */
             if (this.socket !== wuSock || this._connectSeq !== wuSeq) return;
-            if (accepted && this._lmND) this._lmWuRx();
+            /* An uncommitted same-socket apply must not grant lastValidPacket or watchdog readiness.
+             * Count it as ignored only if the parser has not already rejected/ignored it. */
+            if (accepted) { if (this._lmND) this._lmWuRx(); }
+            else if (this._lmWuBadN === wuBad && (this._lmBadPktN || 0) === pktBad && (this._lmIgnPktN || 0) === pktIgn && this._lmIgnorePkt) this._lmIgnorePkt();
             this.countPps();
         },
         //2020 jimboy3100 specific private servers
