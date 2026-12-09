@@ -7129,8 +7129,9 @@ async function main() {
                             }
                             if (r.ownN < want)
                                 bad.push(r.size + ': ' + r.ownN + ' own-texture labels, ' + want + ' wanted');
-                            /* cold entries: each label filled once, all of them the forced way */
-                            if (r.ownWay[own] < want || r.ownWay[own === 'direct' ? 'staged' : 'direct'] !== 0)
+                            /* cold entries: frame 0 fills >= want; subsequent sizes reuse shared mass glyphs (#141) so only newly scaled nicks must fill */
+                            const minFilled = k === 0 ? want : (!lc.virus && !(lc.map && lc.map.noNames) ? 1 : 0);
+                            if (r.ownWay[own] < minFilled || r.ownWay[own === 'direct' ? 'staged' : 'direct'] !== 0)
                                 bad.push(r.size + ': filled ' + JSON.stringify(r.ownWay) + ', ' + own + ' wanted');
                             if (!r.diff || r.diff.max > 2)
                                 bad.push(r.size + ': differs from the atlas frame');
@@ -7268,7 +7269,7 @@ async function main() {
                             pf2++;
                             continue;
                         }
-                        const watcher = block(core, wi) + ')();';
+                        const watcher = (grabFn(core, 'lmFontFamilyName') || '') + '\n' + block(core, wi) + ')();';
                         const ttf = fs.readFileSync(path.join(root, 'LMexpress', 'assets', 'fonts', 'OpenSans-Regular-webfont.ttf')).toString('base64');
                         pf2 += await pageCase('PX-69..71 font faces and the label rasters:', '__glbV.fontFace(__glbNew, __glbDefaults, ' + JSON.stringify({ watcher: watcher, ttf: ttf }) + ')');
                     }

@@ -6852,8 +6852,9 @@ async function main(): Promise<void> {
                             if (r.massGl == null || (want === 2 && r.nickGl == null)) bad.push(r.size + ': a label missing');
                             if (!own) { if (r.ownN !== 0) bad.push(r.size + ': the atlas frame drew own textures'); return; }
                             if (r.ownN < want) bad.push(r.size + ': ' + r.ownN + ' own-texture labels, ' + want + ' wanted');
-                            /* cold entries: each label filled once, all of them the forced way */
-                            if (r.ownWay[own] < want || r.ownWay[own === 'direct' ? 'staged' : 'direct'] !== 0) bad.push(r.size + ': filled ' + JSON.stringify(r.ownWay) + ', ' + own + ' wanted');
+                            /* cold entries: frame 0 fills >= want; subsequent sizes reuse shared mass glyphs (#141) so only newly scaled nicks must fill */
+                            const minFilled = k === 0 ? want : (!lc.virus && !(lc.map && lc.map.noNames) ? 1 : 0);
+                            if (r.ownWay[own] < minFilled || r.ownWay[own === 'direct' ? 'staged' : 'direct'] !== 0) bad.push(r.size + ': filled ' + JSON.stringify(r.ownWay) + ', ' + own + ' wanted');
                             if (!r.diff || r.diff.max > 2) bad.push(r.size + ': differs from the atlas frame');
                             if (!a || !centre(r.massGl, a.massGl) || (want === 2 && !centre(r.nickGl, a.nickGl))) bad.push(r.size + ': ink centres moved from the atlas frame');
                         });
@@ -6943,7 +6944,7 @@ async function main(): Promise<void> {
                         const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
                         const wi = core.indexOf("(function () {\n    var fs = typeof document !== 'undefined' && document ? document.fonts : null;");
                         if (wi < 0) { console.log('FAIL --font-face: the font revision watcher could not be cut out of the engine core'); pf2++; continue; }
-                        const watcher = block(core, wi) + ')();';
+                        const watcher = (grabFn(core, 'lmFontFamilyName') || '') + '\n' + block(core, wi) + ')();';
                         const ttf = fs.readFileSync(path.join(root, 'LMexpress', 'assets', 'fonts', 'OpenSans-Regular-webfont.ttf')).toString('base64');
                         pf2 += await pageCase('PX-69..71 font faces and the label rasters:', '__glbV.fontFace(__glbNew, __glbDefaults, ' + JSON.stringify({ watcher: watcher, ttf: ttf }) + ')');
                     } else if (flag === '--overlay-top') {
