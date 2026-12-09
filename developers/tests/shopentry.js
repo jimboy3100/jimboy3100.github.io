@@ -3506,6 +3506,87 @@ async function runRest() {
             await Promise.resolve();
         check('popup queue (#146 LM-SOFT-POPUP-01): a visible LM modal holds a queued popup back; once it is hidden (not removed) the popup opens, and the observer watches style/class changes', heldByVisible && opened === 1 && !!observeOpts && observeOpts.attributes === true, { heldByVisible, opened, observeOpts });
     }
+    /* ═══ 19. #146 LM-ENC-01/02: the real shop-uploader.js encoder loader (bounded, the page's module /
+     * require given back) and PNG8 check, and the upload preflight of the real app-skin-upload.js ═══ */
+    {
+        /* a 512x512 indexed PNG of these chunks after its IHDR (zero data and CRC bytes) */
+        const png = (chunks, depth = 4, extra = 0) => {
+            const b = [137, 80, 78, 71, 13, 10, 26, 10];
+            const chunk = (type, len, data) => {
+                b.push((len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255, ...type.split('').map((c) => c.charCodeAt(0)));
+                for (let i = 0; i < len; i++)
+                    b.push(data ? data[i] : 0);
+                b.push(0, 0, 0, 0);
+            };
+            chunk('IHDR', 13, [0, 0, 2, 0, 0, 0, 2, 0, depth, 3, 0, 0, 0]);
+            for (const [t, l] of chunks)
+                chunk(t, l);
+            for (let i = 0; i < extra; i++)
+                b.push(0);
+            return b;
+        };
+        const good = png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]]);
+        const bad = {
+            noImage: png([['PLTE', 3]]), noEnd: png([['PLTE', 9], ['IDAT', 200]]), partEntry: png([['PLTE', 4], ['IDAT', 200], ['IEND', 0]]),
+            overDepth: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 1), paletteLate: png([['IDAT', 200], ['PLTE', 9], ['IEND', 0]]),
+            trailing: png([['PLTE', 9], ['IDAT', 200], ['IEND', 0]], 4, 3)
+        };
+        const timers = [];
+        const head = { added: [], throws: false,
+            appendChild(s) { if (head.throws)
+                throw new Error('append refused'); s.parentNode = head; head.added.push(s); return s; },
+            removeChild(s) { s.parentNode = null; head.added.splice(head.added.indexOf(s), 1); return s; } };
+        const sCtx = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, JSON, Math, Uint8Array, DataView, Promise, Error, String, Number,
+            setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() { },
+            document: { head, getElementById: () => null, createElement: () => ({}) },
+            module: 'page module', require: 'page require'
+        };
+        sCtx.window = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(rd('LMexpress/modules/shop/shop-uploader.js'), sCtx);
+        const shop = sCtx.LM.shop;
+        const inCtx = (a) => new sCtx.Uint8Array(a);
+        const shopBad = Object.keys(bad).filter((k) => shop.validateAgarPNG8(inCtx(bad[k])).valid);
+        check('#146 LM-ENC-02: the shop\'s PNG8 check keeps a whole indexed PNG and refuses one without its image data or IEND, with bytes after IEND, a palette of part entries, more entries than its depth indexes or after the image', shop.validateAgarPNG8(inCtx(good)).valid && shopBad.length === 0, { shopBad });
+        /* LM-ENC-01: a script that never loads: rejected at its 15 s bound, the page's module / require back,
+         * the script gone and a retry possible; an append that throws gives them back too */
+        let stalled = '';
+        const p1 = shop.ensureAgarUPNG().then(() => { stalled = 'resolved'; }, (e) => { stalled = e.message; });
+        const hidden = sCtx.module === undefined && sCtx.require === undefined && head.added.length === 1;
+        const bound = timers.filter((t) => t.ms === 15000);
+        bound.forEach((t) => t.fn());
+        if (bound.length)
+            await p1; /* the old loader set no bound: its promise never settles */
+        const back = sCtx.module === 'page module' && sCtx.require === 'page require' && head.added.length === 0 && sCtx._lmAgarUPNGLoadPromise === null;
+        head.throws = true;
+        let thrown = '';
+        if (back)
+            await shop.ensureAgarUPNG().then(() => { thrown = 'resolved'; }, (e) => { thrown = e.message; });
+        check('#146 LM-ENC-01: the encoder library load is bounded (15 s): a stalled one rejects, the page\'s module / require come back and the script goes; a throwing append gives them back too', hidden && bound.length === 1 && /Timed out/.test(stalled) && back && thrown === 'append refused' && sCtx.module === 'page module' && sCtx.require === 'page require', { hidden, bound: bound.length, stalled, back, thrown, module: sCtx.module });
+        /* the upload preflight (app-skin-upload.js uploadCustomSkin): refused before the account step */
+        const errors = [];
+        const uCtx = {
+            console: { log() { }, warn() { }, error() { } }, Object, setInterval: () => 0, $: makeJq({}),
+            toastr: { error: (m) => { errors.push(m); }, warning() { }, info() { } },
+            _lmG1tag: (tag, key) => tag + ':' + key, _lmG1e: (s) => String(s), _lmTH: (k, d) => d || k,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            Settings: {}, drawRender: {}, hotkeysSetup: {}, core: {}, ogario: {}, defaultmapsettings: {}, application: {},
+            lmAccountReady: () => false
+        };
+        uCtx.window = uCtx;
+        uCtx.self = uCtx;
+        vm.createContext(uCtx);
+        vm.runInContext(['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'), uCtx);
+        const upload = (bytes) => {
+            errors.length = 0;
+            uCtx.application.uploadCustomSkin(new (vm.runInContext('Uint8Array', uCtx))(bytes), 'n', '#ffffff');
+            return errors.join();
+        };
+        const reachesAccount = upload(good);
+        const uploadBad = Object.keys(bad).filter((k) => upload(bad[k]) === 'game1.tag.skin:game1.skin.loginUpload');
+        check('#146 LM-ENC-02: the upload preflight lets a whole indexed PNG on to the account step and stops the same broken ones before it', reachesAccount === 'game1.tag.skin:game1.skin.loginUpload' && uploadBad.length === 0, { reachesAccount, uploadBad });
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }
