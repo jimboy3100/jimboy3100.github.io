@@ -569,6 +569,18 @@
     }
     /** @param {number} n */
     function R(n) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
+    /* the Lab experiments the slot's plugin registered follow its script (lab.js _slot): 'off' when it was
+     * turned off, 'on' when it is back without a reload, 'gone' when its script ended for good */
+    /** @param {number} n @param {'off' | 'on' | 'gone'} state */
+    function labSlot(n, state) {
+        var L = window.LMLab;
+        if (L && typeof L._slot === 'function') {
+            try {
+                L._slot(n, state);
+            }
+            catch (e) { }
+        }
+    }
     /** @param {number} n @param {string} name @param {unknown} [arg] @returns {'ok' | 'pending' | 'absent' | 'failed'} */
     function callOpt(n, name, arg) {
         var r = rt[n], o = r && r.opts;
@@ -759,6 +771,8 @@
             }
             r.disposed = true;
         }
+        /* the slot's earlier script is over: its experiments end, the new run registers its own */
+        labSlot(n, 'gone');
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.status = '';
         r.fetchStatus = '';
@@ -799,6 +813,7 @@
             else {
                 r.disposed = true;
                 r.status = 'error';
+                labSlot(n, 'gone');
             }
             refresh();
             return;
@@ -859,6 +874,7 @@
             r.disposed = true;
             if (!r.reloadRequired)
                 r.status = '';
+            labSlot(n, 'gone');
         }
         r.fetchStatus = '';
         liveGen[n] = 0;
@@ -1120,6 +1136,7 @@
                 if (enRes === 'ok') {
                     r.disposed = false;
                     r.status = 'running';
+                    labSlot(n, 'on');
                 }
                 else {
                     if (r.opts && typeof r.opts.onDisable === 'function') {
@@ -1154,6 +1171,7 @@
                 else {
                     r.disposed = true;
                     r.status = 'stopped';
+                    labSlot(n, 'off');
                 }
                 toast('info', tx('offToast', n));
             }

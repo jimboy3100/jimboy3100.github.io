@@ -273,7 +273,10 @@ LMLab.register({
 });
 ```
 
-`onEnable` also runs at start when the player left the switch on. `LMLab.set(id, on)`,
+`onEnable` also runs at start when the player left the switch on. A plugin's experiments follow the
+plugin: when it is turned off, erased or loaded again, the ones that are on get their `onDisable` and
+go (their switches are kept); turned on again without a reload they come back as their switches are,
+and a new run of the plugin registers its own. `LMLab.set(id, on)`,
 `LMLab.isEnabled(id)`, `LMLab.list()` and `LMLab.reset()` switch and read them from a script;
 `LMLab.open()` opens the User Scripts window at the experiments.
 

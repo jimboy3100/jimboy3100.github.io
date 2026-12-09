@@ -501,6 +501,13 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {number} n */
     function R(n: number) { return rt[n] || (rt[n] = { opts: null, schema: [], id: '', status: '' }); }
+    /* the Lab experiments the slot's plugin registered follow its script (lab.js _slot): 'off' when it was
+     * turned off, 'on' when it is back without a reload, 'gone' when its script ended for good */
+    /** @param {number} n @param {'off' | 'on' | 'gone'} state */
+    function labSlot(n: number, state: 'off' | 'on' | 'gone') {
+        var L = window.LMLab;
+        if (L && typeof L._slot === 'function') { try { L._slot(n, state); } catch (e) { } }
+    }
     /** @param {number} n @param {string} name @param {unknown} [arg] @returns {'ok' | 'pending' | 'absent' | 'failed'} */
     function callOpt(n: number, name: string, arg?: unknown): 'ok' | 'pending' | 'absent' | 'failed' {
         var r = rt[n], o = r && r.opts;
@@ -658,6 +665,8 @@ declare var module: { exports: unknown } | undefined;
             }
             r.disposed = true;
         }
+        /* the slot's earlier script is over: its experiments end, the new run registers its own */
+        labSlot(n, 'gone');
         r.lifeGen = (r.lifeGen || 0) + 1;
         r.status = '';
         r.fetchStatus = '';
@@ -696,6 +705,7 @@ declare var module: { exports: unknown } | undefined;
             } else {
                 r.disposed = true;
                 r.status = 'error';
+                labSlot(n, 'gone');
             }
             refresh();
             return;
@@ -750,6 +760,7 @@ declare var module: { exports: unknown } | undefined;
         } else {
             r.disposed = true;
             if (!r.reloadRequired) r.status = '';
+            labSlot(n, 'gone');
         }
         r.fetchStatus = '';
         liveGen[n] = 0;
@@ -952,6 +963,7 @@ declare var module: { exports: unknown } | undefined;
                 if (enRes === 'ok') {
                     r.disposed = false;
                     r.status = 'running';
+                    labSlot(n, 'on');
                 } else {
                     if (r.opts && typeof r.opts.onDisable === 'function') {
                         r.reloadRequired = true;
@@ -979,6 +991,7 @@ declare var module: { exports: unknown } | undefined;
                 } else {
                     r.disposed = true;
                     r.status = 'stopped';
+                    labSlot(n, 'off');
                 }
                 toast('info', tx('offToast', n));
             } else if (r.status !== 'stopped' && !r.reloadRequired) {

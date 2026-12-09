@@ -185,9 +185,14 @@
             catch (e) { }
         }
     }
-    /* the User Scripts slot (1-5) whose script registers it now (its top level), 0 otherwise */
+    /* the User Scripts slot (1-5) whose script registers it now (its top level), 0 otherwise: the slot
+     * the script element names (userscripts.js data-lm-slot, as plugins.js reads it), else the slot that
+     * ran this text (the same code in two slots was the first one's) */
     function slotOfCaller() {
         var cs = /** @type {HTMLScriptElement | null} */ (document.currentScript), text = cs && typeof cs.text === 'string' ? cs.text : '';
+        var attr = cs && typeof cs.getAttribute === 'function' ? +(cs.getAttribute('data-lm-slot') || 0) : 0;
+        if (Number.isInteger(attr) && attr >= 1 && attr <= 5)
+            return attr;
         var ran = window._lmUsRan;
         if (!text || !ran)
             return 0;
@@ -195,6 +200,46 @@
             if (ran[n] === text)
                 return n;
         return 0;
+    }
+    /* The experiments of a slot's plugin follow its script (plugins.js): they kept running with the
+     * callbacks of a script that was turned off, erased or replaced, and the new script's register()
+     * was refused (the id was taken), so its switch ran the old code. 'off': the plugin was turned off
+     * without a reload: its experiments end (onDisable while on) and wait; 'on': it is back without a
+     * reload: they come back with their stored switches; 'gone': the script ended for good (a new run
+     * replaces it, or Erase): they end and go, so the next run registers its own. The stored switches
+     * are kept. */
+    var parked = {};
+    /** @param {number} n */
+    function takeSlot(n) {
+        var out = [];
+        list = list.filter(function (x) { if (x.builtIn || x.slot !== n)
+            return true; out.push(x); return false; });
+        out.forEach(function (x) { delete byId[x.id]; apply(x, false); delete active[x.id]; });
+        return out;
+    }
+    /** @param {number} n @param {'off' | 'on' | 'gone'} state */
+    function slotState(n, state) {
+        if (!Number.isInteger(n) || n < 1 || n > 5)
+            return;
+        if (state === 'off')
+            parked[n] = (parked[n] || []).concat(takeSlot(n));
+        else if (state === 'on') {
+            var back = parked[n] || [], st = load();
+            delete parked[n];
+            back.forEach(function (x) {
+                if (hasOwn(byId, x.id))
+                    return;
+                byId[x.id] = x;
+                list.push(x);
+                if (st.on[x.id])
+                    apply(x, true);
+            });
+        }
+        else {
+            takeSlot(n);
+            delete parked[n];
+        }
+        notify();
     }
     /* opens the User Scripts window at the experiments (the Lab section in Settings is gone) */
     function open() {
@@ -212,6 +257,8 @@
         list: function () { return list.map(function (x) { return { id: x.id, name: nameOf(x), description: descOf(x), enabled: !!active[x.id], slot: x.slot || 0, builtIn: !!x.builtIn }; }); },
         /* kept for scripts that called it: the switches are redrawn in the User Scripts window */
         _mount: function () { notify(); return true; },
+        /* plugins.js: the plugin of User Scripts slot n was turned off, is back or ended (slotState) */
+        _slot: slotState,
         _pure: pure
     };
     /* ---------- built-in experiments ----------

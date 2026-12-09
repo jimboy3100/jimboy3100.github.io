@@ -112,6 +112,9 @@ interface LmLab {
     open(): void;
     /* kept for scripts that called it: the switches are redrawn in the User Scripts window */
     _mount(): boolean;
+    /* modules/plugins.js: the plugin of User Scripts slot n was turned off ('off'), is back without a
+     * reload ('on') or its script ended for good ('gone': replaced or erased); its experiments follow */
+    _slot(n: number, state: 'off' | 'on' | 'gone'): void;
     /* the pure helpers (developers/tests/plugins.js) */
     readonly _pure: object;
 }

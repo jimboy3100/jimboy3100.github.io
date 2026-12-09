@@ -3701,6 +3701,59 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
 }
 
+/* A plugin's Lab experiment follows the plugin (lab.js _slot, called by plugins.js): it ends when the plugin is
+ * turned off and comes back with it, and a new run of the slot replaces it. Before, it kept running after the
+ * plugin was turned off or erased, and a replaced script's register() was refused (the id was taken), so the
+ * switch kept calling the old script's code. */
+function verifyLabFollowsPlugin(): void {
+    const ls = new Map<string, string>();
+    const doc = { currentScript: null as Record<string, unknown> | null, head: null, getElementById: () => null, querySelectorAll: () => [], addEventListener() { } };
+    const ctx = {
+        document: doc,
+        localStorage: { getItem: (k: string) => (ls.has(k) ? ls.get(k)! : null), setItem: (k: string, v: string) => { ls.set(k, String(v)); }, removeItem: (k: string) => { ls.delete(k); } },
+        lmUtil: { lsGet: (k: string) => (ls.has(k) ? ls.get(k)! : ''), lsSet: (k: string, v: string) => { ls.set(k, String(v)); return true; } },
+        LM: { ui: { toast() { } } }, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k: string) => k, OgVer: '4',
+        console: { log() { }, warn() { }, error() { } }, _lmUsRan: {} as Record<number, string>,
+    } as unknown as vm.Context & Record<string, unknown>;
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/plugins.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/lab.js'), 'utf8'), ctx);
+    const Pl = ctx.LMPlugins as { ready(o: Record<string, unknown>): { id: string | null }; setEnabled(n: number, on: boolean, skip: boolean): boolean };
+    const Lab = ctx.LMLab as { register(x: Record<string, unknown>): boolean; set(id: string, on: boolean): boolean; isEnabled(id: string): boolean; list(): Array<{ id: string; slot: number }> };
+    const gate = ctx._lmUsGate as (n: number, c: string, a?: boolean) => boolean;
+    const onSlotResult = ctx._lmUsOnSlotResult as (n: number, ok: boolean, gen?: number) => void;
+    const log: string[] = [];
+    const run = (code: string, gen: number, tag: string): boolean => {
+        ls.set('Userscripttexture1', code); ls.set('UserscriptEnabled1', '1');
+        if (!gate(1, code, false)) return false;
+        (ctx._lmUsRan as Record<number, string>)[1] = code;
+        doc.currentScript = { text: code, getAttribute: (k: string) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? String(gen) : null) };
+        Pl.ready({ onEnable() { }, onDisable() { } });
+        Lab.register({ id: 'labX', name: 'X', onEnable() { log.push(tag + '+'); }, onDisable() { log.push(tag + '-'); } });
+        doc.currentScript = null;
+        onSlotResult(1, true, gen);
+        return true;
+    };
+    const head = '// ==LMPlugin==\n// @name LabPl\n// @id lab-pl\n// ==/LMPlugin==\n';
+    const ran1 = run(head + '// v1', 1, 'v1');
+    Lab.set('labX', true);
+    Pl.setEnabled(1, false, true);
+    const offEnded = log.join() === 'v1+,v1-' && !Lab.isEnabled('labX');
+    Pl.setEnabled(1, true, true);
+    const onBack = log.join() === 'v1+,v1-,v1+' && Lab.isEnabled('labX');
+    const ran2 = run(head + '// v2', 2, 'v2');
+    const replaced = log.join() === 'v1+,v1-,v1+,v1-,v2+';
+    Lab.set('labX', false);
+    const newCode = log[log.length - 1] === 'v2-';
+    Lab.set('labX', true);
+    (ctx._lmUsOnSlotErase as (n: number) => void)(1);
+    const erased = log[log.length - 1] === 'v2-' && !Lab.isEnabled('labX') && Lab.list().length === 0;
+    assert(ran1 && offEnded && onBack && ran2 && replaced && newCode && erased, 'Lab: a plugin\'s experiment ends when it is turned off, comes back with it, ' +
+        'is replaced by a new run and ends with Erase (' + JSON.stringify({ ran1, offEnded, onBack, ran2, replaced, newCode, erased, log }) + ')');
+    console.log('ok Lab: a plugin\'s experiments follow its turn-off, turn-on, replacement and erase');
+}
+
 async function verifyLoaderUserscriptSecurity(): Promise<void> {
     const sharedSrc = fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8');
     const usLoaderSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.user.js'), 'utf8');
@@ -5332,6 +5385,7 @@ if (require.main === module) {
     verifyUserscriptBatch3a();
     verifyModAnniversary();
     verifyBlockedStorage();
+    verifyLabFollowsPlugin();
     let asyncChecksSettled = false;
     /* a check whose promise never settles drains the event loop and would exit 0 without its asserts */
     process.on('exit', () => {

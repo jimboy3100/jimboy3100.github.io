@@ -3435,6 +3435,60 @@ async function verifyUserscriptPluginLifecycle() {
     void toasts;
     console.log('ok #133 batch 1: userscripts + plugins lifecycle & security contracts');
 }
+/* A plugin's Lab experiment follows the plugin (lab.js _slot, called by plugins.js): it ends when the plugin is
+ * turned off and comes back with it, and a new run of the slot replaces it. Before, it kept running after the
+ * plugin was turned off or erased, and a replaced script's register() was refused (the id was taken), so the
+ * switch kept calling the old script's code. */
+function verifyLabFollowsPlugin() {
+    const ls = new Map();
+    const doc = { currentScript: null, head: null, getElementById: () => null, querySelectorAll: () => [], addEventListener() { } };
+    const ctx = {
+        document: doc,
+        localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { ls.set(k, String(v)); }, removeItem: (k) => { ls.delete(k); } },
+        lmUtil: { lsGet: (k) => (ls.has(k) ? ls.get(k) : ''), lsSet: (k, v) => { ls.set(k, String(v)); return true; } },
+        LM: { ui: { toast() { } } }, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k) => k, OgVer: '4',
+        console: { log() { }, warn() { }, error() { } }, _lmUsRan: {},
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/plugins.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/lab.js'), 'utf8'), ctx);
+    const Pl = ctx.LMPlugins;
+    const Lab = ctx.LMLab;
+    const gate = ctx._lmUsGate;
+    const onSlotResult = ctx._lmUsOnSlotResult;
+    const log = [];
+    const run = (code, gen, tag) => {
+        ls.set('Userscripttexture1', code);
+        ls.set('UserscriptEnabled1', '1');
+        if (!gate(1, code, false))
+            return false;
+        ctx._lmUsRan[1] = code;
+        doc.currentScript = { text: code, getAttribute: (k) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? String(gen) : null) };
+        Pl.ready({ onEnable() { }, onDisable() { } });
+        Lab.register({ id: 'labX', name: 'X', onEnable() { log.push(tag + '+'); }, onDisable() { log.push(tag + '-'); } });
+        doc.currentScript = null;
+        onSlotResult(1, true, gen);
+        return true;
+    };
+    const head = '// ==LMPlugin==\n// @name LabPl\n// @id lab-pl\n// ==/LMPlugin==\n';
+    const ran1 = run(head + '// v1', 1, 'v1');
+    Lab.set('labX', true);
+    Pl.setEnabled(1, false, true);
+    const offEnded = log.join() === 'v1+,v1-' && !Lab.isEnabled('labX');
+    Pl.setEnabled(1, true, true);
+    const onBack = log.join() === 'v1+,v1-,v1+' && Lab.isEnabled('labX');
+    const ran2 = run(head + '// v2', 2, 'v2');
+    const replaced = log.join() === 'v1+,v1-,v1+,v1-,v2+';
+    Lab.set('labX', false);
+    const newCode = log[log.length - 1] === 'v2-';
+    Lab.set('labX', true);
+    ctx._lmUsOnSlotErase(1);
+    const erased = log[log.length - 1] === 'v2-' && !Lab.isEnabled('labX') && Lab.list().length === 0;
+    assert(ran1 && offEnded && onBack && ran2 && replaced && newCode && erased, 'Lab: a plugin\'s experiment ends when it is turned off, comes back with it, ' +
+        'is replaced by a new run and ends with Erase (' + JSON.stringify({ ran1, offEnded, onBack, ran2, replaced, newCode, erased, log }) + ')');
+    console.log('ok Lab: a plugin\'s experiments follow its turn-off, turn-on, replacement and erase');
+}
 async function verifyLoaderUserscriptSecurity() {
     const sharedSrc = fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8');
     const usLoaderSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.user.js'), 'utf8');
@@ -5111,6 +5165,7 @@ if (require.main === module) {
     verifyUserscriptBatch3a();
     verifyModAnniversary();
     verifyBlockedStorage();
+    verifyLabFollowsPlugin();
     let asyncChecksSettled = false;
     /* a check whose promise never settles drains the event loop and would exit 0 without its asserts */
     process.on('exit', () => {
