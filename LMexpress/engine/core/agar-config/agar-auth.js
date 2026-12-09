@@ -592,6 +592,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             window._lmPendingLeagueRequests.length = 0;
         window.lastLeaguesPassUpdate = null;
         window._lmUserGifts = null;
+        window._lmGiftClaimPending = null;
         /** @param {Record<string, unknown> | null | undefined} object any object of the account record */
         function clearObject(object) {
             if (!object || typeof object !== 'object') {

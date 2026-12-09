@@ -461,6 +461,9 @@ interface Window {
      * opened it (not the auto brew) and the skin create request */
     _leaguesRequestType: number;
     _lmLastPotionOpen: { slot: number; at: number };
+    /* the potion open requests sent and not answered yet, oldest first (app-skin-upload.js openPotion,
+     * world/proto-economy.js reads them; at most 3, each for 15 s) */
+    _lmPotionOpens?: Array<{ slot: number; at: number; user: boolean }>;
     _userInitiatedPotionOpen: boolean;
     _lmSkinCreatePending: LmSkinCreatePending | null;
     /* app/app-ppv7.js: the waves received, the old team socket is off */

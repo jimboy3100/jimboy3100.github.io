@@ -122,7 +122,16 @@
         _lmProtoClaimGifts(cg) {
             // Claim gifts response
             try {
+                /* the answer to Claim All's gift claim (modules/economy/rewards.js): only now is the sender's
+                 * gift taken off the claimable list (#146 LM-ECON-02) */
+                var giftPend = window._lmGiftClaimPending;
+                window._lmGiftClaimPending = null;
                 if (cg && cg.productUpdates) {
+                    var giftsNow = window._lmUserGifts;
+                    if (giftPend && giftsNow && Array.isArray(giftsNow.claimable)) {
+                        var pendFrom = giftPend.from;
+                        giftsNow.claimable = giftsNow.claimable.filter(function (g: LmUserGift | null) { return !g || g.facebookIdFrom !== pendFrom; });
+                    }
                     // productUpdates is singular in this response (not repeated)
                     var puArr = Array.isArray(cg.productUpdates) ? cg.productUpdates : [cg.productUpdates];
                     this.updateProducts(puArr);
@@ -382,8 +391,16 @@
                      * successful open carries the slot list; a failed one must not
                      * be read as "every slot is empty". */
                     var openResult = Number(u.result) || 0;
+                    /* the request this answers: the oldest one sent (app-skin-upload.js openPotion), not the
+                     * latest slot or flag (#146 LM-ECON-01); the raw-bytes fallback (agar-actions.js) records
+                     * none and keeps its flag */
+                    var nowOpen = Date.now();
+                    var openQ = (window._lmPotionOpens || []).filter(function (o) { return nowOpen - o.at < 15000; });
+                    var openReq = openQ.shift() || null;
+                    window._lmPotionOpens = openQ;
+                    var userOpen = openReq ? openReq.user : !!window._userInitiatedPotionOpen;
+                    window._userInitiatedPotionOpen = false;
                     if (openResult !== 1) {
-                        window._userInitiatedPotionOpen = false;
                         this._lmUiNotice('warning', openResult === 2
                             ? _lmG2Tag('potion') + lmT('game2.potionNotReady')
                             : _lmG2Tag('potion') + lmT('game2.potionCode', [openResult]));
@@ -393,7 +410,7 @@
                          * delay so the brew timer offers/opens it again instead of keeping
                          * a dead OPEN. */
                         try {
-                            var lastOpen = window._lmLastPotionOpen;
+                            var lastOpen = openReq || window._lmLastPotionOpen;
                             var potStates = this.user && this.user.potionsStatus;
                             var failedPot = lastOpen && potStates && potStates['potion' + lastOpen.slot];
                             if (openResult === 2 && failedPot && Number(failedPot.status) === 3 &&
@@ -425,9 +442,7 @@
                     window._lmPotionNotReady = {};
                     this.updatePotions(Array.from(u.userPotions || []));
                     if (typeof window._lmSyncOfficialPotionSlots === 'function') window._lmSyncOfficialPotionSlots(u.userPotions);
-                    if (window._userInitiatedPotionOpen) {
-                        window._userInitiatedPotionOpen = false;
-
+                    if (userOpen) {
                         /* Dispatch reward event for the UI modal */
                         try {
                             var rewardItems = [];

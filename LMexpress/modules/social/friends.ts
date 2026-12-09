@@ -183,19 +183,31 @@
             content.replaceChildren(loadBox);
         }
 
-        var result = false;
+        /* No answer is not an empty list (#146 LM-FRIENDS-UNKNOWN-EMPTY): false (no list pushed by the
+         * server yet) keeps the waiting text, the push (friendListUpdate above) draws the list; no request
+         * method or a failure shows the list already received, or Unavailable, never "no friends". */
+        var unavailable = function () {
+            var body = document.getElementById('lm-friends-content');
+            if (!body) return;
+            var data = window._friendListData;
+            if (data && Array.isArray(data.friends) && data.friends.length) { renderFriendsList(data); return; }
+            var box = document.createElement('div');
+            box.style.cssText = 'text-align:center;padding:40px;color:' + t.tc2 + ';';
+            box.textContent = _ur('lmx.ui.unavailable');
+            body.replaceChildren(box);
+        };
+        var result = false, failed = true;
         try {
             if (window.application && typeof window.application.requestFriendListUpdate === 'function') {
                 result = window.application.requestFriendListUpdate();
+                failed = false;
             }
         } catch (e) {
             console.warn('[Friends] Could not request friend list:', e);
         }
 
-        if (result === false) {
-            renderFriendsList({ friends: [], totalOnline: 0 });
-            return;
-        }
+        if (failed) { unavailable(); return; }
+        if (result === false) return;
         /* The canonical method replays the cached push synchronously. An optional
          * asynchronous compatibility implementation gets one modal-owned timeout. */
         if (!content || !content.querySelector('.spinner')) return;
@@ -204,7 +216,7 @@
             refreshTimer = null;
             if (activeModal !== modal || document.getElementById('lm-friends-modal') !== modal) return;
             var body = document.getElementById('lm-friends-content');
-            if (body && body.querySelector('.spinner')) renderFriendsList({ friends: [], totalOnline: 0 });
+            if (body && body.querySelector('.spinner')) unavailable();
         }, 5000);
         refreshTimer = timer;
     }

@@ -478,6 +478,8 @@
         window._lmLastLeaguesRequestAt = 0;
     }
     var delayedLeagueTimers = {};
+    /* the time of the last request really sent (window._lmLastLeaguesRequestAt also holds reservations) */
+    var lastLeaguesSentAt = 0;
     function captureLeagueContext() {
         var game = window.legendmod;
         var socket = game && game.socket;
@@ -531,8 +533,12 @@
                 typeof window.userLeaguesInfoRequest === 'function') {
                 sent = window.userLeaguesInfoRequest() !== false;
             }
-            if (sent)
-                window._lmLastLeaguesRequestAt = Date.now();
+            /* a send never moves the slot back before a later reservation (the other week's queued
+             * request): the next request queues after both (#146 LM-LEAGUE-QUEUE-COOLDOWN) */
+            if (sent) {
+                lastLeaguesSentAt = Date.now();
+                window._lmLastLeaguesRequestAt = Math.max(window._lmLastLeaguesRequestAt, lastLeaguesSentAt);
+            }
             return sent;
         }
         var now = Date.now();
@@ -574,6 +580,13 @@
             /* No queued request should outlive the UI that requested that week. */
             if (!document.getElementById(requestType === 2 ? 'lm-lastweek-modal' : 'lm-leagues-modal'))
                 return;
+            /* timers that fired late together (a background tab): the second waits out the cooldown */
+            var sinceSent = Date.now() - lastLeaguesSentAt;
+            if (sinceSent >= 0 && sinceSent < cooldownMs) {
+                window._lmLastLeaguesRequestAt = Math.max(window._lmLastLeaguesRequestAt, lastLeaguesSentAt);
+                _lmSendLeaguesRequest(requestType);
+                return;
+            }
             try {
                 send();
             }

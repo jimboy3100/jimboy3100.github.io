@@ -118,14 +118,21 @@
             return this.sendProto(122, { brewPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ ((slot) as string), 10) } }); /* a number works too: parseInt reads its text */
         },
         openPotion(slot, isUserAction) {
-            /* Read by the 125 not_ready handler. */
-            window._lmLastPotionOpen = { slot: parseInt(/** @type {string} */ ((slot) as string), 10), at: Date.now() }; /* a number works too: parseInt reads its text */
-            if (isUserAction === false) {
-                window._userInitiatedPotionOpen = false;
-            } else {
-                window._userInitiatedPotionOpen = true;
+            var n = parseInt(/** @type {string} */ ((slot) as string), 10); /* a number works too: parseInt reads its text */
+            var sent = this.sendProto(124, { openPotionForSlotRequestField: { slot: n } });
+            /* Read by the 125 handler (proto-economy.js): one entry per request that was sent, its slot and
+             * whether the player asked, answered in order on this socket; a refused send records nothing
+             * and a later automatic open never changes an earlier manual one (#146 LM-ECON-01). Bounded:
+             * at most 3, each for 15 s. */
+            if (sent) {
+                var now = Date.now();
+                var q = (window._lmPotionOpens || []).filter(function (o) { return now - o.at < 15000; });
+                q.push({ slot: n, at: now, user: isUserAction !== false });
+                if (q.length > 3) q.shift();
+                window._lmPotionOpens = q;
+                window._lmLastPotionOpen = { slot: n, at: now };
             }
-            return this.sendProto(124, { openPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ ((slot) as string), 10) } });
+            return sent;
         },
         activateTimedEvent(eventId) {
             console.log("[LM] Activate Timed Event: " + eventId);

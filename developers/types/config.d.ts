@@ -1194,6 +1194,9 @@ interface Window {
     _lmQuietLogout?: boolean;
     /* agar-auth.js clears it, world/proto-account.js keeps the login's userGifts (rewards.js claims from it) */
     _lmUserGifts?: LmProtoFields | null;
+    /* modules/economy/rewards.js: the sender of a gift claim sent and not answered yet (world/proto-economy.js
+     * clears it on the answer, agar-auth.js on an account change) */
+    _lmGiftClaimPending?: { from: unknown; at: number } | null;
     _loginRetryCount: number;
     _lwArmLoginTimeout: (attemptId: number, ms?: number) => void;
     _lwAuth: LmLwAuth;

@@ -553,8 +553,18 @@
             .css('color', pngBytes[25] === 3 ? _theme().b2 : '#ff5252');
         _syncState();
     }
-    /** @param {string} src an image URL or data URL */
-    function processAndFormatModal(src) {
+    /* a new selection (file, drop or URL) or Clear: its number is the current job from the moment of the
+     * choice, so a read, decode, error or encode of an older choice changes nothing (#146 LM-MED-UPLOAD-INTENT) */
+    function _newSkinJob() {
+        var id = (window._lmSkinEncodeJobId || 0) + 1;
+        window._lmSkinEncodeJobId = id;
+        return id;
+    }
+    /** @param {string} src an image URL or data URL @param {number} [jobId] the selection's job (_newSkinJob; none: a new one) */
+    function processAndFormatModal(src, jobId) {
+        var encodeJobId = jobId || _newSkinJob();
+        if (encodeJobId !== window._lmSkinEncodeJobId)
+            return;
         var img = new Image();
         _setProcessed(null);
         $('#legendSaveBtnModal')
@@ -564,6 +574,8 @@
             img.crossOrigin = 'Anonymous';
         }
         img.onload = function () {
+            if (encodeJobId !== window._lmSkinEncodeJobId)
+                return;
             var canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('legendCanvasModal'));
             if (!canvas)
                 return;
@@ -574,8 +586,6 @@
                 $('#legendStatusModal').text(_t('lmx.sd.noCanvas')).css('color', _theme().b4);
                 return;
             }
-            var encodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
-            window._lmSkinEncodeJobId = encodeJobId;
             $('#legendStatusModal').text(_t('lmx.sd.preparing')).css('color', _theme().mc);
             encodeSkinWithinLimit(ctx, img, encodeJobId)
                 .then(/** @param {LmSkinEncodeResult | null} result */ function (result) {
@@ -597,6 +607,8 @@
             });
         };
         img.onerror = function () {
+            if (encodeJobId !== window._lmSkinEncodeJobId)
+                return;
             _setProcessed(null);
             $('#legendStatusModal').text(_t('lmx.sd.imageError')).css('color', _theme().b4);
         };
@@ -632,9 +644,13 @@
             }
             var file = e.target.files && e.target.files[0];
             if (file) {
+                var job = _newSkinJob();
+                _setProcessed(null);
                 var reader = new FileReader();
                 reader.onload = function (evt) {
-                    processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result)); /* readAsDataURL: a string */
+                    if (job !== window._lmSkinEncodeJobId)
+                        return;
+                    processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result), job); /* readAsDataURL: a string */
                     $('#legendClearBtn').show();
                 };
                 reader.readAsDataURL(file);
@@ -662,9 +678,13 @@
                 }
                 var file = /** @type {DataTransfer} */ (e.dataTransfer).files && /** @type {DataTransfer} */ (e.dataTransfer).files[0]; /* a drop event has one */
                 if (file && file.type.startsWith('image/')) {
+                    var job = _newSkinJob();
+                    _setProcessed(null);
                     var reader = new FileReader();
                     reader.onload = function (evt) {
-                        processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result)); /* readAsDataURL: a string */
+                        if (job !== window._lmSkinEncodeJobId)
+                            return;
+                        processAndFormatModal(/** @type {string} */ ( /** @type {FileReader} */(evt.target).result), job); /* readAsDataURL: a string */
                         $('#legendClearBtn').show();
                     };
                     reader.readAsDataURL(file);
@@ -675,7 +695,7 @@
             });
         }
         $('#legendClearBtn').off('click').on('click', /** @this {HTMLElement} */ function () {
-            window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+            _newSkinJob();
             _setProcessed(null);
             var canvas = document.getElementById('legendCanvasModal');
             if (canvas) {

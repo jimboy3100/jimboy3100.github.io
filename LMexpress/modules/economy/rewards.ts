@@ -17,6 +17,24 @@
      * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
     var LM = Object.assign(window.LM = window.LM || {}, { economy: window.LM.economy || {} });
 
+    /* The fake-user gift Claim All can claim now, one rule for the button and its label (#146 LM-ECON-03):
+     * the configured gift request id and sender ('Gifting - Fake User'), when a claimable gift of the
+     * login (world/proto-account.js) is from that sender and no claim of it waits for the server's answer
+     * (world/proto-economy.js _lmProtoClaimGifts takes the gift off then; 30 s at most, #146 LM-ECON-02). */
+    function claimableFakeGift(): { from: unknown; id: string } | null {
+        /** @type {Record<string, unknown>} the 'Gifting - Fake User' key/value rows */
+        var fake: Record<string, unknown> = {};
+        var cfg = typeof window.getAgarConfigSection === 'function' ? window.getAgarConfigSection('Gifting - Fake User') : null;
+        (Array.isArray(cfg) ? cfg : []).forEach(/** @param {{ key?: string, value?: unknown } | null} s */ function (s: { key?: string, value?: unknown } | null) { if (s && s.key) fake[s.key] = s.value; });
+        if (!fake.fictionalPlayerFbId || !fake.fictionalGiftRequestId) return null;
+        var gifts = window._lmUserGifts;
+        var claimable = (gifts && gifts.claimable) || [];
+        if (!claimable.some(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return g && g.facebookIdFrom === fake.fictionalPlayerFbId; })) return null;
+        var pend = window._lmGiftClaimPending;
+        if (pend && pend.from === fake.fictionalPlayerFbId && Date.now() - pend.at < 30000) return null;
+        return { from: fake.fictionalPlayerFbId, id: String(fake.fictionalGiftRequestId) };
+    }
+
     /* ─── Component 4: "Claim All Rewards" Menu Button ─── */
     window.claimAllRewardsAndGifts = function () {
         /* a private room keeps no economy: its notice instead of claims nobody answers */
@@ -66,23 +84,12 @@
         } catch (dchErr) { console.warn('[LM] Claim daily challenge error:', dchErr); }
 
         try {
-            /** @type {Record<string, unknown>} the 'Gifting - Fake User' key/value rows */
-            var _fake: Record<string, unknown> = {};
-            var _fakeCfg = typeof window.getAgarConfigSection === 'function'
-                ? window.getAgarConfigSection('Gifting - Fake User') : null;
-            (Array.isArray(_fakeCfg) ? _fakeCfg : []).forEach(/** @param {{ key?: string, value?: unknown } | null} s */ function (s: { key?: string, value?: unknown } | null) { if (s && s.key) _fake[s.key] = s.value; });
-            /* the login's gifts (world/proto-account.js); claimGifts only sends the request, so this is
-             * still window._lmUserGifts when the claimed gift is taken off below */
-            var _gifts = window._lmUserGifts;
-            var _claimable = (_gifts && _gifts.claimable) || [];
-            var _hasFakeGift = _fake.fictionalPlayerFbId && _fake.fictionalGiftRequestId &&
-                _claimable.some(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return g && g.facebookIdFrom === _fake.fictionalPlayerFbId; });
-            /* _hasFakeGift: a gift of _gifts.claimable matched, so _gifts is there */
-            if (_hasFakeGift && _gifts && typeof window.claimGifts === 'function') {
-                if (window.claimGifts([String(_fake.fictionalGiftRequestId)]) !== false) {
-                    _claimed.push(_lmUE('itemGift'));
-                    _gifts.claimable = _claimable.filter(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return !g || g.facebookIdFrom !== _fake.fictionalPlayerFbId; });
-                }
+            /* only a request that was sent (true; no application gives undefined) counts, and the gift
+             * stays claimable until the server's answer (opcode 101) takes it off (#146 LM-ECON-02) */
+            var _gift = claimableFakeGift();
+            if (_gift && typeof window.claimGifts === 'function' && window.claimGifts([_gift.id]) === true) {
+                _claimed.push(_lmUE('itemGift'));
+                window._lmGiftClaimPending = { from: _gift.from, at: Date.now() };
             }
         } catch (giftErr) { console.warn('[LM] Claim gift error:', giftErr); }
 
@@ -123,6 +130,8 @@
                 if (h === 0 || (noQuest && d === 0) || dchReady) extra = ' \u25CF';
                 else if (h !== null && h > 0) { var mins = Math.ceil(h / 60); extra = ' \u00B7 ' + (mins >= 60 ? _lmUR('lmx.ui.durHM', [Math.floor(mins / 60), mins % 60]) : _lmUR('lmx.ui.durM', [mins])); }
             }
+            /* a gift Claim All would claim is ready too (#146 LM-ECON-03) */
+            if (extra !== ' \u25CF' && claimableFakeGift()) extra = ' \u25CF';
         } catch (e) { }
         if (force) { btn.innerHTML = base; btn.disabled = false; }
         var st = btn.querySelector('.lm-claim-st');
