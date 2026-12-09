@@ -2392,6 +2392,86 @@ let fmInflateProbe = () => Promise.resolve();
         check('RA-05-01: actual passive 102 path is optional, loss counted separately; P1 and P5 proceed, old audit epoch cannot publish ' +
             JSON.stringify({ optionalBound, direct, mandatoryFirst, auditCalls, counters: ctx.lmCounters.n, queue: inQueue() }), optionalBound && direct && mandatoryFirst && auditCalls.length === 1 &&
             (ctx.lmCounters.n.protoAuditDropped || 0) === 3 && inQueue() === '0/0');
+        /* RA-05-02: actual Spect submission with controlled decoder settlement.
+         * Change one owner key at a time; no artificial reset of shared counters. */
+        const quotaProbe = () => {
+            const h = mbEnv();
+            const pending = [];
+            const hctx = h.ctx;
+            const decode = (b, valid, options) => new Promise((resolve, reject) => pending.push({ tag: b[0], valid: valid || (() => true), optional: !!options?.optional, resolve, reject }));
+            hctx.decodeCompressedMobileData = decode;
+            const ownerOf = vm.runInContext('(sp) => _lm102Owners.get(sp)', hctx);
+            const finish = (gs, fail = false) => gs.forEach(g => fail ? g.reject(new Error('fixture rejection')) : g.resolve({ type: g.tag }));
+            return { ...h, pending, decode, ownerOf, finish };
+        };
+        for (const change of ['socket', 'generation', 'slot', 'reconnect']) {
+            const h = quotaProbe(), u = h.unit(), calls = [];
+            u._lm102 = t => { calls.push(t); return false; };
+            for (let i = 0; i < 8; i++)
+                u._lmOnProto102(p102(11));
+            const old = h.ownerOf(u), previous = h.pending.splice(0);
+            if (change === 'socket')
+                u.socket = { ...u.socket };
+            else if (change === 'generation')
+                u.connectionGeneration++;
+            else if (change === 'slot')
+                u.slotEpoch++;
+            else
+                u.connect();
+            for (let i = 0; i < 8; i++)
+                u._lmOnProto102(p102(20));
+            const current = h.ownerOf(u), next = h.pending.splice(0);
+            const admitted = previous.length === 8 && next.length === 8 && old !== current && current.inflates === 8 &&
+                previous.every(g => !g.valid()) && next.every(g => g.valid() && !g.optional);
+            h.finish(previous, change === 'generation');
+            await tick();
+            u._lmOnProto102(p102(31));
+            const isolated = old.inflates === 0 && current.inflates === 8 && !h.pending.length && calls.length === 0;
+            h.finish(next);
+            await tick();
+            check('RA-05-02: player quota replacement ' + change + ', late settlement cannot release current reservation', admitted && isolated && current.inflates === 0 && calls.join() === Array(8).fill(20).join());
+        }
+        for (const change of ['socket', 'audit epoch', 'audit instance']) {
+            const h = quotaProbe(), u = mk(h.ctx, {}), calls = [];
+            const audit = { epoch: 1, add: (_sp, _layer, type) => calls.push(type), protoFields() { } };
+            Object.assign(h.ctx, { _lmProtocolAuditEnabled: true, lmProtocolAudit: audit });
+            for (let i = 0; i < 4; i++)
+                u._lmOnProto102(p102(11));
+            const old = h.ownerOf(u).auditSub, previous = h.pending.splice(0);
+            if (change === 'socket')
+                u.socket = { ...u.socket };
+            else if (change === 'audit epoch')
+                audit.epoch++;
+            else
+                Object.assign(h.ctx, { lmProtocolAudit: { ...audit } });
+            for (let i = 0; i < 4; i++)
+                u._lmOnProto102(p102(20));
+            const current = h.ownerOf(u).auditSub, next = h.pending.splice(0);
+            const admitted = old !== current && previous.length === 4 && next.length === 4 && current.count === 4 &&
+                previous.every(g => !g.valid()) && next.every(g => g.valid() && g.optional);
+            h.finish(previous, change === 'audit instance');
+            await tick();
+            u._lmOnProto102(p102(31));
+            const isolated = old.count === 0 && current.count === 4 && !h.pending.length && !calls.length;
+            h.finish(next);
+            await tick();
+            check('RA-05-02: diagnostic sub-quota replacement ' + change + ', late settlement isolated', admitted && isolated && current.count === 0 && calls.join() === Array(4).fill(20).join());
+        }
+        for (const player of [false, true]) {
+            const h = quotaProbe(), u = player ? h.unit() : mk(h.ctx, {});
+            Object.assign(h.ctx, { _lmProtocolAuditEnabled: true, lmProtocolAudit: { epoch: 1, add() { }, protoFields() { } } });
+            h.ctx.decodeCompressedMobileData = () => { throw new Error('synchronous fixture fault'); };
+            u._lmOnProto102(p102(11));
+            const owner = h.ownerOf(u);
+            const reserved = player ? owner.inflates === 1 : owner.auditSub?.count === 1;
+            await tick();
+            h.ctx.decodeCompressedMobileData = h.decode;
+            u._lmOnProto102(p102(11));
+            const recovered = h.pending.length === 1;
+            h.finish(h.pending);
+            await tick();
+            check('RA-05-02: synchronous decoder throw releases captured reservation (player=' + player + ')', reserved && recovered && (player ? owner.inflates === 0 : owner.auditSub?.count === 0));
+        }
     };
 }
 {

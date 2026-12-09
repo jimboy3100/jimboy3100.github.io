@@ -53,6 +53,20 @@ var _lmSvSize = [0, 0], _lmSvWorld = [0, 0, 0, 0];
 /* LM-R01: a unit's compressed 102s in the shared inflate queue at once (Spect#_lmOnProto102): five units
  * hold at most 40 of its 64 waiting places, so the main connection's next one is never refused for them */
 var LM_SPECT_INFLATE_MAX = 8;
+var LM_SPECT_AUDIT_MAX = 4;
+var _lm102Owners = new WeakMap();
+function _lm102OwnerFor(sp) {
+    var existing = _lm102Owners.get(sp);
+    if (!existing || existing.sock !== sp.socket || existing.gen !== sp.connectionGeneration || existing.epoch !== sp.slotEpoch) {
+        existing = { sock: sp.socket, gen: sp.connectionGeneration, epoch: sp.slotEpoch, inflates: 0, auditSub: null };
+        _lm102Owners.set(sp, existing);
+    }
+    return existing;
+}
+function _lm102OwnerValid(sp, owner) {
+    return _lm102Owners.get(sp) === owner && sp.socket === owner.sock && sp.connectionGeneration === owner.gen &&
+        sp.slotEpoch === owner.epoch && !sp.closedByUser;
+}
 /* Full Map only on a server with at most 180 players, again at 170 or fewer (LM._lmFullMapCrowdCheck) */
 var LM_FULLMAP_MAX_PLAYERS = 180, LM_FULLMAP_REOPEN_PLAYERS = 170;
 /* a tile camera within 4 of its target has arrived (live: they settle within 0.5). At most half
@@ -1526,7 +1540,8 @@ class Spect {
         }
         var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
             typeof window.decodeCompressedMobileData === 'function');
-        if (this.player && _lm102Z && (this._lm102Inflates | 0) >= LM_SPECT_INFLATE_MAX) {
+        var owner = _lm102OwnerFor(this);
+        if (this.player && _lm102Z && owner.inflates >= LM_SPECT_INFLATE_MAX) {
             /* LM-R01: at most LM_SPECT_INFLATE_MAX of this unit's compressed 102s wait in or run through the
              * shared inflate queue (native-proto.js, 4 at a time and 64 waiting, the main connection's too).
              * A burst of one unit filled it, and the main connection's next compressed 102 was refused there
@@ -1539,14 +1554,14 @@ class Spect {
              * only for the socket and slot it came on, a game over only for the unit's life
              * as it was when it came (_lm102: not one read while it lived, nor before a life
              * that began since; the login answer whatever the life) */
-            var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
-            var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
+            var auditInst = window._lmProtocolAuditEnabled ? window.lmProtocolAudit : undefined;
+            var _lm102Audit = auditInst?.epoch;
             var _lm102At = { life: this._lmLife || 0, active: this.active === true };
             /* still the socket and slot it came on: also given to the shared inflate queue (native-proto.js
              * _lmWithInflateSlot), so the inflate of a unit removed or reconnected while it waits is
              * skipped or evicted there, never run ahead of a live connection's (P1's) */
-            var _lm102Ok = () => this.socket === _lm102Sock && this.connectionGeneration === _lm102Gen && this.slotEpoch === _lm102Epoch && !this.closedByUser;
-            this._lm102Inflates = (this._lm102Inflates | 0) + 1;
+            var _lm102Ok = () => _lm102OwnerValid(this, owner) && this.player === true;
+            owner.inflates++;
             var _lm102P;
             try {
                 _lm102P = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102Ok);
@@ -1554,24 +1569,24 @@ class Spect {
             catch (eZ) {
                 _lm102P = Promise.reject(eZ);
             }
-            _lm102P.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
-                this._lm102Inflates--;
+            Promise.resolve(_lm102P).then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
+                owner.inflates--;
                 /* AP-01: counted as the main connection's stale inflate (no replay here: these
                  * sockets never open for a replay, so no protocol epoch to compare) */
                 if (!_lm102Ok()) {
                     window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                     return;
                 }
-                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
-                    window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit);
-                    window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit);
+                if (auditInst && window._lmProtocolAuditEnabled && window.lmProtocolAudit === auditInst && auditInst.epoch === _lm102Audit && u && Number.isInteger(u.type)) {
+                    auditInst.add(this, 'proto', u.type, 0, _lm102Audit);
+                    auditInst.protoFields(this, u.type, u, _lm102Audit);
                 }
                 /* still the unit it was (a spectator's 102 never plays) */
                 if (this.player === true) {
                     this._lm102(u ? u.type : -1, _lm102At);
                     this._lmEconomyFrom(u);
                 }
-            }, () => { this._lm102Inflates--; if (!_lm102Ok())
+            }, () => { owner.inflates--; if (!_lm102Ok())
                 window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); });
         }
         else {
@@ -1580,41 +1595,43 @@ class Spect {
              * plays: it goes on as an unreadable 102, below, as with the inventory off), at
              * most 4 at a time per spectator; excess diagnostic work is dropped, not a gameplay refusal. */
             if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
-                if ((this._lm102Audits | 0) >= 4) {
+                var _lm102AuditInst = window.lmProtocolAudit, _lm102AAudit = _lm102AuditInst.epoch;
+                if (!owner.auditSub || owner.auditSub.audit !== _lm102AuditInst || owner.auditSub.epoch !== _lm102AAudit) {
+                    owner.auditSub = { audit: _lm102AuditInst, epoch: _lm102AAudit, count: 0 };
+                }
+                var auditSub = owner.auditSub;
+                if (auditSub.count >= LM_SPECT_AUDIT_MAX) {
                     window.lmCounters && window.lmCounters.inc('protoAuditDropped');
                 }
                 else {
-                    var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null;
-                    var _lm102AuditInst = window.lmProtocolAudit, _lm102AAudit = _lm102AuditInst.epoch;
-                    var _lm102AOk = () => this.socket === _lm102ASock && this.connectionGeneration === _lm102AGen && this.slotEpoch === _lm102AEpoch && !this.closedByUser &&
+                    var _lm102AOk = () => _lm102OwnerValid(this, owner) && owner.auditSub === auditSub &&
                         !this.player && !!window._lmProtocolAuditEnabled && window.lmProtocolAudit === _lm102AuditInst && _lm102AuditInst.epoch === _lm102AAudit;
                     /* RA-05-01: passive inventory is diagnostic-only; it cannot exhaust gameplay admission. */
+                    auditSub.count++;
+                    var _lm102AP;
                     try {
-                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ (_lm102).compressedData, _lm102AOk, { optional: true });
+                        _lm102AP = window.decodeCompressedMobileData((_lm102).compressedData, _lm102AOk, { optional: true });
                     }
                     catch (eZ) {
-                        _lm102AP = null;
+                        _lm102AP = Promise.reject(eZ);
                     }
-                    if (_lm102AP && typeof _lm102AP.then === 'function') {
-                        this._lm102Audits = (this._lm102Audits | 0) + 1;
-                        _lm102AP.then((u) => {
-                            this._lm102Audits--;
-                            if (!_lm102AOk()) {
-                                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
-                                return;
-                            }
-                            if (u && Number.isInteger(u.type)) {
-                                _lm102AuditInst.add(this, 'proto', u.type, 0, _lm102AAudit);
-                                _lm102AuditInst.protoFields(this, u.type, u, _lm102AAudit);
-                            }
-                        }, (err) => {
-                            this._lm102Audits--;
-                            if (!_lm102AOk())
-                                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
-                            else if (err && err.lmOptionalDropped)
-                                window.lmCounters && window.lmCounters.inc('protoAuditDropped');
-                        });
-                    }
+                    Promise.resolve(_lm102AP).then((u) => {
+                        auditSub.count--;
+                        if (!_lm102AOk()) {
+                            window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                            return;
+                        }
+                        if (u && Number.isInteger(u.type)) {
+                            _lm102AuditInst.add(this, 'proto', u.type, 0, _lm102AAudit);
+                            _lm102AuditInst.protoFields(this, u.type, u, _lm102AAudit);
+                        }
+                    }, (err) => {
+                        auditSub.count--;
+                        if (!_lm102AOk())
+                            window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        else if (err && err.lmOptionalDropped)
+                            window.lmCounters && window.lmCounters.inc('protoAuditDropped');
+                    });
                 }
             }
             this._lm102(_lm102Type);

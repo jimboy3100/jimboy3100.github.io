@@ -339,12 +339,6 @@ interface Spect {
     /* the own ids (the playerCellIDs setter: the list and its lookup) */
     _lmOwnIdList: number[];
     _lmOwnIds: Set<number>;
-    /* compressed 102s being inflated for the protocol inventory (at most 4; undefined before the
-     * first, read as `| 0`) */
-    _lm102Audits: number;
-    /* a unit's compressed 102s in the shared inflate queue (at most LM_SPECT_INFLATE_MAX; undefined
-     * before the first, read as `| 0`) */
-    _lm102Inflates: number;
     /* #141 item 14: this unit's account economy from its own 102 answers (lmEconomyRead), read only */
     _lmEconomy?: LmUnitEconomy | null;
     /* the members spect/unit-transform.js merges into Spect.prototype (ARCH-A11): orientation,
