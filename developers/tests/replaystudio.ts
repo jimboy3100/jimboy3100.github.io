@@ -98,6 +98,9 @@ interface RsLib {
     searchRecords(list: Array<RsValidatedRecord | null>, q: string): RsValidatedRecord[];
     sortRecords(list: Array<RsValidatedRecord | null>, by: string): RsValidatedRecord[];
     serverLabel(k: string): string;
+    /* the size budgets (scripts may change them) */
+    LIMITS: { packets: number; packetBytes: number; bytes: number; fileBytes: number };
+    sideOut(rs: RsSidecar, n: number): unknown;
 }
 interface RsClipResult {
     packets: DataView[];
@@ -252,6 +255,20 @@ check('bookmarks: big gain without kill events', gain.length === 1 && gain[0].k 
 check('bookmarks: no gain bookmark when kills are recorded', L.detectBookmarks({ e: [100, 'k', 30], s: [0, 500, 1, 0, 250, 900, 1, 0] }).every((m) => m.k !== 'gain'));
 const vir = L.detectBookmarks({ e: [1000, 'v', 1], s: [900, 500, 1, 0, 1100, 500, 12, 0] });
 check('bookmarks: cells from a virus pop are not a split', vir.length === 1 && vir[0].k === 'virus');
+/* #146 LM-DEEP-REPLAY-10: the windows stay inclusive (a feed 2 s before, a death 1.5 s after) and a long
+ * history is not scanned per sample: 30000 samples with 30000 later feeds took seconds (samples x events) */
+{
+    const edgeFeed = L.detectBookmarks({ e: [14250, 'f', 0], s: [16000, 2000, 1, 0, 16250, 900, 1, 0] });
+    const edgeDeath = L.detectBookmarks({ e: [17750, 'd', 900], s: [16000, 2000, 1, 0, 16250, 900, 1, 0] });
+    const n = 30000, ls: number[] = [], le: Array<number | string> = [];
+    for (let i = 0; i < n; i++) ls.push(i * 1000, i % 2 ? 100 : 1000, 1, 0);
+    for (let i = 0; i < n; i++) le.push(n * 1000 + 10000 + i, 'f', 0);
+    const t0 = Date.now();
+    const long = L.detectBookmarks({ e: le, s: ls });
+    const ms = Date.now() - t0;
+    check('#146 LM-DEEP-REPLAY-10: bookmark windows inclusive at their edges; 30000 samples x 30000 feeds in ' + ms + ' ms (< 250)',
+        edgeFeed.length === 0 && edgeDeath.map((m) => m.k).join() === 'death' && long.some((m) => m.k === 'loss') && ms < 250);
+}
 check('peak mass from samples and deaths', L.peakMass({ s: sm, e: ev }) === 6000);
 
 /* 4. clips */
@@ -326,6 +343,20 @@ check('file: an old file exported again keeps the old layout', resaved.length ==
 let threw = false; try { L.parseLmText('{"a":1}'); } catch (_e) { threw = true; }
 check('file: not a replay is rejected', threw);
 check('file: game info padded for old readers (skins slot)', same(L.fileSpec([5], null), [5, '', '', '', '{}']));
+/* #146 LM-DEEP-REPLAY-08: the Export of a recording in memory with estimated times keeps its samples,
+ * events, cursor points and clip start (before: all dropped; the real memoryFile with its helpers) */
+{
+    const rsJs = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
+    const at = rsJs.indexOf('    function memoryFile(key) {');
+    const fnSrc = at < 0 ? '' : rsJs.slice(at, rsJs.indexOf('\n    }\n', at) + 6);
+    const rec = Object.assign([pkInit[0], pkInit[1]], { _lmSide: L.readSidecar({ lmrs: 1, s: [0, 100, 1, 1], e: [0, 'd', 100], c: [0, 12, 34], start: 1 }, 2) });
+    const memoryFile = (new Function('recArr', 'savedSpec', 'makeSidecar', 'sideOut', 'lmFileParts', 'window', fnSrc + '\nreturn memoryFile;') as (...a: unknown[]) => (k: string) => string[] | null)(
+        () => rec, (_k: string, s: unknown) => s || [1, 'm', 'r', 'n'], L.makeSidecar, L.sideOut, L.lmFileParts, {});
+    const parts = fnSrc ? memoryFile('k') : null;
+    const again = parts ? L.parseLmText(parts.join('')) : null;
+    check('#146 LM-DEEP-REPLAY-08: an estimated-time recording exported from memory keeps its samples, events, cursor points and clip start',
+        !!again && again.side.est === true && same(again.side.s, [0, 100, 1, 1]) && same(again.side.e, [0, 'd', 100]) && same(again.side.c, [0, 12, 34]) && again.side.start === 1);
+}
 check('file: an older Studio object is replaced, not doubled', L.fileSpec([1, 'm', 'r', 'n', '{}', { lmrs: 1 }], { lmrs: 1, x: 1 }).filter((v) => v && typeof v === 'object').length === 1);
 
 /* 6. library entries */
@@ -333,6 +364,23 @@ const packed = L.packPackets(pkInit);
 const un = L.unpackPackets(packed.buf, packed.lens)!;
 check('library: packets pack and unpack', un.length === 3 && un[2].byteLength === 2 && un[2].getUint8(0) === 200 && un[0].buffer !== un[1].buffer);
 check('library: damaged lengths are rejected', L.unpackPackets(packed.buf, new Uint32Array([99]).buffer) === null && L.unpackPackets('x', packed.lens) === null);
+/* #146 LM-DEEP-REPLAY-09: a stored entry is read within the .lm budgets and its lengths cover its bytes
+ * exactly (before: a packet over the limit, bytes over the budget and bytes no packet held were read) */
+{
+    const lim = L.LIMITS;
+    const keep = { packets: lim.packets, packetBytes: lim.packetBytes, bytes: lim.bytes };
+    const ab = (n: number): ArrayBuffer => new Uint8Array(n).buffer;
+    const lens = (...l: number[]): ArrayBuffer => new Uint32Array(l).buffer;
+    lim.packetBytes = 8; lim.bytes = 8; lim.packets = 4;
+    const edge = L.unpackPackets(ab(8), lens(4, 4)), empty = L.unpackPackets(ab(0), lens(0));
+    const refused = [L.unpackPackets(ab(10), lens(10)), L.unpackPackets(ab(10), lens(2, 2)), L.unpackPackets(ab(6), lens(6, 0, 0, 0, 0))];
+    Object.assign(lim, keep);
+    const big = L.unpackPackets(ab(lim.packetBytes + 1), lens(lim.packetBytes + 1));
+    let bigPack = '';
+    try { L.packPackets([new DataView(ab(lim.packetBytes + 1))]); } catch (e) { bigPack = (e as Error).message; }
+    check('#146 LM-DEEP-REPLAY-09: library packets within the budgets and covering the stored bytes exactly; exact edges and empty packets kept',
+        !!edge && edge.length === 2 && !!empty && empty.length === 1 && refused.every((r) => r === null) && big === null && /too large/.test(bigPack));
+}
 const good: RsRecordInput = { id: 'r1abc', name: '  My  game\u0007 ', tags: ['Kill', 'kill', ' best ', '', 'x'.repeat(40)], date: 1700000000000, server: 'expanding.land', packets: 120, duration: 60000, peakMass: 12000.4, bytes: 5000 };
 const v = L.validateRecord(good);
 check('library: valid entry kept, text cleaned', !!v && v.name === 'My  game' && v.peakMass === 12000);
