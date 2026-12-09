@@ -1444,7 +1444,7 @@
       "default": false
     },
     "relayDeltaV7": {
-      "label": "Team relay: Delta v7 (not working)",
+      "label": "Team relay: Delta v7 (experimental)",
       "owner": "team relay (standby-server)",
       "default": false
     },

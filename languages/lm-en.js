@@ -3955,7 +3955,7 @@
 "settings.massMilestoneSound": "Mass milestone chimes (1k, 5k, 10k...)",
 "settings.teammatePingSound": "Teammate command pings (directional)",
 "settings.playerSwapSound": "Active player swap sound (Multibox)",
-"settings.relayDeltaV7": "Team relay: Delta v7 (not working)",
+"settings.relayDeltaV7": "Team relay: Delta v7 (experimental)",
 "shop.close": "Close",
 "shop.help": "Help",
 "shop.title": "Shop",

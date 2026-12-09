@@ -11871,7 +11871,7 @@
     "it": "Suono cambio giocatore (Multibox)"
   },
   "settings.relayDeltaV7": {
-    "en": "Team relay: Delta v7 (not working)",
+    "en": "Team relay: Delta v7 (experimental)",
     "el": "",
     "es": "",
     "bg": "",
