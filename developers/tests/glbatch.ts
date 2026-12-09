@@ -5006,6 +5006,14 @@ const VIDEO_PAGE = String.raw`
             ms.videoSkins = true;
             w.players[urls[0]] = gone;
             await step('...player and video skins back: every picture, the source of that cell uploaded again', cells, vidLook(null), { uploadsMax: 6 });
+            /* #142 NV-V1: zoomed > 512 px cell with <= 512 px video source stays on GPU array (slots === 0) */
+            var prevScaleV = R.scale;
+            R.scale = 2.0;
+            var zoomedSmallVid = w.cells([sceneCell(31, 0, 0, 170, '#405060', 'Vid0', jelly)]);
+            await step('Zoomed > 512 px cell with <= 512 px video source stays native on GPU array (no ordered slot)', zoomedSmallVid, vidLook(null), {
+                native: 1, uploadsMax: 1, check: function (r) { return r.slots === 0 && !r.ord; }
+            });
+            R.scale = prevScaleV;
         } catch (e) {
             C.add('the case ran to its end', false, String(e && e.stack || e));
         } finally {
