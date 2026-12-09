@@ -2538,6 +2538,21 @@ interface PoolCtx {
         check('#146 RA-01-03: held malformed opcode 16 cannot grant readiness; valid held update can', rejected && Number(readiness) === 1);
         delete L._lmND; delete L._lmWuRx;
     }
+    /* A private layout with a zero sentinel ends its remove list early. It is valid
+     * held traffic but must never be scanned as an agar/legacy identity list. */
+    reset(L, 'garix');
+    L._spawnTransitGate = true;
+    const retained = new Map<number, unknown>([[123, { name: 'kept' }]]);
+    L._lmCellIdentity = retained;
+    let privateReady = 0;
+    L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    L._lmWuRx = () => { privateReady++; };
+    feed([16]);
+    const privateRejected = privateReady === 0;
+    feed([16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]);
+    check('#146 RA-01-03: held private sentinel layout validates without touching the agar identity map',
+        privateRejected && Number(privateReady) === 1 && retained.size === 1 && retained.has(123));
+    delete L._lmND; delete L._lmWuRx;
     reset(L, 'agario');
 }
 /* #146 RA-01-04: a replacement created in the commit hook must not receive the old death check. */
