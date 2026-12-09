@@ -7,6 +7,12 @@
     var LM = window.legendmod;
     var application = window.application;
 
+    /* The main player's action uses the same aim outcome for every protocol. */
+    function aimForAct(conn: LmConnection): boolean {
+        var aim = conn.sendPosition(undefined, undefined, undefined, false, true);
+        return aim === 'sent' || aim === 'held';
+    }
+
     window._lmMergeDescriptors(LM, {
         createView(t) {
             return new DataView(new ArrayBuffer(t));
@@ -227,7 +233,7 @@
             return this.sendAction(22);
         },
         sendEject() {
-            this.sendPosition();
+            if (!aimForAct(this)) return false;
             if (this.serverType === 'senpa') {
                 // Senpa eject: opcode 23 + unitId(u8) + isMacro(u8)=0
                 var ejBuf = new ArrayBuffer(3);
@@ -244,7 +250,7 @@
             return this.sendAction(21);
         },
         sendSplit() {
-            this.sendPosition();
+            if (!aimForAct(this)) return false;
             var before = this.playerCells ? this.playerCells.length : 0;
             var ok = false;
             if (this.serverType === 'senpa') {
@@ -270,7 +276,7 @@
         sendDoubleSplit() {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
-                this.sendPosition();
+                if (!aimForAct(this)) return false;
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 2);
@@ -281,7 +287,7 @@
                 return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendPosition();
+                if (!aimForAct(this)) return false;
                 if (!this.sendAction(28)) return false; // 0x1C
                 if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 2, before: before });
                 return true;
@@ -291,7 +297,7 @@
         sendTripleSplit() {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
-                this.sendPosition();
+                if (!aimForAct(this)) return false;
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 3);
@@ -302,7 +308,7 @@
                 return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendPosition();
+                if (!aimForAct(this)) return false;
                 if (!this.sendAction(26)) return false; // 0x1A
                 if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 3, before: before });
                 return true;
@@ -312,7 +318,7 @@
         sendQuadSplit() {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
-                this.sendPosition();
+                if (!aimForAct(this)) return false;
                 var spBuf = new ArrayBuffer(3);
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22); spDV.setUint8(1, 0); spDV.setUint8(2, 4);
@@ -323,7 +329,7 @@
                 return true;
             }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                this.sendPosition();
+                if (!aimForAct(this)) return false;
                 if (!this.sendAction(27)) return false; // 0x1B
                 if (this.play && window.LMEvents._has('split')) window.LMEvents.emit('split', { time: Date.now(), count: 4, before: before });
                 return true;

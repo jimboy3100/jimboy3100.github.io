@@ -341,7 +341,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
  * last aimed at and stays there (Move to last target) or holds where it is (Stay still), for the
  * main player (LM.sendPosition) and a unit (spect.js sendCursor) alike */
 {
-    const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
+    const head = '        sendPosition(cell, target2, specialcommand, periodic, forAction) {';
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;

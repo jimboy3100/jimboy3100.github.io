@@ -723,9 +723,7 @@ function _apUnitCommit(u: Spect, x: number, y: number, action: 0 | 17 | 21, spli
 function _apSendAction(LM: LmConnection, action: 17 | 21): boolean {
     if (LM.serverType === 'senpa') {
         if (!LM._senpaCanSend()) return false;
-        if (action === 17) LM.sendSplit();
-        else LM.sendEject();
-        return true;
+        return (action === 17 ? LM.sendSplit() : LM.sendEject()) === true;
     }
     return LM.sendAction(action) === true;
 }

@@ -7,23 +7,39 @@
     var LM = window.legendmod;
     var application = window.application;
 
+    /* A deliberate no-packet aim hold may be used for an action only when the server
+     * actually received a finite target belonging to this socket and life. */
+    function heldAim(conn: LmConnection): false | 'held' {
+        return conn._lmLastCursorSocket === conn.socket &&
+            conn._lmLastCursorGen === (conn._connectSeq || 0) &&
+            conn._lmLastCursorLife === (conn._lmLife || 0) &&
+            conn._lmLastCursorK === conn.protocolKey &&
+            Number.isFinite(conn._lmLastCursorX) && Number.isFinite(conn._lmLastCursorY) ? 'held' : false;
+    }
+
     window._lmMergeDescriptors(LM, {
-        /** @returns {false | void} false: nothing went out (no aim, held); nothing otherwise */
-        sendPosition(cell, target2, specialcommand, periodic): false | void {
+        /* Legacy cursor calls retain their false/void contract; an action explicitly asks for
+         * 'sent', 'held' or false. A throttled periodic call can never qualify as action aim. */
+        sendPosition(cell, target2, specialcommand, periodic, forAction): false | void | 'sent' | 'held' {
             /* _lmKeep: this send is a movement of the controlled main player, its offset is what
              * "Keep moving" runs on by once it is inactive (distX/Y) */
-            var cursorX, cursorY, _lmKeep = false;
+            var cursorX, cursorY, _lmKeep = false, _lmCommitAim = false;
+            var _lmAimSock = this.socket, _lmAimGen = this._connectSeq || 0, _lmAimLife = this._lmLife || 0,
+                _lmAimKey = this.protocolKey, _lmAimFocus = window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0;
             /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
              * moved on first, so it is never a number this player and the roster disagree on) */
             var _lmIdle = !!window.multiboxPlayerEnabled && (typeof lmMbFocused !== 'function' || lmMbFocused() !== this) && !window.multiboxFollowMouse && !window.autoPlay;
             /* Replay Studio cursor overlay: the mouse target in world space (at most 10/s), only while
              * the mouse steers this player (inactive, it holds or runs on: the mouse aims at a unit) */
             if (window._lmRecLive && this.play && this === window.legendmod && !_lmIdle) window._lmRecCur(this.cursorX, this.cursorY);
+            if (forAction && (periodic || !this.play || this.socket !== _lmAimSock ||
+                (this._connectSeq || 0) !== _lmAimGen || (this._lmLife || 0) !== _lmAimLife ||
+                (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) !== _lmAimFocus)) return false;
             if (this.isSocketOpen() && this._lmConnIs('live') && (this.clientKey || !legendmod.integrity)) {
                 if (_lmIdle) {
                     /* switched away during its own crazy double split (window._lmLockBy.to): its aim
                      * stays held, as a unit's (spect.js _lmAimHeld), until that split ends */
-                    if (window.lockPosition && window._lmLockBy && window._lmLockBy.to === this) return false;
+                    if (window.lockPosition && window._lmLockBy && window._lmLockBy.to === this) return forAction ? heldAim(this) : false;
                     /* Server-space view centre (viewXTrue is client space; mirrored maps differ). */
                     var _viewServerX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.viewXTrue) : this.viewXTrue;
                     var _viewServerY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.viewYTrue) : this.viewYTrue;
@@ -129,7 +145,7 @@
                      * point between the two splits, and its split or eject after it) */
                     if (window.lockPosition && (!window._lmLockBy || !window._lmLockBy.to || window._lmLockBy.to === this)) {
                         /* no log here: it ran every frame for 40 ms per crazy double split */
-                        return false;
+                        return forAction ? heldAim(this) : false;
                     }
                     if (!window.autoPlay) {
                         cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.cursorX) : this.cursorX; //Sonia3
@@ -187,7 +203,7 @@
                             //var cursorY = cell.y;
                             //} else if (target2){
                         } else {
-                            return false;
+                            return forAction ? heldAim(this) : false;
                             //cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(target2.x) : target2.x; //Sonia3
                             //cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(target2.y) : target2.y; //Sonia3
                             //var cursorX = target2.x;
@@ -226,7 +242,13 @@
                 /* _lmCommitAim: the packet was queued on the open socket (#125 NET-03: every protocol
                  * through lmSendViewBytes / sendBuffer / sendMessage, a closed socket, a false or a
                  * thrown send is no commit: no last-sent aim, time, keep-moving offset or point) */
-                var _lmCommitAim = false, _lmSendX = Number(cursorX), _lmSendY = Number(cursorY); /* no aim: NaN, sent as 0 like undefined */
+                var _lmSendX = Number(cursorX), _lmSendY = Number(cursorY);
+                /* A direct action must not send toward NaN/undefined coerced to (0,0), or
+                 * continue after a synchronous cursor hook changed its owner. */
+                if (forAction && (!Number.isFinite(_lmSendX) || !Number.isFinite(_lmSendY) ||
+                    this.socket !== _lmAimSock || (this._connectSeq || 0) !== _lmAimGen ||
+                    (this._lmLife || 0) !== _lmAimLife || this.protocolKey !== _lmAimKey ||
+                    (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) !== _lmAimFocus || !this.play)) return false;
                 // Sigmally: cursor position via qe[16] + Int32 x,y + UInt32 0
                 if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                     var sigBuf = new ArrayBuffer(13);
@@ -269,7 +291,9 @@
                 }
                 /* the committed-aim token of the role timing (profiler-net.js): queued (1) or not (0) */
                 if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.aim(this, _lmCommitAim ? 1 : 0);
-                if (_lmCommitAim) {
+                if (_lmCommitAim && this.socket === _lmAimSock && (this._connectSeq || 0) === _lmAimGen &&
+                    (this._lmLife || 0) === _lmAimLife && this.protocolKey === _lmAimKey) {
+                    this._lmLastCursorSocket = _lmAimSock;
                     this._lmLastCursorX = cursorX;
                     this._lmLastCursorY = cursorY;
                     this._lmLastCursorAt = _lmCursorNow;
@@ -309,6 +333,10 @@
                 window.userBots.mouseY = ((_lmBv[1] ? this.translateY(this.cursorY) : this.cursorY) - window.userBots.offsetY) * (window.userBots.scaleY || 1);
                 window.connectionBots.send(window.buffers.mousePosition(window.userBots.mouseX, window.userBots.mouseY))
             }
+            if (forAction) return _lmCommitAim && this.socket === _lmAimSock &&
+                (this._connectSeq || 0) === _lmAimGen && (this._lmLife || 0) === _lmAimLife &&
+                this.protocolKey === _lmAimKey && this.play && this.isSocketOpen() && this._lmConnIs('live') &&
+                (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) === _lmAimFocus ? 'sent' : false;
         },
         /*            sendAccessToken(t, e, i) {
                         if (!this['accessTokenSent']) {
