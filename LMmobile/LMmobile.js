@@ -1482,7 +1482,7 @@
                 rad.style.display = 'block';
                 /* a longer translation (Polish "Niebezpieczeństwo") reached past the screen edge:
                  * move the choice in by what its labels need (measured once, on opening) */
-                var l = Infinity, r = -Infinity, t = Infinity, bt = -Infinity, m = 4;
+                var l = Infinity, r = -Infinity, t = Infinity, bt = -Infinity;
                 items.forEach(function (it) {
                     var q = it.getBoundingClientRect();
                     l = Math.min(l, q.left);
@@ -1490,8 +1490,11 @@
                     t = Math.min(t, q.top);
                     bt = Math.max(bt, q.bottom);
                 });
-                var dx = l < m ? m - l : r > window.innerWidth - m ? window.innerWidth - m - r : 0;
-                var dy = t < m ? m - t : bt > window.innerHeight - m ? window.innerHeight - m - bt : 0;
+                /* #146 LM-C04: inside the visible screen less a notch or rounded corner (the safe area
+                 * the multibox picker keeps), not the whole layout viewport */
+                var vp = mbViewport();
+                var dx = l < vp.left ? vp.left - l : r > vp.right ? vp.right - r : 0;
+                var dy = t < vp.top ? vp.top - t : bt > vp.bottom ? vp.bottom - bt : 0;
                 if (dx)
                     rad.style.left = (x + dx) + 'px';
                 if (dy)
@@ -3053,16 +3056,17 @@
                     if (statsOff)
                         return;
                     var t5 = document.getElementById('top5-hud');
-                    var newTop;
-                    if (t5 && t5.offsetParent !== null && t5.style.display !== 'none') {
-                        /* t5 is scaled 0.75× with transform-origin: top left, so the
-                         * visual bottom = top + offsetHeight × scale */
-                        /* no data-lm-base-scale: parseFloat(undefined) is NaN, so 0.75 (the cast) */
-                        var scale = parseFloat(/** @type {string} */ (t5.dataset.lmBaseScale)) || 0.75;
-                        newTop = Math.round(t5.offsetTop + t5.offsetHeight * scale + 4) + 'px';
-                    }
-                    else {
-                        newTop = '4px';
+                    var newTop = '4px';
+                    /* #146 LM-C06: the teamboard is position:fixed, whose offsetParent is always null, so
+                     * this never ran and a teamboard placed at the top (a HUD layout) lay under the stats
+                     * line. Its drawn box (any scale: 0.75, the tablet 0.9, a HUD layout's) is measured;
+                     * the stats line goes below it only where it would cover the line's own place
+                     * (top 4px, left 4px), so the usual teamboard at 30px keeps the line above it. */
+                    if (t5 && t5.style.display !== 'none') {
+                        var q = t5.getBoundingClientRect();
+                        var sh = Math.max(12, mStats.offsetHeight), sw = Math.max(12, mStats.offsetWidth);
+                        if (q.width >= 1 && q.height >= 1 && q.top < 4 + sh && q.bottom > 4 && q.left < 4 + sw && q.right > 4)
+                            newTop = Math.round(q.bottom + 4) + 'px';
                     }
                     if (_prevTop !== newTop) {
                         mStats.style.top = newTop;
@@ -3121,7 +3125,57 @@
          *  Reads minimap's actual position and places buttons
          *  relative to it. Adapts to any screen size.
          * ═══════════════════════════════════════════════════════ */
+        /* TABLET-AWARE SIZING: screen >= 768px = tablet, less aggressive HUD scaling.
+         * #146 LM-C07: decided again when the screen changes class (tablet split screen, a foldable,
+         * a resized window; repositionButtons runs on resize and rotation), not only at the start:
+         * the tablet sizes stayed on a phone-sized screen, and a screen that grew kept the phone
+         * ones. Only a change of class writes. */
+        var _tabletOn = false;
+        function tabletAware() {
+            /* phones and tablets: a touch laptop keeps its desktop HUD scale */
+            if (!_lmmTouchOnly)
+                return;
+            var tab = Math.min(window.innerWidth, window.innerHeight) >= 768;
+            if (tab === _tabletOn)
+                return;
+            _tabletOn = tab;
+            var huds = ['#leaderboard-hud', '#top5-hud', '#stats-hud', '#time-hud'];
+            huds.forEach(function (sel) {
+                var el = document.querySelector(sel);
+                if (!el)
+                    return;
+                // the base scale comes from an !important stylesheet rule, not the inline style
+                /* the clock is centred on its left edge */
+                if (tab)
+                    el.style.setProperty('transform', (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)', 'important');
+                else
+                    el.style.removeProperty('transform'); /* back to the stylesheet's phone size */
+            });
+            /* fitLeaderboard shrinks from this size */
+            var lbh = document.querySelector('#leaderboard-hud');
+            if (lbh) {
+                if (tab)
+                    lbh.dataset.lmBaseScale = '0.9';
+                else
+                    delete lbh.dataset.lmBaseScale;
+            }
+            var mm = document.querySelector('#minimap-hud');
+            if (mm) {
+                if (tab)
+                    mm.dataset.lmBaseScale = '0.65';
+                else
+                    delete mm.dataset.lmBaseScale;
+                /* a minimap enlarged by a tap stays enlarged (its next tap collapses it to the new base) */
+                if (mm.style.getPropertyValue('transform') !== 'scale(1)') {
+                    if (tab)
+                        mm.style.setProperty('transform', 'scale(0.65)', 'important');
+                    else
+                        mm.style.removeProperty('transform');
+                }
+            }
+        }
         function repositionButtons() {
+            tabletAware();
             var mm = document.getElementById('minimap-hud');
             var vw = window.innerWidth;
             var vh = window.innerHeight;
@@ -3163,7 +3217,10 @@
                 rootR.style.bottom = '4px';
                 smallR.style.right = '14px';
                 smallR.style.left = 'auto';
-                smallR.style.bottom = '160px';
+                /* #146 LM-C08: above the drawn Split / Feed column (its button scale goes up to 1.5:
+                 * 231 px high, and the fixed 160 px put 4x / 16x inside it), never lower than before */
+                var rq = rootR.getBoundingClientRect();
+                smallR.style.bottom = Math.max(160, rq.height >= 1 ? Math.round(vh - rq.top + 6) : 0) + 'px';
             }
             /* The left row ends before the right-hand controls at the bottom (Split / Feed, the minimap)
              * and wraps upward from there: with the optional buttons on (quick chat, multibox, ping,
@@ -3201,27 +3258,9 @@
                 return;
             var he = window.LMHudEditor;
             var hudOwns = he && he.owns && he.owns('leaderboard');
-            /* Compact leaderboard (gear panel option): 5 rows, a tap shows 10, then all, then 5 again.
-             * The names (#leaderboard-positions) and the mass/sector column (#leaderboard-data) hide the
-             * same rows. Your own rows stay: your place when you are lower down and the player / bot
-             * count (class "me"; they were hidden from the 6th row on). Done before the fit below, which
-             * measured the full height and drew a compact leaderboard smaller than needed. */
-            var pos = lb.querySelector('#leaderboard-positions');
-            var dta = lb.querySelector('#leaderboard-data');
-            /* the rows are spans */
-            var posRows = pos ? pos.querySelectorAll(':scope > span') : [];
-            var dtaRows = dta ? dta.querySelectorAll(':scope > span') : [];
-            var rowCount = posRows.length;
-            var compactOn = prefs.lbCompact && lb._lmExpanded < 2;
-            var visibleCount = lb._lmExpanded === 1 ? 10 : 5;
-            for (var ri = 0; ri < rowCount; ri++) {
-                var hide = compactOn && ri >= visibleCount && !posRows[ri].classList.contains('me');
-                var dsp = hide ? 'none' : '';
-                if (posRows[ri].style.display !== dsp)
-                    posRows[ri].style.display = dsp;
-                if (ri < dtaRows.length && dtaRows[ri].style.display !== dsp)
-                    dtaRows[ri].style.display = dsp;
-            }
+            /* Done before the fit below, which measured the full height and drew a compact leaderboard
+             * smaller than needed. */
+            lbRows(lb);
             /* A4: compact leaderboard applies even when the HUD editor owns position —
              * scaling is skipped but row visibility still applies */
             if (!hudOwns) {
@@ -3262,11 +3301,39 @@
                     lb.style.setProperty('transform', t, 'important');
             }
         }
-        /* the compact leaderboard preference, from one place (its switch, the stored preferences read again, the start):
+        /* Compact leaderboard (gear panel option): 5 rows, a tap shows 10, then all, then 5 again.
+         * The names (#leaderboard-positions) and the mass/sector column (#leaderboard-data) hide the
+         * same rows. Your own rows stay: your place when you are lower down and the player / bot
+         * count (class "me"; they were hidden from the 6th row on). */
+        /** @param {LmMobileLeaderboard} lb */
+        function lbRows(lb) {
+            var pos = lb.querySelector('#leaderboard-positions');
+            var dta = lb.querySelector('#leaderboard-data');
+            /* the rows are spans */
+            var posRows = pos ? pos.querySelectorAll(':scope > span') : [];
+            var dtaRows = dta ? dta.querySelectorAll(':scope > span') : [];
+            var rowCount = posRows.length;
+            var compactOn = prefs.lbCompact && lb._lmExpanded < 2;
+            var visibleCount = lb._lmExpanded === 1 ? 10 : 5;
+            for (var ri = 0; ri < rowCount; ri++) {
+                var hide = compactOn && ri >= visibleCount && !posRows[ri].classList.contains('me');
+                var dsp = hide ? 'none' : '';
+                if (posRows[ri].style.display !== dsp)
+                    posRows[ri].style.display = dsp;
+                if (ri < dtaRows.length && dtaRows[ri].style.display !== dsp)
+                    dtaRows[ri].style.display = dsp;
+            }
+        }
+        /* the compact leaderboard preference, from one place (its switch, a preset, the stored preferences read again, the start):
          * with it on a tap on the leaderboard changes its rows, so the leaderboard takes taps then */
         function applyLbCompact() {
-            if (!document.getElementById('leaderboard-hud'))
+            var lb = /** @type {LmMobileLeaderboard | null} */ (document.getElementById('leaderboard-hud'));
+            if (!lb)
                 return;
+            /* off: switched on again it starts at 5 rows (#146 LM-C02: top 10 or all, tapped before it
+             * was switched off, stayed, and with all rows the switch seemed to do nothing) */
+            if (!prefs.lbCompact)
+                lb._lmExpanded = 0;
             hudTaps();
             fitLeaderboard();
         }
@@ -3299,6 +3366,15 @@
                     return;
                 lb._lmExpanded = 0;
                 applyLbCompact();
+                /* #146 LM-C01: the core writes a column again with every row shown (app-hud.js
+                 * displayLeaderboard; a ghost list rewrites only the mass/sector column, which leaves the
+                 * box's size alone, so no ResizeObserver pass came): its rows are hidden again before the
+                 * next paint, not at the 5 s poll. Row styles are no childList change, so no loop. */
+                if (typeof MutationObserver !== 'undefined')
+                    new MutationObserver(function () {
+                        if (prefs.lbCompact)
+                            lbRows(mmNeed(lb));
+                    }).observe(lb, { childList: true, subtree: true });
                 lb.addEventListener('touchstart', function (e) {
                     if (!prefs.lbCompact)
                         return;
@@ -3514,35 +3590,6 @@
             if (document.hidden)
                 setSettingsOpen(false);
         });
-        /* ═══════════════════════════════════════════════════════
-         *  TABLET-AWARE SIZING
-         *  Screen ≥ 768px = tablet — less aggressive HUD scaling
-         * ═══════════════════════════════════════════════════════ */
-        /* phones and tablets: a touch laptop keeps its desktop HUD scale */
-        if (_lmmTouchOnly)
-            (function tabletAware() {
-                var minDim = Math.min(window.innerWidth, window.innerHeight);
-                if (minDim >= 768) {
-                    // Tablet: use gentler scaling
-                    var huds = ['#leaderboard-hud', '#top5-hud', '#stats-hud', '#time-hud'];
-                    huds.forEach(function (sel) {
-                        var el = document.querySelector(sel);
-                        // the base scale comes from an !important stylesheet rule, not the inline style
-                        /* the clock is centred on its left edge */
-                        if (el)
-                            el.style.setProperty('transform', (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)', 'important');
-                    });
-                    /* fitLeaderboard shrinks from this size */
-                    var lbh = document.querySelector('#leaderboard-hud');
-                    if (lbh)
-                        lbh.dataset.lmBaseScale = '0.9';
-                    var mm = document.querySelector('#minimap-hud');
-                    if (mm) {
-                        mm.dataset.lmBaseScale = '0.65';
-                        mm.style.setProperty('transform', 'scale(0.65)', 'important');
-                    }
-                }
-            })();
         /* ═══════════════════════════════════════════════════════
          *  TAP CANVAS TO CLOSE DRAWER
          * ═══════════════════════════════════════════════════════ */
