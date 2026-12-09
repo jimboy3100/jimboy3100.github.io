@@ -1270,6 +1270,33 @@ S.SPLIT_MODES.forEach(mode => {
             modeErr = String(e);
         }
         check('practice B08-reentry: synchronous stop inside lmSetGameMode leaves P.on=false, socket=null, and 0 orphan timers', !modeErr && !modeStarted && modeTimers === 0 && !B.P.on && B.P.state().on === false && !B.lm.socket, JSON.stringify({ modeErr, modeStarted, modeTimers, on: B.P.on, sock: B.lm.socket }));
+        /* a stop inside a restart's teardown (its flush's listeners): the restart ends there, no new run, the
+         * connection's settings back, the menu shown (the stop found no session and was lost: the new run started) */
+        const R = mkArena();
+        R.P.start({}, { confirm: true });
+        const rOnBefore = R.P.state().on === true;
+        let rTimers = 0, rFired = false, rErr = '', rMenu = 0;
+        const origSetInt3 = R.page.setInterval;
+        R.page.setInterval = ((...args) => { rTimers++; return origSetInt3.apply(R.page, args); });
+        const rApp = R.page.application;
+        if (rApp) {
+            const om = rApp.showMenu;
+            rApp.showMenu = function () { rMenu++; if (om)
+                om.call(rApp); };
+        }
+        const rLm = R.lm;
+        const rFlush = rLm.flushCellsData;
+        rLm.flushCellsData = function () { rFlush.call(rLm); if (!rFired) {
+            rFired = true;
+            R.P.stop(false);
+        } };
+        try {
+            R.P.restart();
+        }
+        catch (e) {
+            rErr = String(e);
+        }
+        check('practice B08-restart: a stop inside a restart\'s teardown ends the restart: no new run, no timer, no stand-in socket, settings back, menu shown', rOnBefore && rFired && !rErr && R.P.state().on === false && !R.P.on && rTimers === 0 && !rLm.socket && rLm.serverType !== 'private' && (!rApp || rMenu === 1), JSON.stringify({ rOnBefore, rFired, rErr, on: R.P.state().on, rTimers, sock: !!rLm.socket, serverType: rLm.serverType, rMenu, hasApp: !!rApp }));
     }
 }
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */

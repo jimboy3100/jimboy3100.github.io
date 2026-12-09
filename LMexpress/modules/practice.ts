@@ -142,6 +142,8 @@
     var cfg = loadCfg();
     /** @type {PrSession | null} */
     var ses: PrSession | null = null;          /* { w, view, cfg, key, best, prev, sock, timer, last, acc, done, errors, rec } */
+    /* while a restart tears its session down: a stop then (1, 2: rejoin) ends the restart (start) */
+    var restarting: { stop: number } | null = null;
     var leaveArmed = 0;
 
     function playerName() {
@@ -299,7 +301,21 @@
         }
         leaveArmed = 0;
         var prev = ses ? ses.prev : null, first = !prev;
-        if (ses) teardown(false, true);
+        if (ses) {
+            /* a stop inside this teardown (a listener of its flush) finds no session: it ends the restart
+             * (it was lost: the new run started anyway, #146 LM-B08) */
+            var rq = restarting = { stop: 0 };
+            try { teardown(false, true); } finally { restarting = null; }
+            if (rq.stop && prev) {
+                restorePrev(l, prev, false);
+                hud(false);
+                overlayRemove();
+                ui();
+                if (rq.stop === 2) rejoinPrev(prev);
+                else showMenu();
+                return false;
+            }
+        }
         if (!prev) {
             var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
             prev = {
@@ -403,25 +419,30 @@
                 try { l.flushCellsData(); } catch (e) { }
             }
             l.play = false;
-            if (!again) {
-                if (!byClose || l.serverType === 'private') {
-                    l.serverType = s.prev.serverType;
-                    l.integrity = s.prev.integrity;
-                    l.connectionIntegrity = s.prev.connectionIntegrity;
-                }
-                if (!byClose) {
-                    if (s.prev.gameMode && l.gameMode === ':ffa') window.lmSetGameMode(s.prev.gameMode, 'practice end');
-                    var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
-                    if (tok && tok.value === '') tok.value = s.prev.token || '';
-                }
-            }
+            if (!again) restorePrev(l, s.prev, byClose);
         }
         if (!again) { hud(false); overlayRemove(); }
         ui();
     }
+    /* the connection's settings of before the session back (teardown, a restart stopped in its teardown) */
+    /** @param {LmConnection} l @param {PrPrev} prev @param {boolean} byClose */
+    function restorePrev(l: LmConnection, prev: PrPrev, byClose: boolean) {
+        if (!byClose || l.serverType === 'private') {
+            l.serverType = prev.serverType;
+            l.integrity = prev.integrity;
+            l.connectionIntegrity = prev.connectionIntegrity;
+        }
+        if (!byClose) {
+            if (prev.gameMode && l.gameMode === ':ffa') window.lmSetGameMode(prev.gameMode, 'practice end');
+            var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
+            if (tok && tok.value === '') tok.value = prev.token || '';
+        }
+    }
     /* stop the session; rejoin: go back to the server played before */
     /** @param {boolean} rejoin */
     function stop(rejoin: boolean) {
+        /* inside a restart's teardown: the restart ends there (start) */
+        if (!ses && restarting) { restarting.stop = rejoin ? 2 : 1; return; }
         if (!ses) { if (rejoin) rejoinPrev(null); return; }
         var prev = ses.prev;
         teardown(false);
