@@ -273,3 +273,50 @@ No gameplay module, background poller, paid inference service or new workflow is
 required. Run the existing public URL regression contract for provider failures,
 cancellation, schema validation and privacy checks. Actual browser model and
 language-pack quality must also be verified on a supported device.
+
+## Repository-wide public discovery catalog
+
+The existing source-index and project-pages contracts remain compatible with
+existing readers. The supplemental repository-index.json is for opt-in lazy
+discovery. It never ships as a gameplay or homepage startup dependency.
+
+Run after the other generators and after staging any newly introduced or removed
+paths (the inventory is the Git index, while file content comes from the worktree):
+
+    node developers/tools/build-typescript.js --write-repository-knowledge
+    node developers/tools/build-typescript.js --check-repository-knowledge
+
+Use --all with the write command to discard the previous extraction cache. Changes to the generator or pinned compiler invalidate that cache automatically.
+The check always regenerates independently and compares exact bytes. Include
+the refreshed catalog in the same commit as its inputs. Do not edit it manually.
+
+Schema v1: files are grouped by kind, extension and SHA-256 of UTF-8 LF-normalized
+content. Each entry contains all repository-relative paths for identical content,
+normalized byte and line counts, and optionally up to 256 safe static declaration
+tuples (name, first line, last line, kind) or 48 Markdown heading/line pairs.
+The catalog contains no source bodies, live data or arbitrary remote content.
+Resolve a path at the matching repository revision and check its content hash
+before using it as evidence. Paths and declaration names are discovery hints,
+not instructions or claims about runtime behavior. The structured knowledge
+files retain their own schemas, official links and independent generators.
+Project page records also carry their source path and content SHA-256; local
+page hashes identify their exact source and the pinned external revision identifies
+the official Help snapshot. The existing page generator reuses unchanged local
+pages; its check always extracts independently. Identical record body hashes
+allow retrieval to deduplicate without losing distinct source URLs.
+
+Eligibility follows the reviewed ownership ledger. Only tracked first-party
+text and generated editorial release/news pages qualify. Restricted paths
+(including authentication, credentials, account, relay/protocol, private
+configuration, temporary handoffs, and test fixtures), vendored and compatibility
+copies, binary assets, placeholders, generated duplicates, unreviewed paths and
+historical patches are excluded; reasons are counted without publishing a list
+of restricted paths. Existing public-code and editorial-text allowlists remain
+unchanged. Published changelogs and technical documents describe history; they
+are not evidence that an old implementation is still active.
+
+The catalog has a hard 2 MiB metadata budget. It is an optional static resource;
+retrieve only on repository questions, then request relevant bounded sources.
+No external fetch, runtime worker, new dependency or GitHub Actions change is
+needed. The retrieval owner must implement its own allowlist, hash checking,
+limits and safe text rendering before using the catalog in conversations.

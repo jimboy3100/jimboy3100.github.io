@@ -318,12 +318,26 @@ function projectScope(page) {
         return 'Legend Mod video skin tutorial';
     return 'Legend Mod';
 }
-function localProjectRecords() {
+function localProjectRecords(cache) {
     const articleDir = path.join(root, 'Lc/articles');
     const articles = fs.readdirSync(articleDir, { withFileTypes: true }).filter(e => e.isFile() && /^[a-z0-9-]+\.html$/i.test(e.name)).map(e => 'Lc/articles/' + e.name).sort();
-    const listed = [...projectPages, ...articles];
-    const records = listed.flatMap(page => extractProjectPage(read(page), projectScope(page), 'https://www.legendmod.ml/' + (page === 'index.html' ? '' : page), page.startsWith('Lc/') && page !== 'Lc/LcPartyMode.html'));
-    return { pages: listed, records };
+    const listed = [...projectPages, ...articles], sources = [], records = [];
+    const prior = new Map(cache?.localSources.map(s => [s.path, s.sha256]));
+    let reused = 0;
+    for (const page of listed) {
+        const html = read(page), sha256 = createHash('sha256').update(html, 'utf8').digest('hex');
+        const url = 'https://www.legendmod.ml/' + (page === 'index.html' ? '' : page);
+        sources.push({ path: page, sha256 });
+        if (cache && prior.get(page) === sha256) {
+            // Preserve only the existing record contract, not stale derived metadata.
+            for (const r of cache.records.filter(r => r.url === url))
+                records.push({ title: r.title, body: r.body, scope: r.scope, url: r.url, archival: r.archival });
+            reused++;
+        }
+        else
+            records.push(...extractProjectPage(html, projectScope(page), url, page.startsWith('Lc/') && page !== 'Lc/LcPartyMode.html'));
+    }
+    return { pages: listed, sources, records, reused };
 }
 function refreshProjectHelp(checkout) {
     const git = (...args) => childProcess.execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).trimEnd();
@@ -348,11 +362,25 @@ function projectKnowledge(check, argv) {
     if (!/^[a-f0-9]{40}$/.test(snapshot.revision) || JSON.stringify(snapshot.pages) !== JSON.stringify(helpKnowledgePages) || !Array.isArray(snapshot.records) ||
         snapshot.records.some(r => r.scope !== 'Expanding Land help' || !helpKnowledgePages.some(p => r.url === 'https://help.expanding.land/' + (p === 'index.html' ? '' : p)) || !r.title || !r.body || r.body.length > 850))
         throw Error('Invalid public help snapshot');
-    const local = localProjectRecords();
-    const records = [...local.records, ...snapshot.records];
+    const generatorHash = createHash('sha256').update(fs.readFileSync(__filename, 'utf8').replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+    let cache;
+    if (!check && !argv.includes('--all')) {
+        try {
+            const candidate = JSON.parse(read(projectKnowledgeFile));
+            if (candidate.version === 1 && candidate.generatorHash === generatorHash && Array.isArray(candidate.localSources) && Array.isArray(candidate.records))
+                cache = candidate;
+        }
+        catch { /* Missing or obsolete cache: re-extract all local pages. */ }
+    }
+    const local = localProjectRecords(cache);
+    const records = [...local.records, ...snapshot.records].map(r => {
+        const url = new URL(r.url);
+        return { ...r, sourcePath: url.pathname.slice(1) || 'index.html',
+            contentSha256: createHash('sha256').update(r.body, 'utf8').digest('hex') };
+    });
     if (records.length > 1800 || local.records.length < 50 || !snapshot.records.length)
         throw Error('Unexpected public project knowledge coverage');
-    const output = JSON.stringify({ version: 1, localPages: local.pages, externalRevision: snapshot.revision, externalPages: snapshot.pages, records }) + '\n';
+    const output = JSON.stringify({ version: 1, generatorHash, localPages: local.pages, localSources: local.sources, externalRevision: snapshot.revision, externalPages: snapshot.pages, records }) + '\n';
     if (Buffer.byteLength(output) > 750 * 1024)
         throw Error('Project knowledge byte budget exceeded');
     const target = path.join(root, projectKnowledgeFile);
@@ -362,7 +390,7 @@ function projectKnowledge(check, argv) {
     }
     else if (!fs.existsSync(target) || read(projectKnowledgeFile) !== output)
         fs.writeFileSync(target, output);
-    console.log('Project page knowledge: ' + local.pages.length + ' local, ' + snapshot.pages.length + ' external pages, ' + records.length + ' records' + (check ? ' verified' : ' generated'));
+    console.log('Project page knowledge: ' + local.pages.length + ' local, ' + snapshot.pages.length + ' external pages, ' + records.length + ' records, ' + local.reused + ' pages reused' + (check ? ' verified' : ' generated'));
 }
 function main(argv) {
     const check = argv.includes('--check');

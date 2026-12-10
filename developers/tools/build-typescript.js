@@ -1204,16 +1204,16 @@ function publicKnowledgePath(value) {
     return /^(?:LMexpress\/modules\/(?:ui\/|theme\/|skins\/|replaystudio\/|settings\/settings-ui|director\.ts|hudeditor(?:-ui)?\.ts|hudhelpers\.ts|replaystudio\.ts|practice(?:-sim)?\.ts|analytics\.ts|deathrecap\.ts|accessibility\.ts|notifications\.ts|gamepad-ui\.ts|themeworkshop\.ts)|LMexpress\/engine\/core\/(?:render\/|settings\/(?:settings-theme|theme-presets|map-settings|render-backend-pref)\.ts|multibox\/mb-camera-hud\.ts)|lib\/(?:home\/lm-home-(?:navigation|motion|presentation|replay|theme-body)\.ts|lm-knowledge-assistant\.ts|lm-public-(?:media|site|galleries|utilities)\.ts))/.test(value);
 }
 const SOURCE_KNOWLEDGE = 'knowledge/source-index.json';
-function sourceKnowledgeProduct(ts, rows, sources) {
+function sourceKnowledgeProduct(ts, rows, sources, allowed = publicKnowledgePath) {
     const files = [];
     for (const row of [...rows].sort((a, b) => a.source.localeCompare(b.source, 'en'))) {
-        if (!publicKnowledgePath(row.source))
+        if (!allowed(row.source))
             continue;
         const text = sources.get(row.source);
         if (text === undefined)
             throw Error('Missing source knowledge input: ' + row.source);
         const normalized = text.replace(/\r\n/g, '\n');
-        const source = ts.createSourceFile(row.source, normalized, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        const source = ts.createSourceFile(row.source, normalized, ts.ScriptTarget.Latest, true, /\.(?:cjs|mjs|js)$/.test(row.source) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
         const symbols = [];
         const seen = new Set();
         const safeName = (name) => /^[A-Za-z_$][A-Za-z0-9_$]{1,95}$/.test(name) && !/(?:auth|captcha|credential|secret|token|payment|admin|relay|socket|protocol|packet|cipher|crypto|login|account|exploit|bypass|password)/i.test(name);
@@ -1252,6 +1252,162 @@ function sourceKnowledgeProduct(ts, rows, sources) {
     const document = { version: 1, scope: 'public presentation and feature TypeScript modules', registeredFiles: rows.length, indexedFiles: files.length, files };
     return { source: 'developers/typescript.sources.json', output: SOURCE_KNOWLEDGE, bytes: JSON.stringify(document) + '\n' };
 }
+/* Repository-wide discovery supplements the legacy public-code allowlist.
+ * Publish pointers and bounded declaration metadata, never raw source or commit messages.
+ * Keep the existing source-index.json reader contract unchanged. */
+const REPOSITORY_KNOWLEDGE = 'knowledge/repository-index.json';
+const catalogPolicy = 1;
+const catalogKinds = /^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|html|md|txt|json|jsonld|ttl|rdf|xml|toml|tex|yml|yaml|sh|bat)$/;
+function catalogExclusion(p, cls, ext) {
+    if (p === REPOSITORY_KNOWLEDGE)
+        return 'self';
+    if (!/^[a-zA-Z0-9_./ -]+$/.test(p) || p.split('/').some(s => !s || s === '..' || s === '.'))
+        return 'unsafe-path';
+    if (/(?:^|\/)(?:\.github|\.well-known|quarantine|server|node_modules|vendor)(?:\/|$)/i.test(p) ||
+        /(?:^|[-_/])(?:auth|captcha|credential|secret|token|payment|admin|ban|banned|relay|socket|protocol|packet|cipher|crypto|login|account|monitor|cloud|userscripts|inject|bootstrap|exploit|password)(?:[-_/]|\.|$)/i.test(p) ||
+        /(?:^developers\/(?:handoffs\/temp|tests\/fixtures)\/|(?:bannedUID|\.env|\.pem|\.key|lockfile|package-lock|generated-hashes))/i.test(p))
+        return 'restricted';
+    if (cls === 'unclassified')
+        return 'unreviewed';
+    if (cls !== 'first-party-source' && !(cls === 'generated-output' && /^(?:releases|news)\/.+\.html$/.test(p)))
+        return cls;
+    if (!catalogKinds.test(ext))
+        return 'unsupported-format';
+    return null;
+}
+function repositoryKnowledge(check, rebuild) {
+    const inv = require('../audit/inventory.js');
+    const ledger = JSON.parse(fs.readFileSync(path.join(ROOT, 'developers/audit/ownership.json'), 'utf8'));
+    const match = inv.globMatcher(ledger.records);
+    const tracked = () => cp.execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\0').filter(Boolean).sort();
+    const paths = [...new Set(tracked())].filter(p => p !== REPOSITORY_KNOWLEDGE);
+    const target = path.join(ROOT, REPOSITORY_KNOWLEDGE);
+    const ts = loadCompiler();
+    const generatorHash = lfSha256(fs.readFileSync(__filename, 'utf8') + '\n' + ts.version);
+    const prior = new Map();
+    if (!check && !rebuild && fs.existsSync(target)) {
+        try {
+            const old = JSON.parse(fs.readFileSync(target, 'utf8'));
+            if (old.version === 1 && old.policy === catalogPolicy && old.generatorHash === generatorHash && Array.isArray(old.files))
+                for (const f of old.files)
+                    prior.set(f.kind + ':' + inv.ext(f.paths[0]) + ':' + f.sha256, f);
+        }
+        catch {
+            prior.clear();
+        }
+    }
+    const before = new Map();
+    const snapshot = (p) => {
+        const abs = path.join(ROOT, p);
+        before.set(abs, fs.existsSync(abs) ? crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex') : null);
+    };
+    snapshot(REPOSITORY_KNOWLEDGE);
+    const excluded = {};
+    const counts = {};
+    const skip = (reason) => { excluded[reason] = (excluded[reason] || 0) + 1; };
+    const groups = new Map();
+    let reused = 0, parsed = 0, indexed = 0;
+    for (const p of paths) {
+        const ext = inv.ext(p), row = match(p);
+        const cls = ledger.profiles[row?.profiles[ext] || '']?.class || 'unclassified';
+        const reason = catalogExclusion(p, cls, ext);
+        if (reason) {
+            skip(reason);
+            continue;
+        }
+        const abs = path.join(ROOT, p), stat = fs.lstatSync(abs);
+        if (!stat.isFile() || stat.isSymbolicLink()) {
+            skip('non-regular');
+            continue;
+        }
+        if (stat.size > 8 * 1024 * 1024) {
+            skip('oversize');
+            continue;
+        }
+        const raw = fs.readFileSync(abs);
+        let normalized;
+        try {
+            normalized = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw).replace(/\r\n/g, '\n');
+        }
+        catch {
+            skip('non-utf8');
+            continue;
+        }
+        if (normalized.includes('\0') || !normalized.trim()) {
+            skip('empty-or-binary');
+            continue;
+        }
+        before.set(abs, crypto.createHash('sha256').update(raw).digest('hex'));
+        const kind = /^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|sh|bat)$/.test(ext) ? 'source' :
+            /^(?:releases|news)\//.test(p) || /changelog|history/i.test(p) ? 'history' :
+                ext === 'html' ? 'page' : /^(?:md|txt|tex)$/.test(ext) ? 'documentation' : 'data';
+        const sha256 = lfSha256(normalized), key = kind + ':' + ext + ':' + sha256;
+        indexed++;
+        counts[kind] = (counts[kind] || 0) + 1;
+        const duplicate = groups.get(key);
+        if (duplicate) {
+            duplicate.paths.push(p);
+            continue;
+        }
+        const rec = { paths: [p], kind, sha256, bytes: Buffer.byteLength(normalized), lines: normalized.split('\n').length };
+        const old = prior.get(key);
+        // Only reuse same-extension derived metadata; provenance and hashes are always recomputed.
+        if (old && old.bytes === rec.bytes && old.lines === rec.lines) {
+            if (old.symbols)
+                rec.symbols = old.symbols;
+            if (old.headings)
+                rec.headings = old.headings;
+            reused++;
+        }
+        else {
+            parsed++;
+            if (/^(?:ts|cts|mts|js|cjs|mjs)$/.test(ext)) {
+                const product = sourceKnowledgeProduct(ts, [{ source: p, output: p }], new Map([[p, normalized]]), () => true);
+                const result = JSON.parse(product.bytes);
+                const symbols = result.files[0]?.symbols.slice(0, 256);
+                if (symbols?.length)
+                    rec.symbols = symbols;
+            }
+            else if (ext === 'md') {
+                const headings = [];
+                let fenced = false;
+                normalized.split('\n').forEach((line, i) => {
+                    if (/^\s*(?:\x60{3}|~~~)/.test(line)) {
+                        fenced = !fenced;
+                        return;
+                    }
+                    const h = /^#{1,6}\s+([A-Za-z0-9][A-Za-z0-9 _.,:()/-]{1,100})\s*$/.exec(line);
+                    if (!fenced && h && headings.length < 48 && !/(?:secret|token|password|credential|bypass|exploit)/i.test(h[1]))
+                        headings.push([h[1], i + 1]);
+                });
+                if (headings.length)
+                    rec.headings = headings;
+            }
+        }
+        groups.set(key, rec);
+    }
+    const sortedCounts = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+    if (indexed + Object.values(excluded).reduce((a, b) => a + b, 0) !== paths.length)
+        throw Error('Incomplete repository knowledge accounting');
+    const document = { version: 1, policy: catalogPolicy, generatorHash, repository: 'jimboy3100/jimboy3100.github.io',
+        hash: 'sha256 of UTF-8 LF-normalized source', provenance: 'repository-relative paths; one-based line numbers; resolve against the matching published tree',
+        trackedPaths: paths.length, indexedPaths: indexed, uniqueRecords: groups.size, counts: sortedCounts(counts), excluded: sortedCounts(excluded),
+        structuredKnowledge: paths.filter(p => /^knowledge\/[^/]+\.(?:json|jsonld|ttl|rdf)$/.test(p)),
+        files: [...groups.values()] };
+    const bytes = JSON.stringify(document) + '\n';
+    if (Buffer.byteLength(bytes) > 2 * 1024 * 1024)
+        throw Error('Repository knowledge exceeds 2 MiB metadata budget');
+    if (check) {
+        if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== bytes)
+            throw Error('Stale repository knowledge; run build-typescript.js --write-repository-knowledge --all');
+    }
+    else {
+        if (JSON.stringify([...new Set(tracked())].filter(p => p !== REPOSITORY_KNOWLEDGE)) !== JSON.stringify(paths))
+            throw Error('Tracked paths changed during generation');
+        publishProducts([{ source: 'developers/audit/ownership.json', output: REPOSITORY_KNOWLEDGE, bytes }], before);
+    }
+    console.log('Repository knowledge: ' + indexed + ' paths, ' + groups.size + ' unique records, ' + Buffer.byteLength(bytes) + ' bytes; ' + parsed + ' extracted, ' + reused + ' reused' + (check ? ' (verified)' : ''));
+}
 function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     const sources = new Map();
     for (const row of rows)
@@ -1270,6 +1426,12 @@ function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
 }
 function main(argv) {
     const mode = argv[0];
+    if (mode === '--write-repository-knowledge' || mode === '--check-repository-knowledge') {
+        if (argv.length > 2 || (argv.length === 2 && argv[1] !== '--all'))
+            throw Error('Invalid repository knowledge arguments');
+        repositoryKnowledge(mode === '--check-repository-knowledge', argv.includes('--all'));
+        return;
+    }
     if (mode === '--check-source-knowledge') {
         const ts = loadCompiler(), rows = manifest();
         const sources = new Map(rows.map(row => [row.source, fs.readFileSync(path.join(ROOT, row.source), 'utf8')]));
