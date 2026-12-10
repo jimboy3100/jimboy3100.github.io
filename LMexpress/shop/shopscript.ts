@@ -122,7 +122,6 @@ function startSpecialEffectSkin(){
 			}
 			//if (application.lastSentNick == "") application.lastSentNick = $("#nick").val()
 			//SpecialEffectPlayers[application.lastSentNick]=localStorage.getItem("isActualUsingSpecialEffectsSkin")
-			//window.application.sendSocket3Info("spfc", localStorage.getItem("isActualUsingSpecialEffectsSkin"))
 			} catch (e) {}
 	}
 }

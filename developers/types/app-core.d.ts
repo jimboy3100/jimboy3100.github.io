@@ -471,7 +471,6 @@ interface Window {
     _lmSkinCreatePending: LmSkinCreatePending | null;
     /* app/app-ppv7.js: the waves received, the old team socket is off */
     _lmWavesReceived: number;
-    noOgarioSocket: boolean;
     /* app/app-server-session.js: the replay token of the replay being joined */
     replayToken: string | null;
     /* app/app-server-session.js: the server identity of a game address (its token: the address bar's

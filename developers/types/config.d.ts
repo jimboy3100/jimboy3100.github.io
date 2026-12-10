@@ -1178,7 +1178,6 @@ interface Window {
     sendAutomationUpdate: (eventFinished?: string) => boolean | void;
     sendFacebookInvite: (friendIds: string[]) => boolean | void;
     sendGifts: (giftIds: string[]) => boolean | void;
-    socket3NumberTries: number;
     softPurchase(purchaseId: string, context?: LmSoftPurchaseContext | null): boolean;
     updateLeaguesPass: (data?: Record<string, unknown> | undefined) => boolean | void;
     useConfiguredBoost: (productId: string, opts?: { unlisted?: boolean; failMsg?: string; } | undefined) => boolean;

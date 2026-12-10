@@ -1854,9 +1854,6 @@ window.bots = {
 /* nick -> effect; no prototype, so nicks such as "map", "length" or "__proto__" are plain keys */
 SpecialEffectPlayers = Object.create(null);
 
-var Socket3: LmTeamRelaySocket | null | undefined;
-window.socket3NumberTries = 0;
-
 
 window.agarversion = "v15/10935/";
 window.getLatestID = "10935";

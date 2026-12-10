@@ -24,20 +24,12 @@ order, the same in `play.html` and the `lm-core-modules` list of
   `../world/packet-dispatcher.js` and `../../spect.js` decode: 17 camera, 32 own cell, 49 private board,
   53 / 54 board, 64 border, 69 ghost cells, 241 cipher key, 242 server time.
 - `ppv7.js`: `lmPpv7Codec`, the codec of the team relay (`application.socket`): `read16` (PPv7 opcode 16,
-  the teammates' records), `read20` and `write20` (opcode 20, a player's nick, skin and colours) and `write9`
-  (opcode 9, the Delta room registration). What a record means (the teammate list and its cap, the skin
+  the teammates' records), `walk16`, `read20` and `write20` (opcode 20, a player's nick, skin and colours), `write9`
+  (opcode 9, the Delta room registration) and `modeLabel`. Supported team transports are Delta `/ws` (`chat.delt.io/ws`)
+  and the Agile auxiliary/failover relay (`api.legendmod.ml/team-ws` via `../../../standby-server.js`); the experimental
+  `/delta7` transport has been retired and removed. What a record means (the teammate list and its cap, the skin
   cache, the target, the map orientation) and the warnings stay in `../app/app-ppv7.js`. It runs only when
   a relay message arrives or is sent, so its place among the protocol files does not matter for loading.
-  Its `v7*` part is Delta's own `/delta7` protocol (handshake, tab registration 1/2, room 9 as Delta's
-  `clientTokenTag`, one 16 record, chat 25, wave 45, pong 247, `v7ReadChat`, `v7Without16`), used only by the
-  opt-in setting "Team relay: Delta v7 (experimental)" (`relayDeltaV7`, off by default): the relay wrapper
-  `../../../standby-server.js` (`v7Transport`) then opens `wss://chat.delt.io/delta7?protocol=v1` instead of `/ws`
-  and turns LM's packets into Delta's and back; the application keeps speaking `/ws` packets. The two formats
-  never meet on one socket. It never runs server-sent code (248/252), never obeys the freeze (253), never
-  sends 133 (local IP) or 134 (mod detector) and sends no subprotocol; a captcha (15), a disconnect (254), no
-  registration within 8 s or a close before it puts the page back on `/ws` (one toast, `[Relay] /delta7
-  fallback to /ws: <reason>` in the console). No /delta7 form: LM's multibox block, team commands (102, shown
-  locally), targeted chat, the 32-bit ids, LM's quadrant answers (41/42; quadrant -1 is sent).
 - `registry.js`: `window.lmProtocolAdapters` (one object per family), the adapter choice
   `lmProtocolAdapterFor(conn)` and the shared stream step `lmProtocolStreamMessage(conn, message)`.
 - `agario.js`: the agar.io family. `agario` (with the agar.io keys: official servers, delt.io, an Expanding

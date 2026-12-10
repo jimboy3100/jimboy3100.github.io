@@ -101,13 +101,7 @@ var weirdoitem = undefined;
         });
     }
 })();
-/* "Team relay: Delta v7 (experimental)" (relayDeltaV7, off by default): the relay socket speaks Delta's own
- * /delta7 protocol instead of LM's /ws one (never both on one socket). Read at each new relay socket; once a
- * /delta7 socket failed (captcha, server disconnect, no handshake, closed before registration) the page
- * stays on /ws (_lmRelayV7Off holds the reason). */
-var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
-var lmRelayV7Said = {};
 var _lmRelayWrapperSeq = 0;
 var _lmRelaySockSeq = 0;
 function lmRelayAltUrl() {
@@ -130,30 +124,6 @@ function lmNotifyAltRelayOpen() {
         }
     }
     catch (e) { }
-}
-var LM_RELAY_V7_REASONS = {
-    captcha: 'captcha requested (opcode 15)',
-    disconnect: 'server disconnect (opcode 254)',
-    timeout: 'no handshake and registration within 8 s',
-    closed: 'closed before registration'
-};
-function lmRelayV7Wanted() {
-    if (window._lmRelayV7Off)
-        return false;
-    try {
-        return typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings && defaultmapsettings.relayDeltaV7 === true &&
-            typeof lmPpv7Codec !== 'undefined' && typeof lmPpv7Codec.v7Players === 'function';
-    }
-    catch (e) {
-        return false;
-    }
-}
-/* a console line once per page (the server's code and freeze opcodes, the features /delta7 has no form for) */
-function lmRelayV7Once(key, text) {
-    if (lmRelayV7Said[key])
-        return;
-    lmRelayV7Said[key] = true;
-    console.log('[Relay] /delta7 ' + text);
 }
 if (!window.recovery) {
     window.recovery = true;
@@ -248,7 +218,7 @@ if (!window.recovery) {
             so._lmDrainTimer = null;
         }
         function armDrainTimer(so) {
-            if (_lmClosed || !altUrl || so._lmV7 || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined)
+            if (_lmClosed || !altUrl || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined)
                 return;
             var snapshotBuf = so.bufferedAmount || 0;
             if (!(snapshotBuf > 0))
@@ -390,7 +360,7 @@ if (!window.recovery) {
             so._lmEchoTimer = null;
         }
         function armEchoTimer(so) {
-            if (_lmClosed || !altUrl || so._lmV7 || so._lmEchoTimer !== null && so._lmEchoTimer !== undefined)
+            if (_lmClosed || !altUrl || so._lmEchoTimer !== null && so._lmEchoTimer !== undefined)
                 return;
             so._lmEchoTimer = setTimeout(function () {
                 so._lmEchoTimer = null;
@@ -838,8 +808,6 @@ if (!window.recovery) {
                 if (s.imAliveTimer !== null)
                     clearTimeout(s.imAliveTimer);
                 s.imAliveTimer = null;
-                if (s._lmV7)
-                    s._lmV7.stop();
                 s.onopen = s.onmessage = s.onclose = s.onerror = null;
                 s.queue.length = 0;
                 if (s.readyState < 2) {
@@ -868,10 +836,6 @@ if (!window.recovery) {
             var p = 40;
             if (!event || Object.prototype.toString.call(event.data) !== '[object ArrayBuffer]' || event.data.byteLength < 1)
                 return;
-            if (this._lmV7) {
-                this._lmV7.onData(event.data);
-                return;
-            }
             var message = new DataView(event.data);
             var opcode = message.getUint8(0);
             var isAltSock = altIdx >= 0 && this === self.sockets[altIdx];
@@ -1359,11 +1323,6 @@ if (!window.recovery) {
                     return;
                 for (; s.queue.length > 0;) {
                     var data = s.queue.shift();
-                    /* /delta7: LM's packet becomes Delta's (or state only), never sent as it is */
-                    if (s._lmV7) {
-                        s._lmV7.fromApp(data);
-                        continue;
-                    }
                     var isAltSend = altIdx >= 0 && s === self.sockets[altIdx];
                     if (!isAltSend && !isLegacyPrimaryPacket(new DataView(data)))
                         continue;
@@ -1431,10 +1390,7 @@ if (!window.recovery) {
             var socketCloseListener = function () {
                 if (_lmClosed)
                     return;
-                var useV7 = i === masterid && lmRelayV7Wanted();
-                /* /delta7 gets no subprotocol: Delta's is its own transformed fingerprint, never imitated */
-                var so = (self.sockets[i] = (useV7 ? new self.WebSocket(LM_RELAY_V7_URL) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)));
-                so._lmV7 = useV7 ? v7Transport(so) : null;
+                var so = (self.sockets[i] = new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined));
                 so._lmOpened = false;
                 so._lmProtoReady = false;
                 so._lmAliasSentPid = 0;
@@ -1462,11 +1418,11 @@ if (!window.recovery) {
                         if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1)
                             return;
                         try {
-                            if (!isAlt && !so._lmV7 && altUrl && (so.bufferedAmount || 0) > 262144) {
+                            if (!isAlt && altUrl && (so.bufferedAmount || 0) > 262144) {
                                 throw new Error('Relay socket keepalive backpressure stalled');
                             }
                             so.send(1);
-                            if (!isAlt && !so._lmV7 && altUrl && (so.bufferedAmount || 0) > 0) {
+                            if (!isAlt && altUrl && (so.bufferedAmount || 0) > 0) {
                                 armDrainTimer(so);
                             }
                             if (isAlt) {
@@ -1504,9 +1460,6 @@ if (!window.recovery) {
                         return;
                     _lmRetryDelay = 0;
                     so._lmOpened = true;
-                    /* /delta7: Delta's handshake first; the party data below only fills its state */
-                    if (so._lmV7)
-                        so._lmV7.onOpen();
                     if (isAlt) {
                         if (self._lmAltFullMode) {
                             activateAltFull(so);
@@ -1519,7 +1472,7 @@ if (!window.recovery) {
                             so.imAlive();
                         return;
                     }
-                    if (!so._lmV7 && altUrl) {
+                    if (altUrl) {
                         clearProtoTimer(so);
                         clearEchoTimer(so);
                         clearPongTimer(so);
@@ -1539,7 +1492,7 @@ if (!window.recovery) {
                         /* Primary reopened while Rust is active: prove readiness (opcode 0) before switching back */
                         replayMasterRecovery(so);
                         self.sendAll();
-                        if (!so._lmV7 && !_lmClosed && self.sockets[i] === so && so.readyState === 1)
+                        if (!_lmClosed && self.sockets[i] === so && so.readyState === 1)
                             so.imAlive();
                         return;
                     }
@@ -1553,11 +1506,6 @@ if (!window.recovery) {
                      * Mod's app-ppv7.js) sent all of it in that onopen; the replay sent most of it again */
                     if (!(appOpen && self._lmOpenOwner === true))
                         for (var opcode in self.cached) {
-                            if (so._lmV7) {
-                                if (self.sockets[i] === so)
-                                    so._lmV7.fromApp(self.cached[opcode].buffer);
-                                continue;
-                            }
                             var op = Number(opcode);
                             if (op === 20)
                                 continue; /* metadata waits for opcode 0 ID assignment */
@@ -1574,15 +1522,11 @@ if (!window.recovery) {
                             }
                         }
                     self.sendAll();
-                    /* /delta7 keeps alive with the server's 246 ping, not LM's text "1" */
-                    if (!so._lmV7 && !_lmClosed && self.sockets[i] === so && so.readyState === 1)
+                    if (!_lmClosed && self.sockets[i] === so && so.readyState === 1)
                         so.imAlive();
                 };
-                so.onclose = function (ev) {
+                so.onclose = function () {
                     if (_lmClosed || self.sockets[i] !== so)
-                        return;
-                    /* /delta7 closed before its registration: the session falls back to /ws */
-                    if (so._lmV7 && so._lmV7.onClose(ev))
                         return;
                     //console.log('[Router]: disconnected', s);
                     clearProtoTimer(so);
@@ -1605,7 +1549,7 @@ if (!window.recovery) {
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = null;
-                    if (!isAlt && i === masterid && altUrl && !so._lmV7) {
+                    if (!isAlt && i === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
                     /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
@@ -1622,436 +1566,6 @@ if (!window.recovery) {
                     }, _lmDelay);
                 };
             };
-            /* The /delta7 transport of the inner socket so: Delta's handshake (two zero bytes, the server's
-             * 0 with our u16 connection id), one tab registration (1 -> the server's 1 with our u16 player
-             * id), the room (9), our player (16, quadrant always -1), chat (25), waves (45), the pong (247)
-             * and others' quadrants (42, read only), all in Delta's layouts (protocols/ppv7.js). The application keeps speaking LM's /ws
-             * packets: fromApp keeps what they say and sends Delta's form, onData gives it LM's form of
-             * Delta's. Never: server-sent code (248/252), the freeze (253), the local IP (133), the mod
-             * detector (134), WebRTC. Every handler and timer checks that so is still this relay's
-             * socket (live), so a replaced socket writes nothing. */
-            function v7Transport(so) {
-                var C = lmPpv7Codec;
-                var sent = {};
-                var peers = {}, peerCount = 0;
-                var st = {
-                    conn: -1, tab: Math.floor(Math.random() * 2147483647) + 1, pid: 0,
-                    nick: '', skin: '', cColor: null, pColor: null, x: null, y: null, mass: 0, alive: false,
-                    room: ['', '', '', 'FFA', ''], token16: false, roomSent: '',
-                    timer: null, roomTimer: null, openedAt: 0, firstOp: -1,
-                    stop: stop, onOpen: onOpen, onClose: onClose, onData: onData, fromApp: fromApp, sendWave: sendWave
-                };
-                /* no handshake and registration within 8 s: fall back */
-                st.timer = setTimeout(function () {
-                    st.timer = null;
-                    if (live() && !st.pid)
-                        fallback('timeout');
-                }, 8000);
-                return st;
-                function live() {
-                    return !_lmClosed && self.sockets[i] === so && so._lmV7 === st;
-                }
-                function stop() {
-                    if (st.timer !== null)
-                        clearTimeout(st.timer);
-                    if (st.roomTimer !== null)
-                        clearTimeout(st.roomTimer);
-                    st.timer = st.roomTimer = null;
-                }
-                function out(buf) {
-                    if (!live() || so.readyState !== 1)
-                        return;
-                    try {
-                        so.send(buf);
-                    }
-                    catch (e) {
-                        if (so.readyState < 2) {
-                            try {
-                                so.close();
-                            }
-                            catch (eClose) { }
-                        }
-                    }
-                }
-                /* a packet in LM's /ws form to the application (its relay onmessage) */
-                function deliver(buf) {
-                    if (!live() || typeof self.settedOnmsg !== 'function')
-                        return;
-                    try {
-                        self.settedOnmsg({ data: buf });
-                    }
-                    catch (e) { }
-                }
-                /* why it fell back, for the console line: the close (code, reason, wasClean), the stage
-                 * reached, how long the socket was open and the first server opcode */
-                function diag(ev) {
-                    var parts = [];
-                    if (ev && typeof ev.code === 'number') {
-                        parts.push('code ' + ev.code + (ev.reason ? ', reason "' + String(ev.reason).slice(0, 120) + '"' : ', no reason') + ', wasClean ' + !!ev.wasClean);
-                    }
-                    parts.push(st.pid ? 'after op 1 (player id ' + st.pid + ')' : st.conn >= 0 ? 'after op 0 (connection id ' + st.conn + ')' :
-                        st.firstOp < 0 ? 'before any server message' : 'before op 0');
-                    parts.push(st.openedAt ? 'open ' + Math.max(0, Date.now() - st.openedAt) + ' ms' : 'never opened');
-                    parts.push(st.firstOp < 0 ? 'no server opcode' : 'first server opcode ' + st.firstOp);
-                    return ' (' + parts.join('; ') + ')';
-                }
-                /* the session goes to /ws: one console line and one toast, then this socket's place gets a
-                 * /ws socket at once (lmRelayV7Wanted is false from now on) */
-                function fallback(reason, ev) {
-                    if (!live())
-                        return;
-                    var w = window;
-                    if (!w._lmRelayV7Off) {
-                        w._lmRelayV7Off = reason;
-                        console.log('[Relay] /delta7 fallback to /ws: ' + LM_RELAY_V7_REASONS[reason] + diag(ev));
-                        try {
-                            if (typeof toastr !== 'undefined' && toastr && typeof lmT === 'function') {
-                                var why = reason === 'captcha' ? lmT('game1.relay.v7Reason.captcha') : reason === 'disconnect' ? lmT('game1.relay.v7Reason.disconnect') :
-                                    reason === 'timeout' ? lmT('game1.relay.v7Reason.timeout') : lmT('game1.relay.v7Reason.closed');
-                                toastr.warning(lmT('game1.relay.v7Fallback', { reason: why }));
-                            }
-                        }
-                        catch (e) { }
-                    }
-                    stop();
-                    so.onopen = so.onmessage = so.onclose = so.onerror = null;
-                    so.queue.length = 0;
-                    so.playerID = 0;
-                    if (so.readyState < 2) {
-                        try {
-                            so.close();
-                        }
-                        catch (e) { }
-                    }
-                    socketCloseListener();
-                }
-                function onOpen() {
-                    st.openedAt = Date.now() || 1;
-                    out(C.v7Handshake());
-                }
-                /* true: handled (the fallback); else the usual reconnect, again to /delta7 */
-                function onClose(ev) {
-                    if (!st.pid) {
-                        fallback('closed', ev);
-                        return true;
-                    }
-                    stop();
-                    return false;
-                }
-                function peer(pid, conn) {
-                    if (!(pid in peers)) {
-                        if (peerCount >= 256) {
-                            peers = {};
-                            peerCount = 0;
-                        }
-                        peerCount++;
-                    }
-                    peers[pid] = conn;
-                }
-                /* LM's chat line (opcode 100): [100][type][u32 sender][u32 target][UTF-16 "nick: text"] */
-                function lmChat(type, sender, target, line) {
-                    var v = new DataView(new ArrayBuffer(10 + 2 * line.length));
-                    v.setUint8(0, 100);
-                    v.setUint8(1, type);
-                    v.setUint32(2, sender >>> 0, true);
-                    v.setUint32(6, target >>> 0, true);
-                    for (var k = 0; k < line.length; k++)
-                        v.setUint16(10 + 2 * k, line.charCodeAt(k), true);
-                    return v.buffer;
-                }
-                /* our 16 record: what changed since the last one (all of it after the registration) */
-                function players(full) {
-                    if (!st.pid || st.conn < 0 || !live())
-                        return;
-                    /* quadrant: always -1 (unknown), as Delta when it cannot tell. Delta's quadrant is its own
-                     * orientation vote (4 slots); LM computes none of that kind and never votes in it */
-                    var q = -1;
-                    var rec = { playerID: st.pid, clientID: st.conn };
-                    if (full || sent.nick !== st.nick)
-                        rec.nick = sent.nick = st.nick;
-                    if (full || sent.skin !== st.skin)
-                        rec.customSkin = sent.skin = st.skin;
-                    if (st.cColor !== null && (full || sent.cColor !== st.cColor))
-                        rec.customColor = sent.cColor = st.cColor;
-                    if (st.pColor !== null && (full || sent.pColor !== st.pColor))
-                        rec.pColor = sent.pColor = st.pColor;
-                    if (st.x !== null && st.y !== null && (full || sent.x !== st.x || sent.y !== st.y || sent.mass !== st.mass)) {
-                        rec.x = sent.x = st.x;
-                        rec.y = sent.y = st.y;
-                        rec.mass = sent.mass = st.mass;
-                    }
-                    if (full || sent.alive !== st.alive)
-                        rec.alive = sent.alive = st.alive;
-                    if (full || sent.quad !== q)
-                        rec.quadrant = sent.quad = q;
-                    var b = C.v7Players(rec);
-                    if (b)
-                        out(b);
-                }
-                /* the room once the connection is established, at most once per turn (LM sends its parts
-                 * one by one: 11, 15, 16, then 9) and only when it changed, unless forced */
-                function sendRoom(force) {
-                    if (!live() || st.conn < 0)
-                        return;
-                    var r = st.room, key = r.join('\n');
-                    if (!force && key === st.roomSent)
-                        return;
-                    st.roomSent = key;
-                    out(C.v7Room(r[0], r[1], r[2], r[3], r[4]));
-                }
-                function queueRoom() {
-                    if (st.roomTimer !== null)
-                        return;
-                    st.roomTimer = setTimeout(function () {
-                        st.roomTimer = null;
-                        sendRoom(false);
-                    }, 0);
-                }
-                /* UTF-16 units from byte at to the end (strToBuff, no end mark), at most 1024 */
-                function units(v, at) {
-                    var s = '';
-                    for (var o = at; o + 1 < v.byteLength && s.length < 1024; o += 2)
-                        s += String.fromCharCode(v.getUint16(o, true));
-                    return s;
-                }
-                function color(s) {
-                    return /^#[0-9a-fA-F]{6}$/.test(s) ? parseInt(s.slice(1), 16) : null;
-                }
-                function fromApp(data) {
-                    if (!live() || !data || !data.byteLength)
-                        return;
-                    try {
-                        var v = new DataView(data), op = v.getUint8(0);
-                        switch (op) {
-                            case 1: /* spawn */
-                            case 2: /* death */
-                                st.alive = op === 1;
-                                players(false);
-                                return;
-                            case 10:
-                                st.nick = units(v, 1);
-                                players(false);
-                                return;
-                            case 12:
-                                st.skin = units(v, 1);
-                                players(false);
-                                return;
-                            case 13:
-                                st.cColor = color(units(v, 1));
-                                players(false);
-                                return;
-                            case 14:
-                                st.pColor = color(units(v, 1));
-                                players(false);
-                                return;
-                            case 11:
-                                st.room[1] = units(v, 1).substring(0, 255);
-                                queueRoom();
-                                return;
-                            case 15:
-                                st.room[4] = units(v, 1).substring(0, 255);
-                                queueRoom();
-                                return;
-                            case 16: /* the server token as Delta's token (base64 where Delta's is) */
-                                st.room[0] = units(v, 1).substring(0, 255);
-                                st.token16 = true;
-                                queueRoom();
-                                return;
-                            case 17:
-                                st.room[2] = units(v, 1).substring(0, 255);
-                                queueRoom();
-                                return;
-                            case 18:
-                                st.room[3] = units(v, 1).substring(0, 255);
-                                queueRoom();
-                                return;
-                            case 9: { /* LM's room: 5 x (u8 length, UTF-16): token, tag, region, raw mode, party */
-                                var f = [], o = 1;
-                                for (var n = 0; n < 5; n++) {
-                                    if (o >= v.byteLength)
-                                        return;
-                                    var len = v.getUint8(o++), s = '';
-                                    if (o + len * 2 > v.byteLength)
-                                        return;
-                                    for (var k = 0; k < len; k++, o += 2)
-                                        s += String.fromCharCode(v.getUint16(o, true));
-                                    f.push(s);
-                                }
-                                if (!st.token16)
-                                    st.room[0] = f[0];
-                                st.room[1] = f[1];
-                                if (f[2])
-                                    st.room[2] = f[2];
-                                st.room[3] = C.modeLabel(f[3]);
-                                st.room[4] = f[4];
-                                queueRoom();
-                                return;
-                            }
-                            case 20: {
-                                var d = C.read20(v);
-                                if (!d)
-                                    return;
-                                st.nick = d.nick;
-                                st.skin = d.skinURL;
-                                st.cColor = color(d.customColor);
-                                st.pColor = color(d.defaultColor);
-                                players(false);
-                                return;
-                            }
-                            case 30: /* only plain 17-byte positions belong to /delta7; 0x4C multibox goes only via Agile */
-                                if (v.byteLength !== 17)
-                                    return;
-                                st.x = v.getInt32(5, true);
-                                st.y = v.getInt32(9, true);
-                                st.mass = v.getUint32(13, true);
-                                players(false);
-                                return;
-                            case 100: {
-                                if (v.byteLength < 10)
-                                    return;
-                                var type = v.getUint8(1), target = v.getUint32(6, true), line = units(v, 10);
-                                if (target !== 0) {
-                                    lmRelayV7Once('target', 'has no targeted chat: the line was not sent');
-                                    return;
-                                }
-                                if (type !== 101) {
-                                    /* LM's team commands (102) have no /delta7 form: shown here only */
-                                    lmRelayV7Once('cmd', 'has no Legend Mod team commands: shown here only');
-                                    deliver(lmChat(type, so.playerID, 0, line));
-                                    return;
-                                }
-                                if (!st.pid || st.conn < 0)
-                                    return;
-                                /* Delta shows no line whose nick is empty or over 15 characters */
-                                var sep = line.indexOf(': ');
-                                var nick = Array.from(sep >= 0 ? line.slice(0, sep) : '').slice(0, 15).join('') || 'Unnamed';
-                                out(C.v7Chat(1, st.conn, st.pid, 0, nick, sep >= 0 ? line.slice(sep + 2) : line));
-                                return;
-                            }
-                            case 45:
-                                sendWave(data);
-                                return;
-                        }
-                        /* 0 and 5 (LM's handshake), 3 (join), 41 and 42 (LM's sector request and answer, not
-                         * Delta's orientation vote): no /delta7 form */
-                    }
-                    catch (e) { }
-                }
-                function sendWave(_data) {
-                    return false;
-                }
-                function onData(buf) {
-                    if (!live())
-                        return;
-                    try {
-                        var v = new DataView(buf), op = v.getUint8(0);
-                        if (st.firstOp < 0)
-                            st.firstOp = op;
-                        switch (op) {
-                            case 0: /* established: our connection id */
-                                if (v.byteLength < 3 || st.conn >= 0)
-                                    return;
-                                st.conn = v.getUint16(1, true);
-                                console.log('[Relay] /delta7 connected id=' + st.conn);
-                                out(C.v7RegisterTab(st.tab));
-                                sendRoom(true);
-                                return;
-                            case 1: { /* a tab registered: our player id */
-                                if (v.byteLength < 7)
-                                    return;
-                                var cb = v.getUint32(1, true), pid = v.getUint16(5, true);
-                                if (cb !== st.tab || st.pid || !pid) {
-                                    if (pid && pid !== st.pid)
-                                        out(C.v7RemoveTab(pid));
-                                    return;
-                                }
-                                st.pid = pid;
-                                so.playerID = pid;
-                                if (st.timer !== null)
-                                    clearTimeout(st.timer);
-                                st.timer = null;
-                                var id = new DataView(new ArrayBuffer(5));
-                                id.setUint8(0, 0);
-                                id.setUint32(1, pid, true);
-                                deliver(id.buffer);
-                                players(true);
-                                /* the application answers LM's 1 with its player data (20) */
-                                deliver(new Uint8Array([1]).buffer);
-                                return;
-                            }
-                            case 12:
-                                deliver(buf);
-                                return;
-                            case 16: {
-                                var kept = C.v7Without16(v, st.pid, function (rec) {
-                                    if (rec.clientID !== undefined)
-                                        peer(rec.playerID, rec.clientID);
-                                });
-                                if (kept)
-                                    deliver(kept === v ? buf : kept.buffer);
-                                return;
-                            }
-                            case 25: {
-                                var c = C.v7ReadChat(v);
-                                if (c)
-                                    deliver(lmChat(c.type === 2 ? 102 : 101, c.playerID, c.targetID, c.nick + ': ' + c.text));
-                                return;
-                            }
-                            /* 41 (someone asks for our quadrant): not answered, LM has no Delta quadrant */
-                            case 42: { /* a connection's quadrant: to its players as a 16 quadrant record (read16
-                                        * takes flag 8 as the teammate's orientation, lbgpi) */
-                                if (v.byteLength < 6)
-                                    return;
-                                var from = v.getUint16(1, true), quad = v.getUint8(5);
-                                if (quad > 3)
-                                    return;
-                                for (var key in peers) {
-                                    if (peers[key] !== from)
-                                        continue;
-                                    var b = C.v7Players({ playerID: +key, clientID: 0, quadrant: quad });
-                                    if (b)
-                                        deliver(b);
-                                }
-                                return;
-                            }
-                            case 45: { /* our echo carries our player id twice, as LM's own waves do (lmWaveSeen); receive-only legacy 4..8 */
-                                if (v.byteLength < 14 || v.getUint8(5) < 4 || v.getUint8(5) >= 9)
-                                    return;
-                                var w = buf.slice(0);
-                                var wv = new DataView(w);
-                                if (st.pid && wv.getUint16(1, true) === st.conn && wv.getUint16(3, true) === st.pid)
-                                    wv.setUint16(1, st.pid, true);
-                                if (typeof self.settedOnmsg === 'function' && live()) {
-                                    try {
-                                        self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: so._lmConnGen || relayGen });
-                                    }
-                                    catch (e) { }
-                                }
-                                return;
-                            }
-                            case 246:
-                                if (v.byteLength >= 5)
-                                    out(C.v7Pong(v.getUint32(1, true)));
-                                return;
-                            case 15:
-                                fallback('captcha');
-                                return;
-                            case 254:
-                                fallback('disconnect');
-                                return;
-                            case 248:
-                            case 252:
-                                lmRelayV7Once('code', 'ignored server-sent code (opcode ' + op + ')');
-                                return;
-                            case 253:
-                                lmRelayV7Once('freeze', 'ignored the freeze opcode 253');
-                                return;
-                        }
-                        /* 249 (smap), 251 (region), 255 and anything else: nothing to do */
-                    }
-                    catch (e) { }
-                }
-            }
             socketCloseListener();
         };
         var query = '';
@@ -2074,10 +1588,7 @@ if (!window.recovery) {
             query = '?' + r + m + s;
         }
         catch (e) { }
-        //this.sockets.push(this.url)
         var masterid = this.sockets.push(('wss://snez.dev:8080/ws' + query).replace('snez.dev:8080', 'chat.delt.io'));
-        //this.sockets.push('')
-        //this.sockets.push("wss://map-srv.fly.dev/ws"+query);
         window.ogarioWS = this;
         /* Restore the native constructor only if this wrapper still owns the global.
          * application remembers this constructor for later team relay replacements. */

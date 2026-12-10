@@ -461,25 +461,18 @@ interface LmApplication {
     /* Date.now() since the target is dead (0: alive or none) */
     _lmTargetDeadAt?: number;
     connect(): void;
-    Socket3connect(srv: unknown): void;
-    SLGconnect(srv: unknown): void;
-    SLGconnect2(srv: unknown): void;
     closeConnection(keepRecovery?: boolean): void;
-    closeSLGConnection(): void;
     reconnect(): void;
     isSocketOpen(): boolean;
     /* r can send now: open, and for the relay wrapper (isFake) one of its sockets open */
     _lmRelayOpen(r: { readonly readyState: number; isFake?: boolean; sockets?: LmOgarioWs['sockets'] } | null | undefined): boolean;
-    isSLGSocketOpen(): boolean;
     /* appends value as a varint (7 bits per byte) */
     writeUint32(data: number[], value: number): void;
     createView(value: number): DataView;
     /* opcode + UTF-16 string */
     strToBuff(offset: number, str: string): DataView;
     sendBuffer(value: DataView): void;
-    sendSLG(i: unknown, t: unknown): void;
     handleMessage(message: MessageEvent): void;
-    handleSLGMessage(message: unknown): void;
     readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     readPlayerRemove(view: DataView): void;
     /* false: 250 teammates and none of them can be dropped */
@@ -547,10 +540,6 @@ interface LmApplication {
     sendPartyData(): void;
     sendPlayerUpdate(): void;
     sendPlayerPosition(): void;
-    /* an object sent hidden in a game-server chat line (opcode 99) */
-    sendChatInvisibleData(dataObj: Record<string, unknown>): void;
-    sendSocket3Info(type: string, message: unknown): void;
-    sendSocket3Position(): void;
     _lmLocalSpfx?: string;
     _lmLocalSpfxNick?: string;
     _lmRemoteEffects?: Record<number, LmRemoteSpfx>;
@@ -1111,16 +1100,6 @@ interface LmFullscreenElement extends HTMLElement {
 
 /* Legacy page globals: assigned without a declaration (or only as window.X) by several old files,
  * or set by the language packs; strings / objects of no contract (the page's compatibility boundary) */
-/* engine/core/agar-config/agar-actions.js: the team relay socket. No writer assigns a socket since
- * Socket3connect became a stub (0b5958212): app-ppv7.js closes and nulls it, the readers keep their null
- * checks */
-interface LmTeamRelaySocket {
-    readyState: number;
-    send(data: string): void;
-    close(): void;
-    onmessage: ((ev: MessageEvent) => void) | null;
-}
-declare var Socket3: LmTeamRelaySocket | null | undefined;
 declare var clanpass: string | null;      /* modules/boot/boot-state.js (?pass=) */
 declare var MSGCOMMANDS: string;          /* modules/boot/boot-state.js, modules/chat/chat-embeds.js */
 declare var MSGCOMMANDS2: string;         /* modules/chat/chat-embeds.js */
@@ -1327,11 +1306,9 @@ interface Window {
     celebrationDay: string;
     /* utils/ModAnniversary/ModAnniversaryBanner.js (#138): the banner script ran on this page (once at most) */
     _lmModAnniversaryRan?: boolean;
-    /* ui/team-panels.js: the invisible team data in chat, the fullscreen state, the embed passed
+    /* ui/team-panels.js: the fullscreen state, the embed passed
      * once, the Team panel's rotation (manual choice, locked: world/ws-client.js resets both) and the
      * menu panels a window hid */
-    encodeLMInvisibleData: (dataObj: unknown) => string | null;
-    decodeLMInvisibleData: (str: unknown) => unknown;
     fullornot: boolean;
     preEmbPass: boolean;
     manualRotation: number | undefined;

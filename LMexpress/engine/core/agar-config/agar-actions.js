@@ -1630,8 +1630,6 @@ window.bots = {
 };
 /* nick -> effect; no prototype, so nicks such as "map", "length" or "__proto__" are plain keys */
 SpecialEffectPlayers = Object.create(null);
-var Socket3;
-window.socket3NumberTries = 0;
 window.agarversion = "v15/10935/";
 window.getLatestID = "10935";
 /* a blocked storage throws: null, as nothing stored (a throw stopped this file). Inline: ogario.v4.js can

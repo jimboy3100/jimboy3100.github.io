@@ -3630,5 +3630,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const themeAfterKeep = JSON.parse(st.getItem('ogarioThemeSettings')).mainColor;
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings', started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222', J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
 }
+// #184 SOCK-13: retired relayDeltaV7 removed from defaults, schema, storage loader & UI; old saved/imported true/false discarded cleanly
+{
+    const g = ctx;
+    const defs = g.defaultmapsettings;
+    const schema = g.LM_SETTINGS_SCHEMA;
+    const fold = g.lmFoldLegacySettings;
+    const noDefaultOrSchema = !('relayDeltaV7' in defs) && !('relayDeltaV7' in schema);
+    const oldTrue = { showGrid: true, relayDeltaV7: true };
+    const oldFalse = { showGrid: false, relayDeltaV7: false };
+    const foldedTrue = fold(oldTrue) === true && !('relayDeltaV7' in oldTrue) && oldTrue.showGrid === true;
+    const foldedFalse = fold(oldFalse) === true && !('relayDeltaV7' in oldFalse) && oldFalse.showGrid === false;
+    const io = g.LM.settings;
+    const lsImp = ctx.localStorage = makeStorage();
+    lsImp.setItem('ogarioSettings', JSON.stringify({ relayDeltaV7: true, showGrid: false }));
+    vm.runInContext('application.loadSettings()', ctx);
+    io.importSet('relayDeltaV7', true);
+    const loadedClean = !('relayDeltaV7' in defs) && JSON.parse(lsImp.getItem('ogarioSettings') || '{}').relayDeltaV7 === undefined;
+    const menuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8');
+    const noUiOption = menuSrc.indexOf('relayDeltaV7') < 0;
+    check('#184 SOCK-13: relayDeltaV7 retired from defaults, schema, UI and stripped from loaded/imported settings', noDefaultOrSchema && foldedTrue && foldedFalse && loadedClean && noUiOption, J({ noDefaultOrSchema, foldedTrue, foldedFalse, loadedClean, noUiOption }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

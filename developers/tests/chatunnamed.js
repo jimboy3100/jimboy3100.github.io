@@ -783,28 +783,13 @@ const msgText = (html) => {
         const rUp = b.app.sendChatMessage(101, 'hi team');
         check('relay chat: not sent (false) while the relay wrapper\'s socket is closed or connecting; sent once it is open', rDown === false && rConnecting === false && rUp === true && relaySent.length === 1, JSON.stringify({ rDown, rConnecting, rUp, sent: relaySent.length }));
     }
-    // sendChatInvisibleData (app-ppv7.js, every 10 s with a special effect skin) sent a UTF-16 chat 99 to Expanding
-    // Land, which reads it as UTF-8 (unreadable) and restarts its 2 s chat window even for a line it drops: a line
-    // typed right after was lost; it goes to the other private servers only
+    // #184 SOCK-07: legacy sendChatInvisibleData, encodeLMInvisibleData and decodeLMInvisibleData retired after Agile #182 migration;
+    // genuine game chat (sendChatMessage) remains functional
     {
-        const sent = [];
-        const conn = {};
-        const ictx = vm.createContext({ DataView, ArrayBuffer, String, window: {} });
-        ictx.window.legendmod = conn;
-        ictx.window.encodeLMInvisibleData = () => '﻿​‌​';
-        vm.runInContext(mainAst.symbol('_isExpandingLandClient') + '\nvar application = { createView: function (n) { return new DataView(new ArrayBuffer(n)); } };\n' +
-            'var inv = ({' + mainAst.members('sendChatInvisibleData') + '});', ictx);
-        const send = (o) => {
-            for (const k of Object.keys(conn))
-                delete conn[k];
-            Object.assign(conn, o, { sendMessage: () => { sent.push({ ws: String(o.ws) }); return true; } });
-            vm.runInContext('inv.sendChatInvisibleData({ com: "info" })', ictx);
-        };
-        send({ ws: 'el-flag', integrity: false, serverType: 'imsolo', isLegendWorld: true });
-        send({ ws: 'el-type', integrity: false, serverType: 'expandingland', isLegendWorld: false });
-        send({ ws: 'imsolo', integrity: false, serverType: 'imsolo', isLegendWorld: false });
-        send({ ws: 'agario', integrity: true, serverType: 'agario', isLegendWorld: false });
-        check('invisible data (chat 99): never to Expanding Land (its 2 s chat window), still to another private server', sent.map((s) => s.ws).join() === 'imsolo', JSON.stringify(sent));
+        const ppv7Src = fs.readFileSync(path.join(_root, 'LMexpress/engine/core/app/app-ppv7.js'), 'utf8');
+        const tpSrc = fs.readFileSync(path.join(_root, 'LMexpress/engine/core/ui/team-panels.js'), 'utf8');
+        const retiredOk = !/sendChatInvisibleData/.test(ppv7Src) && !/encodeLMInvisibleData|decodeLMInvisibleData/.test(tpSrc);
+        check('#184 SOCK-07: obsolete sendChatInvisibleData and invisible encoders retired from app-ppv7 and team-panels', retiredOk, JSON.stringify({ retiredOk }));
     }
     // #61: sendCommand shares 500ms rate limit, works with relay absent + game open, updates EL 2s cooldown only on success, obeys tag
     {

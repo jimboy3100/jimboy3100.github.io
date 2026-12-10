@@ -1095,7 +1095,6 @@
                         }, 10000));
                         acquired.push(setInterval(function () {
                             app.updateTeamPlayers();
-                            //application.sendSocket3Position(); // DO NOT SEND SECONDARY SOCKET POSITION
                         }, this.updateInterval));
                         app._lmIntervalsSet = true;
                     }

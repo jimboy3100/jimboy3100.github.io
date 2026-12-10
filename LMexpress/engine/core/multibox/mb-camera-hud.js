@@ -143,7 +143,7 @@ function lmUnitCellsInto(n, out) {
     return out;
 }
 /** "My position" for what says where you are (LMEvents.api.getPosition, the
- * team position, Agar Tool, Socket3 "pos"): the centre of the own cells of the player you control
+ * team position, Agar Tool): the centre of the own cells of the player you control
  * while it is alive, else the main player's, else the camera. LM.playerX/Y is the camera
  * (setView), which follows the focused unit or the middle of both players. Same frame as
  * LM.playerX/Y (add mapOffsetX/Y as before); a multibox unit counts only once it has a place on

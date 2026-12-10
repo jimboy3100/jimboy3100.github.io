@@ -2897,21 +2897,21 @@ async function runRest(): Promise<void> {
     {
         const fnSrc = testHelpers.codeBlock(rd('LMexpress/engine/core/ui/team-panels.js'), 'function repeatSendingSpecialSkins() {');
         const sends = (nick: string, tag: string, lic: string | null): boolean => {
-            let sent = false;
+            let sent = '';
             const vals: Record<string, string> = { '#nick': nick, '#clantag': tag };
             const tCtx: Record<string, unknown> = {
                 document: { hidden: false },
                 localStorage: { getItem: () => 'SomeShopEffect' },
                 $: (sel: string) => ({ val: () => vals[sel] }),
                 clanTagLc: 'ZZX', proLicenceUID: lic, tempAnimatedCoolArray: [],
-                application: { lastSentNick: '', sendSocket3Info: () => { sent = true; } },
+                application: { lastSentNick: '', setLocalSpecialEffect: (id: string) => { sent = id; return true; } },
                 SpecialEffectPlayers: {}, animateCustomSkin() { }
             };
             tCtx.window = tCtx;
             vm.createContext(tCtx);
             testHelpers.loadNamespace(tCtx); /* the stored effect through window.lmUtil.lsGet */
             (vm.runInContext('(' + fnSrc + ')', tCtx) as () => void)();
-            return sent;
+            return sent === 'SomeShopEffect';
         };
         check('effect skins: the clan route is the ℄ symbol with the clan tag (not \'?\'); without them only a licence sends the effect',
             !!fnSrc && sends('℄Jim', 'ZZX', null) && !sends('?Jim', 'ZZX', null) && !sends('℄Jim', 'other', null) &&
@@ -3386,7 +3386,6 @@ async function runRest(): Promise<void> {
             };
             const startupId = 'skin_custom__startup_fixture', onlineId = 'skin_custom__online_fixture';
             const startupUrl = resolver.officialCustomUrl(startupId), onlineUrl = resolver.officialCustomUrl(onlineId);
-            sCtx.noOgarioSocket = true;
             world.vanillaskins('StartupFixture', startupId, '#ff4455');
             await settleSkinJobs();
             const startupCached = app.customSkinsCache[startupUrl];
@@ -3414,14 +3413,13 @@ async function runRest(): Promise<void> {
             const opened = relay.socket;
             if (opened && opened.onopen) {
                 opened.readyState = 1;
-                sCtx.noOgarioSocket = false;
                 opened.onopen();
             }
             world.vanillaskins('OnlineFixture', onlineId, '#ff5566');
             await settleSkinJobs();
             const onlineCached = app.customSkinsCache[onlineUrl];
             fail();
-            const relayDown = socks.length === 3 && sCtx.noOgarioSocket === true &&
+            const relayDown = socks.length === 3 && !!relay.socket && relay.socket.readyState === 3 &&
                 relay.customSkinsMap === sharedMap && relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
                 (sCtx.ogario as { play: boolean }).play === true && !!startupCached && !!onlineCached &&
                 downloads.indexOf(onlineUrl) >= 0;
@@ -4869,7 +4867,7 @@ async function runRest(): Promise<void> {
         shopCtx.LM = shopCtx.legendmod;
         vm.createContext(shopCtx);
         const appCode = ['_lmIsSpfxFormatValid', '_lmSpfxCatalogReady', '_lmIsSpfxIdValid', '_lmCanUseSpecialEffect',
-            '_lmSetSpfxSlot', '_lmApplySpfxBindings', 'setLocalSpecialEffect', 'syncSpecialEffect', 'sendSocket3Info']
+            '_lmSetSpfxSlot', '_lmApplySpfxBindings', 'setLocalSpecialEffect', 'syncSpecialEffect']
             .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n');
         vm.runInContext('var application = ({' + appCode + ', lastSentNick: "ShopTester", serverIP: "ws://1.2.3.4:443", serverToken: "r1", teamPlayers: []});\n' +
             'function showSuccess(m) { toastr.success(m); }\n' +

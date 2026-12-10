@@ -38,36 +38,6 @@
             this.sendPlayerJoin();
         },
         play() {
-            if (window.noOgarioSocket) {
-                console.log('New Socket 3 data sent');
-                if (window.noOgarioSocket) {
-                    //Socket3.send(JSON.stringify({ com: "sendPlayerSkinURL", nick: ogarcopythelb.nick, token: application.serverToken, tag: ogarcopythelb.clanTag, skin: ogarcopythelb.skinURL, color: ogarcopythelb.color, id: customLMID, x: application.getPlayerX(), y: application.getPlayerY(), mass: legendmod.playerMass}));
-                    /* where you are and that player's mass (lmMyPosition, as sendSocket3Position), not
-                     * the camera; the frame of getPlayerX/Y (mapOffsetX/Y added) */
-                    var _lmMe = typeof lmMyPosition === 'function' ? lmMyPosition() : null;
-                    var temp = {
-                        com: "sendPlayerSkinURL",
-                        nick: ogarcopythelb.nick,
-                        token: application.serverToken,
-                        tag: ogarcopythelb.clanTag,
-                        skin: ogarcopythelb.skinURL,
-                        color: ogarcopythelb.color,
-                        //id: customLMID,
-                        //id: application.playerID,
-                        id: window.unescape(window.encodeURIComponent(application.lastSentNick)),
-                        x: _lmMe ? _lmMe.x + ogario.mapOffsetX : application.getPlayerX(),
-                        y: _lmMe ? _lmMe.y + ogario.mapOffsetY : application.getPlayerY(),
-                        mass: _lmMe ? _lmMe.mass : application.getMass()
-                    };
-                    if (Socket3 && Socket3.readyState === 1) {
-                        Socket3.send(JSON.stringify({
-                            //"toH": "legendmod",
-                            "toH": $("#server-token").val() + "3",
-                            "msg": temp
-                        }));
-                    }
-                }
-            }
             this.setPlayerSettings();
             this.setParty();
             if (this.isSocketOpen())

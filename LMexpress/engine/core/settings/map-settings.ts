@@ -285,7 +285,6 @@ var defaultmapsettings: LmSettingsValues = {
     x16Sound: false,              /* sound when the own cells reach 16 pieces */
     non16Sound: false,            /* sound when they merge back below 16 */
     agarToolTeam: false,          /* AgarTool players with my tag as teammates: team list, minimap, chat (LMexpress/modules/agartool.js) */
-    relayDeltaV7: false,          /* team relay on Delta's /delta7 protocol instead of /ws, falls back to /ws (standby-server.js) */
     /* Settings > Sounds volumes, 0..1: the sound's own volume x master; 1 = unchanged */
     volMaster: 1,
     volChat: 1,                   /* chat message sound */
@@ -577,7 +576,6 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     x16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     non16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     agarToolTeam: { owner: 'agartool (modules/agartool)', consumers: ['agartool'] },
-    relayDeltaV7: { owner: 'team relay (standby-server)', consumers: ['standby-server', 'app-settings-storage', 'app-menu-build'] },
     volMaster: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['notifications', 'utils/dyinglight', 'video-skins'] },
     volChat: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
     volCommands: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
@@ -737,6 +735,11 @@ function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unk
     var has = function (k: string) { return Object.prototype.hasOwnProperty.call(s, k); };
     var was = JSON.stringify([s.massFormat, s.shortMass]);
     var changed = lmFoldVideoVolume(s);
+    // Retired transport: discard old settings on load/import.
+    if (has('relayDeltaV7')) {
+        delete s.relayDeltaV7;
+        changed = true;
+    }
     if (lmFoldHiDpiOn(s, undo)) changed = true;
     /* the bubble tracker is the bubble look of Cursor tracking now; older versions drew it on its
      * own: such a set gets Cursor tracking on, so the same bubble is drawn (and nothing else) */

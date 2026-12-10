@@ -85,12 +85,10 @@
             this._lmConnResetLink(_connectSeq, _lmMbCarry);
             if (this._connectSeq !== _connectSeq) return;
             var _fxSeq = this._connectSeq;
-            var _fxTarget = t;
             var fxTimer = setTimeout(function () {
                 if (app._lmConnFxTimer !== fxTimer) return;
                 app._lmConnFxTimer = null;
                 if (app._connectSeq !== _fxSeq || app._lmConnState === 'practice' || app._lmConnState === 'idle' || app._lmConnState === 'closing') return;
-                application.Socket3connect(_fxTarget);
                 pauseVideos();
                 if (typeof Universalchatfix === 'function') {
                     Universalchatfix();

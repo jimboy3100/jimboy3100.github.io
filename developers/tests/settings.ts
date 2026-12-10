@@ -3583,5 +3583,29 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
 }
 
+// #184 SOCK-13: retired relayDeltaV7 removed from defaults, schema, storage loader & UI; old saved/imported true/false discarded cleanly
+{
+    const g = ctx as unknown as Record<string, unknown>;
+    const defs = g.defaultmapsettings as Record<string, unknown>;
+    const schema = g.LM_SETTINGS_SCHEMA as Record<string, unknown>;
+    const fold = g.lmFoldLegacySettings as (s: Record<string, unknown>) => boolean;
+    const noDefaultOrSchema = !('relayDeltaV7' in defs) && !('relayDeltaV7' in schema);
+    const oldTrue: Record<string, unknown> = { showGrid: true, relayDeltaV7: true };
+    const oldFalse: Record<string, unknown> = { showGrid: false, relayDeltaV7: false };
+    const foldedTrue = fold(oldTrue) === true && !('relayDeltaV7' in oldTrue) && oldTrue.showGrid === true;
+    const foldedFalse = fold(oldFalse) === true && !('relayDeltaV7' in oldFalse) && oldFalse.showGrid === false;
+    const io = (g.LM as { settings: { importSet(k: string, v: unknown): void } }).settings;
+    const lsImp = ctx.localStorage = makeStorage();
+    lsImp.setItem('ogarioSettings', JSON.stringify({ relayDeltaV7: true, showGrid: false }));
+    vm.runInContext('application.loadSettings()', ctx);
+    io.importSet('relayDeltaV7', true);
+    const loadedClean = !('relayDeltaV7' in defs) && (JSON.parse(lsImp.getItem('ogarioSettings') || '{}') as Record<string, unknown>).relayDeltaV7 === undefined;
+    const menuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8');
+    const noUiOption = menuSrc.indexOf('relayDeltaV7') < 0;
+    check('#184 SOCK-13: relayDeltaV7 retired from defaults, schema, UI and stripped from loaded/imported settings',
+        noDefaultOrSchema && foldedTrue && foldedFalse && loadedClean && noUiOption,
+        J({ noDefaultOrSchema, foldedTrue, foldedFalse, loadedClean, noUiOption }));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

@@ -2619,7 +2619,7 @@ pending.push((async () => {
                 if (sel === '#stats, #main-panel') return { toggle() { statsToggled++; } };
                 return { length: 0, closest: () => ({ length: 0 }), after() {}, outerHeight: () => 30, prop() { return this; }, click() {}, show() {}, hide() {}, toggle() {} };
             };
-            const win: { legendmod: typeof lm; noOgarioSocket: boolean; _lmReplayQuiet: boolean; _lwUpdateWorldSpecBtn?: () => void } = { legendmod: lm, noOgarioSocket: false, _lmReplayQuiet: false };
+            const win: { legendmod: typeof lm; _lmReplayQuiet: boolean; _lwUpdateWorldSpecBtn?: () => void } = { legendmod: lm, _lmReplayQuiet: false };
             const env: Record<string, unknown> = {
                 window: win, document: docObj, $: jq, legendmod: lm, ogario: lm,
                 defaultmapsettings: {}, lmT: (k: string) => k, _lmG1s: (k: string) => k, _lmG1a: () => '',
@@ -3291,7 +3291,7 @@ pending.push((async () => {
             Date: { now: () => w.now }, Math: Object.assign(Object.create(Math) as object, { random: () => 0.5 }),
             Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, DataView, ArrayBuffer, undefined, Error,
             _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs,
-            application: new Proxy({ Socket3connect: (u: string) => calls.push('s3:' + u), createView: (n: number) => new DataView(new ArrayBuffer(n)) } as Record<string, unknown>, { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : () => stub) }),
+            application: new Proxy({ createView: (n: number) => new DataView(new ArrayBuffer(n)) } as Record<string, unknown>, { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : () => stub) }),
             pauseVideos: () => calls.push('pv'), Universalchatfix: () => calls.push('ucf'), preEmbPassword: () => calls.push('pep')
         };
         const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
@@ -3317,7 +3317,7 @@ pending.push((async () => {
     e1.LM.connect('wss://one.example:8080');
     e1.LM.connect('wss://two.example:8080');
     e1.run(150);
-    const rapidOk = JSON.stringify(e1.calls) === JSON.stringify(['s3:wss://two.example:8080', 'pv', 'ucf', 'pep']);
+    const rapidOk = JSON.stringify(e1.calls) === JSON.stringify(['pv', 'ucf', 'pep']);
     // #48: disconnect before 100ms cancels pending timer
     e1.calls.length = 0;
     e1.LM.connect('wss://three.example:8080');
@@ -3378,7 +3378,7 @@ pending.push((async () => {
         L._lmLoginTimer === currentLogin && owned.masterLogins.length === 0);
     owned.run(250);
     check('timer ownership: replacement UI and login callbacks each run once',
-        owned.calls.length === 4 && owned.masterLogins.length === 1);
+        owned.calls.length === 3 && owned.masterLogins.length === 1);
     /* #136 LAT-06: a socket open starts the LZ4 WASM decoder's async init once (not again while it loads or
      * once it is ready); the handshake went out before it and nothing waits for it */
     {
@@ -3401,7 +3401,7 @@ pending.push((async () => {
     const firstRetry = entry('_reconnTimer');
     closingFx.fn(); closingWatch.fn();
     check('timer ownership: unexpected close cancels socket UI and watchdog',
-        L._lmConnFxTimer === null && L._lmConnWatchTimer === null && owned.calls.length === 4 && !!firstRetry);
+        L._lmConnFxTimer === null && L._lmConnWatchTimer === null && owned.calls.length === 3 && !!firstRetry);
     L.connect(EL); L.socket!.readyState = 3; L.socket!.onclose!({ code: 1006 });
     const secondRetry = L._reconnTimer, opened = owned.w.sockets.length;
     firstRetry.fn();
@@ -4846,10 +4846,10 @@ pending.push((async () => {
         const body = ['connect', 'closeConnection', 'isSocketOpen', 'sendPlayerState', 'sendPlayerSpawn', 'sendPlayerDeath', 'sendPlayerJoin'].map((n) => ppv7.symbol('application/' + n))
             .concat(['_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
             .concat(['_lmCancelPendingJoin', 'play', 'onJoin', 'join'].map((n) => entry.symbol('application/' + n)), opt('_lmRelayJoinReady')).join(',\n');
-        const app = Object.assign((new Function('window', 'ogario', 'legendmod', 'WebSocket', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'consoleMsgLM', 'Socket3', 'return ({' + body + '});') as
+        const app = Object.assign((new Function('window', 'ogario', 'legendmod', 'WebSocket', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'consoleMsgLM', 'return ({' + body + '});') as
             (...a: unknown[]) => object)(win, ogario, legendmod, FakeWsCtor,
             (f: () => void, ms: number) => { timers.set(++tid, { f, ms }); return tid; }, (id: number) => { timers.delete(id); },
-            () => 0, () => { }, '[LM]', null), {
+            () => 0, () => { }, '[LM]'), {
             publicIP: 'wss://relay.example/ws', socket: null, ws: 'wss://game-a', chatUsers: {}, teamPlayers: [], parties: [],
             setParty() { }, setPlayerSettings() { }, cancelTargeting() { },
             createView: (n: number) => new DataView(new ArrayBuffer(n)), handleMessage() { },
@@ -7039,16 +7039,41 @@ pending.push((async () => {
     check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again.isFake === true && again === win.ogarioWS);
 })();
 
-/* "Team relay: Delta v7 (experimental)" (relayDeltaV7): the real standby-server.js and protocols/ppv7.js on a fake
- * window with recording sockets (no network). Off: the /ws trace is the one of the rollback tag
- * before-chat-socket-update-2026-12-08b byte for byte. On: /delta7 in Delta's layouts (the expected bytes are Delta's
- * Writer and delta_packet, DeltaClient/js/Communications/deltaProtocol.ts and RootSocket.obf.ts), the fallbacks to /ws,
- * no server-sent code or freeze, never 133/134, and a replaced socket writes nothing. */
-(function relayDeltaV7(): void {
+/* Team relay transports (standby-server.js + protocols/ppv7.js on a fake window, no network):
+ * standard Delta /ws (byte-identical whether obsolete relayDeltaV7 was false or true), retired /delta7
+ * never constructed, and Agile auxiliary / failover (/team-ws). */
+(function teamRelayTransports(): void {
     type Frame = ArrayBuffer | number;
     interface FakeWs { url: string; protocols: unknown; readyState: number; sent: Frame[]; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null; onclose: (() => void) | null }
     interface Relay { send(d: ArrayBuffer): void; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null }
-    interface Codec { write9(...a: string[]): DataView; write20(id: number, ...a: string[]): DataView; v7Players(rec: { playerID: number; clientID: number; pSkin?: string; accountId?: number; quadrant?: number }): ArrayBuffer | null; read16(v: DataView): { records: { playerID: number; nick?: string; clientID?: number; alive?: boolean; pSkin?: string; quadrant?: number }[] } | null }
+    interface Codec { write9(...a: string[]): DataView; write20(id: number, ...a: string[]): DataView; read16(v: DataView): { records: { playerID: number; nick?: string; clientID?: number; alive?: boolean; pSkin?: string; quadrant?: number }[] } | null }
+    type Rich16Fixture = { playerID: number; clientID: number; nick?: string; customSkin?: string; pSkin?: string; accountId?: number; quadrant?: number };
+    const rich16Fixture = (rec: Rich16Fixture): ArrayBuffer => {
+        const data: number[] = [16];
+        const u16v = (n: number) => { data.push(n & 255, (n >>> 8) & 255); };
+        const u32v = (n: number) => { u16v(n); u16v(n >>> 16); };
+        const str16 = (s: string) => {
+            const len = Math.min(s.length, 255);
+            data.push(len);
+            for (let i = 0; i < len; i++) u16v(s.charCodeAt(i));
+        };
+        let down = (rec.nick !== undefined ? 2 : 0) | (rec.customSkin !== undefined ? 4 : 0) |
+            (rec.pSkin !== undefined ? 16 : 0) | (rec.accountId !== undefined ? 64 : 0);
+        if (down) down |= 1;
+        const top = (down ? 1 : 0) | (rec.quadrant !== undefined ? 8 : 0);
+        if (!top) throw new Error('Empty rich16 fixture');
+        u16v(rec.playerID); data.push(top);
+        if (down) {
+            data.push(down); u16v(rec.clientID);
+            if (rec.nick !== undefined) str16(rec.nick);
+            if (rec.customSkin !== undefined) str16(rec.customSkin);
+            if (rec.pSkin !== undefined) str16(rec.pSkin);
+            if (rec.accountId !== undefined) u32v(rec.accountId);
+        }
+        if (rec.quadrant !== undefined) data.push(rec.quadrant & 255);
+        u16v(0);
+        return Uint8Array.from(data).buffer;
+    };
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const standby = rd('LMexpress/standby-server.js'), ppv7 = rd('LMexpress/engine/core/protocols/ppv7.js');
     const hex = (f: Frame): string => (typeof f === 'number' ? 'n:' + f : Buffer.from(new Uint8Array(f)).toString('hex'));
@@ -7103,10 +7128,9 @@ pending.push((async () => {
         return { made, logs, toasts, got, relay, C, win, fire, open, recv };
     }
 
-    /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte, but for the relay
-     * fixes of 2026-12-09 in the wrapper's open-time replay */
-    {
-        const p = page(false, ''), s0 = p.made[0]!;
+    /* Legacy /ws golden trace: identical regardless of obsolete relayDeltaV7 = false/true (#184 SOCK-13) */
+    for (const obsoleteSetting of [false, true]) {
+        const p = page(obsoleteSetting, ''), s0 = p.made[0]!;
         p.relay.send(u16(0, 401));
         p.open(s0);
         p.recv(s0, '004d000000');
@@ -7131,147 +7155,38 @@ pending.push((async () => {
         const want1 = ['009101', '051400'].concat(party, replay, ['1e4e0000006400000038ffffffdc050000']);
         const urls = p.made.map((m) => m.url + ' ' + String(m.protocols)).join();
         const t0 = s0.sent.map(hex), t1 = s1.sent.map(hex);
-        check('relayDeltaV7 off: /ws only (URL, subprotocol), legacy frames byte-identical, outgoing waves dropped when Agile absent (AG-01), received packets as before',
+        check('relay /ws parity (obsolete relayDeltaV7=' + obsoleteSetting + '): /ws only (URL, subprotocol), legacy frames byte-identical, outgoing waves dropped when Agile absent (AG-01), received packets as before',
             urls === 'wss://chat.delt.io/ws?020 fp-test,wss://chat.delt.io/ws?020 fp-test' && t0.join() === want0.join() && t1.join() === want1.join() &&
             p.got.join() === '004d000000,10780304010000,2d01000200040000000000000000,004e000000' && p.logs.length === 0,
             urls + ' | ' + t0.join() + ' | ' + t1.join() + ' | ' + p.got.join());
     }
 
-    /* on: the whole /delta7 session */
+    /* #184 SOCK-13: retired relayDeltaV7=true must NEVER select /delta7 (even across reconnect), while Agile remains available;
+     * also assert retired Socket3/SLG/invisible/delta7 runtime symbols no longer exist in LMexpress runtime files */
     {
-        const p = page(true), s0 = p.made[0]!;
-        const sentAfter = (n: number): string[] => s0.sent.slice(n).map(hex);
-        p.open(s0);
-        check('relayDeltaV7 on: /delta7?protocol=v1 with no subprotocol (Delta\'s fingerprint is not imitated); on open only Delta\'s handshake (two zero bytes), none of LM\'s /ws packets',
-            s0.url === 'wss://chat.delt.io/delta7?protocol=v1' && s0.protocols === undefined && sentAfter(0).join() === '0000', s0.url + ' ' + String(s0.protocols) + ' ' + sentAfter(0).join());
-        p.recv(s0, '003412');
-        const reg = sentAfter(1);
-        const tab = reg[0] && reg[0].length === 10 ? Buffer.from(reg[0], 'hex').readUInt32LE(1) : -1;
-        /* Delta's clientTokenTag ('6aav8jr', 'LM', 'EU-London' cut to 'EU', ':ffa' as 'FFA', ''): [9][flags 31] then UTF-16 texts ended by 0 */
-        const room = '091f360061006100760038006a00720000004c004d00000045005500000046004600410000000000';
-        check('relayDeltaV7 on: established (connection id 4660): the console line, one tab registration [1][u32 tab], then the room 9 in Delta\'s layout byte for byte',
-            p.logs.indexOf('[Relay] /delta7 connected id=4660') >= 0 && reg.length === 2 && reg[0]!.slice(0, 2) === '01' && tab > 0 && reg[1] === room, reg.join() + ' ' + p.logs.join('|'));
-        p.fire(0); /* the room queued by LM's party data: unchanged, not sent again */
-        const n1 = s0.sent.length;
-        const cb = Buffer.alloc(7); cb[0] = 1; cb.writeUInt32LE(tab, 1); cb.writeUInt16LE(777, 5);
-        p.recv(s0, cb.toString('hex'));
-        const full = s0.sent.slice(n1).map(hex);
-        const rec = full.length === 1 ? p.C.read16(new DataView(bytes(full[0]!))) : null;
-        const r0 = rec && rec.records.length === 1 ? rec.records[0]! : null;
-        check('relayDeltaV7 on: registered (player 777): the application gets LM\'s 0 with 777 and LM\'s 1, one full 16 record (nick, connection id, alive)',
-            p.got.join() === '0009030000,01' && !!r0 && r0.playerID === 777 && r0.nick === 'Legend' && r0.clientID === 4660 && r0.alive === true, p.got.join() + ' ' + full.join());
-        let n = s0.sent.length;
-        p.relay.send(lmChat(101, 0, 'Legend: hello team'));
-        const chat = sentAfter(n); n = s0.sent.length;
-        p.relay.send(lmWave());
-        const wave = sentAfter(n); n = s0.sent.length;
-        const ext30 = new ArrayBuffer(20);
-        const ev30 = new DataView(ext30);
-        ev30.setUint8(0, 30); ev30.setInt32(5, 100, true); ev30.setInt32(9, -200, true); ev30.setUint32(13, 1500, true);
-        ev30.setUint8(17, 0x4C); ev30.setUint8(18, 1); ev30.setUint8(19, 0);
-        p.relay.send(ext30);
-        const ext30Sent = sentAfter(n); n = s0.sent.length;
-        p.relay.send(lmPos());
-        const pos = sentAfter(n); n = s0.sent.length;
-        p.relay.send(new Uint8Array([2]).buffer);
-        const death = sentAfter(n); n = s0.sent.length;
-        check('relayDeltaV7 on: chat 25, position and death 16 match Delta wire; outgoing waves 45 and extended 0x4C positions never leak onto /delta7 (AG-01/AG-03)',
-            chat.join() === '1901341209030000064c006500670065006e0064000a680065006c006c006f0020007400650061006d00' &&
-            wave.length === 0 && ext30Sent.length === 0 &&
-            pos.join() === '10090302640038ffdc0500000000' && death.join() === '10090304000000', [chat, wave, ext30Sent, pos, death].join(' | '));
-        p.got.length = 0;
-        p.relay.send(lmChat(102, 0, 'Legend: Need help'));
-        p.relay.send(lmChat(101, 5, 'Legend: just you'));
-        check('relayDeltaV7 on: LM\'s team command (102) and targeted chat are not sent; the command is shown here only',
-            s0.sent.length === n && p.got.length === 1 && p.got[0]!.slice(0, 4) === '6466' && Buffer.from(p.got[0]!, 'hex').readUInt32LE(2) === 777, p.got.join());
-        p.got.length = 0;
-        /* Friend (connection 5000, player 888): 'hi' */
-        const fr = Buffer.concat([Buffer.from([25, 1, 0x88, 0x13, 0x78, 0x03, 0, 0, 6]), Buffer.from('Friend', 'utf16le'), Buffer.from([2]), Buffer.from('hi', 'utf16le')]);
-        p.recv(s0, fr.toString('hex'));
-        const line = p.got.length === 1 ? Buffer.from(p.got[0]!, 'hex') : null;
-        check('relayDeltaV7 on: Delta\'s chat 25 reaches the application as LM\'s 100 (sender 888, "Friend: hi")',
-            !!line && line[0] === 100 && line[1] === 101 && line.readUInt32LE(2) === 888 && line.subarray(10).toString('utf16le') === 'Friend: hi', p.got.join());
-        p.got.length = 0;
-        /* a batch with our own record (777) and Friend's (888, connection 5000, nick, position, alive) */
-        const b16 = Buffer.concat([Buffer.from([16, 0x09, 0x03, 0x04, 1, 0x78, 0x03, 0x07, 0x03, 0x88, 0x13, 6]), Buffer.from('Friend', 'utf16le'),
-            Buffer.from([0x64, 0, 0x38, 0xff, 0xdc, 0x05, 0, 0, 1, 0, 0])]);
-        p.recv(s0, b16.toString('hex'));
-        const in16 = p.got.length === 1 ? p.C.read16(new DataView(bytes(p.got[0]!))) : null;
-        check('relayDeltaV7 on: players 16 reach the teammates (read16: Friend 888, connection 5000, alive) without our own record',
-            !!in16 && in16.records.length === 1 && in16.records[0]!.playerID === 888 && in16.records[0]!.nick === 'Friend' && in16.records[0]!.clientID === 5000 && in16.records[0]!.alive === true, p.got.join());
-        p.got.length = 0;
-        p.recv(s0, '2d341209030454f2ffffb0040000');
-        p.recv(s0, 'f6efbeadde');
-        p.recv(s0, '298813');
-        p.recv(s0, '2a8813341202');
-        check('relayDeltaV7 on: our own wave echo carries our player id twice (LM\'s own-echo check); ping 246 is answered by pong 247; a quadrant request 41 is not answered; Friend\'s quadrant 42 reaches its teammate entry as a 16 quadrant record',
-            p.got.join() === '2d090309030454f2ffffb0040000,10780308020000' && sentAfter(n).join() === 'f7efbeadde', p.got.join() + ' ' + sentAfter(n).join());
-        n = s0.sent.length;
-        p.relay.send(lmChat(101, 0, 'ABCDEFGHIJKLMNOPQ: x'));
-        const longNick = sentAfter(n).join();
-        check('relayDeltaV7 on: a nick over 15 characters is cut to 15 (Delta shows no line with a longer one)',
-            longNick === '19013412090300000f' + Buffer.from('ABCDEFGHIJKLMNO', 'utf16le').toString('hex') + '01' + Buffer.from('x', 'utf16le').toString('hex'), longNick);
-        n = s0.sent.length;
-        n = s0.sent.length; p.got.length = 0;
-        p.recv(s0, 'f8000000'); p.recv(s0, 'fc41006c0065007200740000'); p.recv(s0, 'fd'); p.recv(s0, 'f8000000');
-        check('relayDeltaV7 on: server code (248, 252) and the freeze (253) are ignored: nothing runs, nothing is sent or passed on, one console line each',
-            s0.sent.length === n && p.got.length === 0 && p.logs.filter((l) => /ignored server-sent code/.test(l)).length === 1 && p.logs.filter((l) => /ignored the freeze/.test(l)).length === 1 &&
-            p.win._lmRelayV7Off === undefined, p.logs.join('|'));
-        const ops = s0.sent.map((f) => (typeof f === 'number' ? -1 : new Uint8Array(f)[0]!));
-        check('relayDeltaV7 on: only /delta7 packets went out (handshake, 1, 9, 16, 25, 45, 247): never 133 or 134, no LM /ws packet, no text keepalive',
-            ops.every((o) => [0, 1, 9, 16, 25, 45, 247].indexOf(o) >= 0) && ops.indexOf(133) < 0 && ops.indexOf(134) < 0 && hex(s0.sent[0]!) === '0000', ops.join());
-        /* the socket drops after its registration: the usual reconnect, again to /delta7; the old one is stale */
-        s0.readyState = 3; s0.onclose!();
+        const p = page(true);
+        const primary = p.made[0]!;
+        p.open(primary);
+        p.recv(primary, '0092100000');
+        p.relay.send(new Uint8Array([43, 2]).buffer);
+        const agile = p.made.find((m) => m.url === 'wss://api.legendmod.ml/team-ws');
+        if (agile) p.open(agile);
+        primary.readyState = 3; primary.onclose!();
         p.fire(5000);
-        const s1 = p.made[p.made.length - 1]!;
-        p.got.length = 0;
-        const before = s0.sent.length;
-        p.recv(s0, fr.toString('hex'));
-        p.relay.send(lmChat(101, 0, 'Legend: late'));
-        check('relayDeltaV7 on: after a drop past the registration it reconnects to /delta7; the replaced socket passes nothing on and sends nothing',
-            s1.url === 'wss://chat.delt.io/delta7?protocol=v1' && p.got.length === 0 && s0.sent.length === before && !p.toasts.length, s1.url + ' ' + p.got.join());
-    }
-
-    /* the fallbacks: captcha 15, server disconnect 254, no handshake in 8 s, a close before the registration */
-    const fallback = (name: string, go: (p: ReturnType<typeof page>, s0: FakeWs) => void, reason: string, text: string): void => {
-        const p = page(true), s0 = p.made[0]!;
-        go(p, s0);
-        const s1 = p.made[1];
-        if (s1) p.open(s1);
-        /* a later relay connect of the page (application.connect reuses the wrapper's constructor) */
-        const again = new ((p.relay as unknown as { constructor: new (u: string) => Relay }).constructor)('wss://wss.ogario.eu:3443');
-        void again;
-        check('relayDeltaV7 fallback on ' + name + ': the /delta7 socket closes, /ws opens at once and gets LM\'s handshake; one console line and one toast; the session stays on /ws',
-            s0.readyState === 3 && !!s1 && s1.url + ' ' + String(s1.protocols) === 'wss://chat.delt.io/ws?020 fp-test' && hex(s1.sent[0]!) === '009101' && p.win._lmRelayV7Off === reason &&
-            p.logs.filter((l) => l.indexOf('[Relay] /delta7 fallback to /ws: ' + text + ' (') === 0).length === 1 && p.toasts.length === 1 && p.toasts[0]!.indexOf('game1.relay.v7Reason.' + reason) > 0 &&
-            p.made.slice(2).every((m) => m.url.indexOf('/ws?') > 0),
-            JSON.stringify({ url: s1 && s1.url, off: p.win._lmRelayV7Off, logs: p.logs, toasts: p.toasts, urls: p.made.map((m) => m.url) }));
-    };
-    fallback('captcha (15)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, '0f0100'); }, 'captcha', 'captcha requested (opcode 15)');
-    fallback('server disconnect (254)', (p, s0) => { p.open(s0); p.recv(s0, '003412'); p.recv(s0, 'fe'); }, 'disconnect', 'server disconnect (opcode 254)');
-    fallback('no handshake in 8 s', (p, s0) => { p.open(s0); p.fire(8000); }, 'timeout', 'no handshake and registration within 8 s');
-    fallback('close before the registration', (p, s0) => { p.open(s0); p.recv(s0, '003412'); s0.readyState = 3; s0.onclose!(); }, 'closed', 'closed before registration');
-    /* the fallback's console line says why: the close (code, reason, wasClean), the stage reached, how long the
-     * socket was open and the first server opcode; the toast stays as it was */
-    {
-        const line = (p: ReturnType<typeof page>): string => p.logs.find((l) => l.indexOf('[Relay] /delta7 fallback to /ws: ') === 0) || '';
-        const fire = (s: FakeWs, ev: { code: number; reason: string; wasClean: boolean }): void => { s.readyState = 3; (s.onclose as unknown as (e: unknown) => void)(ev); };
-        const a = page(true), a0 = a.made[0]!;
-        a.open(a0); a.recv(a0, '003412'); fire(a0, { code: 1006, reason: '', wasClean: false });
-        const b = page(true), b0 = b.made[0]!;
-        b.open(b0); fire(b0, { code: 4003, reason: 'blocked', wasClean: true });
-        const c = page(true), c0 = c.made[0]!;
-        fire(c0, { code: 1006, reason: '', wasClean: false });
-        const d = page(true), d0 = d.made[0]!;
-        d.open(d0); d.recv(d0, 'f6efbeadde'); d.recv(d0, '003412'); d.recv(d0, '0f0100');
-        const la = line(a), lb = line(b), lc = line(c), ld = line(d);
-        check('relayDeltaV7 fallback diagnostics: the console line carries the close code, reason and wasClean, the stage (before any server message / after op 0 with the connection id), the open time in ms and the first server opcode; the toast text is unchanged',
-            /^\[Relay\] \/delta7 fallback to \/ws: closed before registration \(code 1006, no reason, wasClean false; after op 0 \(connection id 4660\); open \d+ ms; first server opcode 0\)$/.test(la) &&
-            /\(code 4003, reason "blocked", wasClean true; before any server message; open \d+ ms; no server opcode\)$/.test(lb) &&
-            /\(code 1006, no reason, wasClean false; before any server message; never opened; no server opcode\)$/.test(lc) &&
-            /^\[Relay\] \/delta7 fallback to \/ws: captcha requested \(opcode 15\) \(after op 0 \(connection id 4660\); open \d+ ms; first server opcode 246\)$/.test(ld) &&
-            a.toasts.length === 1 && a.toasts[0] === 'game1.relay.v7Fallback {"reason":"game1.relay.v7Reason.closed"}',
-            JSON.stringify({ la, lb, lc, ld, toasts: a.toasts }));
+        const primaryRecon = p.made.filter((m) => m !== agile && m !== primary).pop();
+        const playEntrySrc = rd('LMexpress/engine/core/app/app-play-entry.js');
+        const ppv7JsSrc = rd('LMexpress/engine/core/app/app-ppv7.js');
+        const teamPanelsSrc = rd('LMexpress/engine/core/ui/team-panels.js');
+        const wsClientSrc2 = rd('LMexpress/engine/core/world/ws-client.js');
+        const noDeadStubs = !/Socket3connect|SLGconnect|closeSLGConnection|isSLGSocketOpen|sendSLG|handleSLGMessage|sendSocket3Info|sendSocket3Position|sendChatInvisibleData|noOgarioSocket/.test(
+            playEntrySrc + ppv7JsSrc + teamPanelsSrc + wsClientSrc2
+        ) && !/encodeLMInvisibleData|decodeLMInvisibleData/.test(teamPanelsSrc) &&
+            !/delta7|v7Transport|lmRelayV7|v7Without16/.test(standby + ppv7);
+        check('#184 SOCK-01..09 & SOCK-13: retired setting cannot select Delta v7 (including reconnect), Agile remains available, and retired Socket3/SLG/invisible/v7 runtime stubs are removed',
+            primary.url === 'wss://chat.delt.io/ws?020' && !!agile && agile.url === 'wss://api.legendmod.ml/team-ws' &&
+            !!primaryRecon && primaryRecon.url === 'wss://chat.delt.io/ws?020' &&
+            p.made.every((s) => s.url.indexOf('/delta7') < 0) && noDeadStubs,
+            JSON.stringify({ urls: p.made.map((s) => s.url), noDeadStubs }));
     }
 
     /* Agile alternative relay (wss://api.legendmod.ml/team-ws): REL-01..REL-07 verification */
@@ -7449,7 +7364,7 @@ pending.push((async () => {
         p.recv(s1, 'f678563412');
         const pongHex = hex(s1.sent[nBeforePing]!);
         /* Incoming rich opcode 16 (pSkin="%doge", accountId=998877, quadrant=3, clientID=77) passes through to app in extras-only mode */
-        const rich16 = Buffer.from(p.C.v7Players({ playerID: 501, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 })!);
+        const rich16 = Buffer.from(rich16Fixture({ playerID: 501, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 }));
         p.recv(s1, rich16.toString('hex'));
         const dec16 = p.got.length === 1 ? p.C.read16(new DataView(bytes(p.got[0]!))) : null;
         const rec16 = dec16 && dec16.records.length === 1 ? dec16.records[0]! : null;
@@ -7562,7 +7477,7 @@ pending.push((async () => {
         const setOk = !!op44Set && op44Set.getUint8(0) === 44 && op44Set.getUint32(1, true) === 0 && op44Set.getUint8(5) === 5;
 
         /* Receive rich op 16 setting _lmGameSkin="%doge", then remove skin -> sends explicit empty pSkin and readPpv7 clears _lmGameSkin */
-        const pktSet = codec.v7Players({ playerID: 4242, clientID: 77, pSkin: '%doge' })!;
+        const pktSet = rich16Fixture({ playerID: 4242, clientID: 77, pSkin: '%doge' });
         A.readPpv7(new DataView(pktSet));
         const appliedSkin = tp[0]!._lmGameSkin === '%doge';
         (appCtx as { UserVanillaSkin: string }).UserVanillaSkin = '';
@@ -7571,7 +7486,7 @@ pending.push((async () => {
         const op44Clear = sent.length === 2 ? new DataView(sent[1]!) : sent.length === 1 ? new DataView(sent[0]!) : null;
         const clearSentOk = !!op44Clear && op44Clear.getUint8(0) === 44 && op44Clear.getUint8(5) === 0;
         /* Server broadcasts op16 with down & 16 and len=0 -> readPpv7 clears _lmGameSkin */
-        const pktClear = codec.v7Players({ playerID: 4242, clientID: 77, pSkin: '' })!;
+        const pktClear = rich16Fixture({ playerID: 4242, clientID: 77, pSkin: '' });
         A.readPpv7(new DataView(pktClear));
         const clearedOnPeer = tp[0]!._lmGameSkin === '';
 
@@ -7832,8 +7747,7 @@ pending.push((async () => {
 
         /* Incoming verification: register peer Delta 777 on s0, receive dual op16 [rust 888, delta 777] on s1,
          * and collide unverified rust 777 on s1 -> ONLY verified rust 888 resolves to owner 777! */
-        const C = (p.win as { lmPpv7Codec: { v7Players(r: unknown): ArrayBuffer | null } }).lmPpv7Codec;
-        const b777 = C.v7Players({ playerID: 777, clientID: 0, nick: 'Peer', customSkin: '' });
+        const b777 = rich16Fixture({ playerID: 777, clientID: 0, nick: 'Peer', customSkin: '' });
         if (b777) p.recv(s0, hex(b777));
         const pair = new Uint8Array([
             16,
@@ -7980,7 +7894,7 @@ pending.push((async () => {
         const spfxSyms = [
             'handleMessage', 'readMessage', 'readSpecialEffect', '_lmIsSpfxFormatValid', '_lmSpfxCatalogReady',
             '_lmIsSpfxIdValid', '_lmCanUseSpecialEffect', '_lmSetSpfxSlot', '_lmApplySpfxBindings',
-            'setLocalSpecialEffect', 'syncSpecialEffect', 'sendSocket3Info', 'sendServerData', 'sendPlayerNick',
+            'setLocalSpecialEffect', 'syncSpecialEffect', 'sendServerData', 'sendPlayerNick',
             'sendPartyData', 'closeConnection', '_lmRelayOpen', 'checkPlayerID', 'lmWaveOffsetX', 'lmWaveOffsetY',
             'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
@@ -8011,7 +7925,6 @@ pending.push((async () => {
                 setLocalSpecialEffect(id: string | null): boolean;
                 syncSpecialEffect(force?: boolean): boolean;
                 readSpecialEffect(v: DataView): void;
-                sendSocket3Info(t: string, m: string): void;
                 sendServerData(): void;
                 sendPlayerNick(): void;
                 sendPartyData(): void;
@@ -8089,7 +8002,7 @@ pending.push((async () => {
         const hatSentAgile = hatFrames.length === 1 && hatFrames[0] === hex(mkSpfxOut('Hat')) &&
             !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 46);
 
-        /* Delta /ws incoming op 46 is IGNORED; /delta7 mode ignores & drops op 46 */
+        /* Delta /ws incoming op 46 is IGNORED; obsolete relayDeltaV7=true still uses /ws (no /delta7) & never sends op 46 to Delta */
         p.recv(s0, hex(mkSpfxIn(888, 0, 'EvilDelta', 'King')));
         const ignoredFromDelta = !('EvilDelta' in spfxMap);
         const p7 = page(true, ''), s7 = p7.made[0]!;
@@ -8100,8 +8013,10 @@ pending.push((async () => {
         p7Alt.open(s7Alt);
         const s7AltBefore = s7Alt.sent.length;
         (p7Alt.relay as unknown as { sendSpfxNow(b: ArrayBuffer): boolean }).sendSpfxNow(mkSpfxOut('Hat'));
-        const delta7Blocked = r7.sendSpfxNow(mkSpfxOut('Hat')) === false && s7.sent.length === s7Before && p7.made.length === 1 &&
-            s7Alt.sent.length === s7AltBefore && p7Alt.made.length === 2 && p7Alt.made[1]!.url === 'wss://api.legendmod.ml/team-ws';
+        const delta7Blocked = s7.url === 'wss://chat.delt.io/ws?020' && s7Alt.url === 'wss://chat.delt.io/ws?020' &&
+            r7.sendSpfxNow(mkSpfxOut('Hat')) === false && s7.sent.length === s7Before && p7.made.length === 1 &&
+            s7Alt.sent.length === s7AltBefore && p7Alt.made.length === 2 && p7Alt.made[1]!.url === 'wss://api.legendmod.ml/team-ws' &&
+            p7.made.every((m) => m.url.indexOf('/delta7') < 0) && p7Alt.made.every((m) => m.url.indexOf('/delta7') < 0);
 
         /* Case B: Agile failover (s0 closes mid-game -> s1 enters _lmAltFullMode & replays Hat) + Agile inner reconnect (s1 closes -> s2 replays op 10 + op 46) */
         const s1BeforeFailover = s1.sent.length;
@@ -8166,15 +8081,14 @@ pending.push((async () => {
         p.recv(s2, hex(mkSpfxIn(40, 0, 'Dana', '')));
         const animFullStop = !('Dana' in spfxMap) && animSkins['Dana'] === null && !!(animSkins['legend_clan'] as { id?: string })?.id;
 
-        /* sendSocket3Info('spfc', ...) delegates without touching Socket3 or chat invisible channel */
-        app.sendSocket3Info('spfc', 'King');
-        const zeroChatLeakOk = spfxMap['Alice'] === 'King' && chatInvCalls === 0;
+        /* Retired Socket3 / invisible-chat paths do not exist */
+        const zeroChatLeakOk = !('sendSocket3Info' in app) && !('sendSocket3Position' in app) && !('sendChatInvisibleData' in app) && chatInvCalls === 0;
 
         /* closeConnection drops remote peer effects cleanly while preserving own local effect across server switches */
         p.recv(s2, hex(mkSpfxIn(10, 0, 'Bob', 'Hat')));
         const hadBobBeforeClose = spfxMap['Bob'] === 'Hat';
         app.closeConnection(false);
-        const closeClearedOk = hadBobBeforeClose && !('Bob' in spfxMap) && Object.keys(app._lmRemoteEffects || {}).length === 0 && app._lmLocalSpfx === 'King' && spfxMap['Alice'] === 'King';
+        const closeClearedOk = hadBobBeforeClose && !('Bob' in spfxMap) && Object.keys(app._lmRemoteEffects || {}).length === 0 && app._lmLocalSpfx === 'Vip' && spfxMap['Alice'] === 'Vip';
 
         check('#182 spfc Agile op 46: lazy open, latest-state overwrite, failover/reconnect op10+46 replay, room resync, Delta/delta7/Practice isolation, duplicate-nick & animatedskins safety, zero chat/Socket3',
             okHat && lazyOpened && localAppliedOffline && clearedOffline && latestStopOnlyOk && hatSentAgile &&
