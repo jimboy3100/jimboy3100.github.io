@@ -2865,6 +2865,8 @@
         _lmSpawnFxEnabled(isPracticeOrReplay) {
             if (isPracticeOrReplay) return false;
             if (typeof window !== 'undefined' && ((window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn || window._lmReplayQuiet)) return false;
+            /* SP-13: defaultmapsettings.reducedMotion defaults to true for EL death shake/particles/entrance spin and
+             * Dying Light extras (map-settings.ts), whereas spawnWaveEffect + OS prefers-reduced-motion govern this burst. */
             if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.spawnWaveEffect === false) return false;
             try {
                 if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
@@ -2920,10 +2922,31 @@
             if (!Number.isInteger(slot) || slot < 2 || slot > 6 || !(source > 0) || !(life > 0)) return false;
             var slotEpoch = Number(sp.slotEpoch) || 0;
             var sockGen = Number(sp.connectionGeneration) || 0;
-            this._spawnEffects.setPending({ slot: slot, source: source, slotEpoch: slotEpoch, socketGeneration: sockGen, life: life, isEl: false });
-            if (typeof sp.transformReady === 'function' && !sp.transformReady()) return false;
             var own = typeof sp.getOwnPlayerCells === 'function' ? sp.getOwnPlayerCells() : null;
+            var rawPt = _lmPickFirstRawOwnCell(own, sp.playerColor, !sp.mapOffsetFixed);
+            this._spawnEffects.setPending({
+                slot: slot, source: source, slotEpoch: slotEpoch, socketGeneration: sockGen, life: life, isEl: false,
+                rawX: rawPt ? rawPt.rawX : undefined,
+                rawY: rawPt ? rawPt.rawY : undefined,
+                rawColor: rawPt ? rawPt.color : undefined
+            });
+            if (typeof sp.transformReady === 'function' && !sp.transformReady()) return false;
             var pt = _lmPickFirstOwnCell(own, sp.playerColor);
+            var pend = this._spawnEffects.getPending(slot);
+            if (pend && pend.source === source && pend.slotEpoch === slotEpoch &&
+                pend.socketGeneration === sockGen && pend.life === life &&
+                typeof pend.rawX === 'number' && Number.isFinite(pend.rawX) &&
+                typeof pend.rawY === 'number' && Number.isFinite(pend.rawY)) {
+                var tx = typeof sp.getX === 'function' ? sp.getX(pend.rawX) : (pt ? pt.x : NaN);
+                var ty = typeof sp.getY === 'function' ? sp.getY(pend.rawY) : (pt ? pt.y : NaN);
+                if (Number.isFinite(tx) && Number.isFinite(ty)) {
+                    pt = {
+                        x: tx,
+                        y: ty,
+                        color: _lmPickSpawnColor(pend.rawColor, pt && pt.color, sp.playerColor)
+                    };
+                }
+            }
             if (!pt) return false;
             var tOpts = _lmSpawnThemeOpts();
             return this._spawnEffects.spawn(
@@ -3119,6 +3142,27 @@
         return '#00ccff';
     }
 
+    function _lmPickFirstRawOwnCell(
+        cells: ArrayLike<LmCell | null | undefined> | null | undefined,
+        ownerColor?: unknown,
+        allowFallbackXY?: boolean
+    ): { rawX: number; rawY: number; color: string } | null {
+        if (!cells || !cells.length) return null;
+        for (var i = 0; i < cells.length; i++) {
+            var c = cells[i];
+            if (!c || c.removed) continue;
+            var rx = c._lmRawX !== undefined ? Number(c._lmRawX) : (allowFallbackXY ? Number(c.x) : NaN);
+            var ry = c._lmRawY !== undefined ? Number(c._lmRawY) : (allowFallbackXY ? Number(c.y) : NaN);
+            if (!Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+            return {
+                rawX: rx,
+                rawY: ry,
+                color: _lmPickSpawnColor(c.color, ownerColor, c._lmRawColor, c.rawServerColor)
+            };
+        }
+        return null;
+    }
+
     function _lmPickFirstOwnCell(cells: ArrayLike<LmCell | null | undefined> | null | undefined, ownerColor?: unknown): { x: number; y: number; color: string } | null {
         if (!cells || !cells.length) return null;
         for (var i = 0; i < cells.length; i++) {
@@ -3161,13 +3205,13 @@
             if (!Number.isFinite(p.source) || p.source < 0) return false;
             if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
             var k = this.key(p);
-            if (this.seen.get(p.slot) === k) return false;
-            this.seen.set(p.slot, k);
             var curPend = this.pending.get(p.slot);
             if (curPend && curPend.source === p.source && curPend.slotEpoch === p.slotEpoch &&
                 curPend.socketGeneration === p.socketGeneration && curPend.life === p.life) {
                 this.pending.delete(p.slot);
             }
+            if (this.seen.get(p.slot) === k) return false;
+            this.seen.set(p.slot, k);
             if (!enabled) return false;
             var tNow = Number.isFinite(now) ? now : Date.now();
             this.prune(tNow);
@@ -3215,18 +3259,38 @@
             return fx;
         }
 
-        setPending(p: LmSpawnPointIdentity & { isEl?: boolean }, now = Date.now()): boolean {
+        setPending(p: LmSpawnPointIdentity & { isEl?: boolean; rawX?: number | undefined; rawY?: number | undefined; rawColor?: string | undefined }, now = Date.now()): boolean {
             if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > 6) return false;
             if (!Number.isFinite(p.source) || p.source < 0) return false;
+            var lifeNum = Number(p.life) || 0;
+            var epNum = Number(p.slotEpoch) || 0;
+            var genNum = Number(p.socketGeneration) || 0;
+            var k = [p.slot, p.source, epNum, genNum, lifeNum].join(':');
+            /* SP-12: duplicate spawn notifications after a life's effect has spawned must not recreate pending state. */
+            if (this.seen.get(p.slot) === k) return false;
+            var cur = this.pending.get(p.slot);
+            var sameCur = !!(cur && cur.source === p.source && cur.slotEpoch === epNum && cur.socketGeneration === genNum && cur.life === lifeNum);
             var tNow = Number.isFinite(now) ? now : Date.now();
+            var keepRawX = sameCur && typeof cur!.rawX === 'number' && Number.isFinite(cur!.rawX)
+                ? cur!.rawX
+                : (typeof p.rawX === 'number' && Number.isFinite(p.rawX) ? p.rawX : undefined);
+            var keepRawY = sameCur && typeof cur!.rawY === 'number' && Number.isFinite(cur!.rawY)
+                ? cur!.rawY
+                : (typeof p.rawY === 'number' && Number.isFinite(p.rawY) ? p.rawY : undefined);
+            var keepRawColor = sameCur && cur!.rawColor
+                ? cur!.rawColor
+                : (p.rawColor || undefined);
             this.pending.set(p.slot, {
                 slot: p.slot,
                 source: p.source,
-                slotEpoch: Number(p.slotEpoch) || 0,
-                socketGeneration: Number(p.socketGeneration) || 0,
-                life: Number(p.life) || 0,
+                slotEpoch: epNum,
+                socketGeneration: genNum,
+                life: lifeNum,
                 isEl: !!p.isEl,
-                pendingAt: tNow
+                pendingAt: sameCur ? cur!.pendingAt : tNow,
+                rawX: keepRawX,
+                rawY: keepRawY,
+                rawColor: keepRawColor
             });
             return true;
         }

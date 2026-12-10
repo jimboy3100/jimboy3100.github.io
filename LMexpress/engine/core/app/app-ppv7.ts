@@ -180,7 +180,6 @@
                 } catch (ogarcloseconlabel) { }
                 window.Socket3 = null;
             }
-            if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingSpawn === 'function') drawRender._lmClearPendingSpawn(1);
         },
         closeSLGConnection() { },
         reconnect() {

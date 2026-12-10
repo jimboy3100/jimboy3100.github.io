@@ -3877,6 +3877,131 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             case1Ok && case2Ok && case3Ok && p2Deferred && allSix.length === 6 && coloursDistinct && p2AtVerified && fiveLeft && rotOk,
             JSON.stringify({ case1Ok, case2Ok, case3Ok, p2Deferred, n: allSix.length, coloursDistinct, p2AtVerified, fiveLeft, rotOk }));
     }
+    /* SP-10..SP-13: relay close independence, delayed multibox calibration raw-frame preservation,
+     * duplicate spawn pending cleanup, and real gameplay closeConnection isolation */
+    {
+        const rd = (rel: string): string => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), rel), 'utf8').replace(/\r\n/g, '\n');
+        const elMapJs = rd('engine/core/render/render-el-map.js');
+        const leJs = rd('engine/core/app/app-life-events.js');
+        const ownJs = rd('engine/core/world/own-cell-lifecycle.js');
+        const uOwnJs = rd('engine/spect/unit-own.js');
+        const uXfJs = rd('engine/spect/unit-transform.js');
+        const ppv7Js = rd('engine/core/app/app-ppv7.js');
+        const clockNow = 30000;
+        const conn: Record<string, unknown> = {
+            play: false, playerColor: null, gameMode: ':ffa',
+            playerCells: [], playerCellsMulti: [], playerCellIDs: [],
+            mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,
+            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario',
+            vector: [[0, 0]], vnr: 0, indexedCells: {}, ghostCells: [], removedCells: [], deathLocations: []
+        };
+        const spCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, Map, Set, String, Boolean, isFinite,
+            Date: { now: () => clockNow }, performance: { now: () => clockNow }, setTimeout: () => 1, clearTimeout() { },
+            document: { getElementById: () => null },
+            defaultmapsettings: { spawnWaveEffect: true, reducedMotion: true, myCustomColor: true },
+            profiles: [{ color: '' }, { color: '#ff0000' }, { color: '#0088ff' }],
+            ogarcopythelb: { nick: 'P1', skinURL: '' },
+            lmIdxOf: (a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) => typeof item[k] === 'number' && a[item[k] as number] === item ? (item[k] as number) : a.indexOf(item),
+            indexedPush: (a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) => { item[k] = a.length; a.push(item); },
+            lmTimeAlive() { }, _isExpandingLandClient: () => false, LegendModSpawn() { }, lmObsIds: () => null,
+            lmFoodRefInvalidate() { }, lmFoodSyncSource() { },
+            lmGhostOrientationCounts: () => [0, 0, 0, 0], lmDecideOrientation: () => -1,
+            LM_WORLD_SIZE: 14142, LM_GHOST_MAX_DT: 4000, LM_GHOST_TOL0: 350, LM_GHOST_SPEED: 0.5, LM_GHOST_MASS: 0.4, LM_GHOST_VOTE_GAP: 500,
+            lmRawToWorld: (x: number, off: number, s: number, d: number, k: number) => s * k * (x + off) + d,
+            lmWorldToRaw: (x: number, off: number, s: number, d: number, k: number) => (x - d) / (s * k) - off,
+            lmSpectIdx: () => ({
+                push(a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) { item[k] = a.length; a.push(item); },
+                remove(a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) { const i = a.indexOf(item); if (i >= 0) { a.splice(i, 1); item[k] = -1; } }
+            }),
+            lmUnitProfileIdx: (sp: { slotId?: number; number: number }) => sp.slotId || sp.number,
+            lmPreloadUnitSkin() { }, loadMultiCellSkin() { }, lmMbPlayerEvent() { }, pauseVideos() { },
+            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
+            LMEvents: { _has: () => false, emit() { } },
+            drawRender: {},
+            application: {
+                selectedProfile: 1, sendPlayerSpawn() { }, clearOwnCustomSkin() { }, cacheCustomSkin() { },
+                _lmSpawnGen: 0, _lmSpawnTries: 0, _lmLifeStartAt: 0, socket: { close() { } }
+            },
+            legendmod: conn, ogario: conn
+        };
+        spCtx.window = spCtx;
+        spCtx.LM = conn;
+        vm.createContext(spCtx);
+        vm.runInContext(elMapJs, spCtx);
+        vm.runInContext(ownJs, spCtx);
+        vm.runInContext(uOwnJs, spCtx);
+        vm.runInContext(uXfJs, spCtx);
+        vm.runInContext(leJs, spCtx);
+        const closeSrc = testHelpers.needBlock(ppv7Js, '        closeConnection(', 'app-ppv7.js');
+        const closeFn = vm.runInContext('(function(){ return ({' + closeSrc + '}).closeConnection; })()', spCtx) as () => void;
+
+        const dr = spCtx.drawRender as {
+            _spawnEffects: { getEffects(): Array<{ slot?: number; x: number; y: number }>; getPending(s: number): unknown; reset(): void };
+            _lmOnUnitSpawn(sp: unknown): boolean;
+        };
+        const appObj = spCtx.application as { _lmLifeStartAt: number; onPlayerSpawn(): void; onPlayerDeath(): void };
+        const SpecProto = (spCtx.Spect as { prototype: Record<string, unknown> }).prototype;
+
+        /* SP-10: relay closeConnection() during pending P1 spawn must NOT cancel P1 burst */
+        conn._lmLife = 1;
+        conn.play = true;
+        appObj.onPlayerSpawn();
+        const pendBeforeRelayClose = dr._spawnEffects.getPending(1) !== null;
+        closeFn.call(appObj);
+        const pendAfterRelayClose = dr._spawnEffects.getPending(1) !== null;
+        (conn as { _lmOwnCellAdopt(c: unknown, a: string, b: string): void })._lmOwnCellAdopt(
+            { id: 501, x: 42, y: -84, color: '#ff0000' }, '#ff0000', '#ff0000');
+        const sp10Ok = pendBeforeRelayClose && pendAfterRelayClose &&
+            dr._spawnEffects.getEffects().length === 1 && dr._spawnEffects.getPending(1) === null;
+
+        /* SP-12: duplicate onPlayerSpawn() after P1 spawned must leave pending empty & effects=1 */
+        appObj.onPlayerSpawn();
+        appObj.onPlayerSpawn();
+        const sp12MainOk = dr._spawnEffects.getEffects().length === 1 && dr._spawnEffects.getPending(1) === null;
+
+        /* SP-11 + SP-12(unit): P2 PROVISIONAL at raw (500, -700), player moves +320 before calibration finishes */
+        const u2 = Object.create(SpecProto) as Record<string, unknown> & {
+            _lmAdoptOwn(c: unknown): boolean;
+            _lmOriSet(s: string): void;
+        };
+        const u2Cell = { id: 2002, _lmRawX: 500, _lmRawY: -700, x: 500, y: -700, spectator: 2, _lmGen: 1, _lmRawColor: '#0088ff', color: '#0088ff' };
+        Object.assign(u2, {
+            player: true, slotId: 2, number: 2, slotEpoch: 1, connectionGeneration: 1, _lmLife: 0,
+            active: false, _lmRemoved: false, integrity: true, _lmSameFrame: false, mapOffsetFixed: true,
+            _lmOri: 'PROVISIONAL', fixX: 1, fixY: 1, fix3x: 0, fix3y: 0, _lmKX: 1, _lmKY: 1, mapOffsetX: 0, mapOffsetY: 0,
+            playerColor: null, nick: 'U2', _lmOwn: [], _lmOwnIds: new Set([2002]), _lmOwnIdList: [2002], playerCellIDs: [2002],
+            sendCursor() { }, _lmUnitSync() { }, _lmClearElStartupTimer() { }
+        });
+        u2._lmAdoptOwn(u2Cell);
+        /* Steer 320 units away BEFORE orientation/calibration resolves */
+        u2Cell._lmRawX = 820; u2Cell._lmRawY = -380;
+        u2Cell.x = 820; u2Cell.y = -380;
+        /* Calibration completes: fixX=-1, fixY=-1, residual=(12,-8); original raw (500,-700) -> (-500+12, 700-8) = (-488, 692) */
+        u2.fixX = -1; u2.fixY = -1; u2.fix3x = 12; u2.fix3y = -8;
+        u2._lmOriSet('VERIFIED');
+        /* Duplicate _lmOnUnitSpawn after spawn must not recreate pending */
+        dr._lmOnUnitSpawn(u2);
+        const u2Eff = dr._spawnEffects.getEffects().find((e) => e.slot === 2);
+        const sp11Ok = !!u2Eff && u2Eff.x === -488 && u2Eff.y === 692 && dr._spawnEffects.getPending(2) === null;
+
+        /* SP-10 sanity: real gameplay onPlayerDeath still cancels an unspawned pending entry */
+        conn._lmLife = 2;
+        conn.play = true;
+        (conn.playerCells as unknown[]).length = 0;
+        appObj.onPlayerSpawn();
+        const hadPendBeforeDeath = dr._spawnEffects.getPending(1) !== null;
+        spCtx._lmReplayQuiet = true;
+        appObj.onPlayerDeath();
+        spCtx._lmReplayQuiet = false;
+        const clearedOnRealDeath = hadPendBeforeDeath && dr._spawnEffects.getPending(1) === null;
+
+        check('#169 SP-10..SP-12: relay disconnect keeps pending spawn, delayed calibration preserves raw spawn coords, duplicate notify leaves no stale pending, real death clears',
+            sp10Ok && sp12MainOk && sp11Ok && clearedOnRealDeath,
+            JSON.stringify({ sp10Ok, sp12MainOk, sp11Ok, u2Eff, clearedOnRealDeath }));
+    }
 }
 
 {

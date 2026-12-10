@@ -449,6 +449,9 @@ interface LmSpawnPoint extends LmSpawnPointIdentity {
 interface LmSpawnPendingState extends LmSpawnPointIdentity {
     isEl: boolean;
     pendingAt: number;
+    rawX?: number | undefined;
+    rawY?: number | undefined;
+    rawColor?: string | undefined;
 }
 interface LmSpawnEffectOptions {
     slot?: number | undefined;
@@ -473,7 +476,7 @@ interface LmSpawnEffectController {
     readonly pendingMaxAge: number;
     spawn(p: LmSpawnPoint, enabled: boolean, now?: number, opts?: LmSpawnBurstRenderOpts): boolean;
     spawnManual(worldX: number, worldY: number, color?: string, now?: number, opts?: LmSpawnBurstRenderOpts): LmSpawnEffect;
-    setPending(p: LmSpawnPointIdentity & { isEl?: boolean }, now?: number): boolean;
+    setPending(p: LmSpawnPointIdentity & { isEl?: boolean; rawX?: number | undefined; rawY?: number | undefined; rawColor?: string | undefined }, now?: number): boolean;
     getPending(slot: number, now?: number): LmSpawnPendingState | null;
     clearPending(slot: number, match?: Partial<LmSpawnPointIdentity>): boolean;
     clearPendingAll(): void;
