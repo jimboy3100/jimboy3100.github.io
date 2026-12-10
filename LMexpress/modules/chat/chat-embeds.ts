@@ -410,6 +410,14 @@
                 window.targetingLeadX = parseFloat(window.targetingLeadclientX) - window.legendmod.mapOffsetX;
                 window.targetingLeadY = parseFloat(window.targetingLeadclientY) - window.legendmod.mapOffsetY;
                 window.legendmod.drawCommander2 = true;
+                var pingType = item.tag === 'DosAttack' ? 9 : item.tag === 'DosFight' ? 10 : 11;
+                var appObj = window.application;
+                if (appObj && typeof appObj.addLmPing === 'function' && window.legendmod && typeof window.legendmod.sendWaves === 'function' && Array.isArray(window.legendmod.Waves)) {
+                    var pingColor = typeof appObj.lmPingColor === 'function' ? appObj.lmPingColor(pingType) : '#00e6ff';
+                    if (window.legendmod.Waves.length > 30) window.legendmod.Waves.splice(0, window.legendmod.Waves.length - 30);
+                    window.legendmod.sendWaves(window.targetingLeadX, window.targetingLeadY, pingColor, 1000, 'wave:' + String(MSGNICK || item.tag), false);
+                    appObj.addLmPing(window.targetingLeadX, window.targetingLeadY, pingType, pingColor);
+                }
                 var sector = window.application.calculateMapSector(window.targetingLeadX, window.targetingLeadY, true);
                 /* a function: a nick with $& or $$ was read as a replacement pattern ("$&x" was shown as "amp;x") */
                 toastr.warning(_lmxE(item.key, ['\u0001', String(sector || '')]).replace('\u0001', function () { return '<b>' + esc(MSGNICK) + '</b>'; })).css('width', '210px');

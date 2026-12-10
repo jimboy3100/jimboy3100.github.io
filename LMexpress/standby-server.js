@@ -188,6 +188,8 @@ if (!window.recovery) {
         var altPeers = {};
         var altBufferedPeers = {};
         var altBufferedCount = 0;
+        var altRustToDeltaPid = {};
+        var pendingAltWave = null;
         var pendingMasterExtras = {};
         var pendingMasterExtrasCount = 0;
         var _lmAltToastShown = false;
@@ -268,6 +270,18 @@ if (!window.recovery) {
             var dst = new Uint8Array(out);
             dst[0] = 16;
             dst.set(new Uint8Array(raw, start, segLen), 1);
+            return out;
+        }
+        function isAltTacticalWave(view) {
+            return view.byteLength >= 6 && view.getUint8(0) === 45 && view.getUint8(5) >= 9;
+        }
+        function rewriteWavePid(buf, newPid16) {
+            var out = buf.slice(0);
+            var v = new DataView(out);
+            if (v.byteLength >= 5) {
+                v.setUint16(1, newPid16 & 0xFFFF, true);
+                v.setUint16(3, newPid16 & 0xFFFF, true);
+            }
             return out;
         }
         function flushPendingMasterExtrasFor(pid) {
@@ -629,6 +643,8 @@ if (!window.recovery) {
             altPeers = {};
             altBufferedPeers = {};
             altBufferedCount = 0;
+            altRustToDeltaPid = {};
+            pendingAltWave = null;
             pendingMasterExtras = {};
             pendingMasterExtrasCount = 0;
             if (window.ogarioWS === self)
@@ -670,6 +686,8 @@ if (!window.recovery) {
                                 flushTrackedPeers(altPeers);
                                 altBufferedPeers = {};
                                 altBufferedCount = 0;
+                                altRustToDeltaPid = {};
+                                pendingAltWave = null;
                                 pendingMasterExtras = {};
                                 pendingMasterExtrasCount = 0;
                                 if (masterSentSeq !== stateSeq) {
@@ -725,6 +743,18 @@ if (!window.recovery) {
                         if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
                         }
+                        if (isAltSock && pendingAltWave && this.readyState === 1) {
+                            var pw = pendingAltWave;
+                            pendingAltWave = null;
+                            if (Date.now() - pw.t < 1500) {
+                                var outPw = packetForSocket(pw.buf, this);
+                                if (outPw)
+                                    try {
+                                        this.send(outPw);
+                                    }
+                                    catch (e) { }
+                            }
+                        }
                         return;
                     case 1:
                         if (isAltSock && masterOpen)
@@ -751,6 +781,7 @@ if (!window.recovery) {
                             var pid12 = message.getUint16(1, true);
                             if (isAltSock) {
                                 delete altPeers[pid12];
+                                delete altRustToDeltaPid[pid12 & 0xFFFF];
                                 if (altBufferedPeers[pid12]) {
                                     delete altBufferedPeers[pid12];
                                     if (altBufferedCount > 0)
@@ -852,6 +883,11 @@ if (!window.recovery) {
                                     }
                                 });
                                 if (walked.length > 1) {
+                                    var rAlias16 = walked[0].rec.playerID & 0xFFFF;
+                                    var dAlias = walked[walked.length - 1].rec.playerID;
+                                    if (rAlias16 && dAlias && rAlias16 !== (dAlias & 0xFFFF)) {
+                                        altRustToDeltaPid[rAlias16] = dAlias >>> 0;
+                                    }
                                     var matched = [];
                                     for (var wi = 0; wi < walked.length; wi++) {
                                         var wr = walked[wi];
@@ -885,9 +921,29 @@ if (!window.recovery) {
                         break;
                     case 41:
                     case 42:
-                    case 45:
                         if (isAltSock && masterOpen)
                             return;
+                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
+                            return;
+                        break;
+                    case 45:
+                        if (isAltSock && masterOpen) {
+                            if (!isAltTacticalWave(message))
+                                return;
+                            if (message.byteLength >= 5) {
+                                var wPid = message.getUint16(1, true);
+                                var head = self.sockets[0];
+                                var headPid = typeof head === 'object' && head !== null && head.playerID ? (head.playerID & 0xFFFF) : 0;
+                                var mappedPid = this.playerID && wPid === (this.playerID & 0xFFFF) && headPid
+                                    ? headPid
+                                    : (altRustToDeltaPid[wPid] ? (altRustToDeltaPid[wPid] & 0xFFFF) : 0);
+                                if (mappedPid && typeof self.settedOnmsg === 'function') {
+                                    self.settedOnmsg({ data: rewriteWavePid(event.data, mappedPid) });
+                                    return;
+                                }
+                            }
+                            break;
+                        }
                         if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
                         break;
@@ -969,7 +1025,8 @@ if (!window.recovery) {
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
             }
-            if ((opcode === 43 || opcode === 44) && altIdx < 0 && altUrl && !_lmClosed) {
+            var isAltTactical = isAltTacticalWave(message);
+            if ((opcode === 43 || opcode === 44 || isAltTactical) && altIdx < 0 && altUrl && !_lmClosed) {
                 ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras');
             }
             var head = self.sockets[0];
@@ -980,13 +1037,17 @@ if (!window.recovery) {
                     return;
                 var s = entry;
                 var isAltSock = altIdx >= 0 && idx === altIdx;
-                if (!isAltSock && (opcode === 43 || opcode === 44))
+                if (!isAltSock && (opcode === 43 || opcode === 44 || (altUrl && isAltTactical)))
                     return;
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44)
+                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !isAltTactical)
                         return;
+                    if (isAltTactical && (s.readyState === 0 || (s.readyState === 1 && !s.playerID))) {
+                        pendingAltWave = { buf: message.buffer.slice(0), t: Date.now() };
+                        return;
+                    }
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
                     /* Drop transient positions and ephemeral chat while disconnected; only bound
@@ -1230,6 +1291,10 @@ if (!window.recovery) {
                     so._lmOpened = false;
                     so._lmProtoReady = false;
                     so.playerID = 0;
+                    if (isAlt) {
+                        pendingAltWave = null;
+                        altRustToDeltaPid = {};
+                    }
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = null;

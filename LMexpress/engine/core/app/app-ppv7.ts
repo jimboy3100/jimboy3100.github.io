@@ -890,8 +890,7 @@
             var color: string | null = '#00e6ff';
             var idx = this.lmWaveSenderIndex(playerID, view.getUint32(1, true));
             if (idx !== null && this.teamPlayers[idx] && this.teamPlayers[idx].color) color = this.teamPlayers[idx].color;
-            /* hex only: anything else threw in the wave gradient and dropped whole frames */
-            if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) color = '#00e6ff';
+            color = this.lmPingColor(type, color);
             /* world units (Delta and this build, lmTeamScale), except from a teammate whose
              * positions show an older build (lmTeamWorldIn): its waves are in its own units */
             var old = idx !== null && this.teamPlayers[idx] && this.teamPlayers[idx]._lmTeamWorld === -1;
@@ -902,18 +901,29 @@
             /* counted once when drawn and once when it expires (drawWaves) */
             lm.Waves[lm.Waves.length - 1]._lmTeam = 1;
             st.shown++;
-            /* typed pings (5..8): also a short-lived label and minimap marker */
+            /* typed pings (5..11): also a short-lived label and minimap marker */
             if (this.lmPingLabel(type)) this.addLmPing(x, y, type, color);
         },
-        /* Typed team pings: fixed labels chosen by type (network text is never shown) */
+        /* Typed team pings: fixed labels and tactical colors chosen by type (network text is never shown) */
         lmPingLabel(type) {
             switch (type) {
                 case 5: return lmT('game1.ping.help');
                 case 6: return lmT('game1.ping.danger');
                 case 7: return lmT('game1.ping.goHere');
                 case 8: return lmT('game1.ping.virusHere');
+                case 9: return lmT('game2.ctxAttack');
+                case 10: return lmT('game2.ctxFight');
+                case 11: return lmT('game2.ctxRun');
             }
             return null;
+        },
+        lmPingColor(type, fallback) {
+            switch (type) {
+                case 9: return '#ff4d4f';
+                case 10: return '#ff9800';
+                case 11: return '#ffd54f';
+            }
+            return typeof fallback === 'string' && /^#[0-9a-fA-F]{6}$/.test(fallback) ? fallback : '#00e6ff';
         },
         addLmPing(x, y, type, color) {
             var lm = window.legendmod;
@@ -938,18 +948,21 @@
             k /= 0.9;
             return [dr.camX + dx / k / s, dr.camY + dy / k / s];
         },
-        /* hk-ping*: wave + label at the cursor, sent to teammates as opcode 45 with the type */
-        sendTeamPing(type) {
+        /* hk-ping* & context tactical menu (9..11): wave + label at cursor or captured world point, sent as opcode 45 */
+        sendTeamPing(type, worldX, worldY) {
             var lm = window.legendmod;
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay') return;
             if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves) || !this.lmPingLabel(type)) return;
             var now = Date.now();
             if (this._lmLastPing && now - this._lmLastPing < 500) return;
-            var at = this.lmMarkerPoint();
+            var at = typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
+                ? [worldX, worldY] : this.lmMarkerPoint();
             if (!at) return;
             var x = at[0], y = at[1];
             this._lmLastPing = now;
-            var color = (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.color) || defaultSettings.splitRangeColor;
-            if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) color = '#00e6ff';
+            var baseColor = (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.color) || defaultSettings.splitRangeColor;
+            var color = this.lmPingColor(type, baseColor);
             if (lm.Waves.length > 30) lm.Waves.splice(0, lm.Waves.length - 30);
             lm.sendWaves(x, y, color, 1000, 'wave:self', false);
             this.addLmPing(x, y, type, color);

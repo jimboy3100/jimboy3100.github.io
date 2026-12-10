@@ -603,29 +603,27 @@ function leftClickOpen3() {
 
 var _lmCtxOwner: { sess: string, seq: number, sock: unknown } | null = null;
 
-function sendTeamContextCmd(tag: string) {
+function sendTeamContextCmd(pingType: number) {
     var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
     var ownerOk = curSess !== 'practice' && curSess !== 'replay' && !!legendmod.play &&
         (!_lmCtxOwner || (_lmCtxOwner.seq === (legendmod._connectSeq || 0) && _lmCtxOwner.sock === (legendmod.socket || null) && _lmCtxOwner.sess === curSess));
-    if (ownerOk) {
+    if (ownerOk && typeof application !== 'undefined' && application && typeof application.sendTeamPing === 'function') {
         /* the spot that was right-clicked, not where the menu item is */
-        var temp = window._lmContextMenuX + legendmod.mapOffsetX;
-        var temp2 = window._lmContextMenuY + legendmod.mapOffsetY;
-        application.sendChatMessage(101, '[' + tag + ']' + temp + ',' + temp2 + '[/' + tag + ']');
+        application.sendTeamPing(pingType, window._lmContextMenuX, window._lmContextMenuY);
     }
     hideContextMenu();
 }
 
 function leftClickAttack() {
-    sendTeamContextCmd('DosAttack');
+    sendTeamContextCmd(9);
 }
 
 function leftClickFight() {
-    sendTeamContextCmd('DosFight');
+    sendTeamContextCmd(10);
 }
 
 function leftClickRun() {
-    sendTeamContextCmd('DosRun');
+    sendTeamContextCmd(11);
 }
 
 /** @param {MouseEvent} evt */

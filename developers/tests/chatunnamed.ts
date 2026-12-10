@@ -2615,14 +2615,14 @@ unnamedLeaderboard();
     const gcSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'ui', 'gui-context-chat.js'), 'utf8');
     const slice = gcSrc.slice(gcSrc.indexOf('var _lmCtxOwner'), gcSrc.indexOf('/** @param {MouseEvent} evt */\nfunction openContextMenu4'));
     const timersCtx: Array<() => void> = [];
-    const sentCmds: string[] = [];
+    const sentCmds: Array<[number, number | undefined, number | undefined]> = [];
     let curSession = 'live', hiddenCount = 0, shownLate = 0;
     const sock1 = {}, sock2 = {};
     const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, socket: sock1 };
     const gcCtx = vm.createContext({
         window: { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 },
         legendmod: gcLm,
-        application: { sendChatMessage: (_op: number, msg: string) => { sentCmds.push(msg); } },
+        application: { sendTeamPing: (type: number, x?: number, y?: number) => { sentCmds.push([type, x, y]); } },
         $: () => ({ length: 0 }),
         menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
         setTimeout: (f: () => void) => { timersCtx.push(f); return timersCtx.length; },
@@ -2632,6 +2632,8 @@ unnamedLeaderboard();
     vm.runInContext(slice, gcCtx);
     const runOpen = (gcCtx as { openContextMenu(e: unknown): void }).openContextMenu;
     const runAtk = (gcCtx as { leftClickAttack(): void }).leftClickAttack;
+    const runFight = (gcCtx as { leftClickFight(): void }).leftClickFight;
+    const runRun = (gcCtx as { leftClickRun(): void }).leftClickRun;
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     curSession = 'practice';
     timersCtx.splice(0).forEach((f) => f()); // delayed show now in practice -> must NOT show
@@ -2645,9 +2647,11 @@ unnamedLeaderboard();
     const blockedReconnect = shownLate === 1 && sentCmds.length === 0 && hiddenCount === 2;
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     timersCtx.splice(0).forEach((f) => f());
-    runAtk(); // valid same-session same-connection action -> sends once
+    runAtk(); // valid same-session same-connection Attack -> type 9 at captured cursor
+    runFight();
+    runRun();
     check('#146 RA-13-06: team commander context menu rejects delayed show & stale actions after session/connection switch',
-        blockedPractice && blockedReconnect && sentCmds.join() === '[DosAttack]15,15[/DosAttack]',
+        blockedPractice && blockedReconnect && JSON.stringify(sentCmds) === '[[9,10,20],[10,10,20],[11,10,20]]',
         JSON.stringify({ blockedPractice, blockedReconnect, sentCmds, shownLate, hiddenCount }));
 }
 
