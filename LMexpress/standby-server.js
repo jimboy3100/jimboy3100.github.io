@@ -272,11 +272,64 @@ if (!window.recovery) {
             dst.set(new Uint8Array(raw, start, segLen), 1);
             return out;
         }
-        function isLegendTacticalType(type) {
-            return type === 9 || type === 10 || type === 11;
+        function isLmWaveType(type) {
+            return type >= 4 && type <= 11;
         }
-        function isLegendTacticalWave(view) {
-            return view.byteLength === 14 && view.getUint8(0) === 45 && isLegendTacticalType(view.getUint8(5));
+        function isLmOutgoingWave(view) {
+            return view.byteLength === 14 && view.getUint8(0) === 45 && isLmWaveType(view.getUint8(5));
+        }
+        function isPlainPos30(view) {
+            return view.byteLength === 17 && view.getUint8(0) === 30;
+        }
+        function isValidExtendedPos30(view) {
+            if (view.byteLength < 20 || view.getUint8(0) !== 30)
+                return false;
+            if (view.getUint8(17) !== 0x4C || view.getUint8(18) !== 1)
+                return false;
+            var count = view.getUint8(19);
+            if (count > 5)
+                return false;
+            var off = 20;
+            for (var k = 0; k < count; k++) {
+                if (off + 14 > view.byteLength)
+                    return false;
+                var len = view.getUint8(off + 13);
+                if (len > 15 || off + 14 + len * 2 > view.byteLength)
+                    return false;
+                off += 14 + len * 2;
+            }
+            return off === view.byteLength;
+        }
+        function isLegacyPrimaryPacket(view) {
+            if (!view.byteLength)
+                return false;
+            var op = view.getUint8(0);
+            switch (op) {
+                case 0:
+                case 5:
+                case 1:
+                case 2:
+                case 3:
+                case 9:
+                case 10:
+                case 11:
+                case 12:
+                case 13:
+                case 14:
+                case 15:
+                case 16:
+                case 17:
+                case 18:
+                case 20:
+                case 41:
+                case 42:
+                case 100:
+                    return true;
+                case 30:
+                    return isPlainPos30(view);
+                default:
+                    return false;
+            }
         }
         function hasRoomRegBuf() {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
@@ -361,6 +414,62 @@ if (!window.recovery) {
         function altExtraPacket(code, raw) {
             return code === 43 ? altOp43Packet(raw) : code === 44 ? altOp44Packet(raw) : raw;
         }
+        function buildAltAliasPacket(deltaPid) {
+            var out = new ArrayBuffer(12);
+            var ov = new DataView(out);
+            ov.setUint8(0, 44);
+            ov.setUint32(1, deltaPid >>> 0, true);
+            ov.setUint16(5, lmTabId & 0xFFFF, true);
+            ov.setUint32(7, 0, true);
+            ov.setUint8(11, 0);
+            return out;
+        }
+        function markAltAliasSent(alt, pkt) {
+            var dv = new DataView(pkt);
+            if (!dv.byteLength)
+                return;
+            var op = dv.getUint8(0);
+            var dp = op === 43 && dv.byteLength >= 6 ? dv.getUint32(2, true) : (op === 44 && dv.byteLength >= 12 ? dv.getUint32(1, true) : 0);
+            if (dp)
+                alt._lmAliasSentPid = dp >>> 0;
+        }
+        function sendAltExtPos30(data) {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
+                return false;
+            var view = new DataView(data);
+            if (!isValidExtendedPos30(view))
+                return false;
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt))
+                return false;
+            if ((alt.bufferedAmount || 0) > 262144)
+                return false;
+            var outAlt = packetForSocket(data, alt);
+            if (!outAlt)
+                return false;
+            try {
+                if (!self._lmAltFullMode) {
+                    var head = self.sockets[0];
+                    var deltaPid = typeof head === 'object' && head !== null && head.isOpened() && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0;
+                    if (deltaPid && alt._lmAliasSentPid !== deltaPid) {
+                        var aliasPkt = buildAltAliasPacket(deltaPid);
+                        alt.send(aliasPkt);
+                        alt._lmAliasSentPid = deltaPid;
+                    }
+                }
+                alt.send(outAlt);
+                return true;
+            }
+            catch (e) {
+                if (alt.readyState < 2) {
+                    try {
+                        alt.close();
+                    }
+                    catch (eClose) { }
+                }
+                return false;
+            }
+        }
         function replayAltExtras(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
@@ -376,6 +485,7 @@ if (!window.recovery) {
                 var out = altExtraPacket(code, b);
                 try {
                     so.send(out);
+                    markAltAliasSent(so, out);
                 }
                 catch (e) {
                     sentAll = false;
@@ -804,6 +914,11 @@ if (!window.recovery) {
                         break;
                     case 20:
                     case 30:
+                        if (!isAltSock && opcode === 30 && message.byteLength !== 17)
+                            return;
+                        var validExtPos30 = isAltSock && opcode === 30 ? isValidExtendedPos30(message) : false;
+                        if (isAltSock && opcode === 30 && !isPlainPos30(message) && !validExtPos30)
+                            return;
                         var newlySeenMasterPid = 0;
                         if (message.byteLength >= 5) {
                             var pid32 = message.getUint32(1, true);
@@ -817,8 +932,8 @@ if (!window.recovery) {
                                         if (altBufferedPeers[pid32]) {
                                             if (opcode === 20)
                                                 altBufferedPeers[pid32].meta = event.data.slice(0);
-                                            else
-                                                altBufferedPeers[pid32].pos = event.data.slice(0);
+                                            else if (message.byteLength >= 17)
+                                                altBufferedPeers[pid32].pos = event.data.slice(0, 17);
                                         }
                                     }
                                     else {
@@ -832,8 +947,17 @@ if (!window.recovery) {
                                 }
                             }
                         }
-                        if (isAltSock && masterOpen)
+                        if (isAltSock && masterOpen) {
+                            if (validExtPos30 && masterActive) {
+                                var extPid32 = message.getUint32(1, true);
+                                var extAlias = altBufferedPeers[extPid32];
+                                var extDeltaPid = extAlias && extAlias.deltaAlias && masterPeers[extAlias.deltaAlias] ? (extAlias.deltaAlias >>> 0) : 0;
+                                if (extDeltaPid && typeof self.settedOnmsg === 'function') {
+                                    self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: extDeltaPid, lmExtPosOnly: true });
+                                }
+                            }
                             return;
+                        }
                         if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
                         if (!isAltSock && newlySeenMasterPid && pendingMasterExtras[newlySeenMasterPid]) {
@@ -936,25 +1060,28 @@ if (!window.recovery) {
                         if (message.byteLength < 14)
                             return;
                         var waveType = message.getUint8(5);
-                        if (waveType >= 9 && !isLegendTacticalType(waveType))
+                        if (!isLmWaveType(waveType))
                             return;
-                        if (isAltSock && masterOpen) {
-                            if (!isLegendTacticalWave(message))
+                        if (isAltSock) {
+                            if (message.byteLength !== 14)
                                 return;
-                            var wPid = message.getUint16(1, true);
-                            var aliasEntry = altBufferedPeers[wPid];
-                            var dispPid = aliasEntry && aliasEntry.deltaAlias && masterPeers[aliasEntry.deltaAlias] ? (aliasEntry.deltaAlias >>> 0) : 0;
+                            var dispPid = 0;
+                            if (masterOpen) {
+                                var wPid = message.getUint16(1, true);
+                                var aliasEntry = altBufferedPeers[wPid];
+                                dispPid = aliasEntry && aliasEntry.deltaAlias && masterPeers[aliasEntry.deltaAlias] ? (aliasEntry.deltaAlias >>> 0) : 0;
+                            }
                             if (typeof self.settedOnmsg === 'function') {
                                 self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmWaveRoomSeq: roomSeq });
                             }
                             return;
                         }
-                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
+                        if (!this._lmProtoReady && self._lmAltFullMode)
                             return;
-                        if (!isAltSock && isLegendTacticalWave(message))
+                        if (waveType >= 9)
                             return;
                         if (typeof self.settedOnmsg === 'function') {
-                            self.settedOnmsg({ data: event.data, lmRoute: isAltSock ? 'agile' : 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq });
+                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq });
                         }
                         return;
                     case 246:
@@ -995,84 +1122,25 @@ if (!window.recovery) {
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
                 return null;
             var view = new DataView(data);
-            if (view.byteLength !== 14 || view.getUint8(0) !== 45)
+            if (!isLmOutgoingWave(view))
                 return null;
-            var wType = view.getUint8(5);
-            if (wType >= 9 && !isLegendTacticalType(wType))
+            /* AG-01: ALL outgoing opcode 45 waves (4..11) travel exclusively on Agile */
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt))
                 return null;
-            if (isLegendTacticalWave(view)) {
-                var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
-                if (!alt || !isCurrentReadyAlt(alt))
-                    return null;
-                if ((alt.bufferedAmount || 0) > 262144)
-                    return null;
-                var outAlt = packetForSocket(data, alt);
-                if (!outAlt)
-                    return null;
-                try {
-                    alt.send(outAlt);
-                    return { route: 'agile', senderID: alt.playerID >>> 0 };
-                }
-                catch (e) {
-                    if (alt.readyState < 2) {
-                        try {
-                            alt.close();
-                        }
-                        catch (eClose) { }
-                    }
-                    return null;
-                }
-            }
-            var head = self.sockets[0];
-            var masterCan = typeof head === 'object' && head !== null && head.isOpened() && !self._lmAltFullMode;
-            if (self._lmAltFullMode || !masterCan) {
-                var fullAlt = altIdx >= 0 ? self.sockets[altIdx] : null;
-                if (typeof fullAlt !== 'object' || fullAlt === null || fullAlt.readyState !== 1 || !fullAlt.playerID)
-                    return null;
-                if ((fullAlt.bufferedAmount || 0) > 262144)
-                    return null;
-                var outFull = packetForSocket(data, fullAlt);
-                if (!outFull)
-                    return null;
-                try {
-                    fullAlt.send(outFull);
-                    return { route: 'agile', senderID: fullAlt.playerID >>> 0 };
-                }
-                catch (e) {
-                    if (fullAlt.readyState < 2) {
-                        try {
-                            fullAlt.close();
-                        }
-                        catch (eClose) { }
-                    }
-                    return null;
-                }
-            }
-            if (typeof head !== 'object' || head === null || head.readyState !== 1 || !head.playerID)
+            if ((alt.bufferedAmount || 0) > 262144)
                 return null;
-            if (head._lmV7) {
-                return head._lmV7.sendWave(data) ? { route: 'primary', senderID: head.playerID >>> 0 } : null;
-            }
-            if ((head.bufferedAmount || 0) > 262144)
-                return null;
-            var outPrim = packetForSocket(data, head);
-            if (!outPrim)
+            var outAlt = packetForSocket(data, alt);
+            if (!outAlt)
                 return null;
             try {
-                head.send(outPrim);
-                if (head._lmProtoReady && !self._lmAltFullMode) {
-                    armEchoTimer(head);
-                    if ((head.bufferedAmount || 0) > 0)
-                        armDrainTimer(head);
-                }
-                return { route: 'primary', senderID: head.playerID >>> 0 };
+                alt.send(outAlt);
+                return { route: 'agile', senderID: alt.playerID >>> 0 };
             }
             catch (e) {
-                if (altUrl)
-                    triggerPrimaryFailover();
-                if (head.readyState < 2) {
+                if (alt.readyState < 2) {
                     try {
-                        head.close();
+                        alt.close();
                     }
                     catch (eClose) { }
                 }
@@ -1084,11 +1152,18 @@ if (!window.recovery) {
             if (self._lmClosed || !message.byteLength)
                 return;
             var opcode = message.getUint8(0);
-            if (opcode === 45 && message.byteLength >= 6 && message.getUint8(5) >= 9) {
-                if (isLegendTacticalWave(message))
+            if (opcode === 45) {
+                if (isLmOutgoingWave(message))
                     self.sendWaveNow(data);
                 return;
             }
+            if (opcode === 30 && message.byteLength !== 17) {
+                if (isValidExtendedPos30(message))
+                    sendAltExtPos30(data);
+                return;
+            }
+            if (opcode !== 43 && opcode !== 44 && !isLegacyPrimaryPacket(message))
+                return;
             switch (opcode) {
                 case 0:
                 case 5:
@@ -1182,13 +1257,18 @@ if (!window.recovery) {
                         s._lmV7.fromApp(data);
                         continue;
                     }
+                    var isAltSend = altIdx >= 0 && s === self.sockets[altIdx];
+                    if (!isAltSend && !isLegacyPrimaryPacket(new DataView(data)))
+                        continue;
                     var out = packetForSocket(data, s);
                     if (!out)
                         continue;
-                    if (altIdx >= 0 && s === self.sockets[altIdx]) {
+                    if (isAltSend) {
                         var opOut = new DataView(out).getUint8(0);
-                        if (opOut === 43 || opOut === 44)
+                        if (opOut === 43 || opOut === 44) {
                             out = altExtraPacket(opOut, out);
+                            markAltAliasSent(s, out);
+                        }
                     }
                     try {
                         if (self.sockets[0] === s && (s.bufferedAmount || 0) > 262144) {
@@ -1250,6 +1330,7 @@ if (!window.recovery) {
                 so._lmV7 = useV7 ? v7Transport(so) : null;
                 so._lmOpened = false;
                 so._lmProtoReady = false;
+                so._lmAliasSentPid = 0;
                 so._lmProtoTimer = null;
                 so._lmEchoTimer = null;
                 so._lmPongTimer = null;
@@ -1371,6 +1452,8 @@ if (!window.recovery) {
                             var op = Number(opcode);
                             if (op === 20)
                                 continue; /* metadata waits for opcode 0 ID assignment */
+                            if (!isLegacyPrimaryPacket(new DataView(self.cached[opcode].buffer)))
+                                continue;
                             var out = packetForSocket(self.cached[opcode].buffer, so);
                             if (out && !_lmClosed && self.sockets[i] === so && so.readyState === 1) {
                                 try {
@@ -1399,11 +1482,15 @@ if (!window.recovery) {
                     clearDrainTimer(so);
                     so._lmOpened = false;
                     so._lmProtoReady = false;
+                    so._lmAliasSentPid = 0;
                     so.playerID = 0;
                     if (isAlt) {
                         altRoomReadySeq = -1;
                         altBufferedPeers = {};
                         altBufferedCount = 0;
+                        if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
+                            self.sockets[altIdx]._lmAliasSentPid = 0;
+                        }
                     }
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);
@@ -1701,8 +1788,8 @@ if (!window.recovery) {
                                 players(false);
                                 return;
                             }
-                            case 30: /* the 17 bytes of our position; Legend Mod's multibox block behind them has no /delta7 form */
-                                if (v.byteLength < 17)
+                            case 30: /* only plain 17-byte positions belong to /delta7; 0x4C multibox goes only via Agile */
+                                if (v.byteLength !== 17)
                                     return;
                                 st.x = v.getInt32(5, true);
                                 st.y = v.getInt32(9, true);
@@ -1740,14 +1827,8 @@ if (!window.recovery) {
                     }
                     catch (e) { }
                 }
-                function sendWave(data) {
-                    if (!live() || !st.pid || st.conn < 0)
-                        return false;
-                    var v = new DataView(data);
-                    if (v.byteLength !== 14 || v.getUint8(5) >= 9)
-                        return false;
-                    out(C.v7Wave(st.conn, st.pid, v.getUint8(5), v.getInt32(6, true), v.getInt32(10, true)));
-                    return true;
+                function sendWave(_data) {
+                    return false;
                 }
                 function onData(buf) {
                     if (!live())
@@ -1823,8 +1904,8 @@ if (!window.recovery) {
                                 }
                                 return;
                             }
-                            case 45: { /* our echo carries our player id twice, as LM's own waves do (lmWaveSeen) */
-                                if (v.byteLength < 14 || v.getUint8(5) >= 9)
+                            case 45: { /* our echo carries our player id twice, as LM's own waves do (lmWaveSeen); receive-only legacy 4..8 */
+                                if (v.byteLength < 14 || v.getUint8(5) < 4 || v.getUint8(5) >= 9)
                                     return;
                                 var w = buf.slice(0);
                                 var wv = new DataView(w);

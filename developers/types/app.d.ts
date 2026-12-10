@@ -479,7 +479,7 @@ interface LmApplication {
     sendSLG(i: unknown, t: unknown): void;
     handleMessage(message: MessageEvent): void;
     handleSLGMessage(message: unknown): void;
-    readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined }): void;
+    readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined }): void;
     readPlayerRemove(view: DataView): void;
     /* false: 250 teammates and none of them can be dropped */
     _lmTeamRoom(): boolean;
@@ -501,6 +501,7 @@ interface LmApplication {
      * from that block, and their 3 s expiry and team list rows */
     _lmTeamUnitsOut(main: DataView): boolean;
     _lmTeamUnitsIn(view: DataView, owner: LmTeamMate): void;
+    _lmReadExtTeamUnits(view: DataView, ownerDeltaPid: number): void;
     _lmTeamUnitsTick(now: number): void;
     _lmTeamXY?: [number, number];
     _lmTeamUnitXY?: [number, number];
@@ -520,7 +521,7 @@ interface LmApplication {
     lmMarkerPoint(): [number, number] | null;
     sendTeamPing(type: number, worldX?: number, worldY?: number): void;
     drawLmPingsMiniMap(ctx: CanvasRenderingContext2D, offX: number, offY: number, scale: number): void;
-    sendTeamWave(): void;
+    sendTeamWave(worldX?: number, worldY?: number): void;
     lmWaveRoute(): LmRelayRoute | null;
     /* false: not sent */
     sendWavePing(wx: number, wy: number, type: number): boolean;

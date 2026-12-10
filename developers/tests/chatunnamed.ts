@@ -2616,27 +2616,34 @@ unnamedLeaderboard();
     const slice = gcSrc.slice(gcSrc.indexOf('var _lmCtxOwner'), gcSrc.indexOf('/** @param {MouseEvent} evt */\nfunction openContextMenu4'));
     const timersCtx = new Map<number, () => void>();
     let nextTid = 0;
-    const sentCmds: Array<[number, number | undefined, number | undefined]> = [];
-    let curSession = 'live', hiddenCount = 0, shownLate = 0;
-    const sock1 = {}, sock2 = {};
-    const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, _lmLife: 1, vnr: 0, socket: sock1 };
-    const gcCtx = vm.createContext({
-        window: { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 },
-        legendmod: gcLm,
-        application: { sendTeamPing: (type: number, x?: number, y?: number) => { sentCmds.push([type, x, y]); } },
-        $: () => ({ length: 0 }),
-        menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
-        setTimeout: (f: () => void) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
-        clearTimeout: (id: number) => { timersCtx.delete(id); },
-        hideContextMenu() { hiddenCount++; },
-        lmSessionType: () => curSession
-    });
-    vm.runInContext(slice, gcCtx);
-    const runOpen = (gcCtx as { openContextMenu(e: unknown): void }).openContextMenu;
-    const runAtk = (gcCtx as { leftClickAttack(): void }).leftClickAttack;
-    const runFight = (gcCtx as { leftClickFight(): void }).leftClickFight;
-    const runRun = (gcCtx as { leftClickRun(): void }).leftClickRun;
-    const runCancel = (gcCtx as { cancelContextOpen(): void }).cancelContextOpen;
+        const sentCmds: Array<[string, number, number | undefined, number | undefined]> = [];
+        let curSession = 'live', hiddenCount = 0, shownLate = 0;
+        const sock1 = {}, sock2 = {};
+        const gcWin: { hotkeys: Record<string, unknown>; canvasElem: { addEventListener(): void }; _lmContextMenuX: number; _lmContextMenuY: number } =
+            { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 };
+        const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, _lmLife: 1, vnr: 0, socket: sock1 };
+        const gcCtx = vm.createContext({
+            window: gcWin,
+            legendmod: gcLm,
+            application: {
+                sendTeamWave: (x?: number, y?: number) => { sentCmds.push(['wave', 4, x, y]); },
+                sendTeamPing: (type: number, x?: number, y?: number) => { sentCmds.push(['ping', type, x, y]); }
+            },
+            $: () => ({ length: 0 }),
+            menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
+            setTimeout: (f: () => void) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
+            clearTimeout: (id: number) => { timersCtx.delete(id); },
+            hideContextMenu() { hiddenCount++; },
+            lmSessionType: () => curSession
+        });
+        vm.runInContext(slice, gcCtx);
+        const runOpen = (gcCtx as { openContextMenu(e: unknown): void }).openContextMenu;
+        const runWave = (gcCtx as { leftClickWave(): void }).leftClickWave;
+        const runAtk = (gcCtx as { leftClickAttack(): void }).leftClickAttack;
+        const runFight = (gcCtx as { leftClickFight(): void }).leftClickFight;
+        const runRun = (gcCtx as { leftClickRun(): void }).leftClickRun;
+        const runCmd = (gcCtx as { sendTeamContextCmd(t: number): void }).sendTeamContextCmd;
+        const runCancel = (gcCtx as { cancelContextOpen(): void }).cancelContextOpen;
     const flushTimers = () => { const fns = Array.from(timersCtx.values()); timersCtx.clear(); fns.forEach((f) => f()); };
 
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
@@ -2665,7 +2672,7 @@ unnamedLeaderboard();
     runAtk();
     const blockedCancelled = shownLate === 2 && sentCmds.length === 0 && hiddenCount === 4;
 
-    /* Valid open -> Attack -> single-use consumption blocks un-reopened Fight -> reopen for Fight & Run */
+    /* Valid open -> Attack -> single-use consumption blocks un-reopened Fight -> reopen for Fight, Run, Wave & Help/Virus + MOUSE RIGHT precedence (AG-02) */
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     flushTimers();
     gcLm.cursorX = 999; gcLm.cursorY = 999; // moved cursor must NOT override captured (10,20)
@@ -2678,8 +2685,23 @@ unnamedLeaderboard();
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     flushTimers();
     runRun();
-    check('#146 RA-13-06 + TAC-F05: team commander context menu enforces single-use owner, captures coords, and rejects delayed/respawn/cancelled actions',
-        blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && JSON.stringify(sentCmds) === '[[9,10,20],[10,30,40],[11,30,40]]',
+    gcLm.cursorX = 50; gcLm.cursorY = 60;
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    runWave();
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    runCmd(5);
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    runCmd(8);
+    gcWin.hotkeys['MOUSE RIGHT'] = 'hk-split';
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    runWave(); // MOUSE RIGHT bound -> menu did NOT open, so blocked!
+    const expectedCmds = '[["ping",9,10,20],["ping",10,30,40],["ping",11,30,40],["wave",4,50,60],["ping",5,50,60],["ping",8,50,60]]';
+    check('#146 RA-13-06 + TAC-F05 + AG-02: team commander context menu supports Wave/Attack/Fight/Run/pings, single-use owner, MOUSE RIGHT precedence, and rejects stale actions',
+        blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && shownLate === 8 && JSON.stringify(sentCmds) === expectedCmds,
         JSON.stringify({ blockedPractice, blockedReconnect, blockedRespawn, blockedCancelled, sentCmds, shownLate, hiddenCount }));
 }
 /* #181 TAC-F06: trusted control-only [DosAttack] suppresses ordinary chat messageSound without silencing normal chat */
