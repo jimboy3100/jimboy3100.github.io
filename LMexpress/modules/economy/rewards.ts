@@ -120,21 +120,26 @@
         try {
             /* only a request that was sent (true; no application gives undefined) counts, and the gift
              * stays claimable until the server's answer (opcode 101) takes it off (#146 LM-ECON-02) */
-            var _gift = claimableFakeGift();
-            if (_gift && typeof window.claimGifts === 'function' && window.claimGifts([_gift.id]) === true) {
-                /* #146 RA-17-03: dispatch is not confirmation; opcode 101 owns gift success. */
-                _giftSent = true;
-                var giftPend: LmGiftPendingOwned = {
-                    from: _gift.from,
-                    at: Date.now(),
-                    list: _gift.list,
-                    items: _gift.items,
-                    sock: myOwner.sock,
-                    seq: myOwner.seq,
-                    epoch: myOwner.epoch,
-                    ownerCurrent: myOwner.ctx
-                };
-                window._lmGiftClaimPending = giftPend;
+            var _gift = (!myOwner.ctx || myOwner.ctx()) ? claimableFakeGift() : null;
+            if (_gift && typeof window.claimGifts === 'function') {
+                var hadAppClaim = !!(window.application && typeof window.application.claimGifts === 'function');
+                if (window.claimGifts([_gift.id], { from: _gift.from, list: _gift.list, items: _gift.items }) === true) {
+                    /* #146 RA-17-03: dispatch is not confirmation; opcode 101 owns gift success. */
+                    _giftSent = true;
+                    if (!hadAppClaim && !window._lmGiftClaimPending) {
+                        var giftPend: LmGiftPendingOwned = {
+                            from: _gift.from,
+                            at: Date.now(),
+                            list: _gift.list,
+                            items: _gift.items,
+                            sock: myOwner.sock,
+                            seq: myOwner.seq,
+                            epoch: myOwner.epoch,
+                            ownerCurrent: myOwner.ctx
+                        };
+                        window._lmGiftClaimPending = giftPend;
+                    }
+                }
             }
         } catch (giftErr) { console.warn('[LM] Claim gift error:', giftErr); }
 

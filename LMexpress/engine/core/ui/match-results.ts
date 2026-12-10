@@ -14,12 +14,121 @@
         /** @param {LmSessionStats | null | undefined} u */
         showSessionStats(u: LmSessionStats | null | undefined) {
             /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
-            if (!u || window._lmReplayQuiet) return;
+            if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this)) return;
+            function lmMakeGameOverCard(conn: LmConnection): LmGameOverCardControl {
+                var seq = conn._connectSeq, sock = conn.socket, creationLife = conn._lmLife;
+                var card: HTMLElement | null = null;
+                var timer: number | null = null;
+                var revision = 0;
+                var phase: 'idle' | 'waiting' | 'fading' | 'retired' = 'idle';
+                var sameSession = function () {
+                    return phase !== 'retired' &&
+                        conn._lmGameOverCard === control &&
+                        (typeof window === 'undefined' || !window.legendmod || window.legendmod === conn) &&
+                        conn._connectSeq === seq && conn.socket === sock;
+                };
+                var canBuild = function () { return sameSession() && conn._lmLife === creationLife; };
+                var isCurrent = function () {
+                    return sameSession() && !!card && !!card.parentNode &&
+                        document.getElementById('lm-gameover-modal') === card;
+                };
+
+                function invalidate() {
+                    ++revision;
+                    var old = timer;
+                    timer = null;
+                    if (old !== null && conn._lmGameOverCard === control &&
+                        conn._gameOverDismissTimer === old) {
+                        clearTimeout(old);
+                        conn._gameOverDismissTimer = null;
+                    }
+                }
+                function retire() {
+                    invalidate();
+                    phase = 'retired';
+                    if (conn._lmGameOverCard === control) conn._lmGameOverCard = null;
+                    var old = card;
+                    card = null;
+                    if (old && old.parentNode) old.parentNode.removeChild(old);
+                }
+                function attach(el: HTMLElement) {
+                    if (!canBuild() || card) return false;
+                    card = el;
+                    return isCurrent();
+                }
+                function dismiss() {
+                    var el = card;
+                    if (!el || !isCurrent() || phase === 'fading') return;
+                    invalidate();
+                    phase = 'fading';
+                    var token = revision, life = conn._lmLife;
+                    el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
+                    setTimeout(function () {
+                        if (!isCurrent() || revision !== token || phase !== 'fading' ||
+                            conn._lmLife !== life) return;
+                        retire();
+                    }, 350);
+                }
+                function schedule(ms: number) {
+                    var el = card;
+                    if (!el || !isCurrent() || phase === 'fading' ||
+                        (el.dataset && el.dataset.lmInteracted === '1')) return;
+                    invalidate();
+                    phase = 'waiting';
+                    var token = revision, life = conn._lmLife;
+                    var id = setTimeout(function () {
+                        if (!isCurrent() || revision !== token || phase !== 'waiting' ||
+                            conn._lmLife !== life || timer !== id ||
+                            conn._gameOverDismissTimer !== id) return;
+                        dismiss();
+                    }, ms);
+                    timer = id;
+                    conn._gameOverDismissTimer = id;
+                }
+                function interact() {
+                    var el = card;
+                    if (!el || !isCurrent()) return false;
+                    var wasFading = phase === 'fading';
+                    invalidate();
+                    phase = 'idle';
+                    if (el.dataset) el.dataset.lmInteracted = '1';
+                    if (wasFading) {
+                        el.style.animation = 'none';
+                        el.style.transition = '';
+                        el.style.opacity = '1';
+                    }
+                    return true;
+                }
+                function onSpawn() {
+                    var el = card;
+                    if (!el || !isCurrent()) { retire(); return; }
+                    if (phase === 'fading') { retire(); return; }
+                    if (el.dataset && el.dataset.lmInteracted === '1') return;
+                    el.style.pointerEvents = 'none';
+                    var x = typeof el.querySelector === 'function' ? el.querySelector('#lm-go-close') as HTMLElement | null : document.getElementById('lm-go-close');
+                    if (x) x.style.pointerEvents = 'auto';
+                    schedule(3000);
+                }
+                var control: LmGameOverCardControl = {
+                    canBuild: canBuild, attach: attach, isCurrent: isCurrent, schedule: schedule,
+                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire
+                };
+                return control;
+            }
+            var goSelf = this;
+            var previous = goSelf._lmGameOverCard;
+            if (previous) previous.retire();
+            var goControl = lmMakeGameOverCard(goSelf);
+            goSelf._lmGameOverCard = goControl;
             if (window.LMEvents._has('gameStats')) {
                 window.LMEvents.emit('gameStats', {
                     time: Date.now(), playersEaten: ~~/** @type {number} */ ((u.playersEaten) as number), topPosition: ~~/** @type {number} */ ((u.topPosition) as number), highestMass: ~~/** @type {number} */ ((u.highestMass) as number),
                     finalMass: ~~/** @type {number} */ ((u.finalMass) as number), secondsAlive: ~~/** @type {number} */ ((u.timeTotal || u.longestTimeAlive) as number)
                 });
+            }
+            if (!goControl.canBuild()) {
+                goControl.retire();
+                return;
             }
 
             /* On Expanding Land, #main-panel must remain visible when showing game-over stats */
@@ -181,20 +290,8 @@
                 '</div></div>';
 
             /* Dismiss helper */
-            function dismissGameOver(fromAutoTimer?: number | null) {
-                if (fromAutoTimer !== undefined && !goAutoOwns(fromAutoTimer)) return;
-                if (goSelf && goSelf._gameOverDismissTimer) {
-                    if (fromAutoTimer === undefined) clearTimeout(goSelf._gameOverDismissTimer);
-                    goSelf._gameOverDismissTimer = null;
-                }
-                var el = document.getElementById('lm-gameover-modal');
-                if (!el || el !== modal) return;
-                el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
-                setTimeout(function () {
-                    if (fromAutoTimer !== undefined && (!goSelf || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== goSelf) ||
-                        goSelf._connectSeq !== goSeq || goSelf.socket !== goSock || goSelf._lmLife !== goLife)) return;
-                    if (el && el === modal && el === document.getElementById('lm-gameover-modal') && el.parentNode) el.parentNode.removeChild(el);
-                }, 350);
+            function dismissGameOver() {
+                goControl.dismiss();
             }
 
             /* Inject keyframes if not yet */
@@ -219,18 +316,22 @@
             var container = document.createElement('div');
             container.innerHTML = html;
             var modal = /** @type {HTMLElement} */ ((container.firstChild) as HTMLElement);
+            if (!goControl.canBuild()) {
+                goControl.retire();
+                return;
+            }
             document.body.appendChild(modal);
-            var goSelf = this;
-            var goSeq = goSelf ? goSelf._connectSeq : 0;
-            var goSock = goSelf ? goSelf.socket : null;
-            var goLife = goSelf ? goSelf._lmLife : 0;
-            function goAutoOwns(expectedTimer: number | null) {
-                if (!goSelf || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== goSelf)) return false;
-                return goSelf._connectSeq === goSeq && goSelf.socket === goSock && goSelf._lmLife === goLife &&
-                    goSelf._gameOverDismissTimer === expectedTimer;
+            if (!goControl.attach(modal)) {
+                if (modal.parentNode) modal.parentNode.removeChild(modal);
+                goControl.retire();
+                return;
             }
             /* Death recap (LMexpress/modules/deathrecap.js): the last 20 s beside the card */
             try { if (window.LMDeathRecap) LMDeathRecap.card(modal, { mc: mc, pc: pc, pc2: pc2, tc: tc, tc2: tc2 }); } catch (e) { }
+            if (!goControl.canBuild()) {
+                goControl.retire();
+                return;
+            }
 
             if (_lmGraph) {
                 try {
@@ -250,8 +351,8 @@
                 } catch (e) { }
             }
             this._lmRefreshBestRow = function () {
-                var md = document.getElementById('lm-gameover-modal');
-                var card = md && md.querySelector('.lm-go-card');
+                if (!goControl.isCurrent()) return;
+                var card = modal.querySelector('.lm-go-card');
                 if (!card) return;
                 var nb = window.application && application._lmNewBest;
                 var fresh = nb && Date.now() - (nb.at || 0) < 8000;
@@ -274,10 +375,11 @@
             var closeBtn = document.getElementById('lm-go-close');
             if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });
             var watchBtn = document.getElementById('lm-go-watch'), _lmGoWatchSelf = this;
-            if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (_lmGoWatchSelf._lmWatchKiller()) dismissGameOver(); });
+            if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent()) return; if (_lmGoWatchSelf._lmWatchKiller()) dismissGameOver(); });
             var copyBtn = document.getElementById('lm-go-copy');
             if (copyBtn) copyBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
+                if (!goControl.isCurrent()) return;
                 var lines = [];
                 var rowsEl = modal.querySelectorAll('.lm-go-row');
                 for (var ri = 0; ri < rowsEl.length; ri++) {
@@ -286,7 +388,10 @@
                 }
                 var text = 'Legend Mod - ' + window.lmT('gameOver') + '\n' + lines.join('\n');
                 /** @param {boolean} ok */
-                var done = function (ok: boolean) { if (window.toastr) ok ? toastr.success(_lmTH('copyStats', '') + ' ✓') : toastr.warning(_lmTH('game2.copyFailed', '')); };
+                var done = function (ok: boolean) {
+                    if (!goControl.isCurrent()) return;
+                    if (window.toastr) ok ? toastr.success(_lmTH('copyStats', '') + ' ✓') : toastr.warning(_lmTH('game2.copyFailed', ''));
+                };
                 /* the one clipboard write, LM.utils.copyText (modules/utils/clipboard.js: the clipboard
                  * API, else a hidden text box; loaded before the engine) */
                 var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
@@ -326,13 +431,11 @@
             };
             /* not while multibox units still play (goUnits, set below before this runs: the card
              * closes after 3 s); a tap on Share then draws it first */
-            if (shareBtn && canShareFile) setTimeout(function () { if (!goUnits && (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).isConnected) drawCard(function () { }); }, 300);
+            if (shareBtn && canShareFile) setTimeout(function () { if (!goUnits && goControl.isCurrent() && (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).isConnected) drawCard(function () { }); }, 300);
             if (shareBtn) shareBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 if ((/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy) return;
-                /* no auto-dismiss while the card is drawn and the sheet is open */
-                if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
-                modal.dataset.lmInteracted = '1';
+                if (!goControl.interact()) return;
                 var where = '';
                 try { where = [$('#region').val() === 'Private' ? '' : $('#region option:selected').text(), $('#gamemode option:selected').text()].map(function (v) { return String(v || '').trim(); }).filter(Boolean).join(' '); } catch (err) { }
                 var text = (where ? lmT('game2.shareTextOn', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0), where.slice(0, 60)]) : lmT('game2.shareText', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0)])) + ' - Legend Mod';
@@ -352,6 +455,7 @@
                 openSheet();
                 function openSheet() {
                 var done = function () { (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = false; (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).style.opacity = ''; };
+                if (!goControl.isCurrent()) { done(); return; }
                 var withFile = /** @type {ShareData | null} */ ((null) as ShareData | null);
                 if (shareStep === 0 && shareCard) {
                     try { if (navigator.canShare({ files: [shareCard] })) withFile = { title: data.title, text: data.text, url: data.url, files: [shareCard] }; } catch (err) { withFile = null; }
@@ -568,8 +672,7 @@
                 e.stopPropagation();
                 /* one save at a time, as Share: a quick second tap while the image is encoded saved it twice */
                 if ((/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy) return;
-                if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
-                modal.dataset.lmInteracted = '1';
+                if (!goControl.interact()) return;
                 (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy = true;
                 (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn)).style.opacity = '0.5';
                 _lmRenderMatchCard(function (blob) {
@@ -603,9 +706,11 @@
                 refUrlEl.value = _refUrl;
                 refLinkEl.addEventListener('click', function(e) {
                     e.stopPropagation();
+                    if (!goControl.isCurrent()) return;
                     /* LM.utils.copyText (modules/utils/clipboard.js: the clipboard API, else a hidden
                      * text box); where both fail the link stays selected in its box to copy by hand */
                     var done = function (ok: boolean) {
+                        if (!goControl.isCurrent()) return;
                         if (ok) { if (window.toastr) toastr.success(_lmTH('game2.inviteCopiedShare', '')); return; }
                         (/** @type {HTMLInputElement} */ (((refUrlEl)) as HTMLInputElement)).select();
                         if (window.toastr) toastr.warning(_lmTH('game2.copyFailed', ''));
@@ -616,24 +721,17 @@
                 });
             }
 
-            /* Auto-dismiss after 12 seconds. Cancel the previous modal's timer so it
-             * does not close this one early (dismissGameOver looks the modal up by id).
-             * Interaction with share/download buttons clears this timer. */
-            if (this._gameOverDismissTimer) clearTimeout(this._gameOverDismissTimer);
-            /* The main player died while Multibox units still play: the card (screen centre, top
-             * z-index) sat over the unit being controlled and took its aim and clicks for 12 s.
-             * As after a respawn (app-menu.js spawn): the mouse goes through to the game, its close
-             * button stays clickable, and it closes after 3 s. */
+            /* Auto-dismiss via single LmGameOverCardControl owner (#179 POST-03). */
             var goUnits = typeof lmMbLiving === 'function' && lmMbLiving() - (lmMbAlive(window.legendmod) ? 1 : 0) > 0;
+            if (!goControl.canBuild()) {
+                goControl.retire();
+                return;
+            }
             if (goUnits) {
                 modal.style.pointerEvents = 'none';
                 if (closeBtn) closeBtn.style.pointerEvents = 'auto';
             }
-            var goAutoTimer: number | null = null;
-            goAutoTimer = setTimeout(function () {
-                dismissGameOver(goAutoTimer);
-            }, goUnits ? 3000 : 12000);
-            this._gameOverDismissTimer = goAutoTimer;
+            goControl.schedule(goUnits ? 3000 : 12000);
         }
     });
     /* The page's side of the protobuf responses (event-driven EV-8, ARCH-A7): world/proto-*.js do not

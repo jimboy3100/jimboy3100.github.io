@@ -775,6 +775,7 @@
     }
 
     var _pbTimer = 0;
+    var _pbGen = 0;
     var _pipState: { video: PipVideo | null, stream: MediaStream, released?: boolean } | null = null;
     var _fxBound = false;
 
@@ -889,13 +890,16 @@
             if (lb) lb.classList.add('lm-pb-aura');
             if (stats) stats.classList.add('lm-pb-aura');
             if (_pbTimer) clearTimeout(_pbTimer);
-            _pbTimer = window.setTimeout(function () {
+            var pbGen = ++_pbGen;
+            var scheduled = window.setTimeout(function () {
+                if (_pbTimer !== scheduled || pbGen !== _pbGen) return;
                 _pbTimer = 0;
                 var l2 = document.getElementById('leaderboard-hud');
                 var s2 = document.getElementById('stats-hud');
                 if (l2) l2.classList.remove('lm-pb-aura');
                 if (s2) s2.classList.remove('lm-pb-aura');
             }, 2600);
+            _pbTimer = scheduled;
         }
     }
     function bindHudEvents() {

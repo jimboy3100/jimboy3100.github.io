@@ -160,6 +160,20 @@
             if (!tr || !i18n || !i18n.translateOutgoing) return null;
             if (!tr.body || !open()) return false;
             var app = this, body = tr.body, seq = legendmod._connectSeq || 0;
+            var mbAtStart = window.multiboxPlayerEnabled;
+            var unitAtStart = mbAtStart && typeof getActiveSpect === 'function' ? getActiveSpect(mbAtStart) : null;
+            var unitEpoch = unitAtStart ? unitAtStart.slotEpoch : null;
+            var unitGeneration = unitAtStart ? unitAtStart.connectionGeneration : null;
+            var unitSocket = unitAtStart ? unitAtStart.socket : null;
+            var senderStillOwned = function (): boolean {
+                if (window.multiboxPlayerEnabled !== mbAtStart) return false;
+                if (!mbAtStart) return true;
+                var current = typeof getActiveSpect === 'function' ? getActiveSpect(mbAtStart) : null;
+                return !!current && current === unitAtStart &&
+                    current.slotEpoch === unitEpoch &&
+                    current.connectionGeneration === unitGeneration &&
+                    current.socket === unitSocket;
+            };
             var senderSnap = function (): string {
                 var mb = window.multiboxPlayerEnabled;
                 if (mb) {
@@ -191,7 +205,7 @@
                 var go = function () {
                     var ok = false;
                     if ((legendmod._connectSeq || 0) === seq) {
-                        if (route() !== route0) {
+                        if (!senderStillOwned() || route() !== route0) {
                             toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.routeChanged'));
                             return;
                         }

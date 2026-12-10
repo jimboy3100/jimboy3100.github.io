@@ -114,10 +114,44 @@
             }
         },
         /* ─── §4.20c Protocol Automation Helpers ─── */
-        claimGifts(giftIds) {
+        claimGifts(giftIds, meta) {
             if (!giftIds || !giftIds.length)
                 return false;
-            return this.sendProto(100, { claimGiftsRequestField: { giftIds: giftIds } });
+            var lm = window.legendmod;
+            var curSock = lm ? lm.socket : null;
+            if (!curSock)
+                return false;
+            var curSeq = lm ? (lm._connectSeq || 0) : 0;
+            var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+            var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
+            var prevPend = window._lmGiftClaimPending || null;
+            if (prevPend) {
+                if (prevPend.sock !== undefined && (prevPend.sock !== curSock || (prevPend.seq || 0) !== curSeq)) {
+                    window._lmGiftClaimPending = null;
+                }
+                else {
+                    return false;
+                }
+            }
+            var pend = {
+                from: meta ? meta.from : undefined,
+                at: Date.now(),
+                list: meta && 'list' in meta ? meta.list : window._lmUserGifts,
+                sock: curSock,
+                seq: curSeq,
+                epoch: curEpoch,
+                ownerCurrent: curOwner
+            };
+            if (meta && Array.isArray(meta.items))
+                pend.items = meta.items;
+            window._lmGiftClaimPending = pend;
+            var sent = this.sendProto(100, { claimGiftsRequestField: { giftIds: giftIds } }) === true;
+            if (!sent) {
+                if (window._lmGiftClaimPending === pend)
+                    window._lmGiftClaimPending = null;
+                return false;
+            }
+            return true;
         },
         brewPotion(slot) {
             return this.sendProto(122, { brewPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ (slot), 10) } }); /* a number works too: parseInt reads its text */
@@ -126,23 +160,35 @@
             var n = parseInt(/** @type {string} */ (slot), 10); /* a number works too: parseInt reads its text */
             if (!Number.isInteger(n) || n < 1 || n > 3)
                 return false;
-            /* #146 RA-17-02: bound queue to <=3 unique slots, socket+epoch scoped; refuse behind expired head. */
+            /* #146 RA-17-02: bound queue to <=3 unique slots, socket+epoch+owner scoped; reserve before send and refuse behind expired/stale head. */
             var now = Date.now();
             var lm = window.legendmod;
             var curSock = lm ? lm.socket : null;
+            if (!curSock)
+                return false;
             var curSeq = lm ? (lm._connectSeq || 0) : 0;
             var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+            var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
             var q = (window._lmPotionOpens || []).filter(function (o) {
                 return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
             });
-            if (q.some(function (o) { return (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at >= 15000); }))
+            if (q.some(function (o) {
+                return (o.ownerCurrent && !o.ownerCurrent()) || (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at < 0) || (now - o.at >= 15000);
+            }))
                 return false;
             if (q.length >= 3 || q.some(function (o) { return o.slot === n; }))
                 return false;
+            var entry = { slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch, ownerCurrent: curOwner };
+            q.push(entry);
+            window._lmPotionOpens = q;
             var sent = this.sendProto(124, { openPotionForSlotRequestField: { slot: n } }) === true;
-            if (sent) {
-                q.push({ slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch });
-                window._lmPotionOpens = q;
+            if (!sent) {
+                var curQ = window._lmPotionOpens;
+                if (Array.isArray(curQ)) {
+                    var idx = curQ.indexOf(entry);
+                    if (idx >= 0)
+                        curQ.splice(idx, 1);
+                }
             }
             return sent;
         },

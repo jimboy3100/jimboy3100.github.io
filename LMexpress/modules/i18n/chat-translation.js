@@ -56,6 +56,21 @@
         var dst = String(window.userLanguage || '').split('-')[0];
         if (!dst || !bb || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector)
             return;
+        var row = msgNode || targetNode.lastElementChild || targetNode.lastChild;
+        var trHost = row ? (msgNode ? msgTextOf(row) : row.lastChild) : null;
+        if (!row || !trHost)
+            return;
+        var requireEnabled = !!(window.defaultmapsettings && window.defaultmapsettings.showChatTranslation);
+        var originalText = trHost.textContent;
+        function stillCurrent() {
+            return (!requireEnabled || !!(window.defaultmapsettings && window.defaultmapsettings.showChatTranslation)) &&
+                String(window.userLanguage || '').split('-')[0] === dst &&
+                targetNode.isConnected !== false && row.isConnected !== false &&
+                (typeof targetNode.contains !== 'function' || targetNode.contains(row)) &&
+                (typeof row.contains !== 'function' || row.contains(trHost)) &&
+                (msgNode ? msgTextOf(row) : row.lastChild) === trHost &&
+                trHost.textContent === originalText;
+        }
         if (!_lmDetector) {
             _lmDetector = Promise.resolve().then(function () {
                 return self.LanguageDetector.create();
@@ -77,10 +92,7 @@
         }).then(function (tr) {
             return tr ? tr.translate(bb) : null;
         }).then(function (text) {
-            if (!text || text === bb)
-                return;
-            var trHost = msgNode ? msgTextOf(msgNode) : (targetNode.lastChild && targetNode.lastChild.lastChild);
-            if (!trHost)
+            if (!text || text === bb || !trHost || !stillCurrent())
                 return;
             var box = targetNode && targetNode.nodeType === 1 ? targetNode : null;
             var $box = box && window.jQuery ? window.jQuery(box) : null;

@@ -570,6 +570,20 @@ interface LmAgarApp {
     /* the app's event bus (agar-identity.js binds user_login on it) */
     core?: { bind?: (event: string, handler: (...args: never[]) => unknown) => unknown } | null;
 }
+interface LmPotionOpenEntry {
+    slot: number;
+    at: number;
+    user: boolean;
+    sock?: WebSocket | null;
+    seq?: number;
+    epoch?: number;
+    ownerCurrent?: (() => boolean) | null;
+}
+interface LmGiftClaimMeta {
+    from?: unknown;
+    list?: unknown;
+    items?: Array<LmUserGift | null>;
+}
 /* agarApp.API.getUserInfo() / MC.getUserInfo(): the signed-in user as agar.io's page reports it
  * (fields the code checks; userInfo: the profile it nests) */
 interface LmAgarOfficialUser {
@@ -1159,7 +1173,7 @@ interface Window {
     /** true: the equip request went out; false: refused (no connection or login), nothing pending */
     changeSkin: (productID: string | null | undefined) => boolean;
     claimDailyChallenge(slot: unknown): boolean;
-    claimGifts: (giftIds: string[]) => boolean | void;
+    claimGifts: (giftIds: string[], meta?: LmGiftClaimMeta) => boolean | void;
     consumeGiftRequests: (ids: string[]) => boolean | void;
     gameBots: { url: string; protocolVersion: number; clientVersion: number; };
     getAgarXpEntry: (level: string | number) => LmAgarConfigRow | null;

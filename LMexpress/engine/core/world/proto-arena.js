@@ -322,89 +322,37 @@
                     var _elStatsDelay = Math.max(0, _elStatsLockUntil -
                         Date.now()) +
                         40;
-                    window
-                        ._elGameOverStatsTimer =
-                        setTimeout(function () {
-                            window
-                                ._elGameOverStatsTimer =
-                                null;
-                            var _pendingStats = window
-                                ._elPendingGameSessionStats;
-                            var _pendingForced = !!window
-                                ._elPendingGameSessionStatsForced;
-                            if (!_pendingStats) {
+                    var conn = this;
+                    var seq = conn._connectSeq, sock = conn.socket, life = conn._lmLife;
+                    var data = _gameOverStatsData, forced = _gameOverStatsForced;
+                    var owns = function () {
+                        return window.legendmod === conn &&
+                            conn._connectSeq === seq && conn.socket === sock && conn._lmLife === life;
+                    };
+                    var timer = setTimeout(function () {
+                        if (!owns() || window._elGameOverStatsTimer !== timer ||
+                            window._elPendingGameSessionStats !== data)
+                            return;
+                        window._elGameOverStatsTimer = null;
+                        window._elPendingGameSessionStats = null;
+                        window._elPendingGameSessionStatsForced = false;
+                        window._forceGameOverStats = false;
+                        if (conn.play || (!defaultmapsettings.gameOverStats && !forced))
+                            return;
+                        if (!defaultmapsettings.autoResp && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
+                            if (!owns())
                                 return;
-                            }
-                            /*
-                             * A new life invalidates the previous
-                             * death modal.
-                             */
-                            if (typeof legendmod !==
-                                'undefined' &&
-                                legendmod &&
-                                legendmod.play) {
-                                window
-                                    ._elPendingGameSessionStats =
-                                    null;
-                                window
-                                    ._elPendingGameSessionStatsForced =
-                                    false;
+                            $('#overlays').stop(true, true).show();
+                            if (!owns())
                                 return;
-                            }
-                            /*
-                             * Respect the setting at DISPLAY
-                             * time too.
-                             */
-                            if (!defaultmapsettings
-                                .gameOverStats &&
-                                !_pendingForced) {
-                                window
-                                    ._elPendingGameSessionStats =
-                                    null;
-                                window
-                                    ._elPendingGameSessionStatsForced =
-                                    false;
-                                window
-                                    ._forceGameOverStats =
-                                    false;
-                                return;
-                            }
-                            /*
-                             * Consume before showing so another
-                             * death-finalization path cannot show
-                             * the same stats twice.
-                             */
-                            window
-                                ._elPendingGameSessionStats =
-                                null;
-                            window
-                                ._elPendingGameSessionStatsForced =
-                                false;
-                            window
-                                ._forceGameOverStats =
-                                false;
-                            /*
-                             * The cinematic is finished.
-                             *
-                             * The menu only where the death screen
-                             * (own-cell-lifecycle.js) opens it too: not
-                             * with Auto respawn on (its spawn is on the
-                             * way) and not while a multibox unit of ours
-                             * still plays (lmMbDeathMenuDue). The card
-                             * itself is on the page body either way.
-                             */
-                            if (!defaultmapsettings.autoResp && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
-                                $('#overlays')
-                                    .stop(true, true)
-                                    .show();
-                                $('#main-panel')
-                                    .stop(true, true)
-                                    .show();
-                            }
-                            legendmod
-                                .showSessionStats(_pendingStats);
-                            console.log('[EL GAMEOVER] Session stats shown after death cinematic');
-                        }, _elStatsDelay);
+                            $('#main-panel').stop(true, true).show();
+                        }
+                        if (!owns())
+                            return;
+                        conn.showSessionStats(data);
+                        console.log('[EL GAMEOVER] Session stats shown after death cinematic');
+                    }, _elStatsDelay);
+                    window._elGameOverStatsTimer = timer;
                     console.log('[EL GAMEOVER] Session stats queued for after death cinematic');
                 }
             }

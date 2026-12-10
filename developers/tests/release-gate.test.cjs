@@ -294,3 +294,151 @@ nodeTest.test('run.js page report: the normal verdict and the --require-probes a
         }
     }
 });
+nodeTest.test('release.js --gate: exactRevisionAccepted and mid-gate working tree / HEAD mutation refusal (A08-C6)', () => {
+    const cleanRoot = layout();
+    try {
+        const okRes = run(cleanRoot, ['--gate']);
+        assert.equal(okRes.status, 0, okRes.out);
+        const evClean = evidence(cleanRoot);
+        assert.equal(evClean.ok, true);
+        assert.equal(evClean.dirty, false);
+        assert.equal(evClean.exactRevisionAccepted, true);
+        assert.equal(evClean.integrityError, null);
+    }
+    finally {
+        remove(cleanRoot);
+    }
+    const dirtyRoot = layout();
+    try {
+        put(path.join(dirtyRoot, 'README.md'), 'dirty working tree\n');
+        const dirtyRes = run(dirtyRoot, ['--gate']);
+        assert.equal(dirtyRes.status, 0, dirtyRes.out);
+        const evDirty = evidence(dirtyRoot);
+        assert.equal(evDirty.ok, true);
+        assert.equal(evDirty.dirty, true);
+        assert.equal(evDirty.exactRevisionAccepted, false);
+        assert.equal(evDirty.integrityError, null);
+    }
+    finally {
+        remove(dirtyRoot);
+    }
+    const treeDriftRoot = layout();
+    try {
+        const mutStep = path.join(treeDriftRoot, 'developers', 'tests', 'generated.js');
+        put(mutStep, STUB + "require('fs').writeFileSync('drift.tmp', 'dirty during gate\\n');\n");
+        git(treeDriftRoot, ['add', 'developers/tests/generated.js']);
+        git(treeDriftRoot, ['commit', '-q', '-m', 'step mutates working tree']);
+        const driftRes = run(treeDriftRoot, ['--gate']);
+        assert.equal(driftRes.status, 1, driftRes.out);
+        const evDrift = evidence(treeDriftRoot);
+        assert.equal(evDrift.ok, false);
+        assert.equal(evDrift.exactRevisionAccepted, false);
+        assert.equal(evDrift.failedStep, 'generated');
+        assert.match(evDrift.integrityError || '', /working tree status changed/);
+        assert.deepEqual(calls(treeDriftRoot).map(c => c.cmd), CMDS.slice(0, 2));
+    }
+    finally {
+        remove(treeDriftRoot);
+    }
+    const headDriftRoot = layout();
+    try {
+        const commitStep = path.join(headDriftRoot, 'developers', 'tests', 'generated.js');
+        put(commitStep, STUB + "const cp = require('child_process'); cp.execFileSync('git', ['commit', '--allow-empty', '-q', '-m', 'head drift']);\n");
+        git(headDriftRoot, ['add', 'developers/tests/generated.js']);
+        git(headDriftRoot, ['commit', '-q', '-m', 'step moves HEAD']);
+        const headShaBefore = git(headDriftRoot, ['rev-parse', 'HEAD']);
+        const headRes = run(headDriftRoot, ['--gate']);
+        assert.equal(headRes.status, 1, headRes.out);
+        const evFile = path.join(headDriftRoot, 'developers', 'tests', 'out', 'release-' + headShaBefore + '.json');
+        const evHead = JSON.parse(fs.readFileSync(evFile, 'utf8'));
+        assert.equal(evHead.ok, false);
+        assert.equal(evHead.exactRevisionAccepted, false);
+        assert.equal(evHead.failedStep, 'generated');
+        assert.match(evHead.integrityError || '', /HEAD moved/);
+        assert.deepEqual(calls(headDriftRoot).map(c => c.cmd), CMDS.slice(0, 2));
+    }
+    finally {
+        remove(headDriftRoot);
+    }
+});
+nodeTest.test('verify.js --integration rejects incomplete budget-skipped runs and accepts complete KNOWN/ok plans (A08-C1)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-verify-gate-'));
+    try {
+        const dev = path.join(root, 'developers');
+        for (const rel of [
+            'tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js',
+            'tests/lib/known-failures.js', 'tests/lib/node-run.js', 'tests/lib/test-budgets.js'
+        ]) {
+            put(path.join(dev, rel), fs.readFileSync(path.join(DEV, rel), 'utf8'));
+        }
+        const fixture = (name, val) => {
+            put(path.join(dev, 'tests', 'fixtures', name), JSON.stringify(val, null, 2) + '\n');
+        };
+        const nextYear = (new Date().getUTCFullYear() + 1) + '-12-31';
+        fixture('features.json', { features: { tiny: { paths: [], tests: ['a', 'b'] } } });
+        fixture('generated.json', { generators: [{ id: 'native-typescript-tests', outputs: [] }] });
+        fixture('known-failures.json', {
+            failures: [{ test: 'b', reason: 'known regression fixture', owner: 'gate', expiry: nextYear, lines: ['FAIL deliberate'] }]
+        });
+        fixture('test-budgets.json', { quickSeconds: 10, jobsFactor: 2, slow: {} });
+        for (const id of ['a', 'b'])
+            put(path.join(dev, 'tests', id + '.js'), 'process.exit(0);\n');
+        put(path.join(root, '.gitignore'), 'developers/tests/out/\n');
+        const clock = path.join(root, 'clock.cjs');
+        put(clock, 'let tick = Date.now(); Date.now = () => ++tick;\n');
+        git(root, ['init', '-q']);
+        git(root, ['config', 'user.name', 'gate test']);
+        git(root, ['config', 'user.email', 'gate@test.invalid']);
+        git(root, ['config', 'core.autocrlf', 'false']);
+        git(root, ['add', '.']);
+        git(root, ['commit', '-q', '-m', 'fixture']);
+        const report = path.join(dev, 'tests', 'out', 'verify-last.json');
+        const invoke = (args, fixedClock = false) => {
+            fs.rmSync(report, { force: true });
+            const r = cp.spawnSync(process.execPath, [
+                ...(fixedClock ? ['--require', clock] : []),
+                path.join(dev, 'tools', 'verify.js'), 'tiny', ...args
+            ], { cwd: root, env: baseEnv(root), encoding: 'utf8', timeout: 30000 });
+            const ev = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, 'utf8')) : null;
+            return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), ev };
+        };
+        const intSkip = invoke(['--integration', '--budget', '0.000001'], true);
+        assert.equal(intSkip.status, 1, intSkip.out);
+        assert.ok(intSkip.ev);
+        assert.equal(intSkip.ev.complete, false);
+        assert.equal(intSkip.ev.integrationAccepted, false);
+        assert.equal(intSkip.ev.ok, false);
+        assert.equal(intSkip.ev.integration, true);
+        assert.deepEqual(intSkip.ev.skipped, ['a', 'b']);
+        const runSkip = invoke(['--run', '--budget', '0.000001'], true);
+        assert.equal(runSkip.status, 0, runSkip.out);
+        assert.ok(runSkip.ev);
+        assert.equal(runSkip.ev.complete, false);
+        assert.equal(runSkip.ev.integrationAccepted, false);
+        assert.equal(runSkip.ev.ok, true);
+        /* b passes while listed in known-failures -> stale known failure rejects --integration */
+        const intStale = invoke(['--integration']);
+        assert.equal(intStale.status, 1, intStale.out);
+        assert.ok(intStale.ev);
+        assert.equal(intStale.ev.complete, true);
+        assert.equal(intStale.ev.integrationAccepted, false);
+        assert.equal(intStale.ev.ok, false);
+        /* b fails with expected KNOWN line -> KNOWN accepted cleanly */
+        put(path.join(dev, 'tests', 'b.js'), 'console.log("FAIL deliberate"); process.exit(1);\n');
+        const intKnown = invoke(['--integration']);
+        assert.equal(intKnown.status, 0, intKnown.out);
+        assert.ok(intKnown.ev);
+        assert.equal(intKnown.ev.complete, true);
+        assert.equal(intKnown.ev.integrationAccepted, true);
+        assert.equal(intKnown.ev.ok, true);
+        assert.equal(intKnown.ev.chrome, false);
+        assert.deepEqual(intKnown.ev.results.map(x => x.test + ':' + x.verdict), ['a:ok', 'b:KNOWN']);
+        /* --dry writes nothing */
+        const intDry = invoke(['--integration', '--dry']);
+        assert.equal(intDry.status, 0, intDry.out);
+        assert.equal(intDry.ev, null);
+    }
+    finally {
+        remove(root);
+    }
+});

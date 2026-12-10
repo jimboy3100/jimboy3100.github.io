@@ -143,26 +143,66 @@ function gate(opts = {}) {
         console.error('release gate: ' + root + ' is not a git checkout with a commit (the evidence is named after the HEAD sha)');
         return 1;
     }
-    const dirty = (git(root, ['status', '--porcelain']) || '') !== '';
+    const initialStatus = git(root, ['status', '--porcelain']);
+    if (initialStatus === null) {
+        console.error('release gate: cannot inspect git working tree status at ' + root);
+        return 1;
+    }
+    const dirty = initialStatus !== '';
     if (dirty)
         console.log('release gate: the working tree has changes; the evidence records dirty: true (it is not the exact commit ' + sha + ')');
     const ev = {
-        tool: 'release.js --gate', sha, dirty, started: new Date().toISOString(), finished: null, ok: null, failedStep: null,
+        tool: 'release.js --gate', sha, dirty, exactRevisionAccepted: !dirty, integrityError: null,
+        started: new Date().toISOString(), finished: null, ok: null, failedStep: null,
         steps: STEPS.map((s, i) => ({ step: i + 1, id: s.id, command: commandText(s), status: 'not-run', exitCode: null, seconds: null, note: null }))
     };
     const file = path.join(root, out);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const save = () => fs.writeFileSync(file, JSON.stringify(ev, null, 2) + '\n');
+    const checkIdentity = () => {
+        const curSha = git(root, ['rev-parse', 'HEAD']);
+        if (!curSha)
+            return 'cannot read HEAD revision during gate';
+        if (curSha !== sha)
+            return 'HEAD moved from ' + sha + ' to ' + curSha + ' during gate';
+        const curStatus = git(root, ['status', '--porcelain']);
+        if (curStatus === null)
+            return 'cannot inspect git working tree status during gate';
+        if (curStatus !== initialStatus)
+            return 'working tree status changed during gate';
+        return null;
+    };
+    const rejectIdentity = (reason, stepId, stepNum) => {
+        ev.ok = false;
+        ev.exactRevisionAccepted = false;
+        ev.integrityError = reason;
+        ev.failedStep = stepId;
+        ev.finished = new Date().toISOString();
+        save();
+        console.log('\nrelease gate FAILED integrity check at ' + stepNum + '/' + STEPS.length + (stepId ? ' ' + stepId : '') + ': ' + reason);
+        console.log('evidence: ' + out);
+        return 1;
+    };
     save();
     for (let i = 0; i < STEPS.length; i++) {
         const step = STEPS[i];
         if (!step)
             continue;
+        const preReason = checkIdentity();
+        if (preReason) {
+            const cur = ev.steps[i];
+            if (cur) {
+                cur.status = 'blocked';
+                cur.note = preReason;
+            }
+            return rejectIdentity(preReason, step.id, i + 1);
+        }
         console.log('\n== release gate ' + (i + 1) + '/' + STEPS.length + ': ' + step.id + ': ' + commandText(step));
         const rec = runStep(root, step, i + 1, env);
         ev.steps[i] = rec;
         if (rec.status !== 'passed') {
             ev.ok = false;
+            ev.exactRevisionAccepted = false;
             ev.failedStep = step.id;
             ev.finished = new Date().toISOString();
             save();
@@ -171,9 +211,15 @@ function gate(opts = {}) {
             console.log('evidence: ' + out);
             return 1;
         }
+        const postReason = checkIdentity();
+        if (postReason) {
+            rec.note = (rec.note ? rec.note + '; ' : '') + postReason;
+            return rejectIdentity(postReason, step.id, i + 1);
+        }
         save();
     }
     ev.ok = true;
+    ev.exactRevisionAccepted = !dirty && !ev.integrityError;
     ev.finished = new Date().toISOString();
     save();
     console.log('\nrelease gate passed: ' + STEPS.length + ' steps at ' + sha + (dirty ? ' (working tree had changes)' : ''));

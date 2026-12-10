@@ -17,6 +17,16 @@ type LmServerType = 'agario' | 'imsolo' | 'agar2' | 'garix' | 'sigmally' | 'senp
 type LmUnrecordedServerType = 'sigmally' | 'senpa';
 /* the protocols a replay is recorded and read as (LM_REPLAY_PROTOCOLS, replay-runtime.js) */
 type LmReplayProtocol = Exclude<LmServerType, LmUnrecordedServerType>;
+interface LmGameOverCardControl {
+    canBuild(): boolean;
+    attach(el: HTMLElement): boolean;
+    isCurrent(): boolean;
+    schedule(ms: number): void;
+    dismiss(): void;
+    interact(): boolean;
+    onSpawn(): void;
+    retire(): void;
+}
 interface LmConnection {
     /* custom skins are shown: false while "No skins" (noSkins) is on (app-menu-panels.js at the menu's
      * start, app-visibility.js on each change, the .js-switch-vanilla binding of app-ui-bindings.js);
@@ -103,6 +113,16 @@ type LmMbCarry = '' | 'keep' | 'move';
 /* the main centre and scale the kept units' transforms used (lmMainCentre / lmMainScale), until the next
  * connection's border re-anchors them (_lmMbReattach) */
 interface LmMbAnchor { cx: number; cy: number; kx: number; ky: number }
+interface LmGameOverCardControl {
+    canBuild(): boolean;
+    attach(el: HTMLElement): boolean;
+    isCurrent(): boolean;
+    schedule(ms: number): void;
+    dismiss(): void;
+    interact(): boolean;
+    onSpawn(): void;
+    retire(): void;
+}
 interface LmConnection {
     _lmWorldReset(scope: LmWorldResetScope, why: string): void;
     /* the last reset's scope and reason */
@@ -136,6 +156,16 @@ interface LmConnBindOpts {
 }
 /* The members ws-client.js defines (its _lmMergeDescriptors block: the methods take these parameter
  * types) and the fields only it writes; its records: ws-client.d.ts. */
+interface LmGameOverCardControl {
+    canBuild(): boolean;
+    attach(el: HTMLElement): boolean;
+    isCurrent(): boolean;
+    schedule(ms: number): void;
+    dismiss(): void;
+    interact(): boolean;
+    onSpawn(): void;
+    retire(): void;
+}
 interface LmConnection {
     /* opens the game server socket of URL t (closes the old one, resets the per-server state) */
     connect(t: string): void;
@@ -557,6 +587,16 @@ interface LmLiquidRuntime {
 }
 /* The world and session fields of the connection and the members its world, app and protocol
  * files merge into it (each group: the file that defines it, or that writes it first) */
+interface LmGameOverCardControl {
+    canBuild(): boolean;
+    attach(el: HTMLElement): boolean;
+    isCurrent(): boolean;
+    schedule(ms: number): void;
+    dismiss(): void;
+    interact(): boolean;
+    onSpawn(): void;
+    retire(): void;
+}
 interface LmConnection {
     /* LMexpress/engine/captcha.ts */
     botscaptcha?: unknown;
@@ -751,6 +791,7 @@ interface LmConnection {
     addSpect(): void;
     /* LMexpress/engine/core/ui/match-results.ts */
     _gameOverDismissTimer?: number | null | undefined;
+    _lmGameOverCard?: LmGameOverCardControl | null | undefined;
     showSessionStats(u: LmSessionStats | null | undefined): void;
     /* LMexpress/engine/core/ui/server-browser.ts */
     _lmLbAt: number;

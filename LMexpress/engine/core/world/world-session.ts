@@ -64,6 +64,8 @@
                 this._lmSndSpawnAt = 0;
                 this._lmMassMilestoneTop = 0;
                 if (window.application) {
+                    window.application._lmSpawnEntryOwner = null;
+                    window.application._lmSpawnTries = 0;
                     window.application._lmLifeStartAt = 0;
                     if (window.application._lmAutoRespMenuT != null) {
                         clearTimeout(window.application._lmAutoRespMenuT);

@@ -19,10 +19,30 @@
                 this._lmLastDeathAt = 0;
                 return;
             }
-            ogario.play =
-                true;
-            if (typeof this._lmQuickNotifySpawn === 'function')
-                this._lmQuickNotifySpawn(window.legendmod);
+            var app = this;
+            var spawnConn = window.legendmod;
+            if (!spawnConn)
+                return;
+            var spawnSeq = spawnConn._connectSeq, spawnSock = spawnConn.socket;
+            var spawnLife = spawnConn._lmLife, spawnGen = app._lmSpawnGen || 0;
+            var previous = app._lmSpawnEntryOwner;
+            if (previous && previous.conn === spawnConn && previous.seq === spawnSeq &&
+                previous.sock === spawnSock && previous.life === spawnLife &&
+                previous.deathGen === spawnGen)
+                return;
+            var owner = {
+                conn: spawnConn, seq: spawnSeq, sock: spawnSock,
+                life: spawnLife, deathGen: spawnGen
+            };
+            app._lmSpawnEntryOwner = owner;
+            ogario.play = true;
+            app._lmSpawnTries = 0;
+            var sameSpawnOwner = function () {
+                return app._lmSpawnEntryOwner === owner &&
+                    window.legendmod === spawnConn && spawnConn._connectSeq === spawnSeq &&
+                    spawnConn.socket === spawnSock && spawnConn._lmLife === spawnLife &&
+                    (app._lmSpawnGen || 0) === spawnGen && !!ogario.play;
+            };
             /* a new life: its death must be handled even within 3 s of the previous one
              * (the 3 s window only merges the two reports of the SAME death; a spawn-kill
              * got no death handling: no auto-respawn, no menu) */
@@ -41,54 +61,25 @@
                 this._lmMassAccN = 0;
             }
             /* the previous life's time alive is over: this one counts from its first own cell */
-            if (window.legendmod && legendmod._lmAliveEnd)
-                lmTimeAlive(legendmod, -1);
-            /* The Game Over card (screen centre, top z-index) took the mouse and stayed for 12 s
-             * after a quick respawn. Keep it readable but let the mouse through to the game (its
-             * close button stays clickable) and close it 3 s after spawning. It belongs to the
-             * protocol object (window.legendmod.showSessionStats), whose timer is replaced here. */
-            var _lmGoCard = document.getElementById('lm-gameover-modal');
-            if (_lmGoCard && _lmGoCard.dataset.lmInteracted !== '1') {
-                _lmGoCard.style.pointerEvents = 'none';
-                var _lmGoX = document.getElementById('lm-go-close');
-                if (_lmGoX)
-                    _lmGoX.style.pointerEvents = 'auto';
-                var _lmGoConn = window.legendmod;
-                if (_lmGoConn) {
-                    if (_lmGoConn._gameOverDismissTimer)
-                        clearTimeout(_lmGoConn._gameOverDismissTimer);
-                    var _lmGoSeq = _lmGoConn._connectSeq;
-                    var _lmGoSock = _lmGoConn.socket;
-                    var _lmGoLife = _lmGoConn._lmLife;
-                    var _lmGoGen = this._lmSpawnGen || 0;
-                    var _lmGoApp = this;
-                    var _lmGoOwn = function () {
-                        return window.legendmod === _lmGoConn &&
-                            _lmGoConn._connectSeq === _lmGoSeq &&
-                            _lmGoConn.socket === _lmGoSock &&
-                            _lmGoConn._lmLife === _lmGoLife &&
-                            (_lmGoApp._lmSpawnGen || 0) === _lmGoGen;
-                    };
-                    var _lmGoTimer = null;
-                    _lmGoTimer = setTimeout(function () {
-                        if (!_lmGoOwn() || _lmGoConn._gameOverDismissTimer !== _lmGoTimer)
-                            return;
-                        _lmGoConn._gameOverDismissTimer = null;
-                        var _lmGoNow = /** @type {HTMLElement} null is not _lmGoCard (compared next) */ (document.getElementById('lm-gameover-modal'));
-                        if (_lmGoNow === _lmGoCard && _lmGoNow.parentNode) {
-                            _lmGoNow.style.transition = 'opacity .3s';
-                            _lmGoNow.style.opacity = '0';
-                            setTimeout(function () {
-                                if (!_lmGoOwn())
-                                    return;
-                                if (_lmGoNow === document.getElementById('lm-gameover-modal') && _lmGoNow.parentNode)
-                                    _lmGoNow.parentNode.removeChild(_lmGoNow);
-                            }, 350);
-                        }
-                    }, 3000);
-                    _lmGoConn._gameOverDismissTimer = _lmGoTimer;
-                }
+            if (spawnConn._lmAliveEnd)
+                lmTimeAlive(spawnConn, -1);
+            if (!sameSpawnOwner())
+                return;
+            if (window._lmRecLive) {
+                app._lmRecSpawnLife = app._lmLifeStartAt || 0;
+                window._lmRecEv('s', 0);
             }
+            if (!sameSpawnOwner())
+                return;
+            if (typeof app._lmQuickNotifySpawn === 'function')
+                app._lmQuickNotifySpawn(spawnConn);
+            if (!sameSpawnOwner())
+                return;
+            var go = spawnConn._lmGameOverCard;
+            if (go)
+                go.onSpawn();
+            if (!sameSpawnOwner())
+                return;
             /*
              * NEW EXPANDING LAND LIFE
              *
@@ -133,44 +124,50 @@
                         'none';
                 }
             }
+            if (!sameSpawnOwner())
+                return;
             var _drSpawn = (typeof drawRender !== 'undefined' && drawRender) || (typeof window !== 'undefined' && window.drawRender);
             if (_drSpawn && typeof _drSpawn._lmOnMainSpawnAck === 'function') {
-                _drSpawn._lmOnMainSpawnAck(typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null), this);
+                _drSpawn._lmOnMainSpawnAck(spawnConn, app);
             }
+            if (!sameSpawnOwner())
+                return;
             if (window.lmMbPlayers)
                 window.lmMbPlayers.setMainHeld(false, 'spawn'); // Re-enable main client cell updates
-            const app = this;
-            const spawnGen = app._lmSpawnGen || 0;
-            const waitGen = (app._lmColorWaitGen = (app._lmColorWaitGen || 0) + 1);
-            const spawnConn = window.legendmod;
-            const spawnSeq = spawnConn ? spawnConn._connectSeq : 0;
-            const spawnSock = spawnConn ? spawnConn.socket : null;
-            function sameSpawnOwner() {
-                if ((app._lmSpawnGen || 0) !== spawnGen || (app._lmColorWaitGen || 0) !== waitGen)
-                    return false;
-                var conn = window.legendmod;
-                return conn === spawnConn && (!conn || (conn._connectSeq === spawnSeq && conn.socket === spawnSock)) && !!ogario.play;
+            if (!sameSpawnOwner())
+                return;
+            app.sendPlayerSpawn();
+            if (!sameSpawnOwner())
+                return;
+            if (window.LMEvents._has('spawn')) {
+                app._lmEvSpawnLife = app._lmLifeStartAt || 0;
+                window.LMEvents.emit('spawn', { time: Date.now() });
             }
+            if (!sameSpawnOwner())
+                return;
+            /* P1's life for the multibox player events (once per life, LM._lmLife) */
+            if (typeof lmMbPlayerEvent === 'function')
+                lmMbPlayerEvent('playerSpawned', spawnConn);
+            if (!sameSpawnOwner())
+                return;
+            LegendModSpawn();
+            if (!sameSpawnOwner())
+                return;
+            var colorDone = false;
             function completeWithColor() {
+                if (!sameSpawnOwner() || colorDone || !ogario.playerColor)
+                    return;
+                colorDone = true;
                 app._lmSpawnTries = 0;
-                app.sendPlayerSpawn();
                 if (!ogarcopythelb.skinURL)
                     app.clearOwnCustomSkin(ogarcopythelb.nick, ogario.playerColor);
+                if (!sameSpawnOwner())
+                    return;
                 if (!(defaultmapsettings.ownVanillaSkin && (!ogarcopythelb.skinURL || ogarcopythelb.skinURL === ''))) {
                     app.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor, ogarcopythelb.skinURL);
                 }
-                if (window.LMEvents._has('spawn') && app._lmEvSpawnLife !== app._lmLifeStartAt) {
-                    app._lmEvSpawnLife = app._lmLifeStartAt || 0;
-                    window.LMEvents.emit('spawn', { time: Date.now() });
-                }
-                /* P1's life for the multibox player events (once per life, LM._lmLife) */
-                if (typeof lmMbPlayerEvent === 'function')
-                    lmMbPlayerEvent('playerSpawned', window.legendmod);
-                if (window._lmRecLive && app._lmRecSpawnLife !== app._lmLifeStartAt) {
-                    app._lmRecSpawnLife = app._lmLifeStartAt || 0;
-                    window._lmRecEv('s', 0);
-                }
-                LegendModSpawn();
+                if (!sameSpawnOwner())
+                    return;
                 // Force re-register skins for main player and all multibox profiles on spawn
                 setTimeout(function () {
                     if (!sameSpawnOwner())
@@ -182,6 +179,8 @@
                     var _p1Prof = profiles[app.selectedProfile];
                     if (ogarcopythelb.nick && ogarcopythelb.skinURL && (!_p1Prof || _p1Prof.skinURL === ogarcopythelb.skinURL)) {
                         app.cacheCustomSkin(ogarcopythelb.nick, ogario.playerColor || '#000000', ogarcopythelb.skinURL);
+                        if (!sameSpawnOwner())
+                            return;
                         if (typeof core !== 'undefined' && core && typeof core.registerSkin === 'function') {
                             core.registerSkin(ogarcopythelb.nick, null, ogarcopythelb.skinURL, null);
                         }
@@ -190,9 +189,13 @@
                     // cells carry them; under the profile's nick they replaced the main player's skin.
                     // P1, P2 and the slots Add Player may open (lmMbCapacity) or open now: a slot above
                     // the capacity keeps its profile but plays nobody (a preload, not a participation state)
+                    if (!sameSpawnOwner())
+                        return;
                     if (app.mbSlots) {
                         var _msCap = typeof lmMbCapacity === 'function' ? lmMbCapacity() : 2;
                         for (var _ms = 0; _ms < app.mbSlots.length; _ms++) {
+                            if (!sameSpawnOwner())
+                                return;
                             if (_ms >= 2 && _ms + 1 > _msCap && !(typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.get(_ms + 1)))
                                 continue;
                             var _prof = profiles[ /** @type {ProfileId} a slot without one (null) finds no profile */(app.mbSlots[_ms])];
@@ -203,6 +206,8 @@
                             }
                             if (_prof && _prof.nick && _prof.skinURL) {
                                 app.cacheCustomSkin(_prof.nick, _prof.color || '#000000', _prof.skinURL);
+                                if (!sameSpawnOwner())
+                                    return;
                                 if (typeof core !== 'undefined' && core && typeof core.registerSkin === 'function') {
                                     core.registerSkin(_prof.nick, null, _prof.skinURL, null);
                                 }
@@ -215,34 +220,25 @@
              * follow resets, Game Over timer resets, spawn-effect acknowledgements, or main-held writes (#146 LM-B81). */
             var localTries = 0;
             function waitForPlayerColor() {
+                if (!sameSpawnOwner() || colorDone)
+                    return;
                 if (ogario.playerColor) {
                     completeWithColor();
                     return;
                 }
-                localTries++;
-                app._lmSpawnTries = localTries;
-                if (localTries > 50) {
+                if (localTries >= 50) {
                     app._lmSpawnTries = 0;
                     return;
                 }
-                setTimeout(() => {
-                    if ((app._lmSpawnGen || 0) !== spawnGen || (app._lmColorWaitGen || 0) !== waitGen)
-                        return;
-                    var conn = window.legendmod;
-                    if (conn !== spawnConn || (conn && (conn._connectSeq !== spawnSeq || conn.socket !== spawnSock)) || !ogario.play) {
-                        /* Clear only if no newer connection/spawn wrote a different _lmSpawnTries value. */
-                        if (app._lmSpawnTries === localTries)
-                            app._lmSpawnTries = 0;
-                        return;
-                    }
-                    waitForPlayerColor();
-                }, 100);
+                app._lmSpawnTries = ++localTries;
+                setTimeout(waitForPlayerColor, 100);
             }
             waitForPlayerColor();
         },
         onPlayerDeath() {
             /* Cancels a pending onPlayerSpawn() retry and pending spawn effect from this life. */
             this._lmSpawnGen = (this._lmSpawnGen || 0) + 1;
+            this._lmSpawnEntryOwner = null;
             this._lmSpawnTries = 0;
             var _drDeath = (typeof drawRender !== 'undefined' && drawRender) || (typeof window !== 'undefined' && window.drawRender);
             if (_drDeath && typeof _drDeath._lmClearPendingSpawn === 'function')

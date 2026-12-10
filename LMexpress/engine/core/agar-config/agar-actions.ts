@@ -126,19 +126,28 @@ window.openPotion = function (slot: number | string, isUserAction?: boolean): bo
     var now = Date.now();
     var lm = window.legendmod;
     var curSock = lm ? lm.socket : null;
+    if (!curSock) return false;
     var curSeq = lm ? (lm._connectSeq || 0) : 0;
     var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
-    type LmPotionOpenEntry = { slot: number; at: number; user: boolean; sock?: WebSocket | null; seq?: number; epoch?: number };
+    var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
     var q = ((window._lmPotionOpens || []) as LmPotionOpenEntry[]).filter(function (o) {
         return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
     });
-    if (q.some(function (o) { return (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at >= 15000); })) return false;
+    if (q.some(function (o) {
+        return (o.ownerCurrent && !o.ownerCurrent()) || (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at < 0) || (now - o.at >= 15000);
+    })) return false;
     if (q.length >= 3 || q.some(function (o) { return o.slot === n; })) return false;
+    var entry: LmPotionOpenEntry = { slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch, ownerCurrent: curOwner };
+    q.push(entry);
+    window._lmPotionOpens = q;
     var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, n];
     var sent = window.core.proxyMobileData(bytes) === true;
-    if (sent) {
-        q.push({ slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch });
-        window._lmPotionOpens = q;
+    if (!sent) {
+        var curQ = window._lmPotionOpens;
+        if (Array.isArray(curQ)) {
+            var idx = curQ.indexOf(entry);
+            if (idx >= 0) curQ.splice(idx, 1);
+        }
     }
     return sent;
 }
@@ -340,8 +349,8 @@ window.activateRewardLink = function (token: string): boolean | void { if (windo
 window.requestAdRewardToken = function (): boolean | void { if (window.application) return window.application.requestAdRewardToken(); };
 /** @param {string} userId @returns {boolean | void} */
 window.inspectUserStats = function (userId: string): boolean | void { if (window.application) return window.application.inspectUserStats(userId); };
-/** @param {string[]} giftIds @returns {boolean | void} */
-window.claimGifts = function (giftIds: string[]): boolean | void { if (window.application) return window.application.claimGifts(giftIds); };
+/** @param {string[]} giftIds @param {LmGiftClaimMeta} [meta] @returns {boolean | void} */
+window.claimGifts = function (giftIds: string[], meta?: LmGiftClaimMeta): boolean | void { if (window.application) return window.application.claimGifts(giftIds, meta); };
 
 /** @param {unknown} purchaseId @returns {string} */
 function normalizeSoftPurchaseId(purchaseId: unknown): string {

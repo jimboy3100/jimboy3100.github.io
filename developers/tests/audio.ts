@@ -984,6 +984,66 @@ let duckA06Run: Promise<void> = Promise.resolve();
     check('#146 NEW-01: concurrent ID reassignment preserves read watermark on Mark All Read while leaving subsequent alerts unread',
         mtUnreadAfter === 0 && mtUnreadAfterNew === 1,
         JSON.stringify({ mtUnreadAfter, mtUnreadAfterNew }));
+
+    /* #179 A06-Q01 / Q02: non-quota storage refusal (SecurityError) never evicts committed history, QuotaExceededError truncates cleanly, unchanged history skips redundant write */
+    {
+        const qStore: Record<string, string> = {};
+        let failNextHistory: string | null = null;
+        let historyWrites = 0;
+        const mkQTab = () => {
+            const c: Record<string, unknown> = {
+                console, defaultmapsettings: { notificationCentre: false },
+                lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+                localStorage: {
+                    getItem: (k: string) => qStore[k] ?? null,
+                    setItem: (k: string, v: string) => {
+                        if (k === 'lmNotifications') {
+                            historyWrites++;
+                            if (failNextHistory !== null) {
+                                const err = new Error('injected refusal');
+                                err.name = failNextHistory;
+                                failNextHistory = null;
+                                throw err;
+                            }
+                        }
+                        qStore[k] = String(v);
+                    }
+                },
+                setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+            };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+            return c.LMNotifications as {
+                record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; unread(): number;
+                setMuted(ch: string, on: boolean): void; _core: { saveNow(): void };
+            };
+        };
+        const qa = mkQTab();
+        for (let i = 0; i < 6; i++) { qa.record('info', 'old' + i); qa._core.saveNow(); }
+        failNextHistory = 'SecurityError';
+        qa.record('info', 'new');
+        qa._core.saveNow();
+        const afterSecErr = mkQTab().items().map((x) => x.text).join(',');
+        qa._core.saveNow();
+        const afterRetry = mkQTab();
+        const afterRetryOk = afterRetry.items().map((x) => x.text).join(',') === 'old0,old1,old2,old3,old4,old5,new' && afterRetry.unread() === 7;
+        const writesBeforeMute = historyWrites;
+        afterRetry.setMuted('chat', true);
+        afterRetry._core.saveNow();
+        const q02SkippedUnchanged = historyWrites === writesBeforeMute;
+
+        delete qStore.lmNotifications; delete qStore.lmNotificationPrefs;
+        const qb = mkQTab();
+        for (let i = 0; i < 6; i++) { qb.record('info', 'old' + i); qb._core.saveNow(); }
+        failNextHistory = 'QuotaExceededError';
+        qb.record('info', 'new');
+        qb._core.saveNow();
+        const afterQuota = mkQTab().items().map((x) => x.text).join(',');
+        check('#179 A06-Q01 / Q02: non-quota refusal preserves history, retry keeps all, quota truncates half, mute skips redundant write',
+            afterSecErr === 'old0,old1,old2,old3,old4,old5' && afterRetryOk && q02SkippedUnchanged && afterQuota === 'old3,old4,old5,new',
+            JSON.stringify({ afterSecErr, afterRetryOk, q02SkippedUnchanged, afterQuota }));
+    }
 }
 
 /* 13. #146 group D: the troll effect's sound (modules/ui/effects.js, LM-B79) and the HUD threat arrows
@@ -1278,6 +1338,38 @@ let pipRun: Promise<void> = Promise.resolve();
             check('#179 A06-M01 stale play continuation after superseding PiP keeps B alive and stops A exactly once',
                 sTracks.length === 2 && sTracks[0]!.stopped === 1 && sTracks[1]!.stopped === 0 && sVids[1]!.srcObject !== null && sBtnState.on === true,
                 JSON.stringify({ t0: sTracks[0]?.stopped, t1: sTracks[1]?.stopped, bSrc: sVids[1]?.srcObject !== null, sBtnOn: sBtnState.on }));
+        }
+        /* #179 A06-H02: Personal Best aura timer cannot clear a replacement pulse */
+        {
+            const mkClsEl = () => {
+                const set = new Set<string>();
+                return { set, classList: { add: (c: string) => set.add(c), remove: (c: string) => set.delete(c), toggle: (c: string, on?: boolean) => (on === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : (on ? set.add(c) : set.delete(c))) } };
+            };
+            const lbEl = mkClsEl(), stEl = mkClsEl();
+            const pbTimers: Array<() => void> = [];
+            const listeners: Record<string, Array<(d?: unknown) => void>> = {};
+            const aCtx: Record<string, unknown> = {
+                console,
+                document: { getElementById: (id: string) => id === 'leaderboard-hud' ? lbEl : id === 'stats-hud' ? stEl : null, head: null, addEventListener() { } },
+                performance: { now: () => 0 },
+                LMEvents: { on: (ev: string, fn: (d?: unknown) => void) => { (listeners[ev] = listeners[ev] || []).push(fn); } },
+                setTimeout: (fn: () => void) => { pbTimers.push(fn); return pbTimers.length; },
+                clearTimeout() { },
+                addEventListener() { }
+            };
+            aCtx.window = aCtx;
+            vm.createContext(aCtx);
+            vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), aCtx, { filename: 'hudhelpers.js' });
+            listeners['personalBest']!.forEach((fn) => fn());
+            listeners['personalBest']!.forEach((fn) => fn());
+            const onBothInitially = lbEl.set.has('lm-pb-aura') && stEl.set.has('lm-pb-aura') && pbTimers.length === 2;
+            pbTimers[0]!(); /* invoke captured stale timer 1 despite clearTimeout no-op */
+            const keptAfterStale = lbEl.set.has('lm-pb-aura') && stEl.set.has('lm-pb-aura');
+            pbTimers[1]!(); /* invoke current timer 2 */
+            const clearedAfterCurrent = !lbEl.set.has('lm-pb-aura') && !stEl.set.has('lm-pb-aura');
+            check('#179 A06-H02: stale Personal Best aura timer leaves replacement pulse intact until current timer fires',
+                onBothInitially && keptAfterStale && clearedAfterCurrent,
+                JSON.stringify({ onBothInitially, keptAfterStale, clearedAfterCurrent }));
         }
     };
     pipRun = run().catch((e) => check('#146 B65: PiP run', false, String(e)));

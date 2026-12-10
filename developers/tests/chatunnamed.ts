@@ -1339,6 +1339,40 @@ const msgText = (html: string): string | null => {
     check('phone chat: a refused line (too soon) warns once, keeps its box, text and the phone\'s Enter; the next Enter sends it',
         refused.warned.join() === 'game1.chat.slowDown' && refused.shown && refused.text === 'two' && refused.listening === 1 &&
         later.relay === 'one,two' && !later.shown && later.warned === 1, all);
+    /* #179 A06-H03: replacing the chat #message input cleanly detaches old owner, preserves new listener, and drops stale Enter continuation */
+    {
+        const inpB = new FakeInput();
+        let curInp: FakeInput = inp;
+        mctx.document = { getElementById: (id: string) => (id === 'message' ? curInp : id === 'message-box' ? { getClientRects: () => (shown ? [1] : []) } : null) };
+        tap(); run(200); /* chatOpen arms curInp (inp) */
+        const capturedOldFn = inp.ls[0]!;
+        curInp = inpB;
+        (mctx as { chatArmEnter: (el: FakeInput, g: number) => void }).chatArmEnter(inpB, (mctx as { _chatGen: number })._chatGen);
+        const inpDetached = inp.ls.length === 0 && inpB.ls.length === 1;
+        const relayBeforeStale = relay.length;
+        /* Invoke captured listener from old inp after B is armed, plus flush timers */
+        const isShown = (): boolean => shown;
+        const fakeEv: Ev = { keyCode: 13, key: 'Enter', isComposing: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+        capturedOldFn(fakeEv); run(100);
+        const oldFnIgnored = relay.length === relayBeforeStale && isShown() && inpB.ls.length === 1;
+        /* Switch DOM input back away before chatClose() -> chatClose still detaches inpB via chatEnterOwner */
+        const inpC = new FakeInput();
+        curInp = inpC;
+        (mctx as { chatClose: (s: boolean) => void }).chatClose(false);
+        const ownerDetachedOnClose = inpB.ls.length === 0;
+        /* ABA same-element Enter then refused/re-armed before 50ms timeout -> old continuation cancelled */
+        curInp = inpB;
+        tap(); run(200);
+        const prevInpBCount = inpB.ls.length;
+        const firstEnterEv: Ev = { keyCode: 13, key: 'Enter', isComposing: false, defaultPrevented: true, preventDefault() { } };
+        inpB.ls[0]!(firstEnterEv);
+        (mctx as { chatArmEnter: (el: FakeInput, g: number) => void }).chatArmEnter(inpB, (mctx as { _chatGen: number })._chatGen);
+        run(100);
+        const abaStaleDropped = prevInpBCount === 1 && inpB.ls.length === 1 && isShown() && relay.length === relayBeforeStale;
+        check('#179 A06-H03: mobile chat Enter owner tracks replaced #message element, cleans up owner, and cancels ABA continuations',
+            inpDetached && oldFnIgnored && ownerDetachedOnClose && abaStaleDropped,
+            JSON.stringify({ inpDetached, oldFnIgnored, ownerDetachedOnClose, abaStaleDropped }));
+    }
 }
 
 /* #146 LM-C13: the chat size (setChatScale, the Theme slider 1..2): the widths it writes are capped to the
@@ -2792,6 +2826,77 @@ unnamedLeaderboard();
     const permCleared = rPerm.c.voiceStarted === null && rPerm.css['.voice-start background-color'] === '' && rPerm.css['#VoiceBtn1 background-color'] === '' && rPerm.warns.indexOf('lmx.vo.micBlocked') !== -1;
     check('#146 RA-15-02: stop + immediate restart ignores stale attempt callbacks; not-allowed clears green UI without end event',
         stopRestartOk && permCleared, JSON.stringify({ stopRestartOk, permCleared, sent: r2.sent, css: rPerm.css }));
+    /* #179 A06 V01 + RA-15-02: SpeechRecognition constructor throw stays caught/idle, and natural end + stale retry timer cannot corrupt newer run */
+    {
+        const css: Record<string, string> = {}, clicks: Record<string, () => void> = {}, warns: string[] = [];
+        function ThrowRec() { throw new Error('ctor boom'); }
+        const jq = (sel: unknown) => {
+            const s = String(sel);
+            const o: Record<string, unknown> = {
+                length: 1, mousedown: () => o, append: () => o, blur: () => o, change: () => o, is: () => false, val: () => '',
+                click: (f?: () => void) => { if (f) clicks[s] = f; return o; },
+                css: (k: string, val?: string) => { if (val !== undefined) css[s + ' ' + k] = val; return o; }
+            };
+            return o;
+        };
+        const cThrow: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, $: jq, LM: {}, SpeechRecognition: ThrowRec,
+            document: { getElementById: (id: string) => (id === 'message-box' ? {} : null) },
+            localStorage: { getItem: () => null, setItem() { } },
+            setTimeout: () => 1, clearTimeout() { },
+            toastr: { warning: (m: string) => { warns.push(m); }, info() { } },
+            lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
+        };
+        cThrow.window = cThrow;
+        vm.createContext(cThrow);
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), cThrow, { filename: 'voice-chat.js' });
+        let threw = false;
+        try { clicks['.voice-start']!(); } catch (e) { threw = true; }
+        const ctorCaughtOk = !threw && cThrow.voiceStarted === null && warns.indexOf('lmx.vo.failed') !== -1;
+
+        /* Natural end spawns fresh recognizer instance and rejects captured stale retry timer + stale result */
+        const sentN: string[] = [], instN: Array<{ started: number; aborted: number; on: Record<string, Array<(e?: unknown) => void>> }> = [];
+        const rawTimers: Array<() => void> = [];
+        function RecN(this: { lang: string; start(): void; abort(): void; addEventListener(t: string, f: (e?: unknown) => void): void }) {
+            const i = { started: 0, aborted: 0, on: {} as Record<string, Array<(e?: unknown) => void>> };
+            instN.push(i);
+            this.lang = '';
+            this.start = () => { i.started++; };
+            this.abort = () => { i.aborted++; };
+            this.addEventListener = (t, f) => { (i.on[t] = i.on[t] || []).push(f); };
+        }
+        const cNat: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, $: (s: unknown) => {
+                const key = String(s);
+                const o: Record<string, unknown> = {
+                    length: 1, mousedown: () => o, append: () => o, blur: () => o, change: () => o, is: () => false, val: () => '',
+                    click: (f?: () => void) => { if (f) clicks[key] = f; return o; },
+                    css: (k: string, val?: string) => { if (val !== undefined) css[key + ' ' + k] = val; return o; }
+                };
+                return o;
+            },
+            LM: {}, SpeechRecognition: RecN, application: { sendChatMessage: (_t: number, msg: string) => { sentN.push(msg); } },
+            document: { getElementById: (id: string) => (id === 'message-box' ? {} : null) },
+            localStorage: { getItem: () => null, setItem() { } },
+            setTimeout: (f: () => void) => { rawTimers.push(f); return rawTimers.length; },
+            clearTimeout() { },
+            toastr: { warning() { }, info() { } },
+            lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
+        };
+        cNat.window = cNat;
+        vm.createContext(cNat);
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), cNat, { filename: 'voice-chat.js' });
+        clicks['.voice-start']!(); /* starts instN[0] */
+        (instN[0]!.on['end'] || []).forEach((f) => f()); /* schedules rawTimers[0] */
+        clicks['.voice-start']!(); /* stop */
+        clicks['.voice-start']!(); /* start fresh attempt -> instN[1] */
+        rawTimers[0]!(); /* stale timer from attempt 1 invoked despite clearTimeout no-op */
+        (instN[0]!.on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: 'ghost' }) }) } }));
+        (instN[1]!.on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: 'live' }) }) } }));
+        check('#179 A06 V01/RA-15-02: throwing SpeechRecognition ctor is caught safely and stale retry/result callbacks cannot hit new run',
+            ctorCaughtOk && instN.length === 2 && sentN.join() === '🎤 live',
+            JSON.stringify({ ctorCaughtOk, instCount: instN.length, sentN }));
+    }
 }
 
 /* The team command menu (right-click: Attack, Fight, Run, gui-context-chat.js openContextMenu, the real code)
@@ -2944,8 +3049,139 @@ unnamedLeaderboard();
     }
 }
 
+async function a06ChatAndClipboardGuards(): Promise<void> {
+    /* 1. #179 RA-15-01: _lmSendTranslated verifies live Multibox unit object, slotEpoch, connectionGeneration, and socket */
+    const runTrCase = async (mutator: ((u: Record<string, unknown>, swap: (nu: Record<string, unknown>) => void) => void) | null) => {
+        let resolveTr: (s: string) => void = () => { };
+        let unit: Record<string, unknown> = { slotId: 2, slotEpoch: 1, connectionGeneration: 1, socket: { id: 1 } };
+        const sent: string[] = [], warned: string[] = [];
+        const appObj: Record<string, unknown> = {
+            lastMessageSentTime: 0, lastSentClanTag: '', lastSentPartyToken: '', lastSentServerToken: '',
+            _lmRelayOpen: () => true, socket: { id: 'relay' }, _lmSendingTranslated: false,
+            _lmSendTranslated: null as unknown
+        };
+        const ctx: Record<string, unknown> = {
+            console, JSON, Date, Math, Promise, setTimeout: (f: () => void) => { f(); return 1; },
+            $: () => ({ val: () => '' }),
+            toastr: { warning: (m: string) => { warned.push(m); } },
+            _lmG1tag: (_a: unknown, t: string) => t,
+            _lmElTeamChat: () => false,
+            lmMbProfileIdx: () => 0, lmMbSlotOf: (u: { slotId?: number }) => u.slotId ?? -1,
+            profiles: [{ nick: 'SameNick' }],
+            getActiveSpect: () => unit,
+            multiboxPlayerEnabled: 2,
+            legendmod: { _connectSeq: 1, isLegendWorld: false, isSocketOpen: () => true, socket: { id: 'main' } },
+            LM: {
+                isLegendWorld: false,
+                i18n: {
+                    parseOutgoing: (t: string) => ({ lang: 'fr', body: t.slice(4) }),
+                    translateOutgoing: () => new Promise<string>((r) => { resolveTr = r; })
+                }
+            },
+            application: appObj
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(sendTr, ctx);
+        (appObj._lmSendTranslated as (v: string, o: () => boolean, s: (l: string) => boolean) => boolean)(
+            '/fr hello', () => true, (line: string) => { sent.push(line); return true; }
+        );
+        if (mutator) mutator(unit, (nu) => { unit = nu; });
+        resolveTr('bonjour');
+        await Promise.resolve(); await Promise.resolve();
+        return { sent: sent.length, warned: warned.slice() };
+    };
+    const rUnchanged = await runTrCase(null);
+    const rObjReplaced = await runTrCase((_u, swap) => swap({ slotId: 2, slotEpoch: 1, connectionGeneration: 1, socket: { id: 1 } }));
+    const rEpochInc = await runTrCase((u) => { u.slotEpoch = 2; });
+    const rGenInc = await runTrCase((u) => { u.connectionGeneration = 2; });
+    const rSockSwap = await runTrCase((u) => { u.socket = { id: 2 }; });
+    check('#179 A06 RA-15-01: _lmSendTranslated rejects replaced Multibox unit object, incremented epoch/generation, or swapped socket',
+        rUnchanged.sent === 1 && rUnchanged.warned.length === 0 &&
+        rObjReplaced.sent === 0 && rObjReplaced.warned.join() === 'game1.chat.routeChanged' &&
+        rEpochInc.sent === 0 && rEpochInc.warned.join() === 'game1.chat.routeChanged' &&
+        rGenInc.sent === 0 && rGenInc.warned.join() === 'game1.chat.routeChanged' &&
+        rSockSwap.sent === 0 && rSockSwap.warned.join() === 'game1.chat.routeChanged',
+        JSON.stringify({ rUnchanged, rObjReplaced, rEpochInc, rGenInc, rSockSwap }));
+
+    /* 2. #179 A06 T01: doMainTranslation drops stale output when setting off, language changed, row detached, or host text mutated */
+    const trSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'i18n', 'chat-translation.js'), 'utf8');
+    const runT01 = async (mode: 'valid' | 'disabled' | 'language' | 'detached' | 'text') => {
+        let finish!: (s: string) => void;
+        let started!: () => void;
+        const ready = new Promise<void>((r) => { started = r; });
+        const appended: string[] = [];
+        let scroll = 0;
+        const host = { textContent: 'hello', appendChild(n: { textContent: string }) { appended.push(n.textContent); } };
+        const row = { isConnected: true, querySelector: () => host, lastChild: host, contains: (n: unknown) => n === host };
+        const box = {
+            nodeType: 1, isConnected: true, lastChild: row, lastElementChild: row,
+            contains: (n: unknown) => n === row, scrollHeight: 100, clientHeight: 100,
+            get scrollTop() { return scroll; }, set scrollTop(v: number) { scroll = v; }
+        };
+        const tCtx: Record<string, unknown> = {
+            console, userLanguage: 'fr', defaultmapsettings: { showChatTranslation: true },
+            document: { createElement: () => ({ style: {} }) },
+            Translator: { create: async () => ({ translate: () => { started(); return new Promise<string>((r) => { finish = r; }); } }) },
+            LanguageDetector: { create: async () => ({ detect: async () => [{ confidence: 1, detectedLanguage: 'en' }] }) }
+        };
+        tCtx.window = tCtx; tCtx.self = tCtx;
+        vm.createContext(tCtx);
+        vm.runInContext(trSrc, tCtx);
+        (tCtx.LM as { i18n: { translateMessage(b: unknown, t: string, r: unknown): void } }).i18n.translateMessage(box, 'hello', row);
+        await ready;
+        if (mode === 'disabled') (tCtx.defaultmapsettings as { showChatTranslation: boolean }).showChatTranslation = false;
+        if (mode === 'language') tCtx.userLanguage = 'el';
+        if (mode === 'detached') row.isConnected = false;
+        if (mode === 'text') host.textContent = 'replacement';
+        finish('bonjour');
+        await new Promise((r) => setImmediate(r));
+        return { appended, scroll };
+    };
+    const tValid = await runT01('valid'), tDis = await runT01('disabled'), tLang = await runT01('language'), tDet = await runT01('detached'), tTxt = await runT01('text');
+    check('#179 A06 T01: doMainTranslation rejects stale result across disabled setting, language change, detached row, and reused text host',
+        tValid.appended.join() === ' [bonjour]' && tValid.scroll === 100 &&
+        [tDis, tLang, tDet, tTxt].every((x) => x.appended.length === 0 && x.scroll === 0),
+        JSON.stringify({ tValid, tDis, tLang, tDet, tTxt }));
+
+    /* 3. #179 A06 C01: superseded copyText rejection skips execCommand fallback and reports false */
+    const clipSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'utils', 'clipboard.js'), 'utf8');
+    const cbs: Array<boolean> = [], execCopied: string[] = [];
+    let rejA!: (e: Error) => void, resB!: () => void;
+    let writeN = 0;
+    const makeTa = () => { const el = { value: '', style: { cssText: '' }, select() { }, remove() { } }; return el; };
+    let lastTa: { value: string } | null = null;
+    const cCtx: Record<string, unknown> = {
+        document: {
+            activeElement: null,
+            body: { appendChild(el: { value: string }) { lastTa = el; } },
+            createElement: () => makeTa(),
+            execCommand: () => { if (lastTa) execCopied.push(lastTa.value); return true; }
+        },
+        navigator: {
+            clipboard: {
+                writeText: (_t: string) => writeN++ === 0
+                    ? new Promise<void>((_r, rej) => { rejA = rej; })
+                    : new Promise<void>((res) => { resB = res; })
+            }
+        }
+    };
+    cCtx.window = cCtx;
+    vm.createContext(cCtx);
+    vm.runInContext(clipSrc, cCtx);
+    const utils = (cCtx.LM as { utils: { copyText(t: string, d?: (ok: boolean) => void): boolean; copySync(t: string): boolean } }).utils;
+    utils.copyText('first', (ok) => cbs.push(ok));
+    utils.copyText('second', (ok) => cbs.push(ok));
+    resB(); await Promise.resolve(); await Promise.resolve();
+    rejA(new Error('denied')); await Promise.resolve(); await Promise.resolve();
+    utils.copySync('syncNow');
+    check('#179 A06 C01: superseded copyText rejection skips fallback execCommand and reports false; copySync invalidates async pending write',
+        cbs.length === 2 && cbs[0] === true && cbs[1] === false && execCopied.join() === 'syncNow',
+        JSON.stringify({ cbs, execCopied }));
+}
+
 testHelpers.finishPromise(
-    outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine),
+    outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards),
     () => {
         console.log(failed ? failed + ' FAILED' : 'all ok');
         process.exit(failed ? 1 : 0);

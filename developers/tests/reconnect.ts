@@ -10079,10 +10079,10 @@ pending.push((async () => {
     {
         const leSrc = rd('LMexpress/engine/core/app/app-life-events.js');
         const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('onPlayerSpawn');
-        const run = (replace: boolean): { play: boolean; notes: number; held: number; acks: number; spawnSent: number; lb: string | null; timers: number; tries: number } => {
+        const run = (replace: boolean): { play: boolean; notes: number; held: number; acks: number; spawnSent: number; skins: number; lb: string | null; timers: number; tries: number } => {
             const timers: Timer[] = [];
-            let notes = 0, held = 0, acks = 0, spawnSent = 0;
-            const conn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x' as string | null, _lmSpecCell: null, play: false, playerColor: null as string | null };
+            let notes = 0, held = 0, acks = 0, spawnSent = 0, skins = 0;
+            const conn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x' as string | null, _lmSpecCell: null, _lmGameOverCard: null, play: false, playerColor: null as string | null };
             const ctx: Record<string, unknown> = {
                 console: silent, Date: { now: () => 1000 }, Math, Number,
                 setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() { },
@@ -10106,9 +10106,10 @@ pending.push((async () => {
                 _lmQuickNotifySpawn: () => { notes++; },
                 sendPlayerSpawn: () => { spawnSent++; },
                 clearOwnCustomSkin() { },
-                cacheCustomSkin() { }
+                cacheCustomSkin: () => { skins++; }
             });
             app.onPlayerSpawn();
+            app.onPlayerSpawn(); /* POST-02: duplicate same-life entry must remain a no-op */
             conn._lmSpecLb = 'late-follow';
             if (replace) {
                 /* closeConnection + connect: a new socket and number, play off, no onPlayerDeath */
@@ -10127,23 +10128,24 @@ pending.push((async () => {
                 lateLb = conn._lmSpecLb;
                 timers.length = 0; /* clear post-spawn 200ms profile skin timer before reading count */
             }
-            return { play: conn.play, notes, held, acks, spawnSent, lb: lateLb, timers: timers.length, tries: app._lmSpawnTries as number };
+            return { play: conn.play, notes, held, acks, spawnSent, skins, lb: lateLb, timers: timers.length, tries: app._lmSpawnTries as number };
         };
         const same = run(false), rep = run(true);
         /* A01 POST-02 nuance: obsolete retry after replacement spawned must preserve replacement _lmSpawnTries = 7 */
         const a01Timers: Timer[] = [];
-        const a01Conn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x', _lmSpecCell: null, play: false, playerColor: null as string | null };
+        const a01Conn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x', _lmSpecCell: null, _lmGameOverCard: null, play: false, playerColor: null as string | null };
         const a01Ctx: Record<string, unknown> = {
             console: silent, Date: { now: () => 1000 }, Math, Number,
             setTimeout: (fn: () => void, ms: number) => { a01Timers.push({ fn, ms }); return a01Timers.length; }, clearTimeout() { },
             document: { getElementById: () => null }, legendmod: a01Conn, ogario: a01Conn,
             _isExpandingLandClient: () => false, lmTimeAlive() { },
-            lmMbPlayers: { setMainHeld() { } }
+            lmMbPlayers: { setMainHeld() { } }, LMEvents: { _has: () => false, emit() { } },
+            LegendModSpawn() { }, lmMbPlayerEvent() { }
         };
         a01Ctx.window = a01Ctx;
         vm.createContext(a01Ctx);
         const a01App = vm.runInContext('({' + spawn + '})', a01Ctx) as Record<string, unknown> & { onPlayerSpawn(): void };
-        Object.assign(a01App, { _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0 });
+        Object.assign(a01App, { _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0, sendPlayerSpawn() { } });
         a01App.onPlayerSpawn();
         a01Conn._connectSeq = 2;
         a01Conn.socket = { id: 2 };
@@ -10151,85 +10153,141 @@ pending.push((async () => {
         a01App._lmSpawnTries = 7;
         const a01Retry = a01Timers.shift();
         if (a01Retry) a01Retry.fn();
-        check('spawn LM-B81 / RA-02-07a: color retry runs once per entry (notes=1, acks=1, held=1, late follow kept) and obsolete retry preserves replacement _lmSpawnTries=7',
-            same.play === true && same.notes === 1 && same.acks === 1 && same.held === 1 && same.lb === 'late-follow' && same.spawnSent === 2 && same.timers === 0 && same.tries === 0 &&
-            rep.play === false && rep.notes === 1 && rep.acks === 1 && rep.held === 1 && rep.lb === 'new target' && rep.spawnSent === 0 && rep.timers === 0 && rep.tries === 0 &&
-            a01App._lmSpawnTries === 7,
-            JSON.stringify({ same, rep, a01Tries: a01App._lmSpawnTries }));
+        /* A01 POST-02 re-entrancy: synchronous connection replacement inside quick notify stops downstream calls */
+        const reTimers: Timer[] = [];
+        let reAcks = 0, reSpawns = 0;
+        const reConn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: null, _lmSpecCell: null, _lmGameOverCard: null, play: false, playerColor: null };
+        const reCtx: Record<string, unknown> = {
+            console: silent, Date: { now: () => 1000 }, Math, Number,
+            setTimeout: (fn: () => void, ms: number) => { reTimers.push({ fn, ms }); return reTimers.length; }, clearTimeout() { },
+            document: { getElementById: () => null }, legendmod: reConn, ogario: reConn,
+            _isExpandingLandClient: () => false, lmTimeAlive() { },
+            lmMbPlayers: { setMainHeld() { reAcks++; } },
+            drawRender: { _lmOnMainSpawnAck: () => { reAcks++; } },
+            LMEvents: { _has: () => false, emit() { } },
+            LegendModSpawn: () => { reSpawns++; }, lmMbPlayerEvent() { }
+        };
+        reCtx.window = reCtx;
+        vm.createContext(reCtx);
+        const reApp = vm.runInContext('({' + spawn + '})', reCtx) as Record<string, unknown> & { onPlayerSpawn(): void };
+        Object.assign(reApp, {
+            _lmSpawnGen: 1, _lmSpawnTries: 0, _lmLifeStartAt: 0,
+            _lmQuickNotifySpawn: () => { reConn._connectSeq = 2; },
+            sendPlayerSpawn: () => { reSpawns++; }
+        });
+        reApp.onPlayerSpawn();
+        check('spawn LM-B81 / RA-02-07a / POST-02: single-shot life entry (notes=1, acks=1, held=1, late follow kept), obsolete retry preserves _lmSpawnTries=7, and re-entrancy stops downstream work',
+            same.play === true && same.notes === 1 && same.acks === 1 && same.held === 1 && same.lb === 'late-follow' && same.spawnSent === 2 && same.skins === 1 && same.timers === 0 && same.tries === 0 &&
+            rep.play === false && rep.notes === 1 && rep.acks === 1 && rep.held === 1 && rep.lb === 'new target' && rep.spawnSent === 2 && rep.skins === 0 && rep.timers === 0 && rep.tries === 1 &&
+            a01App._lmSpawnTries === 7 && reAcks === 0 && reSpawns === 0 && reTimers.length === 0,
+            JSON.stringify({ same, rep, a01Tries: a01App._lmSpawnTries, reAcks, reSpawns, reTimers: reTimers.length }));
 
-        /* RA-02-07b: obsolete Game Over dismiss callback must not clear replacement connection's timer */
-        const goTimers: Timer[] = [];
-        const modal = { dataset: { lmInteracted: '0' }, style: { pointerEvents: '', transition: '', opacity: '' }, parentNode: { removeChild() { } } };
-        const goClose = { style: { pointerEvents: '' } };
-        const goConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; _gameOverDismissTimer: number | null; play: boolean; playerColor: string | null } = {
+        /* RA-02-07b / POST-03: unified LmGameOverCardControl across match-results.ts & app-life-events.ts */
+        const mrSrc = rd('LMexpress/engine/core/ui/match-results.js');
+        let nextMrTid = 1;
+        const mrTimers: Array<{ id: number; fn: () => void; ms: number; cleared: boolean }> = [];
+        const mrConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; _gameOverDismissTimer: number | null; _lmGameOverCard?: unknown; _lmKiller?: null; play?: boolean; playerColor?: string | null; showSessionStats?(u: unknown): void } = {
             _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _gameOverDismissTimer: null, play: false, playerColor: null
         };
-        const goCtx: Record<string, unknown> = {
-            console: silent, Date: { now: () => 1000 }, Math, Number,
-            setTimeout: (fn: () => void, ms: number) => { goTimers.push({ fn, ms }); return ms === 3000 ? 1 : 2; },
-            clearTimeout() { },
-            document: { getElementById: (id: string) => id === 'lm-gameover-modal' ? modal : id === 'lm-go-close' ? goClose : null },
-            legendmod: goConn, ogario: goConn,
-            _isExpandingLandClient: () => false, lmTimeAlive() { },
-            lmMbPlayers: { setMainHeld() { } }
+        const mkMrModal = () => {
+            const closeCbs: Array<(ev: unknown) => void> = [];
+            const closeEl = {
+                style: { pointerEvents: '' },
+                addEventListener: (_t: string, f: (ev: unknown) => void) => { closeCbs.push(f); },
+                click: () => closeCbs.forEach((f) => f({ stopPropagation() { } }))
+            };
+            const m: Record<string, unknown> = {
+                id: 'lm-gameover-modal', dataset: {} as Record<string, string>, style: {} as Record<string, string>, removed: false,
+                parentNode: { removeChild(el: unknown) { if (el === m) m.removed = true; } },
+                querySelectorAll: () => [],
+                querySelector: (sel: string) => sel === '#lm-go-close' ? closeEl : null,
+                remove() { m.removed = true; },
+                closeEl
+            };
+            return m;
         };
-        goCtx.window = goCtx;
-        vm.createContext(goCtx);
-        const goApp = vm.runInContext('({' + spawn + '})', goCtx) as Record<string, unknown> & { onPlayerSpawn(): void };
-        Object.assign(goApp, { _lmSpawnGen: 1, _lmSpawnTries: 0, _lmLifeStartAt: 0 });
-        goApp.onPlayerSpawn();
-        const origTimerSet = goConn._gameOverDismissTimer;
-        const go3s = goTimers.find((t) => t.ms === 3000);
-        goConn._connectSeq = 2;
-        goConn._lmLife = 2;
-        goConn.socket = { id: 2 };
-        goConn._gameOverDismissTimer = 99;
-        if (go3s) go3s.fn();
-
-        /* POST-03 match-results.ts: obsolete showSessionStats dismiss timer callback also leaves replacement timer 99 intact */
-        const mrSrc = rd('LMexpress/engine/core/ui/match-results.js');
-        const mrTimers: Timer[] = [];
-        const mrConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; _gameOverDismissTimer: number | null; showSessionStats?(u: unknown): void } = {
-            _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _gameOverDismissTimer: null
-        };
-        const mrModal: Record<string, unknown> = {
-            id: 'lm-gameover-modal', dataset: {}, style: {}, parentNode: null as unknown,
-            querySelectorAll: () => [], querySelector: () => null, remove() { }
-        };
-        mrModal.parentNode = { removeChild(el: unknown) { if (el === mrModal) mrModal.removed = true; } };
+        const mrModal1 = mkMrModal(), mrModal2 = mkMrModal();
+        let activeDomModal: Record<string, unknown> | null = null;
         const mrCtx: Record<string, unknown> = {
             console: silent, Date, Math, Number, String, CustomEvent: class { },
-            setTimeout: (fn: () => void, ms: number) => { mrTimers.push({ fn, ms }); return ms === 12000 || ms === 3000 ? 1 : 2; },
-            clearTimeout() { },
+            setTimeout: (fn: () => void, ms: number) => { const id = nextMrTid++; mrTimers.push({ id, fn, ms, cleared: false }); return id; },
+            clearTimeout: (id: number) => { const t = mrTimers.find((x) => x.id === id); if (t) t.cleared = true; },
             lmThemeEffective: () => ({}), _lmTH: (k: string) => k, lmT: (k: string) => k, fmtMass: String, fmtTime: String,
             defaultmapsettings: { massFormat: 0 }, lmKillerShown: () => null, navigator: {},
             _lmPersonalBests: () => ({ best: null }), lmMbLiving: () => 0, lmMbAlive: () => false,
+            _isExpandingLandClient: () => false, lmTimeAlive() { }, lmMbPlayers: { setMainHeld() { } },
+            LegendModSpawn() { }, lmMbPlayerEvent() { },
             LMEvents: { _has: () => false, emit() { } },
             _lmHooks: { on() { } },
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             document: {
                 head: { appendChild() { } },
-                body: { appendChild() { } },
-                getElementById: (id: string) => id === 'lm-gameover-modal' ? mrModal : id === 'lm-go-keyframes' ? {} : null,
-                createElement: () => ({ firstChild: mrModal, style: {}, textContent: '', id: '' })
+                body: { appendChild(el: Record<string, unknown>) { activeDomModal = el; } },
+                getElementById: (id: string) => id === 'lm-gameover-modal' ? activeDomModal :
+                    id === 'lm-go-close' ? (activeDomModal ? (activeDomModal.closeEl as unknown) : null) :
+                    id === 'lm-go-keyframes' ? {} : null,
+                createElement: () => ({ firstChild: mrModal1, style: {}, textContent: '', id: '' })
             },
-            legendmod: mrConn, application: {}
+            legendmod: mrConn, ogario: mrConn, application: {}
         };
         mrCtx.window = mrCtx;
         vm.createContext(mrCtx);
         vm.runInContext(mrSrc, mrCtx);
-        if (mrConn.showSessionStats) mrConn.showSessionStats({ highestMass: 100, finalMass: 100 });
-        const mrOrigTimer = mrConn._gameOverDismissTimer;
-        const mrDismissCb = mrTimers.find((t) => t.ms === 12000 || t.ms === 3000);
+        const mrSpawnApp = vm.runInContext('({' + spawn + '})', mrCtx) as Record<string, unknown> & { onPlayerSpawn(): void };
+        Object.assign(mrSpawnApp, { _lmSpawnGen: 1, _lmSpawnTries: 0, _lmLifeStartAt: 0, sendPlayerSpawn() { } });
+        mrConn.showSessionStats!({ highestMass: 100, finalMass: 100 });
+        const mrOrig12s = mrConn._gameOverDismissTimer;
+        /* Quick respawn adopts the card for 3s & lets pointer events pass through except close button */
+        mrSpawnApp.onPlayerSpawn();
+        const mrSpawnTimer = mrConn._gameOverDismissTimer;
+        const mrAdoptOk = mrSpawnTimer !== null && mrSpawnTimer !== mrOrig12s &&
+            (mrModal1.style as Record<string, string>).pointerEvents === 'none' &&
+            ((mrModal1.closeEl as { style: Record<string, string> }).style.pointerEvents === 'auto');
+        const mr3sCb = mrTimers.find((t) => t.id === mrSpawnTimer);
+        const mrOldClose = mrModal1.closeEl as { click(): void };
+        /* Replacement session + modal takes over with handle 99; clicking old manual close & old 3s callback preserve handle 99 */
         mrConn._connectSeq = 2;
         mrConn._lmLife = 2;
         mrConn.socket = { id: 2 };
         mrConn._gameOverDismissTimer = 99;
-        if (mrDismissCb) mrDismissCb.fn();
-        check('spawn RA-02-07b / POST-03: obsolete Game Over dismiss callbacks (life-events & match-results) leave replacement timer 99 intact',
-            origTimerSet === 1 && goConn._gameOverDismissTimer === 99 &&
-            mrOrigTimer === 1 && mrConn._gameOverDismissTimer === 99 && !mrModal.removed,
-            JSON.stringify({ origTimerSet, afterObsolete: goConn._gameOverDismissTimer, mrOrigTimer, mrAfter: mrConn._gameOverDismissTimer, mrRemoved: mrModal.removed }));
+        activeDomModal = mrModal2;
+        mrOldClose.click();
+        if (mr3sCb) mr3sCb.fn();
+
+        /* Expanding Land _elGameOverStatsTimer ignores obsolete connection/socket/life */
+        const prSrc = rd('LMexpress/engine/core/world/proto-arena.js');
+        const goMethod = sourceAst.symbols(prSrc, 'proto-arena.js').members('_lmProtoGameOver');
+        const prTimers: Array<{ id: number; fn: () => void }> = [];
+        let prShown = 0, prTid = 1;
+        const prConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; play: boolean; showSessionStats(): void; updateProducts(): void; displayStats(): void } = {
+            _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, play: false, showSessionStats() { prShown++; }, updateProducts() { }, displayStats() { }
+        };
+        const prCtx: Record<string, unknown> = {
+            console: silent, Date: { now: () => 1000 }, Math, Number,
+            setTimeout: (fn: () => void) => { const id = prTid++; prTimers.push({ id, fn }); return id; },
+            clearTimeout() { },
+            $: () => ({ stop: () => ({ show() { } }) }),
+            defaultmapsettings: { gameOverStats: true, autoResp: false },
+            _isExpandingLandClient: () => true,
+            _rememberExpandingLandPlayerVisual() { }, _startExpandingLandDeathVisual() { },
+            lmMbDeathMenuDue: () => true,
+            _elDeathUiLockedUntil: 2000,
+            legendmod: prConn
+        };
+        prCtx.window = prCtx;
+        vm.createContext(prCtx);
+        vm.runInContext('Object.assign(legendmod, {' + goMethod + '});', prCtx);
+        (prConn as unknown as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
+        const prOldCb = prTimers[0]!;
+        prConn._connectSeq = 2; prConn._lmLife = 2; prConn.socket = { id: 2 };
+        prCtx._elGameOverStatsTimer = 99;
+        const sentinelStats = { finalMass: 999 };
+        prCtx._elPendingGameSessionStats = sentinelStats;
+        prOldCb.fn();
+        check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal',
+            mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !mrModal1.removed && !mrModal2.removed &&
+            prShown === 0 && prCtx._elGameOverStatsTimer === 99 && prCtx._elPendingGameSessionStats === sentinelStats,
+            JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1.removed, rm2: mrModal2.removed, prShown, prTimer: prCtx._elGameOverStatsTimer }));
     }
 })();
 

@@ -70,6 +70,20 @@
     function doMainTranslation(targetNode: Element, bb: string, msgNode?: Element) {
         var dst = String(window.userLanguage || '').split('-')[0];
         if (!dst || !bb || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector) return;
+        var row = msgNode || targetNode.lastElementChild || (targetNode.lastChild as Element | null);
+        var trHost = row ? (msgNode ? msgTextOf(row) : row.lastChild) : null;
+        if (!row || !trHost) return;
+        var requireEnabled = !!(window.defaultmapsettings && window.defaultmapsettings.showChatTranslation);
+        var originalText = trHost.textContent;
+        function stillCurrent(): boolean {
+            return (!requireEnabled || !!(window.defaultmapsettings && window.defaultmapsettings.showChatTranslation)) &&
+                String(window.userLanguage || '').split('-')[0] === dst &&
+                targetNode.isConnected !== false && row!.isConnected !== false &&
+                (typeof targetNode.contains !== 'function' || targetNode.contains(row!)) &&
+                (typeof row!.contains !== 'function' || row!.contains(trHost!)) &&
+                (msgNode ? msgTextOf(row!) : row!.lastChild) === trHost &&
+                trHost!.textContent === originalText;
+        }
         if (!_lmDetector) {
             _lmDetector = Promise.resolve().then(function () {
                 return (self.LanguageDetector as ChatDetectionFactory).create();
@@ -89,9 +103,7 @@
         }).then(function ( tr) {
             return tr ? tr.translate(bb) : null;
         }).then(function ( text) {
-            if (!text || text === bb) return;
-            var trHost = msgNode ? msgTextOf(msgNode) : (targetNode.lastChild && targetNode.lastChild.lastChild);
-            if (!trHost) return;
+            if (!text || text === bb || !trHost || !stillCurrent()) return;
             var box = targetNode && targetNode.nodeType === 1 ? targetNode : null;
             var $box: LmJQuery | null = box && window.jQuery ? window.jQuery(box) : null;
             var follow = !!box && (box.scrollHeight - box.scrollTop - box.clientHeight < 40 || !!($box && $box.is(':animated')));

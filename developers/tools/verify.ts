@@ -140,6 +140,7 @@ const budgetRaw = valueOf('--budget');
 const budget = budgetRaw === undefined ? null : Number(budgetRaw);
 if (budget !== null && !(budget > 0)) { console.log('--budget needs a number of seconds above 0'); process.exit(1); }
 const execute = flag('--run') || flag('--integration');
+const strictIntegration = flag('--integration');
 
 /* The 'Test index' region of developers/tests/README.md (--write-docs writes it, --check-docs compares, the
  * test-index generator of generated.js): one row per canonical test (test-entrypoints) with its features,
@@ -389,23 +390,62 @@ const missingProbes = probeList.filter((p) => !fs.existsSync(path.join(TESTS, 'p
 if (missingProbes.length) { console.log('missing probe(s) in developers/tests/probes: ' + missingProbes.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
 const probesNote = probeList.length ? 'Chrome probes (run.js --probes): ' + probeList.join(', ') : '';
 const OUT = path.join(TESTS, 'out', 'verify-last.json');
+interface IntegrationAssessment {
+    complete: boolean;
+    integrationAccepted: boolean;
+    ok: boolean;
+    missingResults: string[];
+    duplicateResults: string[];
+}
+function assessPlan(
+    planned: readonly string[],
+    results: readonly VerifyResult[],
+    skipped: readonly string[],
+    overBudget: readonly string[],
+    integrationMode: boolean
+): IntegrationAssessment {
+    const counts = new Map<string, number>();
+    for (const r of results) counts.set(r.test, (counts.get(r.test) || 0) + 1);
+    const duplicateResults = [...counts.entries()].filter(([, n]) => n > 1).map(([t]) => t);
+    const missingResults = planned.filter((t) => !counts.has(t));
+    const noFails = results.every((r) => r.verdict !== 'FAIL') && !overBudget.length;
+    const complete = skipped.length === 0 && missingResults.length === 0 && duplicateResults.length === 0;
+    const integrationAccepted = complete && noFails;
+    const ok = integrationMode ? integrationAccepted : noFails;
+    return { complete, integrationAccepted, ok, missingResults, duplicateResults };
+}
 /* the record of an executed run (developers/tests/out/ is ignored by git) */
-function writeLast(results: readonly VerifyResult[], skipped: readonly string[], started: number, overBudget: readonly string[] = []): void {
+function writeLast(results: readonly VerifyResult[], skipped: readonly string[], started: number, overBudget: readonly string[] = []): boolean {
     let sha: string | null = null;
     try { sha = git(ROOT, ['rev-parse', 'HEAD']).trim(); } catch (_e) { sha = null; }
+    const planned = list.concat(probeList.length ? ['probes'] : []);
+    const assessment = assessPlan(planned, results, skipped, overBudget, strictIntegration);
     const record = {
         sha, base: changedInfo ? base : null, mergeBase: changedInfo ? changedInfo.from : null,
         changedFiles: changedInfo ? changedInfo.count : null, docsOnly, features: pick, jobs, budget,
+        chrome: flag('--chrome'), integration: strictIntegration, loose,
         tests: list.map((t) => ({ test: t, tier: tierOf.get(t) || 'feature' })), probes: probeList, results, skipped, overBudget,
+        complete: assessment.complete, integrationAccepted: assessment.integrationAccepted,
+        ...(assessment.missingResults.length ? { missingResults: assessment.missingResults } : {}),
+        ...(assessment.duplicateResults.length ? { duplicateResults: assessment.duplicateResults } : {}),
         times: { started: new Date(started).toISOString(), finished: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10 },
-        ok: results.every((r) => r.verdict !== 'FAIL') && !overBudget.length
+        ok: assessment.ok
     };
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(record, null, 2) + '\n');
+    if (strictIntegration && !assessment.complete) {
+        console.log('FAIL integration gate incomplete: skipped=' + skipped.length +
+            ' missing=' + assessment.missingResults.length +
+            ' duplicate=' + assessment.duplicateResults.length);
+    }
+    return assessment.ok;
 }
 if (!list.length && !probeList.length) {
     console.log(docsOnly ? '0 runtime tests selected: only *.md changed' : 'nothing to run');
-    if (execute && !flag('--dry')) writeLast([], [], Date.now());
+    if (execute && !flag('--dry')) {
+        const emptyOk = writeLast([], [], Date.now());
+        process.exit(emptyOk ? 0 : 1);
+    }
     process.exit(0);
 }
 if (flag('--dry') || (flag('--changed') && !execute)) {
@@ -473,8 +513,8 @@ async function main(): Promise<number> {
         (skipped.length ? ' (' + skipped.length + ' of ' + units + ' skipped by the budget)' : '') +
         (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') +
         (over.length ? '; OVER BUDGET ' + over.join(', ') + ' (fixtures/test-budgets.json)' : '') + looseNote);
-    writeLast(results, skipped, t0, over);
-    return bad.length || over.length ? 1 : 0;
+    const ok = writeLast(results, skipped, t0, over);
+    return ok && !bad.length && !over.length ? 0 : 1;
 }
 main().then((code) => process.exit(code), (e: unknown) => { console.log(e instanceof Error ? e.stack || e.message : String(e)); process.exit(1); });
 export {};

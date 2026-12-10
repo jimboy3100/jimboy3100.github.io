@@ -193,6 +193,13 @@ interface LmApplication {
     _lmRelayJoinReady?(): void;
     _lmCreateTries?: number;
     _lmSpawnTries?: number;
+    _lmSpawnEntryOwner?: {
+        conn: LmConnection;
+        seq: LmConnection['_connectSeq'];
+        sock: LmConnection['socket'];
+        life: LmConnection['_lmLife'];
+        deathGen: number;
+    } | null;
     _lmColorWaitGen?: number;
     /* one more at each death: a spawn retry of an older life stops */
     _lmSpawnGen?: number;

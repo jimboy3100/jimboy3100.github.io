@@ -2914,7 +2914,7 @@ async function runRest() {
         const ecoAst = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-economy.js'), 'proto-economy.js');
         const run = (sendOk, answer, slots = [1, 2]) => {
             const updates = [], events = [];
-            const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, lmT: (k) => k, _lmG2Tag: () => '' });
+            const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, legendmod: { socket: {}, _connectSeq: 1 }, lmT: (k) => k, _lmG2Tag: () => '' });
             pctx.window = pctx;
             let i = 0;
             const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx);
@@ -4125,16 +4125,27 @@ async function runRest() {
         const delZeroOk = hadZero && !timers.has(0) && sctx.serverEquippedSkinId === '';
         /* >=15s potion queue expiry without shifting younger slot 2; legacy fallback ignored */
         const potUpdates = [];
+        let potProdUpdates = 0;
+        const potCtx = {
+            user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, potion3: { slot: 3, status: 3 } } },
+            updatePotions: (l) => { potUpdates.push(l); },
+            updateProducts() { potProdUpdates++; }, _lmUiNotice() { }, _lmUiDocEvent() { }, _lmRefreshPurchaseUi() { }
+        };
         sctx._lmPotionOpens = [{ slot: 1, at: clock - 16000, user: true }, { slot: 2, at: clock - 1000, user: false }];
         sctx._lmLastPotionOpen = { slot: 3, at: clock };
         sctx._userInitiatedPotionOpen = true;
-        sctx.legendmod._lmProtoOpenPotion.call({
-            user: { potionsStatus: { potion1: { slot: 1, status: 3 }, potion2: { slot: 2, status: 3 }, potion3: { slot: 3, status: 3 } } },
-            updatePotions: (l) => { potUpdates.push(l); },
-            updateProducts() { }, _lmUiNotice() { }, _lmUiDocEvent() { }, _lmRefreshPurchaseUi() { }
-        }, { result: 2 });
-        const potOk = potUpdates.length === 1 && potUpdates[0].map((p) => p.slot + ':' + p.status).join(',') === '1:3,2:2,3:3';
-        /* _lmProtoClaimGifts requires nonempty productUpdates & ownerCurrent before settling */
+        sctx.legendmod._lmProtoOpenPotion.call(potCtx, { result: 2 });
+        const expiredNoShift = potUpdates.length === 0 && sctx._lmPotionOpens.map((o) => o.slot).join(',') === '2';
+        sctx.legendmod._lmProtoOpenPotion.call(potCtx, { result: 2 });
+        const potOk = expiredNoShift && potUpdates.length === 1 && potUpdates[0].map((p) => p.slot + ':' + p.status).join(',') === '1:3,2:2,3:3';
+        /* Obsolete-epoch head drains BEFORE updateProducts and does not contaminate active account */
+        Object.assign(sctx.legendmod, { socket: sctx.legendmod, _connectSeq: 2, _lmAccountResponseEpoch: 2 });
+        sctx._lmPotionOpens = [{ slot: 1, at: clock - 500, user: true, sock: sctx.legendmod, seq: 2, epoch: 1 }];
+        const prodBeforePotEpoch = potProdUpdates;
+        sctx.legendmod._lmProtoOpenPotion.call(potCtx, { result: 1, productUpdates: [{ origin: 14 }], userPotions: [] });
+        const potEpochDrained = potProdUpdates === prodBeforePotEpoch && sctx._lmPotionOpens.length === 0;
+        Object.assign(sctx.legendmod, { socket: undefined, _connectSeq: 0, _lmAccountResponseEpoch: 0 });
+        /* _lmProtoClaimGifts requires nonempty productUpdates, drains stale tombstones before updateProducts, and settles after >=30s same-socket */
         const g1 = { facebookIdFrom: 'fb1' };
         sctx._lmUserGifts = { claimable: [g1] };
         sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => false };
@@ -4142,8 +4153,8 @@ async function runRest() {
         sctx.legendmod._lmProtoClaimGifts.call({
             updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
         }, { productUpdates: [{ origin: 1 }] });
-        const staleKept = sctx._lmUserGifts.claimable.length === 1;
-        sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => true };
+        const staleKept = prodUpdated === 0 && sctx._lmGiftClaimPending === null && sctx._lmUserGifts.claimable.length === 1;
+        sctx._lmGiftClaimPending = { from: 'fb1', at: clock - 40000, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => true };
         sctx.legendmod._lmProtoClaimGifts.call({
             updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
         }, { productUpdates: [] });
@@ -4152,7 +4163,38 @@ async function runRest() {
             updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
         }, { productUpdates: [{ origin: 1 }] });
         const validSettled = prodUpdated >= 1 && sctx._lmUserGifts.claimable.length === 0;
-        check('#146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: normalized equipment state, timerId 0 delete settlement, >=15s potion expiry without shift, and gift ownership settlement', eqStateOk && delZeroOk && potOk && staleKept && emptyNoSettle && validSettled, { eqStateOk, delZeroOk, potOk, staleKept, emptyNoSettle, validSettled });
+        check('#146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: normalized equipment state, timerId 0 delete settlement, >=15s potion expiry without shift, and gift ownership settlement', eqStateOk && delZeroOk && potOk && potEpochDrained && staleKept && emptyNoSettle && validSettled, { eqStateOk, delZeroOk, potOk, potEpochDrained, staleKept, emptyNoSettle, validSettled });
+        /* A07-03: direct application.claimGifts enforces single-flight admission, rolls back on transport failure,
+         * and same-socket tombstone blocks overlap until _lmProtoClaimGifts drains it before updateProducts */
+        const appAstClaim = sourceAst.symbols(rd('LMexpress/engine/core/app/app-skin-upload.js'), 'app-skin-upload.js');
+        const ecoAstClaim = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-economy.js'), 'proto-economy.js');
+        const sockA = { id: 'sockA' }, sockB = { id: 'sockB' };
+        let gTransport = false, gSendCount = 0, gEpoch = 1, gProdUpdates = 0, gClaimedNotices = 0;
+        const gCtx = vm.createContext({
+            console: { log() { }, warn() { } }, Date, Object, Array, Set, lmT: (k) => k, _lmG2Tag: () => '',
+            legendmod: { socket: sockA, _connectSeq: 1, _lmAccountResponseEpoch: 1, _lmAccountResponseContext: () => { const ep = gEpoch; return () => gEpoch === ep; } }
+        });
+        gCtx.window = gCtx;
+        const gObj = vm.runInContext('({' + appAstClaim.symbol('claimGifts') + ',' + ecoAstClaim.symbol('_lmProtoClaimGifts') + '})', gCtx);
+        Object.assign(gObj, {
+            sendProto: () => { gSendCount++; return gTransport; },
+            updateProducts: () => { gProdUpdates++; },
+            _lmUiNotice: () => { gClaimedNotices++; }
+        });
+        const failRolledBack = gObj.claimGifts(['g1']) === false && gCtx._lmGiftClaimPending === null;
+        gTransport = true;
+        const firstSent = gObj.claimGifts(['g1']) === true && !!gCtx._lmGiftClaimPending;
+        const secondBlocked = gObj.claimGifts(['g1']) === false && gSendCount === 2;
+        gEpoch = 2; /* Account switched on same socket A before opcode 101 arrives: stale request blocks & drains cleanly */
+        const tombBlocked = gObj.claimGifts(['g2']) === false;
+        gObj._lmProtoClaimGifts({ productUpdates: [{ origin: 1 }] });
+        const tombDrainedCleanly = gCtx._lmGiftClaimPending === null && gProdUpdates === 0 && gClaimedNotices === 0;
+        /* New socket replaces any stuck same-socket tombstone */
+        gCtx._lmGiftClaimPending = { at: Date.now(), sock: sockA, seq: 1, epoch: 2, ownerCurrent: () => false };
+        gCtx.legendmod.socket = sockB;
+        gCtx.legendmod._connectSeq = 2;
+        const newSockSent = gObj.claimGifts(['g3']) === true;
+        check('A07-03: direct claimGifts rollback, single-flight blocking, same-socket epoch tombstone drain, and reconnect recovery', failRolledBack && firstSent && secondBlocked && tombBlocked && tombDrainedCleanly && newSockSent, { failRolledBack, firstSent, secondBlocked, tombBlocked, tombDrainedCleanly, newSockSent });
     }
     /* ═══ 21. #182 shop special effects (shopscript.js + team-panels.js + app-ppv7.js): Use / Stop update
      * local visual state immediately even when localStorage throws and ogarioWS is unavailable, respect UI

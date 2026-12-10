@@ -135,6 +135,10 @@
                 if (!hasPu) return;
 
                 var receiptCurrent = typeof this._lmAccountResponseContext === 'function' ? this._lmAccountResponseContext() : null;
+                var lm = window.legendmod;
+                var curSock = lm ? lm.socket : null;
+                var curSeq = lm ? (lm._connectSeq || 0) : 0;
+                var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
                 var giftPend = (window._lmGiftClaimPending || null) as (NonNullable<Window['_lmGiftClaimPending']> & {
                     list?: unknown;
                     items?: Array<LmUserGift | null>;
@@ -143,6 +147,22 @@
                     epoch?: number;
                     ownerCurrent?: (() => boolean) | null;
                 }) | null;
+                var pendSameSock = !!(
+                    giftPend &&
+                    (giftPend.sock === undefined || (giftPend.sock === curSock && (giftPend.seq || 0) === curSeq))
+                );
+                if (giftPend && giftPend.sock !== undefined && !pendSameSock) {
+                    if (window._lmGiftClaimPending === giftPend) window._lmGiftClaimPending = null;
+                    giftPend = null;
+                }
+                if (giftPend && pendSameSock && (
+                    (giftPend.ownerCurrent && !giftPend.ownerCurrent()) ||
+                    (giftPend.epoch !== undefined && giftPend.epoch !== curEpoch)
+                )) {
+                    if (window._lmGiftClaimPending === giftPend) window._lmGiftClaimPending = null;
+                    return;
+                }
+                if (receiptCurrent && !receiptCurrent()) return;
 
                 // productUpdates is singular in this response (not repeated)
                 var puArr: LmProtoFields[] = Array.isArray(rawPu)
@@ -151,18 +171,17 @@
                 this.updateProducts(puArr);
                 if (receiptCurrent && !receiptCurrent()) return;
 
-                var lm = window.legendmod;
-                var curSock = lm ? lm.socket : null;
-                var curSeq = lm ? (lm._connectSeq || 0) : 0;
-                var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
-                var pendAge = giftPend ? (Date.now() - giftPend.at) : Infinity;
+                var lmAfter = window.legendmod;
+                var afterSock = lmAfter ? lmAfter.socket : null;
+                var afterSeq = lmAfter ? (lmAfter._connectSeq || 0) : 0;
+                var afterEpoch = lmAfter ? (lmAfter._lmAccountResponseEpoch || 0) : 0;
                 var pendMatch = !!(
                     giftPend &&
+                    pendSameSock &&
                     window._lmGiftClaimPending === giftPend &&
                     (!giftPend.ownerCurrent || giftPend.ownerCurrent()) &&
-                    (giftPend.sock === undefined || (giftPend.sock === curSock && (giftPend.seq || 0) === curSeq)) &&
-                    (giftPend.epoch === undefined || giftPend.epoch === curEpoch) &&
-                    pendAge >= 0 && pendAge < 30000
+                    (giftPend.sock === undefined || (giftPend.sock === afterSock && (giftPend.seq || 0) === afterSeq)) &&
+                    (giftPend.epoch === undefined || giftPend.epoch === afterEpoch)
                 );
                 if (!pendMatch || !giftPend) return;
 
@@ -172,15 +191,18 @@
                     if (Array.isArray(giftPend.items) && (!giftPend.list || giftPend.list === giftsNow)) {
                         var claimedSet = new Set<LmUserGift | null>(giftPend.items);
                         giftsNow.claimable = giftsNow.claimable.filter(function (g: LmUserGift | null) { return !g || !claimedSet.has(g); });
-                    } else {
+                    } else if (giftPend.from !== undefined) {
                         var pendFrom = giftPend.from;
                         giftsNow.claimable = giftsNow.claimable.filter(function (g: LmUserGift | null) { return !g || g.facebookIdFrom !== pendFrom; });
                     }
                 }
-                try {
-                    this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
-                } catch (noticeErr) {
-                    console.warn("[LM] Claim gifts notice failed:", noticeErr);
+                var pendAge = Date.now() - giftPend.at;
+                if (pendAge >= 0 && pendAge < 30000) {
+                    try {
+                        this._lmUiNotice('success', _lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
+                    } catch (noticeErr) {
+                        console.warn("[LM] Claim gifts notice failed:", noticeErr);
+                    }
                 }
             } catch (cgErr) { console.warn("[LM] Error parsing claim gifts response:", cgErr); }
         },
@@ -429,31 +451,41 @@
             // Open potion response
             try {
                 if (u) {
-                    if (u.productUpdates && u.productUpdates.length) {
-                        this.updateProducts(u.productUpdates);
-                    }
-                    /* Official Result_enum: 1 success, 2 potion_not_ready. Only a
-                     * successful open carries the slot list; a failed one must not
-                     * be read as "every slot is empty". */
-                    var openResult = Number(u.result) || 0;
-                    /* #146 RA-17-02: consume oldest same-socket entry without shifting expired head onto younger slot;
-                     * remove legacy _lmLastPotionOpen / _userInitiatedPotionOpen fallbacks. */
+                    var receiptCurrent = typeof this._lmAccountResponseContext === 'function' ? this._lmAccountResponseContext() : null;
                     var nowOpen = Date.now();
                     var lm = window.legendmod;
                     var curSock = lm ? lm.socket : null;
                     var curSeq = lm ? (lm._connectSeq || 0) : 0;
                     var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
-                    type LmPotionOpenEntry = { slot: number; at: number; user: boolean; sock?: WebSocket | null; seq?: number; epoch?: number };
+                    /* #146 RA-17-02: retain expired/stale same-socket entries through shift() so an obsolete
+                     * head drains without shifting a younger slot onto its response; drop cross-socket items. */
                     var openQ = ((window._lmPotionOpens || []) as LmPotionOpenEntry[]).filter(function (o) {
-                        var age = o ? (nowOpen - o.at) : Infinity;
-                        return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq)) &&
-                            (o.epoch === undefined || o.epoch === curEpoch) && age >= 0 && age < 15000;
+                        return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
                     });
                     var openReq = openQ.shift() || null;
                     window._lmPotionOpens = openQ;
                     window._userInitiatedPotionOpen = false;
+                    var headStaleOwner = !!(openReq && ((openReq.ownerCurrent && !openReq.ownerCurrent()) || (openReq.epoch !== undefined && openReq.epoch !== curEpoch)));
+                    if (headStaleOwner) return;
+                    if (receiptCurrent && !receiptCurrent()) return;
+                    if (u.productUpdates && u.productUpdates.length) {
+                        this.updateProducts(u.productUpdates);
+                        if (receiptCurrent && !receiptCurrent()) return;
+                    }
+                    var lmAfter = window.legendmod;
+                    var afterEpoch = lmAfter ? (lmAfter._lmAccountResponseEpoch || 0) : 0;
+                    if (lmAfter && (lmAfter.socket !== curSock || (lmAfter._connectSeq || 0) !== curSeq || afterEpoch !== curEpoch)) return;
+                    /* Official Result_enum: 1 success, 2 potion_not_ready. Only a
+                     * successful open carries the slot list; a failed one must not
+                     * be read as "every slot is empty". */
+                    var openResult = Number(u.result) || 0;
                     var openAge = openReq ? (nowOpen - openReq.at) : Infinity;
-                    var intentValid = !!(openReq && (openReq.epoch === undefined || openReq.epoch === curEpoch) && openAge >= 0 && openAge < 15000);
+                    var intentValid = !!(
+                        openReq &&
+                        (!openReq.ownerCurrent || openReq.ownerCurrent()) &&
+                        (openReq.epoch === undefined || openReq.epoch === curEpoch) &&
+                        openAge >= 0 && openAge < 15000
+                    );
                     var userOpen = !!(intentValid && openReq && openReq.user);
                     if (openResult !== 1) {
                         this._lmUiNotice('warning', openResult === 2

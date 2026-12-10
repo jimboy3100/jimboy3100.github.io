@@ -1835,7 +1835,15 @@
         /* One Enter listener at a time: closing chat with the 💬 button left the old one
          * attached, and chatClose's own synthetic Enter then ran chatClose again. */
         var chatEnterFn: ((ev: KeyboardEvent) => void) | null = null;
+        var chatEnterOwner: HTMLElement | null = null;
+        var _chatArmGen = 0;
         var _chatFocusTimer: number | null = null;
+        function disarmChatEnter() {
+            ++_chatArmGen;
+            if (chatEnterOwner && chatEnterFn) chatEnterOwner.removeEventListener('keydown', chatEnterFn);
+            chatEnterOwner = null;
+            chatEnterFn = null;
+        }
         /* the text of a dismissed message, in case the game hides its chat box meanwhile (opening
          * the box empties it) */
         var _chatDraft = '';
@@ -1880,17 +1888,21 @@
         }
         /* the phone's Enter listener of one open chat (generation gen) */
         function chatArmEnter(inp2: HTMLElement, gen: number) {
-            if (chatEnterFn) inp2.removeEventListener('keydown', chatEnterFn);
+            disarmChatEnter();
+            chatEnterOwner = inp2;
             chatEnterFn = function onEnter(ev) {
+                if (!chatOn || gen !== _chatGen || chatEnterOwner !== inp2 || chatEnterFn !== onEnter ||
+                    document.getElementById('message') !== inp2) return;
                 /* B4: ignore Enter while an IME composition is in progress
                  * (CJK, Korean, etc. — the compositionend fires first on some
                  * keyboards, on others the Enter itself ends the composition) */
                 if (ev.isComposing || ev.keyCode === 229) return;
                 if (ev.keyCode === 13 || ev.key === 'Enter') {
-                    inp2.removeEventListener('keydown', onEnter);
-                    chatEnterFn = null;
+                    disarmChatEnter();
+                    var enterArm = _chatArmGen;
                     setTimeout(function () {
-                        if (gen !== _chatGen) return;
+                        if (!chatOn || gen !== _chatGen || enterArm !== _chatArmGen ||
+                            document.getElementById('message') !== inp2) return;
                         /* the game took this Enter (input-handlers.js: preventDefault, then its chat
                          * command) and kept its box open: it refused the line (too soon, not connected)
                          * and warned. The chat stays open with the text, Enter armed again: the chat
@@ -1912,8 +1924,7 @@
             if (_chatFocusTimer) { clearTimeout(_chatFocusTimer); _chatFocusTimer = null; }
             var inp = mmAsType(document.getElementById('message'), window.HTMLInputElement);
             /* first: a leftover listener must not see the send below */
-            if (chatEnterFn && inp) inp.removeEventListener('keydown', chatEnterFn);
-            chatEnterFn = null;
+            disarmChatEnter();
             /* send: the game's chat command sends the text and closes its box (an empty box just
              * closes); when the Enter key already did that, the box is gone and nothing is sent twice.
              * Dismiss keeps the box and its text. */

@@ -85,16 +85,35 @@
         /** @type {LmSpeechRecognition | undefined} */
         type LmSpeechRecognition = { lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void };
         var recognition: LmSpeechRecognition | undefined;
-        var recognitionRunning = false;
         /* failures in a row (network, audio-capture...; not no-speech or a stop): after
          * MAX_FAILS the automatic restart ends with a message instead of retrying forever (#146 B57) */
         var MAX_FAILS = 3;
         var failsInRow = 0;
-        /* #146 RA-15-02: each manual voice-listen session owns an attempt token so late result/error/end
-         * events after stop + immediate restart cannot leak into the replacement session */
+        /* #146 RA-15-02: each manual voice-listen session owns an attempt token and per-run
+         * recognizer identity so late result/error/end/retry events cannot leak into replacements */
         var nextAttempt = 0;
         var activeAttempt = 0;
         var attemptTimer: ReturnType<typeof setTimeout> | null = null;
+        function ownsRun(attempt: number, rec: LmSpeechRecognition): boolean {
+            return attempt === activeAttempt && !!window.voiceStarted && recognition === rec;
+        }
+        function indicator(on: boolean) {
+            $('.voice-start').css('background-color', on ? 'green' : '');
+            $('#VoiceBtn1').css('background-color', on ? 'green' : '');
+        }
+        /* a start that cannot happen (no recognizer, start() throws) leaves both buttons and
+         * voiceStarted idle, so the next click tries again (#146 B56) */
+        function voiceIdle() {
+            if (attemptTimer !== null) { clearTimeout(attemptTimer); attemptTimer = null; }
+            var old = recognition;
+            recognition = undefined;
+            activeAttempt = 0;
+            window.voiceStarted = null;
+            indicator(false);
+            if (old) {
+                try { old.abort(); } catch (err) { console.warn('[voice] recognition abort failed', err); }
+            }
+        }
         var createRecognition = function (attempt: number): LmSpeechRecognition | undefined {
             if (typeof window.SpeechRecognition === 'undefined') return undefined;
             var rec = /** @type {LmSpeechRecognition} */ ((new window.SpeechRecognition()) as LmSpeechRecognition);
@@ -102,7 +121,7 @@
                 rec.lang = cfg.lang;
             }
             rec.addEventListener('result', function (event) {
-                if (attempt !== activeAttempt || !window.voiceStarted) return;
+                if (!ownsRun(attempt, rec)) return;
                 failsInRow = 0;
                 var textTo = event.results.item(0).item(0).transcript;
                 if (window.application && typeof window.application.sendChatMessage === 'function') {
@@ -110,16 +129,22 @@
                 }
             }, false);
             rec.addEventListener('end', function () {
-                if (rec === recognition) recognitionRunning = false;
-                if (attempt !== activeAttempt) return;
-                fnRecognitionEnd(attempt);
+                if (!ownsRun(attempt, rec)) return;
+                recognition = undefined;
+                indicator(false);
+                var scheduled = setTimeout(function () {
+                    if (attempt !== activeAttempt || attemptTimer !== scheduled || !window.voiceStarted) return;
+                    attemptTimer = null;
+                    fnRecognitionStart(attempt);
+                }, 500);
+                attemptTimer = scheduled;
             }, false);
             rec.addEventListener('error', function (event) {
-                if (attempt !== activeAttempt) return;
+                if (!ownsRun(attempt, rec)) return;
                 if (event && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
                     voiceIdle();
                     if (window.toastr) toastr.warning(_lmvoE('lmx.vo.micBlocked'));
-                } else if (event && event.error !== 'no-speech' && event.error !== 'aborted' && window.voiceStarted) {
+                } else if (event && event.error !== 'no-speech' && event.error !== 'aborted') {
                     failsInRow++;
                     if (failsInRow >= MAX_FAILS) {
                         failsInRow = 0;
@@ -130,89 +155,39 @@
             }, false);
             return rec;
         };
-        if (typeof window.SpeechRecognition === 'undefined') {
-            console.warn('SpeechRecognition API is not supported in this browser.');
-        }
-
-        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;">🎤</a>');
-        $('.voice-start').click(function () {
-            if (!window.voiceStarted) {
-                if (attemptTimer !== null) { clearTimeout(attemptTimer); attemptTimer = null; }
-                window.voiceStarted = true;
-                failsInRow = 0;
-                activeAttempt = ++nextAttempt;
-                recognition = createRecognition(activeAttempt);
-                recognitionRunning = false;
-                doNextStartStep(activeAttempt);
-            } else {
-                if (attemptTimer !== null) { clearTimeout(attemptTimer); attemptTimer = null; }
-                activeAttempt = 0;
-                window.voiceStarted = null;
-                if (recognition && recognitionRunning) {
-                    try { recognition.abort(); } catch (err) { console.warn('[voice] recognition abort failed', err); }
-                    recognitionRunning = false;
-                }
-                $('.voice-start').css('background-color', '');
-                $('#VoiceBtn1').css('background-color', '');
-            }
-        });
-
-        function doNextStartStep(attempt?: number) {
-            var myAttempt = typeof attempt === 'number' ? attempt : activeAttempt;
-            if (myAttempt && myAttempt === activeAttempt && window.voiceStarted) {
-                fnRecognitionStart(myAttempt);
-            } else if (!window.voiceStarted && window.toastr) {
-                toastr.info(_lmvoE('lmx.vo.stopped'));
-            }
-        }
-
-        /* a start that cannot happen (no recognizer, start() throws) leaves both buttons and
-         * voiceStarted idle, so the next click tries again (#146 B56) */
-        function voiceIdle() {
-            if (attemptTimer !== null) { clearTimeout(attemptTimer); attemptTimer = null; }
-            activeAttempt = 0;
-            window.voiceStarted = null;
-            recognitionRunning = false;
-            $('.voice-start').css('background-color', '');
-            $('#VoiceBtn1').css('background-color', '');
-        }
-
         function fnRecognitionStart(attempt?: number) {
             var myAttempt = typeof attempt === 'number' ? attempt : activeAttempt;
-            if (!myAttempt || myAttempt !== activeAttempt) return;
-            if (!recognition) {
-                voiceIdle();
-                if (window.toastr) toastr.warning(_lmvoE('lmx.vo.unsupported'));
-                return;
-            }
-            if (recognitionRunning) return;
+            if (!myAttempt || myAttempt !== activeAttempt || !window.voiceStarted || recognition) return;
             try {
-                recognition.start();
-                if (myAttempt === activeAttempt) recognitionRunning = true;
+                var rec = createRecognition(myAttempt);
+                if (!rec) {
+                    voiceIdle();
+                    if (window.toastr) toastr.warning(_lmvoE('lmx.vo.unsupported'));
+                    return;
+                }
+                recognition = rec;
+                rec.start();
+                if (ownsRun(myAttempt, rec)) indicator(true);
             } catch (err) {
                 console.warn('[voice] recognition start failed', err);
                 if (myAttempt === activeAttempt) {
                     voiceIdle();
                     if (window.toastr) toastr.warning(_lmvoE('lmx.vo.failed'));
                 }
-                return;
             }
-            if (myAttempt !== activeAttempt || !window.voiceStarted) return;
-            $('.voice-start').css('background-color', 'green');
-            $('#VoiceBtn1').css('background-color', 'green');
+        }
+        if (typeof window.SpeechRecognition === 'undefined') {
+            console.warn('SpeechRecognition API is not supported in this browser.');
         }
 
-        function fnRecognitionEnd(attempt?: number) {
-            var myAttempt = typeof attempt === 'number' ? attempt : activeAttempt;
-            if (!myAttempt || myAttempt !== activeAttempt) return;
-            $('.voice-start').css('background-color', '');
-            $('#VoiceBtn1').css('background-color', '');
-            if (attemptTimer !== null) { clearTimeout(attemptTimer); attemptTimer = null; }
-            attemptTimer = setTimeout(function () {
-                attemptTimer = null;
-                if (myAttempt === activeAttempt) doNextStartStep(myAttempt);
-            }, 500);
-        }
+        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;">🎤</a>');
+        $('.voice-start').click(function () {
+            if (window.voiceStarted) { voiceIdle(); return; }
+            window.voiceStarted = true;
+            failsInRow = 0;
+            activeAttempt = ++nextAttempt;
+            fnRecognitionStart(activeAttempt);
+        });
 
         $('#og-options').append('<div id="voice-config" class="options-box voiceGroup"></div>');
         $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + escHtml(_lmvoT('lmx.vo.title')) + '</h5>');

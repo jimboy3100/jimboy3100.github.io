@@ -869,6 +869,7 @@
         return !!(d && d.pictureInPictureEnabled && c && typeof c.captureStream === 'function' && hasVideoReq);
     }
     var _pbTimer = 0;
+    var _pbGen = 0;
     var _pipState = null;
     var _fxBound = false;
     function syncPipBtn(active) {
@@ -1025,7 +1026,10 @@
                 stats.classList.add('lm-pb-aura');
             if (_pbTimer)
                 clearTimeout(_pbTimer);
-            _pbTimer = window.setTimeout(function () {
+            var pbGen = ++_pbGen;
+            var scheduled = window.setTimeout(function () {
+                if (_pbTimer !== scheduled || pbGen !== _pbGen)
+                    return;
                 _pbTimer = 0;
                 var l2 = document.getElementById('leaderboard-hud');
                 var s2 = document.getElementById('stats-hud');
@@ -1034,6 +1038,7 @@
                 if (s2)
                     s2.classList.remove('lm-pb-aura');
             }, 2600);
+            _pbTimer = scheduled;
         }
     }
     function bindHudEvents() {

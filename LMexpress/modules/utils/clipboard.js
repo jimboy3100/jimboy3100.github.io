@@ -30,24 +30,38 @@
      * @param {(ok: boolean) => void} [done]
      * @returns {boolean} true if the copy succeeded (best-effort: true once the API write started)
      */
+    var copyIntent = 0;
     function copyText(text, done) {
-        var report = function (ok) { if (typeof done === 'function')
-            done(ok); return ok; };
-        /* Modern path */
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            var started = false;
+        var mine = ++copyIntent;
+        var settled = false;
+        function report(ok) {
+            if (settled)
+                return false;
+            settled = true;
+            var current = mine === copyIntent && ok;
+            if (typeof done === 'function')
+                done(current);
+            return current;
+        }
+        function fallback() {
+            if (mine !== copyIntent)
+                return report(false);
+            var ok = false;
             try {
-                navigator.clipboard.writeText(text).then(function () { report(true); }, function () { report(legacyCopy(text)); });
+                ok = legacyCopy(text);
+            }
+            catch (e) { }
+            return report(ok);
+        }
+        var started = false;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(text).then(function () { report(true); }, fallback);
                 started = true;
             }
-            catch (e) {
-                started = false;
-            }
-            if (started)
-                return true;
         }
-        /* Legacy path */
-        return report(legacyCopy(text));
+        catch (e) { }
+        return started ? true : fallback();
     }
     /**
      * Legacy copy via a hidden textarea and execCommand.
@@ -145,6 +159,7 @@
      * @returns {boolean}
      */
     function copySync(text) {
+        ++copyIntent;
         return legacyCopy(text);
     }
     function copyToClipboardAll() {

@@ -559,7 +559,31 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (Array.isArray(window._lmPendingLeagueRequests)) window._lmPendingLeagueRequests.length = 0;
         window.lastLeaguesPassUpdate = null;
         window._lmUserGifts = null;
-        window._lmGiftClaimPending = null;
+        var prevGiftPend = window._lmGiftClaimPending;
+        if (prevGiftPend) {
+            var lmAuth = window.legendmod;
+            var authSock = lmAuth ? lmAuth.socket : null;
+            var authSeq = lmAuth ? (lmAuth._connectSeq || 0) : 0;
+            var pendSameSock = prevGiftPend.sock !== undefined
+                ? (!!authSock && prevGiftPend.sock === authSock && (prevGiftPend.seq || 0) === authSeq)
+                : !!authSock;
+            if (pendSameSock) {
+                /* Retain a PII-free same-socket tombstone until opcode 101 drains the FIFO head or the socket changes. */
+                var tomb: NonNullable<Window['_lmGiftClaimPending']> = {
+                    from: undefined,
+                    at: prevGiftPend.at,
+                    sock: prevGiftPend.sock !== undefined ? prevGiftPend.sock : authSock,
+                    seq: prevGiftPend.sock !== undefined ? (prevGiftPend.seq || 0) : authSeq,
+                    ownerCurrent: function () { return false; }
+                };
+                if (typeof prevGiftPend.epoch === 'number') tomb.epoch = prevGiftPend.epoch;
+                window._lmGiftClaimPending = tomb;
+            } else {
+                window._lmGiftClaimPending = null;
+            }
+        } else {
+            window._lmGiftClaimPending = null;
+        }
         /** @param {Record<string, unknown> | null | undefined} object any object of the account record */
         function clearObject(object: Record<string, unknown> | null | undefined) {
             if (!object || typeof object !== 'object') {

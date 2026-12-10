@@ -343,6 +343,19 @@
             return false;
         }
     }
+    function writeHistory(key, value) {
+        var ls = storage();
+        if (!ls)
+            return 'failed';
+        try {
+            ls.setItem(key, value);
+            return 'ok';
+        }
+        catch (e) {
+            var name = e && typeof e === 'object' && 'name' in e ? e.name : '';
+            return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' ? 'quota' : 'failed';
+        }
+    }
     /* storage full or blocked: merge latest stored list + local delta so another tab's writes
      * or clears are never clobbered or assigned colliding IDs (#146 B56b), then write */
     function saveNow() {
@@ -353,8 +366,8 @@
         if (!state)
             return;
         var ls = storage();
+        var rawDisk = null, diskOk = false;
         if (ls && typeof ls.getItem === 'function') {
-            var rawDisk = null, diskOk = false;
             try {
                 rawDisk = ls.getItem(STORE_KEY);
                 diskOk = true;
@@ -401,12 +414,17 @@
                 ui.changed();
             }
         }
-        var wrote = writeKey(STORE_KEY, serializeStore(state));
-        if (!wrote) {
-            var half = { nextId: state.nextId, clearedId: state.clearedId, items: state.items.slice(Math.floor(state.items.length / 2)) };
-            if (writeKey(STORE_KEY, serializeStore(half))) {
-                state.items = half.items;
-                wrote = true;
+        var payload = serializeStore(state);
+        var wrote = true;
+        if (payload !== rawDisk) {
+            var historyResult = writeHistory(STORE_KEY, payload);
+            wrote = historyResult === 'ok';
+            if (!wrote && historyResult === 'quota') {
+                var half = { nextId: state.nextId, clearedId: state.clearedId, items: state.items.slice(Math.floor(state.items.length / 2)) };
+                if (writeHistory(STORE_KEY, serializeStore(half)) === 'ok') {
+                    state.items = half.items;
+                    wrote = true;
+                }
             }
         }
         if (wrote) {

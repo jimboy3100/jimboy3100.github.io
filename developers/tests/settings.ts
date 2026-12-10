@@ -3437,6 +3437,71 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 A05-3/A05-4: failed rollbackHistory preserves peer-written bags and restores held.user under session override',
         peerKept && !heldFailRes && viewDuringOverride && restoredAfterClear,
         J({ peerKept, heldFailRes, viewDuringOverride, restoredAfterClear }));
+
+    /* #179 A05: coherent single-snapshot rollbackHistory resists transient read errors, malformed JSON, and peer races */
+    {
+        const runHistCase = (mode: 'transientRead' | 'malformed' | 'peerGameplay' | 'peerHistory' | 'peerThemeMidWrite') => {
+            const backing = new Map<string, string>();
+            const origG = J({ showGrid: true, showStats: true });
+            const origT = J({ mainColor: '#111111' });
+            const hist = J([
+                { id: 'c2', t: Date.now(), bag: 'ogarioThemeSettings', diff: { mainColor: ['#000000', '#111111'] } },
+                { id: 'c1', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showGrid: [false, true] } }
+            ]);
+            backing.set('ogarioSettings', mode === 'malformed' ? '{broken' : origG);
+            backing.set('ogarioThemeSettings', origT);
+            backing.set('lmSettingsHistory', mode === 'peerHistory' || mode === 'peerThemeMidWrite' ? hist : J([
+                { id: 'c1', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showGrid: [false, true] } }
+            ]));
+            let activeTest = false, reads = 0, writes = 0, throwsLeft = mode === 'transientRead' ? 1 : 0;
+            const ls: Storage = {
+                get length() { return backing.size; },
+                key(i: number) { return Array.from(backing.keys())[i] ?? null; },
+                clear() { backing.clear(); },
+                getItem(k: string) {
+                    if (activeTest) reads++;
+                    if (activeTest && k === 'ogarioSettings' && throwsLeft > 0) { throwsLeft--; throw new Error('EIO'); }
+                    const val = backing.has(k) ? backing.get(k)! : null;
+                    if (activeTest && mode === 'peerGameplay' && k === 'ogarioSettings' && reads === 2) backing.set('ogarioSettings', J({ showStats: false, peer: 1 }));
+                    if (activeTest && mode === 'peerHistory' && k === 'lmSettingsHistory' && reads === 1) backing.set('lmSettingsHistory', J([{ id: 'newer', t: Date.now(), bag: 'ogarioSettings', diff: { showGrid: [true, false] } }]));
+                    return val;
+                },
+                setItem(k: string, v: string) {
+                    if (activeTest) writes++;
+                    backing.set(k, String(v));
+                    if (activeTest && mode === 'peerThemeMidWrite' && k === 'ogarioSettings') backing.set('ogarioThemeSettings', J({ mainColor: '#222222', peerTheme: 1 }));
+                },
+                removeItem(k: string) { backing.delete(k); }
+            };
+            const hCtx: Record<string, unknown> = {
+                localStorage: ls, defaultmapsettings: { showGrid: true, showStats: true }, defaultSettings: { mainColor: '#111111' }, hotkeys: {},
+                LM_SETTINGS_DEFAULTS: { showGrid: true, showStats: true }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
+                lmSettingValue: (_k: string, v: unknown) => v, lmThemeValue: (_k: string, v: unknown) => v,
+                lmSchemaBoolean: (v: unknown) => typeof v === 'boolean' ? v : undefined,
+                lmCellPhysicsSync() { },
+                lmSettingsUserView: () => (hCtx.defaultmapsettings as Record<string, unknown>),
+                application: { saveSettings: () => true, setSettings() { } },
+                location: { origin: 'https://www.legendmod.ml' },
+                console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout
+            };
+            hCtx.window = hCtx;
+            hCtx.lmWinGet = (n: string) => hCtx[n];
+            hCtx.lmWinSet = (n: string, v: unknown) => { hCtx[n] = v; };
+            vm.createContext(hCtx);
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), hCtx, { filename: 'settings-io.js' });
+            activeTest = true;
+            const res = (hCtx.LM as { settings: { rollbackHistory(id: string): boolean } }).settings.rollbackHistory('c1');
+            return { res, writes, g: backing.get('ogarioSettings'), t: backing.get('ogarioThemeSettings'), h: backing.get('lmSettingsHistory') };
+        };
+        const tr = runHistCase('transientRead'), mf = runHistCase('malformed'), pg = runHistCase('peerGameplay'), ph = runHistCase('peerHistory'), pt = runHistCase('peerThemeMidWrite');
+        check('#179 A05: coherent snapshot rollbackHistory prevents partial clobbers on read error, malformed JSON, and peer races',
+            !tr.res && tr.writes === 0 && tr.g === J({ showGrid: true, showStats: true }) &&
+            !mf.res && mf.writes === 0 && mf.g === '{broken' &&
+            !pg.res && pg.writes === 0 && pg.g === J({ showStats: false, peer: 1 }) &&
+            !ph.res && ph.writes === 0 && (ph.h || '').indexOf('newer') >= 0 &&
+            !pt.res && pt.g === J({ showGrid: true, showStats: true }) && pt.t === J({ mainColor: '#222222', peerTheme: 1 }),
+            J({ tr, mf, pg, ph, pt }));
+    }
 }
 
 /* #146 LM-ORG-08: non-history synced keys (profiles, commands, scale, language) advance _lmSyncMeta revision */

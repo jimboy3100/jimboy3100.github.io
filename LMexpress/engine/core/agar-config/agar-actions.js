@@ -137,20 +137,32 @@ window.openPotion = function (slot, isUserAction) {
     var now = Date.now();
     var lm = window.legendmod;
     var curSock = lm ? lm.socket : null;
+    if (!curSock)
+        return false;
     var curSeq = lm ? (lm._connectSeq || 0) : 0;
     var curEpoch = lm ? (lm._lmAccountResponseEpoch || 0) : 0;
+    var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
     var q = (window._lmPotionOpens || []).filter(function (o) {
         return o && (o.sock === undefined || (o.sock === curSock && (o.seq || 0) === curSeq));
     });
-    if (q.some(function (o) { return (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at >= 15000); }))
+    if (q.some(function (o) {
+        return (o.ownerCurrent && !o.ownerCurrent()) || (o.epoch !== undefined && o.epoch !== curEpoch) || (now - o.at < 0) || (now - o.at >= 15000);
+    }))
         return false;
     if (q.length >= 3 || q.some(function (o) { return o.slot === n; }))
         return false;
+    var entry = { slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch, ownerCurrent: curOwner };
+    q.push(entry);
+    window._lmPotionOpens = q;
     var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, n];
     var sent = window.core.proxyMobileData(bytes) === true;
-    if (sent) {
-        q.push({ slot: n, at: now, user: isUserAction !== false, sock: curSock, seq: curSeq, epoch: curEpoch });
-        window._lmPotionOpens = q;
+    if (!sent) {
+        var curQ = window._lmPotionOpens;
+        if (Array.isArray(curQ)) {
+            var idx = curQ.indexOf(entry);
+            if (idx >= 0)
+                curQ.splice(idx, 1);
+        }
     }
     return sent;
 };
@@ -384,9 +396,9 @@ window.requestAdRewardToken = function () { if (window.application)
 /** @param {string} userId @returns {boolean | void} */
 window.inspectUserStats = function (userId) { if (window.application)
     return window.application.inspectUserStats(userId); };
-/** @param {string[]} giftIds @returns {boolean | void} */
-window.claimGifts = function (giftIds) { if (window.application)
-    return window.application.claimGifts(giftIds); };
+/** @param {string[]} giftIds @param {LmGiftClaimMeta} [meta] @returns {boolean | void} */
+window.claimGifts = function (giftIds, meta) { if (window.application)
+    return window.application.claimGifts(giftIds, meta); };
 /** @param {unknown} purchaseId @returns {string} */
 function normalizeSoftPurchaseId(purchaseId) {
     return String(purchaseId || '')

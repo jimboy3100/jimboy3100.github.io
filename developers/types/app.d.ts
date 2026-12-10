@@ -202,7 +202,7 @@ interface LmApplication {
     /* opcode 70 (DNA buy); false: not sent */
     softPurchase(purchaseId: string): boolean;
     /* the account requests (sendProto): false when not sent */
-    claimGifts(giftIds: string[]): boolean;
+    claimGifts(giftIds: string[], meta?: LmGiftClaimMeta): boolean;
     /* slot: the potion slot (a number or its text) */
     brewPotion(slot: number | string): boolean;
     openPotion(slot: number | string, isUserAction?: boolean): boolean;

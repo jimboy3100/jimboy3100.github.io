@@ -549,10 +549,10 @@
             catch (e) { }
         }
     })();
-    /** @returns {LmSettingsHistoryEntry[]} */
-    function readHistory() {
+    /** @param {string | null} [rawInput] @returns {LmSettingsHistoryEntry[]} */
+    function readHistory(rawInput) {
         try {
-            var raw = localStorage.getItem(HISTORY_KEY);
+            var raw = rawInput === undefined ? localStorage.getItem(HISTORY_KEY) : rawInput;
             if (!raw)
                 return [];
             var parsed = JSON.parse(raw);
@@ -744,7 +744,7 @@
      * them: each entry from the newest down to it undone. Deleted: the keys it takes back to the
      * default. Reads localStorage only; nothing is written.
      * @param {LmSettingsHistoryEntry[]} list @param {number} idx */
-    function rollbackTargets(list, idx) {
+    function rollbackTargets(list, idx, sources) {
         /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
         var targets = Object.create(null);
         /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, boolean>>>} */
@@ -752,7 +752,7 @@
         for (var r = 0; r <= idx; r++) {
             var entry = list[r];
             var bag = entry.bag;
-            var cur = targets[bag] || (targets[bag] = readStoredBag(bag));
+            var cur = targets[bag] || (targets[bag] = sources ? snapshotHistBag(sources[bag]) : readStoredBag(bag));
             var del = deletedByBag[bag] || (deletedByBag[bag] = Object.create(null));
             var dKeys = Object.keys(entry.diff);
             for (var j = 0; j < dKeys.length; j++) {
@@ -846,11 +846,42 @@
     }
     /** @param {string} id @returns {boolean} */
     function rollbackHistory(id) {
-        var list = readHistory();
+        var rawHistory;
+        try {
+            rawHistory = localStorage.getItem(HISTORY_KEY);
+        }
+        catch (eReadHistory) {
+            return false;
+        }
+        var list = readHistory(rawHistory);
         var idx = historyIndex(list, id);
         if (idx < 0)
             return false;
-        var plan = rollbackTargets(list, idx);
+        /** @type {Record<string, string | null>} */
+        var backupLs = Object.create(null);
+        /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
+        var sources = Object.create(null);
+        var backupKeys = [];
+        try {
+            for (var si = 0; si <= idx; si++) {
+                var sb = list[si].bag;
+                if (Object.prototype.hasOwnProperty.call(backupLs, sb))
+                    continue;
+                var rawBag = localStorage.getItem(sb);
+                var parsedBag = rawBag === null ? {} : JSON.parse(rawBag);
+                if (!isPlainRecord(parsedBag))
+                    return false;
+                backupLs[sb] = rawBag;
+                sources[sb] = snapshotHistBag(parsedBag);
+                backupKeys.push(sb);
+            }
+            backupLs[HISTORY_KEY] = rawHistory;
+            backupKeys.push(HISTORY_KEY);
+        }
+        catch (eRead) {
+            return false;
+        }
+        var plan = rollbackTargets(list, idx, sources);
         var targets = plan.targets, deletedByBag = plan.deletedByBag;
         var app = window.application;
         if (targets.ogarioSettings && app && (app._lmSettingsReadBlocked || app._lmSettingsLoadPending))
@@ -880,24 +911,6 @@
             var hkPrep = targets.ogarioHotkeys;
             Object.keys(hkPrep).forEach(function (k) { if (typeof hkPrep[k] !== 'string')
                 delete hkPrep[k]; });
-        }
-        var backupKeys = [];
-        if (targets.ogarioSettings)
-            backupKeys.push('ogarioSettings');
-        if (targets.ogarioThemeSettings)
-            backupKeys.push('ogarioThemeSettings');
-        if (targets.ogarioHotkeys)
-            backupKeys.push('ogarioHotkeys');
-        backupKeys.push(HISTORY_KEY);
-        /** @type {Record<string, string | null>} */
-        var backupLs = Object.create(null);
-        try {
-            for (var bi = 0; bi < backupKeys.length; bi++) {
-                backupLs[backupKeys[bi]] = localStorage.getItem(backupKeys[bi]);
-            }
-        }
-        catch (eRead) {
-            return false;
         }
         var liveG = window.defaultmapsettings;
         var liveT = window.defaultSettings;
@@ -967,24 +980,40 @@
                 Object.keys(prevLiveHk).forEach(function (k) { liveHk[k] = prevLiveHk[k]; });
             }
         }
+        function assertHistoryOwned(k) {
+            if (localStorage.getItem(k) !== backupLs[k]) {
+                throw new Error('Settings changed during history preparation');
+            }
+        }
+        try {
+            for (var ci = 0; ci < backupKeys.length; ci++)
+                assertHistoryOwned(backupKeys[ci]);
+        }
+        catch (eConflict) {
+            return false;
+        }
         _histPaused = true;
         try {
             if (targets.ogarioSettings) {
+                assertHistoryOwned('ogarioSettings');
                 var gStr = JSON.stringify(targets.ogarioSettings);
                 localStorage.setItem('ogarioSettings', gStr);
                 writtenLs.ogarioSettings = gStr;
             }
             if (targets.ogarioThemeSettings) {
+                assertHistoryOwned('ogarioThemeSettings');
                 var tStr = JSON.stringify(targets.ogarioThemeSettings);
                 localStorage.setItem('ogarioThemeSettings', tStr);
                 writtenLs.ogarioThemeSettings = tStr;
             }
             if (targets.ogarioHotkeys) {
+                assertHistoryOwned('ogarioHotkeys');
                 var hStr = JSON.stringify(targets.ogarioHotkeys);
                 localStorage.setItem('ogarioHotkeys', hStr);
                 writtenLs.ogarioHotkeys = hStr;
             }
             var nextHist = list.slice(idx + 1);
+            assertHistoryOwned(HISTORY_KEY);
             if (!writeHistoryExact(nextHist))
                 throw new Error('History write failed');
             writtenLs[HISTORY_KEY] = nextHist.length ? JSON.stringify(nextHist) : null;

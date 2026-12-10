@@ -305,14 +305,26 @@
         try { ls.setItem(key, value); return true; } catch (e) { return false; }
     }
 
+    function writeHistory(key: string, value: string): 'ok' | 'quota' | 'failed' {
+        var ls = storage();
+        if (!ls) return 'failed';
+        try {
+            ls.setItem(key, value);
+            return 'ok';
+        } catch (e) {
+            var name = e && typeof e === 'object' && 'name' in e ? (e as { name: unknown }).name : '';
+            return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' ? 'quota' : 'failed';
+        }
+    }
+
     /* storage full or blocked: merge latest stored list + local delta so another tab's writes
      * or clears are never clobbered or assigned colliding IDs (#146 B56b), then write */
     function saveNow() {
         if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
         if (!state) return;
         var ls = storage();
+        var rawDisk: string | null = null, diskOk = false;
         if (ls && typeof ls.getItem === 'function') {
-            var rawDisk: string | null = null, diskOk = false;
             try { rawDisk = ls.getItem(STORE_KEY); diskOk = true; } catch (eDisk) { }
             if (diskOk && rawDisk !== null) {
                 var disk = parseStore(rawDisk);
@@ -348,12 +360,17 @@
                 ui.changed();
             }
         }
-        var wrote = writeKey(STORE_KEY, serializeStore(state));
-        if (!wrote) {
-            var half = { nextId: state.nextId, clearedId: state.clearedId, items: state.items.slice(Math.floor(state.items.length / 2)) };
-            if (writeKey(STORE_KEY, serializeStore(half))) {
-                state.items = half.items;
-                wrote = true;
+        var payload = serializeStore(state);
+        var wrote = true;
+        if (payload !== rawDisk) {
+            var historyResult = writeHistory(STORE_KEY, payload);
+            wrote = historyResult === 'ok';
+            if (!wrote && historyResult === 'quota') {
+                var half = { nextId: state.nextId, clearedId: state.clearedId, items: state.items.slice(Math.floor(state.items.length / 2)) };
+                if (writeHistory(STORE_KEY, serializeStore(half)) === 'ok') {
+                    state.items = half.items;
+                    wrote = true;
+                }
             }
         }
         if (wrote) {
