@@ -29,19 +29,35 @@
     /* added to <html> itself, next to <head>: the parser stays in <head> for the stylesheets */
     var boot = document.createElement('div');
     boot.id = 'lm-boot';
-    boot.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:auto;background:#00243e;color:#fff;font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;align-items:center;justify-content:center;transition:opacity .4s;';
-    boot.innerHTML = '<div style="width:min(360px,80vw);text-align:center;">' +
-        '<div style="font-size:26px;font-weight:700;letter-spacing:1px;">Legend Mod</div>' +
-        '<div id="lm-boot-text" style="margin:10px 0 12px;opacity:.85;"></div>' +
-        '<div style="height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;">' +
-        '<div id="lm-boot-bar" style="height:100%;width:0%;border-radius:3px;background:#01d9cc;transition:width .25s;"></div></div>' +
-        '<div id="lm-boot-file" style="margin-top:8px;font-size:12px;opacity:.6;min-height:18px;word-break:break-all;"></div></div>';
+    boot.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:auto;background:#14171e;color:#fff;font:15px/1.5 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;transition:opacity .4s;isolation:isolate;overflow:hidden;';
+    // Decorative images never participate in the required-script barrier.
+    boot.innerHTML = "<style>#lm-boot,#lm-boot *{box-sizing:border-box}\n#lm-boot .lm-boot-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}\n#lm-boot .lm-boot-shade{position:absolute;inset:0;background:radial-gradient(ellipse at center,#14171e 0%,#14171efa 22%,#14171eaa 43%,transparent 77%);pointer-events:none}\n#lm-boot .lm-boot-panel{position:relative;text-align:center;width:min(520px,92vw);max-height:100%;overflow:auto;padding:16px 8px}\n#lm-boot .lm-boot-logo{display:block;width:100%;height:auto;margin:0 auto 26px;mix-blend-mode:screen;object-fit:contain}\n#lm-boot .lm-boot-label{font:500 12px/1.5 system-ui,sans-serif;letter-spacing:1.9px;color:#c1c7d2;margin:0 0 15px}\n#lm-boot .lm-boot-files{width:min(410px,100%);margin:0 auto}\n#lm-boot .lm-boot-track{height:5px;border-radius:4px;background:#ffffff20;overflow:hidden}\n#lm-boot .lm-boot-fill{height:100%;width:0;background:linear-gradient(90deg,#2386c0,#ff821b,#ffd24f);border-radius:4px;transition:width 80ms linear}\n#lm-boot .lm-boot-count{font:11px/1.5 system-ui,sans-serif;color:#c1c7d2;margin:10px 0 15px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}\n#lm-boot .lm-boot-heading{display:flex;justify-content:space-between;font:10px/1.5 system-ui,sans-serif;letter-spacing:1px;color:#b1bac8;text-align:start;padding:8px 0 2px}\n#lm-boot .lm-boot-row{height:34px;display:flex;align-items:center;gap:9px;min-width:0;border-bottom:1px solid #ffffff0d;font:12px/1.5 ui-monospace,monospace;text-align:start;color:#c6cbd6}\n#lm-boot .lm-boot-mark{width:15px;flex:none;text-align:center}\n#lm-boot .lm-boot-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}\n#lm-boot .lm-boot-state{font:10px/1.5 system-ui,sans-serif;flex:none}\n#lm-boot .lm-boot-row[data-state=\"pending\"]{color:#ffc149}\n#lm-boot .lm-boot-row[data-state=\"load\"],#lm-boot .lm-boot-row[data-state=\"recovered\"]{color:#61d0a6}\n#lm-boot .lm-boot-row[data-state=\"error\"],#lm-boot .lm-boot-row[data-state=\"execution-error\"]{color:#ff7373}\n#lm-boot .lm-boot-row[data-state=\"empty\"]{visibility:hidden}\n@media(max-height:500px){#lm-boot .lm-boot-logo{width:62%;margin-bottom:8px}#lm-boot .lm-boot-row{height:24px}#lm-boot .lm-boot-heading{padding-top:4px}#lm-boot .lm-boot-count{margin:5px 0}#lm-boot .lm-boot-panel{padding:10px 8px}}\n@media(prefers-reduced-motion:reduce){#lm-boot,#lm-boot .lm-boot-fill{transition:none!important}}</style><img id=\"lm-boot-art\" class=\"lm-boot-art\" aria-hidden=\"true\" alt=\"\" loading=\"lazy\" decoding=\"async\" fetchpriority=\"low\" src=\"https://www.legendmod.ml/LMexpress/assets/icons/boot-paint-impact.svg\"><div class=\"lm-boot-shade\" aria-hidden=\"true\"></div><div class=\"lm-boot-panel\"><img class=\"lm-boot-logo\" src=\"https://www.legendmod.ml/LMexpress/assets/icons/public-webp/iconmod3.webp\" alt=\"Legend Mod\" width=\"649\" height=\"133\" loading=\"lazy\" decoding=\"async\" fetchpriority=\"low\"><div id=\"lm-boot-text\" class=\"lm-boot-label\" role=\"status\"></div><div class=\"lm-boot-files\"><div class=\"lm-boot-track\" dir=\"ltr\"><div id=\"lm-boot-bar\" class=\"lm-boot-fill\"></div></div><div id=\"lm-boot-file\" class=\"lm-boot-count\"></div><div class=\"lm-boot-heading\" id=\"lm-boot-pending-heading\"></div><div id=\"lm-boot-pending-0\" class=\"lm-boot-row\" data-state=\"empty\"><span id=\"lm-boot-pending-0-mark\" class=\"lm-boot-mark\"></span><span id=\"lm-boot-pending-0-name\" class=\"lm-boot-name\"></span><span id=\"lm-boot-pending-0-state\" class=\"lm-boot-state\"></span></div><div id=\"lm-boot-pending-1\" class=\"lm-boot-row\" data-state=\"empty\"><span id=\"lm-boot-pending-1-mark\" class=\"lm-boot-mark\"></span><span id=\"lm-boot-pending-1-name\" class=\"lm-boot-name\"></span><span id=\"lm-boot-pending-1-state\" class=\"lm-boot-state\"></span></div><div id=\"lm-boot-pending-2\" class=\"lm-boot-row\" data-state=\"empty\"><span id=\"lm-boot-pending-2-mark\" class=\"lm-boot-mark\"></span><span id=\"lm-boot-pending-2-name\" class=\"lm-boot-name\"></span><span id=\"lm-boot-pending-2-state\" class=\"lm-boot-state\"></span></div><div class=\"lm-boot-heading\" id=\"lm-boot-recent-heading\"></div><div id=\"lm-boot-recent-0\" class=\"lm-boot-row\" data-state=\"empty\"><span id=\"lm-boot-recent-0-mark\" class=\"lm-boot-mark\"></span><span id=\"lm-boot-recent-0-name\" class=\"lm-boot-name\"></span><span id=\"lm-boot-recent-0-state\" class=\"lm-boot-state\"></span></div><div id=\"lm-boot-recent-1\" class=\"lm-boot-row\" data-state=\"empty\"><span id=\"lm-boot-recent-1-mark\" class=\"lm-boot-mark\"></span><span id=\"lm-boot-recent-1-name\" class=\"lm-boot-name\"></span><span id=\"lm-boot-recent-1-state\" class=\"lm-boot-state\"></span></div><div id=\"lm-boot-recent-2\" class=\"lm-boot-row\" data-state=\"empty\"><span id=\"lm-boot-recent-2-mark\" class=\"lm-boot-mark\"></span><span id=\"lm-boot-recent-2-name\" class=\"lm-boot-name\"></span><span id=\"lm-boot-recent-2-state\" class=\"lm-boot-state\"></span></div></div></div>";
     document.documentElement.appendChild(boot);
     const barNode = boot.querySelector<HTMLElement>('#lm-boot-bar');
     const textNode = boot.querySelector<HTMLElement>('#lm-boot-text');
     const fileNode = boot.querySelector<HTMLElement>('#lm-boot-file');
     if (!barNode || !textNode || !fileNode) throw Error('Boot screen: missing generated controls');
     const bar: HTMLElement = barNode, text: HTMLElement = textNode, file: HTMLElement = fileNode;
+    const paint = boot.querySelector<HTMLElement>('#lm-boot-art');
+    const pendingHeading = boot.querySelector<HTMLElement>('#lm-boot-pending-heading');
+    const recentHeading = boot.querySelector<HTMLElement>('#lm-boot-recent-heading');
+    type Row = { row: HTMLElement | null; mark: HTMLElement | null; name: HTMLElement | null; state: HTMLElement | null };
+    const rows = (section: string): Row[] => [0, 1, 2].map(function (i) {
+        const id = '#lm-boot-' + section + '-' + i;
+        return { row: boot.querySelector<HTMLElement>(id), mark: boot.querySelector<HTMLElement>(id + '-mark'),
+            name: boot.querySelector<HTMLElement>(id + '-name'), state: boot.querySelector<HTMLElement>(id + '-state') };
+    });
+    const pendingRows = rows('pending'), recentRows = rows('recent');
+    const recent: ScriptObservation[] = [];
+    // The existing event owner records completion order, including explicitly acknowledged recovery.
+    const remember = function (r: ScriptObservation): void {
+        if (!r.required) return;
+        recent.unshift(r);
+        if (recent.length > 3) recent.length = 3;
+    };
+    const setText = function (node: HTMLElement | null, value: string): void {
+        if (node && node.textContent !== value) node.textContent = value;
+    };
     /* the language chosen in Legend Mod (localStorage languagemod: 1 English, 2 Greek ... 16 Italian,
      * as in the Choose Language list); never chosen: the browser's language, else English.
      * The Legend Express extension's loading screen (LMexpress/extension/content.js) has the same list. */
@@ -79,13 +95,8 @@
     var now = function () { return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now(); };
     var startedAt = now(), lastProgress = startedAt;
     var wait: number | null = null, maxTimer: number | null = null, recoveryWait: number | null = null;
-    var activity: Animation | null = null;
+    var displayedProgress = 0;
     try { sessionStorage.removeItem('lmx-boot-resources'); } catch (e) { }
-    var stopActivity = function () { if (activity) { activity.cancel(); activity = null; } };
-    /* No total is known while the HTML parser is still discovering scripts. */
-    if (bar.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-        activity = bar.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(400%)' }], { duration: 1200, iterations: Infinity });
-    }
     var name = function (src: string): string { return String(src || '').split(/[?#]/)[0].split('/').pop() || ''; };
     var isRequiredBootScript = function (t: HTMLScriptElement): boolean {
         var src = String((t && t.src) || '');
@@ -148,15 +159,72 @@
         return !counts.failed && !counts.executionFailed && !counts.pending && !counts.queued && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
     };
     var showProgress = function (counts: LmBootStatus): void {
-        /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
-        if (!parsed || counts.queued) bar.style.width = '25%'; // indeterminate: never claim a percentage before discovery
-        else {
-            stopActivity();
-            bar.style.width = (counts.required ? Math.min(95, 95 * counts.loaded / counts.required) : 0) + '%';
+        // Never sweep, reset or fabricate progress. The ordered runner is appended after
+        // all of its placeholders; otherwise wait for parser discovery to finish.
+        const planVisible = parsed || !!document.getElementById('lmx-script-runner');
+        const knownTotal = planVisible && !counts.queued;
+        if (planVisible) {
+            // Queued placeholders are unfinished boot work (some are inline steps).
+            // Reserve one final unit for the real initialization/menu readiness barrier.
+            const total = counts.required + counts.queued + 1;
+            const candidate = Math.min(99, Math.floor(100 * counts.loaded / total));
+            // Late dependencies can expand the workload; freeze the presentation until
+            // actual completion catches up. Raw file counts below remain authoritative.
+            displayedProgress = Math.max(displayedProgress, candidate);
         }
-        var ratio = counts.loaded + '/' + counts.required;
-        if (counts.failed || counts.executionFailed) ratio += ' (!' + (counts.failed + counts.executionFailed) + ')';
-        file.textContent = ratio + (counts.waiting.length ? ' · ' + name(counts.waiting[0]) + ' …' : '');
+        const width = displayedProgress + '%';
+        if (bar.style.width !== width) bar.style.width = width;
+        const tr = typeof w.lmT === 'function' ? w.lmT : null;
+        const translated = function (key: string, fallback: string): string {
+            const value = tr ? tr.call(window, key) : '';
+            return value && value !== key ? value : fallback;
+        };
+        // Early boot runs before the language runtime; fall back to the English pack text.
+        const loadedLabel = translated('boot.resourceLoaded', 'Loaded'); // i18n-ok: early boot fallback
+        const pendingLabel = translated('boot.resourcePending', 'Pending'); // i18n-ok: early boot fallback
+        const errorLabel = translated('boot.resourceError', 'Failed'); // i18n-ok: early boot fallback
+        const executionLabel = translated('boot.resourceExecutionError', 'JS error'); // i18n-ok: early boot fallback
+        const recoveredLabel = translated('boot.resourceRecovered', 'Recovered'); // i18n-ok: early boot fallback
+        const put = function (row: Row, path: string, state: string, mark: string, label: string): void {
+            if (row.row && row.row.dataset.state !== state) row.row.dataset.state = state;
+            setText(row.mark, mark);
+            setText(row.name, path ? name(path) : '');
+            if (row.name && row.name.title !== path) row.name.title = path;
+            setText(row.state, label);
+        };
+        const active: Array<{ path: string; state: string; mark: string; label: string }> = [];
+        for (const path of counts.executionFailures) {
+            if (active.length === 3) break;
+            active.push({ path, state: 'execution-error', mark: '!', label: executionLabel });
+        }
+        for (const path of counts.failures) {
+            if (active.length === 3) break;
+            active.push({ path, state: 'error', mark: '!', label: errorLabel });
+        }
+        for (const path of counts.waiting) {
+            if (active.length === 3) break;
+            active.push({ path, state: 'pending', mark: '\u25cc', label: pendingLabel });
+        }
+        const failures = counts.failed + counts.executionFailed;
+        const activeLabel = failures ? translated('boot.resourcesAttention', 'Needs attention') : translated('boot.resourcesWaiting', 'Awaiting completion'); // i18n-ok: early boot fallback
+        setText(pendingHeading, activeLabel + '  ' + (counts.pending + failures));
+        setText(recentHeading, translated('boot.resourcesRecent', 'Recently loaded') + '  ' + counts.loaded); // i18n-ok: early boot fallback
+        pendingRows.forEach(function (row, i) {
+            const item = active[i];
+            if (item) put(row, item.path, item.state, item.mark, item.label);
+            else put(row, '', 'empty', '', '');
+        });
+        recentRows.forEach(function (row, i) {
+            const item = recent[i];
+            if (item) put(row, item.path, item.originalFailure ? 'recovered' : 'load', item.originalFailure ? '\u21bb' : '\u2713', item.originalFailure ? recoveredLabel : loadedLabel);
+            else put(row, '', 'empty', '', '');
+        });
+        if (counts.stage === 'initializing') setText(text, translated('boot.initializingClient', 'Initializing Legend Mod')); // i18n-ok: early boot fallback
+        else setText(text, LANG_TEXT[langN - 1]);
+        var ratio = counts.loaded + '/' + (knownTotal ? counts.required : '\u2026');
+        if (failures) ratio += ' (!' + failures + ')';
+        ratio += '  \u00b7  ' + displayedProgress + '%';
+        setText(file, ratio);
     };
     var escalateStallToFailed = function (cur: LmBootStatus): void {
         fatalStuck = true;
@@ -174,6 +242,7 @@
         if (!r || r.state !== 'pending') return;
         r.state = e.type;
         if (r.required) lastProgress = now();
+        if (r.state === 'load') remember(r);
         var cur = snapshot();
         if (stuck) {
             if (!fatalStuck) {
@@ -232,7 +301,6 @@
         showProgress(cur);
     };
     var clearTimersAndListeners = function () {
-        stopActivity();
         if (wait !== null) clearInterval(wait); wait = null;
         if (maxTimer !== null) clearTimeout(maxTimer); maxTimer = null;
         if (recoveryWait !== null) clearInterval(recoveryWait); recoveryWait = null;
@@ -251,7 +319,12 @@
         try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(finalStatus)); } catch (e) { }
         clearTimersAndListeners();
         scripts.clear();
+        recent.length = 0;
+        if (paint) paint.style.display = 'none';
+        displayedProgress = 100;
+        bar.style.transition = 'none';
         bar.style.width = '100%';
+        setText(file, finalStatus.loaded + '/' + finalStatus.required + '  \u00b7  100%');
         boot.style.opacity = '0';
         boot.style.pointerEvents = 'none';
         if (inertBody) inertBody.inert = false;
@@ -273,6 +346,7 @@
             if (r.state !== 'load' && r.state !== 'execution-error' && (cleanS.slice(-srcPath.length) === srcPath || r.path.slice(-srcPath.length) === srcPath)) {
                 r.originalFailure = r.state;
                 r.state = 'load';
+                remember(r);
                 changed = true;
             }
         });
@@ -284,7 +358,7 @@
         }
         return changed;
     };
-    snapshot(); // publish the current page barrier before any loader can report readiness
+    showProgress(snapshot()); // publish the current page barrier before any loader can report readiness
     wait = setInterval(function () {
         if (gone || stuck) return;
         var counts = snapshot();
@@ -294,6 +368,7 @@
     }, 200);
     /* no menu, required files that did not load, or failed init(): keep the boot screen and show Reload */
     var renderStallUi = function (counts: LmBootStatus, includeButton: boolean) {
+        if (paint) paint.style.display = 'none';
         var tr = typeof w.lmT === 'function' ? w.lmT : null;
         if (counts.failed > 0) {
             text.textContent = tr ? tr.call(window, 'boot.failed', counts.failed) : counts.failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
@@ -344,7 +419,6 @@
             clearTimersAndListeners();
             scripts.clear();
         } else {
-            stopActivity();
             recoveryWait = setInterval(function () {
                 if (gone || fatalStuck) return;
                 var cur = snapshot('stalled');

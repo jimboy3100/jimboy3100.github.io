@@ -858,13 +858,24 @@ function verifyBootBarrier(): void {
             textContent: '',
             parentNode: opts.detached ? null : { appendChild(el: PlayBootButton) { appended++; button = el; } }
         };
+        const bootRows = new Map<string, { textContent: string; title: string; dataset: { state: string }; style: Record<string, string> }>();
+        for (const section of ['pending', 'recent']) {
+            bootRows.set('#lm-boot-' + section + '-heading', { textContent: '', title: '', dataset: { state: '' }, style: {} });
+            for (let i = 0; i < 3; i++) {
+                for (const suffix of ['', '-mark', '-name', '-state']) {
+                    bootRows.set('#lm-boot-' + section + '-' + i + suffix, { textContent: '', title: '', dataset: { state: '' }, style: {} });
+                }
+            }
+        }
+        const paintEl = { textContent: '', title: '', dataset: { state: '' }, style: {} as Record<string, string> };
+        bootRows.set('#lm-boot-art', paintEl);
         const bootEl = {
             id: 'lm-boot',
             style: {} as Record<string, string>,
             isConnected: !opts.disconnected,
             parentNode: { removeChild() { gone = true; } },
             contains: (n: unknown) => !opts.notContained && n === fileEl,
-            querySelector: (s: string) => (s === '#lm-boot-bar' ? barEl : s === '#lm-boot-text' ? textEl : s === '#lm-boot-file' ? fileEl : null)
+            querySelector: (s: string) => (s === '#lm-boot-bar' ? barEl : s === '#lm-boot-text' ? textEl : s === '#lm-boot-file' ? fileEl : bootRows.get(s) || null)
         };
         const pctx = {
             URL, Math, JSON, String, Number,
@@ -899,7 +910,7 @@ function verifyBootBarrier(): void {
         const bootContext = vm.createContext(pctx);
         for (const script of bootCode) vm.runInContext(script.code, bootContext);
         return {
-            pctx, bootEl, textEl, barEl, fileEl, session,
+            pctx, bootEl, textEl, barEl, fileEl, session, bootRows, paintEl,
             button: () => button,
             reloads: () => reloads,
             appended: () => appended,
@@ -958,23 +969,66 @@ function verifyBootBarrier(): void {
     assert.equal(errors.fileEl.textContent, 'init.js, dom-setup.js');
     const progress = runPlayBoot({ mainMenu: true });
     progress.pctx.LM.boot.initState = 'running';
+    assert.equal(progress.barEl.style.width, '0%', 'startup begins at zero without an indeterminate sweep');
     const first = progress.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
     const second = progress.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
     progress.fire('load', first);
     progress.fire('load', first);
     assert.equal(progress.pctx._lmBootStatus!.loaded, 1, 'same tag event counted once');
     assert.equal(progress.pctx._lmBootStatus!.pending, 1);
+    assert.equal(progress.bootRows.get('#lm-boot-recent-0-name')!.textContent, 'a.js', 'display only actual successful completion');
+    assert.equal(progress.bootRows.get('#lm-boot-recent-1')!.dataset.state, 'empty', 'duplicate event cannot add a duplicate recent row');
+    assert.equal(progress.bootRows.get('#lm-boot-pending-0-name')!.textContent, 'b.js', 'pending row is the actual observed script');
+    assert.equal(progress.barEl.style.width, '0%', 'unknown denominator does not fabricate progress');
+    progress.dcl();
+    assert.equal(progress.barEl.style.width, '33%', 'one of two required files plus readiness completed');
+    assert.equal(progress.bootRows.get('#lm-boot-pending-0-name')!.title, 'www.legendmod.ml/LMexpress/engine/b.js', 'display path omits query parameters');
+    progress.fire('load', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js', true);
+    assert.equal(progress.bootRows.get('#lm-boot-recent-0-name')!.textContent, 'a.js', 'optional completion does not enter required list');
     progress.tickInterval();
     assert.notEqual(progress.bootEl.style.opacity, '0', 'menu alone is not ready');
     progress.pctx.LM.boot.initState = 'ready';
     progress.tickInterval();
     assert.notEqual(progress.bootEl.style.opacity, '0', 'ready state cannot hide pending required script');
     progress.fire('load', second);
+    assert.equal(progress.bootRows.get('#lm-boot-recent-0-name')!.textContent, 'b.js', 'newest completion displayed first');
+    assert.equal(progress.bootRows.get('#lm-boot-recent-1-name')!.textContent, 'a.js');
+    assert.equal(progress.bootRows.get('#lm-boot-pending-0')!.dataset.state, 'empty');
     progress.tickInterval();
     assert.equal(progress.pctx._lmBootStatus!.stage, 'ready');
     assert.equal(progress.barEl.style.width, '100%');
+    assert(progress.fileEl.textContent.endsWith('100%'), 'only the ready barrier publishes 100%');
+    assert.equal(progress.paintEl.style.display, 'none', 'stop decorative paint on readiness');
+    const monotonic = runPlayBoot({ mainMenu: true });
+    monotonic.pctx.LM.boot.initState = 'running';
+    const original = monotonic.add('https://www.legendmod.ml/LMexpress/engine/original.js');
+    monotonic.dcl();
+    monotonic.fire('load', original);
+    assert.equal(monotonic.barEl.style.width, '50%');
+    const late = monotonic.add('https://www.legendmod.ml/LMexpress/engine/late.js');
+    monotonic.tickInterval();
+    assert.equal(monotonic.barEl.style.width, '50%', 'newly discovered work never rewinds the bar');
+    assert(monotonic.fileEl.textContent.startsWith('1/2'), 'raw resource counts remain truthful');
+    monotonic.tickInterval(1000);
+    assert.equal(monotonic.barEl.style.width, '50%', 'elapsed time alone never advances progress');
+    monotonic.fire('load', late);
+    assert.equal(monotonic.barEl.style.width, '66%', 'real completion advances progress');
+    monotonic.pctx.LM.boot.initState = 'ready';
+    monotonic.tickInterval();
+    assert.equal(monotonic.barEl.style.width, '100%');
+    monotonic.tickInterval();
+    assert.equal(monotonic.barEl.style.width, '100%', 'no restart after readiness');
     assert.equal(progress.pctx._lmBootStatus!.loaded, 2);
     assert.equal((JSON.parse(progress.session['lmx-boot-resources']) as { stage: string }).stage, 'ready');
+    const orderedProgress = runPlayBoot();
+    const orderedA = orderedProgress.add('https://www.legendmod.ml/LMexpress/engine/first.js');
+    const orderedB = orderedProgress.add('https://www.legendmod.ml/LMexpress/engine/second.js');
+    const originalLookup = orderedProgress.pctx.document.getElementById;
+    orderedProgress.pctx.document.getElementById = (id: string) => id === 'lmx-script-runner' ? {} : originalLookup(id);
+    orderedProgress.fire('load', orderedA);
+    assert.equal(orderedProgress.barEl.style.width, '33%', 'ordered runner can report real progress before DOMContentLoaded');
+    orderedProgress.fire('load', orderedB);
+    assert.equal(orderedProgress.barEl.style.width, '66%', 'all known resources are not yet full readiness');
     const slow = runPlayBoot();
     const a = slow.add('https://www.legendmod.ml/LMexpress/engine/slow.js?v=1');
     slow.dcl();
@@ -1050,7 +1104,7 @@ function verifyBootBarrier(): void {
     assert.equal(dup.pctx._lmBootStatus!.executionFailed, 0, 'ambiguous duplicate URL not attributed');
     assert.equal(dup.pctx._lmBootStatus!.pending, 2);
     /* #81 CE-09: an ordered-runner placeholder (a batch not inserted yet) keeps discovery open after
-     * DOMContentLoaded: no 'initializing' stage and no percentage while later batches remain */
+     * DOMContentLoaded: no 'initializing' stage; queued work is included in the startup progress */
     const queued = runPlayBoot({ mainMenu: true });
     queued.pctx.LM.boot.initState = 'running';
     const firstBatch = queued.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
@@ -1063,7 +1117,7 @@ function verifyBootBarrier(): void {
     assert.equal(queued.pctx._lmBootStatus!.queued, 1, 'runner placeholder counted as undiscovered');
     assert.equal(queued.pctx._lmBootStatus!.stage, 'loading', 'discovery not reported complete while a batch is queued');
     assert.equal(queued.pctx._lmBootStatus!.reason, 'required-resources-pending');
-    assert.equal(queued.barEl.style.width, '25%', 'no percentage while a batch is queued');
+    assert.equal(queued.barEl.style.width, '33%', 'queued work counts toward the remaining startup work');
     // WEB-030: required queued placeholder blocks ready() even if initState === ready
     queued.pctx.LM.boot.initState = 'ready';
     queued.tickInterval();
