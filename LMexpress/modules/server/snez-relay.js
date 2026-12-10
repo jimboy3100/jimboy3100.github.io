@@ -200,7 +200,10 @@
             return p && m.accessToken && p.token === m.accessToken && p.provider === m.context && (p.first || p.last) ? p : null;
         }
         var elements = { nickname: 'nick', server: 'server-token', tag: 'clantag', reconnectButton: 'server-reconnect' };
+        var PRESENCE_CONNECT_TIMEOUT_MS = 10000;
         var retryTimer = null;
+        var connectTimer = null;
+        var reconnectedOnce = false;
         var presenceDirty = true;
         var socket = {
             server: 'wss://api.legendmod.ml/lm-ws',
@@ -217,16 +220,46 @@
                 }
                 socket.client = ws;
                 var opened = false;
+                if (connectTimer !== null) {
+                    clearTimeout(connectTimer);
+                    connectTimer = null;
+                }
+                connectTimer = setTimeout(function () {
+                    connectTimer = null;
+                    if (socket.client !== ws || opened)
+                        return;
+                    ws.onopen = ws.onclose = ws.onmessage = null;
+                    try {
+                        if (ws.readyState < 2)
+                            ws.close();
+                    }
+                    catch (e) { }
+                    socket.client = null;
+                    presenceDirty = true;
+                    socket.reconnect();
+                }, PRESENCE_CONNECT_TIMEOUT_MS);
                 ws.onopen = function () {
                     if (socket.client !== ws || opened)
                         return;
                     opened = true;
+                    if (connectTimer !== null) {
+                        clearTimeout(connectTimer);
+                        connectTimer = null;
+                    }
                     socket._retryDelay = 5000;
                     socket.updateDetails(true);
+                    if (reconnectedOnce && window.agarioUID && window.LM && window.LM.admin && typeof window.LM.admin.refreshOwnStatus === 'function') {
+                        window.LM.admin.refreshOwnStatus(window.agarioUID, true);
+                    }
+                    reconnectedOnce = true;
                 };
                 ws.onclose = function () {
                     if (socket.client !== ws)
                         return;
+                    if (connectTimer !== null) {
+                        clearTimeout(connectTimer);
+                        connectTimer = null;
+                    }
                     socket.client = null;
                     presenceDirty = true;
                     socket.reconnect();
@@ -458,6 +491,10 @@
                 clearTimeout(retryTimer);
                 retryTimer = null;
             }
+            if (connectTimer !== null) {
+                clearTimeout(connectTimer);
+                connectTimer = null;
+            }
             if (reconnectTimer !== null) {
                 clearTimeout(reconnectTimer);
                 reconnectTimer = null;
@@ -667,8 +704,10 @@
          * Ordinary nickname queries keep their existing semantics. */
         var endpointQuery = /^(?:[a-z][a-z0-9+.-]*:\/\/|\[[^\]]+\](?::\d+)?(?:[/?#]|$)|[^\s/?#@:]+:\d+(?:[/?#]|$)|[^\s/?#]+\.[^\s/?#]+[/?#]|[^\s/?#]+\?[^#]*=|[^\s/?#@]+:[^\s/?#@]+@\S)/i.test(query);
         var permittedQuery = lookup !== null || endpointQuery ? relayPublicToken(query) !== null : true;
+        var SEARCH_TIMEOUT_MS = 15000;
         var generation = ++snezClientGeneration;
         var previous = activeSnezClients[purpose];
+        var searchTimer = null;
         /* A transport failure is not an authoritative empty players list. The same
          * terminal callback also settles a superseded owner (after it is no longer current). */
         function settleFailure(owner) {
@@ -707,10 +746,23 @@
                     return;
                 }
                 client.ws = socket;
+                var armSearchTimer = function () {
+                    if (searchTimer !== null) {
+                        clearTimeout(searchTimer);
+                        searchTimer = null;
+                    }
+                    searchTimer = setTimeout(function () {
+                        searchTimer = null;
+                        if (client.isCurrent() && client.ws === socket)
+                            settleFailure(client);
+                    }, SEARCH_TIMEOUT_MS);
+                };
+                armSearchTimer();
                 socket.onopen = function () {
                     if (!client.isCurrent() || client.ws !== socket)
                         return;
                     client.isOpen = true;
+                    armSearchTimer();
                     client.send({ type: 'search', data: query });
                     if (client.isCurrent() && client.ws === socket && typeof client.onOpenCallback === 'function')
                         client.onOpenCallback();
@@ -733,6 +785,10 @@
                 };
             },
             disconnect: function () {
+                if (searchTimer !== null) {
+                    clearTimeout(searchTimer);
+                    searchTimer = null;
+                }
                 var socket = client.ws;
                 client.ws = null;
                 client.isOpen = false;

@@ -1707,9 +1707,10 @@
                 }
                 pBytes = new Uint8Array(arr);
             }
+            var maxBytes = cmdType === 6 || cmdType === 7 ? 255 : 64;
             var plen = pBytes.length;
-            if (plen > 64) {
-                plen = 64;
+            if (plen > maxBytes) {
+                plen = maxBytes;
                 while (plen > 0 && (pBytes[plen]! & 0xC0) === 0x80) plen--;
             }
             var rw = window.ogarioWS;

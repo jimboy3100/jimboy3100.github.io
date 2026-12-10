@@ -12,6 +12,11 @@
  * And: with Settings > Disable chat on, opcode 99 lines are dropped like relay lines.
  * node developers/tests/chatunnamed.js [ogario.v4.js] */
 'use strict';
+var __setFunctionName = (this && this.__setFunctionName) || function (f, name, prefix) {
+    if (typeof name === "symbol") name = name.description ? "[".concat(name.description, "]") : "";
+    return Object.defineProperty(f, "name", { configurable: true, value: prefix ? "".concat(prefix, " ", name) : name });
+};
+var _b;
 Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
@@ -1833,6 +1838,15 @@ const msgText = (html) => {
     msgCmd.admin.disconnectnow();
     const sentTypes = agileOut.map((x) => x.cmd).join(',');
     const adminPayloads = agileOut.slice(5).map((x) => x.payload).join(',');
+    /* With server admin key set (>64B too), disconnect2min/disconnectnow attach "\t<key>" within 255B admin limit */
+    const longAdmKey = 'adm_' + 'k'.repeat(70);
+    msgCmd.admin.banAdminKey = () => longAdmKey;
+    agileOut.length = 0;
+    msgCmd.admin.disconnect2min();
+    msgCmd.admin.disconnectnow();
+    const adminAuthPayloadsOk = agileOut.length === 2 &&
+        agileOut[0].payload === 'EU-London\t' + longAdmKey &&
+        agileOut[1].payload === 'RU-Russia\t' + longAdmKey;
     /* Unavailable Agile warns without ever falling back to chat 101 or KeyEvent */
     agileConnected = false;
     const warnBefore = toastsCmd.length;
@@ -1860,7 +1874,83 @@ const msgText = (html) => {
         toastsCmd[4].html.indexOf('data-lm-rejoin="2min"') !== -1 &&
         toastsCmd[5].html.indexOf('data-lm-rejoin="now"') !== -1 &&
         rejoinClicks === 0;
-    check('#182 op 47 commands (chat-commands + admin + chat-embeds): all 7 outgoing senders use Agile op 47 cleanly, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks', sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && unavailWarned && surrOk && helloNonMutating && team5HudOk && consentToastsOk, JSON.stringify({ sentTypes, adminPayloads, unavailWarned, surrOk, helloNonMutating, team5HudOk, consentToastsOk, legacyChat101, keySimCount }));
+    check('#182 op 47 commands (chat-commands + admin + chat-embeds): all 7 outgoing senders use Agile op 47 cleanly, server admin key framing, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks', sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && consentToastsOk, JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, consentToastsOk, legacyChat101, keySimCount }));
+}
+/* #184 / #182 LM-SNEZ-TIMEOUT: stalled /lm-ws presence and search/lookup sockets time out cleanly, reconnect reconciles moderation state */
+{
+    const sSocks = [];
+    const sTimers = [];
+    const sIntervals = [];
+    let sTimerId = 1;
+    let refreshCalls = 0;
+    const sSearchClosed = [];
+    const sWsCtor = (_b = class {
+            constructor() {
+                this.readyState = 0;
+                this.closed = 0;
+                this.onopen = null;
+                this.onclose = null;
+                this.onerror = null;
+                this.onmessage = null;
+                sSocks.push(this);
+            }
+            send() { }
+            close() { this.closed++; this.readyState = 3; }
+        },
+        __setFunctionName(_b, "sWsCtor"),
+        _b.OPEN = 1,
+        _b);
+    const sCtx = {
+        console, String, Array, Number, Object, JSON, Date, Math, RegExp, encodeURIComponent,
+        URL, WebSocket: sWsCtor,
+        agarioUID: 'uid-test-1234',
+        localStorage: { getItem: () => 'sess-1', setItem() { } },
+        setTimeout: (fn, ms) => { const rec = { id: sTimerId++, fn, ms, cleared: false }; sTimers.push(rec); return rec.id; },
+        clearTimeout: (id) => { const t = sTimers.find((x) => x.id === id); if (t)
+            t.cleared = true; },
+        setInterval: (fn) => { sIntervals.push(fn); return sIntervals.length; }, clearInterval() { },
+        addEventListener() { }, removeEventListener() { },
+        document: {
+            readyState: 'complete',
+            cookie: '',
+            getElementById: (id) => ({ value: id === 'nick' ? 'Me' : id === 'clantag' ? 'TAG' : '', addEventListener() { } })
+        },
+        $: () => ({ val: () => 'Bob' }),
+        toastr: { info() { }, warning() { } },
+        _lmxT: (k) => k,
+        _lmTokenBoxValue: () => 'abc',
+        _lmServerKey: (t) => String(t || '').toLowerCase(),
+        LM: { admin: { refreshOwnStatus: () => { refreshCalls++; } }, server: {} }
+    };
+    sCtx.window = sCtx;
+    sCtx.lmUtil = { lsGet: () => 'sess-1', lsSet: () => true };
+    vm.createContext(sCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'server', 'snez-relay.js'), 'utf8'), sCtx);
+    const sApi = sCtx.LM;
+    sApi.server.startRelay();
+    sIntervals[0](); /* finish onUILoaded polling tick -> starts presence socket */
+    const pSock1 = sSocks[0];
+    const pTimeout1 = sTimers.find((t) => !t.cleared && t.ms === 10000);
+    pTimeout1.fn(); /* stalled CONNECTING closes pSock1 and schedules retry */
+    const pRetry = sTimers.find((t) => !t.cleared && t.id > pTimeout1.id);
+    pRetry.fn(); /* reconnect opens pSock2 */
+    const pSock2 = sSocks[1];
+    pSock2.readyState = 1;
+    pSock2.onopen(); /* initial open -> reconnectedOnce = true */
+    pSock2.readyState = 3;
+    pSock2.onclose();
+    const pRetry2 = sTimers.find((t) => !t.cleared && t.id > pRetry.id);
+    pRetry2.fn(); /* second connect -> reconnect reconciliation fires refreshOwnStatus */
+    const pSock3 = sSocks[2];
+    pSock3.readyState = 1;
+    pSock3.onopen();
+    const searchClient = sApi.server.searchRelay('NoText', null);
+    searchClient.onCloseCallback = () => { sSearchClosed.push(1); };
+    searchClient.connect();
+    const searchSock = sSocks[sSocks.length - 1];
+    const sTimeout = sTimers.find((t) => !t.cleared && t.ms === 15000);
+    sTimeout.fn(); /* stalled search settles failure & closes socket */
+    check('#184 / #182 LM-SNEZ-TIMEOUT: presence CONNECTING watchdog recovers, reconnect reconciles refreshOwnStatus, stalled search closes after 15s', pSock1.closed === 1 && sSocks.length >= 3 && refreshCalls === 1 && searchSock.closed === 1 && sSearchClosed.length === 1, JSON.stringify({ p1Closed: pSock1.closed, sockCount: sSocks.length, refreshCalls, sClosed: searchSock.closed, sSearchClosed }));
 }
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {

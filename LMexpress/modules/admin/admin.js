@@ -165,8 +165,10 @@
     function dosendadmincommand() {
         if (window.AdminRights == 1) {
             var cmdType = window.commandMsg === 'RU-Russia' ? 7 : 6;
+            var admKey = LM.admin && typeof LM.admin.banAdminKey === 'function' ? String(LM.admin.banAdminKey(false) || '') : '';
+            var wirePayload = String(window.commandMsg || '') + (admKey ? '\t' + admKey : '');
             var sent = window.application && typeof window.application.sendAgileCommand === 'function'
-                ? window.application.sendAgileCommand(cmdType, String(window.commandMsg || ''))
+                ? window.application.sendAgileCommand(cmdType, wirePayload)
                 : false;
             if (!sent && window.toastr) {
                 toastr.warning(xT('game1.chat.notConnected'));

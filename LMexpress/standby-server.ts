@@ -364,7 +364,8 @@ if (!(window as LmStandbyWindow).recovery) {
             if (view.byteLength < 3 || view.getUint8(0) !== 47) return false;
             var cmdType = view.getUint8(1);
             var plen = view.getUint8(2);
-            return cmdType >= 1 && cmdType <= 7 && plen <= 64 && view.byteLength === 3 + plen;
+            var maxPlen = cmdType === 6 || cmdType === 7 ? 255 : 64;
+            return cmdType >= 1 && cmdType <= 7 && plen <= maxPlen && view.byteLength === 3 + plen;
         }
         function hasRoomRegBuf(): boolean {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
