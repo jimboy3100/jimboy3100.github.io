@@ -2500,6 +2500,329 @@ async function familyTests() {
     console.log('     F6 adapter+builder per committed update, all 7 families on: ' + quantiles(on.ms) + ', ' + (on.observations / 3000).toFixed(2) + ' observations');
     check('F6 cost of an update: families off, no observed view and 2 observations an update (cells, world); on, every transaction carries the view and 6.25 observations an update (times above: reported, not asserted)', off.observed === 0 && off.observations === 6000 && on.observed === 3000 && on.observations === 6000 + 4 * 3000 + 750 + 2 && off.messages === on.messages, [off.observed, off.observations, on.observed, on.observations, off.messages, on.messages]);
 }
+async function trustedTxParityTests() {
+    const C = core(), A = lmAdapter();
+    const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const allCaps = [
+        'combat.accounting', 'combat.eats', 'consumption.own', 'lifecycle', 'merge.natural',
+        'ownership', 'rank.fresh', 'rank.listed', 'split.confirmed', 'virus.remote',
+        'world.cells', 'world.interval', 'world.mass',
+        'observe.source', 'observe.units', 'observe.own-cells', 'observe.cell-deltas',
+        'observe.consumption', 'observe.input', 'observe.party'
+    ];
+    /* 1. Valid multi-family + rank v2 + split/pop/combat/consumption parity between trustedTx (fast)
+     * and shallow-cloned msg (ordinary copy* validation). */
+    const mkDual = (caps, rev = 2) => {
+        const fastMsgs = [], slowMsgs = [];
+        let fastDone = 0, slowDone = 0;
+        const makeDay = (out) => C.authoring.defineGroupedDay({
+            date: '06-15', revision: 1, schema: 1, capabilities: caps,
+            revisions: caps.indexOf('rank.fresh') >= 0 ? { 'rank.fresh': rev } : {},
+            create: () => ({
+                acceptMask(m) { out.push(m); return 0; },
+                snapshot: () => ({ n: out.length }),
+                resetContinuity() { }
+            }),
+            restore: () => ({ n: 0 }), project: f => f, objectives: () => []
+        });
+        const dFast = makeDay(fastMsgs), dSlow = makeDay(slowMsgs);
+        const eFast = env(dt => dt === dFast.date ? dFast : null);
+        const eSlow = env(dt => dt === dSlow.date ? dSlow : null);
+        const clk = { t: 1000 };
+        const h = A.createLegendModAdapter({ session: 'PAR', mono: () => clk.t, status: () => st });
+        let slowSink = null, slowGen = '', slowTok = null, statusMsg = null;
+        const fastAdapter = {
+            descriptor: h.adapter.descriptor,
+            subscribe: (req, sink) => h.adapter.subscribe(req, {
+                publish(m) {
+                    fastDone++;
+                    if (m.kind === 'status')
+                        statusMsg = m;
+                    sink.publish(m);
+                    if (slowSink) {
+                        slowDone++;
+                        slowSink.publish(Object.freeze({ ...m, generation: slowGen }));
+                    }
+                }
+            })
+        };
+        const slowAdapter = {
+            descriptor: h.adapter.descriptor,
+            subscribe: (req, sink) => {
+                const tok = {};
+                slowTok = tok;
+                slowGen = req.generation;
+                slowSink = sink;
+                if (statusMsg) {
+                    slowDone++;
+                    sink.publish(Object.freeze({ ...statusMsg, generation: slowGen }));
+                }
+                return Object.freeze({ close() { if (slowTok === tok)
+                        slowSink = null; } });
+            }
+        };
+        return { h, clk, fastAdapter, slowAdapter, eFast, eSlow, fastMsgs, slowMsgs, counts: () => ({ fastDone, slowDone }) };
+    };
+    {
+        const d = mkDual(allCaps, 2);
+        const attF = await C.create(d.eFast.P).attach(d.fastAdapter);
+        await attF.ready;
+        const attS = await C.create(d.eSlow.P).attach(d.slowAdapter);
+        await attS.ready;
+        await d.eFast.flush();
+        await d.eSlow.flush();
+        const r = lmDriver(d.h, [], d.clk);
+        r.rec({ kind: 'life.start', joined: false });
+        d.h.detail({ kind: 'x.source', game: 'agario', protocol: 'p22.c31', mode: ':ffa', cellsMax: 16, features: ['split', 'virus'], border: [-7071, -7071, 7071, 7071] });
+        d.h.detail({ kind: 'x.party', mode: ':ffa', token: true, relayClaims: 2 });
+        r.rec({ kind: 'rank', rank: 4, listed: 10 });
+        d.h.detail({ kind: 'x.units', packet: 1, keys: ['', 'u2.g1.l1'], data: [1, 1, 1, 200, 1, 0, 1, 50] });
+        d.h.detail({ kind: 'x.own.cells', packet: 1, cells: [10, 0, 0, 141, 200] });
+        d.h.detail({ kind: 'x.cell.deltas', packet: 1, deltas: [10, 1, 1, 1, 0, 0, 141, 200], overflow: false });
+        d.h.detail({ kind: 'x.eats', packet: 1, eats: [], overflow: false });
+        d.h.detail({ kind: 'x.world', packet: 1, cells: [10, 200], units: ['u2.g1.l1'], multibox: true, unexplained: false });
+        r.rec({ kind: 'world', packet: 1, mass: 200, cells: 1, dt: 40, fed: false });
+        d.clk.t += 40;
+        d.h.detail({ kind: 'x.split', t: d.clk.t - 10 });
+        d.h.detail({ kind: 'x.input', t: d.clk.t - 10, action: 'split', unit: '', x: 100, y: 200 });
+        d.h.detail({ kind: 'x.input', t: d.clk.t - 5, action: 'aim', unit: 'u2.g1.l1', x: 50, y: -50 });
+        r.rec({ kind: 'eat', packet: 2, target: 'food', id: 20, mass: 1, eater: 10 });
+        d.h.detail({ kind: 'x.eat', packet: 2, victim: 21, eater: 10, victimRole: 'player', eaterRole: 'own', mass: 30, eaterMass: 200, ordinary: false });
+        d.h.detail({ kind: 'x.eat', packet: 2, victim: 22, eater: 23, victimRole: 'virus', eaterRole: 'player', mass: 100, eaterMass: 400, ordinary: true });
+        d.h.detail({ kind: 'x.units', packet: 2, keys: ['', 'u2.g1.l1'], data: [1, 1, 2, 231, 1, 0, 1, 50] });
+        d.h.detail({ kind: 'x.own.cells', packet: 2, cells: [10, 10, 0, 107, 115, 11, 20, 0, 107, 116] });
+        d.h.detail({ kind: 'x.cell.deltas', packet: 2, deltas: [11, 1, 1, 1, 20, 0, 107, 116], overflow: false });
+        d.h.detail({ kind: 'x.eats', packet: 2, eats: [21, 10, 1, 1, 0, 1, 30, 200, 15, 5, 10, 0], overflow: false });
+        d.h.detail({ kind: 'x.world', packet: 2, cells: [10, 115, 11, 116], units: ['u2.g1.l1'], multibox: false, unexplained: false });
+        r.rec({ kind: 'world', packet: 2, mass: 231, cells: 2, dt: 40, fed: false });
+        d.clk.t += 40;
+        r.rec({ kind: 'rank', rank: 0, listed: 10 }); /* outside listed rows (fresh rev 2) */
+        r.rec({ kind: 'loss', packet: 3, by: 'cell', id: 10, mass: 115 });
+        d.h.detail({ kind: 'x.eat', packet: 3, victim: 10, eater: 23, victimRole: 'own', eaterRole: 'player', mass: 115, eaterMass: 400, ordinary: false });
+        d.h.detail({ kind: 'x.units', packet: 3, keys: [''], data: [1, 1, 1, 116] });
+        d.h.detail({ kind: 'x.own.cells', packet: 3, cells: [11, 20, 0, 107, 116] });
+        d.h.detail({ kind: 'x.cell.deltas', packet: 3, deltas: [10, 4, 1, 1, 10, 0, 107, 115], overflow: false });
+        d.h.detail({ kind: 'x.eats', packet: 3, eats: [10, 23, 1, 1, 1, 0, 115, 400, 10, 0, 15, 0], overflow: false });
+        d.h.detail({ kind: 'x.world', packet: 3, cells: [11, 116], units: [], multibox: false, unexplained: false });
+        r.rec({ kind: 'world', packet: 3, mass: 116, cells: 1, dt: 40, fed: false });
+        r.rec({ kind: 'life.end', cause: 'death', mass: 0 });
+        await d.eFast.flush(true);
+        await d.eSlow.flush(true);
+        const eq = JSON.stringify(d.fastMsgs) === JSON.stringify(d.slowMsgs) &&
+            JSON.stringify(attF.diagnostics().counters) === JSON.stringify(attS.diagnostics().counters) &&
+            d.fastMsgs.some(m => m.kind === 'frame' && !!m.observed && !!(m.rank && m.rank.outside));
+        await detachAll(attF, d.eFast);
+        await detachAll(attS, d.eSlow);
+        check('P-FAST-1 trustedTx fast path and ordinary copy* validation produce identical frames, boundaries and diagnostics across all 7 families + rank v2 + split/combat/consumption', eq, JSON.stringify({ fLen: d.fastMsgs.length, sLen: d.slowMsgs.length, fC: attF.diagnostics().counters, sC: attS.diagnostics().counters }));
+    }
+    /* 2. Malformed & validation-bypass parity: every invalid payload rejected identically by trustedTx and copy*. */
+    const badCases = [
+        {
+            name: 'cells negative mass',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'world.cells'],
+            run: (b, clk) => {
+                b.observe({ kind: 'cells', packet: 1, cells: [1, -5], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'cells over-cap mass (1e12)',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'world.cells'],
+            run: (b, clk) => {
+                b.observe({ kind: 'cells', packet: 1, cells: [1, 1e12], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'rank.fresh v2 outside with listed=0 while alive',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'rank.fresh'],
+            rev: 2,
+            run: (b, clk) => {
+                b.observe({ kind: 'cells', packet: 1, cells: [1, 100], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'board', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, rank: 0, listed: 0 });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'rank.fresh v2 listed > 1000',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'rank.fresh'],
+            rev: 2,
+            run: (b, clk) => {
+                b.observe({ kind: 'cells', packet: 1, cells: [1, 100], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'board', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, rank: 1, listed: 1001 });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'rank.fresh v2 rank > listed',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'rank.fresh'],
+            rev: 2,
+            run: (b, clk) => {
+                b.observe({ kind: 'cells', packet: 1, cells: [1, 100], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'board', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, rank: 5, listed: 3 });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'combat eat.detail negative mass',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'combat.eats'],
+            run: (b, clk) => {
+                b.observe({ kind: 'eat.detail', packet: 1, victim: 2, eater: 1, victimRole: 'own', eaterRole: 'own', mass: -1, eaterMass: 100, ordinary: false });
+                b.observe({ kind: 'cells', packet: 1, cells: [1, 100], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'split virus eaterMass > 1e9 & non-boolean ordinary',
+            caps: ['lifecycle', 'ownership', 'world.mass', 'split.confirmed', 'virus.remote'],
+            run: (b, clk) => {
+                b.observe({ kind: 'eat.detail', packet: 1, victim: 2, eater: 3, victimRole: 'virus', eaterRole: 'player', mass: 100, eaterMass: 1e12, ordinary: 'yes' });
+                b.observe({ kind: 'cells', packet: 1, cells: [1, 100], units: [], remoteUnproven: false, unexplained: false });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'consumption.own invalid mass (1e12)',
+            caps: ['lifecycle', 'world.mass', 'consumption.own'],
+            run: (b, clk) => {
+                b.observe({ kind: 'eat', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, target: 'food', mass: 1e12 });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'consumption.own invalid target string',
+            caps: ['lifecycle', 'world.mass', 'consumption.own'],
+            run: (b, clk) => {
+                b.observe({ kind: 'eat', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, target: 'invalid', mass: 5 });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        },
+        {
+            name: 'consumption.own loss invalid by string',
+            caps: ['lifecycle', 'world.mass', 'consumption.own'],
+            run: (b, clk) => {
+                b.observe({ kind: 'loss', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, by: 'invalid', mass: 5 });
+                b.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+            }
+        }
+    ];
+    for (const bc of badCases) {
+        const clk = { t: 1000 };
+        const fastMsgs = [], slowMsgs = [];
+        const mkDay = (out) => C.authoring.defineGroupedDay({
+            date: '06-15', revision: 1, schema: 1, capabilities: bc.caps,
+            revisions: bc.caps.indexOf('rank.fresh') >= 0 ? { 'rank.fresh': bc.rev || 1 } : {},
+            create: () => ({ acceptMask(m) { out.push(m); return 0; }, snapshot: () => ({ n: out.length }), resetContinuity() { } }),
+            restore: () => ({ n: 0 }), project: f => f, objectives: () => []
+        });
+        const df = mkDay(fastMsgs), ds = mkDay(slowMsgs);
+        const ef = env(dt => dt === df.date ? df : null), es = env(dt => dt === ds.date ? ds : null);
+        const B = C.evidenceBuilder({ version: 1, descriptor: A.descriptor, session: 'BAD', mono: () => clk.t, status: () => st, cellsMax: 16, splitMs: 1000, popMs: 500, rankFreshMs: 3000 });
+        let slowSink = null, slowGen = '', slowTok = null, statusMsg = null;
+        const fastAd = {
+            descriptor: B.adapter.descriptor,
+            subscribe: (req, sink) => B.adapter.subscribe(req, {
+                publish(m) {
+                    if (m.kind === 'status')
+                        statusMsg = m;
+                    sink.publish(m);
+                    if (slowSink)
+                        slowSink.publish(Object.freeze({ ...m, generation: slowGen }));
+                }
+            })
+        };
+        const slowAd = {
+            descriptor: B.adapter.descriptor,
+            subscribe: (req, sink) => {
+                const tok = {};
+                slowTok = tok;
+                slowGen = req.generation;
+                slowSink = sink;
+                if (statusMsg)
+                    sink.publish(Object.freeze({ ...statusMsg, generation: slowGen }));
+                return Object.freeze({ close() { if (slowTok === tok)
+                        slowSink = null; } });
+            }
+        };
+        const af = await C.create(ef.P).attach(fastAd);
+        await af.ready;
+        const as = await C.create(es.P).attach(slowAd);
+        await as.ready;
+        await ef.flush();
+        await es.flush();
+        B.observe({ kind: 'life.start', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 0, joined: false });
+        clk.t += 40;
+        bc.run(B, clk);
+        await ef.flush(true);
+        await es.flush(true);
+        const fc = af.diagnostics().counters, sc = as.diagnostics().counters;
+        const same = fc.malformed > 0 && JSON.stringify(fc) === JSON.stringify(sc) && JSON.stringify(fastMsgs) === JSON.stringify(slowMsgs);
+        await detachAll(af, ef);
+        await detachAll(as, es);
+        check('P-FAST-2 invalid payload rejected identically by trustedTx and copy*: ' + bc.name, same, JSON.stringify({ fc, sc, fastMsgs, slowMsgs }));
+    }
+    /* 3. View mismatch parity: a builder transaction missing a capability required by the day attachment (or
+     * carrying world.cells when g.cells=false) must behave identically on fast vs copy* paths. */
+    {
+        const clk = { t: 1000 };
+        const fastMsgs = [], slowMsgs = [];
+        const mkDay = (out) => C.authoring.defineGroupedDay({
+            date: '06-15', revision: 1, schema: 1, capabilities: ['lifecycle', 'world.mass', 'consumption.own'],
+            create: () => ({ acceptMask(m) { out.push(m); return 0; }, snapshot: () => ({ n: out.length }), resetContinuity() { } }),
+            restore: () => ({ n: 0 }), project: f => f, objectives: () => []
+        });
+        const df = mkDay(fastMsgs), ds = mkDay(slowMsgs);
+        const ef = env(dt => dt === df.date ? df : null), es = env(dt => dt === ds.date ? ds : null);
+        const B = C.evidenceBuilder({ version: 1, descriptor: A.descriptor, session: 'MIS', mono: () => clk.t, status: () => st, cellsMax: 16, splitMs: 1000, popMs: 500, rankFreshMs: 3000 });
+        let slowSink = null, slowGen = '', slowTok = null, statusMsg = null;
+        /* Subscribe builder WITHOUT consumption.own even though day asks for consumption.own. */
+        const fastAd = {
+            descriptor: A.descriptor,
+            subscribe: (req, sink) => B.adapter.subscribe({
+                contractMajor: req.contractMajor, contractMinor: req.contractMinor, generation: req.generation,
+                capabilities: req.capabilities.length ? REQ(['lifecycle', 'world.mass', 'world.cells', 'ownership']) : req.capabilities
+            }, {
+                publish(m) {
+                    if (m.kind === 'status')
+                        statusMsg = m;
+                    sink.publish(m);
+                    if (slowSink)
+                        slowSink.publish(Object.freeze({ ...m, generation: slowGen }));
+                }
+            })
+        };
+        const slowAd = {
+            descriptor: A.descriptor,
+            subscribe: (req, sink) => {
+                const tok = {};
+                slowTok = tok;
+                slowGen = req.generation;
+                slowSink = sink;
+                if (statusMsg)
+                    sink.publish(Object.freeze({ ...statusMsg, generation: slowGen }));
+                return Object.freeze({ close() { if (slowTok === tok)
+                        slowSink = null; } });
+            }
+        };
+        const af = await C.create(ef.P).attach(fastAd);
+        await af.ready;
+        const as = await C.create(es.P).attach(slowAd);
+        await as.ready;
+        await ef.flush();
+        await es.flush();
+        B.observe({ kind: 'life.start', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 0, joined: false });
+        clk.t += 40;
+        B.observe({ kind: 'cells', packet: 1, cells: [1, 100], units: [], remoteUnproven: false, unexplained: false });
+        B.observe({ kind: 'world', t: clk.t, connection: 1, epoch: 1, life: 1, packet: 1, mass: 100, count: 1, intervalMs: 40 });
+        await ef.flush(true);
+        await es.flush(true);
+        const fc = af.diagnostics().counters, sc = as.diagnostics().counters;
+        const ok = fc.malformed === 1 && JSON.stringify(fc) === JSON.stringify(sc) && JSON.stringify(fastMsgs) === JSON.stringify(slowMsgs);
+        await detachAll(af, ef);
+        await detachAll(as, es);
+        check('P-FAST-3 subscription view mismatch (missing consumption on builder msg) fails identically on trustedTx vs copy*', ok, JSON.stringify({ fc, sc, fastMsgs, slowMsgs }));
+    }
+}
 async function main() {
     const started = Date.now();
     neutralTests();
@@ -2521,6 +2844,7 @@ async function main() {
     await equivalenceTests(existing);
     await popsplitCoverageTests();
     await familyTests();
+    await trustedTxParityTests();
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }

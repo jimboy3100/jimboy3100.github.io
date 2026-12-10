@@ -228,17 +228,19 @@
     /* 1 player, 2 virus, 3 ejected, 4 food */
     function typeOf(c) { return c.isFood ? 4 : c.isVirus ? 2 : c.isEjected ? 3 : 1; }
     /* one changed cell (cell-deltas): its committed values (removed or eaten: the last ones) */
-    function deltaPush(c, change, owner) {
+    function deltaPush(c, change, owner, inc) {
         if (deltaF.length >= 8 * DELTAS_MAX) {
             deltaOver = true;
             return;
         }
         const r = +c.targetSize, px = c._lmRawX, py = c._lmRawY;
         const rOk = r >= 0 && r <= 100000;
-        let inc = incarnations.get(c);
         if (inc === undefined) {
-            inc = ++incarnationNext;
-            incarnations.set(c, inc);
+            inc = incarnations.get(c);
+            if (inc === undefined) {
+                inc = ++incarnationNext;
+                incarnations.set(c, inc);
+            }
         }
         deltaF.push(inc, change, c.isFood ? 4 : c.isVirus ? 2 : c.isEjected ? 3 : 1, owner, typeof px === 'number' ? px : NaN, typeof py === 'number' ? py : NaN, rOk ? r : NaN, rOk ? Math.floor(r * r / 100) : NaN);
     }
@@ -640,10 +642,13 @@
         rec(conn, id, cell, isNew) {
             if (txConn !== conn || !life || txBad || !(txFam & F_DELTAS))
                 return;
-            if (isNew)
-                incarnations.set(cell, ++incarnationNext);
+            let inc;
+            if (isNew) {
+                inc = ++incarnationNext;
+                incarnations.set(cell, inc);
+            }
             const set = conn._playerCellIDSet;
-            deltaPush(cell, isNew ? 1 : 2, set && set.has(id) ? 1 : 0);
+            deltaPush(cell, isNew ? 1 : 2, set && set.has(id) ? 1 : 0, inc);
         },
         /* one cell the server removed from this view without an eat, before its removal */
         gone(conn, id, cell) {

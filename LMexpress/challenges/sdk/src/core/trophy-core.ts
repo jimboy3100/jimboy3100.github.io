@@ -657,7 +657,16 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     /* ---------------------------------------------------------------- the evidence builder (observations.md) */
 
     /* unforgeable marker for frozen transaction messages built & validated inside evidenceBuilder */
-    interface TrustedTx { readonly observe: number; readonly cells: boolean; readonly interval: boolean }
+    interface TrustedTx {
+        readonly world: boolean;
+        readonly cells: boolean;
+        readonly interval: boolean;
+        readonly rank: boolean;
+        readonly combat: boolean;
+        readonly split: boolean;
+        readonly consumption: boolean;
+        readonly observe: number;
+    }
     const trustedTx = new WeakMap<object, TrustedTx>();
     /* records of one update (consumption: limits.consumptionMax; combat and split interactions
      * together: RECORDS_MAX) and the split requests held */
@@ -711,7 +720,10 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const buffer: TrophyConsumption[] = [];
         const combatBuf: TrophyCombatEat[] = [];
         const splitBuf: TrophySplitInteraction[] = [];
-        let bufPacket = -1, bufBad = false, incomplete = false;
+        let bufPacket = -1, bufBad = false, bufTrustOk = true, incomplete = false;
+        const massOk = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1e9;
+        const countOk = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
+        const timeOk = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
         /* the open update: a record no requested kind describes (flaw), records with another player's
          * cell (foreign), an own virus eat (pop) */
         let flaw = false, foreign = 0, popHere = false;
@@ -767,17 +779,32 @@ const DailyTrophies: TrophySdkGlobal = (function () {
          * a player); an eater out of view; a split request */
         const cellToken = (n: number): string => {
             let s = cellTokCache.get(n);
-            if (s === undefined) { s = sessI + n; if (cellTokCache.size >= 4096) cellTokCache.clear(); cellTokCache.set(n, s); }
+            if (s === undefined) {
+                s = sessI + n;
+                if (!identity(s)) { bufTrustOk = false; return s; }
+                if (cellTokCache.size >= 4096) cellTokCache.clear();
+                cellTokCache.set(n, s);
+            }
             return s;
         };
         const remoteOwner = (n: number): string => {
             let s = remoteTokCache.get(n);
-            if (s === undefined) { s = sessP + n; if (remoteTokCache.size >= 2048) remoteTokCache.clear(); remoteTokCache.set(n, s); }
+            if (s === undefined) {
+                s = sessP + n;
+                if (!identity(s)) { bufTrustOk = false; return s; }
+                if (remoteTokCache.size >= 2048) remoteTokCache.clear();
+                remoteTokCache.set(n, s);
+            }
             return s;
         };
         const unitToken = (k: string): string => {
             let s = unitTokCache.get(k);
-            if (s === undefined) { s = sessDot + k; if (unitTokCache.size >= 512) unitTokCache.clear(); unitTokCache.set(k, s); }
+            if (s === undefined) {
+                s = sessDot + k;
+                if (!identity(s)) { bufTrustOk = false; return s; }
+                if (unitTokCache.size >= 512) unitTokCache.clear();
+                unitTokCache.set(k, s);
+            }
             return s;
         };
 
@@ -820,7 +847,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         }
         function clear(): void {
             buffer.length = 0; combatBuf.length = 0; splitBuf.length = 0;
-            bufPacket = -1; bufBad = false; flaw = false; foreign = 0; popHere = false;
+            bufPacket = -1; bufBad = false; bufTrustOk = true; flaw = false; foreign = 0; popHere = false;
             fUnits = null; fOwn = null; fDeltas = null; fEats = null; fGaps.length = 0;
         }
         function open(p: number): void { if (p !== bufPacket) { clear(); bufPacket = p; } }
@@ -884,10 +911,12 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 return;
             }
             let complete = true, births = 0, cells: TrophyOwnedCell[] | null = null, split: TrophySplitInteraction | null = null;
+            let worldCellsTrustOk = true;
             if (s.detail) {
                 /* while a remote cell may be a unit's, it is not proven independent */
                 if (flaw || (foreign && multibox) || (x && x.unexplained && (s.combat || s.split))) complete = false;
                 const L = lifeToken(), list = x ? x.cells : [];
+                if (!identity(L)) worldCellsTrustOk = false;
                 cells = [];
                 const born: string[] = [];
                 nextCells.clear();
@@ -895,28 +924,22 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     const n = list[i] as number, m = list[i + 1] as number;
                     nextCells.add(n);
                     const id = cellToken(n);
+                    if (!massOk(m)) worldCellsTrustOk = false;
                     cells.push(Object.freeze({ id, mass: m, owner: L }));
                     if (!seed && !prevCells.has(n)) born.push(id);
                 }
+                if (cells.length > limits.ownCellsMax) worldCellsTrustOk = false;
                 const swap = prevCells; prevCells = nextCells; nextCells = swap;
                 births = born.length;
                 if (s.split && !death) {
                     while (pending.length && t - (pending[0] as number) > (splitMs as number)) pending.shift();
-                    /* new own cells come from a split request or a pop (an own cell ate a virus), or
-                     * are the spawn's (the first world transaction of a life); exactly one request and
-                     * no pop near: that request's split, else nothing is said and the update is
-                     * incomplete when a request or nothing explains them.
-                     * Overlapping requests (#143): one cell before and one new cell is exactly one
-                     * split step (a split makes at most one new cell of each cell; two steps of one
-                     * cell make two or three), whichever pending request it answers. It is that
-                     * step's split; the oldest request is taken (requests act in the order sent) and
-                     * the later ones stay pending for their own cells. More cells before leave the
-                     * number of steps unknown: nothing is said, as for any other ambiguity */
                     if (born.length && lastCount > 0) {
                         const popNear = t - popAt <= (popMs as number);
                         const step = !popNear && born.length <= lastCount && (pending.length === 1 || (pending.length > 1 && lastCount === 1));
                         if (step) {
-                            split = Object.freeze({ kind: 'split' as const, owner: L, action: o.session + '.a' + (++actionSeq), children: Object.freeze(born), beforeMass: lastMass, beforeCount: lastCount });
+                            const actTok = o.session + '.a' + (++actionSeq);
+                            if (!identity(actTok) || !massOk(lastMass) || !countOk(lastCount)) worldCellsTrustOk = false;
+                            split = Object.freeze({ kind: 'split' as const, owner: L, action: actTok, children: Object.freeze(born), beforeMass: lastMass, beforeCount: lastCount });
                             pending.shift();
                         } else {
                             if (pending.length || !popNear) complete = false;
@@ -937,9 +960,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 stream: streamToken(), life: lifeToken(), owners: ownersOf(full),
                 spawnConfirmed: spawn, time: null, source: 'world', complete
             };
-            let trust = canTrustSession && !s.closed;
+            let trust = canTrustSession && !s.closed && bufTrustOk && worldCellsTrustOk;
             if (s.world) {
-                if (!(typeof mass === 'number' && Number.isFinite(mass) && mass >= 0 && mass <= 1e9 && Number.isSafeInteger(count) && count >= 0 && (!s.interval || (typeof dt === 'number' && Number.isFinite(dt) && dt >= 0)))) {
+                if (!(massOk(mass) && countOk(count) && (!s.interval || timeOk(dt)))) {
                     trust = false;
                 }
                 const wObj: Record<string, unknown> = { mass, count };
@@ -947,7 +970,17 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (s.interval) wObj.intervalMs = dt;
                 tx.world = Object.freeze(wObj);
             }
-            if (s.rank) tx.rank = rankView(t, !death && count > 0);
+            if (s.rank) {
+                const rk = rankView(t, !death && count > 0);
+                if (trust && !(countOk(rk.population) && countOk(rk.epoch) && countOk(rk.listed) && rk.listed <= 1000 &&
+                    (rk.owner === null || identity(rk.owner)) &&
+                    (rk.rank === null || (countOk(rk.rank) && rk.rank >= 1)) &&
+                    !(rk.outside && (rk.rank !== null || !rk.fresh || rk.listed < 1)) &&
+                    !(rk.rank !== null && rk.rank > rk.listed))) {
+                    trust = false;
+                }
+                tx.rank = rk;
+            }
             if (s.combat) tx.combat = Object.freeze(combatBuf.slice());
             if (s.split) tx.splitInteractions = Object.freeze(split ? [split as TrophySplitInteraction, ...splitBuf] : splitBuf.slice());
             if (s.consumption) tx.consumption = Object.freeze(buffer.slice());
@@ -965,7 +998,10 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     const inps = (tx.observed as TrophyObservedView).inputs;
                     if (inps) for (let i = 0; i < inps.length; i++) if ((inps[i] as TrophyInputIntent).life.length > 160) { trust = false; break; }
                 }
-                if (trust) trustedTx.set(msg, { observe: s.observe, cells: s.cells, interval: s.interval });
+                if (trust) trustedTx.set(msg, {
+                    world: s.world, cells: s.cells, interval: s.interval, rank: s.rank,
+                    combat: s.combat, split: s.split, consumption: s.consumption, observe: s.observe
+                });
             }
             try { s.sink.publish(msg); } catch (e) { /* the sink never throws; the game never sees it */ }
             clear();
@@ -974,18 +1010,33 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         /* the observed view of the update (contract 1.3.0): each requested family, the missing ones
          * listed as gaps (a death has no own cells after it) */
         const NONE: readonly never[] = Object.freeze([]);
+        const MISS_SOURCE = Object.freeze({ family: 'observe.source', reason: 'missing' as const });
+        const MISS_UNITS = Object.freeze({ family: 'observe.units', reason: 'missing' as const });
+        const MISS_OWN = Object.freeze({ family: 'observe.own-cells', reason: 'missing' as const });
+        const MISS_DELTAS = Object.freeze({ family: 'observe.cell-deltas', reason: 'missing' as const });
+        const MISS_EATS = Object.freeze({ family: 'observe.consumption', reason: 'missing' as const });
+        const MISS_PARTY = Object.freeze({ family: 'observe.party', reason: 'missing' as const });
+        const OVER_INPUT = Object.freeze({ family: 'observe.input', reason: 'overflow' as const });
+        function addGap(gaps: TrophyFamilyGap[] | null, item: TrophyFamilyGap): TrophyFamilyGap[] {
+            if (!gaps) return [item];
+            for (let i = 0; i < gaps.length; i++) if ((gaps[i] as TrophyFamilyGap).family === item.family) return gaps;
+            gaps.push(item);
+            return gaps;
+        }
         function observed(m: number, death: boolean): TrophyObservedView {
-            const gaps: TrophyFamilyGap[] = [];
-            for (const g of fGaps) if (m & (OBSERVE[g.family] || 0)) gaps.push(g);
-            const miss = (bit: number, id: string, have: boolean): void => { if ((m & bit) && !have && !gaps.some(g => g.family === id)) gaps.push(Object.freeze({ family: id, reason: 'missing' as const })); };
-            if (fInputsOver) gaps.push(Object.freeze({ family: 'observe.input', reason: 'overflow' as const }));
-            miss(F_SOURCE, 'observe.source', !!fSource);
-            miss(F_UNITS, 'observe.units', !!fUnits);
-            miss(F_OWN, 'observe.own-cells', !!fOwn || death);
-            miss(F_DELTAS, 'observe.cell-deltas', !!fDeltas);
-            miss(F_EATS, 'observe.consumption', !!fEats);
-            miss(F_PARTY, 'observe.party', !!fParty);
-            const view: Mutable<TrophyObservedView> = { incomplete: gaps.length ? Object.freeze(gaps) : NONE };
+            let gaps: TrophyFamilyGap[] | null = null;
+            for (let i = 0; i < fGaps.length; i++) {
+                const g = fGaps[i] as TrophyFamilyGap;
+                if (m & (OBSERVE[g.family] || 0)) gaps = addGap(gaps, g);
+            }
+            if (fInputsOver) gaps = addGap(gaps, OVER_INPUT);
+            if ((m & F_SOURCE) && !fSource) gaps = addGap(gaps, MISS_SOURCE);
+            if ((m & F_UNITS) && !fUnits) gaps = addGap(gaps, MISS_UNITS);
+            if ((m & F_OWN) && !fOwn && !death) gaps = addGap(gaps, MISS_OWN);
+            if ((m & F_DELTAS) && !fDeltas) gaps = addGap(gaps, MISS_DELTAS);
+            if ((m & F_EATS) && !fEats) gaps = addGap(gaps, MISS_EATS);
+            if ((m & F_PARTY) && !fParty) gaps = addGap(gaps, MISS_PARTY);
+            const view: Mutable<TrophyObservedView> = { incomplete: gaps ? Object.freeze(gaps) : NONE };
             if ((m & F_SOURCE) && fSource) view.source = fSource;
             if (m & F_UNITS) view.units = fUnits || NONE;
             if (m & F_OWN) view.ownCells = fOwn || NONE;
@@ -1189,6 +1240,11 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     if (ev.life !== life) return;
                     open(ev.packet);
                     if (buffer.length >= limits.consumptionMax) { bufBad = true; return; }
+                    if (!massOk(ev.mass) ||
+                        (ev.kind === 'eat' && ev.target !== 'food' && ev.target !== 'virus' && ev.target !== 'ejected' && ev.target !== 'cell' && ev.target !== 'ownUnit') ||
+                        (ev.kind === 'loss' && ev.by !== 'cell' && ev.by !== 'virus' && ev.by !== 'ownUnit' && ev.by !== 'unknown')) {
+                        bufTrustOk = false;
+                    }
                     buffer.push(ev.kind === 'eat' ? Object.freeze({ kind: 'eat' as const, target: ev.target, mass: ev.mass }) :
                         ev.kind === 'loss' ? Object.freeze({ kind: 'loss' as const, by: ev.by, mass: ev.mass }) :
                             ev.kind === 'merge' ? Object.freeze({ kind: 'merge' as const, mass: ev.mass }) : Object.freeze({ kind: ev.kind, mass: ev.mass }));
@@ -1241,24 +1297,38 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (x.eaterRole !== 'player' || !s.split) return;
                 foreign++;
                 if (!(x.eaterMass > 0)) { flaw = true; return; }
+                if (!massOk(x.eaterMass) || typeof x.ordinary !== 'boolean') bufTrustOk = false;
                 splitBuf.push(Object.freeze({ kind: 'virus' as const, eaterOwner: remoteOwner(x.eater), eater: cellToken(x.eater), virus: cellToken(x.victim), beforeMass: x.eaterMass, ordinaryNearby: x.ordinary }));
                 return;
             }
             if (x.victimRole === 'own') {
                 switch (x.eaterRole) {
                     case 'own':
-                        if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: L, kind: 'merge' as const, mass: x.mass }));
+                        if (s.combat) {
+                            if (!massOk(x.mass)) bufTrustOk = false;
+                            combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: L, kind: 'merge' as const, mass: x.mass }));
+                        }
                         return;
                     case 'player':
                         foreign++;
-                        if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: remoteOwner(x.eater), kind: 'loss' as const, mass: x.mass }));
+                        if (s.combat) {
+                            if (!massOk(x.mass)) bufTrustOk = false;
+                            combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: L, eaterOwner: remoteOwner(x.eater), kind: 'loss' as const, mass: x.mass }));
+                        }
                         if (s.split) {
-                            if (x.eaterMass > 0) splitBuf.push(Object.freeze({ kind: 'loss' as const, victimOwner: L, eaterOwner: remoteOwner(x.eater), victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass, eaterMass: x.eaterMass }));
+                            if (x.eaterMass > 0) {
+                                if (!massOk(x.mass) || !massOk(x.eaterMass)) bufTrustOk = false;
+                                splitBuf.push(Object.freeze({ kind: 'loss' as const, victimOwner: L, eaterOwner: remoteOwner(x.eater), victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass, eaterMass: x.eaterMass }));
+                            }
                             else flaw = true;
                         }
                         return;
                     case 'unknown':
-                        if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: o.session + '.x' + (++unknownSeq), victimOwner: L, eaterOwner: null, kind: 'unknown-loss' as const, mass: x.mass }));
+                        if (s.combat) {
+                            const unk = o.session + '.x' + (++unknownSeq);
+                            if (!massOk(x.mass) || !identity(unk)) bufTrustOk = false;
+                            combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: unk, victimOwner: L, eaterOwner: null, kind: 'unknown-loss' as const, mass: x.mass }));
+                        }
                         if (s.split) splitBuf.push(Object.freeze({ kind: 'unknown-loss' as const }));
                         return;
                     default:
@@ -1269,8 +1339,14 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             }
             if (x.eaterRole !== 'own') return;
             foreign++;
-            if (s.combat) combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: remoteOwner(x.victim), eaterOwner: L, kind: 'enemy' as const, mass: x.mass }));
-            if (s.split) splitBuf.push(Object.freeze({ kind: 'capture' as const, victimOwner: remoteOwner(x.victim), eaterOwner: L, victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass }));
+            if (s.combat) {
+                if (!massOk(x.mass)) bufTrustOk = false;
+                combatBuf.push(Object.freeze({ victim: cellToken(x.victim), eater: cellToken(x.eater), victimOwner: remoteOwner(x.victim), eaterOwner: L, kind: 'enemy' as const, mass: x.mass }));
+            }
+            if (s.split) {
+                if (!massOk(x.mass)) bufTrustOk = false;
+                splitBuf.push(Object.freeze({ kind: 'capture' as const, victimOwner: remoteOwner(x.victim), eaterOwner: L, victim: cellToken(x.victim), eater: cellToken(x.eater), mass: x.mass }));
+            }
         }
         function detail(x: Obs<'eat.detail' | 'cells' | 'split.sent'>): void {
             const s = sub;
@@ -1934,7 +2010,14 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (v.time !== null) { const t = obj(v.time); if (time(t.hi) < time(t.lo)) throw bad(); }
             const has = (view: string): boolean => g.views.has(view);
             const tr = source === 'world' ? trustedTx.get(m) : undefined;
-            const fast = !!tr && tr.observe === g.observe && tr.cells === g.cells && tr.interval === g.interval && !has('cooperativeMotion');
+            const fast = !!tr &&
+                (!has('world') || (tr.world && tr.cells === g.cells && tr.interval === g.interval)) &&
+                (!has('rank') || tr.rank) &&
+                (!has('combat') || tr.combat) &&
+                (!has('splitInteractions') || tr.split) &&
+                (!has('consumption') || tr.consumption) &&
+                (!has('observed') || tr.observe === g.observe) &&
+                !has('cooperativeMotion');
             let frame: Pending;
             if (source === 'board') {
                 frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, board: copyBoard(v.board) });
