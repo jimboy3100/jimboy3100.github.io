@@ -8,6 +8,7 @@ import path = require('node:path');
 import crypto = require('node:crypto');
 import childProcess = require('node:child_process');
 import i18nLib = require('../i18n/lib');
+import publication = require('../tools/publish-snapshot');
 const { createHash } = crypto;
 
 interface FontAssetItem {
@@ -299,13 +300,58 @@ function projectScope(page:string):string{
     if(page==='developers/videoskins.html')return 'Legend Mod video skin tutorial';
     return 'Legend Mod';
 }
-function localProjectRecords():{pages:string[];records:ProjectPageRecord[]}{
+interface ProjectSource {path:string;sha256:string;recordCount:number;recordsSha256:string}
+interface ProjectCache {version:number;generatorHash:string;localSources:ProjectSource[];records:ProjectPageRecord[]}
+const projectHash=(text:string|Buffer):string=>createHash('sha256').update(text).digest('hex');
+function projectRecordFields(r:ProjectPageRecord):ProjectPageRecord{
+    return {title:r.title,body:r.body,scope:r.scope,url:r.url,archival:r.archival};
+}
+function projectRecordsHash(records:readonly ProjectPageRecord[]):string{
+    return projectHash(JSON.stringify(records.map(projectRecordFields)));
+}
+function validProjectRecord(r:ProjectPageRecord,scope:string,url:string,archival:boolean):boolean{
+    return !!r&&typeof r.title==='string'&&r.title.length<=230&&!!r.title.trim()&&
+        typeof r.body==='string'&&r.body.length<=850&&!!r.body.trim()&&
+        r.scope===scope&&r.url===url&&r.archival===archival;
+}
+function reusableProjectRecords(source:ProjectSource|undefined, records:ProjectPageRecord[], page:string, sha256:string):boolean{
+    const url='https://www.legendmod.ml/'+(page==='index.html'?'':page);
+    const archival=page.startsWith('Lc/')&&page!=='Lc/LcPartyMode.html';
+    return !!source&&source.path===page&&source.sha256===sha256&&
+        source.recordCount===records.length&&records.length<=1800&&
+        records.every(r=>validProjectRecord(r,projectScope(page),url,archival))&&
+        source.recordsSha256===projectRecordsHash(records);
+}
+function localProjectPages():string[]{
     const articleDir=path.join(root,'Lc/articles');
     const articles=fs.readdirSync(articleDir,{withFileTypes:true}).filter(e=>e.isFile()&&/^[a-z0-9-]+\.html$/i.test(e.name)).map(e=>'Lc/articles/'+e.name).sort();
-    const listed=[...projectPages,...articles];
-    const records=listed.flatMap(page=>extractProjectPage(read(page),projectScope(page),'https://www.legendmod.ml/'+(page==='index.html'?'':page),
-        page.startsWith('Lc/')&&page!=='Lc/LcPartyMode.html'));
-    return {pages:listed,records};
+    return [...projectPages,...articles];
+}
+function localProjectRecords(cache:ProjectCache|undefined,readPage:Reader):{pages:string[];sources:ProjectSource[];records:ProjectPageRecord[];reused:number}{
+    const listed=localProjectPages(), sources:ProjectSource[]=[], records:ProjectPageRecord[]=[];
+    const prior=new Map<string,ProjectSource>(), byUrl=new Map<string,ProjectPageRecord[]>();
+    if(cache){
+        for(const s of cache.localSources)if(s&&typeof s.path==='string')prior.set(s.path,s);
+        for(const r of cache.records){
+            if(!r||typeof r.url!=='string')continue;
+            const group=byUrl.get(r.url)||[];
+            group.push(r);
+            byUrl.set(r.url,group);
+        }
+    }
+    let reused=0;
+    for(const page of listed){
+        const html=readPage(page),sha256=projectHash(html);
+        const url='https://www.legendmod.ml/'+(page==='index.html'?'':page),old=byUrl.get(url)||[];
+        let extracted:ProjectPageRecord[];
+        if(reusableProjectRecords(prior.get(page),old,page,sha256)){
+            extracted=old.map(projectRecordFields);
+            reused++;
+        }else extracted=extractProjectPage(html,projectScope(page),url,page.startsWith('Lc/')&&page!=='Lc/LcPartyMode.html');
+        sources.push({path:page,sha256,recordCount:extracted.length,recordsSha256:projectRecordsHash(extracted)});
+        records.push(...extracted);
+    }
+    return {pages:listed,sources,records,reused};
 }
 function refreshProjectHelp(checkout:string):ProjectSnapshot{
     const git=(...args:string[])=>childProcess.execFileSync('git',['-C',checkout,...args],{encoding:'utf8',maxBuffer:8*1024*1024}).trimEnd();
@@ -323,19 +369,45 @@ function projectKnowledge(check:boolean,argv:readonly string[]):void {
         const snapshot=refreshProjectHelp(path.resolve(argv[opt+1]!));
         fs.writeFileSync(path.join(root,externalKnowledgeFile),JSON.stringify(snapshot,null,2)+'\n');
     }
-    const snapshot=JSON.parse(read(externalKnowledgeFile)) as ProjectSnapshot;
+    const before=new Map<string,string|null>();
+    const readSnapshot=(p:string):string=>{
+        const file=path.join(root,p), bytes=fs.readFileSync(file);
+        before.set(file,projectHash(bytes));
+        return bytes.toString('utf8').replace(/\r\n/g,'\n');
+    };
+    const externalText=readSnapshot(externalKnowledgeFile);
+    const snapshot=JSON.parse(externalText) as ProjectSnapshot;
     if(!/^[a-f0-9]{40}$/.test(snapshot.revision)||JSON.stringify(snapshot.pages)!==JSON.stringify(helpKnowledgePages)||!Array.isArray(snapshot.records)||
-        snapshot.records.some(r=>r.scope!=='Expanding Land help'||!helpKnowledgePages.some(p=>r.url==='https://help.expanding.land/'+(p==='index.html'?'':p))||!r.title||!r.body||r.body.length>850))
+        snapshot.records.length>1800||snapshot.records.some(r=>!helpKnowledgePages.some(p=>validProjectRecord(r,'Expanding Land help','https://help.expanding.land/'+(p==='index.html'?'':p),p==='changelog.html'))))
         throw Error('Invalid public help snapshot');
-    const local=localProjectRecords();
-    const records=[...local.records,...snapshot.records];
-    if(records.length>1800||local.records.length<50||!snapshot.records.length)throw Error('Unexpected public project knowledge coverage');
-    const output=JSON.stringify({version:1,localPages:local.pages,externalRevision:snapshot.revision,externalPages:snapshot.pages,records})+'\n';
-    if(Buffer.byteLength(output)>750*1024)throw Error('Project knowledge byte budget exceeded');
+    const generatorBytes=fs.readFileSync(__filename);
+    before.set(__filename,projectHash(generatorBytes));
+    const generatorHash=projectHash(generatorBytes.toString('utf8').replace(/\r\n/g,'\n'));
     const target=path.join(root,projectKnowledgeFile);
-    if(check){if(read(projectKnowledgeFile)!==output)throw Error('Stale project page knowledge; run build-public-versions.cjs');}
-    else if(!fs.existsSync(target)||read(projectKnowledgeFile)!==output)fs.writeFileSync(target,output);
-    console.log('Project page knowledge: '+local.pages.length+' local, '+snapshot.pages.length+' external pages, '+records.length+' records'+(check?' verified':' generated'));
+    const previous=fs.existsSync(target)?readSnapshot(projectKnowledgeFile):null;
+    if(previous===null)before.set(target,null);
+    let cache:ProjectCache|undefined;
+    if(!check&&!argv.includes('--all')){
+        try{
+            const candidate=JSON.parse(previous||'null') as ProjectCache|null;
+            if(candidate&&candidate.version===1&&candidate.generatorHash===generatorHash&&Array.isArray(candidate.localSources)&&candidate.localSources.length<=1800&&Array.isArray(candidate.records)&&candidate.records.length<=1800)cache=candidate;
+        }catch{/* Missing or obsolete cache: re-extract all local pages. */}
+    }
+    const local=localProjectRecords(cache,readSnapshot);
+    const records=[...local.records,...snapshot.records].map(r=>{
+        const url=new URL(r.url);
+        return {...projectRecordFields(r),sourcePath:url.pathname.slice(1)||'index.html',
+            contentSha256:createHash('sha256').update(r.body,'utf8').digest('hex')};
+    });
+    if(records.length>1800||local.records.length<50||!snapshot.records.length)throw Error('Unexpected public project knowledge coverage');
+    const output=JSON.stringify({version:1,generatorHash,localPages:local.pages,localSources:local.sources,externalRevision:snapshot.revision,externalSnapshotSha256:projectHash(externalText),externalPages:snapshot.pages,records})+'\n';
+    if(Buffer.byteLength(output)>750*1024)throw Error('Project knowledge byte budget exceeded');
+    if(check){if(previous!==output)throw Error('Stale project page knowledge; run build-public-versions.cjs');}
+    else{
+        if(JSON.stringify(local.pages)!==JSON.stringify(localProjectPages()))throw Error('Project page inventory changed during generation');
+        publication.publishSnapshot(root,[{output:projectKnowledgeFile,bytes:output}],before);
+    }
+    console.log('Project page knowledge: '+local.pages.length+' local, '+snapshot.pages.length+' external pages, '+records.length+' records, '+local.reused+' pages reused'+(check?' verified':' generated'));
 }
 
 function main(argv: readonly string[]): void {
@@ -397,6 +469,6 @@ function main(argv: readonly string[]): void {
     console.log('Public asset versions: ' + count + ' references' + (check ? ' verified' : ' updated'));
 }
 
-const api = { pages, translationPages, bridgePages, contentVersion, assetVersions, translationStamper, bridgeStamper, extractProjectPage, projectKnowledge };
+const api = { pages, translationPages, bridgePages, contentVersion, assetVersions, translationStamper, bridgeStamper, extractProjectPage, projectKnowledge, projectRecordsHash, reusableProjectRecords };
 export = api;
 if (require.main === module) main(process.argv.slice(2));

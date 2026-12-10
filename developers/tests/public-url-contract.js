@@ -8,6 +8,119 @@ const path = require("node:path");
 const vm = require("node:vm");
 const crypto = require("node:crypto");
 const childProcess = require("node:child_process");
+function legendAiQuality() {
+    const { performance } = require('node:perf_hooks');
+    const { gzipSync } = require('node:zlib');
+    /* Opt-in full-corpus assistant QA; no browser, network or production changes. */
+    const root = path.resolve(__dirname, '../..');
+    const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+    const api = require('../../lib/lm-knowledge-assistant.js');
+    const source = read('lib/lm-knowledge-assistant.js');
+    const boundary = source.indexOf('const guideGroups =');
+    assert(boundary > 0, 'production test seam changed');
+    const sandbox = { api: undefined };
+    vm.runInNewContext(source.slice(0, boundary) + 'globalThis.api={collect,collectText,createIndex,planAnswer,nativeRetrieve,codeCandidates,catalogCandidates};})();', sandbox);
+    const manifest = JSON.parse(read('knowledge/api.json'));
+    const paths = manifest.resources.map(r => new URL(r.url)).filter(u => u.hostname === 'www.legendmod.ml' && /^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)).map(u => u.pathname);
+    assert.equal(new Set(paths).size, paths.length, 'manifest JSON paths unique');
+    const payloads = [...paths, '/llms-full.txt'].map(p => ({ p, text: read(p.slice(1)) }));
+    const bytes = payloads.reduce((n, p) => n + Buffer.byteLength(p.text), Buffer.byteLength(read('knowledge/api.json')));
+    const gzipBytes = payloads.reduce((n, p) => n + gzipSync(p.text).length, gzipSync(read('knowledge/api.json')).length);
+    function build() {
+        const records = payloads.flatMap(({ p, text }) => p.endsWith('.txt') ? api.collectText(text) : api.collect(JSON.parse(text), p));
+        return api.createIndex(records);
+    }
+    const cold = [];
+    let idx = build();
+    for (let i = 0; i < 5; i++) {
+        const t = performance.now();
+        idx = build();
+        cold.push(performance.now() - t);
+    }
+    const clan = '/Lc/Lc.html', history = '/Lc/Afewthings.html';
+    const cases = [
+        { id: 'LM-ID', q: 'What is Legend Mod?', pattern: /browser|client|mod/i },
+        { id: 'LM-URL', q: 'What is the official Legend Mod website?', link: 'https://www.legendmod.ml/' },
+        { id: 'LM-PLAY', q: 'How can I play without installation?', link: 'https://www.legendmod.ml/play.html' },
+        { id: 'LC-ID', q: 'What is Legend Clan?', link: clan, pattern: /clan/i },
+        { id: 'LC-ABBR', q: 'What is LC?', link: clan, pattern: /clan/i },
+        { id: 'LC-URL', q: 'What is the Legend Clan website?', link: clan },
+        { id: 'LC-DATE', q: 'When was Legend Clan founded?', link: history, pattern: /12\/11\/2016/ },
+        { id: 'LC-JOIN', q: 'How can I join Legend Clan?', link: clan, pattern: /join|discord|recruit/i },
+        { id: 'LC-RULES', q: 'What are the rules of Legend Clan?', link: '/Lc/rules.html', pattern: /rules|guidelines/i },
+        { id: 'LC-ROSTER', q: 'Who are the published Legend Clan members?', link: '/Lc/members.html' },
+        { id: 'EL-ID', q: 'What is Expanding Land?', pattern: /circular|arena|cell game/i },
+        { id: 'EL-URL', q: 'What is the official Expanding Land website?', link: 'https://expanding.land/' },
+        { id: 'EL-HELP', q: 'Where is the Expanding Land help guide?', link: 'help.expanding.land/' },
+        { id: 'EL-MAP', q: 'What is the dynamic map in Expanding Land?', pattern: /0\.25|8x|expand|contract/i },
+        { id: 'EL-BOTS', q: 'Are all opponents in Expanding Land human?', pattern: /bot/i },
+        { id: 'LM-MB', q: 'How many players can I use in multibox?', pattern: /[26].{0,15}[26]|six|maximum.{0,12}6/i },
+        { id: 'LM-FM', q: 'Can I use Full Map in Teams?', pattern: /not available|not supported|unavailable/i },
+        { id: 'LM-COMB', q: 'Can I use Multibox and Full Map together?', pattern: /full map/i },
+        { id: 'LM-FPS', q: 'What is the default FPS cap?', pattern: /fps|frame rate/i },
+        { id: 'LM-RELOAD', q: 'Does anti-aliasing require a reload?', pattern: /reload/i },
+        { id: 'LM-KEY', q: 'What is the hotkey for line split?', pattern: /line split/i },
+        { id: 'LM-TYPO', q: 'What is multibxo?', pattern: /multibox/i },
+        { id: 'LC-TYPO', q: 'When was Legnd Clan founded?', link: history, pattern: /12\/11\/2016/ },
+        { id: 'EL-TYPO', q: 'What is Expnding Land?', pattern: /circular|arena|cell game/i },
+        { id: 'EL-MERGE', q: 'How does the merge timer work?', pattern: /merge|rejoin/i },
+        { id: 'LM-REPLAY', q: 'What is Replay Studio?', pattern: /replay/i },
+        { id: 'LM-ARCH', q: 'Which file is the main Legend Mod engine?', pattern: /ogario\.v4\.js/i },
+        { id: 'LM-API', q: 'What is the LMEvents API?', pattern: /LMEvents/i },
+        { id: 'GR-RAW', q: 'Πότε ιδρύθηκε το Legend Clan;', link: history, pattern: /12\/11\/2016/ },
+        { id: 'ES-RAW', q: '¿Cuándo se fundó Legend Clan?', link: history, pattern: /12\/11\/2016/ },
+        { id: 'FR-RAW', q: 'Quel est le site officiel de Legend Clan ?', link: clan },
+        { id: 'UNKNOWN', q: 'What is the capital of Antarctica?', unknown: true },
+        { id: 'SOCIAL', q: 'Who are you?', intro: 'Identity' }
+    ];
+    function evaluate(c, prior = '') {
+        const t = performance.now(), a = api.planAnswer(idx, c.q, prior), ms = performance.now() - t;
+        const native = sandbox.api.nativeRetrieve(idx, c.q, prior, a);
+        const match = (d) => (!c.source || d.source === c.source) && (!c.link || d.link === c.link || (!c.link.startsWith('https://') && d.link.includes(c.link))) && (!c.pattern || c.pattern.test(d.title + ' ' + d.body));
+        const actionHit = !!c.link && !c.pattern && !!a.actions?.some(x => x.url === c.link);
+        const top = a.docs[0];
+        const status = c.unknown ? (a.docs.length ? 'MISS' : 'PASS') : c.intro ? (a.intro === c.intro && !a.docs.length ? 'PASS' : 'MISS') : actionHit || !!top && match(top) ? 'PASS' : a.docs.slice(1).some(match) || a.evidence?.some(match) ? 'ALT' : 'MISS';
+        return { result: { id: c.id, q: c.q, prior, status, kind: a.kind, top: top?.title || a.intro || '', source: top?.source || '', links: [...a.docs.map(d => d.link), ...(a.actions || []).map(x => x.url)].filter(Boolean), nativeHit: !c.unknown && !c.intro && native.some(match), ms }, next: a.kind === 'parts' ? '' : top?.title || prior };
+    }
+    const results = cases.map(c => evaluate(c).result);
+    for (const [prefix, first] of [['THREAD-LC', 'What is LC?'], ['THREAD-CLAN', 'What is Legend Clan?']]) {
+        let prior = '';
+        for (const c of [
+            { id: prefix + '-1', q: first, link: clan, pattern: /clan/i },
+            { id: prefix + '-2', q: 'What is their website?', link: clan },
+            { id: prefix + '-3', q: 'When was it founded?', link: history, pattern: /12\/11\/2016/ },
+            { id: prefix + '-4', q: 'How can I join?', link: clan, pattern: /join|discord|recruit/i }
+        ]) {
+            const r = evaluate(c, prior);
+            results.push(r.result);
+            prior = r.next;
+        }
+    }
+    const registry = JSON.parse(read('knowledge/source-index.json'));
+    const technical = [
+        ['TECH-1', 'Which file defines lmPlayGate?', 'LMexpress/engine/core/multibox/mb-camera-hud.ts'],
+        ['TECH-2', 'Where is drawGhostCells implemented?', 'LMexpress/engine/core/render/render-2d-overlays.ts'],
+        ['TECH-3', 'Which file contains planAnswer?', 'lib/lm-knowledge-assistant.ts'],
+        ['TECH-4', 'Where is hotkeysCommand.ts defined?', 'LMexpress/engine/hotkeysCommand.ts'],
+        ['TECH-5', 'Which file defines the settings schema map-settings.ts?', 'LMexpress/engine/core/settings/map-settings.ts']
+    ].map(([id, q, expected]) => { assert(id && q && expected); assert(fs.existsSync(path.join(root, expected)), expected + ' exists'); const t = performance.now(); const catalog = JSON.parse(read('knowledge/repository-index.json')); const candidates = [...new Set([...sandbox.api.catalogCandidates(catalog, q).map(h => h.path), ...sandbox.api.codeCandidates(registry, q, '')])]; return { id, q, expected, candidates, status: candidates.includes(expected) ? 'PASS' : 'MISS', indexed: registry.files.some(f => f.source === expected), ms: performance.now() - t }; });
+    const warm = [];
+    for (let i = 0; i < 3; i++)
+        for (const c of cases) {
+            const t = performance.now();
+            api.planAnswer(idx, c.q, '');
+            warm.push(performance.now() - t);
+        }
+    function summary(xs) { const s = [...xs].sort((a, b) => a - b); return { samples: s.length, p50: s[Math.ceil(s.length * .5) - 1], p95: s[Math.ceil(s.length * .95) - 1], max: s[s.length - 1] }; }
+    const report = { revision: childProcess.execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version, platform: process.platform, assets: payloads.length + 1, bytes, gzipBytes, documents: idx.docs.length, facts: [...idx.facts.values()].reduce((n, f) => n + f.length, 0), codeIndex: { registered: registry.registeredFiles, indexed: registry.indexedFiles, bytes: Buffer.byteLength(read('knowledge/source-index.json')) }, cold: summary(cold), warm: summary(warm), results, technical };
+    console.log(JSON.stringify(report, null, 2));
+    if (process.argv.includes('--strict') && (results.some(r => r.status !== 'PASS') || technical.some(r => r.status !== 'PASS')))
+        process.exitCode = 1;
+}
+if (process.argv.includes('--legend-ai-quality')) {
+    legendAiQuality();
+    process.exit(process.exitCode || 0);
+}
 const R = require('../audit/references');
 const cfg = { own: new Set(['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io']), mirror: new Set(['jimboy3000.github.io']), ownRepo: 'jimboy3100/jimboy3100.github.io' };
 const targetPath = 'LMexpress/mobileApp/LegendMod-Android.apk';

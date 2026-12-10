@@ -8,6 +8,7 @@
     interface KaAction {
         label: string;
         url: string;
+        text?: string;
     }
     interface KaPresetValue {
         label: string;
@@ -551,8 +552,55 @@
     // A small explicit dialogue tree. Every terminal instruction has a public source.
     const diagnostic=(intro: string,choices: Array<[string, string]>): KaAnswer=>({kind:'diagnostic',intro,docs:[],choices:choices.map(([label,query])=>({label,query}))});
     const installChoices: Array<[string, string]>=[['InstallPermissionChoice','Userscript permission troubleshooting'],['InstallMissingChoice','Installed mod not appearing'],['InstallQuestion','How do I install Legend Mod?'],['PlayBrowserChoice','How do I play without installation?']];
+    // Resolve public project identity before retrieval. URLs stay owned by resource records.
+    const projectNames = ['Legend Clan','Legend Mod','Expanding Land','Legend Mobile','Legend Express'] as const;
+    function projectMentions(text: string): string[] {
+        const q=' '+norm(text)+' ', tokens=q.trim().split(' ');
+        const named=projectNames.filter(name=>{
+            const parts=norm(name).split(' ');
+            return q.includes(' '+parts.join(' ')+' ')||tokens.some((w,i)=>{
+                const next=tokens[i+1];if(!next)return false;
+                return (w===parts[0]&&next.length>=4&&oneEdit(next,parts[1]!))||
+                    (next===parts[1]&&w.length>=4&&oneEdit(w,parts[0]!));
+            });
+        });
+        const abbreviations=projectNames.filter(name=>{
+            const alias=name==='Legend Clan'?'LC':name==='Legend Mod'?'LM':name==='Expanding Land'?'EL':'';
+            if(!alias)return false;
+            return new RegExp('\\b'+alias+'\\b').test(text)||
+                (!named.length&&/^(?:what|who|where|when|how|tell|show|give|is|compare|website)\b/i.test(q.trim())&&tokens.includes(alias.toLowerCase()))||
+                q.trim()===alias.toLowerCase();
+        });
+        return [...new Set([...named,...abbreviations])];
+    }
     function contextualQuestion(question: string,previous: string): string{
         const q=norm(question),p=norm(previous);
+        const explicit=projectMentions(question), prior=projectMentions(previous);
+        if(explicit.length===1){
+            const name=explicit[0]!;
+            // The browser translator normally handles these languages. Recognize
+            // common factual intents even when its model is unavailable.
+            if(/(?:\u03b9\u03b4\u03c1\u03c5\u03b8\u03b7\u03ba|\u03b9\u03b4\u03c1\u03c5\u03c3\u03b7|fundo|fundad|fonde|gegrundet|gegrundung|fundat|fondat|\u043e\u0441\u043d\u043e\u0432\u0430|\u5efa\u7acb|\u6210\u7acb|\u5275\u7acb)/iu.test(q))return 'When was '+name+' founded?';
+            if(/(?:\u03b9\u03c3\u03c4\u03bf\u03c3\u03b5\u03bb\u03b9\u03b4|\u03b9\u03c3\u03c4\u03bf\u03c4\u03bf\u03c0|pagina web|sitio web|site officiel|site web|offizielle webseite|webseite oficial|\u043e\u0444\u0438\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0430\u0439\u0442|\u5b98\u65b9\u7f51\u7ad9|\u516c\u5f0f\u30b5\u30a4\u30c8)/iu.test(q))return 'What is the official website of '+name+'?';
+            if(!q.includes(norm(name))){
+                const parts=norm(name).split(' '), tokens=q.split(' ');
+                const alias=name==='Legend Clan'?'lc':name==='Legend Mod'?'lm':name==='Expanding Land'?'el':'';
+                if(alias&&tokens.includes(alias))return q.replace(new RegExp('\\b'+alias+'\\b'),name);
+                for(let i=0;i<tokens.length-1;i++){
+                    if((tokens[i]===parts[0]&&oneEdit(tokens[i+1]!,parts[1]!))||(tokens[i+1]===parts[1]&&oneEdit(tokens[i]!,parts[0]!))){
+                        tokens.splice(i,2,name);return tokens.join(' ');
+                    }
+                }
+            }
+        }
+        // Only resolve a reference when a unique project is known and no new project is named.
+        if(!explicit.length&&prior.length===1){
+            const name=prior[0]!;
+            if(/\b(?:their|its|his|her)\s+(?:official\s+)?(?:website|site|url|link|homepage|history|rules|members|roster|founder)\b/.test(q)||
+                /^(?:and )?(?:when (?:was|were) (?:it|they) (?:founded|created|established|started)|how (?:can|do) i join(?: (?:it|them))?|who founded (?:it|them)|what are (?:its|their) rules|(?:website|site|url|link|homepage|history|rules|members|roster))$/.test(q)){
+                return question.replace(/\b(?:their|its|his|her)\b/i,name).replace(/\b(?:it|they|them)\b/i,name)+(/\b(?:their|its|his|her|it|they|them)\b/.test(q)?'':' '+name);
+            }
+        }
         if(/\bmultibox\b/.test(p)||/^maximum multibox players/.test(p)){
             if(/^(?:and )?(?:how many(?: players)?|what is the (?:maximum|limit)|what s the limit)$/.test(q))return 'How many players can I use in multibox?';
             if(/^(?:and )?(?:how (?:do|can) i switch(?: players)?|what key(?: switches players)?)$/.test(q))return 'What key switches players?';
@@ -725,11 +773,30 @@
         }
         return selected;
     }
+    function projectResourceAnswer(index: KaIndex,question: string): KaAnswer | null {
+        const projects=projectMentions(question);
+        if(projects.length!==1)return null;
+        const name=projects[0]!, q=norm(question);
+        const identity=index.docs.find(d=>d.source==='/knowledge/resources.json'&&d.title===name&&d.link.startsWith('https://'));
+        if(!identity)return null;
+        const remainder=q.replace(norm(name),'').trim();
+        if(/^(?:what is|what s|who is|tell me about|what does|what does stand for|meaning of|)$/.test(remainder)){
+            return {kind:'composition',docs:[identity],actions:[{label:'ReadMore',text:identity.title,url:identity.link}]};
+        }
+        const tokens=words(remainder);
+        const website=tokens.some(w=>['website','site','url','link','homepage','portal'].includes(w));
+        if(!website||tokens.some(w=>!['website','site','url','link','homepage','portal','official','public','address','their','its','s','visit','open','show','give'].includes(w)))return null;
+        const records=[identity];
+        const portal=index.docs.find(d=>d.source===identity.source&&d.title===name+' portal'&&d.link.startsWith('https://'));
+        if(portal&&portal.link!==identity.link)records.push(portal);
+        return {kind:'composition',docs:records.map(d=>({...d,body:d.link})),actions:records.map(d=>({label:'ReadMore',text:d.title,url:d.link}))};
+    }
     function planAnswer(index: KaIndex,question: string,previous=''): KaAnswer {
         question=contextualQuestion(question,previous);
         const q=norm(question);
         const social=conversationIntent(question);
         if(social?.kind==='conversation')return social;
+        const resource=projectResourceAnswer(index,question);if(resource)return resource;
         const project=projectSearch(index,question,previous);
         if(project.length)return {kind:'retrieval',docs:project};
         const setup=setupAnswer(index,q);if(setup)return setup;
@@ -1099,6 +1166,8 @@
     // Generated from the canonical compiler registry by the existing build.
     // Technical reads stay restricted to public presentation and feature modules.
     const codeIndexPath='/knowledge/source-index.json';
+    const repositoryIndexPath='/knowledge/repository-index.json';
+    const repositoryIndexByteLimit=2*1024*1024;
     const codeFileLimit=3, codeByteLimit=256*1024, codeIndexByteLimit=1024*1024, codeBudgetMs=4500;
     type KaCodeSymbol = [string,number,number,string];
     interface KaCodeFile {source:string;sha256:string;lines:number;symbols:KaCodeSymbol[]}
@@ -1200,9 +1269,70 @@
         return {title:path+' '+range,body:body.trimEnd(),context:(hash?'Hash-verified published TypeScript source; ':'Published TypeScript source excerpt; ')+(symbol?symbol[3]+' '+symbol[0]+'; ':'')+path+' '+range+(hash?'; SHA-256 '+hash.slice(0,12):''),source:'/'+path,
             link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+path+'#'+range,updated:'',rank:0};
     }
-    async function readPublicCodeText(path: string, signal: AbortSignal): Promise<string> {
-        if(path!==codeIndexPath&&(!path.startsWith('/')||!publicCodePath(path.slice(1))))throw Error('Not a public source path');
-        const limit=path===codeIndexPath?codeIndexByteLimit:codeByteLimit;
+    // The catalog is discovery data, not permission to read arbitrary paths.
+    // Preserve the existing source-body allowlist and separately allow public docs.
+    function publicCatalogPath(path: unknown): path is string {
+        if(typeof path!=='string'||path.length>220||!/^[-A-Za-z0-9_./]+$/.test(path)||
+            path.startsWith('/')||path.split('/').some(part=>!part||part==='.'||part==='..'||part.startsWith('.')))return false;
+        if(/(?:^|[-_/.])(?:auth|captcha|credential|secret|token|payment|admin|ban|relay|socket|protocol|packet|cipher|crypto|server|login|account|monitor|cloud|userscripts|inject|bootstrap|exploit|fixture|private|temp)(?:[-_/.]|$)/i.test(path))return false;
+        return /\.(?:tsx?|cts|js|cjs|mjs|css|html|md|txt|json|jsonld|ttl|rdf)$/i.test(path);
+    }
+    function publicEditorialPath(path: string): boolean {
+        return publicCatalogPath(path)&&/\.(?:md|txt)$/i.test(path)&&
+            /^(?:[A-Za-z0-9_-]+\.(?:md|txt)$|(?:developers|LMexpress|lib|Lc|LMmobile|skins|themes)\/[A-Za-z0-9_./-]+\.(?:md|txt)$)/.test(path);
+    }
+    interface KaCatalogFile {paths:string[];kind:string;sha256:string;bytes:number;lines:number;symbols?:KaCodeSymbol[];headings?:Array<[string,number]>}
+    interface KaCatalog {version:1;repository:string;files:KaCatalogFile[]}
+    function catalogRecords(value: unknown): KaCatalogFile[] {
+        if(!value||typeof value!=='object')return [];
+        const d=value as Partial<KaCatalog>;
+        if(d.version!==1||d.repository!=='jimboy3100/jimboy3100.github.io'||!Array.isArray(d.files)||d.files.length>2500)return [];
+        const out:KaCatalogFile[]=[];
+        for(const f of d.files){
+            if(!f||!Array.isArray(f.paths)||!f.paths.length||f.paths.length>200||
+                !['source','documentation','history','page','data'].includes(f.kind)||
+                typeof f.sha256!=='string'||!/^[a-f0-9]{64}$/.test(f.sha256)||
+                !Number.isSafeInteger(f.bytes)||f.bytes<1||!Number.isSafeInteger(f.lines)||f.lines<1)continue;
+            const paths=f.paths.filter(publicCatalogPath);
+            if(!paths.length)continue;
+            const symbols=Array.isArray(f.symbols)?f.symbols.slice(0,256).filter(v=>Array.isArray(v)&&v.length===4&&typeof v[0]==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{1,95}$/.test(v[0])&&Number.isSafeInteger(v[1])&&Number.isSafeInteger(v[2])&&v[1]>=1&&v[2]>=v[1]&&v[2]<=f.lines&&['class','interface','type','function','method'].includes(v[3])):[];
+            const headings=Array.isArray(f.headings)?f.headings.slice(0,48).filter(v=>Array.isArray(v)&&typeof v[0]==='string'&&v[0].length<=240&&Number.isSafeInteger(v[1])&&v[1]>=1&&v[1]<=f.lines):[];
+            out.push({...f,paths,symbols,headings});
+        }
+        return out;
+    }
+    interface KaCatalogHit {file:KaCatalogFile;path:string;heading?:[string,number] | undefined;symbol?:KaCodeSymbol | undefined;score:number}
+    function catalogCandidates(value: unknown, question: string):KaCatalogHit[] {
+        const q=norm(question),tokens=new Set(codeTerms(question)),raw=question.toLowerCase(),out:KaCatalogHit[]=[];
+        if(!tokens.size)return out;
+        for(const file of catalogRecords(value)){
+            let best:KaCatalogHit|undefined;
+            for(const path of file.paths){
+                const name=path.split('/').pop()!, stem=norm(name.replace(/\.[^.]+$/,'')), terms=words(stem);
+                const hits=terms.filter(t=>tokens.has(t));
+                let score=raw.includes(path.toLowerCase())||raw.includes(name.toLowerCase())?160:0;
+                if(stem.length>=5&&(' '+q+' ').includes(' '+stem+' '))score+=35;
+                if(hits.length>=2)score+=hits.length*9;
+                const symbol=codeSymbolMatch({source:path,sha256:file.sha256,lines:file.lines,symbols:file.symbols||[]},question);
+                if(symbol)score+=60+words(symbol[0]).length*10;
+                let heading:[string,number]|undefined,headingScore=0;
+                for(const h of file.headings||[]){
+                    const hs=words(h[0]), matched=hs.filter(t=>tokens.has(t)).length;
+                    const candidate=hs.length>=2&&matched>=2?matched*12:0;
+                    if(candidate>headingScore){headingScore=candidate;heading=h;}
+                }
+                score+=headingScore;
+                // Prefer implementation owners unless the user asks for tests or benchmarks.
+                if(/^developers\/(?:tests|bench)\//.test(path)&&!/\b(?:test|tests|regression|benchmark|benchmarks)\b/i.test(question))score-=100;
+                if(score>=24&&(!best||score>best.score))best={file,path,heading,symbol,score};
+            }
+            if(best)out.push(best);
+        }
+        return out.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)).slice(0,3);
+    }
+    async function readPublicCodeText(path: string, signal: AbortSignal, editorial=false): Promise<string> {
+        if(path!==codeIndexPath&&path!==repositoryIndexPath&&(!path.startsWith('/')||!(publicCodePath(path.slice(1))||(editorial&&publicEditorialPath(path.slice(1))))))throw Error('Not a public source path');
+        const limit=path===repositoryIndexPath?repositoryIndexByteLimit:path===codeIndexPath?codeIndexByteLimit:codeByteLimit;
         if(signal.aborted)throw Error('cancelled');
         const response=await fetch(path,{credentials:'omit',cache:'no-cache',redirect:'error',signal});
         if(!response.ok||!response.body)throw Error('Source unavailable');
@@ -1220,6 +1350,40 @@
             }
             return text+decoder.decode();
         }finally{try{void reader.cancel().catch(()=>undefined);}catch(_){}}
+    }
+    async function repositoryEvidence(question:string,prior:string,outer:AbortSignal):Promise<KaRecord[]> {
+        if(outer.aborted)return [];
+        const topic=contextualQuestion(question,prior);
+        const controller=new AbortController(),abort=()=>controller.abort();
+        outer.addEventListener('abort',abort,{once:true});
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+            const work=(async()=>{
+                const data:unknown=JSON.parse(await readPublicCodeText(repositoryIndexPath,controller.signal));
+                const hits=catalogCandidates(data,topic);
+                const records=await Promise.all(hits.map(async h=>{
+                    const path=h.path, f=h.file;
+                    const range=h.symbol?'#L'+h.symbol[1]+'-L'+h.symbol[2]:h.heading?'#L'+h.heading[1]:'';
+                    const link='https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+path+range;
+                    const meta:KaRecord={title:path,body:path+(h.symbol?': declaration '+h.symbol[0]:h.heading?': heading '+h.heading[0]:''),context:'Published repository catalog; discovery only, not verified implementation behavior',source:repositoryIndexPath,link,updated:'',rank:0};
+                    if(f.bytes>codeByteLimit||!globalThis.crypto?.subtle||(!publicCodePath(path)&&!publicEditorialPath(path)))return meta;
+                    try{
+                        const text=await readPublicCodeText('/'+path,controller.signal,true);
+                        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text.replace(/\r\n/g,'\n')));
+                        const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+                        if(hash!==f.sha256||controller.signal.aborted)return meta;
+                        if(publicCodePath(path))return codeExcerpt(path,text,topic,h.symbol,hash)||meta;
+                        const lines=text.replace(/\r\n/g,'\n').split('\n'),start=Math.max(0,(h.heading?.[1]||1)-1);
+                        const body=lines.slice(start,start+22).join('\n').slice(0,1600).trim();
+                        if(!body)return meta;
+                        return {...meta,title:path+(h.heading?': '+h.heading[0]:''),body,context:'Hash-verified published editorial documentation; historical text may not reflect current behavior',source:'/'+path};
+                    }catch(_){return meta;}
+                }));
+                return controller.signal.aborted?[]:records;
+            })().catch(()=>[]);
+            const deadline=new Promise<KaRecord[]>(resolve=>{controller.signal.addEventListener('abort',()=>resolve([]),{once:true});timer=setTimeout(()=>controller.abort(),codeBudgetMs);});
+            return await Promise.race([work,deadline]);
+        }finally{if(timer!==undefined)clearTimeout(timer);outer.removeEventListener('abort',abort);controller.abort();}
     }
     async function nativeCodeEvidence(question: string, prior: string, outer: AbortSignal): Promise<KaRecord[]> {
         if(!technicalQuestion(question)||outer.aborted)return [];
@@ -1678,7 +1842,7 @@
         if(seen.size)parent.append(sources);
     }
     function renderActions(parent: Element,answer: { actions?: KaAction[] | undefined; evidence?: KaRecord[] | undefined }){
-        if(answer.actions?.length){const links=el('div','lm-help-inline-links lm-help-action-links');for(const action of answer.actions)link(links,action.url,t(action.label));parent.append(links);}
+        if(answer.actions?.length){const links=el('div','lm-help-inline-links lm-help-action-links');for(const action of answer.actions)link(links,action.url,action.text||t(action.label));parent.append(links);}
         if(answer.evidence?.length){const evidence=el('details','lm-help-alternatives');evidence.append(el('summary','',t('Source')));for(const d of answer.evidence){const part=el('div','lm-help-result');renderRecord(part,d,false);evidence.append(part);}parent.append(evidence);}
     }
     // An explicit question or guide choice is the only trigger for these support tools.
@@ -1852,24 +2016,26 @@
             }
             const prior=previous;
             const answer=planAnswer(idx,question,previous), results=answer.docs;
-            const contextualActions=results.length?supportActions(question):[];
+            const contextualActions=results.length?supportActions(contextualQuestion(question,prior)):[];
             if(contextualActions.length)answer.actions=[...(answer.actions||[]),...contextualActions.filter(a=>!answer.actions?.some(v=>v.url===a.url))];
-            if(results.length&&answer.kind!=='parts'){previous=results[0].title;if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
+            if(results.length&&answer.kind!=='parts'){const topic=projectMentions(contextualQuestion(question,prior));const resultTopic=projectMentions(results[0].title);previous=topic.length===1&&resultTopic.includes(topic[0]!)?topic[0]!:results[0].title;if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
             status.textContent=failures?t('Partial'):'';
             const developer=technicalQuestion(question)&&!panel.hidden&&typeof AbortController!=='undefined';
+            const discover=developer||(!results.length&&answer.kind==='retrieval'&&projectMentions(question).length>0);
             // Exact settings, controls and multi-part deterministic answers already have an authoritative layout.
             const useNative=nativeReady&&!panel.hidden&&!!nativeModel()&&(answer.kind==='retrieval'||developer&&answer.kind==='diagnostic');
             if(answer.kind==='diagnostic'&&!developer){showOptions(answer, !sourceGroup);return;}
             let generated: string | null=null;
             let aiDocs: KaRecord[]=[];
             let codeDocs: KaRecord[]=[];
-            if(useNative||developer){
+            if(useNative||discover){
                 const controller=requestController;
                 status.textContent=t(developer?'DeveloperPreparing':'NativePreparing');
                 {
                     if(useNative)aiDocs=nativeRetrieve(idx,question,prior,answer);
-                    if(developer){
-                        codeDocs=await nativeCodeEvidence(question,prior,controller.signal);
+                    if(discover){
+                        const catalog=await repositoryEvidence(question,prior,controller.signal);
+                        codeDocs=catalog.length?catalog:developer?await nativeCodeEvidence(question,prior,controller.signal):[];
                         aiDocs=[...codeDocs,...aiDocs].slice(0,6);
                     }
                     if(useNative&&aiDocs.length&&!controller.signal.aborted){

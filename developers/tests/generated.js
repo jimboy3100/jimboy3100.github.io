@@ -460,6 +460,48 @@ function assertPublicVersionContracts() {
     const untracked = assets.filter(file => !versionsRun || !versionsRun.hit.includes(file));
     assert.deepEqual(untracked, [], 'every versioned public asset starts public-versions');
 }
+/* The public catalog keeps discovery metadata bounded and safe, and does not
+ * reuse corrupted cached declarations or website records. */
+function assertKnowledgeCatalogContracts() {
+    const a = require('../tools/build-typescript.js');
+    const p = require('../website/build-public-versions.cjs');
+    const ts = a.loadCompiler();
+    const html = '<title>Public Guide</title>\n<script>var fake="<h1>Hidden</h1>";</script>\n<form><h2>Hidden form</h2></form>\n<h1>Guide &amp; Settings</h1>\n<h2>Graphics options</h2>';
+    assert.deepEqual(a.catalogMetadata(ts, 'guide.html', html), { headingCount: 3, headings: [['Public Guide', 1], ['Guide & Settings', 4], ['Graphics options', 5]] });
+    const md = ['# First section', '\x60\x60\x60\x60', '~~~', '## Hidden example', '\x60\x60\x60\x60', '## Final section'].join('\n');
+    const metadata = a.catalogMetadata(ts, 'guide.md', md);
+    assert.deepEqual(metadata, { headingCount: 2, headings: [['First section', 1], ['Final section', 6]] });
+    const long = Array.from({ length: 260 }, (_, i) => 'function example' + i + '() {}').join('\n');
+    const symbols = a.catalogMetadata(ts, 'demo.ts', long);
+    assert.equal(symbols.symbolCount, 260);
+    assert.equal(symbols.symbols?.length, 256);
+    const headings = a.catalogMetadata(ts, 'guide.md', Array.from({ length: 60 }, (_, i) => '# Section ' + i).join('\n'));
+    assert.equal(headings.headingCount, 60);
+    assert.equal(headings.headings?.length, 48);
+    assert.deepEqual(a.catalogMetadata(ts, 'facts.json', '{"resources":[],"schemaFacts":{},"unknownKey":"not metadata"}'), { dataKeys: ['resources', 'schemaFacts'] });
+    const record = { paths: ['guide.md'], kind: 'documentation', extension: 'md', sha256: a.lfSha256(md),
+        bytes: Buffer.byteLength(md), lines: md.split('\n').length, ...metadata, metadataSha256: '' };
+    record.metadataSha256 = a.catalogMetadataHash(record);
+    assert(a.validCatalogMetadata(record));
+    assert(!a.validCatalogMetadata({ ...record, headingCount: 3 }));
+    assert(!a.validCatalogMetadata({ ...record, headings: [['Changed heading', 1], ['Final section', 6]] }));
+    const invalid = { ...record, headings: [['First section', 0], ['Final section', 6]] };
+    invalid.metadataSha256 = a.catalogMetadataHash(invalid);
+    assert(!a.validCatalogMetadata(invalid));
+    assert.equal(a.catalogExclusion('knowledge/repository-index.json', 'first-party-source', 'json'), 'self');
+    assert.equal(a.catalogExclusion('lib/example.ts', 'vendored', 'ts'), 'vendored');
+    assert.equal(a.catalogExclusion('LMexpress/modules/example.ts', 'first-party-source', 'ts'), null);
+    assert.equal(a.catalogExclusion('docs/../README.md', 'first-party-source', 'md'), 'unsafe-path');
+    assert.equal(a.catalogExclusion('examples/unknown.ts', 'unclassified', 'ts'), 'unreviewed');
+    const rows = [{ title: 'Legend Mod: Guide', body: 'Public help text.', scope: 'Legend Mod', url: 'https://www.legendmod.ml/', archival: false }];
+    const sha = a.lfSha256(html), source = { path: 'index.html', sha256: sha, recordCount: rows.length, recordsSha256: p.projectRecordsHash(rows) };
+    assert(p.reusableProjectRecords(source, rows, 'index.html', sha));
+    assert(!p.reusableProjectRecords(source, [], 'index.html', sha));
+    assert(!p.reusableProjectRecords(source, [{ ...rows[0], title: 'Altered title' }], 'index.html', sha));
+    assert(!p.reusableProjectRecords(source, [{ ...rows[0], archival: true }], 'index.html', sha));
+    const empty = { ...source, recordCount: 0, recordsSha256: p.projectRecordsHash([]) };
+    assert(p.reusableProjectRecords(empty, [], 'index.html', sha));
+}
 /* the failure modes of the classic builder's inline region composer, on pages in memory */
 function assertInlineCompositionContracts() {
     const { inline } = inlineOwner;
@@ -869,6 +911,13 @@ try {
 }
 catch (err) {
     check('public-site content-hash ?v= contracts pass (a stale ?v= fails)', false, err instanceof Error ? err.message : String(err));
+}
+try {
+    assertKnowledgeCatalogContracts();
+    check('public knowledge extraction, bounds and cache integrity contracts pass', true);
+}
+catch (err) {
+    check('public knowledge extraction, bounds and cache integrity contracts pass', false, err instanceof Error ? err.message : String(err));
 }
 try {
     assertGeneratedPlanContracts();

@@ -1173,14 +1173,14 @@ function publicKnowledgePath(value: unknown): value is string {
 
 const SOURCE_KNOWLEDGE = 'knowledge/source-index.json';
 interface KnowledgeSymbol { name: string; start: number; end: number; kind: string }
-function sourceKnowledgeProduct(ts: TsCompiler, rows: readonly SourceRow[], sources: ReadonlyMap<string,string>): BuiltProduct {
+function sourceKnowledgeProduct(ts: TsCompiler, rows: readonly SourceRow[], sources: ReadonlyMap<string,string>, allowed: (p: string) => boolean = publicKnowledgePath): BuiltProduct {
     const files = [];
     for (const row of [...rows].sort((a,b)=>a.source.localeCompare(b.source,'en'))) {
-        if (!publicKnowledgePath(row.source)) continue;
+        if (!allowed(row.source)) continue;
         const text = sources.get(row.source);
         if (text === undefined) throw Error('Missing source knowledge input: '+row.source);
         const normalized=text.replace(/\r\n/g,'\n');
-        const source = ts.createSourceFile(row.source, normalized, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        const source = ts.createSourceFile(row.source, normalized, ts.ScriptTarget.Latest, true, /\.(?:cjs|mjs|js)$/.test(row.source)?ts.ScriptKind.JS:ts.ScriptKind.TS);
         const symbols: KnowledgeSymbol[]=[];
         const seen=new Set<string>();
         const safeName=(name: string): boolean=>/^[A-Za-z_$][A-Za-z0-9_$]{1,95}$/.test(name)&&!/(?:auth|captcha|credential|secret|token|payment|admin|relay|socket|protocol|packet|cipher|crypto|login|account|exploit|bypass|password)/i.test(name);
@@ -1214,6 +1214,236 @@ function sourceKnowledgeProduct(ts: TsCompiler, rows: readonly SourceRow[], sour
     return {source: 'developers/typescript.sources.json', output:SOURCE_KNOWLEDGE, bytes:JSON.stringify(document)+'\n'};
 }
 
+
+/* Repository-wide discovery supplements the legacy public-code allowlist.
+ * Publish pointers and bounded declaration metadata, never raw source or commit messages.
+ * Keep the existing source-index.json reader contract unchanged. */
+const REPOSITORY_KNOWLEDGE = 'knowledge/repository-index.json';
+interface CatalogRecord extends CatalogMetadata {
+    paths: string[];
+    kind: string;
+    extension: string;
+    sha256: string;
+    bytes: number;
+    lines: number;
+    metadataSha256: string;
+}
+interface CatalogLedger {
+    profiles: Record<string, {class: string}>;
+    records: Array<{path?: string; glob?: string; profiles: Record<string,string>}>;
+}
+const catalogPolicy = 2;
+const catalogKinds = /^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|html|md|txt|json|jsonld|ttl|rdf|xml|toml|tex|yml|yaml|sh|bat)$/;
+function catalogExclusion(p: string, cls: string, ext: string): string | null {
+    if (p === REPOSITORY_KNOWLEDGE) return 'self';
+    if (!/^[a-zA-Z0-9_./ -]+$/.test(p) || p.split('/').some(s => !s || s === '..' || s === '.')) return 'unsafe-path';
+    if (/(?:^|\/)(?:\.github|\.well-known|quarantine|servers?|protocols?|accounts?|node_modules|vendor)(?:\/|$)/i.test(p) ||
+        /(?:^|[-_/])(?:auth|captcha|credential|secret|token|payment|admin|ban|banned|relay|socket|protocol|packet|cipher|crypto|login|account|monitor|cloud|userscripts|inject|bootstrap|exploit|password)(?:[-_/]|\.|$)/i.test(p) ||
+        /(?:^developers\/(?:handoffs\/temp|tests\/fixtures)\/|(?:bannedUID|\.env|\.pem|\.key|lockfile|package-lock|generated-hashes))/i.test(p)) return 'restricted';
+    if (cls === 'unclassified') return 'unreviewed';
+    if (cls !== 'first-party-source' && !(cls === 'generated-output' && /^(?:releases|news)\/.+\.html$/.test(p))) return cls;
+    if (!catalogKinds.test(ext)) return 'unsupported-format';
+    return null;
+}
+
+function catalogSafeHeading(value: string): string | null {
+    const text=value.replace(/<[^>]*>/g,' ').replace(/&amp;/gi,'&').replace(/&(?:nbsp|ndash|mdash);/gi,' ')
+        .replace(/\s+/g,' ').trim();
+    return /^[\p{L}\p{N}][\p{L}\p{N} .,:()&'’/!?–-]{1,119}$/u.test(text)&&
+        !/(?:secret|token|password|credential|bypass|exploit|captcha|cipher|crypto|login|account|payment|private|webhook|[a-f0-9]{24,})/i.test(text)?text:null;
+}
+interface CatalogMetadata {
+    symbols?: Array<[string, number, number, string]>;
+    headings?: Array<[string, number]>;
+    dataKeys?: string[];
+    symbolCount?: number;
+    headingCount?: number;
+}
+const catalogSymbolLimit=256, catalogHeadingLimit=48;
+const catalogDataKeys=new Set('title description resources changelog fullChangelog supportedGames platforms featureMatrix controls legendModHotkeys features faq glossary languages totalLanguages defaultLanguage translationSystem mechanics modes modules totalModules totalHotkeyBindings presets themeProperties totalSettings categories schemaFacts behaviorFacts presetFacts techniques officialWebsite documentation version'.split(' '));
+function catalogMetadata(ts: TsCompiler, p: string, text: string): CatalogMetadata {
+    const metadata: CatalogMetadata={};
+    const ext=path.extname(p).slice(1).toLowerCase();
+    if (/^(?:ts|cts|mts|js|cjs|mjs)$/.test(ext)) {
+        const product=sourceKnowledgeProduct(ts,[{source:p,output:p}],new Map([[p,text]]),()=>true);
+        const result=JSON.parse(product.bytes) as {files:Array<{symbols:Array<[string,number,number,string]>}>};
+        const symbols=result.files[0]?.symbols||[];
+        metadata.symbolCount=symbols.length;
+        if(symbols.length)metadata.symbols=symbols.slice(0,catalogSymbolLimit);
+    } else if(ext==='md'||ext==='html') {
+        const headings:Array<[string,number]>=[];
+        let count=0;
+        const add=(raw:string,line:number):void=>{
+            const h=catalogSafeHeading(raw);
+            if(!h)return;
+            count++;
+            if(headings.length<catalogHeadingLimit)headings.push([h,line]);
+        };
+        if(ext==='md'){
+            let fence='';
+            text.split('\n').forEach((line,i)=>{
+                const mark=/^\s*(\x60{3,}|~{3,})(.*)$/.exec(line);
+                if(mark){
+                    if(!fence)fence=mark[1];
+                    else if(mark[1][0]===fence[0]&&mark[1].length>=fence.length&&!mark[2].trim())fence='';
+                    return;
+                }
+                if(fence)return;
+                const h=/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+                if(h)add(h[1],i+1);
+            });
+        }else{
+            // Preserve offsets and line numbers while omitting non-editorial raw-text elements.
+            const mask=(s:string):string=>s.replace(/[^\n]/g,' ');
+            const clean=text.replace(/<!--[\s\S]*?(?:-->|$)/g,mask)
+                .replace(/<(script|style|svg|noscript|template|textarea|pre|select|canvas|iframe|video|audio|form|nav|footer)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi,mask);
+            let at=0,line=1;
+            for(const m of clean.matchAll(/<(title|h[1-6])\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)){
+                const next=m.index;
+                for(let i=at;i<next;i++)if(clean.charCodeAt(i)===10)line++;
+                at=next;
+                add(m[2],line);
+            }
+        }
+        metadata.headingCount=count;
+        if(headings.length)metadata.headings=headings;
+    }else if(ext==='json'||ext==='jsonld'){
+        // Only fixed public schema labels, never arbitrary keys or values.
+        try{
+            const value:unknown=JSON.parse(text);
+            if(value&&typeof value==='object'&&!Array.isArray(value)){
+                const keys=Object.keys(value).filter(k=>catalogDataKeys.has(k)).sort();
+                if(keys.length)metadata.dataKeys=keys;
+            }
+        }catch{/* Non-JSON text remains a path-only record. */}
+    }
+    return metadata;
+}
+function catalogMetadataHash(r: CatalogRecord): string {
+    return lfSha256(JSON.stringify([r.kind,r.extension,r.sha256,r.bytes,r.lines,r.symbolCount??null,r.headingCount??null,r.symbols??null,r.headings??null,r.dataKeys??null]));
+}
+function validCatalogMetadata(r: CatalogRecord): boolean {
+    const count=(n:number|undefined,len:number,limit:number):boolean=>
+        n===undefined?len===0:Number.isSafeInteger(n)&&n>=0&&len===Math.min(n,limit);
+    const line=(n:number):boolean=>Number.isSafeInteger(n)&&n>=1&&n<=r.lines;
+    if(!r||!Number.isSafeInteger(r.lines)||r.lines<1||!Number.isSafeInteger(r.bytes)||r.bytes<1||
+        typeof r.sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.sha256)||typeof r.extension!=='string'||!catalogKinds.test(r.extension))return false;
+    const code=/^(?:ts|cts|mts|js|cjs|mjs)$/.test(r.extension), section=/^(?:md|html)$/.test(r.extension);
+    if(code!==(r.symbolCount!==undefined)||section!==(r.headingCount!==undefined)||
+        (!code&&r.symbols!==undefined)||(!section&&r.headings!==undefined)||
+        (!/^(?:json|jsonld)$/.test(r.extension)&&r.dataKeys!==undefined))return false;
+    if(r.symbols!==undefined&&(!Array.isArray(r.symbols)||r.symbols.length>catalogSymbolLimit||
+        r.symbols.some(s=>!Array.isArray(s)||s.length!==4||typeof s[0]!=='string'||!/^[A-Za-z_$][A-Za-z0-9_$]{1,95}$/.test(s[0])||
+            /(?:auth|captcha|credential|secret|token|payment|admin|relay|socket|protocol|packet|cipher|crypto|login|account|exploit|bypass|password)/i.test(s[0])||
+            !line(s[1])||!line(s[2])||s[2]<s[1]||!['class','interface','type','function','method'].includes(s[3]))))return false;
+    if(r.headings!==undefined&&(!Array.isArray(r.headings)||r.headings.length>catalogHeadingLimit||
+        r.headings.some(h=>!Array.isArray(h)||h.length!==2||typeof h[0]!=='string'||catalogSafeHeading(h[0])!==h[0]||!line(h[1]))))return false;
+    if(r.dataKeys!==undefined&&(!Array.isArray(r.dataKeys)||r.dataKeys.length>catalogDataKeys.size||
+        r.dataKeys.some((k,i)=>!catalogDataKeys.has(k)||(i>0&&r.dataKeys![i-1]>=k))))return false;
+    return count(r.symbolCount,r.symbols?.length||0,catalogSymbolLimit)&&
+        count(r.headingCount,r.headings?.length||0,catalogHeadingLimit)&&r.metadataSha256===catalogMetadataHash(r);
+}
+
+function repositoryKnowledge(check: boolean, rebuild: boolean): void {
+    type RecordMatcher = (p: string) => CatalogLedger['records'][number] | null;
+    const inv = require('../audit/inventory.js') as {
+        ext(p: string): string;
+        globMatcher(rows: CatalogLedger['records']): RecordMatcher;
+    };
+    const ledgerPath=path.join(ROOT,'developers/audit/ownership.json');
+    const ledgerBytes=fs.readFileSync(ledgerPath);
+    const ledger=JSON.parse(ledgerBytes.toString('utf8')) as CatalogLedger;
+    const match = inv.globMatcher(ledger.records);
+    const tracked = () => cp.execFileSync('git',['ls-files','-z'],{cwd:ROOT,encoding:'utf8',maxBuffer:16*1024*1024}).split('\0').filter(Boolean).sort();
+    const paths = [...new Set(tracked())].filter(p=>p!==REPOSITORY_KNOWLEDGE);
+    const target = path.join(ROOT,REPOSITORY_KNOWLEDGE);
+    const ts = loadCompiler();
+    const generatorHash=lfSha256(fs.readFileSync(__filename,'utf8')+'\n'+ts.version);
+    const prior = new Map<string,CatalogRecord>();
+    if (!check && !rebuild && fs.existsSync(target)) {
+        try {
+            const old = JSON.parse(fs.readFileSync(target,'utf8')) as {version:number; policy:number; generatorHash:string; files:CatalogRecord[]};
+            if (old.version===1 && old.policy===catalogPolicy && old.generatorHash===generatorHash && Array.isArray(old.files)&&old.files.length<=paths.length)
+                for (const f of old.files) if(validCatalogMetadata(f))prior.set(f.kind+':'+f.extension+':'+f.sha256,f);
+        } catch { prior.clear(); }
+    }
+    const before = new Map<string,string|null>();
+    const snapshot = (p: string): void => {
+        const abs=path.join(ROOT,p);
+        before.set(abs,fs.existsSync(abs)?crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex'):null);
+    };
+    snapshot(REPOSITORY_KNOWLEDGE);
+    before.set(ledgerPath,crypto.createHash('sha256').update(ledgerBytes).digest('hex'));
+    for(const p of ['developers/tools/build-typescript.js','developers/audit/inventory.js','developers/package.json'])snapshot(p);
+    const excluded: Record<string,number> = {};
+    const counts: Record<string,number> = {};
+    const skip = (reason: string): void => { excluded[reason]=(excluded[reason]||0)+1; };
+    const groups = new Map<string,CatalogRecord>();
+    let reused=0, parsed=0, indexed=0;
+    const realRoot=fs.realpathSync(ROOT);
+    for (const p of paths) {
+        const ext=inv.ext(p), row=match(p);
+        const cls=ledger.profiles[row?.profiles[ext]||'']?.class||'unclassified';
+        const reason=catalogExclusion(p,cls,ext);
+        if (reason) {skip(reason);continue;}
+        const abs=path.join(ROOT,p);
+        if(!fs.existsSync(abs))throw Error('Tracked source missing; stage deletions before generation: '+p);
+        const stat=fs.lstatSync(abs);
+        if (!stat.isFile() || stat.isSymbolicLink()) {skip('non-regular');continue;}
+        const real=path.relative(realRoot,fs.realpathSync(abs)).split(path.sep).join('/');
+        if(real!==p&&(process.platform!=='win32'||real.toLowerCase()!==p.toLowerCase())){skip('aliased-path');continue;}
+        if (stat.size>8*1024*1024) {skip('oversize');continue;}
+        const raw=fs.readFileSync(abs);
+        if(raw.length>8*1024*1024){skip('oversize');continue;}
+        let normalized: string;
+        try { normalized=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw).replace(/\r\n/g,'\n'); }
+        catch {skip('non-utf8');continue;}
+        if (normalized.includes('\0') || !normalized.trim()) {skip('empty-or-binary');continue;}
+        const rawHash=crypto.createHash('sha256').update(raw).digest('hex');
+        if(before.has(abs)&&before.get(abs)!==rawHash)throw Error('Knowledge input changed during generation: '+p);
+        before.set(abs,rawHash);
+        const kind=/^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|sh|bat)$/.test(ext)?'source':
+            /^(?:releases|news)\//.test(p)||/changelog|history/i.test(p)?'history':
+            ext==='html'?'page':/^(?:md|txt|tex)$/.test(ext)?'documentation':'data';
+        const sha256=lfSha256(normalized), key=kind+':'+ext+':'+sha256;
+        indexed++; counts[kind]=(counts[kind]||0)+1;
+        const duplicate=groups.get(key);
+        if (duplicate) {duplicate.paths.push(p);continue;}
+        const rec:CatalogRecord={paths:[p],kind,extension:ext,sha256,bytes:Buffer.byteLength(normalized),lines:normalized.split('\n').length,metadataSha256:''};
+        const old=prior.get(key);
+        if (old && old.bytes===rec.bytes && old.lines===rec.lines) {
+            if(old.symbolCount!==undefined)rec.symbolCount=old.symbolCount;
+            if(old.symbols!==undefined)rec.symbols=old.symbols;
+            if(old.headingCount!==undefined)rec.headingCount=old.headingCount;
+            if(old.headings!==undefined)rec.headings=old.headings;
+            if(old.dataKeys!==undefined)rec.dataKeys=old.dataKeys;
+            reused++;
+        }else{
+            Object.assign(rec,catalogMetadata(ts,p,normalized));
+            parsed++;
+        }
+        rec.metadataSha256=catalogMetadataHash(rec);
+        if(!validCatalogMetadata(rec))throw Error('Invalid extracted knowledge metadata: '+p);
+        groups.set(key,rec);
+    }
+    const sortedCounts=(o:Record<string,number>):Record<string,number>=>Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:a>b?1:0));
+    if(indexed+Object.values(excluded).reduce((a,b)=>a+b,0)!==paths.length)throw Error('Incomplete repository knowledge accounting');
+    const document={version:1,policy:catalogPolicy,generatorHash,repository:'jimboy3100/jimboy3100.github.io',
+        hash:'sha256 of UTF-8 LF-normalized source',provenance:'repository-relative paths; one-based line numbers; resolve against the matching published tree',
+        trackedPaths:paths.length,indexedPaths:indexed,uniqueRecords:groups.size,counts:sortedCounts(counts),excluded:sortedCounts(excluded),
+        structuredKnowledge:paths.filter(p=>/^knowledge\/[^/]+\.(?:json|jsonld|ttl|rdf)$/.test(p)),
+        files:[...groups.values()]};
+    const bytes=JSON.stringify(document)+'\n';
+    if (Buffer.byteLength(bytes)>2*1024*1024) throw Error('Repository knowledge exceeds 2 MiB metadata budget');
+    if (check) {
+        if (!fs.existsSync(target)||fs.readFileSync(target,'utf8')!==bytes) throw Error('Stale repository knowledge; run build-typescript.js --write-repository-knowledge --all');
+    } else {
+        if (JSON.stringify([...new Set(tracked())].filter(p=>p!==REPOSITORY_KNOWLEDGE))!==JSON.stringify(paths)) throw Error('Tracked paths changed during generation');
+        publishProducts([{source:'developers/audit/ownership.json',output:REPOSITORY_KNOWLEDGE,bytes}],before);
+    }
+    console.log('Repository knowledge: '+indexed+' paths, '+groups.size+' unique records, '+Buffer.byteLength(bytes)+' bytes; '+parsed+' extracted, '+reused+' reused'+(check?' (verified)':''));
+}
+
 function classicProducts(ts: TsCompiler, rows: readonly SourceRow[], scope: BuildScope, cacheFile: string | null = CLASSIC_CACHE):
     { products: BuiltProduct[]; allProducts: BuiltProduct[]; stats: CompileStats } {
     const sources = new Map<string, string>();
@@ -1233,6 +1463,10 @@ function classicProducts(ts: TsCompiler, rows: readonly SourceRow[], scope: Buil
 
 function main(argv: string[]): void {
     const mode = argv[0];
+    if(mode==='--write-repository-knowledge'||mode==='--check-repository-knowledge') {
+        if(argv.length>2||(argv.length===2&&argv[1]!=='--all'))throw Error('Invalid repository knowledge arguments');
+        repositoryKnowledge(mode==='--check-repository-knowledge',argv.includes('--all'));return;
+    }
     if(mode==='--check-source-knowledge') {
         const ts=loadCompiler(), rows=manifest();
         const sources=new Map(rows.map(row=>[row.source,fs.readFileSync(path.join(ROOT,row.source),'utf8')]));
@@ -1321,7 +1555,7 @@ function main(argv: string[]): void {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, assertInlineScriptText, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
-    classicProducts, changedSince, sourceKnowledgeProduct, publicKnowledgePath,
+    classicProducts, changedSince, sourceKnowledgeProduct, publicKnowledgePath, catalogMetadata, catalogMetadataHash, validCatalogMetadata, catalogExclusion,
     manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED,
     LEDGER, lfSha256, ledgerKey, classicLedgerEntries, hashLedgerEntries, parseLedger, ledgerText, mergeLedger, readLedger, ledgerProduct, ledgerDigest, verifyLedger
 };
