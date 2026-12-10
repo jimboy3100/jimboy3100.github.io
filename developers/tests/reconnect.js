@@ -4655,7 +4655,7 @@ pending.push((async () => {
 (() => {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmPingLabel', 'addLmPing']
+    const body = ['readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmPingLabel', 'lmPingColor', 'addLmPing']
         .map((n) => ppv7.symbol('application/' + n)).join(',\n');
     const run = (session) => {
         const lm = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, Waves: [], _lmPings: [],
@@ -7534,6 +7534,80 @@ pending.push((async () => {
             p2.made.length === 2 && p2.made[1].url === 'wss://api.legendmod.ml/team-ws' &&
             p2.relay._lmAltFullMode === true;
         check('alias dedup + REL-11 mixed-mode isolation + REL-12 pong/drain silent-session watchdogs', aliasCleanOk && noDupToRust && altIsolatedWhileMaster && altPongClosed && drainFailoverOk, JSON.stringify({ aliasCleanOk, noDupToRust, altIsolatedWhileMaster, altPongClosed, drainFailoverOk, gotIds }));
+    }
+    {
+        /* 11. Agile tactical waves (opcode 45 types 9..11): Attack / Fight / Run route cleanly over Rust without touching Delta primary or triggering echo timeout */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* deltaPid = 4242 */
+        /* Sending tactical wave type 9 lazily opens altSock without sending type 9 to primary s0 or arming echo timer */
+        const s0Before = s0.sent.length;
+        const w9 = new ArrayBuffer(14), dv9 = new DataView(w9);
+        dv9.setUint8(0, 45);
+        dv9.setUint16(1, 4242, true);
+        dv9.setUint16(3, 4242, true);
+        dv9.setUint8(5, 9);
+        dv9.setInt32(6, 320, true);
+        dv9.setInt32(10, -480, true);
+        p.relay.send(w9);
+        const s0Untouched = s0.sent.length === s0Before;
+        const altLazyOpened = p.made.length === 2 && p.made[1].url === 'wss://api.legendmod.ml/team-ws';
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f5010000'); /* altPid = 501 -> flushes pendingAltWave with rustPid 501 */
+        const sentAltHex = s1.sent.map((b) => hex(b));
+        const sentInitialWave = sentAltHex.some((h) => h.indexOf('2df501f50109') === 0);
+        /* Ensure no false failover fires on s0 after 6s */
+        p.fire(6001);
+        const noFalseFailover = p.relay._lmAltFullMode === false && s0.readyState === 1;
+        /* Dual-record alias [rustPid=601, deltaPid=777] maps incoming tactical op 45 from 601 -> 777; own echo 501 -> 4242; standard type 4 stays suppressed on s1 */
+        const dvAlias = new DataView(new ArrayBuffer(11));
+        dvAlias.setUint8(0, 16);
+        dvAlias.setUint16(1, 601, true);
+        dvAlias.setUint8(3, 8);
+        dvAlias.setInt8(4, 1);
+        dvAlias.setUint16(5, 777, true);
+        dvAlias.setUint8(7, 8);
+        dvAlias.setInt8(8, 1);
+        dvAlias.setUint16(9, 0, true);
+        p.recv(s1, Buffer.from(dvAlias.buffer).toString('hex'));
+        p.got.length = 0;
+        const mkW = (pid, tp, x, y) => {
+            const b = new ArrayBuffer(14), v = new DataView(b);
+            v.setUint8(0, 45);
+            v.setUint16(1, pid, true);
+            v.setUint16(3, pid, true);
+            v.setUint8(5, tp);
+            v.setInt32(6, x, true);
+            v.setInt32(10, y, true);
+            return hex(b);
+        };
+        p.recv(s1, mkW(501, 9, 155, 16)); /* own echo -> rewritten to 4242 (0x1092) */
+        p.recv(s1, mkW(601, 10, 111, 222)); /* peer alias -> rewritten to 777 (0x0309) */
+        p.recv(s1, mkW(601, 4, 50, 60)); /* standard wave on alt while masterOpen -> dropped */
+        const ownEchoMapped = p.got[0] && p.got[0].indexOf('2d9210921009') === 0;
+        const peerAliasMapped = p.got[1] && p.got[1].indexOf('2d090309030a') === 0;
+        const stdSuppressed = p.got.length === 2;
+        /* app-ppv7 tactical helper verification: sendTeamPing(9/10/11, wx, wy) renders immediate local wave + ping with semantic colors & suppresses in Practice/Replay */
+        const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
+        let curSess = 'live';
+        const lmFake = { mapOffsetFixed: true, mapOffsetX: 100, mapOffsetY: -50, isLegendWorld: false, cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
+            Waves: [], _lmPings: [],
+            sendWaves(x, y, color) { this.Waves.push({ x, y, color }); } };
+        const ogSent = [];
+        const appObj = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'return ({' + ['lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+            .map((n) => ast.symbol('application/' + n)).join(',\n') + '});')({ legendmod: lmFake, LM: lmFake, ogarioWS: { readyState: 1, send(b) { ogSent.push(b); } }, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } }, lmFake, lmFake, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k === 'game2.ctxAttack' ? 'Attack' : k === 'game2.ctxFight' ? 'Fight' : k === 'game2.ctxRun' ? 'Run' : k), { playerID: 4242, teamPlayers: [{ id: 777, color: '#33aaff' }], _lmWaveSent: [], _lmWaveRecv: [] });
+        appObj.sendTeamPing(9, 55, 66);
+        appObj.readWavePing(new DataView(bytes(p.got[0]))); /* own echo suppressed! */
+        appObj.readWavePing(new DataView(bytes(p.got[1]))); /* peer Fight ping drawn! */
+        curSess = 'practice';
+        appObj.sendTeamPing(11, 77, 88); /* suppressed in practice! */
+        const appPingsOk = lmFake.Waves.length === 2 && lmFake._lmPings.length === 2 &&
+            lmFake._lmPings[0].label === 'Attack' && lmFake._lmPings[0].color === '#ff4d4f' && lmFake._lmPings[0].x === 55 && lmFake._lmPings[0].y === 66 &&
+            lmFake._lmPings[1].label === 'Fight' && lmFake._lmPings[1].color === '#ff9800' &&
+            ogSent.length === 1 && new DataView(ogSent[0]).getUint8(5) === 9 && new DataView(ogSent[0]).getInt32(6, true) === 155;
+        check('Agile tactical waves (op 45 types 9..11): extras-only routing, own echo dedup, teammate alias map, instant sender wave & practice block', s0Untouched && altLazyOpened && sentInitialWave && noFalseFailover && ownEchoMapped && peerAliasMapped && stdSuppressed && appPingsOk, JSON.stringify({ s0Untouched, altLazyOpened, sentInitialWave, noFalseFailover, ownEchoMapped, peerAliasMapped, stdSuppressed, appPingsOk, got: p.got, pings: lmFake._lmPings }));
     }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main

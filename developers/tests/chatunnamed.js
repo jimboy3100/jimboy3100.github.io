@@ -2583,7 +2583,7 @@ unnamedLeaderboard();
     const gcCtx = vm.createContext({
         window: { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 },
         legendmod: gcLm,
-        application: { sendChatMessage: (_op, msg) => { sentCmds.push(msg); } },
+        application: { sendTeamPing: (type, x, y) => { sentCmds.push([type, x, y]); } },
         $: () => ({ length: 0 }),
         menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
         setTimeout: (f) => { timersCtx.push(f); return timersCtx.length; },
@@ -2593,6 +2593,8 @@ unnamedLeaderboard();
     vm.runInContext(slice, gcCtx);
     const runOpen = gcCtx.openContextMenu;
     const runAtk = gcCtx.leftClickAttack;
+    const runFight = gcCtx.leftClickFight;
+    const runRun = gcCtx.leftClickRun;
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     curSession = 'practice';
     timersCtx.splice(0).forEach((f) => f()); // delayed show now in practice -> must NOT show
@@ -2607,8 +2609,10 @@ unnamedLeaderboard();
     const blockedReconnect = shownLate === 1 && sentCmds.length === 0 && hiddenCount === 2;
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     timersCtx.splice(0).forEach((f) => f());
-    runAtk(); // valid same-session same-connection action -> sends once
-    check('#146 RA-13-06: team commander context menu rejects delayed show & stale actions after session/connection switch', blockedPractice && blockedReconnect && sentCmds.join() === '[DosAttack]15,15[/DosAttack]', JSON.stringify({ blockedPractice, blockedReconnect, sentCmds, shownLate, hiddenCount }));
+    runAtk(); // valid same-session same-connection Attack -> type 9 at captured cursor
+    runFight();
+    runRun();
+    check('#146 RA-13-06: team commander context menu rejects delayed show & stale actions after session/connection switch', blockedPractice && blockedReconnect && JSON.stringify(sentCmds) === '[[9,10,20],[10,10,20],[11,10,20]]', JSON.stringify({ blockedPractice, blockedReconnect, sentCmds, shownLate, hiddenCount }));
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

@@ -511,13 +511,14 @@ interface LmApplication {
     lmWaveSeen(userID: number, playerID: number, type: number, x: number, y: number, now: number): boolean;
     lmWaveSenderIndex(playerID: number, id32: number): number | null;
     readWavePing(view: DataView): void;
-    /* null: not a typed ping (5..8) */
+    /* null: not a typed ping (5..11) */
     lmPingLabel(type: number): string | null;
+    lmPingColor(type: number, fallback?: string | null): string;
     /* color: anything but a #rrggbb text is replaced */
     addLmPing(x: number, y: number, type: number, color: string | null | undefined): void;
     /* [x, y]; null: no cursor position */
     lmMarkerPoint(): [number, number] | null;
-    sendTeamPing(type: number): void;
+    sendTeamPing(type: number, worldX?: number, worldY?: number): void;
     drawLmPingsMiniMap(ctx: CanvasRenderingContext2D, offX: number, offY: number, scale: number): void;
     sendTeamWave(): void;
     lmWaveRoute(): LmRelayRoute | null;
