@@ -521,6 +521,9 @@
     var progressPct = 0;
     var taintedWarned = false;
     var selKey = null;
+    var tlZoom = 1;
+    var tlPanStartMs = 0;
+    var dragCleanup = null;
     var uiRefs = null;
     var activeExport = null;
     function loadStoredMap() {
@@ -580,6 +583,8 @@
         var map = loadStoredMap();
         curProj = map[id] ? validateCineProject(map[id], core.REC.endT) || makeDefaultProject(id, core.REC.endT) : makeDefaultProject(id, core.REC.endT);
         selKey = null;
+        tlZoom = 1;
+        tlPanStartMs = 0;
         undoStack = [];
         redoStack = [];
         localAudioBuf = null;
@@ -1098,6 +1103,47 @@
         }
         return false;
     }
+    /* C35: Actual recorded server viewport coverage bounds (not just full map borders). */
+    function recordedAreaBounds() {
+        var lg = window.legendmod;
+        if (!lg)
+            return null;
+        if (Number.isFinite(lg.srvViewMinX) && Number.isFinite(lg.srvViewMaxX) && lg.srvViewMaxX > lg.srvViewMinX &&
+            Number.isFinite(lg.srvViewMinY) && Number.isFinite(lg.srvViewMaxY) && lg.srvViewMaxY > lg.srvViewMinY) {
+            return { minX: lg.srvViewMinX, maxX: lg.srvViewMaxX, minY: lg.srvViewMinY, maxY: lg.srvViewMaxY };
+        }
+        return null;
+    }
+    function isCameraOutsideRecordedArea(proj, camEval) {
+        if (camEval.clamped || hasOutOfBoundsCamKey(proj))
+            return true;
+        var vb = recordedAreaBounds();
+        if (!vb)
+            return false;
+        for (var i = 0; i < proj.cameraTrack.length; i++) {
+            var k = proj.cameraTrack[i];
+            if (k.followCellId || k.followCam)
+                continue;
+            if (k.x < vb.minX || k.x > vb.maxX || k.y < vb.minY || k.y > vb.maxY)
+                return true;
+        }
+        if (!camEval.active)
+            return false;
+        if (camEval.x < vb.minX || camEval.x > vb.maxX || camEval.y < vb.minY || camEval.y > vb.maxY)
+            return true;
+        var dr = window.drawRender;
+        var gv = activeGameCanvas();
+        var refScale = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : 0;
+        if (gv && gv.width > 0 && gv.height > 0 && refScale > 0 && camEval.zoom < refScale * 0.85) {
+            var hw = gv.width / (2 * camEval.zoom);
+            var hh = gv.height / (2 * camEval.zoom);
+            if (camEval.x - hw < vb.minX - 64 || camEval.x + hw > vb.maxX + 64 ||
+                camEval.y - hh < vb.minY - 64 || camEval.y + hh > vb.maxY + 64) {
+                return true;
+            }
+        }
+        return false;
+    }
     function applyCameraOverrideForTime(proj, srcMs) {
         if (!proj.cameraTrack.length) {
             window._lmReplayCineCam = null;
@@ -1173,20 +1219,39 @@
             statusText = reason;
         paint();
     }
-    function pickCineMime() {
+    /* C33: Enumerate all supported MediaRecorder MIME candidates and try constructing in order until one succeeds. */
+    function pickCineMimes(hasAudio) {
         if (typeof MediaRecorder !== 'function')
-            return '';
-        var mimes = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+            return [];
+        var mimes = hasAudio
+            ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+            : ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
         if (typeof MediaRecorder.isTypeSupported !== 'function')
-            return 'video/webm';
+            return ['video/webm', ''];
+        var out = [];
         for (var i = 0; i < mimes.length; i++) {
             try {
                 if (MediaRecorder.isTypeSupported(mimes[i]))
-                    return mimes[i];
+                    out.push(mimes[i]);
             }
             catch (e) { }
         }
-        return '';
+        if (out.length)
+            out.push('');
+        return out;
+    }
+    function openCineRecorder(stream, hasAudio) {
+        var candidates = pickCineMimes(hasAudio);
+        for (var i = 0; i < candidates.length; i++) {
+            var cand = candidates[i];
+            try {
+                var rec = cand ? new MediaRecorder(stream, { mimeType: cand }) : new MediaRecorder(stream);
+                var actualMime = rec.mimeType || cand || 'video/webm';
+                return { rec: rec, mime: actualMime };
+            }
+            catch (eCtor) { }
+        }
+        return null;
     }
     function startPreview() {
         var guard = canEnterCinematic();
@@ -1269,8 +1334,9 @@
             toast('warning', T('recNoSup'));
             return;
         }
-        var mime = pickCineMime();
-        if (!mime) {
+        var wantsAudioPre = !!(proj0.audio.enabled && !proj0.audio.mute && activeMusicBuffer(proj0));
+        var mimeCandidates = pickCineMimes(wantsAudioPre);
+        if (!mimeCandidates.length) {
             toast('warning', T('recNoSup'));
             return;
         }
@@ -1303,6 +1369,8 @@
             toast('warning', T('cineMusicMissingInfo'));
         }
         if (proj.audio.enabled && !proj.audio.mute && matchedAudioBuf) {
+            /* C34: surface soundtrack setup failures instead of silently exporting mute video */
+            var audioSetupOk = false;
             try {
                 var Ctx = window.AudioContext || window.webkitAudioContext;
                 if (Ctx) {
@@ -1316,6 +1384,7 @@
                     var aTracks = dest.stream.getAudioTracks();
                     for (var ti = 0; ti < aTracks.length; ti++)
                         stream.addTrack(aTracks[ti]);
+                    audioSetupOk = aTracks.length > 0;
                 }
             }
             catch (eAu) {
@@ -1329,12 +1398,22 @@
                 expAudioSrc = null;
                 expGainNode = null;
             }
+            if (!audioSetupOk) {
+                if (expAudioCtx) {
+                    try {
+                        void expAudioCtx.close();
+                    }
+                    catch (eC2) { }
+                    expAudioCtx = null;
+                }
+                expAudioSrc = null;
+                expGainNode = null;
+                toast('warning', T('cineMusicMissingInfo'));
+                statusText = T('cineMusicMissingInfo');
+            }
         }
-        var rec;
-        try {
-            rec = new MediaRecorder(stream, { mimeType: mime });
-        }
-        catch (eRec) {
+        var openedRec = openCineRecorder(stream, !!(expAudioSrc && expAudioCtx));
+        if (!openedRec) {
             stream.getTracks().forEach(function (tr) { try {
                 tr.stop();
             }
@@ -1348,6 +1427,8 @@
             toast('warning', T('recNoSup'));
             return;
         }
+        var rec = openedRec.rec;
+        var mime = openedRec.mime;
         /* Capture runtime backup only after captureStream + MediaRecorder construction succeed (prevents stale backup on early failures). */
         captureRuntimeBackup();
         var dsExp = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
@@ -1549,8 +1630,18 @@
                 return;
             }
             if (expAudioSrc && expAudioCtx && expGainNode) {
+                /* C34: surface async resume() rejection or BufferSource.start() failure rather than silently exporting mute video */
+                var warnAudioPlay = function () {
+                    if (activeExport === job && !job.cancelled) {
+                        toast('warning', T('cineMusicMissingInfo'));
+                        statusText = T('cineMusicMissingInfo');
+                        paint();
+                    }
+                };
                 try {
-                    void expAudioCtx.resume();
+                    var resP = expAudioCtx.resume();
+                    if (resP && typeof resP.catch === 'function')
+                        resP.catch(warnAudioPlay);
                     var aNow = expAudioCtx.currentTime;
                     var outDurS = outTotalMs / 1000;
                     var tGain = clamp(proj.audio.gain, 0, 1.5);
@@ -1565,7 +1656,9 @@
                     }
                     expAudioSrc.start(aNow, Math.max(0, proj.audio.trimMs / 1000), outDurS);
                 }
-                catch (ePlay) { }
+                catch (ePlay) {
+                    warnAudioPlay();
+                }
             }
             /* Coordinated wall clock across compositor, MediaRecorder stream, and AudioBufferSourceNode:
              * never freeze tStart independently while MediaRecorder/audio keep running. */
@@ -2019,7 +2112,7 @@
             saveProject();
             paint();
         };
-        var moveSelectedKeyToMs = function (targetMs) {
+        var moveSelectedKeyToMs = function (targetMs, skipUndo) {
             if (!selKey || !canEnterCinematic().ok || activeExport)
                 return;
             var p = ensureProject();
@@ -2028,14 +2121,16 @@
             var ms = Math.round(clamp(targetMs, 0, p.recDurMs));
             if (selKey.track === 'cam' && p.cameraTrack[selKey.index]) {
                 var ck = p.cameraTrack[selKey.index];
-                pushUndo();
+                if (!skipUndo)
+                    pushUndo();
                 ck.sourceMs = ms;
                 p.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
                 selKey = { track: 'cam', index: Math.max(0, p.cameraTrack.indexOf(ck)) };
             }
             else if (selKey.track === 'speed' && p.speedTrack[selKey.index]) {
                 var sk = p.speedTrack[selKey.index];
-                pushUndo();
+                if (!skipUndo)
+                    pushUndo();
                 sk.sourceMs = ms;
                 p.speedTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
                 selKey = { track: 'speed', index: Math.max(0, p.speedTrack.indexOf(sk)) };
@@ -2043,7 +2138,8 @@
             else if (selKey.track === 'ov' && p.overlays[selKey.index]) {
                 var ov = p.overlays[selKey.index];
                 var durOv = Math.max(100, ov.endMs - ov.startMs);
-                pushUndo();
+                if (!skipUndo)
+                    pushUndo();
                 ov.startMs = ms;
                 ov.endMs = Math.round(clamp(ms + durOv, ms + 100, p.recDurMs));
                 p.overlays.sort(function (a, b) { return a.startMs - b.startMs; });
@@ -2052,7 +2148,8 @@
             else {
                 return;
             }
-            saveProject();
+            if (!skipUndo)
+                saveProject();
             paint();
         };
         var nudgeSelectedKey = function (deltaMs) {
@@ -2097,7 +2194,47 @@
             saveProject();
             paint();
         };
-        /* Interactive timeline track (clip In..Out + playhead + clickable keyframe markers) */
+        /* C37: timeline visible window helper + zoomable interactive track with reused markers and drag editing */
+        var getTimelineWin = function (p, anchorMs) {
+            var dur = Math.max(1000, p.recDurMs || 1000);
+            if (tlZoom <= 1) {
+                tlPanStartMs = 0;
+                return { winStart: 0, winSpan: dur, dur: dur };
+            }
+            var winSpan = Math.max(1000, Math.round(dur / tlZoom));
+            var maxStart = Math.max(0, dur - winSpan);
+            var start = clamp(anchorMs !== undefined ? (anchorMs - winSpan * 0.5) : tlPanStartMs, 0, maxStart);
+            tlPanStartMs = start;
+            return { winStart: start, winSpan: winSpan, dur: dur };
+        };
+        var clientXToTimelineMs = function (p, ev) {
+            var win = getTimelineWin(p);
+            var rect = typeof timelineEl.getBoundingClientRect === 'function' ? timelineEl.getBoundingClientRect() : null;
+            var u = 0.5;
+            if (rect && rect.width > 0 && typeof ev.clientX === 'number' && Number.isFinite(ev.clientX)) {
+                u = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+            }
+            else if (typeof ev.offsetX === 'number' && Number.isFinite(ev.offsetX)) {
+                var cw = timelineEl.clientWidth || 100;
+                u = cw > 0 ? clamp(ev.offsetX / cw, 0, 1) : 0.5;
+            }
+            return Math.round(clamp(win.winStart + u * win.winSpan, 0, win.dur));
+        };
+        var setTimelineZoom = function (nextZ, anchorMs) {
+            var p = ensureProject();
+            if (!p)
+                return;
+            var z = +clamp(nextZ, 1, 8).toFixed(2);
+            if (z <= 1.01) {
+                tlZoom = 1;
+                tlPanStartMs = 0;
+            }
+            else {
+                tlZoom = z;
+                getTimelineWin(p, anchorMs !== undefined ? anchorMs : core.tAt(core.shownPos()));
+            }
+            paint();
+        };
         var timelineEl = document.createElement('div');
         timelineEl.className = 'lm-rs-track';
         timelineEl.title = T('cineTimelineTip');
@@ -2116,18 +2253,21 @@
             var p = ensureProject();
             if (!p)
                 return;
-            var me = ev;
-            var rect = typeof timelineEl.getBoundingClientRect === 'function' ? timelineEl.getBoundingClientRect() : null;
-            var u = 0.5;
-            if (rect && rect.width > 0 && Number.isFinite(me.clientX)) {
-                u = clamp((me.clientX - rect.left) / rect.width, 0, 1);
-            }
-            else if (Number.isFinite(me.offsetX)) {
-                var cw = timelineEl.clientWidth || 100;
-                u = cw > 0 ? clamp(me.offsetX / cw, 0, 1) : 0.5;
-            }
-            core.seekTime(Math.round(u * p.recDurMs));
+            core.seekTime(clientXToTimelineMs(p, ev));
             paint();
+        });
+        timelineEl.addEventListener('wheel', function (ev) {
+            if (!canEnterCinematic().ok || activeExport)
+                return;
+            var we = ev;
+            if (!we.deltaY)
+                return;
+            we.preventDefault();
+            var p = ensureProject();
+            if (!p)
+                return;
+            var factor = we.deltaY < 0 ? 1.25 : 0.8;
+            setTimelineZoom(tlZoom * factor, clientXToTimelineMs(p, we));
         });
         editArea.appendChild(timelineEl);
         /* Timeline editing controls: Keyframes, Speed, Auto-cut, Auto-speed, Titles, Undo/Redo, JSON sidecar */
@@ -2442,6 +2582,20 @@
                 startExport();
         });
         rowExp.appendChild(exBtn);
+        var btnTlZoomOut = mkBtn('-', '', function () {
+            if (!activeExport && canEnterCinematic().ok)
+                setTimelineZoom(tlZoom / 2);
+        });
+        var tlZoomLbl = document.createElement('span');
+        tlZoomLbl.className = 'lm-rs-tag';
+        tlZoomLbl.textContent = '1x';
+        var btnTlZoomIn = mkBtn('+', '', function () {
+            if (!activeExport && canEnterCinematic().ok)
+                setTimelineZoom(tlZoom * 2);
+        });
+        rowExp.appendChild(btnTlZoomOut);
+        rowExp.appendChild(tlZoomLbl);
+        rowExp.appendChild(btnTlZoomIn);
         var infoEl = document.createElement('span');
         infoEl.className = 'lm-rs-dim';
         infoEl.style.marginLeft = '6px';
@@ -2456,6 +2610,7 @@
             rowAudio: rowAudio, inpAudGain: inpAudGain, inpAudTrim: inpAudTrim,
             inpAudFadeIn: inpAudFadeIn, inpAudFadeOut: inpAudFadeOut, selCamMode: selCamMode,
             timelineEl: timelineEl, tlIoEl: tlIoEl, tlMkLayer: tlMkLayer, tlHeadEl: tlHeadEl,
+            tlMarkers: [], btnTlZoomOut: btnTlZoomOut, btnTlZoomIn: btnTlZoomIn, tlZoomLbl: tlZoomLbl,
             rowKeyEdit: rowKeyEdit, selKeyInfoEl: selKeyInfoEl, selKeyEase: selKeyEase, inpKeySpeed: inpKeySpeed,
             btnNudgePrev: btnNudgePrev, btnNudgeNext: btnNudgeNext, btnToHead: btnToHead, btnDelSelKey: btnDelSelKey,
             pvBtn: pvBtn, exBtn: exBtn, infoEl: infoEl
@@ -2556,45 +2711,186 @@
         ui.inpAudTrim.disabled = locked;
         ui.inpAudFadeIn.disabled = locked;
         ui.inpAudFadeOut.disabled = locked;
-        /* Timeline bar + keyframe markers + selected-key inspector */
+        /* Timeline bar + pooled markers (C36 focus-preserving reuse) + zoomable window & drag editing (C37) */
         var dur = Math.max(1000, proj.recDurMs || 1000);
         var curSrcMs = core.tAt(core.shownPos());
-        ui.tlIoEl.style.left = clamp((proj.inMs / dur) * 100, 0, 100).toFixed(2) + '%';
-        ui.tlIoEl.style.width = clamp(((proj.outMs - proj.inMs) / dur) * 100, 0.5, 100).toFixed(2) + '%';
-        ui.tlHeadEl.style.left = clamp((curSrcMs / dur) * 100, 0, 100).toFixed(2) + '%';
-        ui.tlMkLayer.textContent = '';
-        var appendMarker = function (track, idx, ms, color) {
+        var winSpan = tlZoom <= 1 ? dur : Math.max(1000, Math.round(dur / tlZoom));
+        var winMaxStart = Math.max(0, dur - winSpan);
+        if (tlZoom <= 1) {
+            tlPanStartMs = 0;
+        }
+        else {
+            if (curSrcMs < tlPanStartMs)
+                tlPanStartMs = clamp(curSrcMs - winSpan * 0.2, 0, winMaxStart);
+            else if (curSrcMs > tlPanStartMs + winSpan)
+                tlPanStartMs = clamp(curSrcMs - winSpan * 0.8, 0, winMaxStart);
+            else
+                tlPanStartMs = clamp(tlPanStartMs, 0, winMaxStart);
+        }
+        var winStart = tlPanStartMs;
+        ui.tlZoomLbl.textContent = (Number.isInteger(tlZoom) ? tlZoom : +tlZoom.toFixed(1)) + 'x';
+        ui.btnTlZoomOut.disabled = locked || tlZoom <= 1;
+        ui.btnTlZoomIn.disabled = locked || tlZoom >= 8;
+        var ioLeft = clamp(((proj.inMs - winStart) / winSpan) * 100, 0, 100);
+        var ioRight = clamp(((proj.outMs - winStart) / winSpan) * 100, 0, 100);
+        ui.tlIoEl.style.left = ioLeft.toFixed(2) + '%';
+        ui.tlIoEl.style.width = Math.max(0.5, ioRight - ioLeft).toFixed(2) + '%';
+        var headPct = clamp(((curSrcMs - winStart) / winSpan) * 100, 0, 100);
+        ui.tlHeadEl.style.left = headPct.toFixed(2) + '%';
+        var createMarkerBtn = function () {
             var mk = document.createElement('button');
             mk.type = 'button';
             mk.className = 'lm-rs-mk';
-            mk.style.left = clamp((ms / dur) * 100, 0, 100).toFixed(2) + '%';
             mk.style.pointerEvents = 'auto';
             mk.style.background = 'transparent';
             mk.style.border = 'none';
             mk.style.padding = '0';
+            mk.style.cursor = 'ew-resize';
             var bar = document.createElement('i');
-            var isSel = !!(selKey && selKey.track === track && selKey.index === idx);
-            bar.style.background = color;
-            if (isSel) {
-                bar.style.width = '6px';
-                bar.style.boxShadow = '0 0 0 1px #ffffff';
-            }
             mk.appendChild(bar);
+            mk._cineBar = bar;
             mk.addEventListener('click', function (ev) {
+                var eTyp = ev?.type;
+                if (eTyp && eTyp !== 'click')
+                    return;
                 ev.preventDefault();
                 ev.stopPropagation();
+                if (mk._cineDragMoved) {
+                    mk._cineDragMoved = false;
+                    return;
+                }
                 if (!canEnterCinematic().ok || activeExport)
                     return;
-                selectAndSeekKey(track, idx);
+                if (mk._cineTrack && mk._cineIndex !== undefined)
+                    selectAndSeekKey(mk._cineTrack, mk._cineIndex);
             });
-            ui.tlMkLayer.appendChild(mk);
+            mk.addEventListener('mousedown', function (ev) {
+                var md = ev;
+                if (md?.type !== 'mousedown')
+                    return;
+                if (!canEnterCinematic().ok || activeExport || !mk._cineTrack || mk._cineIndex === undefined)
+                    return;
+                md.preventDefault();
+                md.stopPropagation();
+                if (dragCleanup) {
+                    dragCleanup();
+                    dragCleanup = null;
+                }
+                selKey = { track: mk._cineTrack, index: mk._cineIndex };
+                var startX = md.clientX;
+                var moved = false;
+                var undoPushed = false;
+                var pNow = ensureProject();
+                if (!pNow)
+                    return;
+                var mapEvToMs = function (cx) {
+                    var pCur = ensureProject();
+                    if (!pCur)
+                        return 0;
+                    var dMax = Math.max(1000, pCur.recDurMs || 1000);
+                    var sp = tlZoom <= 1 ? dMax : Math.max(1000, Math.round(dMax / tlZoom));
+                    var stMs = tlZoom <= 1 ? 0 : clamp(tlPanStartMs, 0, Math.max(0, dMax - sp));
+                    var rect = typeof ui.timelineEl.getBoundingClientRect === 'function' ? ui.timelineEl.getBoundingClientRect() : null;
+                    var u = rect && rect.width > 0 && Number.isFinite(cx) ? clamp((cx - rect.left) / rect.width, 0, 1) : 0.5;
+                    return Math.round(clamp(stMs + u * sp, 0, dMax));
+                };
+                var onMove = function (mv) {
+                    var me = mv;
+                    if (!moved && Math.abs(me.clientX - startX) < 3)
+                        return;
+                    moved = true;
+                    mk._cineDragMoved = true;
+                    var pCur = ensureProject();
+                    if (!pCur || !selKey)
+                        return;
+                    if (!undoPushed) {
+                        pushUndo();
+                        undoPushed = true;
+                    }
+                    var targetMs = mapEvToMs(me.clientX);
+                    if (selKey.track === 'cam' && pCur.cameraTrack[selKey.index]) {
+                        var ck = pCur.cameraTrack[selKey.index];
+                        ck.sourceMs = targetMs;
+                        pCur.cameraTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
+                        selKey = { track: 'cam', index: Math.max(0, pCur.cameraTrack.indexOf(ck)) };
+                    }
+                    else if (selKey.track === 'speed' && pCur.speedTrack[selKey.index]) {
+                        var sk = pCur.speedTrack[selKey.index];
+                        sk.sourceMs = targetMs;
+                        pCur.speedTrack.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
+                        selKey = { track: 'speed', index: Math.max(0, pCur.speedTrack.indexOf(sk)) };
+                    }
+                    else if (selKey.track === 'ov' && pCur.overlays[selKey.index]) {
+                        var ov = pCur.overlays[selKey.index];
+                        var ovDur = Math.max(100, ov.endMs - ov.startMs);
+                        ov.startMs = targetMs;
+                        ov.endMs = Math.round(clamp(targetMs + ovDur, targetMs + 100, pCur.recDurMs));
+                        pCur.overlays.sort(function (a, b) { return a.startMs - b.startMs; });
+                        selKey = { track: 'ov', index: Math.max(0, pCur.overlays.indexOf(ov)) };
+                    }
+                    if (selKey)
+                        mk._cineIndex = selKey.index;
+                    core.seekTime(targetMs);
+                    paint();
+                };
+                var stopDrag = function () {
+                    if (typeof window.removeEventListener === 'function') {
+                        window.removeEventListener('mousemove', onMove);
+                        window.removeEventListener('mouseup', stopDrag);
+                    }
+                    if (dragCleanup === stopDrag)
+                        dragCleanup = null;
+                    if (moved) {
+                        saveProject();
+                        paint();
+                    }
+                };
+                dragCleanup = stopDrag;
+                if (typeof window.addEventListener === 'function') {
+                    window.addEventListener('mousemove', onMove);
+                    window.addEventListener('mouseup', stopDrag);
+                }
+            });
+            return mk;
+        };
+        var usedMarkers = 0;
+        var upsertMarker = function (track, idx, ms, color) {
+            var slot = usedMarkers++;
+            var mk = ui.tlMarkers[slot];
+            if (!mk) {
+                mk = createMarkerBtn();
+                ui.tlMarkers[slot] = mk;
+                ui.tlMkLayer.appendChild(mk);
+            }
+            mk._cineTrack = track;
+            mk._cineIndex = idx;
+            var pct = ((ms - winStart) / winSpan) * 100;
+            if (pct < -1 || pct > 101) {
+                mk.style.display = 'none';
+            }
+            else {
+                mk.style.display = '';
+                mk.style.left = clamp(pct, 0, 100).toFixed(2) + '%';
+            }
+            var bar = mk._cineBar;
+            var isSel = !!(selKey && selKey.track === track && selKey.index === idx);
+            bar.style.background = color;
+            bar.style.width = isSel ? '6px' : '';
+            bar.style.boxShadow = isSel ? '0 0 0 1px #ffffff' : '';
         };
         for (var ci = 0; ci < proj.cameraTrack.length; ci++)
-            appendMarker('cam', ci, proj.cameraTrack[ci].sourceMs, '#01d9cc');
+            upsertMarker('cam', ci, proj.cameraTrack[ci].sourceMs, '#01d9cc');
         for (var si = 0; si < proj.speedTrack.length; si++)
-            appendMarker('speed', si, proj.speedTrack[si].sourceMs, '#ffd700');
+            upsertMarker('speed', si, proj.speedTrack[si].sourceMs, '#ffd700');
         for (var oi = 0; oi < proj.overlays.length; oi++)
-            appendMarker('ov', oi, proj.overlays[oi].startMs, '#b88cff');
+            upsertMarker('ov', oi, proj.overlays[oi].startMs, '#b88cff');
+        while (ui.tlMarkers.length > usedMarkers) {
+            var extraMk = ui.tlMarkers.pop();
+            if (extraMk.parentNode && typeof extraMk.parentNode.removeChild === 'function')
+                extraMk.parentNode.removeChild(extraMk);
+            else if (typeof extraMk.remove === 'function')
+                extraMk.remove();
+        }
         if (selKey) {
             if ((selKey.track === 'cam' && !proj.cameraTrack[selKey.index]) ||
                 (selKey.track === 'speed' && !proj.speedTrack[selKey.index]) ||
@@ -2637,7 +2933,7 @@
             ui.rowKeyEdit.style.display = 'none';
         }
         var camEval = computeCameraStateForTime(proj, curSrcMs);
-        var outOfBounds = camEval.clamped || hasOutOfBoundsCamKey(proj);
+        var outOfBounds = isCameraOutsideRecordedArea(proj, camEval);
         ui.covWarnEl.style.display = outOfBounds ? '' : 'none';
         ui.pvBtn.textContent = stateMode === 'preview' ? T('cineStopPreview') : T('cinePreview');
         ui.pvBtn.disabled = !guard.ok || !!activeExport;
@@ -2666,6 +2962,12 @@
         localAudioBuf = null;
         localAudioMeta = null;
         selKey = null;
+        tlZoom = 1;
+        tlPanStartMs = 0;
+        if (dragCleanup) {
+            dragCleanup();
+            dragCleanup = null;
+        }
         stopPreview(false);
         cancelExport(undefined, true);
         if (reason === 'left')

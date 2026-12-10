@@ -1261,6 +1261,158 @@ void (async function () {
         const seekFailBlocked = !env16.cine.isBusy() && toasts16.some((t) => t.text === 'recNoSup');
         check('#146 INT-RUNTIME-03 / LM-B55: empty Blob export reports failure without recSaved; seekFailed aborts capture startup', emptyNoSuccess && seekFailBlocked, JSON.stringify({ emptyNoSuccess, seekFailBlocked, toasts16, downloads: env16.tracked.downloads }));
     }
+    /* 17. C33 codec fallback across MediaRecorder ctor rejections + C34 soundtrack failure notifications */
+    {
+        const env17 = loadCineVm(true);
+        const doc17 = env17.ctx.document;
+        const origCreate17 = doc17.createElement;
+        const btns17 = [];
+        const inputs17 = [];
+        doc17.createElement = function (tag) {
+            const n = origCreate17.call(this, tag);
+            if (tag === 'button') {
+                n._cbs = [];
+                n.addEventListener = function (_e, f) { n._cbs.push(f); };
+                n.click = function () { n._cbs.forEach((f) => f({ type: 'click', preventDefault() { }, stopPropagation() { } })); };
+                btns17.push(n);
+            }
+            else if (tag === 'input') {
+                n._ch = [];
+                n.addEventListener = function (_e, f) { n._ch.push(() => f()); };
+                inputs17.push(n);
+            }
+            return n;
+        };
+        const triedMimes = [];
+        const OrigMR17 = env17.ctx.MediaRecorder;
+        env17.ctx.MediaRecorder = class extends OrigMR17 {
+            static isTypeSupported(m) { return m === 'video/mp4;codecs=avc1' || m === 'video/webm;codecs=vp9'; }
+            constructor(s, o) {
+                super(s, o);
+                triedMimes.push(o && o.mimeType ? o.mimeType : '(default)');
+                if (o && o.mimeType === 'video/mp4;codecs=avc1')
+                    throw new Error('ctor rejected avc1');
+            }
+        };
+        env17.cine.mount(doc17.createElement('div'));
+        const expBtn17 = btns17.find((b) => String(b.textContent || '').includes('cineExportVideo'));
+        expBtn17.click();
+        const c33FallbackOk = env17.cine.isBusy() && triedMimes[0] === 'video/mp4;codecs=avc1' && triedMimes[1] === 'video/webm;codecs=vp9';
+        env17.cine.cancel();
+        /* C34: import real soundtrack so activeMusicBuffer(proj) is active, then force AudioContext ctor failure on export */
+        const stored17 = {};
+        env17.ctx.lmUtil.lsGetJson = () => stored17;
+        env17.ctx.lmUtil.lsSetJson = (_k, v) => { Object.assign(stored17, v); };
+        let throwExportAudio = false;
+        env17.ctx.AudioContext = function () {
+            if (throwExportAudio)
+                throw new Error('AudioContext disabled on export');
+            return {
+                decodeAudioData: () => Promise.resolve({ duration: 4, length: 176400, numberOfChannels: 2, sampleRate: 44100 }),
+                close: () => Promise.resolve()
+            };
+        };
+        const audInp17 = inputs17.find((i) => String(i.accept || '').includes('audio'));
+        const wavBytes = new Uint8Array(64);
+        wavBytes.fill(7);
+        audInp17.files = [{ name: 'track.wav', size: 64, lastModified: 1, arrayBuffer: () => Promise.resolve(wavBytes.buffer) }];
+        if (audInp17._ch)
+            audInp17._ch.forEach((f) => f());
+        await new Promise((r) => setTimeout(r, 20));
+        throwExportAudio = true;
+        const toastsBefore17 = env17.tracked.toasts.length;
+        expBtn17.click();
+        const newToasts17 = env17.tracked.toasts.slice(toastsBefore17);
+        const c34WarnedOk = newToasts17.some((t) => t.k === 'warning' && t.text === 'cineMusicMissingInfo');
+        if (env17.cine.isBusy())
+            env17.cine.cancel();
+        check('#145 C33 + C34: codec fallback recovers across constructor rejection & soundtrack init failures surface warning', c33FallbackOk && c34WarnedOk, JSON.stringify({ c33FallbackOk, triedMimes, c34WarnedOk, newToasts17 }));
+    }
+    /* 18. C35 recorded-area warning + C36 marker pool reuse (preserves focus) + C37 timeline zoom & direct drag */
+    {
+        const env18 = loadCineVm(true);
+        const stored18 = {};
+        env18.ctx.lmUtil.lsGetJson = () => stored18;
+        env18.ctx.lmUtil.lsSetJson = (_k, v) => { Object.assign(stored18, v); };
+        let playheadMs = 10000;
+        const winListeners = {};
+        env18.ctx.addEventListener = (ev, fn) => {
+            (winListeners[ev] = winListeners[ev] || []).push(fn);
+        };
+        env18.ctx.removeEventListener = (ev, fn) => {
+            const a = winListeners[ev];
+            if (a) {
+                const i = a.indexOf(fn);
+                if (i !== -1)
+                    a.splice(i, 1);
+            }
+        };
+        env18.coreObj.REC = { key: 'wss://eu', n: 2, endT: 20000, side: 14000, marks: [] };
+        env18.coreObj.tAt = () => playheadMs;
+        env18.coreObj.seekTime = (ms) => { playheadMs = ms; };
+        const doc18 = env18.ctx.document;
+        const origCreate18 = doc18.createElement;
+        const btns18 = [];
+        const divs18 = [];
+        const spans18 = [];
+        let createdMarkerCount = 0;
+        doc18.createElement = function (tag) {
+            const n = origCreate18.call(this, tag);
+            n._cbs = {};
+            n.addEventListener = function (e, f) { (n._cbs[e] = n._cbs[e] || []).push(f); };
+            if (tag === 'button') {
+                const origSetCls = Object.getOwnPropertyDescriptor(n, 'className');
+                void origSetCls;
+                n.click = function () { (n._cbs['click'] || []).forEach((f) => f({ type: 'click', preventDefault() { }, stopPropagation() { } })); };
+                btns18.push(n);
+            }
+            else if (tag === 'div') {
+                divs18.push(n);
+            }
+            else if (tag === 'span') {
+                spans18.push(n);
+            }
+            return n;
+        };
+        env18.cine.mount(doc18.createElement('div'));
+        const lg18 = env18.ctx.legendmod;
+        const dr18 = env18.ctx.drawRender;
+        /* C35: recorded server viewport is only [-1500..1500], even though mapMin/Max is [-7000..7000] */
+        lg18.srvViewMinX = -1500;
+        lg18.srvViewMaxX = 1500;
+        lg18.srvViewMinY = -1500;
+        lg18.srvViewMaxY = 1500;
+        dr18.camX = 2400;
+        dr18.camY = 0;
+        btns18.find((b) => b.textContent === 'cineAddCam').click();
+        const covDiv18 = divs18.find((d) => d.textContent === 'cineOutOfBounds');
+        const c35Ok = covDiv18.style.display === '';
+        /* C36: focus on marker button stays intact across repaint without recreating DOM marker */
+        const markers1 = btns18.filter((b) => b.className === 'lm-rs-mk');
+        createdMarkerCount = markers1.length;
+        const firstMarker = markers1[0];
+        doc18.activeElement = firstMarker;
+        playheadMs = 12000;
+        env18.cine.paint();
+        const markers2 = btns18.filter((b) => b.className === 'lm-rs-mk');
+        const c36ReuseOk = createdMarkerCount === 1 && markers2.length === 1 && doc18.activeElement === firstMarker;
+        /* C37: timeline zoom buttons (+ / -) update zoom tag (1x -> 2x) and direct drag moves keyframe timestamp */
+        const trackDiv18 = divs18.find((d) => d.className === 'lm-rs-track');
+        trackDiv18.getBoundingClientRect = () => ({ left: 0, width: 200 });
+        const zoomInBtn = btns18.find((b) => b.textContent === '+');
+        const zoomOutBtn = btns18.find((b) => b.textContent === '-');
+        zoomInBtn.click();
+        const zoomTag2x = spans18.some((s) => s.textContent === '2x');
+        firstMarker._cbs['mousedown'].forEach((f) => f({ type: 'mousedown', clientX: 100, preventDefault() { }, stopPropagation() { } }));
+        (winListeners['mousemove'] || []).forEach((f) => f({ clientX: 150 })); /* drag right in 2x zoom window */
+        (winListeners['mouseup'] || []).forEach((f) => f({}));
+        const key18 = stored18['wss://eu:2'];
+        const draggedMoved = !!key18 && key18.cameraTrack[0].sourceMs > 10000;
+        zoomOutBtn.click();
+        const zoomBack1x = spans18.some((s) => s.textContent === '1x');
+        const c37Ok = zoomTag2x && draggedMoved && zoomBack1x;
+        check('#145 C35..C37: recorded viewport bounds warning, marker pool focus preservation, zoom & direct marker drag edit', c35Ok && c36ReuseOk && c37Ok, JSON.stringify({ c35Ok, c36ReuseOk, c37Ok, zoomTag2x, draggedMoved, zoomBack1x, winMoves: (winListeners['mousemove'] || []).length, movedTo: key18?.cameraTrack?.[0]?.sourceMs }));
+    }
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);
