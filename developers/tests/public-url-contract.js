@@ -48,6 +48,22 @@ function legendAiQuality() {
     assert.equal(tools.pageHelp('/Lc/Lc.html')?.label, 'Legend Clan');
     assert.equal(tools.pageHelp('/LMmobile/')?.label, 'Legend Mobile');
     assert.equal(tools.pageHelp('/unregistered.html'), undefined);
+    assert(tools.registeredNavigation('/#lm-faq-performance'));
+    assert(tools.registeredNavigation('/Lc/Lc.html'));
+    for (const url of ['//example.com', 'https://example.com', '/unknown', '/# arbitrary', 'javascript:alert(1)'])
+        assert(!tools.registeredNavigation(url));
+    const controls = api.collect(JSON.parse(read('knowledge/controls.json')), '/knowledge/controls.json');
+    const eBindings = tools.bindingsForKey(controls, 'E');
+    assert(eBindings.some(d => d.fact?.key === 'E'));
+    assert(eBindings.some(d => d.fact?.key === 'CTRL+E'));
+    assert(eBindings.every(d => d.fact?.key.split('+').pop() === 'E'));
+    assert.equal(tools.bindingsForKey(controls, 'arbitrary').length, 0);
+    assert.equal(tools.paletteContrast('#ffffff', '#000000'), 21);
+    assert.equal(tools.paletteContrast('#ffffff', '#ffffff'), 1);
+    assert(Number.isNaN(tools.paletteContrast('url(evil)', '#ffffff')));
+    const translations = JSON.parse(read('developers/i18n/src/site-index.json'));
+    for (const key of ['Install', 'StepProgress', 'QuestionProgress', 'OpenHere', 'Contrast', 'RememberTopic', 'AlternativeExtension'])
+        assert(typeof translations['site.index.assistantTool' + key]?.en === 'string');
     for (const page of ['Lc/Lc.html', 'LMmobile/index.html', 'skins/skinchecker.html', 'skinrotator.html', 'knowledge/index.html']) {
         const html = read(page);
         assert.match(html, /src="\/lib\/lm-knowledge-assistant\.js(?:\?v=[^"]+)?" defer/);

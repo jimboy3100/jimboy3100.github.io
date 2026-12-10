@@ -8131,8 +8131,7 @@
   },
   "site.index.assistantHotkeyNotFound": {
     "en": "I could not identify an exact declared hotkey for that action. Try its name as shown in the Hotkeys window."
-  }
-,
+  },
   "site.index.assistantNativeEnable": {
     "en": "Enable local AI (optional model download)",
     "el": "",
@@ -8195,8 +8194,7 @@
   },
   "site.index.assistantNativeReady": {
     "en": "Local AI ready"
-  }
-,
+  },
   "site.index.assistantDeveloperAnswer": {
     "en": "Developer AI explanation",
     "el": "",
@@ -8250,8 +8248,7 @@
     "id": "",
     "ja": "",
     "it": ""
-  }
-,
+  },
   "site.index.assistantClanGuide": {
     "en": "I want to learn about Legend Clan.",
     "el": "",
@@ -8485,8 +8482,7 @@
     "id": "",
     "ja": "",
     "it": ""
-  }
-,
+  },
   "site.index.assistantSupportToolsGuide": {
     "en": "I want support, diagnostics or current project information.",
     "el": "",
@@ -9458,8 +9454,7 @@
     "id": "",
     "ja": "",
     "it": ""
-  }
-,
+  },
   "site.index.assistantIdentity": {
     "en": "I’m Legend AI, the assistant for the Legend project. I can help you with Legend Mod, Legend Clan, Expanding Land, settings, gameplay and technical questions. I use the project’s published knowledge and, when available, your browser’s local AI.",
     "el": "",
@@ -9513,5 +9508,323 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.index.assistantToolInstall": {
+    "en": "Install"
+  },
+  "site.index.assistantToolConfigure": {
+    "en": "Configure"
+  },
+  "site.index.assistantToolLiveStatus": {
+    "en": "Live status"
+  },
+  "site.index.assistantToolLearn": {
+    "en": "Learn"
+  },
+  "site.index.assistantToolDesignTheme": {
+    "en": "Design theme"
+  },
+  "site.index.assistantToolHotkeys": {
+    "en": "Hotkeys"
+  },
+  "site.index.assistantToolTroubleshoot": {
+    "en": "Troubleshoot"
+  },
+  "site.index.assistantToolReviewSettings": {
+    "en": "Review settings"
+  },
+  "site.index.assistantToolBugReport": {
+    "en": "Bug report"
+  },
+  "site.index.assistantToolCompareFeatures": {
+    "en": "Compare features"
+  },
+  "site.index.assistantToolTutorials": {
+    "en": "Tutorials"
+  },
+  "site.index.assistantToolRecentTools": {
+    "en": "Recent tools"
+  },
+  "site.index.assistantToolInstallation": {
+    "en": "Installation"
+  },
+  "site.index.assistantToolLegendMod": {
+    "en": "Legend Mod"
+  },
+  "site.index.assistantToolKnowledge": {
+    "en": "Knowledge"
+  },
+  "site.index.assistantToolLegendMobile": {
+    "en": "Legend Mobile"
+  },
+  "site.index.assistantToolLegendClan": {
+    "en": "Legend Clan"
+  },
+  "site.index.assistantToolSkinChecker": {
+    "en": "Skin Checker"
+  },
+  "site.index.assistantToolSkinRotator": {
+    "en": "Skin Rotator"
+  },
+  "site.index.assistantToolExpandingHelp": {
+    "en": "Expanding Land help"
+  },
+  "site.index.assistantToolToolMenu": {
+    "en": "Interactive help tools"
+  },
+  "site.index.assistantToolShowHere": {
+    "en": "Show on this page"
+  },
+  "site.index.assistantToolOpenHere": {
+    "en": "Open here: {0}"
+  },
+  "site.index.assistantToolPageHelp": {
+    "en": "Help with this page: {0}"
+  },
+  "site.index.assistantToolBrowserChoice": {
+    "en": "Choose your browser. The wizard keeps every required step."
+  },
+  "site.index.assistantToolStepProgress": {
+    "en": "Step {0} of 4"
+  },
+  "site.index.assistantToolInstallProgress": {
+    "en": "Installation progress"
+  },
+  "site.index.assistantToolFullInstallGuide": {
+    "en": "Full installation guide"
+  },
+  "site.index.assistantToolInstallTampermonkey": {
+    "en": "Install Tampermonkey"
+  },
+  "site.index.assistantToolPermissionHelp": {
+    "en": "Permission help"
+  },
+  "site.index.assistantToolInstallExpress": {
+    "en": "Install Legend Express"
+  },
+  "site.index.assistantToolOpenAgar": {
+    "en": "Open Agar.io"
+  },
+  "site.index.assistantToolBack": {
+    "en": "Back"
+  },
+  "site.index.assistantToolFinishGuide": {
+    "en": "Finish guide"
+  },
+  "site.index.assistantToolCompletedNext": {
+    "en": "Completed - next"
+  },
+  "site.index.assistantToolCompletedNextAria": {
+    "en": "Mark this step completed and show next step"
+  },
+  "site.index.assistantToolGuideCompleted": {
+    "en": "Guide completed. If the mod does not appear, use Troubleshoot."
+  },
+  "site.index.assistantToolStartAgain": {
+    "en": "Start again"
+  },
+  "site.index.assistantToolAlternativeExtension": {
+    "en": "Alternative: Chrome extension"
+  },
+  "site.index.assistantToolChooseOneLoader": {
+    "en": "Use either the main userscript or the extension, not both."
+  },
+  "site.index.assistantToolInstallExtension": {
+    "en": "Install Chrome extension"
+  },
+  "site.index.assistantToolOtherBrowser": {
+    "en": "Other"
+  },
+  "site.index.assistantToolChooseBackup": {
+    "en": "Choose existing settings backup"
+  },
+  "site.index.assistantToolBackupIntro": {
+    "en": "Optional: select an exported settings file to preview changes to a separate copy. The original is never changed or uploaded."
+  },
+  "site.index.assistantToolNotSet": {
+    "en": "Not set"
+  },
+  "site.index.assistantToolBackupReview": {
+    "en": "Review these changes before downloading. Import the new file manually in Legend Mod; the unchanged copy can be used to restore your original settings."
+  },
+  "site.index.assistantToolDownloadBackup": {
+    "en": "Download original backup"
+  },
+  "site.index.assistantToolDownloadModified": {
+    "en": "Confirm and download modified copy"
+  },
+  "site.index.assistantToolModifiedCreated": {
+    "en": "Modified copy created. No live settings were changed."
+  },
+  "site.index.assistantToolDiscardChanges": {
+    "en": "Discard changes"
+  },
+  "site.index.assistantToolDiscarded": {
+    "en": "Changes discarded. Original file unchanged."
+  },
+  "site.index.assistantToolPresetIntro": {
+    "en": "Choose a shipped preset. Preview compares with factory defaults, not your current game. No settings are changed."
+  },
+  "site.index.assistantToolPatchIntro": {
+    "en": "Copy is a reference patch only; apply the corresponding preset inside Legend Mod after exporting a backup."
+  },
+  "site.index.assistantToolCopyPatch": {
+    "en": "Copy validated settings patch"
+  },
+  "site.index.assistantToolReviewExisting": {
+    "en": "Review my existing settings"
+  },
+  "site.index.assistantToolSettingsSchema": {
+    "en": "Settings schema"
+  },
+  "site.index.assistantToolDefaultBindings": {
+    "en": "Shipped default bindings. Your own bindings may differ."
+  },
+  "site.index.assistantToolFindKey": {
+    "en": "Find a command or key"
+  },
+  "site.index.assistantToolUnassigned": {
+    "en": "Unassigned"
+  },
+  "site.index.assistantToolDefaultKey": {
+    "en": "Default key: {0}"
+  },
+  "site.index.assistantToolHoldRelease": {
+    "en": "Hold and release behavior."
+  },
+  "site.index.assistantToolCustomizeKey": {
+    "en": "See the Hotkeys window to customize the binding."
+  },
+  "site.index.assistantToolNoBindings": {
+    "en": "No matching default binding."
+  },
+  "site.index.assistantToolCoreControls": {
+    "en": "Core controls"
+  },
+  "site.index.assistantToolDisplayControls": {
+    "en": "Display controls"
+  },
+  "site.index.assistantToolCameraMultibox": {
+    "en": "Camera and Multibox"
+  },
+  "site.index.assistantToolQuizIntro": {
+    "en": "Practice the default controls. This does not send game input."
+  },
+  "site.index.assistantToolScore": {
+    "en": "Score: {0} / {1}"
+  },
+  "site.index.assistantToolTryAgain": {
+    "en": "Try again"
+  },
+  "site.index.assistantToolQuestionProgress": {
+    "en": "Question {0} of {1}"
+  },
+  "site.index.assistantToolQuizQuestion": {
+    "en": "Which default key is used for {0}?"
+  },
+  "site.index.assistantToolCorrect": {
+    "en": "Correct."
+  },
+  "site.index.assistantToolCorrectAnswer": {
+    "en": "Correct answer: {0}"
+  },
+  "site.index.assistantToolNext": {
+    "en": "Next"
+  },
+  "site.index.assistantToolThemeIntro": {
+    "en": "Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only."
+  },
+  "site.index.assistantToolDescribeColors": {
+    "en": "Describe colors"
+  },
+  "site.index.assistantToolThemeDescription": {
+    "en": "Theme description"
+  },
+  "site.index.assistantToolContrast": {
+    "en": "Preview text contrast"
+  },
+  "site.index.assistantToolGeneratePalette": {
+    "en": "Generate palette"
+  },
+  "site.index.assistantToolResetPreview": {
+    "en": "Reset preview"
+  },
+  "site.index.assistantToolCopyPalette": {
+    "en": "Copy palette values"
+  },
+  "site.index.assistantToolThemeWorkshop": {
+    "en": "How to use Theme Workshop"
+  },
+  "site.index.assistantToolOcean": {
+    "en": "Ocean"
+  },
+  "site.index.assistantToolNeon": {
+    "en": "Neon"
+  },
+  "site.index.assistantToolWarm": {
+    "en": "Warm"
+  },
+  "site.index.assistantToolLight": {
+    "en": "Light"
+  },
+  "site.index.assistantToolDark": {
+    "en": "Dark"
+  },
+  "site.index.assistantToolCompareIntro": {
+    "en": "Compare documented options and their limitations."
+  },
+  "site.index.assistantToolRecentIntro": {
+    "en": "Recent tool names only, saved locally on this website. No questions or answers are stored."
+  },
+  "site.index.assistantToolClearRecent": {
+    "en": "Clear recent tools"
+  },
+  "site.index.assistantToolStopRemembering": {
+    "en": "Stop remembering topic"
+  },
+  "site.index.assistantToolRememberTopic": {
+    "en": "Remember topic on this tab"
+  },
+  "site.index.assistantToolRememberIntro": {
+    "en": "Optional: remember only the last resolved topic across pages on this origin, within this browser tab. Not the full conversation."
+  },
+  "site.index.assistantToolInstallGuide": {
+    "en": "Installation guide"
+  },
+  "site.index.assistantToolInstallVideo": {
+    "en": "Installation video"
+  },
+  "site.index.assistantToolVideoSkin": {
+    "en": "Video skin tutorial"
+  },
+  "site.index.assistantToolGameGuide": {
+    "en": "Game guide"
+  },
+  "site.index.assistantToolDictate": {
+    "en": "Dictate locally"
+  },
+  "site.index.assistantToolSpeechUnavailable": {
+    "en": "Local speech recognition unavailable."
+  },
+  "site.index.assistantToolReadAloud": {
+    "en": "Read last answer aloud"
+  },
+  "site.index.assistantToolNoVoice": {
+    "en": "No local voice available for this language."
+  },
+  "site.index.assistantToolComparePresets": {
+    "en": "Compare Battery Saver and Competitive"
+  },
+  "site.index.assistantToolCompareMap": {
+    "en": "Can I use Multibox and Full Map together?"
+  },
+  "site.index.assistantToolCompareProjects": {
+    "en": "What is the difference between Legend Mod and Expanding Land?"
+  },
+  "site.index.assistantToolCompareDpi": {
+    "en": "What does high DPI do?"
+  },
+  "site.index.assistantToolCompareAudio": {
+    "en": "How do sound controls work?"
   }
 }

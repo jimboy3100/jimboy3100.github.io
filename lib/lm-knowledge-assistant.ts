@@ -1794,6 +1794,24 @@
     function pageHelp(path:string){
         return interactivePages.find(p=>p.path.split('#')[0]===path);
     }
+    const navTargets=['/#lm-install-steps','/#lm-faq-setup','/#lm-faq-gameplay','/#lm-faq-performance','/Lc/Lc.html','/skins/skinchecker.html','/skinrotator.html','/LMmobile/index.html','/knowledge/'] as const;
+    function registeredNavigation(path:string):boolean{
+        return navTargets.some(p=>p===path);
+    }
+    const keyboardRows=[['1','2','3','4','5','6','7','8','9','0','TILDE'],['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['Z','X','C','V','B','N','M'],['TAB','SPACE','SHIFT','ENTER','=']] as const;
+    function bindingsForKey(records:KaRecord[],key:string):KaRecord[]{
+        if(!keyboardRows.some(row=>(row as readonly string[]).includes(key)))return [];
+        return records.filter(d=>d.fact?.kind==='hotkey'&&typeof d.fact.key==='string'&&d.fact.key.toUpperCase().split('+').pop()===key);
+    }
+    function paletteContrast(a:string,b:string):number{
+        const luminance=(value:string)=>{
+            if(!/^#[0-9a-f]{6}$/i.test(value))return NaN;
+            const parts=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4));
+            return 0.2126*parts[0]!+0.7152*parts[1]!+0.0722*parts[2]!;
+        };
+        const x=luminance(a),y=luminance(b);
+        return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);
+    }
     function followupActions(question:string){
         const q=norm(question);
         const ids=/\b(?:install|tampermonkey|userscript)\b/.test(q)?['install','diagnose']:
@@ -1841,9 +1859,122 @@
         if(/\b(?:blue|ocean|cool)\b/.test(q))return {mainColor:'#53aaff',bgColor:'#101d32',gridColor:'#284460',foodColor:'#71e2dd'};
         return {mainColor:'#01d9cc',bgColor:'#000a11',gridColor:'#00243e',foodColor:'#5000ff'};
     }
-    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,themePalette,pageHelp};return;}
+    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast};return;}
     if(window.top!==window.self || !document.body || document.getElementById('lm-help-assistant')) return;
     const t = (key: string): string => window.lmT!('site.index.assistant'+key);
+    const toolTextKeys:Readonly<Record<string,string>>={
+    "Install": "site.index.assistantToolInstall",
+    "Configure": "site.index.assistantToolConfigure",
+    "Live status": "site.index.assistantToolLiveStatus",
+    "Learn": "site.index.assistantToolLearn",
+    "Design theme": "site.index.assistantToolDesignTheme",
+    "Hotkeys": "site.index.assistantToolHotkeys",
+    "Troubleshoot": "site.index.assistantToolTroubleshoot",
+    "Review settings": "site.index.assistantToolReviewSettings",
+    "Bug report": "site.index.assistantToolBugReport",
+    "Compare features": "site.index.assistantToolCompareFeatures",
+    "Tutorials": "site.index.assistantToolTutorials",
+    "Recent tools": "site.index.assistantToolRecentTools",
+    "Installation": "site.index.assistantToolInstallation",
+    "Legend Mod": "site.index.assistantToolLegendMod",
+    "Knowledge": "site.index.assistantToolKnowledge",
+    "Legend Mobile": "site.index.assistantToolLegendMobile",
+    "Legend Clan": "site.index.assistantToolLegendClan",
+    "Skin Checker": "site.index.assistantToolSkinChecker",
+    "Skin Rotator": "site.index.assistantToolSkinRotator",
+    "Expanding Land help": "site.index.assistantToolExpandingHelp",
+    "Interactive help tools": "site.index.assistantToolToolMenu",
+    "Show on this page": "site.index.assistantToolShowHere",
+    "Open here: {0}": "site.index.assistantToolOpenHere",
+    "Help with this page: {0}": "site.index.assistantToolPageHelp",
+    "Choose your browser. The wizard keeps every required step.": "site.index.assistantToolBrowserChoice",
+    "Step {0} of 4": "site.index.assistantToolStepProgress",
+    "Installation progress": "site.index.assistantToolInstallProgress",
+    "Full installation guide": "site.index.assistantToolFullInstallGuide",
+    "Install Tampermonkey": "site.index.assistantToolInstallTampermonkey",
+    "Permission help": "site.index.assistantToolPermissionHelp",
+    "Install Legend Express": "site.index.assistantToolInstallExpress",
+    "Open Agar.io": "site.index.assistantToolOpenAgar",
+    "Back": "site.index.assistantToolBack",
+    "Finish guide": "site.index.assistantToolFinishGuide",
+    "Completed - next": "site.index.assistantToolCompletedNext",
+    "Mark this step completed and show next step": "site.index.assistantToolCompletedNextAria",
+    "Guide completed. If the mod does not appear, use Troubleshoot.": "site.index.assistantToolGuideCompleted",
+    "Start again": "site.index.assistantToolStartAgain",
+    "Alternative: Chrome extension": "site.index.assistantToolAlternativeExtension",
+    "Use either the main userscript or the extension, not both.": "site.index.assistantToolChooseOneLoader",
+    "Install Chrome extension": "site.index.assistantToolInstallExtension",
+    "Other": "site.index.assistantToolOtherBrowser",
+    "Choose existing settings backup": "site.index.assistantToolChooseBackup",
+    "Optional: select an exported settings file to preview changes to a separate copy. The original is never changed or uploaded.": "site.index.assistantToolBackupIntro",
+    "Not set": "site.index.assistantToolNotSet",
+    "Review these changes before downloading. Import the new file manually in Legend Mod; the unchanged copy can be used to restore your original settings.": "site.index.assistantToolBackupReview",
+    "Download original backup": "site.index.assistantToolDownloadBackup",
+    "Confirm and download modified copy": "site.index.assistantToolDownloadModified",
+    "Modified copy created. No live settings were changed.": "site.index.assistantToolModifiedCreated",
+    "Discard changes": "site.index.assistantToolDiscardChanges",
+    "Changes discarded. Original file unchanged.": "site.index.assistantToolDiscarded",
+    "Choose a shipped preset. Preview compares with factory defaults, not your current game. No settings are changed.": "site.index.assistantToolPresetIntro",
+    "Copy is a reference patch only; apply the corresponding preset inside Legend Mod after exporting a backup.": "site.index.assistantToolPatchIntro",
+    "Copy validated settings patch": "site.index.assistantToolCopyPatch",
+    "Review my existing settings": "site.index.assistantToolReviewExisting",
+    "Settings schema": "site.index.assistantToolSettingsSchema",
+    "Shipped default bindings. Your own bindings may differ.": "site.index.assistantToolDefaultBindings",
+    "Find a command or key": "site.index.assistantToolFindKey",
+    "Unassigned": "site.index.assistantToolUnassigned",
+    "Default key: {0}": "site.index.assistantToolDefaultKey",
+    "Hold and release behavior.": "site.index.assistantToolHoldRelease",
+    "See the Hotkeys window to customize the binding.": "site.index.assistantToolCustomizeKey",
+    "No matching default binding.": "site.index.assistantToolNoBindings",
+    "Core controls": "site.index.assistantToolCoreControls",
+    "Display controls": "site.index.assistantToolDisplayControls",
+    "Camera and Multibox": "site.index.assistantToolCameraMultibox",
+    "Practice the default controls. This does not send game input.": "site.index.assistantToolQuizIntro",
+    "Score: {0} / {1}": "site.index.assistantToolScore",
+    "Try again": "site.index.assistantToolTryAgain",
+    "Question {0} of {1}": "site.index.assistantToolQuestionProgress",
+    "Which default key is used for {0}?": "site.index.assistantToolQuizQuestion",
+    "Correct.": "site.index.assistantToolCorrect",
+    "Correct answer: {0}": "site.index.assistantToolCorrectAnswer",
+    "Next": "site.index.assistantToolNext",
+    "Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only.": "site.index.assistantToolThemeIntro",
+    "Describe colors": "site.index.assistantToolDescribeColors",
+    "Theme description": "site.index.assistantToolThemeDescription",
+    "Preview text contrast": "site.index.assistantToolContrast",
+    "Generate palette": "site.index.assistantToolGeneratePalette",
+    "Reset preview": "site.index.assistantToolResetPreview",
+    "Copy palette values": "site.index.assistantToolCopyPalette",
+    "How to use Theme Workshop": "site.index.assistantToolThemeWorkshop",
+    "Ocean": "site.index.assistantToolOcean",
+    "Neon": "site.index.assistantToolNeon",
+    "Warm": "site.index.assistantToolWarm",
+    "Light": "site.index.assistantToolLight",
+    "Dark": "site.index.assistantToolDark",
+    "Compare documented options and their limitations.": "site.index.assistantToolCompareIntro",
+    "Recent tool names only, saved locally on this website. No questions or answers are stored.": "site.index.assistantToolRecentIntro",
+    "Clear recent tools": "site.index.assistantToolClearRecent",
+    "Stop remembering topic": "site.index.assistantToolStopRemembering",
+    "Remember topic on this tab": "site.index.assistantToolRememberTopic",
+    "Optional: remember only the last resolved topic across pages on this origin, within this browser tab. Not the full conversation.": "site.index.assistantToolRememberIntro",
+    "Installation guide": "site.index.assistantToolInstallGuide",
+    "Installation video": "site.index.assistantToolInstallVideo",
+    "Video skin tutorial": "site.index.assistantToolVideoSkin",
+    "Game guide": "site.index.assistantToolGameGuide",
+    "Dictate locally": "site.index.assistantToolDictate",
+    "Local speech recognition unavailable.": "site.index.assistantToolSpeechUnavailable",
+    "Read last answer aloud": "site.index.assistantToolReadAloud",
+    "No local voice available for this language.": "site.index.assistantToolNoVoice",
+    "Compare Battery Saver and Competitive": "site.index.assistantToolComparePresets",
+    "Can I use Multibox and Full Map together?": "site.index.assistantToolCompareMap",
+    "What is the difference between Legend Mod and Expanding Land?": "site.index.assistantToolCompareProjects",
+    "What does high DPI do?": "site.index.assistantToolCompareDpi",
+    "How do sound controls work?": "site.index.assistantToolCompareAudio"
+};
+    function ui(text:string,...args:string[]):string{
+        const key=toolTextKeys[text];
+        const translated=key?window.lmT!(key):text;
+        return (translated===key?text:translated).replace(/\{(\d+)\}/g,(all,n)=>args[Number(n)]??all);
+    }
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, content?: string): HTMLElementTagNameMap[K] => {const node=document.createElement(tag);if(cls)node.className=cls;if(content)node.textContent=content;return node;};
     const root=el('aside','lm-help-assistant');root.id='lm-help-assistant';
     const launch=el('button','lm-help-launch'); launch.type='button'; launch.setAttribute('aria-expanded','false');
@@ -1863,6 +1994,8 @@
     let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptionGroups: Array<{ box: HTMLElement; choices: KaChoice[] }>=[];
     let activeAskSeq = 0;
     let toolGeneration=0;
+    let wizardState={browser:'',step:0,complete:false};
+    let wizardTicket=0;
     let speechOwner: {abort():void}|null=null;
     let speechTimeout:ReturnType<typeof setTimeout>|undefined;
     let ownedUtterance:SpeechSynthesisUtterance|null=null;
@@ -2309,28 +2442,44 @@
         if(ownedUtterance){try{window.speechSynthesis?.cancel();}catch(_){}ownedUtterance=null;}
     }
     function toolButton(parent:Element,label:string,run:()=>void):HTMLButtonElement{
-        const b=el('button','lm-help-tool-button',label);b.type='button';
+        const b=el('button','lm-help-tool-button',ui(label));b.type='button';
         b.addEventListener('click',()=>{if(!panel.hidden&&b.isConnected)run();});parent.append(b);return b;
     }
     function toolLinks(parent:Element,urls:ReadonlyArray<readonly [string,string]>){
         const group=el('div','lm-help-inline-links lm-help-action-links');
-        for(const [label,url] of urls){link(group,url,label);if(url==='/#lm-install-steps'&&document.getElementById('lm-install-steps'))toolButton(group,'Show on this page',()=>highlightInstall());}parent.append(group);
+        for(const [label,url] of urls){
+            link(group,url,ui(label));
+            if(registeredNavigation(url)){
+                const anchor=url.startsWith('/#')?document.getElementById(url.slice(2)):null;
+                toolButton(group,anchor?'Show on this page':ui('Open here: {0}',ui(label)),()=>navigateRegistered(url));
+            }
+        }
+        parent.append(group);
     }
-    function highlightInstall(){
-        const target=document.getElementById('lm-install-steps');
-        if(!target)return;
-        // The existing navigation owner resolves the Scripts tab and anchor.
-        location.hash='lm-install-steps';
-        target.classList.add('lm-help-highlight');
-        target.scrollIntoView({block:'start',behavior:'auto'});
-        setTimeout(()=>target.classList.remove('lm-help-highlight'),2500);
+    let highlightTicket=0;
+    let highlighted:HTMLElement|null=null;
+    function navigateRegistered(path:string){
+        if(!registeredNavigation(path))return;
+        persistTopic();
+        const target=path.startsWith('/#')?document.getElementById(path.slice(2)):null;
+        if(!target){location.assign(path);return;}
+        const ticket=++highlightTicket;
+        highlighted?.classList.remove('lm-help-highlight');highlighted=null;
+        location.hash=path.slice(2);
+        // Wait for the existing hash navigation handler to reveal its tab.
+        setTimeout(()=>{
+            if(ticket!==highlightTicket||!target.isConnected)return;
+            highlighted=target;target.classList.add('lm-help-highlight');
+            target.scrollIntoView({block:'start',behavior:'auto'});
+            setTimeout(()=>{if(ticket===highlightTicket){target.classList.remove('lm-help-highlight');highlighted=null;}},2500);
+        },0);
     }
     function toolCopy(parent:Element,label:string,value:()=>string){
         if(!navigator.clipboard?.writeText)return;
         const b=toolButton(parent,label,()=>{void navigator.clipboard.writeText(value()).then(()=>{if(b.isConnected)b.textContent=t('Copied');},()=>{if(b.isConnected)b.textContent=t('CopyFailed');});});
     }
     function toolQuestion(parent:Element,label:string,query:string){
-        toolButton(parent,label,()=>{if(!busy)void ask(query);});
+        toolButton(parent,label,()=>{if(!busy)void ask(query,ui(label),undefined,true);});
     }
     function addFollowups(parent:Element,question:string){
         const list=followupActions(question);
@@ -2344,13 +2493,15 @@
         for(const action of interactiveActions)toolQuestion(group,action.label,action.query);
         parent.append(group);
         const page=pageHelp(location.pathname);
-        if(page)toolQuestion(parent,'Help with this page: '+page.label,page.query);
+        if(page)toolQuestion(parent,ui('Help with this page: {0}',ui(page.label)),page.query);
     }
     function installationWizard(m:Element,idx:KaIndex){
         const docs=installationSteps(idx);
         if(docs.some(d=>!d)){m.append(el('p','',t('GuideUnavailable')));toolLinks(m,[['Full installation guide','/#lm-install-steps']]);return;}
         const choices=el('div','lm-help-tool-grid'),view=el('div','lm-help-result');
-        let browser='',step=0;
+        let browser=wizardState.browser,step=wizardState.step;
+        const owner=++wizardTicket;
+        const live=()=>owner===wizardTicket&&m.isConnected;
         const stores:Record<string,string>={
             Chrome:'https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo',
             Firefox:'https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/',
@@ -2358,21 +2509,32 @@
             Opera:'https://addons.opera.com/en/extensions/details/tampermonkey-beta',
             Other:'https://www.tampermonkey.net/'
         };
-        m.append(el('p','','Choose your browser. The wizard keeps every required step.'),choices,view);
+        m.append(el('p','',ui('Choose your browser. The wizard keeps every required step.')),choices,view);
         const render=()=>{
-            view.replaceChildren(el('small','','Step '+(step+1)+' of 4 - '+browser));
-            const progress=el('progress','lm-help-progress');progress.max=4;progress.value=step+1;progress.setAttribute('aria-label','Installation progress');view.append(progress);
+            if(!live())return;
+            wizardState={browser,step,complete:false};
+            view.replaceChildren(el('small','',ui('Step {0} of 4',String(step+1))+' - '+browser));
+            const progress=el('progress','lm-help-progress');progress.max=4;progress.value=step+1;progress.setAttribute('aria-label',ui('Installation progress'));view.append(progress);
             const d=docs[step]!;renderRecord(view,d,false);
             if(step===0)toolLinks(view,[['Install Tampermonkey',stores[browser]!]]);
             if(step===1)toolLinks(view,[['Permission help','https://www.tampermonkey.net/faq.php?locale=en&q=Q209']]);
             if(step===2)toolLinks(view,[['Install Legend Express','/LMexpress/LMexpress.user.js']]);
             if(step===3)toolLinks(view,[['Open Agar.io','https://agar.io/']]);
             const nav=el('div','lm-help-tool-grid');view.append(nav);
-            const back=toolButton(nav,'Back',()=>{step--;render();});back.disabled=step===0;
-            const next=toolButton(nav,step===3?'Finish guide':'Completed - next',()=>{if(step<3){step++;render();}else {view.replaceChildren(el('p','','Guide completed. If the mod does not appear, use Troubleshoot.'));toolButton(view,'Start again',()=>{step=0;render();});toolQuestion(view,'Troubleshoot','Check my browser capabilities');}});
-            next.setAttribute('aria-label',step===3?'Finish guide':'Mark this step completed and show next step');
+            const back=toolButton(nav,'Back',()=>{if(live()){step--;render();}});back.disabled=step===0;
+            const next=toolButton(nav,step===3?'Finish guide':'Completed - next',()=>{if(!live())return;if(step<3){step++;render();}else {wizardState={browser,step,complete:true};view.replaceChildren(el('p','',ui('Guide completed. If the mod does not appear, use Troubleshoot.')));toolButton(view,'Start again',()=>{step=0;render();});toolQuestion(view,'Troubleshoot','Check my browser capabilities');}});
+            next.setAttribute('aria-label',ui(step===3?'Finish guide':'Mark this step completed and show next step'));
         };
-        for(const name of Object.keys(stores))toolButton(choices,name==='Chrome'?'Chrome / Brave / Vivaldi':name,()=>{browser=name;step=0;render();});
+        for(const name of Object.keys(stores))toolButton(choices,name==='Chrome'?'Chrome / Brave / Vivaldi':name,()=>{if(live()){browser=name;step=0;render();}});
+        if(browser&&Object.hasOwn(stores,browser)){
+            if(wizardState.complete){view.append(el('p','',ui('Guide completed. If the mod does not appear, use Troubleshoot.')));toolButton(view,'Start again',()=>{step=0;render();});}
+            else render();
+        }
+        const alternative=idx.docs.find(d=>d.source==='/knowledge/resources.json'&&d.title==='Install Chrome extension'&&d.link.startsWith('https://chromewebstore.google.com/'));
+        if(alternative){
+            const detail=el('details','lm-help-more');detail.append(el('summary','',ui('Alternative: Chrome extension')),el('p','',ui('Use either the main userscript or the extension, not both.')));
+            toolLinks(detail,[['Install Chrome extension',alternative.link]]);m.append(detail);
+        }
         toolLinks(m,[['Full installation guide','/#lm-install-steps']]);
     }
     function downloadConfigCopy(name:string,data:Record<string,unknown>){
@@ -2381,8 +2543,8 @@
         finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
     }
     function configFilePreview(parent:Element,schema:KaRawData,id:string){
-        const picker=el('input','lm-help-settings-file');picker.type='file';picker.accept='.json,application/json';picker.setAttribute('aria-label','Choose existing settings backup');
-        const result=el('div','lm-help-result');parent.append(el('p','','Optional: select an exported settings file to preview changes to a separate copy. The original is never changed or uploaded.'),picker,result);
+        const picker=el('input','lm-help-settings-file');picker.type='file';picker.accept='.json,application/json';picker.setAttribute('aria-label',ui('Choose existing settings backup'));
+        const result=el('div','lm-help-result');parent.append(el('p','',ui('Optional: select an exported settings file to preview changes to a separate copy. The original is never changed or uploaded.')),picker,result);
         let seq=0;
         picker.addEventListener('change',async()=>{
             const ticket=++seq,opened=revision, file=picker.files?.[0];picker.value='';result.replaceChildren();
@@ -2399,18 +2561,18 @@
                     const text=(typeof old==='boolean'||typeof old==='number'||typeof old==='string'&&old.length<40)?String(old):'Not set';
                     result.append(el('p','',row.label+': '+text+' -> '+String(row.value)));
                 }
-                result.append(el('small','','Review these changes before downloading. Import the new file manually in Legend Mod; the unchanged copy can be used to restore your original settings.'));
+                result.append(el('small','',ui('Review these changes before downloading. Import the new file manually in Legend Mod; the unchanged copy can be used to restore your original settings.')));
                 toolButton(result,'Download original backup',()=>downloadConfigCopy('legend-settings-original.json',original));
                 toolButton(result,'Confirm and download modified copy',()=>{
                     downloadConfigCopy('legend-settings-'+id+'.json',changed);
-                    result.append(el('p','','Modified copy created. No live settings were changed.'));
+                    result.append(el('p','',ui('Modified copy created. No live settings were changed.')));
                 });
-                toolButton(result,'Discard changes',()=>{seq++;result.replaceChildren(el('p','','Changes discarded. Original file unchanged.'));});
+                toolButton(result,'Discard changes',()=>{seq++;result.replaceChildren(el('p','',ui('Changes discarded. Original file unchanged.')));});
             }catch(_){if(active())result.textContent=t('SupportSettingsInvalid');}
         });
     }
     function renderConfigurator(m:Element,schema:KaRawData){
-        m.append(el('p','','Choose a shipped preset. Preview compares with factory defaults, not your current game. No settings are changed.'));
+        m.append(el('p','',ui('Choose a shipped preset. Preview compares with factory defaults, not your current game. No settings are changed.')));
         const choices=el('div','lm-help-tool-grid'),result=el('div','lm-help-result');m.append(choices,result);
         for(const id of ['battery','competitive','reducedMotion','cleanHud','multibox']){
             const preset=schema.presetFacts?.[id];if(!preset||!preset.label)continue;
@@ -2418,7 +2580,7 @@
                 result.replaceChildren();const rows=presetPreview(schema,id);
                 if(!rows.length){result.textContent=t('GuideUnavailable');return;}
                 for(const row of rows)result.append(el('p','',row.label+': '+String(row.default)+' -> '+String(row.value)));
-                result.append(el('small','','Copy is a reference patch only; apply the corresponding preset inside Legend Mod after exporting a backup.'));
+                result.append(el('small','',ui('Copy is a reference patch only; apply the corresponding preset inside Legend Mod after exporting a backup.')));
                 toolCopy(result,'Copy validated settings patch',()=>JSON.stringify({ogarioSettings:Object.fromEntries(rows.map(r=>[r.key,r.value]))},null,2));
                 configFilePreview(result,schema,id);
                 toolQuestion(result,'Review my existing settings','Review my settings file');
@@ -2427,47 +2589,52 @@
         toolLinks(m,[['Settings schema','/knowledge/settings.json']]);
     }
     function renderHotkeys(m:Element,idx:KaIndex){
-        m.append(el('p','','Shipped default bindings. Your own bindings may differ.'));
-        const searchBox=el('input','lm-help-tool-input');searchBox.type='search';searchBox.placeholder='Find a command or key';searchBox.setAttribute('aria-label','Find a command or key');
-        const keys=el('div','lm-help-key-grid'),result=el('div','lm-help-result');
+        m.append(el('p','',ui('Shipped default bindings. Your own bindings may differ.')));
+        const searchBox=el('input','lm-help-tool-input');searchBox.type='search';searchBox.placeholder=ui('Find a command or key');searchBox.setAttribute('aria-label',ui('Find a command or key'));
+        const keyboard=el('div','lm-help-keyboard'),keys=el('div','lm-help-key-grid'),result=el('div','lm-help-result');
         const facts=(idx.facts.get('hotkey')||[]).filter(d=>d.fact?.kind==='hotkey');
-        m.append(searchBox,keys,result);
+        m.append(searchBox,keyboard,keys,result);
+        let selectedKey='';
         const render=()=>{
             keys.replaceChildren();result.replaceChildren();
-            const query=norm(searchBox.value),matches=facts.filter(d=>!query||norm(d.title+' '+(d.fact?.key||'')).includes(query));
+            const query=norm(searchBox.value),base=selectedKey?bindingsForKey(facts,selectedKey):facts;
+            const matches=base.filter(d=>!query||norm(d.title+' '+(d.fact?.key||'')).includes(query));
             for(const d of matches.slice(0,100)){
-                const key=d.fact?.key||'Unassigned';toolButton(keys,key+' - '+d.title,()=>{result.replaceChildren(el('h3','',d.title),el('p','','Default key: '+key),el('p','',d.fact?.release?'Hold and release behavior.':'See the Hotkeys window to customize the binding.'));link(result,'/knowledge/controls.json',t('SourceDocument'));});
+                const key=d.fact?.key||'Unassigned';toolButton(keys,key+' - '+d.title,()=>{result.replaceChildren(el('h3','',d.title),el('p','',ui('Default key: {0}',key)),el('p','',ui(d.fact?.release?'Hold and release behavior.':'See the Hotkeys window to customize the binding.')));link(result,'/knowledge/controls.json',t('SourceDocument'));});
             }
-            if(!matches.length)result.textContent='No matching default binding.';
+            if(!matches.length)result.textContent=ui('No matching default binding.');
         };
-        searchBox.addEventListener('input',render);render();
+        for(const row of keyboardRows){const line=el('div','lm-help-keyboard-row');keyboard.append(line);for(const key of row){const b=toolButton(line,key,()=>{selectedKey=selectedKey===key?'':key;searchBox.value='';for(const button of keyboard.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.textContent===selectedKey));render();});b.disabled=!bindingsForKey(facts,key).length;b.setAttribute('aria-pressed','false');}}
+        searchBox.addEventListener('input',()=>{selectedKey='';for(const button of keyboard.querySelectorAll('button'))button.setAttribute('aria-pressed','false');render();});render();
     }
     function renderQuiz(m:Element,idx:KaIndex){
         // Use the canonical shipped hotkey facts. No user actions reach gameplay.
-        const items=(idx.facts.get('hotkey')||[]).filter(d=>['hk-feed','hk-split','hk-macroFeed','hk-split16'].includes(d.fact?.id||'')&&d.fact?.key);
+        const all=(idx.facts.get('hotkey')||[]).filter(d=>d.fact?.key);
+        const lessons=[{label:'Core controls',ids:['hk-feed','hk-split','hk-macroFeed','hk-split16','hk-doubleSplit','hk-pause']},{label:'Display controls',ids:['hk-showFood','hk-showGrid','hk-showMass','hk-showMiniMap','hk-showStats','hk-showHUD']},{label:'Camera and Multibox',ids:['hk-multiboxswap','hk-resetZoom','hk-zoom1','hk-zoom2','hk-toggleCells']}];
+        let items=all.filter(d=>lessons[0]!.ids.includes(d.fact?.id||''));
         if(items.length<2){m.append(el('p','',t('GuideUnavailable')));return;}
         let position=0,score=0;
-        const view=el('div','lm-help-result');m.append(el('p','','Practice the default controls. This does not send game input.'),view);
+        const view=el('div','lm-help-result'),modes=el('div','lm-help-tool-grid');m.append(el('p','',ui('Practice the default controls. This does not send game input.')),modes,view);
         const render=()=>{
-            if(position>=items.length){view.replaceChildren(el('p','','Score: '+score+' / '+items.length));toolButton(view,'Try again',()=>{position=score=0;render();});return;}
+            if(position>=items.length){view.replaceChildren(el('p','',ui('Score: {0} / {1}',String(score),String(items.length))));toolButton(view,'Try again',()=>{position=score=0;render();});return;}
             const item=items[position]!,correct=item.fact!.key!;
-            view.replaceChildren(el('small','','Question '+(position+1)+' of '+items.length),el('h3','','Which default key is used for '+item.title+'?'));
+            view.replaceChildren(el('small','',ui('Question {0} of {1}',String(position+1),String(items.length))),el('h3','',ui('Which default key is used for {0}?',item.title)));
             const options=el('div','lm-help-tool-grid');view.append(options);
             const keys=[...new Set(items.map(d=>d.fact!.key!))];
             for(const key of keys)toolButton(options,key,()=>{
                 if(key===correct)score++;
-                options.replaceChildren(el('p','',key===correct?'Correct.':'Correct answer: '+correct));
+                options.replaceChildren(el('p','',key===correct?ui('Correct.'):ui('Correct answer: {0}',correct)));
                 toolButton(options,'Next',()=>{position++;render();});
             });
-        };render();
+        };for(const lesson of lessons)toolButton(modes,lesson.label,()=>{items=all.filter(d=>lesson.ids.includes(d.fact?.id||''));position=score=0;render();});render();
     }
     function renderTheme(m:Element){
-        m.append(el('p','','Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only.'));
-        const prompt=el('input','lm-help-tool-input');prompt.type='text';prompt.maxLength=100;prompt.placeholder='Describe colors';prompt.setAttribute('aria-label','Theme description');
-        const preview=el('div','lm-help-theme-preview'),cell=el('span','lm-help-theme-cell','Legend'),edit=el('div','lm-help-tool-grid');
-        preview.append(cell);m.append(prompt,preview,edit);
+        m.append(el('p','',ui('Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only.')));
+        const prompt=el('input','lm-help-tool-input');prompt.type='text';prompt.maxLength=100;prompt.placeholder=ui('Describe colors');prompt.setAttribute('aria-label',ui('Theme description'));
+        const preview=el('div','lm-help-theme-preview'),cell=el('span','lm-help-theme-cell','Legend'),edit=el('div','lm-help-tool-grid'),contrast=el('p','');
+        preview.append(cell);m.append(prompt,preview,contrast,edit);
         let colors=themePalette('');
-        const paint=()=>{preview.style.backgroundColor=colors.bgColor;preview.style.borderColor=colors.gridColor;cell.style.backgroundColor=colors.mainColor;cell.style.borderColor=colors.foodColor;};
+        const paint=()=>{preview.style.backgroundColor=colors.bgColor;preview.style.borderColor=colors.gridColor;cell.style.backgroundColor=colors.mainColor;cell.style.borderColor=colors.foodColor;const white=paletteContrast(colors.mainColor,'#ffffff'),black=paletteContrast(colors.mainColor,'#000000');cell.style.color=white>=black?'#ffffff':'#000000';cell.style.textShadow='none';contrast.textContent=ui('Preview text contrast')+': '+Math.max(white,black).toFixed(2)+':1';};
         const build=()=>{
             edit.replaceChildren();
             for(const key of ['mainColor','bgColor','gridColor','foodColor'] as const){
@@ -2476,13 +2643,14 @@
             }paint();
         };
         toolButton(m,'Generate palette',()=>{colors=themePalette(prompt.value);build();});
+        const swatches=el('div','lm-help-tool-grid');m.append(swatches);for(const style of ['Ocean','Neon','Warm','Light','Dark'])toolButton(swatches,style,()=>{colors=themePalette(style);build();});
         toolButton(m,'Reset preview',()=>{colors=themePalette('');build();});
         toolCopy(m,'Copy palette values',()=>JSON.stringify(colors,null,2));
         toolQuestion(m,'How to use Theme Workshop','What is the Theme Workshop?');build();
     }
     function renderComparison(m:Element,idx:KaIndex){
         const topics=['Compare Battery Saver and Competitive','Can I use Multibox and Full Map together?','What is the difference between Legend Mod and Expanding Land?','What does high DPI do?','How do sound controls work?'];
-        const result=el('div','lm-help-result');m.append(el('p','','Compare documented options and their limitations.'));
+        const result=el('div','lm-help-result');m.append(el('p','',ui('Compare documented options and their limitations.')));
         const choices=el('div','lm-help-tool-grid');m.append(choices,result);
         for(const q of topics)toolButton(choices,q,()=>{
             result.replaceChildren();const answer=planAnswer(idx,q);
@@ -2495,16 +2663,16 @@
     async function renderInteractiveTool(question:string):Promise<boolean>{
         const action=interactiveAction(question);
         if(!action||['status','diagnose','review','report'].includes(action.id))return false;
-        const m=message(action.label),generation=++toolGeneration,opened=revision;
+        const m=message(ui(action.label)),generation=++toolGeneration,opened=revision;
         const active=()=>generation===toolGeneration&&opened===revision&&!panel.hidden&&m.isConnected;
         if(action.id==='theme'){renderTheme(m);reveal(m);return true;}
         if(action.id==='history'){
-            m.append(el('p','','Recent tool names only, saved locally on this website. No questions or answers are stored.'));
+            m.append(el('p','',ui('Recent tool names only, saved locally on this website. No questions or answers are stored.')));
             const group=el('div','lm-help-tool-grid');m.append(group);
             for(const id of recentTools()){const a=interactiveActions.find(a=>a.id===id);if(a)toolQuestion(group,a.label,a.query);}
             toolButton(m,'Clear recent tools',()=>{try{localStorage.removeItem(recentKey);}catch(_){}group.replaceChildren();});
-            const resume=toolButton(m,topicEnabled()?'Stop remembering topic':'Remember topic on this tab',()=>{try{if(topicEnabled()){sessionStorage.removeItem(topicOptIn);sessionStorage.removeItem(topicKey);}else{sessionStorage.setItem(topicOptIn,'yes');persistTopic();}resume.textContent=topicEnabled()?'Stop remembering topic':'Remember topic on this tab';}catch(_){}});
-            m.append(el('small','','Optional: remember only the last resolved topic across pages on this origin, within this browser tab. Not the full conversation.'));reveal(m);return true;
+            const resume=toolButton(m,topicEnabled()?'Stop remembering topic':'Remember topic on this tab',()=>{try{if(topicEnabled()){sessionStorage.removeItem(topicOptIn);sessionStorage.removeItem(topicKey);}else{sessionStorage.setItem(topicOptIn,'yes');persistTopic();}resume.textContent=ui(topicEnabled()?'Stop remembering topic':'Remember topic on this tab');}catch(_){}});
+            m.append(el('small','',ui('Optional: remember only the last resolved topic across pages on this origin, within this browser tab. Not the full conversation.')));reveal(m);return true;
         }
         if(action.id==='tutorial'){
             toolLinks(m,[['Installation guide','/#lm-install-steps'],['Installation video','https://www.youtube.com/watch?v=vuRK1qUnSKY'],['Video skin tutorial','/developers/videoskins.html'],['Game guide','https://help.expanding.land/guide.html']]);
@@ -2538,16 +2706,16 @@
                     speechOwner=r;
                     const own=()=>speechOwner===r&&!panel.hidden;
                     r.onresult=e=>{if(own()){input.value=String(e.results[0]?.[0]?.transcript||'').slice(0,300);stopVoice();input.focus();}};
-                    r.onerror=()=>{if(own()){stopVoice();status.textContent='Local speech recognition unavailable.';}};
+                    r.onerror=()=>{if(own()){stopVoice();status.textContent=ui('Local speech recognition unavailable.');}};
                     r.onend=()=>{if(speechOwner===r)stopVoice();};speechTimeout=setTimeout(()=>{if(speechOwner===r)stopVoice();},15000);r.start();
-                }catch(_){stopVoice();status.textContent='Local speech recognition unavailable.';}
+                }catch(_){stopVoice();status.textContent=ui('Local speech recognition unavailable.');}
             });
         }
         if(typeof SpeechSynthesisUtterance==='function'&&window.speechSynthesis){
             toolButton(parent,'Read last answer aloud',()=>{
                 const synth=window.speechSynthesis;
                 const voice=synth.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith((window.LMi18n?.lang()||'en').toLowerCase()));
-                if(!voice){status.textContent='No local voice available for this language.';return;}
+                if(!voice){status.textContent=ui('No local voice available for this language.');return;}
                 const messages=Array.from(log.children).filter(n=>!n.classList.contains('lm-help-user'));
                 const text=messages.filter(n=>!n.classList.contains('lm-help-tool-menu')).pop()?.textContent?.trim().slice(0,1200);
                 if(!text)return;stopVoice();const utterance=new SpeechSynthesisUtterance(text);utterance.voice=voice;ownedUtterance=utterance;
@@ -2606,7 +2774,7 @@
         }
         reveal(m);return true;
     }
-    async function ask(question: string,displayQuestion=question,sourceGroup?: { box: HTMLElement; choices: KaChoice[] }) {
+    async function ask(question: string,displayQuestion=question,sourceGroup?: { box: HTMLElement; choices: KaChoice[] },canonical=false) {
         question=String(question).trim().slice(0,300);if(!question)return;
         if(busy)return;
         let chosen: KaChoice | undefined;
@@ -2631,9 +2799,9 @@
         try {
             const preferred=window.LMi18n?.lang()||'en';
             // Guide queries are already canonical English. Free text is detected locally.
-            let responseLanguage=displayQuestion===question&&!chosen?'en':languageTag(preferred)||'en';
+            let responseLanguage=!canonical&&displayQuestion===question&&!chosen?'en':languageTag(preferred)||'en';
             let translationUnavailable=false, unavailableLanguage='';
-            if(displayQuestion===question&&!chosen){
+            if(!canonical&&displayQuestion===question&&!chosen){
                 const lang=await questionLanguage(question,preferred,requestController.signal);
                 if(lang!=='en'){
                     const translated=await localTranslate(question,lang,'en',requestController.signal);
@@ -2668,7 +2836,7 @@
                 status.textContent='';
                 const m=message(t('Interrupted'));
                 const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
-                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion);}return;});
+                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});
                 m.append(retry);reveal(m);return;
             }
             const prior=previous;
@@ -2771,25 +2939,25 @@
                 status.textContent='';
                 const m=message(t('Interrupted'));
                 const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
-                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion);}return;});
+                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});
                 m.append(retry);reveal(m);return;
             }
-            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion);}return;});m.append(retry);reveal(m);
+            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion,undefined,canonical);}return;});m.append(retry);reveal(m);
         }
         finally {if(mySeq===activeAskSeq){persistTopic();nativeRequest=null;status.textContent=failures?t('Partial'):'';busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}}
     }
     function welcomeDashboard(){
         const m=message(t('Welcome')),tiles=el('div','lm-help-tool-grid');
         for(const a of interactiveActions.slice(0,6))toolQuestion(tiles,a.label,a.query);
-        m.append(tiles);const page=pageHelp(location.pathname);if(page&&location.pathname!=='/'&&location.pathname!=='/index.html')toolQuestion(m,'Help with this page: '+page.label,page.query);
+        m.append(tiles);const page=pageHelp(location.pathname);if(page&&location.pathname!=='/'&&location.pathname!=='/index.html')toolQuestion(m,ui('Help with this page: {0}',ui(page.label)),page.query);
     }
     function toggle(open: boolean) {
         panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));
         if(open){restoreTopic();if(!log.children.length)welcomeDashboard();close.focus({preventScroll:true});void checkNative();}else{toolGeneration++;stopVoice();cancelNative();nativeEnable.disabled=false;launch.focus({preventScroll:true});}
     }
-    reset.addEventListener('click',()=>{if(busy)return;toolGeneration++;stopVoice();previous='';persistTopic();clearOptions();guideGroup=null;guideCollapsed=false;panel.setAttribute('data-conversation','false');log.replaceChildren();input.value='';status.textContent='';welcomeDashboard();updateSuggestions();guideHead.focus({preventScroll:true});});
-    const toolsButton=el('button','lm-help-tool-launch');toolsButton.type='button';setIcon(toolsButton,'th-large');accessible(toolsButton,'Interactive help tools');actions.append(toolsButton);
-    toolsButton.addEventListener('click',()=>{if(busy||panel.hidden)return;const m=message('Interactive help tools');m.classList.add('lm-help-tool-menu');panel.setAttribute('data-conversation','true');hideSuggestions();showToolMenu(m);addVoiceControls(m);reveal(m);});
+    reset.addEventListener('click',()=>{if(busy)return;toolGeneration++;wizardTicket++;wizardState={browser:'',step:0,complete:false};stopVoice();previous='';persistTopic();clearOptions();guideGroup=null;guideCollapsed=false;panel.setAttribute('data-conversation','false');log.replaceChildren();input.value='';status.textContent='';welcomeDashboard();updateSuggestions();guideHead.focus({preventScroll:true});});
+    const toolsButton=el('button','lm-help-tool-launch');toolsButton.type='button';setIcon(toolsButton,'th-large');accessible(toolsButton,ui('Interactive help tools'));actions.append(toolsButton);
+    toolsButton.addEventListener('click',()=>{if(busy||panel.hidden)return;const m=message(ui('Interactive help tools'));m.classList.add('lm-help-tool-menu');panel.setAttribute('data-conversation','true');hideSuggestions();showToolMenu(m);addVoiceControls(m);reveal(m);});
     launch.addEventListener('click',()=>toggle(panel.hidden));close.addEventListener('click',()=>toggle(false));
     root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.stopPropagation();toggle(false);}});
     form.addEventListener('submit',e=>{e.preventDefault();return ask(input.value);});

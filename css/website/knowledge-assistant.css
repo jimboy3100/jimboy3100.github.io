@@ -92,3 +92,8 @@ body:has(#lm-bridge-reset) .lm-help-assistant{--ha-offset:66px}
 .lm-help-highlight{outline:3px solid #9a72ff;outline-offset:4px}
 @media(min-width:700px){.lm-help-panel{width:min(390px,calc(100vw - var(--ha-edge) - 14px));height:min(610px,calc(100dvh - var(--ha-offset) - 74px))}}
 @media(max-width:350px){.lm-help-assistant .lm-help-tool-grid,.lm-help-assistant .lm-help-key-grid{grid-template-columns:1fr}}
+
+.lm-help-assistant .lm-help-keyboard{display:grid;gap:4px;margin:6px 0}
+.lm-help-assistant .lm-help-keyboard-row{display:flex;justify-content:center;gap:3px}
+.lm-help-assistant .lm-help-keyboard-row button{font-size:10px;min-width:0;min-height:30px;padding:3px 4px;flex:1;text-align:center;border-radius:5px}
+.lm-help-assistant .lm-help-keyboard-row button[aria-pressed=true]{background:var(--ha-accent);color:var(--ha-bg);border-color:var(--ha-accent)}
