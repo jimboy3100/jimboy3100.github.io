@@ -201,7 +201,8 @@
             this.playerCellIDs = [];
             /* and this unit's merge timing (the other units and the main player keep theirs) */
             if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
-            if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function') drawRender._lmClearPendingUnit(this);
+            this._lmEvMergeN = 0;
+            if (this.player && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function') drawRender._lmClearPendingUnit(this);
         },
 
         /** @param {LmCell} cell */
@@ -285,6 +286,10 @@
             if (!playersLength) {
                 this.playerSize = this.playerMass = this.playerMinMass = this.playerMaxMass = this.playerSplitCells = 0;
                 this.STE = this.MTE = this.BMTE = this.BSTE = this.TTE = this.PTE = 0;
+                this._lmEvMergeN = 0;
+                if (this.player && typeof legendmod !== 'undefined' && legendmod && typeof legendmod._lmStepGameplayCues === 'function') {
+                    legendmod._lmStepGameplayCues(this, false, 0, 0, 0, undefined, undefined, false, 'u' + this.number, this._lmLife || 0);
+                }
                 return;
             }
             let validCount = 0;
@@ -311,12 +316,22 @@
             } else {
                 this.playerSize = this.playerMass = this.playerMinMass = this.playerMaxMass = this.playerSplitCells = 0;
                 this.STE = this.MTE = this.BMTE = this.BSTE = this.TTE = this.PTE = 0;
+                this._lmEvMergeN = 0;
+                if (this.player && typeof legendmod !== 'undefined' && legendmod && typeof legendmod._lmStepGameplayCues === 'function') {
+                    legendmod._lmStepGameplayCues(this, false, 0, 0, 0, undefined, undefined, false, 'u' + this.number, this._lmLife || 0);
+                }
                 return;
             }
 
             this.playerSize = size;
             this.playerMass = ~~(targetSize / 100);
             this.recalculatePlayerMass(ownCells);
+            const _lmUnitMergedN = this._lmEvMergeN || 0;
+            if (_lmUnitMergedN) this._lmEvMergeN = 0;
+            if (this.player && typeof legendmod !== 'undefined' && legendmod && typeof legendmod._lmStepGameplayCues === 'function') {
+                const _lmUnitReady = this.active === true && (typeof this.transformReady !== 'function' || this.transformReady());
+                legendmod._lmStepGameplayCues(this, _lmUnitReady, playersLength, this.playerMass, _lmUnitMergedN, this.playerX, this.playerY, true, 'u' + this.number, this._lmLife || 0);
+            }
             /* No 10 ms timer chain any more: setView() calls this every frame
              * (LM.updateMultiboxUnitPositions), also while the main player is dead. */
         },

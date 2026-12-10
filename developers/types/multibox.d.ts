@@ -94,6 +94,12 @@ interface Spect {
      * count at the last lmPieceSound */
     _lmCamLast?: LmMbCameraHold | undefined;
     _lmPrevCells?: number;
+    _lmEvMergeN?: number | undefined;
+    _lmSndPrevCount?: number | undefined;
+    _lmSndSpawnAt?: number | undefined;
+    _lmSndVirusPopAt?: number | undefined;
+    _lmSndLife?: number | undefined;
+    _lmMassMilestoneTop?: number | undefined;
     /* app-cell-style.ts lmPieceCount: the most own cells shown on the connection generation _lmPieceGen */
     _lmPieceMax?: number;
     _lmPieceGen?: number;

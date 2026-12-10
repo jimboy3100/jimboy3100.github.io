@@ -2083,13 +2083,21 @@ class Spect {
             const victimKey = this.newID(victimRaw);
             const eaterCell = this._lmCellOf(ids, eaterRaw, eaterKey);
             const victimCell = this._lmCellOf(ids, victimRaw, victimKey);
-            if (victimCell && victimCell.isVirus && eaterCell && eaterCell._lmOwner === this) mtPop = true;
+            if (victimCell && victimCell.isVirus && eaterCell && eaterCell._lmOwner === this) {
+                mtPop = true;
+                if (this.player) this._lmSndVirusPopAt = Date.now();
+            }
             /* an own cell eaten leaves this unit's index, playerCellsMulti and playerCellIDs
              * (once: removeCell() below finds it gone); an id still waiting for its record goes too */
             let ownVictim = false;
             if (victimCell) {
                 ownVictim = !!this._lmOwnDrop(victimCell);
-                if (ownVictim) this.removePlayerCell = true;
+                if (ownVictim) {
+                    this.removePlayerCell = true;
+                    if (this.player && eaterCell && eaterCell._lmOwner === this) {
+                        this._lmEvMergeN = (this._lmEvMergeN || 0) + 1;
+                    }
+                }
             } else this._lmOwnForget(victimKey);
             /* Liquid physics (#126, owner decision): the drawn copy of the eater (Full Map, P2-P6)
              * bulges as on the main connection, through the same owner (liquidEat: only a cell

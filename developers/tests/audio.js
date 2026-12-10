@@ -943,6 +943,134 @@ void sourcePaths;
     const pUserClassic = packFn.call(e.app);
     check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack (including explicit classic under director), restores classic when off', pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic' && pUserClassic === 'classic', JSON.stringify({ pBefore, pWhileDl, pExplicit, pAfterOff, pUserClassic }));
 }
+/* A19. Secondary Multibox players (P2-P6) emit split, merge and mass-milestone cues */
+{
+    let clockNow = 20000;
+    const uCues = [];
+    const uCtx = {
+        console, Math, Number, Object, Array, String, Infinity, isFinite,
+        Date: { now: () => clockNow },
+        legendmod: { play: false, playerCells: [], playerCellsMulti: [], gameMode: ':ffa', selectBiggestCell: false },
+        ogario: null,
+        multiboxPlayerEnabled: 0,
+        _lmReplayQuiet: false,
+        defaultmapsettings: { splitMergeSound: true, massMilestoneSound: true, x16Sound: false, non16Sound: false },
+        LMEvents: { _has: () => false, emit() { } },
+        application: {
+            _lmAudioState: () => ({ epoch: 1 }),
+            _lmPlayAudioCue(cue, wx, wy, o) {
+                uCues.push({ cue, wx, wy, dedupKey: o && o.dedupKey });
+                return true;
+            }
+        },
+        Spect: { prototype: {} },
+        lmPieceSound() { },
+        lmApplyMassThresholds() { },
+        _lmMergeDescriptors(target, src) {
+            Object.defineProperties(target, Object.getOwnPropertyDescriptors(src));
+        }
+    };
+    uCtx.ogario = uCtx.legendmod;
+    uCtx.window = uCtx;
+    vm.createContext(uCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'player-metrics.js'), 'utf8'), uCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'spect', 'unit-own.js'), 'utf8'), uCtx);
+    const UnitProto = uCtx.Spect.prototype;
+    const u2 = Object.assign(Object.create(UnitProto), {
+        player: true, number: 2, slotId: 2, active: true, _lmLife: 1,
+        playerSize: 0, playerMass: 0, playerScore: 0, playerMinMass: 0, playerMaxMass: 0, playerSplitCells: 0,
+        _lmOwn: [{ x: 400, y: -300, size: 50, targetSize: 50 }],
+        transformReady: () => true
+    });
+    u2.calculatePlayerMassAndPosition();
+    clockNow += 300;
+    u2._lmOwn.push({ x: 420, y: -280, size: 50, targetSize: 50 });
+    u2.calculatePlayerMassAndPosition();
+    clockNow += 120;
+    u2._lmOwn.length = 1;
+    u2._lmEvMergeN = 1;
+    u2.calculatePlayerMassAndPosition();
+    clockNow += 1500;
+    u2._lmOwn[0].targetSize = 350;
+    u2._lmOwn[0].size = 350;
+    u2.calculatePlayerMassAndPosition();
+    /* Uncalibrated unit emits nothing */
+    const u3 = Object.assign(Object.create(UnitProto), {
+        player: true, number: 3, slotId: 3, active: true, _lmLife: 1,
+        playerSize: 0, playerMass: 0, playerScore: 0, playerMinMass: 0, playerMaxMass: 0, playerSplitCells: 0,
+        _lmOwn: [{ x: 100, y: 100, size: 400, targetSize: 400 }],
+        transformReady: () => false
+    });
+    u3.calculatePlayerMassAndPosition();
+    const u2Keys = uCues.map((c) => c.cue + ':' + String(c.dedupKey)).join(',');
+    check('A19: secondary Multibox unit (P2) emits split/merge/milestone cues with scoped dedupKey & coordinates; uncalibrated unit stays quiet', u2Keys === 'split:u2:split,merge:u2:merge,milestone:u2:milestone' && uCues[0].wx === 410 && uCues[0].wy === -290, u2Keys);
+}
+/* A20. Partial Web Audio graph construction: registers source immediately & recovers downstream failure without re-creating source or leaving silent */
+{
+    const e = createAudioEnv({ profile: 'spatial', pack: 'classic' });
+    const ensure = e.app._lmEnsureAudioCtx;
+    const realCtx = ensure.call(e.app, true);
+    const origCreateGain = realCtx.createGain;
+    const origCreateStereo = realCtx.createStereoPanner;
+    let failGain = true;
+    let failStereo = false;
+    realCtx.createGain = function () {
+        if (failGain)
+            throw new Error('gain fail');
+        return origCreateGain.call(this);
+    };
+    realCtx.createStereoPanner = function () {
+        if (failStereo)
+            throw new Error('stereo fail');
+        return origCreateStereo.call(this);
+    };
+    const el = new e.MockAudio();
+    el.src = 'https://www.legendmod.ml/custom.mp3';
+    const panFn = e.app._lmApplyElementPan;
+    panFn.call(e.app, el, 0.5, true, 0.8); /* throws during createGain AFTER createMediaElementSource */
+    const afterFirstFailSources = e.mediaSources.length;
+    const gMap = e.app._lmAudioGraphMap;
+    const directRecovered = !!gMap.get(el) && gMap.get(el).mode === 'direct' && gMap.get(el).src.connected === true;
+    failGain = false;
+    failStereo = true;
+    panFn.call(e.app, el, 0.5, true, 0.8); /* gain succeeds, stereo throws -> recovers gain -> destination (bypass) */
+    const afterStereoFailSources = e.mediaSources.length;
+    const bypassRecovered = !!gMap.get(el) && gMap.get(el).mode === 'bypass' && gMap.get(el).gain.connected === true;
+    failStereo = false;
+    panFn.call(e.app, el, 0.5, true, 0.8); /* full recovery without re-calling createMediaElementSource */
+    const fullOk = e.mediaSources.length === 1 && gMap.get(el).mode === 'stereo';
+    check('A20: partial Web Audio graph registers MediaElementSource immediately and recovers direct/bypass output without orphaned elements', afterFirstFailSources === 1 && directRecovered && afterStereoFailSources === 1 && bypassRecovered && fullOk, JSON.stringify({ afterFirstFailSources, directRecovered, afterStereoFailSources, bypassRecovered, fullOk, mode: gMap.get(el)?.mode }));
+}
+/* A21. Legacy Classic menu & virusFeed oscillators bypass voice limit yet stop cleanly on _lmResetAudioSession */
+{
+    const e = createAudioEnv({ profile: 'classic', pack: 'classic' });
+    const ensure = e.app._lmEnsureAudioCtx;
+    const realCtx = ensure.call(e.app, true);
+    const origCreateOsc = realCtx.createOscillator;
+    let forcedStops = 0;
+    realCtx.createOscillator = function () {
+        const osc = origCreateOsc.call(this);
+        osc.stop = function (when) {
+            /* Keep scheduled future stop(now + dur) running; fire onended on immediate reset stop(). */
+            if (when === undefined) {
+                forcedStops++;
+                if (typeof osc.onended === 'function')
+                    osc.onended();
+            }
+        };
+        return osc;
+    };
+    e.defaults.menuSounds = true;
+    e.defaults.virusFeedSound = true;
+    e.app.playMenuSound();
+    e.app.playVirusFeedSound(50, 60, 123);
+    const oscs = e.nodes.filter((n) => n.kind === 'osc');
+    const st = e.app._lmAudioState();
+    const runningBeforeReset = oscs.length === 2 && st.voices.length === 0 && (st.unmanagedStops ? st.unmanagedStops.length === 2 : false) && oscs.every((o) => !o.disconnected);
+    e.app._lmResetAudioSession();
+    const stoppedOnReset = forcedStops === 2 && oscs.every((o) => o.disconnected) && (st.unmanagedStops ? st.unmanagedStops.length === 0 : false);
+    check('A21: legacy Classic bypassScheduler oscillators still bypass voice caps and are stopped/disconnected by _lmResetAudioSession', runningBeforeReset && stoppedOnReset, JSON.stringify({ runningBeforeReset, stoppedOnReset, forcedStops, oscs: oscs.length }));
+}
 testHelpers.finishPromise(Promise.all([pipRun, audioReadRun]), () => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');

@@ -358,7 +358,8 @@
             var routeHandled = false;
             if (ctx && ctx.state === 'running' && this._lmCanPanElement && this._lmCanPanElement(playEl) && this._lmApplyElementPan) {
                 this._lmApplyElementPan(playEl, spatial.pan, spatial.positional, distGain, spatial);
-                routeHandled = !!(this._lmAudioGraphMap && this._lmAudioGraphMap.get(playEl));
+                var gEntry = this._lmAudioGraphMap ? this._lmAudioGraphMap.get(playEl) : null;
+                routeHandled = !!(gEntry && gEntry.gain);
             }
             try {
                 var elVol = routeHandled ? _lmVol : Math.max(0, Math.min(1, _lmVol * distGain));
@@ -416,6 +417,7 @@
                     cueMap: typeof Map === 'function' ? new Map() : null,
                     cueOrder: [],
                     classicMedia: [],
+                    unmanagedStops: [],
                     pools: typeof WeakMap === 'function' ? new WeakMap() : null,
                     hrtfWarned: false
                 };
@@ -618,10 +620,10 @@
                 this._lmAudioGraphMap = new WeakMap();
             if (!this._lmAudioGraphMap)
                 return;
+            var existing = this._lmAudioGraphMap.get(audio);
             try {
                 var profile = this._lmAudioProfile ? this._lmAudioProfile() : 'classic';
                 var mono = this._lmAudioMono ? this._lmAudioMono() : false;
-                var existing = this._lmAudioGraphMap.get(audio);
                 var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
                 if (!existing) {
                     if ((!wantPan && !mono && profile === 'classic') || !(this._lmCanPanElement && this._lmCanPanElement(audio)))
@@ -631,13 +633,18 @@
                     if (!audio.crossOrigin)
                         audio.crossOrigin = 'anonymous';
                     var srcNode = ctx.createMediaElementSource(audio);
-                    var gainNode = ctx.createGain();
-                    srcNode.connect(gainNode);
-                    existing = { ctx: ctx, src: srcNode, gain: gainNode, stereo: null, hrtf: null, mode: '' };
+                    /* Register immediately so downstream node/connection failures never orphan or re-call createMediaElementSource. */
+                    existing = { ctx: ctx, src: srcNode, gain: null, stereo: null, hrtf: null, mode: '' };
                     this._lmAudioGraphMap.set(audio, existing);
                 }
                 if (!ctx || ctx.state !== 'running')
                     return;
+                if (!existing.gain) {
+                    var gainNode = ctx.createGain();
+                    existing.src.connect(gainNode);
+                    existing.gain = gainNode;
+                    existing.mode = '';
+                }
                 var wantsHrtf = !mono && wantPan && profile === 'immersive';
                 if (wantsHrtf && !existing.hrtf && typeof ctx.createPanner === 'function') {
                     try {
@@ -713,7 +720,47 @@
                     this._lmApplyPannerCoords(existing.hrtf, spatial || { dx: pan * 960, dy: 0, refRange: 1200 });
                 }
             }
-            catch (e) { }
+            catch (e) {
+                /* Recover partial graph to direct/bypass output so audio element is never stranded silent. */
+                if (existing) {
+                    if (existing.gain) {
+                        try {
+                            existing.gain.disconnect();
+                        }
+                        catch (eR1) { }
+                        if (existing.stereo)
+                            try {
+                                existing.stereo.disconnect();
+                            }
+                            catch (eR2) { }
+                        if (existing.hrtf)
+                            try {
+                                existing.hrtf.disconnect();
+                            }
+                            catch (eR3) { }
+                        try {
+                            existing.gain.connect(existing.ctx.destination);
+                            existing.mode = 'bypass';
+                        }
+                        catch (eR4) {
+                            existing.mode = '';
+                        }
+                    }
+                    else {
+                        try {
+                            existing.src.disconnect();
+                        }
+                        catch (eR5) { }
+                        try {
+                            existing.src.connect(existing.ctx.destination);
+                            existing.mode = 'direct';
+                        }
+                        catch (eR6) {
+                            existing.mode = '';
+                        }
+                    }
+                }
+            }
         },
         _lmAcquirePooledAudio(baseAudio) {
             if (!baseAudio)
@@ -1088,12 +1135,18 @@
                     gainNode.connect(ctx.destination);
                 }
                 var cleaned = false;
+                var stopHandle = null;
                 var cleanup = function () {
                     if (cleaned)
                         return;
                     cleaned = true;
                     if (rel)
                         rel();
+                    if (stopHandle && st.unmanagedStops) {
+                        var uIdx = st.unmanagedStops.indexOf(stopHandle);
+                        if (uIdx !== -1)
+                            st.unmanagedStops.splice(uIdx, 1);
+                    }
                     try {
                         osc.disconnect();
                     }
@@ -1113,19 +1166,25 @@
                         }
                         catch (e4) { }
                 };
+                stopHandle = function () {
+                    try {
+                        osc.stop();
+                    }
+                    catch (eS) { }
+                    cleanup();
+                };
                 if (acq) {
                     for (var vi = 0; vi < st.voices.length; vi++) {
                         if (st.voices[vi].id === acq.id) {
-                            st.voices[vi].stop = function () {
-                                try {
-                                    osc.stop();
-                                }
-                                catch (eS) { }
-                                cleanup();
-                            };
+                            st.voices[vi].stop = stopHandle;
                             break;
                         }
                     }
+                }
+                else {
+                    if (!st.unmanagedStops)
+                        st.unmanagedStops = [];
+                    st.unmanagedStops.push(stopHandle);
                 }
                 osc.onended = cleanup;
                 osc.start(now);
@@ -1185,6 +1244,15 @@
                         catch (eD) { }
                 }
                 st.classicMedia.length = 0;
+            }
+            if (st.unmanagedStops) {
+                for (var us = st.unmanagedStops.length - 1; us >= 0; us--) {
+                    try {
+                        st.unmanagedStops[us]();
+                    }
+                    catch (eUs) { }
+                }
+                st.unmanagedStops.length = 0;
             }
             st.cueAt = Object.create(null);
             if (st.cueMap)

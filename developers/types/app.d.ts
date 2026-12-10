@@ -75,6 +75,7 @@ interface LmAudioRtState {
     cueMap?: Map<string, { at: number; cd: number }> | null;
     cueOrder: string[];
     classicMedia: HTMLAudioElement[];
+    unmanagedStops?: (() => void)[] | undefined;
     pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
     hrtfWarned: boolean;
 }

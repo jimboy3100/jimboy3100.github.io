@@ -112,6 +112,59 @@
                     a[i]._cellsIdx = i;
             }
         },
+        /** Shared split, merge and mass-milestone audio evaluator for P1 (player-metrics) and Multibox units (unit-own). */
+        _lmStepGameplayCues(p, alive, cellCount, mass, mergedN, wx, wy, hasPos, slotTag, lifeKey) {
+            var d = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            var app = typeof window !== 'undefined' ? window.application : null;
+            if (!d || (!d.splitMergeSound && !d.massMilestoneSound) || !app || typeof app._lmPlayAudioCue !== 'function' || (typeof window !== 'undefined' && window._lmReplayQuiet)) {
+                return;
+            }
+            var _lmNowSnd = Date.now();
+            if (!alive) {
+                p._lmSndPrevCount = 0;
+                p._lmSndSpawnAt = 0;
+                p._lmMassMilestoneTop = 0;
+                p._lmEvMergeN = 0;
+                return;
+            }
+            if (lifeKey !== undefined && p._lmSndLife !== lifeKey) {
+                p._lmSndLife = lifeKey;
+                p._lmSndPrevCount = 0;
+                p._lmSndSpawnAt = 0;
+                p._lmMassMilestoneTop = 0;
+            }
+            if (!p._lmSndSpawnAt)
+                p._lmSndSpawnAt = _lmNowSnd;
+            var _lmPrevC = p._lmSndPrevCount || 0;
+            var _lmWasVirPop = !!(p._lmSndVirusPopAt && _lmNowSnd - p._lmSndVirusPopAt < 350);
+            var stEpoch = typeof app._lmAudioState === 'function' ? app._lmAudioState().epoch : undefined;
+            var cx = hasPos ? wx : undefined;
+            var cy = hasPos ? wy : undefined;
+            if (d.splitMergeSound) {
+                if (mergedN > 0) {
+                    app._lmPlayAudioCue('merge', cx, cy, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: slotTag + ':merge', obsAt: _lmNowSnd, epoch: stEpoch });
+                }
+                else if (_lmPrevC > 0 && cellCount > _lmPrevC && !_lmWasVirPop && _lmNowSnd - p._lmSndSpawnAt > 250) {
+                    app._lmPlayAudioCue('split', cx, cy, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: slotTag + ':split', obsAt: _lmNowSnd, epoch: stEpoch });
+                }
+            }
+            p._lmSndPrevCount = cellCount;
+            if (d.massMilestoneSound && hasPos) {
+                var _lmTopM = p._lmMassMilestoneTop || 0;
+                var nextMilestone = function (t) {
+                    return t < 1000 ? 1000 : t < 2500 ? 2500 : t < 5000 ? 5000 : t < 10000 ? 10000 : t < 20000 ? 20000 : t < 50000 ? 50000 : t + 50000;
+                };
+                var _lmNextM = nextMilestone(_lmTopM);
+                if (mass >= _lmNextM) {
+                    while (mass >= _lmNextM) {
+                        _lmTopM = _lmNextM;
+                        _lmNextM = nextMilestone(_lmTopM);
+                    }
+                    p._lmMassMilestoneTop = _lmTopM;
+                    app._lmPlayAudioCue('milestone', wx, wy, { channel: 'gameplay', family: 'milestone', priority: 70, cooldownMs: 1200, dedupKey: slotTag + ':milestone', obsAt: _lmNowSnd, epoch: stEpoch });
+                }
+            }
+        },
         calculatePlayerMassAndPosition() {
             var size = 0;
             var targetSize = 0;
@@ -177,42 +230,9 @@
                     this._lmSndPrevCount = 0;
                     this._lmSndSpawnAt = 0;
                 }
-                /* the main player's cues only (the units count their cells in unit-own.js) */
+                /* P1 cues here (while P1 holds focus); P2-P6 units invoke legendmod._lmStepGameplayCues in unit-own.ts */
                 if (!_lmSndCtrlMb && this === window.legendmod) {
-                    var _lmAliveNow = !!(this.play && playersLength > 0);
-                    var _lmNowSnd = Date.now();
-                    if (!_lmAliveNow) {
-                        this._lmSndPrevCount = 0;
-                        this._lmSndSpawnAt = 0;
-                        this._lmMassMilestoneTop = 0;
-                    }
-                    else {
-                        if (!this._lmSndSpawnAt)
-                            this._lmSndSpawnAt = _lmNowSnd;
-                        var _lmPrevC = this._lmSndPrevCount || 0;
-                        var _lmWasVirPop = !!(this._lmSndVirusPopAt && _lmNowSnd - this._lmSndVirusPopAt < 350);
-                        if (defaultmapsettings.splitMergeSound) {
-                            if (_lmMergedN > 0) {
-                                application._lmPlayAudioCue('merge', validCount > 0 ? x : undefined, validCount > 0 ? y : undefined, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: 'merge' });
-                            }
-                            else if (_lmPrevC > 0 && playersLength > _lmPrevC && !_lmWasVirPop && _lmNowSnd - this._lmSndSpawnAt > 250) {
-                                application._lmPlayAudioCue('split', validCount > 0 ? x : undefined, validCount > 0 ? y : undefined, { channel: 'gameplay', family: 'splitMerge', priority: 55, cooldownMs: 90, dedupKey: 'split' });
-                            }
-                        }
-                        this._lmSndPrevCount = playersLength;
-                        if (defaultmapsettings.massMilestoneSound && validCount > 0) {
-                            var _lmTopM = this._lmMassMilestoneTop || 0;
-                            var _lmNextM = _lmTopM < 1000 ? 1000 : _lmTopM < 2500 ? 2500 : _lmTopM < 5000 ? 5000 : _lmTopM < 10000 ? 10000 : _lmTopM < 20000 ? 20000 : _lmTopM < 50000 ? 50000 : _lmTopM + 50000;
-                            if (this.playerMass >= _lmNextM) {
-                                while (this.playerMass >= _lmNextM) {
-                                    _lmTopM = _lmNextM;
-                                    _lmNextM = _lmTopM < 1000 ? 1000 : _lmTopM < 2500 ? 2500 : _lmTopM < 5000 ? 5000 : _lmTopM < 10000 ? 10000 : _lmTopM < 20000 ? 20000 : _lmTopM < 50000 ? 50000 : _lmTopM + 50000;
-                                }
-                                this._lmMassMilestoneTop = _lmTopM;
-                                application._lmPlayAudioCue('milestone', x, y, { channel: 'gameplay', family: 'milestone', priority: 70, cooldownMs: 1200, dedupKey: 'milestone' });
-                            }
-                        }
-                    }
+                    this._lmStepGameplayCues(this, !!(this.play && playersLength > 0), playersLength, this.playerMass, _lmMergedN, x, y, validCount > 0, 'p1');
                 }
             }
             if (this.play && window.LMEvents._has('massUpdate')) {

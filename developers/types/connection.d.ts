@@ -874,7 +874,9 @@ interface LmConnection {
     _lmSndSpawnAt?: number | undefined;
     _lmSndVirusPopAt?: number | undefined;
     _lmSndLastSlot?: number | undefined;
+    _lmSndLife?: number | undefined;
     _lmMassMilestoneTop?: number | undefined;
+    _lmStepGameplayCues(p: LmConnection | LmMbUnit, alive: boolean, cellCount: number, mass: number, mergedN: number, wx: number | undefined, wy: number | undefined, hasPos: boolean, slotTag: string, lifeKey?: number): void;
     _lmRebuildCellsIdx(a: LmCell[]): void;
     _playerMaxSize?: number | undefined;
     _playerMinSize?: number | undefined;
