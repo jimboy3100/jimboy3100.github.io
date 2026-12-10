@@ -18,6 +18,51 @@ type Answer = {kind:string;intro?:string;docs:Doc[];evidence?:Doc[];actions?:{ur
 type Index = {docs:Doc[];facts:Map<string,Doc[]>};
 type API = {semanticQuestion(q:string):string;nextTopic(q:string,p:string,a:Answer):string;bodyEvidence(i:Index,q:string,p:string):Doc[];editorialExcerpt(t:string,q:string):string;collect(data:unknown,p:string):Doc[];collectText(s:string):Doc[];createIndex(d:Doc[]):Index;planAnswer(i:Index,q:string,p:string):Answer;nativeRetrieve(i:Index,q:string,p:string,a:Answer):Doc[];codeCandidates(r:unknown,q:string,p:string):string[];catalogCandidates(r:unknown,q:string):Array<{path:string}>};
 const api = require('../../lib/lm-knowledge-assistant.js') as API;
+
+const tools=require('../../lib/lm-knowledge-assistant.js') as {
+    interactiveAction(q:string):{id:string}|undefined;
+    followupActions(q:string):Array<{id:string}>;
+    presetPreview(s:unknown,id:string):Array<{key:string;value:unknown}>;
+    applyPresetCopy(original:unknown,s:unknown,id:string):Record<string,unknown>|null;
+    themePalette(q:string):Record<string,string>;
+    pageHelp(p:string):{label:string}|undefined
+};
+assert.equal(tools.interactiveAction('Open installation wizard')?.id,'install');
+assert.equal(tools.interactiveAction('Open theme designer')?.id,'theme');
+assert.equal(tools.interactiveAction('execute arbitrary JavaScript'),undefined);
+assert(tools.followupActions('How do I install Legend Mod?').some(a=>a.id==='install'));
+assert.equal(tools.followupActions('capital of Antarctica').length,0);
+const settingSchema=JSON.parse(read('knowledge/settings.json'));
+for(const id of ['battery','competitive','reducedMotion','cleanHud','multibox']){
+    const rows=tools.presetPreview(settingSchema,id);
+    assert.equal(rows.length,settingSchema.presetFacts[id].values.length,id);
+    for(const row of rows)assert(Object.hasOwn(settingSchema.schemaFacts,row.key));
+}
+assert.equal(tools.presetPreview(settingSchema,'competitive').find(r=>r.key==='virMassType')?.value,2);
+assert.equal(tools.presetPreview(settingSchema,'unknown').length,0);
+const invalidPreset=structuredClone(settingSchema);invalidPreset.presetFacts.battery.values[0].value=Infinity;
+assert.equal(tools.presetPreview(invalidPreset,'battery').length,0);
+const originalConfig={ogarioSettings:{fpsLimit:120,highDPI:true,untouched:true},other:{marker:'preserved'}};
+const snapshot=JSON.stringify(originalConfig);
+const copy=tools.applyPresetCopy(originalConfig,settingSchema,'battery');
+assert(copy);assert.equal(JSON.stringify(originalConfig),snapshot,'original must not change');
+assert.equal((copy.ogarioSettings as Record<string,unknown>).fpsLimit,60);
+assert.equal((copy.ogarioSettings as Record<string,unknown>).untouched,true);
+assert.deepEqual(copy.other,originalConfig.other);
+assert.equal(tools.applyPresetCopy({},settingSchema,'battery'),null);
+assert.equal(tools.applyPresetCopy(originalConfig,invalidPreset,'battery'),null);
+assert.notDeepEqual(tools.themePalette('ocean blue'),tools.themePalette('neon purple'));
+assert(Object.values(tools.themePalette('url(evil)')).every(v=>/^#[0-9a-f]{6}$/i.test(v)));
+assert.equal(tools.pageHelp('/Lc/Lc.html')?.label,'Legend Clan');
+assert.equal(tools.pageHelp('/LMmobile/')?.label,'Legend Mobile');
+assert.equal(tools.pageHelp('/unregistered.html'),undefined);
+for(const page of ['Lc/Lc.html','LMmobile/index.html','skins/skinchecker.html','skinrotator.html','knowledge/index.html']){
+    const html=read(page);
+    assert.match(html,/src="\/lib\/lm-knowledge-assistant\.js(?:\?v=[^"]+)?" defer/);
+    assert.match(html,/href="\/css\/website\/knowledge-assistant\.css(?:\?v=[^"]+)?"/);
+    assert.match(html,/data-areas="[^"]*\bsite-index\b/);
+}
+
 const source = read('lib/lm-knowledge-assistant.js');
 const boundary = source.indexOf('const guideGroups =');
 assert(boundary>0,'production test seam changed');
