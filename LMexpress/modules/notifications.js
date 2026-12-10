@@ -193,6 +193,9 @@
         var n = Math.floor(Number(o.nextId));
         var okNext = Number.isSafeInteger(n) && n > last && (n < 9e15 || last >= 9e15 - 1);
         state.nextId = okNext ? n : last + 1;
+        var cid = Math.floor(Number(o.clearedId));
+        if (Number.isSafeInteger(cid) && cid > 0 && cid <= MAX_SAFE_ID)
+            state.clearedId = cid;
         return state;
     }
     /** @param {NfState} st @param {NfPrefs | null} p */
@@ -208,18 +211,24 @@
             st.items[i].id = newId;
         }
         st.nextId = st.items.length + 1;
+        st.clearedId = 0;
         if (p)
             p.readId = newReadId;
     }
     /* JSON for storage, oldest entries dropped until it fits maxBytes (characters). */
-    /** @param {{ items?: NfItem[], nextId: number }} state @param {number} [maxBytes] */
+    /** @param {{ items?: NfItem[], nextId: number, clearedId?: number | undefined }} state @param {number} [maxBytes] */
     function serializeStore(state, maxBytes) {
         var items = (state.items || []).slice(-MAX_ITEMS);
         var limit = maxBytes || MAX_BYTES;
-        var json = JSON.stringify({ v: 1, nextId: state.nextId, items: items });
+        var payload = function (arr) {
+            return state.clearedId && state.clearedId > 0
+                ? JSON.stringify({ v: 1, nextId: state.nextId, clearedId: state.clearedId, items: arr })
+                : JSON.stringify({ v: 1, nextId: state.nextId, items: arr });
+        };
+        var json = payload(items);
         while (json.length > limit && items.length) {
             items = items.slice(Math.max(1, Math.ceil(items.length / 10)));
-            json = JSON.stringify({ v: 1, nextId: state.nextId, items: items });
+            json = payload(items);
         }
         return json;
     }
@@ -298,6 +307,8 @@
     var state = null, prefs = null, saveTimer = null;
     var prefsReloadBlocked = false;
     var dirtyMutes = {};
+    var pendingAdded = [];
+    var pendingClearedId = 0;
     function load() {
         if (state)
             return;
@@ -314,6 +325,8 @@
         compactIds(state, prefs);
         if (prefs.readId >= state.nextId)
             prefs.readId = state.nextId - 1;
+        pendingAdded = [];
+        pendingClearedId = 0;
     }
     /** @param {string} key @param {string} value */
     function writeKey(key, value) {
@@ -328,7 +341,8 @@
             return false;
         }
     }
-    /* storage full or blocked: keep half of the list and try once more, else keep it in memory only */
+    /* storage full or blocked: merge latest stored list + local delta so another tab's writes
+     * or clears are never clobbered or assigned colliding IDs (#146 B56b), then write */
     function saveNow() {
         if (saveTimer) {
             clearTimeout(saveTimer);
@@ -336,10 +350,59 @@
         }
         if (!state)
             return;
-        if (!writeKey(STORE_KEY, serializeStore(state))) {
-            var half = { nextId: state.nextId, items: state.items.slice(Math.floor(state.items.length / 2)) };
-            if (writeKey(STORE_KEY, serializeStore(half)))
+        var ls = storage();
+        if (ls && typeof ls.getItem === 'function') {
+            var rawDisk = null, diskOk = false;
+            try {
+                rawDisk = ls.getItem(STORE_KEY);
+                diskOk = true;
+            }
+            catch (eDisk) { }
+            if (diskOk && rawDisk !== null) {
+                var disk = parseStore(rawDisk);
+                if (disk.nextId > MAX_SAFE_ID || (disk.items.length && disk.items[disk.items.length - 1].id > MAX_SAFE_ID)) {
+                    var rawDiskPrefs = null;
+                    try {
+                        rawDiskPrefs = ls.getItem(PREFS_KEY);
+                    }
+                    catch (eDP) { }
+                    var diskP = parsePrefs(rawDiskPrefs);
+                    compactIds(disk, diskP);
+                    if (prefs && diskP.readId > prefs.readId)
+                        prefs.readId = diskP.readId;
+                }
+                var cleared = Math.max(disk.clearedId || 0, pendingClearedId);
+                var merged = [];
+                for (var di = 0; di < disk.items.length; di++) {
+                    if (disk.items[di].id > cleared)
+                        merged.push(disk.items[di]);
+                }
+                var nextId = Math.max(disk.nextId, state.nextId, merged.length ? merged[merged.length - 1].id + 1 : 1);
+                for (var pi = 0; pi < pendingAdded.length; pi++) {
+                    var src = pendingAdded[pi];
+                    var assignedId = nextId++;
+                    merged.push({ id: assignedId, t: src.t, ty: src.ty, c: src.c, m: src.m });
+                }
+                if (merged.length > MAX_ITEMS)
+                    merged = merged.slice(merged.length - MAX_ITEMS);
+                state = { items: merged, nextId: nextId, clearedId: cleared };
+                compactIds(state, prefs);
+                if (pendingClearedId > 0 && prefs)
+                    prefs.readId = state.nextId - 1;
+                ui.changed();
+            }
+        }
+        var wrote = writeKey(STORE_KEY, serializeStore(state));
+        if (!wrote) {
+            var half = { nextId: state.nextId, clearedId: state.clearedId, items: state.items.slice(Math.floor(state.items.length / 2)) };
+            if (writeKey(STORE_KEY, serializeStore(half))) {
                 state.items = half.items;
+                wrote = true;
+            }
+        }
+        if (wrote) {
+            pendingAdded = [];
+            pendingClearedId = 0;
         }
         if (prefsReloadBlocked) {
             if (!tryReloadPrefs())
@@ -401,6 +464,9 @@
         ntNeed(state).items.push(it);
         if (ntNeed(state).items.length > MAX_ITEMS)
             ntNeed(state).items.splice(0, ntNeed(state).items.length - MAX_ITEMS);
+        pendingAdded.push({ id: it.id, t: it.t, ty: it.ty, c: it.c, m: it.m });
+        if (pendingAdded.length > MAX_ITEMS)
+            pendingAdded.shift();
         saveSoon();
         ui.changed();
         return it;
@@ -1085,8 +1151,14 @@
     }
     function clearAll() {
         load();
-        ntNeed(state).items = [];
-        ntNeed(prefs).readId = ntNeed(state).nextId - 1;
+        var st = ntNeed(state);
+        var clearTop = Math.max(st.nextId - 1, st.items.length ? st.items[st.items.length - 1].id : 0);
+        if (clearTop > pendingClearedId)
+            pendingClearedId = clearTop;
+        st.clearedId = Math.max(st.clearedId || 0, pendingClearedId);
+        pendingAdded = [];
+        st.items = [];
+        ntNeed(prefs).readId = st.nextId - 1;
         saveNow();
         ui.changed();
     }

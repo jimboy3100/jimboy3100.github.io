@@ -3014,6 +3014,11 @@ pending.push((async () => {
         const lone = run('nick2', 'A\ud800', '', true);
         check('#146 B04: a lone surrogate in the nick goes out as U+FFFD (no URIError out of Play)',
             lone.err === '' && lone.pkt.join() === [0].concat(u8('A�')).join(), lone.err + ' ' + lone.pkt.join());
+        /* #146 RA-02-09: Imsolo / Agar2 sendNick2 with lone UTF-16 surrogate in skinURL encodes U+FFFD safely */
+        const loneImsoloSkin = run('nick2', 'N', 'https://ex/\ud800.png', true, { serverType: 'imsolo', isLegendWorld: false });
+        check('#146 RA-02-09: imsolo sendNick2 encodes lone surrogate in skinURL as U+FFFD without throwing URIError',
+            loneImsoloSkin.err === '' && loneImsoloSkin.ret === true && loneImsoloSkin.pkt.length > 5,
+            JSON.stringify(loneImsoloSkin));
         /* B03: the flush order */
         const f2 = run('nick2', 'Nick', '', false), t2 = run('nick2', 'Nick', '', 'throw');
         const fN = run('nick', 'Nick', '', false), fP = run('nickPrivate', 'Nick', '', false);

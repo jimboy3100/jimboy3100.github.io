@@ -826,6 +826,43 @@ function createAudioEnv(opts?: {
     nt._core.saveNow();
     check('#146 INT-RUNTIME-06: recovery preserves peer mute and explicit local edit, without resurrecting stale mute',
         nt.isMuted('party') && nt.isMuted('replay') && !nt.isMuted('chat'));
+
+    /* #146 B56b: two concurrent notification instances sharing storage preserve each other's recorded
+     * items with distinct monotonic IDs, and clearAll in one tab is not resurrected by the other */
+    const sharedStore: Record<string, string> = {};
+    const mkTab = () => {
+        const c: Record<string, unknown> = {
+            console, defaultmapsettings: { notificationCentre: false },
+            lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+            localStorage: {
+                getItem: (k: string) => sharedStore[k] ?? null,
+                setItem: (k: string, v: string) => { sharedStore[k] = String(v); }
+            },
+            setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+        };
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+        return c.LMNotifications as {
+            record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; clear(): void;
+            _core: { saveNow(): void };
+        };
+    };
+    const tabA1 = mkTab(), tabB1 = mkTab();
+    tabA1.record('info', 'alpha'); tabA1._core.saveNow();
+    tabB1.record('info', 'beta'); tabB1._core.saveNow();
+    const reload1 = mkTab().items();
+    const twoKept = reload1.length === 2 && reload1[0]!.text === 'alpha' && reload1[1]!.text === 'beta' &&
+        new Set(reload1.map((x) => x.id)).size === 2;
+    delete sharedStore.lmNotifications; delete sharedStore.lmNotificationPrefs;
+    sharedStore.lmNotifications = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'old' }] });
+    const tabA2 = mkTab(), tabB2 = mkTab();
+    tabA2.clear();
+    tabB2.record('info', 'new'); tabB2._core.saveNow();
+    const reload2 = mkTab().items();
+    check('#146 B56b: concurrent tabs merge notifications with unique IDs and respect clearAll',
+        twoKept && reload2.length === 1 && reload2[0]!.text === 'new',
+        JSON.stringify({ reload1, reload2 }));
 }
 
 /* 13. #146 group D: the troll effect's sound (modules/ui/effects.js, LM-B79) and the HUD threat arrows

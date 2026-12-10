@@ -283,19 +283,20 @@
             window.Bufferdata = nick;
             // Imsolo/Agar2: extended spawn = [0x00][nick\0][skin\0][uuid\0][partyCode\0]
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
-                var skinName = ogarcopythelb.skinURL || '';
-                skinName = window.unescape(window.encodeURIComponent(skinName));
+                /* #146 RA-02-09: UTF-8 TextEncoder replaces lone surrogates with U+FFFD instead of throwing URIError */
+                var skinBytes = new TextEncoder().encode(ogarcopythelb.skinURL || '');
                 var uuid = ''; // Guest mode — no Agar2 auth UUID
                 /* the party box as the application reads it (app-party-state.js partyInput) */
                 var partyCode = String(window.application && window.application.partyInput || '').substring(0, 7); // max 7 chars
                 // Calculate total buffer size: opcode + nick + \0 + skin + \0 + uuid + \0 + partyCode + \0
-                var totalLen = 1 + nick.length + 1 + skinName.length + 1 + uuid.length + 1 + partyCode.length + 1;
+                var totalLen = 1 + nick.length + 1 + skinBytes.length + 1 + uuid.length + 1 + partyCode.length + 1;
                 var view = this.createView(totalLen);
                 var pos = 0;
                 view.setUint8(pos++, 0); // opcode 0x00
                 for (var i = 0; i < nick.length; i++) view.setUint8(pos++, nick.charCodeAt(i));
                 view.setUint8(pos++, 0); // null terminator
-                for (var i = 0; i < skinName.length; i++) view.setUint8(pos++, skinName.charCodeAt(i));
+                new Uint8Array(view.buffer, view.byteOffset, view.byteLength).set(skinBytes, pos);
+                pos += skinBytes.length;
                 view.setUint8(pos++, 0); // null terminator
                 for (var i = 0; i < uuid.length; i++) view.setUint8(pos++, uuid.charCodeAt(i));
                 view.setUint8(pos++, 0); // null terminator
@@ -303,7 +304,6 @@
                 view.setUint8(pos++, 0); // null terminator
                 var okIm = this.sendMessage(view) === true;
                 this._lmLastSpawnDispatch = okIm ? { kind: 'sent' } : { kind: 'refused', reason: 'send-failed' };
-                console.log('%c[MultiProto]%c Spawn sent: nick=%s skin=%s party=%s', 'color:#3f3', 'color:inherit', nick, skinName, partyCode);
                 return okIm;
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
