@@ -7376,6 +7376,137 @@ pending.push((async () => {
             p.made[1].url === 'wss://api.legendmod.ml/team-ws' && p.relay._lmAltFullMode === true;
         check('post-registration zombie Delta: outbound chat/wave unacknowledged for 6s closes primary cleanly and fails over to Rust relay', failedOver, JSON.stringify({ before6s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
     }
+    {
+        /* 9. REL-09 & REL-10 & metadata restoration: real app-ppv7 _lmSendTeamExtras, sendPlayerSkinURL, sendPlayerSpawn, sendDeltaRoom, readPpv7 */
+        const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+        const codecSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'protocols', 'ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
+        const sent = [];
+        const tp = [{ id: 4242, nick: 'Mate', skinURL: '', _lmGameSkin: '', updateTime: 0, setColor() { }, setPosition() { }, lbgpi: 0, quadrant: 0 }];
+        const appCtx = {
+            console: { log() { }, warn() { }, error() { } }, Math, Number, String, Array, Object, DataView, ArrayBuffer, Date: { now: () => 50000 },
+            window: null,
+            LM: { isLegendWorld: false, bgpi: 2 },
+            legendmod: { isLegendWorld: false, bgpi: 2, vector: [[0, 0]], vnr: 0 },
+            ogario: { play: true, playerColor: '#ff0000' },
+            ogarcopythelb: { nick: 'Me', skinURL: '', clanTag: 'TAG', color: '#ff0000' },
+            LMPractice: { on: false },
+            $() { return { val: () => '' }; },
+            UserVanillaSkin: '%doge',
+            userid: '998877',
+            minimapCell: function (id, nick, skinID, skinURL) {
+                this.id = id;
+                this.nick = nick;
+                this.skinID = skinID;
+                this.skinURL = skinURL;
+                this.setColor = () => { };
+                this.setPosition = () => { };
+            }
+        };
+        appCtx.window = appCtx;
+        vm.createContext(appCtx);
+        vm.runInContext(codecSrc, appCtx);
+        const codec = appCtx.lmPpv7Codec;
+        const A = new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'return ({' + [
+            ast.symbol('createView'),
+            ast.symbol('_lmSendTeamExtras'),
+            ast.symbol('sendPlayerSkinURL'),
+            ast.symbol('sendPlayerData'),
+            ast.symbol('sendPlayerState'),
+            ast.symbol('sendPlayerSpawn'),
+            ast.symbol('sendServerData'),
+            ast.symbol('_lmTeamRoom'),
+            ast.symbol('checkPlayerID'),
+            ast.symbol('readPpv7'),
+            '_lmTeamSkinUrl: (u) => u || ""',
+            'cacheCustomSkin: () => {}'
+        ].join(',\n') + '});')(appCtx, appCtx.LM, codec, appCtx.ogario, appCtx.ogarcopythelb, appCtx.LMPractice, appCtx.$, appCtx.minimapCell);
+        A.playerID = 4242;
+        A.teamPlayers = tp;
+        A.serverToken = 'srv1';
+        A.region = 'EU';
+        A.gameMode = ':ffa';
+        A.partyToken = 'pt';
+        A.user = { userId: '998877' };
+        A.isSocketOpen = () => true;
+        A.strToBuff = () => new ArrayBuffer(2);
+        A.sendBuffer = (v) => { sent.push((v.buffer || v)); };
+        /* First non-empty pSkin="%doge", REL-10: accountId must be 0 (never read userid/user.userId) */
+        A._lmSendTeamExtras();
+        const op44Set = sent.length === 1 ? new DataView(sent[0]) : null;
+        const setOk = !!op44Set && op44Set.getUint8(0) === 44 && op44Set.getUint32(1, true) === 0 && op44Set.getUint8(5) === 5;
+        /* Receive rich op 16 setting _lmGameSkin="%doge", then remove skin -> sends explicit empty pSkin and readPpv7 clears _lmGameSkin */
+        const pktSet = codec.v7Players({ playerID: 4242, clientID: 77, pSkin: '%doge' });
+        A.readPpv7(new DataView(pktSet));
+        const appliedSkin = tp[0]._lmGameSkin === '%doge';
+        appCtx.UserVanillaSkin = '';
+        sent.length = 0;
+        A.sendPlayerSkinURL(); /* skin change in lobby/game immediately triggers empty op 44 */
+        const op44Clear = sent.length === 2 ? new DataView(sent[1]) : sent.length === 1 ? new DataView(sent[0]) : null;
+        const clearSentOk = !!op44Clear && op44Clear.getUint8(0) === 44 && op44Clear.getUint8(5) === 0;
+        /* Server broadcasts op16 with down & 16 and len=0 -> readPpv7 clears _lmGameSkin */
+        const pktClear = codec.v7Players({ playerID: 4242, clientID: 77, pSkin: '' });
+        A.readPpv7(new DataView(pktClear));
+        const clearedOnPeer = tp[0]._lmGameSkin === '';
+        /* Death + respawn (sendPlayerSpawn) resets _lmSentBgpi so quadrant restores */
+        A._lmSentBgpi = 2;
+        A.sendPlayerSpawn();
+        const respawnResetsQ = A._lmSentBgpi === -1;
+        check('REL-09 + REL-10 + restore: native pSkin removal sends empty opcode 44 and clears _lmGameSkin, accountId stays 0, sendPlayerSpawn resets _lmSentBgpi', setOk && appliedSkin && clearSentOk && clearedOnPeer && respawnResetsQ, JSON.stringify({ setOk, appliedSkin, clearSentOk, clearedOnPeer, respawnResetsQ }));
+    }
+    {
+        /* 10. Dual-record alias dedup + REL-11 mixed-mode isolation + REL-12 drain & 246/247 pong watchdog */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* deltaPid = 4242 */
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f5010000'); /* altPid = 501 */
+        /* Rust dual-record alias [rustPid=601, deltaPid=4242] arrives BEFORE Delta 20/30 for 4242: must NOT create ghost 601 */
+        const dvDual = new DataView(new ArrayBuffer(11));
+        dvDual.setUint8(0, 16);
+        dvDual.setUint16(1, 601, true);
+        dvDual.setUint8(3, 8);
+        dvDual.setInt8(4, 2);
+        dvDual.setUint16(5, 4242, true);
+        dvDual.setUint8(7, 8);
+        dvDual.setInt8(8, 2);
+        dvDual.setUint16(9, 0, true);
+        p.got.length = 0;
+        p.recv(s1, Buffer.from(dvDual.buffer).toString('hex'));
+        const noGhostBeforeDelta = p.got.length === 0;
+        /* When Delta 20 for 4242 arrives on s0, buffered 4242 quadrant flushes ONCE (never 601) */
+        p.recv(s0, Buffer.from(p.C.write20(4242, 'PeerA', '', '#ff0000', '#00ff00').buffer).toString('hex'));
+        const gotIds = p.got.map((g) => new DataView(bytes(g)).getUint8(0) === 16 ? p.C.read16(new DataView(bytes(g))).records.map((r) => r.playerID) : []).flat();
+        const aliasCleanOk = noGhostBeforeDelta && gotIds.length === 1 && gotIds[0] === 4242;
+        /* REL-11 mixed-mode: while masterOpen, s0 does not mirror chat/waves to Rust s1, and s1 legacy chat from Rust-only peer is isolated */
+        const s1SentBeforeChat = s1.sent.length;
+        p.relay.send(lmChat(101, 0, 'mixed mode primary chat'));
+        const noDupToRust = s1.sent.length === s1SentBeforeChat;
+        p.got.length = 0;
+        p.recv(s1, Buffer.from(lmChat(777, 0, 'from rust-full peer')).toString('hex'));
+        const altIsolatedWhileMaster = p.got.length === 0;
+        /* Clear s0 echo timer from that chat so we test REL-12 drain cleanly */
+        p.recv(s0, '01');
+        /* REL-12(a): altSock 246/247 pong watchdog closes silent/blackholed altSock after 6s when 247 is missing */
+        p.fire(25000); /* triggers s1.imAlive + s0.imAlive -> sends 246 on s1 and arms 6s pong timer */
+        const s1AliveBefore6s = s1.readyState === 1;
+        p.fire(6000);
+        const altPongClosed = s1AliveBefore6s && s1.readyState === 3;
+        /* REL-12(b): silent primary socket with stuck bufferedAmount > 0 across 6s drain watchdog fails over without chat/wave */
+        const p2 = page(false), m0 = p2.made[0];
+        p2.open(m0);
+        p2.recv(m0, '0092100000');
+        m0.bufferedAmount = 64;
+        p2.fire(25000); /* silent imAlive sees bufferedAmount > 0 -> arms 6s drain timer */
+        const stillOpenBefore6s = m0.readyState === 1;
+        p2.fire(6000);
+        const drainFailoverOk = stillOpenBefore6s && m0.readyState === 3 &&
+            p2.made.length === 2 && p2.made[1].url === 'wss://api.legendmod.ml/team-ws' &&
+            p2.relay._lmAltFullMode === true;
+        check('alias dedup + REL-11 mixed-mode isolation + REL-12 pong/drain silent-session watchdogs', aliasCleanOk && noDupToRust && altIsolatedWhileMaster && altPongClosed && drainFailoverOk, JSON.stringify({ aliasCleanOk, noDupToRust, altIsolatedWhileMaster, altPongClosed, drainFailoverOk, gotIds }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through

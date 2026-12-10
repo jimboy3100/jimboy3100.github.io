@@ -188,6 +188,8 @@ if (!window.recovery) {
         var altPeers = {};
         var altBufferedPeers = {};
         var altBufferedCount = 0;
+        var pendingMasterExtras = {};
+        var pendingMasterExtrasCount = 0;
         var _lmAltToastShown = false;
         var _lmAppOpenFired = false;
         var stateSeq = 0;
@@ -226,6 +228,56 @@ if (!window.recovery) {
                 return;
             clearTimeout(so._lmProtoTimer);
             so._lmProtoTimer = null;
+        }
+        function clearPongTimer(so) {
+            if (!so || so._lmPongTimer === null || so._lmPongTimer === undefined)
+                return;
+            clearTimeout(so._lmPongTimer);
+            so._lmPongTimer = null;
+        }
+        function clearDrainTimer(so) {
+            if (!so || so._lmDrainTimer === null || so._lmDrainTimer === undefined)
+                return;
+            clearTimeout(so._lmDrainTimer);
+            so._lmDrainTimer = null;
+        }
+        function armDrainTimer(so) {
+            if (_lmClosed || !altUrl || so._lmV7 || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined)
+                return;
+            var snapshotBuf = so.bufferedAmount || 0;
+            if (!(snapshotBuf > 0))
+                return;
+            so._lmDrainTimer = setTimeout(function () {
+                so._lmDrainTimer = null;
+                if (_lmClosed || self.sockets[0] !== so || so.readyState !== 1 || !so._lmProtoReady || self._lmAltFullMode)
+                    return;
+                if ((so.bufferedAmount || 0) >= snapshotBuf && snapshotBuf > 0) {
+                    triggerPrimaryFailover();
+                    if (so.readyState < 2) {
+                        try {
+                            so.close();
+                        }
+                        catch (e) { }
+                    }
+                }
+            }, 6000);
+        }
+        function buildSingleRecord16(raw, start, end) {
+            var segLen = Math.max(0, end - start);
+            var out = new ArrayBuffer(1 + segLen + 2);
+            var dst = new Uint8Array(out);
+            dst[0] = 16;
+            dst.set(new Uint8Array(raw, start, segLen), 1);
+            return out;
+        }
+        function flushPendingMasterExtrasFor(pid) {
+            var buf = pendingMasterExtras[pid];
+            if (!buf)
+                return;
+            delete pendingMasterExtras[pid];
+            if (pendingMasterExtrasCount > 0)
+                pendingMasterExtrasCount--;
+            emitSynthetic(buf);
         }
         function clearEchoTimer(so) {
             if (!so || so._lmEchoTimer === null || so._lmEchoTimer === undefined)
@@ -557,6 +609,8 @@ if (!window.recovery) {
                 s._lmRetryTimer = null;
                 clearProtoTimer(s);
                 clearEchoTimer(s);
+                clearPongTimer(s);
+                clearDrainTimer(s);
                 if (s.imAliveTimer !== null)
                     clearTimeout(s.imAliveTimer);
                 s.imAliveTimer = null;
@@ -575,6 +629,8 @@ if (!window.recovery) {
             altPeers = {};
             altBufferedPeers = {};
             altBufferedCount = 0;
+            pendingMasterExtras = {};
+            pendingMasterExtrasCount = 0;
             if (window.ogarioWS === self)
                 window.ogarioWS = null;
         };
@@ -594,6 +650,7 @@ if (!window.recovery) {
             var isAltSock = altIdx >= 0 && this === self.sockets[altIdx];
             if (!isAltSock && this === self.sockets[0]) {
                 clearEchoTimer(this);
+                clearDrainTimer(this);
             }
             var masterActive = masterProtoReady();
             var masterOpen = typeof self.sockets[0] === 'object' && self.sockets[0] !== null && self.sockets[0].isOpened() && !self._lmAltFullMode;
@@ -613,6 +670,8 @@ if (!window.recovery) {
                                 flushTrackedPeers(altPeers);
                                 altBufferedPeers = {};
                                 altBufferedCount = 0;
+                                pendingMasterExtras = {};
+                                pendingMasterExtrasCount = 0;
                                 if (masterSentSeq !== stateSeq) {
                                     replayMasterRecovery(this);
                                 }
@@ -697,6 +756,11 @@ if (!window.recovery) {
                                     if (altBufferedCount > 0)
                                         altBufferedCount--;
                                 }
+                                if (pendingMasterExtras[pid12]) {
+                                    delete pendingMasterExtras[pid12];
+                                    if (pendingMasterExtrasCount > 0)
+                                        pendingMasterExtrasCount--;
+                                }
                             }
                             else {
                                 delete masterPeers[pid12];
@@ -709,6 +773,7 @@ if (!window.recovery) {
                         break;
                     case 20:
                     case 30:
+                        var newlySeenMasterPid = 0;
                         if (message.byteLength >= 5) {
                             var pid32 = message.getUint32(1, true);
                             if (pid32) {
@@ -730,6 +795,8 @@ if (!window.recovery) {
                                     }
                                 }
                                 else {
+                                    if (!masterPeers[pid32])
+                                        newlySeenMasterPid = pid32;
                                     masterPeers[pid32] = true;
                                 }
                             }
@@ -738,6 +805,12 @@ if (!window.recovery) {
                             return;
                         if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
+                        if (!isAltSock && newlySeenMasterPid && pendingMasterExtras[newlySeenMasterPid]) {
+                            if (typeof self.settedOnmsg === 'function')
+                                self.settedOnmsg(event);
+                            flushPendingMasterExtrasFor(newlySeenMasterPid);
+                            return;
+                        }
                         break;
                     case 16:
                         if (!isAltSock) {
@@ -766,10 +839,47 @@ if (!window.recovery) {
                                     altPeers[ap16] = true;
                             }
                         }
-                        else if (masterActive && message.byteLength >= 3) {
-                            var qp16 = message.getUint16(1, true);
-                            if (qp16 && altBufferedPeers[qp16]) {
-                                altBufferedPeers[qp16].quad = event.data.slice(0);
+                        else if (masterActive) {
+                            if (typeof lmPpv7Codec !== 'undefined' && typeof lmPpv7Codec.walk16 === 'function') {
+                                var walked = [];
+                                lmPpv7Codec.walk16(message, function (rec, start, end) {
+                                    var single = buildSingleRecord16(event.data, start, end);
+                                    if (rec.playerID) {
+                                        if (altBufferedPeers[rec.playerID]) {
+                                            altBufferedPeers[rec.playerID].quad = single;
+                                        }
+                                        walked.push({ rec: rec, single: single });
+                                    }
+                                });
+                                if (walked.length > 1) {
+                                    var matched = [];
+                                    for (var wi = 0; wi < walked.length; wi++) {
+                                        var wr = walked[wi];
+                                        if (masterPeers[wr.rec.playerID]) {
+                                            matched.push(wr.single);
+                                        }
+                                    }
+                                    if (matched.length > 0) {
+                                        for (var mi = 0; mi < matched.length; mi++)
+                                            emitSynthetic(matched[mi]);
+                                        return;
+                                    }
+                                    /* Dual alias pair [rustPid, deltaPid] received before Delta 20/30: buffer Delta alias only
+                                     * so app.teamPlayers never gets a ghost rustPid entry in extras-only mode. */
+                                    var cand = walked[walked.length - 1];
+                                    if (cand.rec.playerID && pendingMasterExtrasCount < 64) {
+                                        if (!pendingMasterExtras[cand.rec.playerID])
+                                            pendingMasterExtrasCount++;
+                                        pendingMasterExtras[cand.rec.playerID] = cand.single;
+                                    }
+                                    return;
+                                }
+                            }
+                            else if (message.byteLength >= 3) {
+                                var qp16 = message.getUint16(1, true);
+                                if (qp16 && altBufferedPeers[qp16]) {
+                                    altBufferedPeers[qp16].quad = event.data.slice(0);
+                                }
                             }
                         }
                         break;
@@ -796,6 +906,8 @@ if (!window.recovery) {
                         }
                         return;
                     case 247:
+                        if (isAltSock)
+                            clearPongTimer(this);
                         return;
                 }
                 if (typeof self.settedOnmsg === 'function')
@@ -925,6 +1037,8 @@ if (!window.recovery) {
                             if (sentOp === 45 || (sentOp === 100 && sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0)) {
                                 armEchoTimer(s);
                             }
+                            if ((s.bufferedAmount || 0) > 0)
+                                armDrainTimer(s);
                         }
                     }
                     catch (e) {
@@ -968,6 +1082,8 @@ if (!window.recovery) {
                 so._lmProtoReady = false;
                 so._lmProtoTimer = null;
                 so._lmEchoTimer = null;
+                so._lmPongTimer = null;
+                so._lmDrainTimer = null;
                 so.master = !isAlt && ((self.sockets.length === 1) || (masterid == i)); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
                 so.binaryType = 'arraybuffer';
@@ -990,11 +1106,26 @@ if (!window.recovery) {
                                 throw new Error('Relay socket keepalive backpressure stalled');
                             }
                             so.send(1);
+                            if (!isAlt && !so._lmV7 && altUrl && (so.bufferedAmount || 0) > 0) {
+                                armDrainTimer(so);
+                            }
                             if (isAlt) {
                                 var p246 = new DataView(new ArrayBuffer(5));
                                 p246.setUint8(0, 246);
                                 p246.setUint32(1, (++altPingSeq) >>> 0, true);
+                                clearPongTimer(so);
                                 so.send(p246.buffer);
+                                so._lmPongTimer = setTimeout(function () {
+                                    so._lmPongTimer = null;
+                                    if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1)
+                                        return;
+                                    if (so.readyState < 2) {
+                                        try {
+                                            so.close();
+                                        }
+                                        catch (eClose) { }
+                                    }
+                                }, 6000);
                             }
                             so.imAlive();
                         }
@@ -1031,6 +1162,8 @@ if (!window.recovery) {
                     if (!so._lmV7 && altUrl) {
                         clearProtoTimer(so);
                         clearEchoTimer(so);
+                        clearPongTimer(so);
+                        clearDrainTimer(so);
                         so._lmProtoTimer = setTimeout(function () {
                             so._lmProtoTimer = null;
                             if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1 || so._lmProtoReady)
@@ -1092,6 +1225,8 @@ if (!window.recovery) {
                     //console.log('[Router]: disconnected', s);
                     clearProtoTimer(so);
                     clearEchoTimer(so);
+                    clearPongTimer(so);
+                    clearDrainTimer(so);
                     so._lmOpened = false;
                     so._lmProtoReady = false;
                     so.playerID = 0;

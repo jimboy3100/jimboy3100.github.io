@@ -58,7 +58,6 @@ struct ClientRecord {
     pid: u32,
     delta_pid: u32,
     tab_id: u16,
-    account_id: u32,
     ip: IpAddr,
     tx: mpsc::Sender<Message>,
     room: RoomKey,
@@ -189,7 +188,6 @@ impl RelayState {
                 pid,
                 delta_pid: 0,
                 tab_id: 0,
-                account_id: 0,
                 ip,
                 tx,
                 room: (String::new(), String::new()),
@@ -374,7 +372,7 @@ impl RelayState {
                                     } else {
                                         None
                                     };
-                                    let extras = build_rich_opcode16(peer);
+                                    let extras = build_rich_opcode16(peer, false);
                                     snaps.push((meta, pos, extras));
                                 }
                             }
@@ -546,11 +544,16 @@ impl RelayState {
                     } else {
                         Some(0)
                     };
-                    let room_and_pkt = {
+                    let (room_opt, old_dpid, pkt_opt) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
+                        let prev_dpid = c.delta_pid;
+                        let mut cleared_dpid = 0u32;
                         if let Some(dpid) = provided_delta_pid {
+                            if prev_dpid != 0 && dpid == 0 {
+                                cleared_dpid = prev_dpid;
+                            }
                             c.delta_pid = dpid;
                         }
                         if q <= 3 {
@@ -559,49 +562,60 @@ impl RelayState {
                             c.quadrant = None;
                         }
                         if c.joined {
-                            build_rich_opcode16(c).map(|pkt| (c.room.clone(), pkt))
+                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16(c, false))
                         } else {
-                            None
+                            (None, 0, None)
                         }
                     };
-                    if let Some((room, pkt)) = room_and_pkt {
-                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    if let Some(room) = room_opt {
+                        if old_dpid != 0 {
+                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(build_opcode12(old_dpid)), &mut outgoing);
+                        }
+                        if let Some(pkt) = pkt_opt {
+                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                        }
                     }
                 }
                 44 => {
                     // Extra v7-style extended player metadata sync:
-                    // Client sends [44][u32 delta_pid][u16 tab_id][u32 account_id][u8 pSkin_len][UTF-16LE pSkin...]
-                    // Relay updates client record and emits rich ppv7 opcode 16 (down & 1|16|64, top & 8).
+                    // Client sends [44][u32 delta_pid][u16 tab_id][u32 account_id (ignored)][u8 pSkin_len][UTF-16LE pSkin...]
+                    // REL-09: explicit empty p_skin broadcasts down & 16 (len=0) when clearing an active skin.
+                    // REL-10: client-supplied account_id is never trusted or rebroadcast.
                     if data.len() < 12 {
                         return;
                     }
                     let dpid = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
                     let tab_id = u16::from_le_bytes([data[5], data[6]]);
-                    let account_id = u32::from_le_bytes([data[7], data[8], data[9], data[10]]);
                     let p_skin_units = data[11] as usize;
                     let p_skin_bytes = p_skin_units.saturating_mul(2);
                     if 12 + p_skin_bytes > data.len() {
                         return;
                     }
                     let p_skin = decode_utf16le_tail(&data[12..12 + p_skin_bytes]);
-                    let room_and_pkt = {
+                    let (room_opt, old_dpid, pkt_opt) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
+                        let cleared_dpid = if c.delta_pid != 0 && dpid == 0 { c.delta_pid } else { 0 };
+                        let cleared_skin = !c.p_skin.is_empty() && p_skin.is_empty();
                         c.delta_pid = dpid;
                         if tab_id != 0 {
                             c.tab_id = tab_id;
                         }
-                        c.account_id = account_id;
                         c.p_skin = p_skin;
                         if c.joined {
-                            build_rich_opcode16(c).map(|pkt| (c.room.clone(), pkt))
+                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16(c, cleared_skin))
                         } else {
-                            None
+                            (None, 0, None)
                         }
                     };
-                    if let Some((room, pkt)) = room_and_pkt {
-                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    if let Some(room) = room_opt {
+                        if old_dpid != 0 {
+                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(build_opcode12(old_dpid)), &mut outgoing);
+                        }
+                        if let Some(pkt) = pkt_opt {
+                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                        }
                     }
                 }
                 246 => {
@@ -737,9 +751,9 @@ impl RelayState {
                         } else {
                             None
                         };
-                        let extras = build_rich_opcode16(peer);
+                        let extras = build_rich_opcode16(peer, false);
                         snaps.push((meta.clone(), pos, extras));
-                    } else if let Some(extras) = build_rich_opcode16(peer) {
+                    } else if let Some(extras) = build_rich_opcode16(peer, false) {
                         // Peers in Delta-primary extras mode still have valid quadrants/pSkin/clientID to share
                         snaps.push((extras, None, None));
                     }
@@ -829,25 +843,19 @@ fn write_rich_opcode16_record(b: &mut BytesMut, rec_pid: u16, client: &ClientRec
                 b.put_u16_le(u);
             }
         }
-        if (down & 64) != 0 {
-            b.put_u32_le(client.account_id);
-        }
     }
     if let Some(q) = client.quadrant {
         b.put_u8(q);
     }
 }
 
-fn build_rich_opcode16(client: &ClientRecord) -> Option<Bytes> {
+fn build_rich_opcode16(client: &ClientRecord, force_clear_pskin: bool) -> Option<Bytes> {
     let mut down = 0u8;
     if client.tab_id != 0 {
         down |= 1;
     }
-    if !client.p_skin.is_empty() {
+    if !client.p_skin.is_empty() || force_clear_pskin {
         down |= 1 | 16;
-    }
-    if client.account_id != 0 {
-        down |= 1 | 64;
     }
     let top = (if down != 0 { 1 } else { 0 }) | (if client.quadrant.is_some() { 8 } else { 0 });
     if top == 0 {
@@ -1381,10 +1389,13 @@ mod tests {
         a.send(Message::Binary(vec![43u8, 1u8, 0, 0, 0, 0].into()))
             .await
             .unwrap();
+        let r12_alias = read_bin(&mut b).await;
+        assert_eq!(r12_alias[0], 12, "promotion must emit opcode 12 removing obsolete delta alias");
+        assert_eq!(u16::from_le_bytes([r12_alias[1], r12_alias[2]]), 4242);
         let r16_cleared = read_bin(&mut b).await;
         assert_eq!(r16_cleared.len(), 7, "obsolete delta alias should be cleared when deltaPid=0");
 
-        // Extras opcode 44: deltaPid=4242, tabId=77, accountId=998877, pSkin="%doge"
+        // Extras opcode 44: deltaPid=4242, tabId=77, accountId=998877 (REL-10 ignored), pSkin="%doge"
         let pskin: Vec<u16> = "%doge".encode_utf16().collect();
         let mut op44 = vec![44u8];
         op44.extend_from_slice(&4242u32.to_le_bytes());
@@ -1399,9 +1410,22 @@ mod tests {
         let r16 = read_bin(&mut b).await;
         assert_eq!(r16[0], 16);
         assert_eq!(r16[3], 1 | 8); // top: extras (1) + quadrant (8)
-        assert_eq!(r16[4], 1 | 16 | 64); // down = clientID | pSkin | accountId
+        assert_eq!(r16[4], 1 | 16); // down = clientID | pSkin (REL-10: unauthenticated accountId omitted)
         assert_eq!(u16::from_le_bytes([r16[5], r16[6]]), 77);
         assert_eq!(r16[7], 5); // "%doge" UTF-16 len
+
+        // REL-09: clearing native skin (len=0) explicitly emits down & 16 with len=0 so peers clear _lmGameSkin
+        let mut op44_clear = vec![44u8];
+        op44_clear.extend_from_slice(&4242u32.to_le_bytes());
+        op44_clear.extend_from_slice(&77u16.to_le_bytes());
+        op44_clear.extend_from_slice(&0u32.to_le_bytes());
+        op44_clear.push(0u8);
+        a.send(Message::Binary(op44_clear.into())).await.unwrap();
+
+        let r16_clear_skin = read_bin(&mut b).await;
+        assert_eq!(r16_clear_skin[0], 16);
+        assert_eq!(r16_clear_skin[4], 1 | 16);
+        assert_eq!(r16_clear_skin[7], 0, "cleared pSkin must transmit empty length 0 explicitly");
     }
 
     #[tokio::test]

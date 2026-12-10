@@ -46,9 +46,9 @@ interface LmPpv7Player { id: number; nick: string; skinURL: string; customColor:
 
 var lmPpv7Codec = {
     /** opcode 16: from byte 1, records of u16 player id (0 ends the batch), u8 top flags (0: no
-     * record), top & 1 u8 down flags; down & 1 u16 client id (Delta's connection id, kept as clientID), & 2 nick, & 4 custom skin,
+     * record), top & 1 u8 down flags; down & 1 u16 client id (ephemeral tab/session id, kept as clientID), & 2 nick, & 4 custom skin,
      * & 8 custom colour, & 16 skin, & 32 colour (texts: u8 length then UTF-16 units; colours: 3 bytes),
-     * & 64 u32 account id (skipped); top & 2 i16 x, i16 y, u32 mass, & 4 u8 alive, & 8 i8 quadrant.
+     * & 64 u32 account id (intentionally ignored: never treated as authenticated identity); top & 2 i16 x, i16 y, u32 mass, & 4 u8 alive, & 8 i8 quadrant.
      * A trailing single byte ends the batch; a record cut short ends it as malformed. null: no packet.
      * @param {DataView} view @returns {LmPpv7Batch | null} */
     read16(view: DataView): LmPpv7Batch | null {
