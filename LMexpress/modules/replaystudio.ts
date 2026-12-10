@@ -607,11 +607,58 @@
         if (side) out.push(side);
         return out;
     }
+    function lmFilePacketPart(packet: DataView | undefined): string {
+        return JSON.stringify(packet ? binStr(packet) : '');
+    }
     function lmFileParts(packets: DataView[], spec: unknown, side?: RsStored | null): string[] {
         var parts = ['['];
-        for (var i = 0; i < packets.length; i++) parts.push(JSON.stringify(packets[i] ? binStr(packets[i]) : ''), ',');
+        for (var i = 0; i < packets.length; i++) parts.push(lmFilePacketPart(packets[i]), ',');
         parts.push(JSON.stringify(fileSpec(spec, side)), ']');
         return parts;
+    }
+    function replayExportPolicy(current: () => boolean): RsExportSlicePolicy {
+        return {
+            now: function () { return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now(); },
+            yieldTask: function () {
+                return new Promise<void>(function (resolve) {
+                    if (typeof setTimeout === 'function') setTimeout(resolve, 0);
+                    else Promise.resolve().then(resolve);
+                });
+            },
+            current: current,
+            sliceMs: 4,
+            maxPackets: 128
+        };
+    }
+    async function lmFilePartsCooperative(packets: readonly DataView[], frozenSpecJson: string, policyOrCurrent?: RsExportSlicePolicy | (() => boolean)): Promise<string[]> {
+        var policy: RsExportSlicePolicy = typeof policyOrCurrent === 'function'
+            ? replayExportPolicy(policyOrCurrent)
+            : (policyOrCurrent || replayExportPolicy(function () { return true; }));
+        if (!Number.isFinite(policy.sliceMs) || policy.sliceMs <= 0 || !Number.isSafeInteger(policy.maxPackets) || policy.maxPackets < 1) {
+            throw new Error('invalid replay export slice policy');
+        }
+        if (!policy.current()) throw staleErr();
+        var parts: string[] = ['['];
+        var i = 0;
+        try {
+            while (i < packets.length) {
+                if (!policy.current()) throw staleErr();
+                var t0 = policy.now();
+                var count = 0;
+                do {
+                    parts.push(lmFilePacketPart(packets[i]), ',');
+                    i++;
+                    count++;
+                } while (i < packets.length && count < policy.maxPackets && policy.now() - t0 < policy.sliceMs);
+                if (i < packets.length) await policy.yieldTask();
+            }
+            if (!policy.current()) throw staleErr();
+            parts.push(frozenSpecJson, ']');
+            return parts;
+        } catch (e) {
+            parts.length = 0;
+            throw e;
+        }
     }
     function parseLmText(text: string) {
         if (text.length > LIMITS.fileBytes) throw limitErr('file');
@@ -753,7 +800,7 @@
         makeSidecar: makeSidecar, readSidecar: readSidecar, findSidecar: findSidecar, cleanDl: cleanDl, dlAt: dlAt,
         detectBookmarks: detectBookmarks, peakMass: peakMass, cutInterval: cutInterval, cutSide: cutSide,
         validateRecord: validateRecord, parseTags: parseTags, sortRecords: sortRecords, searchRecords: searchRecords,
-        packPackets: packPackets, unpackPackets: unpackPackets, lmFileParts: lmFileParts, parseLmText: parseLmText,
+        packPackets: packPackets, unpackPackets: unpackPackets, lmFileParts: lmFileParts, lmFilePartsCooperative: lmFilePartsCooperative, parseLmText: parseLmText,
         fileSpec: fileSpec, fmtTime: fmtTime, serverLabel: serverLabel,
         LIMITS: LIMITS, strView: strView, sideOut: sideOut, replayUrl: replayUrl, replayTrusted: replayTrusted, readCapped: readCapped,
         urlLoader: urlLoader, urlPlan: urlPlan
@@ -2141,6 +2188,26 @@
             : rs && (!rs.est || rs.p || (rs.dl && rs.dl.length) || rs.s.length || rs.e.length || rs.c.length || rs.start > 0) ? sideOut(rs, arr.length) : null;
         return lmFileParts(arr.slice(0, arr.length), spec, side);
     }
+    function memoryFileSnapshot(key: string) {
+        var arr = recArr(key);
+        if (!arr) return null;
+        var n = arr.length;
+        var spec = savedSpec(key, (window.RecordedArenasSpecifications || {})[key]);
+        var rs = arr._lmSide;
+        var side = arr._lm ? makeSidecar(arr._lm, n)
+            : rs && (!rs.est || rs.p || (rs.dl && rs.dl.length) || rs.s.length || rs.e.length || rs.c.length || rs.start > 0) ? sideOut(rs, n) : null;
+        return { owner: arr, packets: arr.slice(0, n), spec: spec, side: side };
+    }
+    async function memoryFileCooperative(key: string, current: () => boolean): Promise<string[] | null> {
+        if (!current()) throw staleErr();
+        var snap = memoryFileSnapshot(key);
+        if (!snap) return null;
+        var owner = snap.owner;
+        var frozenSpecJson = JSON.stringify(fileSpec(snap.spec, snap.side));
+        return lmFilePartsCooperative(snap.packets, frozenSpecJson, replayExportPolicy(function () {
+            return current() && recArr(key) === owner;
+        }));
+    }
     /* a file or link that could not be opened: told, the game goes on */
     /** @param {unknown} e any thrown value */
     function importError(e: unknown) {
@@ -2431,9 +2498,9 @@
         get REC() { return REC; }, get tab() { return tab; }, get selGen() { return selectionGeneration; }, P: P, OPT: OPT, KIND: KIND, VIEWS: VIEWS, SPEEDS: SPEEDS, FX: FX,
         urlJob: urlJob, T: T, K: K, toast: toast, need: rsNeed, isNum: isNum, ui: ui, select: select, setTab: setTab, close: close, refreshRec: refreshRec, recKeys: recKeys,
         recArr: recArr, liveKey: liveKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
-        seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile,
+        seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile, memoryFileCooperative: memoryFileCooperative,
         hasPendingProto: hasPendingProto,
-        unpackPackets: unpackPackets, lmFileParts: lmFileParts, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
+        unpackPackets: unpackPackets, lmFileParts: lmFileParts, lmFilePartsCooperative: lmFilePartsCooperative, fileSpec: fileSpec, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
         libUpdateMeta: libUpdateMeta, libError: libError, importError: importError, saveMemory: saveMemory, importFile: importFile, materialize: materialize, parseTags: parseTags,
         sortRecords: sortRecords, searchRecords: searchRecords, setProto: setProto, recProto: recProto, applyFx: applyFx, saveOpt: saveOpt, overlayClear: overlayClear,
         overlayOn: overlayOn, cancelPendingSelection: cancelPendingSelection, libId: libId, isSaving: isSaving, forgetLib: forgetLib, backToGame: backToGame,

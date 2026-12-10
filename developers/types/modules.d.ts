@@ -930,6 +930,7 @@ interface RsCineApi {
 type RsFlat = (number | string)[];
 type RsSpec = unknown[];
 type RsErr = Error & { lmBig?: boolean, lmStale?: boolean };
+type RsExportSlicePolicy = { now: () => number, yieldTask: () => Promise<void>, current: () => boolean, sliceMs: number, maxPackets: number };
 /* a Dying Light point (cleanDl); RsDlLook: the look at a time (dlAt; t and ps added for a clip) */
 type RsDl = { t: number, on: number, i?: string, cy?: number, ck?: number, ps?: number };
 type RsDlLook = { t?: number, on: number, i?: string | undefined, cy?: number | undefined, ck?: number, ps?: number };
@@ -1025,8 +1026,12 @@ interface RsCore {
     makeClip(): RsClip | null;
     /* the .lm file parts of a recording in memory (null: none) */
     memoryFile(key: string): string[] | null;
+    memoryFileCooperative(key: string, current: () => boolean): Promise<string[] | null>;
     unpackPackets(buf: unknown, lens: unknown): DataView[] | null;
     lmFileParts(packets: DataView[], spec: unknown, side?: RsStored | null): string[];
+    lmFilePartsCooperative(packets: readonly DataView[], frozenSpecJson: string, policy?: RsExportSlicePolicy | (() => boolean)): Promise<string[]>;
+    fileSpec(spec: unknown, side?: RsStored | null): unknown[];
+    importError(e: unknown): void;
     buildEntry(o: RsEntryIn): { meta: object, data: RsData };
     libPut(meta: unknown, data: RsData): Promise<RsRecord>;
     libList(): Promise<RsRecord[]>;

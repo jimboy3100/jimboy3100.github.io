@@ -90,6 +90,7 @@ interface RsLib {
     carryKind(dv: DataView, el?: boolean): string;
     cutSide(side: { s: number[]; e: Array<number | string>; c: number[] }, startT: number, fromT: number, toT: number): RsSidecar;
     lmFileParts(pk: DataView[], spec: Array<unknown>, side: RsSidecar | null): string[];
+    lmFilePartsCooperative(pk: readonly DataView[], frozenSpecJson: string, policy?: { now: () => number; yieldTask: () => Promise<void>; current: () => boolean; sliceMs: number; maxPackets: number } | (() => boolean)): Promise<string[]>;
     parseLmText(txt: string): RsParsedFile;
     fileSpec(spec: unknown[], side: unknown): Array<unknown>;
     packPackets(pk: DataView[]): { buf: ArrayBuffer; lens: ArrayBuffer };
@@ -172,10 +173,11 @@ interface InitRsCtx {
     String: StringConstructor;
     Array: ArrayConstructor;
     Object: ObjectConstructor;
+    setTimeout: typeof setTimeout;
     window?: InitRsCtx;
     LMReplayStudio?: RsApi;
 }
-const ctx: InitRsCtx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object };
+const ctx: InitRsCtx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object, setTimeout };
 ctx.window = ctx;
 vm.createContext(ctx);
 /* utils/_namespace.js first, as on every page: replaystudio.js takes its time format from window.lmUtil */
@@ -4001,6 +4003,154 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#146 RA-11-02/R1: presentedClipCanvas follows opacity(0) Pixi presentation and stops active clip if presented canvas is lost/switched (' + JSON.stringify({ pickedPixi, stoppedOnSwitch, pickedFallback }) + ')',
         pickedPixi && stoppedOnSwitch && pickedFallback);
 }
+/* #136 J-09: cooperative replay serialization preserves exact .lm bytes and cancels cleanly on supersession, close or replacement */
+pending.push((async () => {
+    const lmRsUiSrc = _lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n');
+    const lmRsUiAst = sourceAst.symbols(lmRsUiSrc, 'replaystudio-ui.js');
+    const raw = Uint8Array.from({ length: 267 }, (_, i) => (i < 7 || i >= 263 ? 0xa5 : i - 7));
+    const dv = [
+        new DataView(raw.buffer, 7, 256),
+        new DataView(new ArrayBuffer(0)),
+        new DataView(Uint8Array.from([0, 34, 92, 127, 128, 255]).buffer)
+    ];
+    const spec = [1700000000000, 'ffa', 'eu', 'Player\u03a9', '{"s":1}'];
+    const side = { lmrs: 1, t: [0, 40, 40], s: [0, 100], e: [10, 'k', 250], c: [20, 10, 20], start: 1, p: 'agario', dl: [{ t: 0, on: 1, i: 'immersive', cy: 1 }] } as RsSidecar;
+    const expected = L.lmFileParts(dv, spec, side).join('');
+    let clock = 0, yields = 0, alive = true;
+    const policy = { now: () => ++clock, yieldTask: async () => { yields++; }, current: () => alive, sliceMs: 4, maxPackets: 1 };
+    const actualParts = await L.lmFilePartsCooperative(dv, JSON.stringify(L.fileSpec(spec, side)), policy);
+    const actual = actualParts.join('');
+    const parsed = L.parseLmText(actual);
+    check('#136 J-09: cooperative serialization matches synchronous bytes, offsets, Unicode spec and rich sidecar',
+        actual === expected && yields === 2 && raw[0] === 0xa5 && raw[263] === 0xa5 &&
+        parsed.packets.length === 3 && parsed.packets[0].getUint8(255) === 255 && parsed.side.start === 1);
+
+    let rejectedStale = false;
+    try {
+        await L.lmFilePartsCooperative(dv, JSON.stringify(L.fileSpec(spec, side)), {
+            now: () => ++clock,
+            yieldTask: async () => { alive = false; },
+            current: () => alive,
+            sliceMs: 100,
+            maxPackets: 1
+        });
+    } catch (e) {
+        rejectedStale = !!(e && (e as { lmStale?: boolean }).lmStale);
+    }
+    check('#136 J-09: superseded cooperative export rejects with lmStale and returns no partial output', rejectedStale);
+
+    let rejectedPolicy = false;
+    try {
+        await L.lmFilePartsCooperative(dv, '[]', { now: () => 0, yieldTask: async () => { }, current: () => true, sliceMs: 0, maxPackets: 1 });
+    } catch (_e) {
+        rejectedPolicy = true;
+    }
+    check('#136 J-09: invalid slice policy fails explicitly', rejectedPolicy);
+
+    /* UI export owner cancellation & supersession using real replaystudio-ui.js functions */
+    const downloads: Array<{ name: string; text: string }> = [];
+    const uiErrors: unknown[] = [];
+    const uiToasts: unknown[] = [];
+    const gets: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
+    const recs: Record<string, DataView[] | undefined> = {
+        small: [dv[0]],
+        large: Array.from({ length: 300 }, (_, i) => dv[i % 3])
+    };
+    const uc: Record<string, unknown> = {
+        C: { tab: 'player', REC: null, selGen: 0 },
+        P: { speed: 1 },
+        document: {
+            createElement: () => ({ href: '', download: '', style: {}, click() { }, remove() { } }),
+            body: { appendChild() { } }
+        },
+        Blob: class {
+            parts: string[];
+            constructor(parts: string[]) { this.parts = parts; }
+        },
+        URL: {
+            createObjectURL: (b: { parts: string[] }) => b.parts.join(''),
+            revokeObjectURL: () => { }
+        },
+        setTimeout: (fn: () => void) => (void fn, 1),
+        recArr: (k: string) => recs[k] || null,
+        fileSpec: L.fileSpec,
+        lmFileParts: L.lmFileParts,
+        lmFilePartsCooperative: L.lmFilePartsCooperative,
+        memoryFile: (k: string) => { const a = recs[k]; return a ? L.lmFileParts(a, spec, side) : null; },
+        memoryFileCooperative: (k: string, current: () => boolean) => {
+            const owner = recs[k];
+            if (!owner) return Promise.resolve(null);
+            return L.lmFilePartsCooperative(owner, JSON.stringify(L.fileSpec(spec, side)), () => current() && recs[k] === owner);
+        },
+        unpackPackets: () => recs.large!.slice(),
+        libGet: () => new Promise((resolve, reject) => gets.push({ resolve, reject })),
+        libError: (e: unknown) => { uiErrors.push(e); },
+        importError: (e: unknown) => { uiErrors.push(e); },
+        toast: (...a: unknown[]) => { uiToasts.push(a); },
+        T: (k: string) => k,
+        rsNeed: <T>(v: T) => v,
+        W: null,
+        smartRamp: false,
+        rampSavedSpeed: 1,
+        libraryGeneration: 0,
+        deactivateView: () => { },
+        clearDeleteArm: () => { },
+        stopVideoClip: () => { },
+        uiTimer: 0
+    };
+    uc.window = uc;
+    vm.createContext(uc);
+    vm.runInContext([
+        withNeed(lmRsUiSrc, lmRsUiAst.span('exportGeneration', 'W')),
+        withNeed(lmRsUiSrc, lmRsUiAst.span('/hide', 'marksReset'))
+    ].join('\n'), uc);
+    (uc.download as (parts: string[], name: string) => void) = (parts: string[], name: string) => {
+        downloads.push({ name, text: parts.join('') });
+    };
+
+    const expMem = uc.exportMemory as (k: string) => void;
+    const expLib = uc.exportLibrary as (m: { id: string; name: string }) => void;
+    const hideUi = uc.hide as () => void;
+    const disposeUi = uc.onDispose as (reason: string) => void;
+    const tickUi = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+    expMem('small');
+    check('#136 J-09 UI: small memory recording exports synchronously without waiting', downloads.length === 1 && downloads[0].name === 'small');
+
+    expMem('large');
+    hideUi();
+    await tickUi(); await tickUi();
+    check('#136 J-09 UI: hiding window cancels in-flight large export cleanly without errors', downloads.length === 1 && uiErrors.length === 0);
+
+    expMem('large');
+    expMem('small');
+    await tickUi(); await tickUi();
+    check('#136 J-09 UI: newer export supersedes prior cooperative export without stale download or error',
+        downloads.length === 2 && downloads[1].name === 'small' && uiErrors.length === 0);
+
+    expLib({ id: 'lib1', name: 'first-lib' });
+    expLib({ id: 'lib2', name: 'second-lib' });
+    gets[0].resolve({ data: { buf: new ArrayBuffer(0), lens: new ArrayBuffer(0), spec, side } });
+    await tickUi();
+    disposeUi('left');
+    gets[1].resolve({ data: { buf: new ArrayBuffer(0), lens: new ArrayBuffer(0), spec, side } });
+    await tickUi(); await tickUi();
+    check('#136 J-09 UI: superseded and disposed library exports never trigger late downloads', downloads.length === 2 && uiErrors.length === 0);
+
+    /* Clip export (exportPartsFor) large cooperative path + supersession */
+    const expParts = uc.exportPartsFor as (p: DataView[], sp: unknown[], sd: unknown, n: string) => void;
+    let clipDone!: () => void;
+    const waitClip = new Promise<void>((resolve) => { clipDone = resolve; });
+    const prevDl = uc.download as (parts: string[], name: string) => void;
+    uc.download = (parts: string[], name: string) => {
+        prevDl(parts, name);
+        if (name === 'clip-large') clipDone();
+    };
+    expParts(recs.large!, spec, side, 'clip-large');
+    await waitClip;
+    check('#136 J-09 UI: large clip export completes cooperatively with valid .lm payload',
+        downloads.length === 3 && downloads[2].name === 'clip-large' && L.parseLmText(downloads[2].text).packets.length === 300);
+})());
 testHelpers.finishPromise(
     Promise.all(pending).catch((e: Error) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }),
     () => {
