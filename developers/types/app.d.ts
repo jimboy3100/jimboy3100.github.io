@@ -259,6 +259,7 @@ interface LmApplication {
     _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
     _lmSentBgpi?: number | undefined;
+    _lmSentExtras?: string | undefined;
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
  * of which these are the fields the modules read; dna / coins from the wallet amounts) or the
@@ -482,6 +483,7 @@ interface LmApplication {
     /* false: 250 teammates and none of them can be dropped */
     _lmTeamRoom(): boolean;
     readPpv7(view: DataView): void;
+    _lmSendTeamExtras(): void;
     requestQuadrant(targetPlayerID: number): void;
     readQuadrantRequest(view: DataView): void;
     readQuadrantResponse(view: DataView): void;

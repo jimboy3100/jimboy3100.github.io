@@ -57,6 +57,8 @@ impl RateBucket {
 struct ClientRecord {
     pid: u32,
     delta_pid: u32,
+    tab_id: u16,
+    account_id: u32,
     ip: IpAddr,
     tx: mpsc::Sender<Message>,
     room: RoomKey,
@@ -70,6 +72,7 @@ struct ClientRecord {
     party_token: String,
     nick: String,
     skin_url: String,
+    p_skin: String,
     c_color: String,
     p_color: String,
     meta_packet: Option<Bytes>,
@@ -185,6 +188,8 @@ impl RelayState {
             ClientRecord {
                 pid,
                 delta_pid: 0,
+                tab_id: 0,
+                account_id: 0,
                 ip,
                 tx,
                 room: (String::new(), String::new()),
@@ -198,6 +203,7 @@ impl RelayState {
                 party_token: String::new(),
                 nick: String::new(),
                 skin_url: String::new(),
+                p_skin: String::new(),
                 c_color: String::new(),
                 p_color: String::new(),
                 meta_packet: None,
@@ -368,10 +374,8 @@ impl RelayState {
                                     } else {
                                         None
                                     };
-                                    let quad = peer.quadrant.map(|q| {
-                                        build_quadrant_opcode16(peer.pid, peer.delta_pid, q)
-                                    });
-                                    snaps.push((meta, pos, quad));
+                                    let extras = build_rich_opcode16(peer);
+                                    snaps.push((meta, pos, extras));
                                 }
                             }
                         }
@@ -551,22 +555,70 @@ impl RelayState {
                         }
                         if q <= 3 {
                             c.quadrant = Some(q);
-                            if c.joined {
-                                Some((
-                                    c.room.clone(),
-                                    build_quadrant_opcode16(pid, c.delta_pid, q),
-                                ))
-                            } else {
-                                None
-                            }
                         } else {
                             c.quadrant = None;
+                        }
+                        if c.joined {
+                            build_rich_opcode16(c).map(|pkt| (c.room.clone(), pkt))
+                        } else {
                             None
                         }
                     };
                     if let Some((room, pkt)) = room_and_pkt {
                         Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                     }
+                }
+                44 => {
+                    // Extra v7-style extended player metadata sync:
+                    // Client sends [44][u32 delta_pid][u16 tab_id][u32 account_id][u8 pSkin_len][UTF-16LE pSkin...]
+                    // Relay updates client record and emits rich ppv7 opcode 16 (down & 1|16|64, top & 8).
+                    if data.len() < 12 {
+                        return;
+                    }
+                    let dpid = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
+                    let tab_id = u16::from_le_bytes([data[5], data[6]]);
+                    let account_id = u32::from_le_bytes([data[7], data[8], data[9], data[10]]);
+                    let p_skin_units = data[11] as usize;
+                    let p_skin_bytes = p_skin_units.saturating_mul(2);
+                    if 12 + p_skin_bytes > data.len() {
+                        return;
+                    }
+                    let p_skin = decode_utf16le_tail(&data[12..12 + p_skin_bytes]);
+                    let room_and_pkt = {
+                        let Some(c) = g.clients.get_mut(&pid) else {
+                            return;
+                        };
+                        if dpid != 0 {
+                            c.delta_pid = dpid;
+                        }
+                        if tab_id != 0 {
+                            c.tab_id = tab_id;
+                        }
+                        c.account_id = account_id;
+                        c.p_skin = p_skin;
+                        if c.joined {
+                            build_rich_opcode16(c).map(|pkt| (c.room.clone(), pkt))
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some((room, pkt)) = room_and_pkt {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
+                }
+                246 => {
+                    // v7 binary ping [246][u32 ping_id] -> reply [247][u32 ping_id]
+                    if data.len() >= 5 {
+                        if let Some(c) = g.clients.get(&pid) {
+                            let mut pong = BytesMut::with_capacity(5);
+                            pong.put_u8(247);
+                            pong.put_slice(&data[1..5]);
+                            outgoing.push((c.tx.clone(), Message::Binary(pong.freeze())));
+                        }
+                    }
+                }
+                247 => {
+                    // v7 pong accepted (resets idle timeout at WebSocket read loop)
                 }
                 45 => {
                     if data.len() < 14 {
@@ -687,14 +739,11 @@ impl RelayState {
                         } else {
                             None
                         };
-                        let quad = peer
-                            .quadrant
-                            .map(|q| build_quadrant_opcode16(peer.pid, peer.delta_pid, q));
-                        snaps.push((meta.clone(), pos, quad));
-                    } else if let Some(q) = peer.quadrant {
-                        // Peers in Delta-primary extras mode still have valid quadrants to share
-                        let quad = build_quadrant_opcode16(peer.pid, peer.delta_pid, q);
-                        snaps.push((quad, None, None));
+                        let extras = build_rich_opcode16(peer);
+                        snaps.push((meta.clone(), pos, extras));
+                    } else if let Some(extras) = build_rich_opcode16(peer) {
+                        // Peers in Delta-primary extras mode still have valid quadrants/pSkin/clientID to share
+                        snaps.push((extras, None, None));
                     }
                 }
             }
@@ -762,23 +811,61 @@ fn build_opcode12(pid: u32) -> Bytes {
     b.freeze()
 }
 
-fn build_quadrant_opcode16(pid: u32, delta_pid: u32, quadrant: u8) -> Bytes {
-    let pid16 = (pid & 0xFFFF) as u16;
-    let d16 = (delta_pid & 0xFFFF) as u16;
-    let has_delta_alias = delta_pid != 0 && d16 != 0 && d16 != pid16;
-    let cap = if has_delta_alias { 11 } else { 7 };
-    let mut b = BytesMut::with_capacity(cap);
+fn write_rich_opcode16_record(b: &mut BytesMut, rec_pid: u16, client: &ClientRecord, down: u8, top: u8) {
+    b.put_u16_le(rec_pid);
+    b.put_u8(top);
+    if (top & 1) != 0 {
+        b.put_u8(down);
+        if (down & 1) != 0 {
+            let cid = if client.tab_id != 0 {
+                client.tab_id
+            } else {
+                (client.pid & 0xFFFF) as u16
+            };
+            b.put_u16_le(cid);
+        }
+        if (down & 16) != 0 {
+            let units: Vec<u16> = client.p_skin.encode_utf16().take(255).collect();
+            b.put_u8(units.len() as u8);
+            for u in units {
+                b.put_u16_le(u);
+            }
+        }
+        if (down & 64) != 0 {
+            b.put_u32_le(client.account_id);
+        }
+    }
+    if let Some(q) = client.quadrant {
+        b.put_u8(q);
+    }
+}
+
+fn build_rich_opcode16(client: &ClientRecord) -> Option<Bytes> {
+    let mut down = 0u8;
+    if client.tab_id != 0 {
+        down |= 1;
+    }
+    if !client.p_skin.is_empty() {
+        down |= 1 | 16;
+    }
+    if client.account_id != 0 {
+        down |= 1 | 64;
+    }
+    let top = (if down != 0 { 1 } else { 0 }) | (if client.quadrant.is_some() { 8 } else { 0 });
+    if top == 0 {
+        return None;
+    }
+    let pid16 = (client.pid & 0xFFFF) as u16;
+    let d16 = (client.delta_pid & 0xFFFF) as u16;
+    let has_delta_alias = client.delta_pid != 0 && d16 != 0 && d16 != pid16;
+    let mut b = BytesMut::with_capacity(32);
     b.put_u8(16);
-    b.put_u16_le(pid16);
-    b.put_u8(8);
-    b.put_u8(quadrant);
+    write_rich_opcode16_record(&mut b, pid16, client, down, top);
     if has_delta_alias {
-        b.put_u16_le(d16);
-        b.put_u8(8);
-        b.put_u8(quadrant);
+        write_rich_opcode16_record(&mut b, d16, client, down, top);
     }
     b.put_u16_le(0);
-    b.freeze()
+    Some(b.freeze())
 }
 
 fn parse_write9(data: &[u8]) -> Option<[String; 5]> {
@@ -1256,6 +1343,54 @@ mod tests {
         assert_eq!(u32::from_le_bytes([r30[1], r30[2], r30[3], r30[4]]), a_pid);
         assert_eq!(r16[0], 16);
         assert_eq!(r16[4], 2);
+    }
+
+    #[tokio::test]
+    async fn opcode44_rich_extras_and_246_ping_pong_work() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut a).await;
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        a.send(Message::Binary(build_write9("srv", "EXT").into()))
+            .await
+            .unwrap();
+        b.send(Message::Binary(build_write9("srv", "EXT").into()))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+
+        // Ping 246 -> Pong 247
+        a.send(Message::Binary(vec![246u8, 0x78, 0x56, 0x34, 0x12].into()))
+            .await
+            .unwrap();
+        let pong = read_bin(&mut a).await;
+        assert_eq!(pong, vec![247u8, 0x78, 0x56, 0x34, 0x12]);
+
+        // Extras opcode 44: deltaPid=4242, tabId=77, accountId=998877, pSkin="%doge"
+        let pskin: Vec<u16> = "%doge".encode_utf16().collect();
+        let mut op44 = vec![44u8];
+        op44.extend_from_slice(&4242u32.to_le_bytes());
+        op44.extend_from_slice(&77u16.to_le_bytes());
+        op44.extend_from_slice(&998_877u32.to_le_bytes());
+        op44.push(pskin.len() as u8);
+        for u in pskin {
+            op44.extend_from_slice(&u.to_le_bytes());
+        }
+        a.send(Message::Binary(op44.into())).await.unwrap();
+
+        let r16 = read_bin(&mut b).await;
+        assert_eq!(r16[0], 16);
+        assert_eq!(r16[3], 1); // top & 1
+        assert_eq!(r16[4], 1 | 16 | 64); // down = clientID | pSkin | accountId
+        assert_eq!(u16::from_le_bytes([r16[5], r16[6]]), 77);
+        assert_eq!(r16[7], 5); // "%doge" UTF-16 len
     }
 
     #[tokio::test]

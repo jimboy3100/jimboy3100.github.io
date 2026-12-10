@@ -268,17 +268,17 @@ var lmPpv7Codec = {
         return w.done();
     },
     /** 16, one record as ppv7.write writes it: down flags 2 nick, 4 custom skin, 8 custom colour (u24),
-     * 32 colour (u24), with 1 (the connection id) whenever one is set; top 1 those, 2 i16 x, i16 y, u32
-     * mass, 4 u8 alive, 8 i8 quadrant; then the u16 0 end. null when no field is set. */
+     * 16 pSkin, 32 colour (u24), 64 accountId (u32), with 1 (the connection id) whenever one is set; top 1 those,
+     * 2 i16 x, i16 y, u32 mass, 4 u8 alive, 8 i8 quadrant; then the u16 0 end. null when no field is set. */
     v7Players(rec) {
-        var down = (rec.nick !== undefined ? 2 : 0) | (rec.customSkin !== undefined ? 4 : 0) | (rec.customColor !== undefined ? 8 : 0) | (rec.pColor !== undefined ? 32 : 0);
+        var down = (rec.nick !== undefined ? 2 : 0) | (rec.customSkin !== undefined ? 4 : 0) | (rec.customColor !== undefined ? 8 : 0) | (rec.pSkin !== undefined ? 16 : 0) | (rec.pColor !== undefined ? 32 : 0) | (rec.accountId !== undefined ? 64 : 0);
         if (down)
             down |= 1;
         var pos = rec.x !== undefined && rec.y !== undefined && rec.mass !== undefined;
         var top = (down ? 1 : 0) | (pos ? 2 : 0) | (rec.alive !== undefined ? 4 : 0) | (rec.quadrant !== undefined ? 8 : 0);
         if (!top)
             return null;
-        var w = lmPpv7Codec._v7Writer(1 + 4 + 1 + 2 + 2 * 511 + 6 + 8 + 2 + 2);
+        var w = lmPpv7Codec._v7Writer(1 + 4 + 1 + 2 + 2 * 768 + 10 + 8 + 2 + 2);
         w.u8(16);
         w.u16(rec.playerID & 0xFFFF);
         w.u8(top);
@@ -291,8 +291,12 @@ var lmPpv7Codec = {
                 w.s16l(rec.customSkin);
             if (down & 8)
                 w.u24(rec.customColor);
+            if (down & 16)
+                w.s16l(rec.pSkin);
             if (down & 32)
                 w.u24(rec.pColor);
+            if (down & 64)
+                w.u32(rec.accountId >>> 0);
         }
         if (pos) {
             var clamp = function (n) { return Math.max(-32768, Math.min(32767, Math.round(n) || 0)); };

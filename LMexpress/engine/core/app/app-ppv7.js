@@ -90,6 +90,7 @@
                  * all party data and the room 9, then a living player's spawn (the last life state). */
                 app._lmResetSentPartyData(true);
                 app._lmSentBgpi = -1;
+                app._lmSentExtras = '';
                 if (app.serverToken) {
                     app.sendServerToken();
                     app.sendPlayerJoin();
@@ -1072,6 +1073,7 @@
             /* the room (9) of the new server (_lmConnAfterSocket): only sendPartyData sent it, so the
              * relay kept the previous server's room until the next Play, Spectate or Join */
             this._lmSentBgpi = -1;
+            this._lmSentExtras = '';
             this.sendDeltaRoom();
         },
         sendDeltaRoom() {
@@ -1093,6 +1095,7 @@
             this.sendServerToken();
             this.sendPlayerNick();
             this._lmSentBgpi = -1;
+            this._lmSentExtras = '';
             this.sendDeltaRoom();
             //
             if (window._lmRecLive && window.RecordedArenasSpecifications[String(window.temporaryRecordedProtocol)]) {
@@ -1115,6 +1118,32 @@
             var customColor = String(ogarcopythelb.color || "");
             var playerColor = String(ogario.playerColor || "");
             this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor));
+            if (typeof this._lmSendTeamExtras === 'function')
+                this._lmSendTeamExtras();
+        },
+        _lmSendTeamExtras() {
+            if (window.LMPractice && window.LMPractice.on)
+                return;
+            if (LM.isLegendWorld || !this.isSocketOpen() || !this.playerID)
+                return;
+            var rawSkin = typeof window.UserVanillaSkin === 'string' && window.UserVanillaSkin && window.UserVanillaSkin !== 'empty' ? window.UserVanillaSkin : '';
+            var pSkin = rawSkin && rawSkin.indexOf('custom') < 0 ? rawSkin.slice(0, 255) : '';
+            var rawUid = (this.user && this.user.userId) || (typeof userid === 'string' ? userid : '');
+            var accountId = /^\d+$/.test(String(rawUid)) ? (Number(rawUid) >>> 0) : 0;
+            if (!pSkin && !accountId)
+                return;
+            var key = accountId + '|' + pSkin;
+            if (this._lmSentExtras === key)
+                return;
+            this._lmSentExtras = key;
+            var view = this.createView(6 + pSkin.length * 2);
+            view.setUint8(0, 44);
+            view.setUint32(1, accountId, true);
+            view.setUint8(5, pSkin.length & 0xFF);
+            for (var i = 0; i < pSkin.length; i++) {
+                view.setUint16(6 + i * 2, pSkin.charCodeAt(i), true);
+            }
+            this.sendBuffer(view);
         },
         sendPlayerPosition() {
             /* a practice arena position is not on any server: teammates must not see it */
@@ -1138,6 +1167,8 @@
                 }
                 this.sendBuffer(view);
                 this._lmTeamUnitsOut(view);
+                if (typeof this._lmSendTeamExtras === 'function')
+                    this._lmSendTeamExtras();
                 var ownBgpi = Number(LM.bgpi);
                 if (!LM.isLegendWorld && Number.isFinite(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3) {
                     var qOut = ownBgpi | 0;

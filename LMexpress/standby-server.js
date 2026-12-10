@@ -182,6 +182,8 @@ if (!window.recovery) {
         var altIdx = -1;
         var altRoomBufs = {};
         var altStateBufs = {};
+        var lmTabId = ((Math.random() * 0xFFFF) | 0) || 1;
+        var altPingSeq = 0;
         var masterPeers = {};
         var altPeers = {};
         var altBufferedPeers = {};
@@ -243,16 +245,41 @@ if (!window.recovery) {
             pv.setUint32(2, deltaPid, true);
             return p;
         }
+        function altOp44Packet(raw) {
+            var rv = new DataView(raw);
+            if (rv.byteLength < 6)
+                return raw;
+            var head = self.sockets[0];
+            var deltaPid = !self._lmAltFullMode && typeof head === 'object' && head !== null && head.isOpened() && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0;
+            var accId = rv.getUint32(1, true);
+            var len = rv.getUint8(5);
+            var strBytes = Math.min(len * 2, Math.max(0, rv.byteLength - 6));
+            var safeLen = Math.floor(strBytes / 2) & 0xFF;
+            var out = new ArrayBuffer(12 + safeLen * 2);
+            var ov = new DataView(out);
+            ov.setUint8(0, 44);
+            ov.setUint32(1, deltaPid, true);
+            ov.setUint16(5, lmTabId & 0xFFFF, true);
+            ov.setUint32(7, accId >>> 0, true);
+            ov.setUint8(11, safeLen);
+            for (var k = 0; k < safeLen; k++) {
+                ov.setUint16(12 + k * 2, rv.getUint16(6 + k * 2, true), true);
+            }
+            return out;
+        }
+        function altExtraPacket(code, raw) {
+            return code === 43 ? altOp43Packet(raw) : code === 44 ? altOp44Packet(raw) : raw;
+        }
         function replayAltExtras(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
-            var order = [16, 17, 18, 11, 15, 9, 43];
+            var order = [16, 17, 18, 11, 15, 9, 43, 44];
             for (var k = 0; k < order.length; k++) {
                 var code = order[k];
                 var b = altRoomBufs[code];
                 if (!b)
                     continue;
-                var out = code === 43 ? altOp43Packet(b) : b;
+                var out = altExtraPacket(code, b);
                 try {
                     so.send(out);
                 }
@@ -308,6 +335,14 @@ if (!window.recovery) {
             if (altRoomBufs[43]) {
                 try {
                     so.send(altOp43Packet(altRoomBufs[43]));
+                }
+                catch (e) {
+                    return;
+                }
+            }
+            if (altRoomBufs[44]) {
+                try {
+                    so.send(altOp44Packet(altRoomBufs[44]));
                 }
                 catch (e) {
                     return;
@@ -397,11 +432,17 @@ if (!window.recovery) {
                 if (self._lmOpenOwner !== true) {
                     replayAltFull(so);
                 }
-                else if (altRoomBufs[43]) {
-                    try {
-                        so.send(altOp43Packet(altRoomBufs[43]));
-                    }
-                    catch (e) { }
+                else {
+                    if (altRoomBufs[43])
+                        try {
+                            so.send(altOp43Packet(altRoomBufs[43]));
+                        }
+                        catch (e) { }
+                    if (altRoomBufs[44])
+                        try {
+                            so.send(altOp44Packet(altRoomBufs[44]));
+                        }
+                        catch (e) { }
                 }
             }
             else {
@@ -549,11 +590,17 @@ if (!window.recovery) {
                             if (altIdx >= 0) {
                                 var altSock = self.sockets[altIdx];
                                 if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
-                                    if (altRoomBufs[43]) {
-                                        try {
-                                            altSock.send(altOp43Packet(altRoomBufs[43]));
-                                        }
-                                        catch (e) { }
+                                    if (altRoomBufs[43] || altRoomBufs[44]) {
+                                        if (altRoomBufs[43])
+                                            try {
+                                                altSock.send(altOp43Packet(altRoomBufs[43]));
+                                            }
+                                            catch (e) { }
+                                        if (altRoomBufs[44])
+                                            try {
+                                                altSock.send(altOp44Packet(altRoomBufs[44]));
+                                            }
+                                            catch (e) { }
                                     }
                                     else if (wasAltFull && altIdx === self.sockets.length - 1) {
                                         try {
@@ -704,6 +751,22 @@ if (!window.recovery) {
                         if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
                         break;
+                    case 246:
+                        if (isAltSock && message.byteLength >= 5) {
+                            var pong = new Uint8Array(5);
+                            pong[0] = 247;
+                            pong[1] = message.getUint8(1);
+                            pong[2] = message.getUint8(2);
+                            pong[3] = message.getUint8(3);
+                            pong[4] = message.getUint8(4);
+                            try {
+                                this.send(pong.buffer);
+                            }
+                            catch (e) { }
+                        }
+                        return;
+                    case 247:
+                        return;
                 }
                 if (typeof self.settedOnmsg === 'function')
                     self.settedOnmsg(event);
@@ -755,10 +818,10 @@ if (!window.recovery) {
                     self.cached[opcode] = new DataView(message.buffer.slice(0));
                     break;
             }
-            if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43) {
+            if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
             }
-            if (opcode === 43 && altIdx < 0 && altUrl && !_lmClosed) {
+            if ((opcode === 43 || opcode === 44) && altIdx < 0 && altUrl && !_lmClosed) {
                 ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras');
             }
             var head = self.sockets[0];
@@ -769,12 +832,12 @@ if (!window.recovery) {
                     return;
                 var s = entry;
                 var isAltSock = altIdx >= 0 && idx === altIdx;
-                if (!isAltSock && opcode === 43)
+                if (!isAltSock && (opcode === 43 || opcode === 44))
                     return;
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43)
+                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44)
                         return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
@@ -810,8 +873,10 @@ if (!window.recovery) {
                     var out = packetForSocket(data, s);
                     if (!out)
                         continue;
-                    if (altIdx >= 0 && s === self.sockets[altIdx] && new DataView(out).getUint8(0) === 43) {
-                        out = altOp43Packet(out);
+                    if (altIdx >= 0 && s === self.sockets[altIdx]) {
+                        var opOut = new DataView(out).getUint8(0);
+                        if (opOut === 43 || opOut === 44)
+                            out = altExtraPacket(opOut, out);
                     }
                     try {
                         if (self.sockets[0] === s && (s.bufferedAmount || 0) > 262144) {
@@ -878,6 +943,12 @@ if (!window.recovery) {
                             return;
                         try {
                             so.send(1);
+                            if (isAlt) {
+                                var p246 = new DataView(new ArrayBuffer(5));
+                                p246.setUint8(0, 246);
+                                p246.setUint32(1, (++altPingSeq) >>> 0, true);
+                                so.send(p246.buffer);
+                            }
                             so.imAlive();
                         }
                         catch (e) {

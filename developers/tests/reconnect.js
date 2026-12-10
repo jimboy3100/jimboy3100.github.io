@@ -7304,6 +7304,39 @@ pending.push((async () => {
             p.relay._lmAltFullMode === true;
         check('REL-06: open primary that fails to complete opcode 0 within 8s closes cleanly and triggers Rust failover', openedAfterTimeout, JSON.stringify({ before8s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
     }
+    {
+        /* 6. Extended Delta v7 extras: opcode 44 (pSkin + accountId + clientID) and 246/247 binary ping/pong */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* deltaPid = 4242 */
+        /* Client sends [44, u32 accountId=998877, u8 len=5, "%doge"] */
+        const dv = new DataView(new ArrayBuffer(6 + 10));
+        dv.setUint8(0, 44);
+        dv.setUint32(1, 998877, true);
+        dv.setUint8(5, 5);
+        for (let i = 0; i < 5; i++)
+            dv.setUint16(6 + i * 2, '%doge'.charCodeAt(i), true);
+        p.relay.send(dv.buffer);
+        const s1 = p.made[1];
+        p.open(s1);
+        const s1Hex = s1.sent.map(hex);
+        const op44Sent = s1Hex.find((h) => h.slice(0, 2) === '2c') || '';
+        const s0HasNo44 = s0.sent.map(hex).every((h) => h.slice(0, 2) !== '2c');
+        const op44Buf = op44Sent ? Buffer.from(op44Sent, 'hex') : Buffer.alloc(0);
+        const stampedCorrectly = op44Buf.length === 22 && op44Buf.readUInt32LE(1) === 4242 && op44Buf.readUInt16LE(5) > 0 &&
+            op44Buf.readUInt32LE(7) === 998877 && op44Buf.readUInt8(11) === 5 && op44Buf.subarray(12).toString('utf16le') === '%doge';
+        /* Incoming ping 246 on altSocket replies 247 with exact ping id without forwarding to app */
+        p.got.length = 0;
+        const nBeforePing = s1.sent.length;
+        p.recv(s1, 'f678563412');
+        const pongHex = hex(s1.sent[nBeforePing]);
+        /* Incoming rich opcode 16 (pSkin="%doge", accountId=998877, quadrant=3, clientID=77) passes through to app in extras-only mode */
+        const rich16 = Buffer.from(p.C.v7Players({ playerID: 501, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 }));
+        p.recv(s1, rich16.toString('hex'));
+        const dec16 = p.got.length === 1 ? p.C.read16(new DataView(bytes(p.got[0]))) : null;
+        const rec16 = dec16 && dec16.records.length === 1 ? dec16.records[0] : null;
+        check('agile alt relay v7 extras: opcode 44 sends deltaPid+tabId+accountId+pSkin to /team-ws only, 246 replies 247, and rich opcode 16 delivers pSkin+clientID+quadrant', stampedCorrectly && s0HasNo44 && pongHex === 'f778563412' && !!rec16 && rec16.playerID === 501 && rec16.clientID === 77 && rec16.pSkin === '%doge' && rec16.quadrant === 3, JSON.stringify({ stampedCorrectly, s0HasNo44, pongHex, rec16, op44Sent }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through
