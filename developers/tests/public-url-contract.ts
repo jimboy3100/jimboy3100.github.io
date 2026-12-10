@@ -3740,21 +3740,24 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         const end=kaJs.indexOf('const guideGroups =');
         assert(end>0);
         const requests: string[]=[];
-        const registry=JSON.parse(readRepo('developers/typescript.sources.json')) as {sources: Array<{source:string; output:string}>};
+        const registry=JSON.parse(readRepo('knowledge/source-index.json')) as {version:number; registeredFiles:number;indexedFiles:number;files:Array<{source:string;sha256:string;lines:number;symbols:Array<[string,number,number,string]>}>};
+        const compilerRegistry=JSON.parse(readRepo('developers/typescript.sources.json')) as {sources:Array<{source:string}>};
+        let stale=false;
         const safePath='LMexpress/modules/director.ts';
-        const sandbox: Record<string, unknown>={AbortController,TextDecoder,setTimeout,clearTimeout,
+        const sandbox: Record<string, unknown>={AbortController,TextDecoder,TextEncoder,crypto:crypto.webcrypto,setTimeout,clearTimeout,
             fetch:async(path: string,options: {credentials:string;redirect:string})=>{
                 requests.push(path);
                 assert.equal(options.credentials,'omit');
                 assert.equal(options.redirect,'error');
-                if(path==='/developers/typescript.sources.json')return new Response(JSON.stringify(registry));
-                if(path==='/'+safePath)return new Response(readRepo(safePath));
+                if(path==='/knowledge/source-index.json')return new Response(JSON.stringify(registry));
+                if(path==='/'+safePath)return new Response(readRepo(safePath)+(stale?'\n// stale':''));
                 return new Response('',{status:404});
             }};
-        vm.runInNewContext(kaJs.slice(0,end)+'globalThis.codeTest={publicCodePath,technicalQuestion,codeCandidates,codeExcerpt,readPublicCodeText,nativeCodeEvidence};})();',sandbox);
+        vm.runInNewContext(kaJs.slice(0,end)+'globalThis.codeTest={publicCodePath,validCodeIndex,technicalQuestion,codeCandidates,codeExcerpt,readPublicCodeText,nativeCodeEvidence};})();',sandbox);
         type SourceDoc={title:string;body:string;source:string;link:string};
         const api=sandbox.codeTest as {
             publicCodePath(v:unknown):boolean;
+            validCodeIndex(v:unknown):boolean;
             technicalQuestion(q:string):boolean;
             codeCandidates(r:unknown,q:string,p:string):string[];
             codeExcerpt(p:string,s:string,q:string):SourceDoc|null;
@@ -3762,6 +3765,13 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
             nativeCodeEvidence(q:string,p:string,s:AbortSignal):Promise<SourceDoc[]>;
         };
         assert(api.publicCodePath(safePath));
+        assert(api.validCodeIndex(registry));
+        assert.equal(registry.registeredFiles,compilerRegistry.sources.length);
+        assert.equal(registry.indexedFiles,compilerRegistry.sources.filter(r=>api.publicCodePath(r.source)).length);
+        for(const row of registry.files){
+            assert.equal(row.sha256,crypto.createHash('sha256').update(readRepo(row.source).replace(/\r\n/g,'\n')).digest('hex'));
+        }
+        assert(!api.validCodeIndex({...registry,files:[...registry.files,{source:'../private.ts'}]}));
         for(const p of ['../private.ts','https://other.invalid/source.ts','LMexpress/modules/auth/auth.ts','LMexpress/modules/admin/admin.ts','LMexpress/modules/boot/inline/captcha-callback.ts','LMexpress/modules/shop/shop-payment.ts','LMexpress/modules/ui/../../private.ts']){
             assert(!api.publicCodePath(p),'unapproved path rejected: '+p);
         }
@@ -3777,6 +3787,17 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         const doc=evidence.find(d=>d.source==='/'+safePath);
         assert(doc);
         assert(doc.body.length<=900&&doc.link.includes('/blob/master/'+safePath+'#L'));
+        const named='Where is followStep function declared?';
+        assert.equal(api.codeCandidates(registry,named,'')[0],safePath,'symbol lookup independent of filename');
+        const symbol=registry.files.find(f=>f.source===safePath)!.symbols.find(s=>s[0]==='followStep');
+        assert(symbol);
+        const namedDocs=await api.nativeCodeEvidence(named,'',ctrl.signal);
+        const namedDoc=namedDocs.find(d=>d.source==='/'+safePath);
+        assert(namedDoc&&namedDoc.body.includes('function followStep')&&namedDoc.title.includes('L'+symbol[1]+'-'));
+        stale=true;
+        const staleDocs=await api.nativeCodeEvidence(q,'',ctrl.signal);
+        assert(!staleDocs.some(d=>d.source==='/'+safePath),'mismatched index and published source must not enter AI context');
+        stale=false;
         assert.equal(api.codeExcerpt(safePath,'<!doctype html>not source',q),null);
         assert.equal(api.codeExcerpt(safePath,'x'.repeat(262145),q),null);
         await assert.rejects(api.readPublicCodeText('/LMexpress/modules/auth/auth.ts',ctrl.signal));

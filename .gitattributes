@@ -1692,3 +1692,5 @@ LMexpress/challenges/sdk/candidates/01-03-r1/day.js merge=ours
 LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts text eol=lf
 LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js text eol=lf
 LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js merge=ours
+
+knowledge/source-index.json text eol=lf

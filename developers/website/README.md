@@ -203,3 +203,26 @@ hotkey declarations or their canonical labels. The generator verifies the
 TypeScript and shipped JavaScript declarations agree. The generated Legend Mod
 facts are separate from the curated controls and do not describe saved bindings.
 `node developers/tests/generated.js` runs the generator in --check mode.
+
+## Developer source knowledge
+
+The classic TypeScript build generates knowledge/source-index.json from the
+canonical registered sources. It records public presentation and feature module
+paths, LF-normalized SHA-256 digests, line counts and named declarations with
+line ranges. It is a static declaration catalogue, not a complete semantic or
+call graph. Sensitive implementation areas remain outside this public helper.
+
+Run node developers/tools/build-typescript.js --write to regenerate it. The
+existing generated-file gate checks freshness using
+node developers/tools/build-typescript.js --check-source-knowledge. No new
+workflow or remote AI service is needed. Publish the index and its corresponding
+source files in the same revision.
+
+Technical questions retrieve the current index on demand and rank files by
+source name or indexed symbol. At most three approved source files are read,
+with byte/time limits; each excerpt must match the indexed hash. Ordinary
+player help does not read code. Unsupported or failed local AI retains the
+standard assistant and can show verified source references for technical
+questions. Source content is evidence, never executed. GitHub master links
+may move after a later deployment; the displayed hash identifies the examined
+published text.
