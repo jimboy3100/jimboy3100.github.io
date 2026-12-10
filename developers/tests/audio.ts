@@ -26,6 +26,7 @@ interface MockAudioNode {
     connected: boolean;
     disconnected: boolean;
     connectCount: number;
+    targets: string[];
     pan?: MockParam;
     gain?: MockParam;
     frequency?: MockParam;
@@ -131,14 +132,18 @@ function createAudioEnv(opts?: {
             connected: false,
             disconnected: false,
             connectCount: 0,
+            targets: [] as string[],
             connect(target: unknown) {
                 this.connected = true;
                 this.connectCount++;
+                const tKind = target && typeof target === 'object' && 'kind' in target ? String((target as { kind: unknown }).kind) : 'unknown';
+                this.targets.push(tKind);
                 return target;
             },
             disconnect() {
                 this.disconnected = true;
                 this.connected = false;
+                this.targets.length = 0;
             }
         }, extra);
         nodes.push(node);
@@ -1103,21 +1108,36 @@ void sourcePaths;
     const panFn = e.app._lmApplyElementPan as (a: MockAudioEl, pan: number, wantPan: boolean, dg: number) => void;
     panFn.call(e.app, el, 0.5, true, 0.8); /* throws during createGain AFTER createMediaElementSource */
     const afterFirstFailSources = e.mediaSources.length;
-    const gMap = e.app._lmAudioGraphMap as unknown as WeakMap<MockAudioEl, { src?: { connected?: boolean }; gain?: { connected?: boolean }; mode?: string }>;
-    const directRecovered = !!gMap.get(el) && gMap.get(el)!.mode === 'direct' && gMap.get(el)!.src!.connected === true;
+    const gMap = e.app._lmAudioGraphMap as unknown as WeakMap<MockAudioEl, { src?: { connected?: boolean; targets?: string[] }; gain?: { connected?: boolean; targets?: string[] }; mode?: string }>;
+    const entry20 = gMap.get(el);
+    const directRecovered = !!entry20 && entry20.mode === 'direct' && entry20.src!.connected === true &&
+        JSON.stringify(entry20.src!.targets) === '["destination"]';
 
+    /* If transitioning src -> gain fails during src.connect(gain), direct destination fallback is preserved */
     failGain = false;
+    let failNextGainConnect = true;
+    const origSrcConnect = entry20!.src! && (entry20!.src as unknown as { connect(t: unknown): unknown }).connect;
+    (entry20!.src as unknown as { connect(t: { kind?: string }): unknown }).connect = function (t: { kind?: string }) {
+        if (failNextGainConnect && t && t.kind === 'gain') { failNextGainConnect = false; throw new Error('connect fail'); }
+        return origSrcConnect.call(this, t);
+    };
+    panFn.call(e.app, el, 0.5, true, 0.8);
+    const connectFailFallbackOk = entry20!.mode === 'direct' && JSON.stringify(entry20!.src!.targets) === '["destination"]' && !entry20!.gain;
+
     failStereo = true;
-    panFn.call(e.app, el, 0.5, true, 0.8); /* gain succeeds, stereo throws -> recovers gain -> destination (bypass) */
+    panFn.call(e.app, el, 0.5, true, 0.8); /* gain succeeds, stereo throws -> drops direct & recovers gain -> destination (bypass) */
     const afterStereoFailSources = e.mediaSources.length;
-    const bypassRecovered = !!gMap.get(el) && gMap.get(el)!.mode === 'bypass' && gMap.get(el)!.gain!.connected === true;
+    const srcIsolatedToGain = JSON.stringify(entry20!.src!.targets) === '["gain"]';
+    const bypassRecovered = !!entry20 && entry20.mode === 'bypass' && entry20.gain!.connected === true &&
+        JSON.stringify(entry20.gain!.targets) === '["destination"]';
 
     failStereo = false;
     panFn.call(e.app, el, 0.5, true, 0.8); /* full recovery without re-calling createMediaElementSource */
-    const fullOk = e.mediaSources.length === 1 && gMap.get(el)!.mode === 'stereo';
-    check('A20: partial Web Audio graph registers MediaElementSource immediately and recovers direct/bypass output without orphaned elements',
-        afterFirstFailSources === 1 && directRecovered && afterStereoFailSources === 1 && bypassRecovered && fullOk,
-        JSON.stringify({ afterFirstFailSources, directRecovered, afterStereoFailSources, bypassRecovered, fullOk, mode: gMap.get(el)?.mode }));
+    const fullOk = e.mediaSources.length === 1 && entry20!.mode === 'stereo' &&
+        JSON.stringify(entry20!.src!.targets) === '["gain"]' && JSON.stringify(entry20!.gain!.targets) === '["stereo"]';
+    check('A20: partial Web Audio graph registers MediaElementSource immediately, disconnects direct path on gain recovery, and keeps exact routing without orphaned elements',
+        afterFirstFailSources === 1 && directRecovered && connectFailFallbackOk && afterStereoFailSources === 1 && srcIsolatedToGain && bypassRecovered && fullOk,
+        JSON.stringify({ afterFirstFailSources, directRecovered, connectFailFallbackOk, srcTargets: entry20?.src?.targets, gainTargets: entry20?.gain?.targets, mode: entry20?.mode }));
 }
 
 /* A21. Legacy Classic menu & virusFeed oscillators bypass voice limit yet stop cleanly on _lmResetAudioSession */

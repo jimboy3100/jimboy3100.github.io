@@ -517,6 +517,8 @@
                 if (!ctx || ctx.state !== 'running') return;
                 if (!existing.gain) {
                     var gainNode = ctx.createGain();
+                    /* A20b: drop any prior direct-to-destination fallback connection before routing through gain. */
+                    try { existing.src.disconnect(); } catch (eD0) { }
                     existing.src.connect(gainNode);
                     existing.gain = gainNode;
                     existing.mode = '';
