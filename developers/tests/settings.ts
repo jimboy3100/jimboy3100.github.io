@@ -432,6 +432,9 @@ check('import: an old export with the second video volume keeps its loudness', J
 const importedR = { ogarioSettings: { recordReplays: false, showMass: false } };
 impFn(importedR);
 check('import: an old recordReplays false is dropped quietly (every game is recorded)', J(importedR.ogarioSettings) === J({ showMass: false }));
+const importedTs = { ogarioSettings: { textScaleMode: 0, showMass: true } };
+impFn(importedTs);
+check('import: obsolete textScaleMode is dropped quietly and removed from schema', J(importedTs.ogarioSettings) === J({ showMass: true }) && !('textScaleMode' in D) && !SCH.textScaleMode);
 
 // ── S1 loading (the real loadSettings)
 const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', ctx) as AppSaveObj;

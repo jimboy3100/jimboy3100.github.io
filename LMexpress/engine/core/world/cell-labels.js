@@ -300,14 +300,10 @@ function irenderfromagario() {
         /** @this {LmCell} @param {number} scale @param {number} nickScale @param {number} massScale
          * @param {number} virusScale @param {number} strokeScale */
         this.setScale = function (scale, nickScale, massScale, virusScale, strokeScale) {
-            /* Quantize text scaling when Stepped (0) mode is selected; keep continuous Linear (1) otherwise. */
-            if (defaultmapsettings.textScaleMode === 0) {
-                scale = Math.max(0.2, Math.round(scale * 5) / 5);
-            }
-            this.rescale = false;
-            if (this.scale !== scale) {
+            /* Continuous scaling for consistent label geometry. */
+            this.rescale = this.scale !== scale;
+            if (this.rescale) {
                 this.scale = scale;
-                this.rescale = true;
             }
             this.nickScale = nickScale;
             this.massScale = massScale;

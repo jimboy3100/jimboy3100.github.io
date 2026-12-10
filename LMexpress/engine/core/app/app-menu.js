@@ -1184,9 +1184,6 @@
                         lmSettingSet('virMassShots', checked === 2, 'virMassType', false);
                         this._lmChoiceSync('virMassType');
                         break;
-                    case 'textScaleMode':
-                        this._lmChoiceSync('textScaleMode');
-                        break;
                     case 'showStatsPING':
                     case 'showStatsScore':
                         if (!_lmSame && defaultmapsettings.showStats)

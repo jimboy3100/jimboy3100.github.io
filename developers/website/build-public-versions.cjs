@@ -357,7 +357,7 @@ function projectKnowledge(check, argv) {
         if (read(projectKnowledgeFile) !== output)
             throw Error('Stale project page knowledge; run build-public-versions.cjs');
     }
-    else
+    else if (!fs.existsSync(target) || read(projectKnowledgeFile) !== output)
         fs.writeFileSync(target, output);
     console.log('Project page knowledge: ' + local.pages.length + ' local, ' + snapshot.pages.length + ' external pages, ' + records.length + ' records' + (check ? ' verified' : ' generated'));
 }

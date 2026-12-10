@@ -332,7 +332,7 @@ function projectKnowledge(check:boolean,argv:readonly string[]):void {
     if(Buffer.byteLength(output)>750*1024)throw Error('Project knowledge byte budget exceeded');
     const target=path.join(root,projectKnowledgeFile);
     if(check){if(read(projectKnowledgeFile)!==output)throw Error('Stale project page knowledge; run build-public-versions.cjs');}
-    else fs.writeFileSync(target,output);
+    else if(!fs.existsSync(target)||read(projectKnowledgeFile)!==output)fs.writeFileSync(target,output);
     console.log('Project page knowledge: '+local.pages.length+' local, '+snapshot.pages.length+' external pages, '+records.length+' records'+(check?' verified':' generated'));
 }
 

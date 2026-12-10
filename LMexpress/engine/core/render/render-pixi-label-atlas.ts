@@ -1530,9 +1530,8 @@
                  * Raster size in ~12.5% steps (power-of-1.125 buckets): the on-screen size comes from
                  * nickWorldH, so this only affects sharpness, and a zoom no longer makes a new texture
                  * for every whole pixel (20->40 px: 7 textures per name instead of 21). */
-                /* times the canvas pixel ratio (as drawTxt does): the GL canvas has dpr pixels per CSS pixel */
-                var _lmTextScale = defaultmapsettings.textScaleMode === 0 ? Math.max(0.2, Math.round(viewScale * 5) / 5) : viewScale;
-                var _lmNickRaw = nickWorldFontSize * _lmTextScale * (this.dpr || 1);
+                /* Continuous geometry with automatic texture resolution; times the canvas pixel ratio (as drawTxt does). */
+                var _lmNickRaw = nickWorldFontSize * viewScale * (this.dpr || 1);
                 var nickFontSize = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(_lmNickRaw) / Math.log(1.125)))));
                 var nickFont = this._lmNickFont(fontWeight, nickFontSize, fontFamily);
                 var nickStrokeW = defaultmapsettings.namesStroke

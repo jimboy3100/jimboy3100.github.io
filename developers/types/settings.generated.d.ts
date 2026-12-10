@@ -55,7 +55,6 @@ interface LmSettingsValues {
     cellStrokePlayer: boolean; /* owner cells */
     virMassShots: boolean; /* owner mass, alias virMassType */
     virMassType: 0 | 1 | 2 | 3; /* owner mass */
-    textScaleMode: 1 | 0; /* owner names */
     hideMyMass: boolean; /* owner mass */
     hideEnemiesMass: boolean; /* owner mass */
     vanillaSkins: boolean; /* owner skins */

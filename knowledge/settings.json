@@ -637,15 +637,6 @@
         3
       ]
     },
-    "textScaleMode": {
-      "label": "Text scale mode",
-      "owner": "names",
-      "default": 1,
-      "choices": [
-        1,
-        0
-      ]
-    },
     "hideMyMass": {
       "label": "Hide my mass",
       "owner": "mass",

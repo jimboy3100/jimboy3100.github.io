@@ -582,7 +582,6 @@
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
             this.addOptions(["quickResp", "autoResp"], "respGroup");
             this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke", "fitLongNames"], "namesGroup");
-            this.addChoiceBox(".namesGroup", "textScaleMode", "settings.textScaleMode", [[1, 'settings.textScaleLinear'], [0, 'settings.textScaleOff']]);
             this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "potionsDrinker", "autobrewing", "hudRelativeMass"], "massGroup");
             this.addChoiceBox(".massGroup", "virMassType", "settings.virMassType", [[0, 'settings.virMassOff'], [1, 'settings.virMassFull'], [2, 'settings.virMassShort'], [3, 'settings.virMassSimple']]);
             this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
