@@ -9856,5 +9856,17 @@
   },
   "site.index.assistantToolQuizProgress": {
     "en": "Quiz progress"
+  },
+  "site.index.assistantToolLauncherTools": {
+    "en": "Tools"
+  },
+  "site.index.assistantToolLauncherTopics": {
+    "en": "Topics"
+  },
+  "site.index.assistantToolLauncherMore": {
+    "en": "More tools"
+  },
+  "site.index.assistantToolLauncherLess": {
+    "en": "Fewer tools"
   }
 }

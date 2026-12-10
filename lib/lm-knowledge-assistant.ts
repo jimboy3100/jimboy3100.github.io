@@ -2023,7 +2023,11 @@
     "Review missed controls": "site.index.assistantToolReviewMissed",
     "Retry missed questions": "site.index.assistantToolRetryMissed",
     "All questions correct.": "site.index.assistantToolAllCorrect",
-    "Quiz progress": "site.index.assistantToolQuizProgress"
+    "Quiz progress": "site.index.assistantToolQuizProgress",
+    "Tools": "site.index.assistantToolLauncherTools",
+    "Topics": "site.index.assistantToolLauncherTopics",
+    "More tools": "site.index.assistantToolLauncherMore",
+    "Fewer tools": "site.index.assistantToolLauncherLess"
 };
     function ui(text:string,...args:string[]):string{
         const key=toolTextKeys[text];
@@ -2038,14 +2042,14 @@
     const panel=el('div','lm-help-panel');panel.id='lm-help-panel';panel.hidden=true;panel.setAttribute('role','region');
     const head=el('header','lm-help-head'), identity=el('div','lm-help-identity'), avatar=el('span','lm-help-avatar'), names=el('div',''), heading=el('h2',''), actions=el('div','lm-help-actions'), reset=el('button','lm-help-reset'), close=el('button','lm-help-close');close.type=reset.type='button';
     const avatarFace=el('i','fa fa-robot');avatarFace.setAttribute('aria-hidden','true');avatar.append(avatarFace);
-    const browse=el('a','lm-help-browse'), log=el('div','lm-help-log'); log.setAttribute('role','log');log.setAttribute('aria-live','polite');log.setAttribute('aria-relevant','additions');
+    const browse=el('a','lm-help-browse'),toolsButton=el('button','lm-help-tool-launch'), log=el('div','lm-help-log');toolsButton.type='button'; log.setAttribute('role','log');log.setAttribute('aria-live','polite');log.setAttribute('aria-relevant','additions');
     const suggestionBar=el('div','lm-help-suggestion-bar'), suggestions=el('div','lm-help-suggestions'), status=el('p','lm-help-status');status.setAttribute('role','status');suggestionBar.append(suggestions);
     const form=el('form','lm-help-form'), input=el('input','');input.type='search';input.maxLength=300;input.autocomplete='off';
     const send=el('button','lm-help-send');send.type='submit';form.append(input,send);
     function setIcon(node: Element,name: string){const i=el('i','fa fa-'+name);i.setAttribute('aria-hidden','true');node.replaceChildren(i);}
     function accessible(node: HTMLElement,label: string){node.setAttribute('aria-label',label);node.title=label;}
     browse.href='/knowledge/';browse.target='_blank';browse.rel='noopener noreferrer';setIcon(browse,'book-open');setIcon(reset,'sync-alt');setIcon(close,'times');setIcon(send,'arrow-right');
-    actions.append(browse,reset,close);names.append(heading);identity.append(avatar,names);head.append(identity,actions);panel.append(head,log,suggestionBar,status,form);root.append(panel,launch);document.body.append(root);
+    setIcon(toolsButton,'th-large');actions.append(toolsButton,reset,close);names.append(heading);identity.append(avatar,names);head.append(identity,actions);panel.append(head,log,suggestionBar,status,form);root.append(panel,launch);document.body.append(root);
     let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptionGroups: Array<{ box: HTMLElement; choices: KaChoice[] }>=[];
     let activeAskSeq = 0;
     let toolGeneration=0;
@@ -2102,47 +2106,63 @@
         }
     });
     const resourceCache=new Map<string, KaRawData | string>();
-    let guideGroup: KaGuideGroup | null=null, guideCollapsed=false, guideRevision=0;
+    let guideGroup: KaGuideGroup | null=null, guideRevision=0;
+    let launcherView:'tools'|'topics'='tools',launcherOpen=true,launcherMore=false;
+    let welcome:HTMLElement|null=null;
     panel.setAttribute('data-conversation','false');
-    const guideHead=el('button','lm-help-guide-toggle'), guideTitle=el('span',''), guideChevron=el('i','fa fa-chevron-down');
-    guideHead.type='button';guideChevron.setAttribute('aria-hidden','true');guideHead.append(guideTitle,guideChevron);
-    suggestions.id='lm-help-choices';guideHead.setAttribute('aria-controls',suggestions.id);suggestionBar.replaceChildren(guideHead,suggestions);
+    const launcherTabs=el('div','lm-help-launcher-tabs'),toolsTab=el('button','lm-help-launcher-tab'),topicsTab=el('button','lm-help-launcher-tab'),moreTools=el('button','lm-help-launcher-more');
+    toolsTab.type=topicsTab.type=moreTools.type='button';
+    suggestionBar.id='lm-help-launcher';suggestions.id='lm-help-choices';
+    toolsButton.setAttribute('aria-controls',suggestionBar.id);
+    for(const tab of [toolsTab,topicsTab])tab.setAttribute('aria-controls',suggestions.id);
+    launcherTabs.append(toolsTab,topicsTab);suggestionBar.replaceChildren(launcherTabs,suggestions);
     function focusInside(node: Element): boolean{let cur: (Node & { parent?: Node | null }) | null=document.activeElement;while(cur){if(cur===node)return true;cur=cur.parentNode||cur.parent||null;}return false;}
     function hideSuggestions(){
         const restoreFocus=!suggestionBar.hidden&&focusInside(suggestionBar);
-        suggestionBar.hidden=true;
-        if(restoreFocus)(typeof window.matchMedia==='function'&&window.matchMedia('(pointer: coarse)').matches?reset:input).focus({preventScroll:true});
+        launcherOpen=false;guideRevision++;suggestionBar.hidden=true;toolsButton.setAttribute('aria-expanded','false');
+        if(restoreFocus)(typeof window.matchMedia==='function'&&window.matchMedia('(pointer: coarse)').matches?toolsButton:input).focus({preventScroll:true});
     }
-    guideHead.addEventListener('click',()=>{if(panel.getAttribute('data-conversation')==='true'){hideSuggestions();return;}guideCollapsed=!guideCollapsed;updateSuggestions();});
+    function selectLauncher(view:'tools'|'topics'){
+        if(busy||panel.hidden||!launcherOpen)return;
+        launcherView=view;updateSuggestions();
+    }
+    toolsTab.addEventListener('click',()=>selectLauncher('tools'));
+    topicsTab.addEventListener('click',()=>selectLauncher('topics'));
+    moreTools.addEventListener('click',()=>{
+        if(busy||panel.hidden||!launcherOpen||launcherView!=='tools')return;
+        launcherMore=!launcherMore;updateSuggestions();moreTools.focus({preventScroll:true});
+    });
     function updateSuggestions(){
         const currentGuide=++guideRevision;
-        const restoreGuideFocus=panel.getAttribute('data-conversation')!=='true'&&focusInside(suggestions);
-        suggestions.replaceChildren();suggestions.scrollTop=0;
-        if(panel.getAttribute('data-conversation')==='true'){hideSuggestions();return;}
-        suggestionBar.hidden=activeOptionGroups.length>0;
-        guideTitle.textContent=t(guideCollapsed?'GuideMore':guideGroup?'GuideQuestions':'GuidePrompt');
-        guideHead.setAttribute('aria-expanded',String(!guideCollapsed));
-        guideHead.title=t(guideCollapsed?'GuideShow':'GuideClose');
-        suggestions.hidden=guideCollapsed;
-        suggestions.setAttribute('aria-label',guideTitle.textContent);
-        const add=(key: string,click: () => Promise<void> | void,back=false)=>{
-            const b=el('button',back?'lm-help-guide-back':'',t(key));b.type='button';b.disabled=busy;
-            const arrow=el('i','fa fa-arrow-right');arrow.setAttribute('aria-hidden','true');b.append(arrow);
-            b.addEventListener('click',()=>{if(!busy&&currentGuide===guideRevision&&!suggestionBar.hidden&&panel.getAttribute('data-conversation')!=='true')return click();return;});suggestions.append(b);
-        };
-        if(guideGroup){
-            add('GuideBack',()=>{guideGroup=null;updateSuggestions();},true);
-            for(const item of guideGroup.items)add(item.key,()=>ask(item.query,t(item.key)));
-        }else for(const group of guideGroups)add(group.id,()=>{guideGroup=group;guideCollapsed=false;updateSuggestions();});
-        if(restoreGuideFocus){
-            if(guideCollapsed)guideHead.focus({preventScroll:true});
-            else if(suggestions.firstElementChild)(suggestions.firstElementChild as HTMLElement).focus({preventScroll:true});
+        const restoreGuideFocus=focusInside(suggestions);
+        toolsTab.textContent=ui('Tools');topicsTab.textContent=ui('Topics');
+        toolsTab.setAttribute('aria-pressed',String(launcherView==='tools'));
+        topicsTab.setAttribute('aria-pressed',String(launcherView==='topics'));
+        toolsButton.disabled=busy;
+        toolsButton.setAttribute('aria-expanded',String(launcherOpen&&!busy));
+        suggestionBar.hidden=!launcherOpen||busy;
+        suggestions.replaceChildren();suggestions.scrollTop=0;suggestions.hidden=false;
+        if(suggestionBar.hidden)return;
+        suggestions.setAttribute('aria-label',launcherView==='tools'?ui('Tools'):ui('Topics'));
+        if(launcherView==='tools'){
+            showToolMenu(suggestions);
+        }else{
+            const add=(key:string,click:()=>Promise<void>|void,back=false)=>{
+                const b=el('button',back?'lm-help-guide-back':'',t(key));b.type='button';b.disabled=busy;
+                const arrow=el('i','fa fa-arrow-right');arrow.setAttribute('aria-hidden','true');b.append(arrow);
+                b.addEventListener('click',()=>{if(!busy&&!panel.hidden&&currentGuide===guideRevision&&!suggestionBar.hidden&&launcherView==='topics')return click();return;});suggestions.append(b);
+            };
+            if(guideGroup){
+                add('GuideBack',()=>{guideGroup=null;updateSuggestions();},true);
+                for(const item of guideGroup.items)add(item.key,()=>ask(item.query,t(item.key),undefined,true));
+            }else for(const group of guideGroups)add(group.id,()=>{guideGroup=group;updateSuggestions();});
         }
+        if(restoreGuideFocus)(launcherView==='tools'?toolsTab:topicsTab).focus({preventScroll:true});
     }
     function language() {
-        toolGeneration++;stopVoice();cancelNative();nativeEnable.disabled=false;revision++;index=null;previous='';clearOptions();guideGroup=null;guideCollapsed=false;status.textContent='';
+        toolGeneration++;stopVoice();cancelNative();nativeEnable.disabled=false;revision++;index=null;previous='';clearOptions();guideGroup=null;launcherMore=false;status.textContent='';
         accessible(launch,t('Title'));heading.textContent=t('ShortTitle');panel.setAttribute('aria-label',t('Title'));heading.title=t('Subtitle')+' '+t('PrivacyLocal');
-        accessible(close,t('Close'));accessible(reset,t('NewChat'));accessible(browse,t('Knowledge'));accessible(send,t('Send'));
+        accessible(close,t('Close'));accessible(reset,t('NewChat'));accessible(browse,t('Knowledge'));browse.textContent=t('Knowledge');accessible(toolsButton,ui('Interactive help tools'));accessible(send,t('Send'));
         input.placeholder=t('Placeholder');input.setAttribute('aria-label',t('Placeholder'));
         updateSuggestions();if(!panel.hidden)void checkNative();
     }
@@ -2150,7 +2170,7 @@
     if(window.LMPublicTheme)window.LMPublicTheme.subscribe(dark=>root.classList.toggle('lm-help-dark',dark));
     function scroll(){if(!panel.hidden)log.scrollTop=log.scrollHeight;}
     function reveal(node: Element){if(!panel.hidden)log.scrollTop=Math.max(0,log.scrollTop+node.getBoundingClientRect().top-log.getBoundingClientRect().top-12);}
-    function message(text: string, user=false){const m=el('div',user?'lm-help-message lm-help-user':'lm-help-message',text);if(user){panel.setAttribute('data-conversation','true');hideSuggestions();}log.append(m);while(log.children.length>24)log.firstElementChild!.remove();if(user)scroll();return m;}
+    function message(text: string, user=false){const m=el('div',user?'lm-help-message lm-help-user':'lm-help-message',text);if(user){welcome?.remove();welcome=null;panel.setAttribute('data-conversation','true');hideSuggestions();}log.append(m);while(log.children.length>24)log.firstElementChild!.remove();if(user)scroll();return m;}
     function clearOptions(onlyGroup?: { box: HTMLElement; choices: KaChoice[] }){
         if(onlyGroup){
             onlyGroup.box.remove();
@@ -2544,11 +2564,19 @@
         parent.append(group);
     }
     function showToolMenu(parent:Element){
-        const group=el('div','lm-help-tool-grid');
-        for(const action of interactiveActions)toolQuestion(group,action.label,action.query);
+        const primaryIds=['install','configure','learn','keys','theme','diagnose'];
+        const group=el('div','lm-help-launcher-grid');
+        for(const id of primaryIds){const action=interactiveActions.find(a=>a.id===id);if(action)toolQuestion(group,action.label,action.query);}
         parent.append(group);
         const page=pageHelp(location.pathname);
-        if(page)toolQuestion(parent,ui('Help with this page: {0}',ui(page.label)),page.query);
+        if(page&&location.pathname!=='/'&&location.pathname!=='/index.html')toolQuestion(parent,ui('Help with this page: {0}',ui(page.label)),page.query);
+        if(launcherMore){
+            const extra=el('div','lm-help-launcher-grid');
+            for(const action of interactiveActions.filter(a=>!primaryIds.includes(a.id)))toolQuestion(extra,action.label,action.query);
+            addVoiceControls(extra);parent.append(extra,browse);
+        }
+        moreTools.textContent=ui(launcherMore?'Fewer tools':'More tools');
+        moreTools.setAttribute('aria-expanded',String(launcherMore));parent.append(moreTools);
     }
     function installationWizard(m:Element,idx:KaIndex){
         const docs=installationSteps(idx);
@@ -2887,12 +2915,12 @@
         if(chosen){question=chosen.query;displayQuestion=t(chosen.label);}
         clearOptions(sourceGroup);
         const immediate=conversationIntent(question);
-        if(immediate&&!technicalQuestion(question)){message(displayQuestion,true);input.value='';guideCollapsed=false;
+        if(immediate&&!technicalQuestion(question)){message(displayQuestion,true);input.value='';
             if(immediate.kind==='diagnostic'){previous='';showOptions(immediate, !sourceGroup);}else {if(immediate.intro==='Identity'||immediate.intro==='Capabilities')previous='';reveal(message(t(immediate.intro!)));}
             updateSuggestions();return;
         }
         const mySeq=++activeAskSeq;
-        busy=true;reset.disabled=true;send.disabled=true;input.readOnly=true;for(const b of suggestions.children)(b as HTMLButtonElement).disabled=true;status.setAttribute('aria-busy','true');
+        busy=true;toolsButton.disabled=true;reset.disabled=true;send.disabled=true;input.readOnly=true;for(const b of suggestions.children)(b as HTMLButtonElement).disabled=true;status.setAttribute('aria-busy','true');
         message(displayQuestion,true);input.value='';status.textContent=t('Loading');
         const requestRevision=revision;
         const requestController=new AbortController();nativeRequest=requestController;
@@ -3018,7 +3046,7 @@
                 for(const d of excerpts){const section=el('article','lm-help-result');renderRecord(section,d,false);m.append(section);}
                 const other=codeDocs.filter(d=>!editorial.includes(d));
                 if(other.length)renderActions(m,{evidence:other});
-                guideCollapsed=false;const links=el('div','lm-help-inline-links');link(links,'/knowledge/',t('Knowledge'));link(links,'https://github.com/jimboy3100/jimboy3100.github.io/issues',t('Support'));m.append(links);reveal(m);return;
+                const links=el('div','lm-help-inline-links');link(links,'/knowledge/',t('Knowledge'));link(links,'https://github.com/jimboy3100/jimboy3100.github.io/issues',t('Support'));m.append(links);reveal(m);return;
             }
             const m=message(answer.intro?t(answer.intro):'');
             if(codeDocs.length)renderActions(m,{evidence:codeDocs});
@@ -3047,18 +3075,13 @@
         }
         finally {if(mySeq===activeAskSeq){persistTopic();nativeRequest=null;status.textContent=failures?t('Partial'):'';busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}}
     }
-    function welcomeDashboard(){
-        const m=message(t('Welcome')),tiles=el('div','lm-help-tool-grid');
-        for(const a of interactiveActions.slice(0,6))toolQuestion(tiles,a.label,a.query);
-        m.append(tiles);const page=pageHelp(location.pathname);if(page&&location.pathname!=='/'&&location.pathname!=='/index.html')toolQuestion(m,ui('Help with this page: {0}',ui(page.label)),page.query);
-    }
+    function welcomeDashboard(){welcome=message(t('Welcome'));welcome.classList.add('lm-help-welcome');}
     function toggle(open: boolean) {
         panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));
-        if(open){restoreTopic();if(!log.children.length)welcomeDashboard();close.focus({preventScroll:true});void checkNative();}else{toolGeneration++;stopVoice();cancelNative();nativeEnable.disabled=false;launch.focus({preventScroll:true});}
+        if(open){restoreTopic();if(!log.children.length){launcherOpen=true;welcomeDashboard();}updateSuggestions();close.focus({preventScroll:true});void checkNative();}else{toolGeneration++;stopVoice();cancelNative();nativeEnable.disabled=false;launch.focus({preventScroll:true});}
     }
-    reset.addEventListener('click',()=>{if(busy)return;toolGeneration++;wizardTicket++;wizardState={browser:'',step:0,complete:false};stopVoice();previous='';persistTopic();clearOptions();guideGroup=null;guideCollapsed=false;panel.setAttribute('data-conversation','false');log.replaceChildren();input.value='';status.textContent='';welcomeDashboard();updateSuggestions();guideHead.focus({preventScroll:true});});
-    const toolsButton=el('button','lm-help-tool-launch');toolsButton.type='button';setIcon(toolsButton,'th-large');accessible(toolsButton,ui('Interactive help tools'));actions.append(toolsButton);
-    toolsButton.addEventListener('click',()=>{if(busy||panel.hidden)return;const m=message(ui('Interactive help tools'));m.classList.add('lm-help-tool-menu');panel.setAttribute('data-conversation','true');hideSuggestions();showToolMenu(m);addVoiceControls(m);reveal(m);});
+    reset.addEventListener('click',()=>{if(busy)return;toolGeneration++;wizardTicket++;wizardState={browser:'',step:0,complete:false};stopVoice();previous='';persistTopic();clearOptions();guideGroup=null;launcherOpen=true;launcherView='tools';launcherMore=false;panel.setAttribute('data-conversation','false');log.replaceChildren();welcome=null;input.value='';status.textContent='';welcomeDashboard();updateSuggestions();toolsTab.focus({preventScroll:true});});
+    toolsButton.addEventListener('click',()=>{if(busy||panel.hidden)return;if(launcherOpen){hideSuggestions();return;}launcherOpen=true;updateSuggestions();(launcherView==='tools'?toolsTab:topicsTab).focus({preventScroll:true});});
     launch.addEventListener('click',()=>toggle(panel.hidden));close.addEventListener('click',()=>toggle(false));
     root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.stopPropagation();toggle(false);}});
     form.addEventListener('submit',e=>{e.preventDefault();return ask(input.value);});
