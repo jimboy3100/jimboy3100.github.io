@@ -637,6 +637,38 @@
         }
         return question;
     }
+    // Installation is an ordered, prerequisite-bearing procedure. Use the
+    // canonical homepage records as a complete group, never an AI summary.
+    const installStepTitles=[
+        'Install Tampermonkey',
+        'Enable Developer Mode or Allow User Scripts',
+        'Install Legend Express',
+        'Open Agar.io'
+    ] as const;
+    function installationSteps(index:KaIndex):Array<KaRecord|undefined>{
+        return installStepTitles.map((title,i)=>{
+            const d=index.docs.find(x=>x.source==='/knowledge/project-pages.json'&&x.title==='Legend Mod: '+title&&x.link==='https://www.legendmod.ml/'&&x.body.trim());
+            return d?{...d,title:(i+1)+'. '+title,link:'https://www.legendmod.ml/#lm-install-steps'}:undefined;
+        });
+    }
+    function installationAnswer(index:KaIndex,q:string,previous:string):KaAnswer|null{
+        const prior=norm(previous);
+        const follow=prior==='legend mod installation'&&/^(?:and |what is |what about |explain |show me )?(?:step|number) ([1-4])$/.exec(q);
+        const general=/^(?:(?:how (?:to|do i|can i|should i)|where (?:do i|can i)) (?:install|set up)|(?:install|installation guide for|setup guide for|steps to install)) (?:the )?legend mod(?: (?:on|in|for|using|with) (?:chrome|chromium|brave|vivaldi|edge|firefox|opera|tampermonkey|agar io))?(?: please)?$/.test(q)||
+            /^(?:how (?:to|do i|can i) install|install) (?:the )?legend express userscript(?: (?:on|in|using|with) (?:chrome|chromium|brave|vivaldi|edge|firefox|opera|tampermonkey))?$/.test(q);
+        if(!general&&!follow)return null;
+        const steps=installationSteps(index),actions:KaAction[]=[{label:'OpenInstallGuide',url:'/#lm-install-steps'}];
+        if(follow){
+            const step=steps[Number(follow[1])-1];
+            return step?{kind:'composition',docs:[step],actions,choices:[]}:{kind:'composition',intro:'GuideUnavailable',docs:[],actions,choices:[]};
+        }
+        // Never render an incomplete procedure if a deployment has mixed
+        // revisions or the project page knowledge could not load.
+        if(steps.some(d=>!d))return {kind:'composition',intro:'GuideUnavailable',docs:[],actions,choices:[]};
+        const store=index.docs.find(d=>d.source==='/knowledge/resources.json'&&d.title==='Install Chrome extension'&&d.link.startsWith('https://chromewebstore.google.com/'));
+        if(store&&!/\b(?:firefox|opera|tampermonkey|userscript)\b/.test(q))actions.push({label:'ReadMore',text:'Alternative: '+store.title,url:store.link});
+        return {kind:'composition',docs:steps.filter((d):d is KaRecord=>!!d),actions,choices:[]};
+    }
     function troubleshooting(index: KaIndex,q: string): KaAnswer | null{
         const doc=(source: string,title: RegExp)=>index.docs.find(d=>d.source===source&&title.test(d.title));
         const answer=(intro: string,docs: KaRecord[],actions: KaAction[]=[]): KaAnswer=>({kind:'composition',intro,docs,actions,choices:[]});
@@ -644,7 +676,8 @@
             const d=doc('/knowledge/faq.json',/^How do I install Legend Mod\?$/);
             if(!d)return null;
             // The homepage installation steps are the authoritative instructions.
-            return answer(q.startsWith('userscript')?'InstallPermissionAnswer':'InstallMissingAnswer',[],[{label:'OpenInstallGuide',url:'/#lm-install'}]);
+            const permission=installationSteps(index)[1];
+            return answer(q.startsWith('userscript')?'InstallPermissionAnswer':'InstallMissingAnswer',permission?[permission]:[],[{label:'OpenInstallGuide',url:'/#lm-install-steps'}]);
         }
         if(q==='multibox cannot add player'){
             const d=doc('/llms-full.txt',/^Maximum Multibox players/);
@@ -890,6 +923,7 @@
         if(!answer.docs.length)return '';
         const topic=projectMentions(contextualQuestion(question,prior));
         const first=answer.docs[0]!;
+        if(first.source==='/knowledge/project-pages.json'&&/^([1-4])\. /.test(first.title)&&installStepTitles.some(title=>first.title.slice(3)===title))return 'Legend Mod installation';
         const supported=projectMentions(first.title+' '+first.context);
         if(first.source==='/knowledge/resources.json'){
             const names=projectMentions(answer.docs.filter(d=>d.source===first.source).map(d=>d.title+' '+d.body).join(' '));
@@ -936,6 +970,7 @@
         const q=norm(question);
         const social=conversationIntent(question);
         if(social?.kind==='conversation')return social;
+        const installation=installationAnswer(index,q,previous);if(installation)return installation;
         const navigation=resourceNavigationAnswer(index,question);if(navigation)return navigation;
         const comparison=projectComparison(index,question);if(comparison)return comparison;
         const resource=projectResourceAnswer(index,question);if(resource)return resource;

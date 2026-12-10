@@ -109,6 +109,35 @@ function evaluate(c:Case,prior=''): {result:Result;next:string} {
     return {result:{id:c.id,q:c.q,prior,status,kind:a.kind,top:top?.title||a.intro||'',source:top?.source||'',links:[...a.docs.map(d=>d.link),...(a.actions||[]).map(x=>x.url)].filter(Boolean),nativeHit:!c.unknown&&!c.intro&&native.some(match),ms},next:api.nextTopic(c.q,prior,a)};
 }
 const results=cases.map(c=>evaluate(c).result);
+const installTitles=['1. Install Tampermonkey','2. Enable Developer Mode or Allow User Scripts','3. Install Legend Express','4. Open Agar.io'];
+for(const [id,q] of [
+    ['INSTALL-GENERAL','how to install legend mod?'],
+    ['INSTALL-FAQ','How do I install Legend Mod?'],
+    ['INSTALL-CHROME','How to install Legend Mod on Chrome?'],
+    ['INSTALL-FIREFOX','How to install Legend Mod on Firefox?'],
+    ['INSTALL-EDGE','How can I install Legend Mod on Edge?'],
+    ['INSTALL-USERSCRIPT','How do I install Legend Express userscript?']
+] as const){
+    const answer=api.planAnswer(idx,q,'');
+    assert.equal(answer.kind,'composition','installation must not be summarized by the local model');
+    assert.deepEqual(answer.docs.map(d=>d.title),installTitles,q);
+    assert.match(answer.docs[1]!.body,/Chrome 138 and newer/);
+    assert.match(answer.docs[1]!.body,/Allow User Scripts/);
+    assert.match(answer.docs[1]!.body,/Developer Mode/);
+    assert.match(answer.docs[1]!.body,/Firefox does not require the Chromium Developer Mode setting/);
+    assert(answer.actions?.some(a=>a.url==='/#lm-install-steps'));
+    if(/Firefox|userscript/i.test(q))assert(!answer.actions?.some(a=>a.url.startsWith('https://chromewebstore.google.com/')));
+    const topic=api.nextTopic(q,'',answer);
+    assert.equal(topic,'Legend Mod installation');
+    assert.deepEqual(api.planAnswer(idx,'What is step 2?',topic).docs.map(d=>d.title),[installTitles[1]]);
+    results.push(evaluate({id,q,pattern:/Install Tampermonkey/i}).result);
+}
+const incomplete=sandbox.api.createIndex(idx.docs.filter(d=>d.title!=='Legend Mod: Enable Developer Mode or Allow User Scripts'));
+const missing=sandbox.api.planAnswer(incomplete,'How do I install Legend Mod?','');
+assert.equal(missing.kind,'composition');
+assert.equal(missing.docs.length,0,'incomplete installation data must not produce an incomplete procedure');
+assert(missing.actions?.some(a=>a.url==='/#lm-install-steps'));
+
 for(const q of ['How can I control two characters at once in Expanding Land?', 'How do I make the picture sharper without High DPI?', 'How can I rearrange my HUD? What is LC?', 'How can I move interface boxes around in another application?', 'How do I change my keyboard shortcuts in Windows?']){
     assert.equal(api.semanticQuestion(q),q,'semantic normalization must retain restrictions and explicit context');
 }
