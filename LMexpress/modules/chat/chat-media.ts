@@ -131,7 +131,7 @@
          * live/): only watch?v= was read, so a share link (youtu.be/<id>) was sent as [yt]<link>[/yt],
          * which no chat shows as a video (parseMessage takes an 11-character id) */
         var ytId = LM.chat && typeof LM.chat.youtubeId === 'function' ? LM.chat.youtubeId : null;
-        var parsed = ytId ? ytId(raw) : (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
+        var parsed = ytId ? ytId(raw) : null;
         /* only an id the chat shows as a video (YT_ID: exactly 11 characters) is kept (#146
          * LM-SOFT-MEDIA-01): any other text (an id of 6 or 20 characters, another site's link) was stored
          * and sent as [yt]text[/yt], which every chat shows as that text. It changes nothing: the slot

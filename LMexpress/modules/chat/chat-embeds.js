@@ -23,9 +23,21 @@
     var esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     /** @param {string} url */
     function _lmYoutubeId(url) {
-        var id = typeof window.getParameterByName === 'function' ? window.getParameterByName('v', url) : null;
+        var s = String(url || '').trim();
+        if (!s)
+            return null;
+        var checkUrl = /^https?:\/\//i.test(s) ? s : (/^(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)\//i.test(s) ? 'https://' + s : '');
+        if (!checkUrl || !_lmHostIs(checkUrl, /(?:^|\.)(?:youtube(?:-nocookie)?\.com|youtu\.be)$/))
+            return null;
+        var id = typeof window.getParameterByName === 'function' ? window.getParameterByName('v', checkUrl) : null;
         if (!id) {
-            var m = String(url || '').match(/(?:youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{6,20})/);
+            try {
+                id = new URL(checkUrl).searchParams.get('v');
+            }
+            catch (eYt) { }
+        }
+        if (!id) {
+            var m = checkUrl.match(/(?:youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{6,20})/);
             id = m ? m[1] : null;
         }
         return /^[A-Za-z0-9_-]{6,20}$/.test(String(id || '')) ? id : null;
@@ -103,9 +115,11 @@
             if (party)
                 return party;
         }
-        /* a ?sip= link: the server token as the [srv] invite (MsgServCommandsreturner) takes it */
+        /* a ?sip= link: the server token as the [srv] invite (MsgServCommandsreturner) takes it;
+         * allow safe URI path punctuation such as parentheses (#146 RA-15-06) while rejecting non-ws schemes */
         var sip = _lmSipToken(u.searchParams.get('sip'));
-        if (sip && /^[\w.\[\]:\/?&=%~+-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) {
+        var sipSchemeOk = !/:\/\//.test(sip) ? !/^(?:javascript|data|vbscript|file|about|blob):/i.test(sip) : /^wss?:\/\//i.test(sip);
+        if (sip && sipSchemeOk && /^[\w.\[\]:\/?&=%~+()-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) {
             return { kind: 'server', token: sip, pass: String(u.searchParams.get('pass') || '').slice(0, 40) };
         }
         return { kind: 'url', href: full };

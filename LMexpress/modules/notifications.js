@@ -484,6 +484,9 @@
      * low until then and brings them back afterwards. */
     /** @type {{ a: NfAudio | null, until: number }[]} */
     var ducks = [];
+    var duckPlaySeq = 0;
+    var duckSeqMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var duckGenMap = typeof WeakMap === 'function' ? new WeakMap() : null;
     function duckRecompute() {
         var t = now(), max = 0;
         ducks = ducks.filter(function (d) { return d.until > t; });
@@ -530,10 +533,18 @@
             return;
         }
         /* pause too: a paused sound is silent and kept the video skins low up to DUCK_MAX_MS (#146 B57).
-         * A pause seen after the element plays again (pause(), play() at once) belongs to the old playback. */
+         * A queued pause/ended/error seen after the same element restarted while actively playing
+         * (paused === false && ended === false) belongs to the previous playback (#146 RA-15-05). */
         ['ended', 'error', 'pause'].forEach(function (n) {
-            audio.addEventListener(n, function () { if (n === 'pause' && audio.paused === false)
-                return; release(audio); });
+            audio.addEventListener(n, function () {
+                if (n === 'pause' && audio.paused === false)
+                    return;
+                if (n === 'ended' && audio.paused === false && audio.ended === false && duckGenMap && (duckGenMap.get(audio) || 0) > 1)
+                    return;
+                if (n === 'error' && audio.paused === false && audio.ended === false && !audio.error && duckGenMap && (duckGenMap.get(audio) || 0) > 1)
+                    return;
+                release(audio);
+            });
         });
     }
     /* A chat / alert sound was started with audio.play() (p: its promise). Ducks only when it is
@@ -546,12 +557,19 @@
             return;
         if (audio.muted || !(+audio.volume > 0))
             return;
+        var mySeq = ++duckPlaySeq;
+        if (duckSeqMap)
+            duckSeqMap.set(audio, mySeq);
         var go = function () {
+            if (duckSeqMap && duckSeqMap.get(audio) !== mySeq)
+                return;
             if (!settings().audioDucking || audio.muted || !(+audio.volume > 0) || audio.paused === true || audio.ended === true)
                 return;
             var d = +audio.duration, left = isFinite(d) && d > 0 ? (d - (+audio.currentTime || 0)) * 1000 : DUCK_MS;
             if (!(left > 0))
                 return;
+            if (duckGenMap)
+                duckGenMap.set(audio, (duckGenMap.get(audio) || 0) + 1);
             duck(now() + Math.min(left, DUCK_MAX_MS), audio);
             listenEnd(audio);
         };

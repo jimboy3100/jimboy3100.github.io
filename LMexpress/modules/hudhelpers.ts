@@ -765,10 +765,23 @@
         var doc = /** @type {PipDoc} */ ((document) as PipDoc);
         if (doc.pictureInPictureElement && typeof doc.exitPictureInPicture === 'function') {
             /* the exit settles for the stream it closed: a newer PiP opened meanwhile keeps its own
-             * stream and button state (#146 B65) */
+             * stream and button state (#146 B65), and a rejected exit keeps the active PiP alive
+             * while it still owns document.pictureInPictureElement (#146 RA-15-04) */
             var exiting = _pipState;
-            var settle = function () { if (_pipState === exiting) stopPipStream(); };
-            Promise.resolve(doc.exitPictureInPicture()).then(settle, settle);
+            var onExitOk = function () { if (_pipState === exiting) stopPipStream(); };
+            var onExitFail = function () {
+                if (_pipState !== exiting) return;
+                if (!doc.pictureInPictureElement || !exiting || doc.pictureInPictureElement !== exiting.video) {
+                    stopPipStream();
+                } else {
+                    syncPipBtn(true);
+                }
+            };
+            try {
+                Promise.resolve(doc.exitPictureInPicture()).then(onExitOk, onExitFail);
+            } catch (eExit) {
+                onExitFail();
+            }
             return;
         }
         var cv = /** @type {PipCanvas | null} */ ((document.getElementById('canvas')) as PipCanvas | null);

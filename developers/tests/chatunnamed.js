@@ -1522,6 +1522,11 @@ const msgText = (html) => {
     store['sendyt2']();
     store['sendyt1']();
     check('#146 LM-SOFT-MEDIA-01 video slot: an id of 6, 10, 12 or 20 characters or plain text keeps the slot\'s video (a warning each); an empty field gives the default; a stored value no chat shows is not sent', bad.every((v) => v === 'vpoqWs6BuIY') && warned.length === 5 && warned.every((w) => w === 'modules.chat.ytInvalid') && empty === 'dQw4w9WgXcQ' && chat.join() === '[yt]dQw4w9WgXcQ[/yt]', JSON.stringify({ bad, warned, empty, chat }));
+    /* #146 RA-15-07: unrelated websites sharing a ?v= query or path segment are rejected as YouTube links */
+    const foreignBefore = warned.length;
+    const foreign = ['https://example.test/?v=abcdefghijk', 'https://evil.test/youtu.be/dQw4w9WgXcQ', 'https://evil.test/shorts/UD-MkihnOXg'].map(setYt);
+    const nocookieOk = setYt('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    check('#146 RA-15-07 video slot: non-YouTube URLs with ?v= or path segments keep the slot unchanged and warn; youtube-nocookie works', foreign.every((v) => v === 'dQw4w9WgXcQ') && warned.length === foreignBefore + 3 && nocookieOk === 'dQw4w9WgXcQ', JSON.stringify({ foreign, warned: warned.slice(foreignBefore), nocookieOk }));
 }
 /* chat pictures (parseMessage of app-chat-upload.js): the skin hosts (Imgur, Hizliresim, ImgBB,
  * Postimages) also as webp, the text around the picture kept and escaped; pictures off keeps only
@@ -1666,6 +1671,10 @@ const msgText = (html) => {
     const h4 = lk('see https://en.wikipedia.org/wiki/A_(b)). or (https://x.io/a), https://agar.io/#ABC123.');
     check('chat links LM-B10: trailing . , ) are not part of a link, a balanced ")" of the link is', (h4.match(/href="[^"]*"/g) || []).join() === 'href="https://en.wikipedia.org/wiki/A_(b)",href="https://x.io/a"' && h4.indexOf('>agar.io/#ABC123</a>') === -1 &&
         h4.indexOf('>https://agar.io/#ABC123</a>{.}') > 0 && h4.indexOf('</a>{). or (}') > 0, h4);
+    /* #146 RA-15-06: nested ?sip= allows valid ws/wss URL punctuation such as parentheses, while rejecting unsafe schemes */
+    const sipParens = chatApi.linkTarget('https://agar.io/?sip=wss%3A%2F%2Fexample.test%2Fa_(b)');
+    const sipUnsafe = chatApi.linkTarget('https://agar.io/?sip=javascript:alert(1)');
+    check('chat links #146 RA-15-06: nested ?sip= preserves valid wss parentheses and rejects non-ws schemes', !!sipParens && sipParens.kind === 'server' && sipParens.token === 'wss://example.test/a_(b)' && (!sipUnsafe || sipUnsafe.kind === 'url'), JSON.stringify({ sipParens, sipUnsafe }));
 }
 /* the chat commands of other players (chat-embeds.js) show the sender's nick as it is, escaped once (the real
  * escaper and translations): the [srv] invite escaped it twice, so "A&B" was shown as "A&amp;B" */
@@ -2071,6 +2080,51 @@ async function translatedTypedLine() {
     check('"/fr text" (#146 LM-CHAT-TR-01): a team line whose tag was emptied while it waited goes nowhere (not to the public chat 99), with a warning', game99.length === 0 && relay.length === 0 && agarTool.length === 0 && warned.join() === 'game1.chat.routeChanged', emptied);
     const kept = await sendTagged('TEAM', 'plan');
     check('"/fr text" (#146 LM-CHAT-TR-01): an unchanged tag sends the translation to the relay and AgarTool, not chat 99', game99.length === 0 && relay.join() === 'T:plan' && agarTool.join() === 'T:plan' && warned.length === 0, kept);
+    /* #146 RA-15-01: relay socket replacement, late relay opening, and Multibox unit switch during translation
+     * must not dispatch silently onto a changed route or under the new player slot */
+    const runRa1501 = async (mutate, text) => {
+        timers.length = 0;
+        warned.length = 0;
+        game99.length = 0;
+        relay.length = 0;
+        agarTool.length = 0;
+        fakeNow += 5000;
+        tag = 'TEAM';
+        box.value = '/fr ' + text;
+        appObj.enterChatMessage();
+        mutate();
+        resolveTr('T:' + text);
+        for (let i = 0; i < 5; i++)
+            await Promise.resolve();
+        timers.forEach((t) => t.fn());
+        return JSON.stringify({ game99, relay, agarTool, warned });
+    };
+    const origRelayOpen = appObj._lmRelayOpen;
+    const sockA = { readyState: 1 }, sockB = { readyState: 1 };
+    let relayIsOpen = true;
+    appObj.socket = sockA;
+    appObj._lmRelayOpen = () => relayIsOpen;
+    const swRelay = await runRa1501(() => { appObj.socket = sockB; }, 'swap-relay');
+    relayIsOpen = false;
+    const openRelayLate = await runRa1501(() => { relayIsOpen = true; appObj.socket = sockA; }, 'late-open');
+    relayIsOpen = true;
+    appObj.socket = sockA;
+    let activeMbSlot = 2;
+    eCtxObj.multiboxPlayerEnabled = { slotId: 2 };
+    eCtxObj.getActiveSpect = () => ({ slotId: activeMbSlot });
+    eCtxObj.lmMbSlotOf = (u) => u.slotId || 2;
+    eCtxObj.lmMbProfileIdx = (u) => (u.slotId || 2) - 1;
+    eCtxObj.profiles = [{ nick: 'P1Nick' }, { nick: 'P2Nick' }, { nick: 'P3Nick' }];
+    const swUnit = await runRa1501(() => {
+        activeMbSlot = 3;
+        eCtxObj.multiboxPlayerEnabled = { slotId: 3 };
+    }, 'swap-unit');
+    delete eCtxObj.multiboxPlayerEnabled;
+    delete appObj.socket;
+    appObj._lmRelayOpen = origRelayOpen;
+    check('"/fr text" (#146 RA-15-01): relay socket change, late relay open, and active Multibox unit change warn and send nowhere', swRelay === '{"game99":[],"relay":[],"agarTool":[],"warned":["game1.chat.routeChanged"]}' &&
+        openRelayLate === '{"game99":[],"relay":[],"agarTool":[],"warned":["game1.chat.routeChanged"]}' &&
+        swUnit === '{"game99":[],"relay":[],"agarTool":[],"warned":["game1.chat.routeChanged"]}', JSON.stringify({ swRelay, openRelayLate, swUnit }));
 }
 /* "/fr text" sent by a script (the real sendChatMessage and LMEvents.api.sendChat of lib-guard.js): a translation
  * that settled inside the 500 ms window of a line sent meanwhile was dropped without a word (the chat box's line
@@ -2439,6 +2493,64 @@ unnamedLeaderboard();
         n.runTimers();
     }
     check('#146 B57: a recognizer that keeps failing (network) stops after 3 starts with a message; no-speech keeps restarting', failStarts === 3 && failState === null && failWarn && n.rec.starts === 6 && n.c.voiceStarted === true, JSON.stringify({ failStarts, failState, failWarn, noSpeechStarts: n.rec.starts }));
+    /* #146 RA-15-02: stop + immediate restart before prior recognizer end fires ignores old results/end/errors,
+     * and permission errors without an end event clear green UI immediately */
+    const makePerInstanceVoice = () => {
+        const css = {}, clicks = {}, timers = [], warns = [], sent = [];
+        const instances = [];
+        const jq = (sel) => {
+            const s = String(sel);
+            const o = {
+                length: s === '#og-settings' ? 0 : 1,
+                mousedown: () => o, append: () => o, blur: () => o, change: () => o, is: () => false, val: () => '',
+                click: (f) => { if (f)
+                    clicks[s] = f; return o; },
+                css: (k, val) => { if (val !== undefined)
+                    css[s + ' ' + k] = val; return o; }
+            };
+            return o;
+        };
+        function Rec() {
+            const inst = { aborted: 0, started: 0, on: {} };
+            instances.push(inst);
+            this.lang = '';
+            this.start = () => { inst.started++; };
+            this.abort = () => { inst.aborted++; };
+            this.addEventListener = (t, f) => { (inst.on[t] = inst.on[t] || []).push(f); };
+        }
+        const c = {
+            console: { log() { }, warn() { }, error() { } }, $: jq, LM: {},
+            SpeechRecognition: Rec,
+            application: { sendChatMessage: (_t, msg) => { sent.push(msg); } },
+            document: { getElementById: (id) => (id === 'message-box' ? {} : null) },
+            localStorage: { getItem: () => null, setItem() { } },
+            setTimeout: (f) => { timers.push(f); return timers.length; },
+            clearTimeout: (id) => { if (timers[id - 1])
+                timers[id - 1] = () => { }; },
+            toastr: { warning: (m) => { warns.push(m); }, info() { } },
+            lmT: (k) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
+        };
+        c.window = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), c, { filename: 'voice-chat.js' });
+        const fireInst = (idx, t, e) => { (instances[idx].on[t] || []).forEach((f) => f(e)); };
+        return { c, css, instances, warns, sent, click: () => clicks['.voice-start'](), fireInst, runTimers: () => { const cp = timers.splice(0); cp.forEach((f) => f()); } };
+    };
+    const r2 = makePerInstanceVoice();
+    r2.click(); // attempt 1 start
+    r2.click(); // stop -> abort attempt 1
+    r2.click(); // immediate restart (attempt 2) BEFORE attempt 1's end fires
+    r2.fireInst(0, 'result', { results: { item: () => ({ item: () => ({ transcript: 'old speech' }) }) } });
+    r2.fireInst(0, 'end');
+    r2.runTimers();
+    r2.fireInst(1, 'result', { results: { item: () => ({ item: () => ({ transcript: 'fresh speech' }) }) } });
+    const stopRestartOk = r2.instances.length === 2 && r2.instances[0].aborted === 1 && r2.instances[1].started === 1 &&
+        r2.sent.join() === '🎤 fresh speech' && r2.c.voiceStarted === true && r2.css['.voice-start background-color'] === 'green';
+    const rPerm = makePerInstanceVoice();
+    rPerm.click();
+    rPerm.fireInst(0, 'error', { error: 'not-allowed' });
+    const permCleared = rPerm.c.voiceStarted === null && rPerm.css['.voice-start background-color'] === '' && rPerm.css['#VoiceBtn1 background-color'] === '' && rPerm.warns.indexOf('lmx.vo.micBlocked') !== -1;
+    check('#146 RA-15-02: stop + immediate restart ignores stale attempt callbacks; not-allowed clears green UI without end event', stopRestartOk && permCleared, JSON.stringify({ stopRestartOk, permCleared, sent: r2.sent, css: rPerm.css }));
 }
 /* The team command menu (right-click: Attack, Fight, Run, gui-context-chat.js openContextMenu, the real code)
  * opens in a live game, never in Practice or a replay: their points are on no teammate's server. */

@@ -672,6 +672,22 @@ function createAudioEnv(opts) {
     a2.fire('ended');
     const ended = NA.videoVolume(1);
     check('#146 B57: a paused chat sound releases its video-skin duck at once (0.3 -> 1), a late pause after a replay keeps the new duck, ended still releases', ducked === 0.3 && afterPause === 1 && lateKept === 0.3 && ended === 1, [ducked, afterPause, lateKept, ended].join(','));
+    /* #146 RA-15-05: a queued ended callback from an earlier playback on the same element must not release
+     * a replacement playback that is actively running */
+    const a3 = mkAudio();
+    NA.duckPlayback(a3, 'chat');
+    const a3Ducked1 = NA.videoVolume(1);
+    a3.ended = true;
+    a3.ended = false;
+    a3.paused = false;
+    a3.currentTime = 0;
+    NA.duckPlayback(a3, 'chat');
+    a3.fire('ended');
+    const staleEndedKept = NA.videoVolume(1);
+    a3.ended = true;
+    a3.fire('ended');
+    const realEndedCleared = NA.videoVolume(1);
+    check('#146 RA-15-05: stale ended event after restarting same audio element preserves ducking until real end', a3Ducked1 === 0.3 && staleEndedKept === 0.3 && realEndedCleared === 1, [a3Ducked1, staleEndedKept, realEndedCleared].join(','));
     const item = (id) => ({ id, t: 5, ty: 'info', c: 'other', m: 'x' + id });
     const st = (nextId) => NA._core.parseStore(JSON.stringify({ items: [item(6), item(7)], nextId }));
     const ids = [st(7.5).nextId, st(7).nextId, st(8).nextId, st(9.9).nextId, st(-1).nextId, st('x').nextId, st(9e15).nextId];
@@ -874,6 +890,21 @@ let pipRun = Promise.resolve();
         await flush();
         await flush(); /* A's exit settles late */
         check('#146 B65: a late PiP exit keeps the newer stream (its track running, srcObject set, the button on)', !!vB && bTrack.stopped === 0 && vB.srcObject !== null && btnOn === true, JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
+        /* #146 RA-15-04: rejected exitPictureInPicture while B still owns document.pictureInPictureElement
+         * must keep B's active stream and button state alive so the user can retry */
+        let rejectExit = () => { };
+        doc.pictureInPictureElement = vB;
+        doc.exitPictureInPicture = () => new Promise((_res, rej) => { rejectExit = rej; });
+        toggle();
+        rejectExit(new Error('exit refused'));
+        await flush();
+        await flush();
+        check('#146 RA-15-04: rejected PiP exit while stream still owns PiP preserves stream, srcObject and button state', bTrack.stopped === 0 && vB.srcObject !== null && btnOn === true, JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
+        doc.exitPictureInPicture = () => Promise.resolve();
+        toggle();
+        await flush();
+        await flush();
+        check('#146 RA-15-04: subsequent successful PiP exit releases stream cleanly', bTrack.stopped === 1 && vB.srcObject === null && btnOn === false, JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
     };
     pipRun = run().catch((e) => check('#146 B65: PiP run', false, String(e)));
 }

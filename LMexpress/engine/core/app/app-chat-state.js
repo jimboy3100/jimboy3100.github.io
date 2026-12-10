@@ -178,10 +178,30 @@
             if (!tr.body || !open())
                 return false;
             var app = this, body = tr.body, seq = legendmod._connectSeq || 0;
+            var senderSnap = function () {
+                var mb = window.multiboxPlayerEnabled;
+                if (mb) {
+                    var u = typeof getActiveSpect === 'function' ? getActiveSpect(mb) : null;
+                    var pIdx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx(u || /** @type {LmMbUnit} */ ({})) : -1;
+                    var pn = typeof profiles !== 'undefined' && profiles && pIdx >= 0 && profiles[pIdx] ? String(profiles[pIdx].nick || '') : '';
+                    var slot = u && typeof lmMbSlotOf === 'function' ? lmMbSlotOf(u) : -1;
+                    return JSON.stringify([slot, pIdx, pn]);
+                }
+                return JSON.stringify([-1, -1, typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? String(ogarcopythelb.nick || '') : '']);
+            };
+            var relayOpen0 = typeof app._lmRelayOpen === 'function' ? !!app._lmRelayOpen(app.socket) : false;
+            var relaySock0 = app.socket || null;
+            var mainOpen0 = !!(legendmod && typeof legendmod.isSocketOpen === 'function' && legendmod.isSocketOpen());
+            var mainSock0 = legendmod && legendmod.socket ? legendmod.socket : null;
             var route = function () {
                 var at = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
+                var relayOpenNow = typeof app._lmRelayOpen === 'function' ? !!app._lmRelayOpen(app.socket) : false;
+                var mainOpenNow = !!(legendmod && typeof legendmod.isSocketOpen === 'function' && legendmod.isSocketOpen());
                 return JSON.stringify([String($('#clantag').val() || ''), !!_lmElTeamChat(LM), app.lastSentClanTag, app.lastSentPartyToken,
-                    app.lastSentServerToken, at && at.ready ? String(at.room || '') : '']);
+                    app.lastSentServerToken, at && at.ready ? String(at.room || '') : '',
+                    relayOpenNow, relayOpenNow && relayOpen0 ? (app.socket || null) === relaySock0 : relayOpenNow === relayOpen0,
+                    mainOpenNow, mainOpenNow && mainOpen0 ? (legendmod && legendmod.socket ? legendmod.socket : null) === mainSock0 : mainOpenNow === mainOpen0,
+                    senderSnap()]);
             };
             var route0 = route();
             i18n.translateOutgoing(tr.lang, body).then(function (translated) {
