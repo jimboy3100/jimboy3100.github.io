@@ -8189,5 +8189,14 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.index.assistantNativeStandard": {
+    "en": "Standard help"
+  },
+  "site.index.assistantNativeChecking": {
+    "en": "Checking local AI..."
+  },
+  "site.index.assistantNativeReady": {
+    "en": "Local AI ready"
   }
 }
