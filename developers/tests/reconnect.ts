@@ -7032,7 +7032,7 @@ pending.push((async () => {
     };
     const lmWave = (): ArrayBuffer => { const v = new DataView(new ArrayBuffer(14)); v.setUint8(0, 45); v.setUint16(1, 777, true); v.setUint16(3, 777, true); v.setUint8(5, 4); v.setInt32(6, -3500, true); v.setInt32(10, 1200, true); return v.buffer; };
     const lmPos = (): ArrayBuffer => { const v = new DataView(new ArrayBuffer(17)); v.setUint8(0, 30); v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1500, true); return v.buffer; };
-    function page(on: boolean) {
+    function page(on: boolean, altUrl?: string) {
         const made: FakeWs[] = [], timers: { fn: () => void; ms: number; done: boolean }[] = [], logs: string[] = [], toasts: string[] = [], got: string[] = [];
         function NativeWs(this: FakeWs, url: string, protocols?: unknown): void {
             this.url = String(url); this.protocols = protocols; this.readyState = 0; this.sent = [];
@@ -7051,6 +7051,7 @@ pending.push((async () => {
             setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms, done: false }); return timers.length; },
             clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1]!.done = true; }, setInterval: () => 0, clearInterval() { }
         };
+        if (altUrl !== undefined) win._lmAltRelayUrl = altUrl;
         win.window = win; win.self = win;
         const ctx = vm.createContext(win);
         vm.runInContext(ppv7, ctx);
@@ -7075,7 +7076,7 @@ pending.push((async () => {
     /* off: the trace of the rollback tag's standby-server.js (recorded from it), byte for byte, but for the relay
      * fixes of 2026-12-09 in the wrapper's open-time replay */
     {
-        const p = page(false), s0 = p.made[0]!;
+        const p = page(false, ''), s0 = p.made[0]!;
         p.relay.send(u16(0, 401));
         p.open(s0);
         p.recv(s0, '004d000000');
@@ -7236,16 +7237,15 @@ pending.push((async () => {
             JSON.stringify({ la, lb, lc, ld, toasts: a.toasts }));
     }
 
-    /* Agile alternative relay (wss://api.legendmod.ml/team-ws): extras-only when Delta /ws is up,
-     * toast + full communication failover when Delta /ws is down, and recovery back to extras-only. */
+    /* Agile alternative relay (wss://api.legendmod.ml/team-ws): REL-01..REL-07 verification */
     {
+        /* 1. Extras-only while Delta /ws is registered & healthy */
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);
         p.recv(s0, '0092100000'); /* deltaPid = 4242 */
         p.relay.send(lmChat(101, 0, 'Legend: primary chat'));
         p.relay.send(lmPos());
         const beforeAlt = p.made.length;
-        /* Send v7 quadrant extra (opcode 43) -> lazily opens alternative socket in extras-only mode */
         p.relay.send(new Uint8Array([43, 2]).buffer);
         const s1 = p.made[1];
         const openedOnDemand = beforeAlt === 1 && p.made.length === 2 && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws';
@@ -7253,12 +7253,10 @@ pending.push((async () => {
         const altSentHex = s1 ? s1.sent.map(hex) : [];
         const onlyRoomAnd43 = altSentHex.every((h) => ['09', '0b', '0f', '10', '11', '12', '2b'].indexOf(h.slice(0, 2)) >= 0) &&
             altSentHex.indexOf('2b0292100000') >= 0;
-        /* Send more primary traffic after s1 is open: 30 and 100 must NOT duplicate to s1 */
         const n1 = s1 ? s1.sent.length : 0;
         p.relay.send(lmPos());
         p.relay.send(lmChat(101, 0, 'Legend: second'));
         const noDupOut = s1 ? s1.sent.length === n1 : false;
-        /* Incoming duplicates on s1 (0, 1, 20, 30, 100) ignored while s0 open; opcode 16 quadrant delivered */
         p.got.length = 0;
         if (s1) {
             p.recv(s1, '0055000000');
@@ -7273,35 +7271,119 @@ pending.push((async () => {
             JSON.stringify({ openedOnDemand, altSentHex, noDupOut, got: p.got, toasts: p.toasts }));
     }
     {
+        /* 2. REL-03 & REL-04: startup refusal -> both unavailable (no premature toast) -> alt open -> recovery only on opcode 0 */
         const p = page(false), s0 = p.made[0]!;
-        /* Primary Delta /ws refuses/closes before ever opening */
         s0.readyState = 3; s0.onclose!();
         const s1 = p.made[1];
-        /* Retry timer fires and s2 also fails to open -> must NOT duplicate toast */
+        const noPrematureToast = p.toasts.length === 0 && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws';
+        /* Simulate Rust relay also unavailable on 1st try -> still NO toast */
+        if (s1) { s1.readyState = 3; s1.onclose!(); }
+        const stillNoToast = p.toasts.length === 0;
+        /* Alt retry succeeds */
         p.fire(5000);
-        const s2 = p.made[2];
-        if (s2) { s2.readyState = 3; s2.onclose!(); }
-        const singleToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open' && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws';
-        if (s1) p.open(s1);
-        p.recv(s1!, '00f9010000'); /* altPid = 505 */
+        const altRetry = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop()!;
+        p.open(altRetry);
+        const toastAfterOpen = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
+        p.recv(altRetry, '00f9010000'); /* altPid = 505 */
         p.relay.send(lmPos());
         p.relay.send(lmChat(101, 0, 'Legend: alt works'));
         p.relay.send(lmWave());
-        const s1Hex = s1!.sent.map(hex);
-        const fullOut = s1Hex.some((h) => h.indexOf('1ef9010000') === 0) && s1Hex.some((h) => h.indexOf('6465f9010000') === 0) && s1Hex.some((h) => h.indexOf('2df901f901') === 0);
+        const altHex = altRetry.sent.map(hex);
+        const fullOut = altHex.some((h) => h.indexOf('1ef9010000') === 0) && altHex.some((h) => h.indexOf('6465f9010000') === 0) && altHex.some((h) => h.indexOf('2df901f901') === 0);
         p.got.length = 0;
-        p.recv(s1!, '6465780300000000000042006f0062003a00200068006900');
+        p.recv(altRetry, '6465780300000000000042006f0062003a00200068006900');
         const fullIn = p.got.length === 1 && p.got[0]!.slice(0, 4) === '6465';
-        /* Now Delta primary recovers on retry -> reverts alt socket to extras-only */
-        p.fire(10000);
-        const s3 = p.made[p.made.length - 1]!;
-        p.open(s3);
-        const n1 = s1!.sent.length;
+        /* Primary opens WebSocket WITHOUT opcode 0 yet -> must stay on alt full mode (REL-04) */
+        const primRetry = p.made.filter((m) => m.url.indexOf('chat.delt.io/ws') > 0 && m !== s0).pop()!;
+        p.open(primRetry);
+        const nBeforeReady = primRetry.sent.length;
+        const nAltBefore = altRetry.sent.length;
+        p.relay.send(lmChat(101, 0, 'Legend: while primary unready'));
+        const stayedOnAltUntilOp0 = altRetry.sent.length > nAltBefore && primRetry.sent.length === nBeforeReady && (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === true;
+        /* Now Delta primary proves readiness with opcode 0 (777) -> cleanly switches back */
+        p.got.length = 0;
+        p.recv(primRetry, '0009030000');
+        const nAltAfterReady = altRetry.sent.length;
         p.relay.send(lmChat(101, 0, 'Legend: back on primary'));
-        const revertedToPrimary = s1!.sent.length === n1 && s3.sent.map(hex).some((h) => h.indexOf('6465') === 0);
-        check('agile alt relay failover: primary refusal shows "game1.relay.altOpen" once, switches full chat/pos/wave onto /team-ws, and reverts cleanly on primary recovery',
-            singleToast && fullOut && fullIn && revertedToPrimary,
-            JSON.stringify({ singleToast, toasts: p.toasts, fullOut, fullIn, revertedToPrimary }));
+        const revertedCleanly = altRetry.sent.length === nAltAfterReady && primRetry.sent.map(hex).some((h) => h.indexOf('646509030000') === 0) &&
+            (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === false && p.got.some((h) => h.indexOf('0009030000') === 0);
+        check('agile alt relay failover (REL-03/04): no toast while both down, toast after alt opens, full communication on /team-ws, recovery waits for Delta opcode 0',
+            noPrematureToast && stillNoToast && toastAfterOpen && fullOut && fullIn && stayedOnAltUntilOp0 && revertedCleanly,
+            JSON.stringify({ noPrematureToast, stillNoToast, toastAfterOpen, toasts: p.toasts, fullOut, fullIn, stayedOnAltUntilOp0, revertedCleanly }));
+    }
+    {
+        /* 3. Test A (REL-01, REL-03, REL-05): established Delta disconnects BEFORE Rust has opened */
+        const p = page(false), s0 = p.made[0]!;
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* deltaPid = 4242 */
+        /* Receive Delta teammate 501 */
+        p.recv(s0, '14f50100004d006100740065000000000000000000');
+        p.got.length = 0;
+        /* Mid-game Delta disconnect */
+        s0.readyState = 3; s0.onclose!();
+        const s1 = p.made[1];
+        const staleFlushed = p.got.some((h) => h.indexOf('0cf501') === 0);
+        const immediateAltCreated = p.made.length === 2 && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws' &&
+            (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === true && p.toasts.length === 0;
+        p.open(s1!);
+        p.recv(s1!, '00f9010000');
+        p.relay.send(lmChat(101, 0, 'Legend: after midgame drop'));
+        const worksAfterOpen = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open' &&
+            s1!.sent.map(hex).some((h) => h.indexOf('6465f9010000') === 0);
+        check('REL-01/03/05 Test A: established Delta disconnect immediately creates /team-ws in full mode, flushes stale Delta teammate 501, and toasts only after alt opens',
+            staleFlushed && immediateAltCreated && worksAfterOpen,
+            JSON.stringify({ staleFlushed, immediateAltCreated, worksAfterOpen, toasts: p.toasts, got: p.got }));
+    }
+    {
+        /* 4. Test B (REL-01, REL-02, REL-03, REL-05): established Delta disconnects WHILE Rust is already open in extras-only mode */
+        const p = page(false), s0 = p.made[0]!;
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* deltaPid = 4242 */
+        p.recv(s0, '14f50100004d006100740065000000000000000000'); /* Delta peer 501 */
+        p.relay.send(new Uint8Array([43, 2]).buffer); /* lazily opens s1 */
+        const s1 = p.made[1]!;
+        p.open(s1);
+        p.recv(s1, '00f9010000'); /* s1.playerID = 505 */
+        p.recv(s1, '01');
+        /* Rust peer 601 meta+pos arrived while in extras-only mode (dropped initially, buffered for promotion) */
+        p.recv(s1, '145902000052007500730074000000000000000000');
+        p.got.length = 0;
+        const n1BeforeDrop = s1.sent.length;
+        /* Mid-game Delta close while s1 is already open */
+        s0.readyState = 3; s0.onclose!();
+        const promoHex = s1.sent.slice(n1BeforeDrop).map(hex);
+        const promotedId = p.got.some((h) => h === '00f9010000'); /* app switches playerID to 505 */
+        const staleDeltaGone = p.got.some((h) => h.indexOf('0cf501') === 0); /* 501 removed */
+        const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
+        const stateAndSnapshotReq = promoHex.indexOf('04') >= 0 && promoHex.some((h) => h.indexOf('09') === 0) && promoHex.some((h) => h.indexOf('01') === 0);
+        const singlePromoToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
+        /* Also confirm room change during outage & recovery + repeated outage #2 */
+        p.relay.send(str(11, 'NEW2'));
+        p.relay.send(p.C.write9('srvNew', 'NEW2', 'US', ':party', 'pt1').buffer as ArrayBuffer);
+        p.fire(5000);
+        const s2 = p.made[2]!;
+        p.open(s2);
+        p.recv(s2, '0009030000'); /* Delta recovers cleanly (id=777) -> flushes Rust peer 601 & replays NEW2 room */
+        const s2Hex = s2.sent.map(hex);
+        const deltaGotNewRoom = s2Hex.some((h) => h.indexOf('09') === 0 && h.indexOf(Buffer.from('NEW2', 'utf16le').toString('hex')) >= 0);
+        const rustFlushedOnRecovery = p.got.some((h) => h.indexOf('0c5902') === 0);
+        /* Second outage later in same session fires a fresh toast once */
+        s2.readyState = 3; s2.onclose!();
+        const secondToast = p.toasts.length === 2 && p.toasts[1] === 'Socket down, alternative socket open';
+        check('REL-01/02/03/05/07 Test B: promotes open extras socket to full (id 4242->505, state+0x04 snapshot, flushes 501, delivers 601), preserves room change across recovery & handles repeated outages',
+            promotedId && staleDeltaGone && rustPeerDelivered && stateAndSnapshotReq && singlePromoToast && deltaGotNewRoom && rustFlushedOnRecovery && secondToast,
+            JSON.stringify({ promotedId, staleDeltaGone, rustPeerDelivered, stateAndSnapshotReq, singlePromoToast, deltaGotNewRoom, rustFlushedOnRecovery, secondToast, toasts: p.toasts, promoHex }));
+    }
+    {
+        /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
+        const p = page(false), s0 = p.made[0]!;
+        p.open(s0);
+        const before8s = p.made.length;
+        p.fire(8000);
+        const openedAfterTimeout = before8s === 1 && p.made.length === 2 && s0.readyState === 3 && p.made[1]!.url === 'wss://api.legendmod.ml/team-ws' &&
+            (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === true;
+        check('REL-06: open primary that fails to complete opcode 0 within 8s closes cleanly and triggers Rust failover',
+            openedAfterTimeout, JSON.stringify({ before8s, made: p.made.map((m) => [m.url, m.readyState]), full: (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode }));
     }
 })();
 
@@ -8273,7 +8355,7 @@ pending.push((async () => {
         const units: RgUnit[] = [];
         const ctl = { session: 'live', el: false };
         const g: Record<string, unknown> = {
-            WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, document: { body: { innerText: '', innerHTML: '' }, hidden: false },
+            WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, _lmAltRelayUrl: '', document: { body: { innerText: '', innerHTML: '' }, hidden: false },
             console: { log: noop, warn: noop, error: noop, debug: noop, info: noop },
             setTimeout: setT(false), setInterval: setT(true), clearTimeout: clr, clearInterval: clr, btoa: (s: string) => Buffer.from(s, 'latin1').toString('base64'),
             consoleMsgLM: '[LM]', legendmod: LM, ogario, application: {}, drawRender: { camX: 100, camY: -250 }, __clock: clock,

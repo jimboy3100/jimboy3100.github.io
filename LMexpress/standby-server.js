@@ -181,18 +181,61 @@ if (!window.recovery) {
         var altUrl = lmRelayAltUrl();
         var altIdx = -1;
         var altRoomBufs = {};
+        var altStateBufs = {};
+        var masterPeers = {};
+        var altPeers = {};
+        var altBufferedPeers = {};
+        var altBufferedCount = 0;
         var _lmAltToastShown = false;
         var _lmAppOpenFired = false;
         this._lmAltFullMode = false;
+        function emitSynthetic(buf) {
+            if (_lmClosed || typeof self.settedOnmsg !== 'function')
+                return;
+            try {
+                self.settedOnmsg({ data: buf });
+            }
+            catch (e) { }
+        }
+        function buildPidFrame(op, pid, len) {
+            var b = new ArrayBuffer(len);
+            var v = new DataView(b);
+            v.setUint8(0, op);
+            if (len >= 5 && op === 0)
+                v.setUint32(1, pid >>> 0, true);
+            else if (len >= 3)
+                v.setUint16(1, pid & 0xFFFF, true);
+            return b;
+        }
+        function flushTrackedPeers(map) {
+            for (var key in map) {
+                if (!Object.prototype.hasOwnProperty.call(map, key))
+                    continue;
+                var pid = Number(key);
+                delete map[pid];
+                if (pid > 0)
+                    emitSynthetic(buildPidFrame(12, pid, 5));
+            }
+        }
+        function clearProtoTimer(so) {
+            if (!so || so._lmProtoTimer === null || so._lmProtoTimer === undefined)
+                return;
+            clearTimeout(so._lmProtoTimer);
+            so._lmProtoTimer = null;
+        }
+        function masterProtoReady() {
+            var head = self.sockets[0];
+            return typeof head === 'object' && head !== null && head.isOpened() && !!head._lmProtoReady && !self._lmAltFullMode;
+        }
         function altOp43Packet(raw) {
             var rv = new DataView(raw);
             if (rv.byteLength < 2)
                 return raw;
             var q = rv.getUint8(1);
             var head = self.sockets[0];
-            var deltaPid = typeof head === 'object' && head !== null && head.isOpened() && head.playerID ? (head.playerID >>> 0) : 0;
+            var deltaPid = !self._lmAltFullMode && typeof head === 'object' && head !== null && head.isOpened() && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0;
             if (!deltaPid)
-                return raw;
+                return new Uint8Array([43, q]).buffer;
             var p = new ArrayBuffer(6);
             var pv = new DataView(p);
             pv.setUint8(0, 43);
@@ -221,21 +264,158 @@ if (!window.recovery) {
         function replayAltFull(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
-            for (var opcode in self.cached) {
-                var op = Number(opcode);
-                if (op === 20 && !so.playerID)
-                    continue;
-                var out = packetForSocket(self.cached[opcode].buffer, so);
-                if (out && !_lmClosed && so.readyState === 1) {
+            var roomOrder = [16, 17, 18, 11, 15];
+            for (var r = 0; r < roomOrder.length; r++) {
+                var rb = altRoomBufs[roomOrder[r]] || (self.cached[roomOrder[r]] && self.cached[roomOrder[r]].buffer);
+                if (rb)
                     try {
-                        so.send(out);
+                        so.send(rb);
                     }
                     catch (e) {
-                        break;
+                        return;
                     }
+            }
+            if (altRoomBufs[9]) {
+                try {
+                    so.send(altRoomBufs[9]);
+                }
+                catch (e) {
+                    return;
                 }
             }
-            replayAltExtras(so);
+            var metaOrder = [10, 12, 13, 14, 3];
+            for (var m = 0; m < metaOrder.length; m++) {
+                var mo = metaOrder[m];
+                var mb = altStateBufs[mo] || (self.cached[mo] && self.cached[mo].buffer);
+                if (mb)
+                    try {
+                        so.send(mb);
+                    }
+                    catch (e) {
+                        return;
+                    }
+            }
+            if (so.playerID && self.cached[20]) {
+                var p20 = packetForSocket(self.cached[20].buffer, so);
+                if (p20)
+                    try {
+                        so.send(p20);
+                    }
+                    catch (e) {
+                        return;
+                    }
+            }
+            if (altRoomBufs[43]) {
+                try {
+                    so.send(altOp43Packet(altRoomBufs[43]));
+                }
+                catch (e) {
+                    return;
+                }
+            }
+            try {
+                so.send(new Uint8Array([4]).buffer);
+            }
+            catch (e) { }
+        }
+        function replayMasterRecovery(so) {
+            if (_lmClosed || so.readyState !== 1)
+                return;
+            for (var hs = 0; hs < 2; hs++) {
+                var hc = hs === 0 ? 0 : 5;
+                var hb = altStateBufs[hc] || (self.cached[hc] && self.cached[hc].buffer);
+                if (hb)
+                    try {
+                        so.send(hb);
+                    }
+                    catch (e) {
+                        return;
+                    }
+            }
+            var seq = [16, 17, 18, 11, 15];
+            for (var k = 0; k < seq.length; k++) {
+                var buf = altRoomBufs[seq[k]] || (self.cached[seq[k]] && self.cached[seq[k]].buffer);
+                if (buf)
+                    try {
+                        so.send(buf);
+                    }
+                    catch (e) {
+                        return;
+                    }
+            }
+            if (altRoomBufs[9]) {
+                try {
+                    so.send(altRoomBufs[9]);
+                }
+                catch (e) {
+                    return;
+                }
+            }
+            var tail = [10, 12, 13, 14, 3];
+            for (var j = 0; j < tail.length; j++) {
+                var tc = tail[j];
+                var tb = altStateBufs[tc] || (self.cached[tc] && self.cached[tc].buffer);
+                if (tb)
+                    try {
+                        so.send(tb);
+                    }
+                    catch (e) {
+                        return;
+                    }
+            }
+        }
+        function deliverAltBufferedPeers() {
+            for (var k in altBufferedPeers) {
+                if (!Object.prototype.hasOwnProperty.call(altBufferedPeers, k))
+                    continue;
+                var pid = Number(k);
+                var entry = altBufferedPeers[pid];
+                delete altBufferedPeers[pid];
+                if (!entry)
+                    continue;
+                altPeers[pid] = true;
+                if (entry.meta)
+                    emitSynthetic(entry.meta);
+                if (entry.pos)
+                    emitSynthetic(entry.pos);
+                if (entry.quad)
+                    emitSynthetic(entry.quad);
+            }
+            altBufferedCount = 0;
+        }
+        function activateAltFull(so) {
+            if (_lmClosed || so.readyState !== 1 || !self._lmAltFullMode)
+                return;
+            flushTrackedPeers(masterPeers);
+            if (!_lmAltToastShown) {
+                _lmAltToastShown = true;
+                lmNotifyAltRelayOpen();
+            }
+            if (!_lmAppOpenFired && typeof self.onopen === 'function') {
+                _lmAppOpenFired = true;
+                self.onopen();
+                if (self._lmOpenOwner !== true) {
+                    replayAltFull(so);
+                }
+                else if (altRoomBufs[43]) {
+                    try {
+                        so.send(altOp43Packet(altRoomBufs[43]));
+                    }
+                    catch (e) { }
+                }
+            }
+            else {
+                if (so.playerID)
+                    emitPlayerIdOrCached20(so);
+                replayAltFull(so);
+                deliverAltBufferedPeers();
+            }
+        }
+        function emitPlayerIdOrCached20(so) {
+            if (!so.playerID)
+                return;
+            emitSynthetic(buildPidFrame(0, so.playerID, 5));
+            emitSynthetic(new Uint8Array([1]).buffer);
         }
         function ensureAltSocket(mode) {
             if (_lmClosed || !altUrl)
@@ -245,23 +425,32 @@ if (!window.recovery) {
             if (altIdx >= 0) {
                 var cur = self.sockets[altIdx];
                 if (typeof cur === 'object' && cur !== null) {
-                    if (mode === 'full' && cur.readyState === 1) {
-                        if (!_lmAppOpenFired && typeof self.onopen === 'function') {
-                            _lmAppOpenFired = true;
-                            self.onopen();
-                        }
-                        else {
-                            replayAltFull(cur);
-                        }
+                    if (mode === 'full' && cur.readyState === 1 && cur._lmOpened) {
+                        activateAltFull(cur);
                     }
-                    return cur;
+                    else if (mode === 'full' && cur.readyState === 3 && cur._lmRetryTimer === null) {
+                        altIdx = -1;
+                    }
+                    else {
+                        return cur;
+                    }
                 }
-                return null;
+                else {
+                    return null;
+                }
             }
+            if (altIdx >= 0)
+                return self.sockets[altIdx];
             altIdx = self.sockets.push(altUrl) - 1;
             socketInit(altUrl, altIdx);
             var created = self.sockets[altIdx];
             return typeof created === 'object' && created !== null ? created : null;
+        }
+        function triggerPrimaryFailover() {
+            if (_lmClosed || !altUrl)
+                return;
+            flushTrackedPeers(masterPeers);
+            ensureAltSocket('full');
         }
         function packetForSocket(buffer, socket) {
             if (Object.prototype.toString.call(buffer) !== '[object ArrayBuffer]' || !buffer.byteLength)
@@ -302,6 +491,7 @@ if (!window.recovery) {
                 if (s._lmRetryTimer !== null)
                     clearTimeout(s._lmRetryTimer);
                 s._lmRetryTimer = null;
+                clearProtoTimer(s);
                 if (s.imAliveTimer !== null)
                     clearTimeout(s.imAliveTimer);
                 s.imAliveTimer = null;
@@ -316,6 +506,10 @@ if (!window.recovery) {
                     catch (e) { }
                 }
             });
+            masterPeers = {};
+            altPeers = {};
+            altBufferedPeers = {};
+            altBufferedCount = 0;
             if (window.ogarioWS === self)
                 window.ogarioWS = null;
         };
@@ -332,50 +526,182 @@ if (!window.recovery) {
             }
             var message = new DataView(event.data);
             var opcode = message.getUint8(0);
-            var head = self.sockets[0];
-            var masterOpen = typeof head === 'object' && head !== null && head.isOpened() && !self._lmAltFullMode;
+            var isAltSock = altIdx >= 0 && this === self.sockets[altIdx];
+            var masterActive = masterProtoReady();
+            var masterOpen = typeof self.sockets[0] === 'object' && self.sockets[0] !== null && self.sockets[0].isOpened() && !self._lmAltFullMode;
             try {
                 switch (opcode) {
                     case 0:
                         if (message.byteLength < 5)
                             return;
                         this.playerID = message.getUint32(1, true);
-                        if (this.master && altIdx >= 0 && altRoomBufs[43]) {
-                            var altSock = self.sockets[altIdx];
-                            if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
-                                try {
-                                    altSock.send(altOp43Packet(altRoomBufs[43]));
-                                }
-                                catch (e) { }
+                        this._lmProtoReady = true;
+                        clearProtoTimer(this);
+                        if (!isAltSock && this === self.sockets[0]) {
+                            var wasAltFull = !!self._lmAltFullMode;
+                            if (wasAltFull) {
+                                self._lmAltFullMode = false;
+                                _lmAltToastShown = false;
+                                flushTrackedPeers(altPeers);
+                                altBufferedPeers = {};
+                                altBufferedCount = 0;
                             }
+                            if (altIdx >= 0) {
+                                var altSock = self.sockets[altIdx];
+                                if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
+                                    if (altRoomBufs[43]) {
+                                        try {
+                                            altSock.send(altOp43Packet(altRoomBufs[43]));
+                                        }
+                                        catch (e) { }
+                                    }
+                                    else if (wasAltFull && altIdx === self.sockets.length - 1) {
+                                        try {
+                                            if (altSock._lmRetryTimer !== null)
+                                                clearTimeout(altSock._lmRetryTimer);
+                                            altSock._lmRetryTimer = null;
+                                            if (altSock.imAliveTimer !== null)
+                                                clearTimeout(altSock.imAliveTimer);
+                                            altSock.imAliveTimer = null;
+                                            altSock.onopen = altSock.onmessage = altSock.onclose = altSock.onerror = null;
+                                            altSock.queue.length = 0;
+                                            altSock.close();
+                                        }
+                                        catch (e) { }
+                                        self.sockets.pop();
+                                        altIdx = -1;
+                                    }
+                                }
+                            }
+                            if (typeof self.settedOnmsg === 'function') {
+                                self.settedOnmsg(event);
+                            }
+                            if (wasAltFull && self.cached[20]) {
+                                var restore20 = packetForSocket(self.cached[20].buffer, this);
+                                if (restore20)
+                                    try {
+                                        this.send(restore20);
+                                    }
+                                    catch (e) { }
+                            }
+                            return;
                         }
-                        if (typeof self.settedOnmsg === 'function' && (this.master || !masterOpen)) {
+                        if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
                         }
                         return;
                     case 1:
-                        if (!this.master && masterOpen)
+                        if (isAltSock && masterOpen)
+                            return;
+                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
                         break;
                     //todo: hello server toast
                     case 100:
-                        if (!this.master && masterOpen && message.byteLength >= p + 2 && message.getInt16(p) == t)
+                        if (isAltSock && masterOpen && message.byteLength >= p + 2 && message.getInt16(p) == t)
                             try {
                                 display(p + 6, message);
                             }
                             catch (e) {
                                 //console.error(typeof toastr/*,Failed display toast*/)
                             }
-                        if (!this.master && masterOpen)
+                        if (isAltSock && masterOpen)
+                            return;
+                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
                         break;
                     case 12:
+                        if (message.byteLength >= 3) {
+                            var pid12 = message.getUint16(1, true);
+                            if (isAltSock) {
+                                delete altPeers[pid12];
+                                if (altBufferedPeers[pid12]) {
+                                    delete altBufferedPeers[pid12];
+                                    if (altBufferedCount > 0)
+                                        altBufferedCount--;
+                                }
+                            }
+                            else {
+                                delete masterPeers[pid12];
+                            }
+                        }
+                        if (isAltSock && masterOpen)
+                            return;
+                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
+                            return;
+                        break;
                     case 20:
                     case 30:
+                        if (message.byteLength >= 5) {
+                            var pid32 = message.getUint32(1, true);
+                            if (pid32) {
+                                if (isAltSock) {
+                                    if (masterOpen || !self._lmAltFullMode) {
+                                        if (!altBufferedPeers[pid32] && altBufferedCount < 250) {
+                                            altBufferedPeers[pid32] = {};
+                                            altBufferedCount++;
+                                        }
+                                        if (altBufferedPeers[pid32]) {
+                                            if (opcode === 20)
+                                                altBufferedPeers[pid32].meta = event.data.slice(0);
+                                            else
+                                                altBufferedPeers[pid32].pos = event.data.slice(0);
+                                        }
+                                    }
+                                    else {
+                                        altPeers[pid32] = true;
+                                    }
+                                }
+                                else {
+                                    masterPeers[pid32] = true;
+                                }
+                            }
+                        }
+                        if (isAltSock && masterOpen)
+                            return;
+                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
+                            return;
+                        break;
+                    case 16:
+                        if (!isAltSock) {
+                            if (!this._lmProtoReady && self._lmAltFullMode)
+                                return;
+                            if (typeof lmPpv7Codec !== 'undefined' && typeof lmPpv7Codec.read16 === 'function') {
+                                var b16 = lmPpv7Codec.read16(message);
+                                if (b16 && b16.records) {
+                                    for (var ri = 0; ri < b16.records.length; ri++) {
+                                        var recId = b16.records[ri].playerID;
+                                        if (recId)
+                                            masterPeers[recId] = true;
+                                    }
+                                }
+                            }
+                            else if (message.byteLength >= 3) {
+                                var mp16 = message.getUint16(1, true);
+                                if (mp16)
+                                    masterPeers[mp16] = true;
+                            }
+                        }
+                        else if (!masterOpen && self._lmAltFullMode) {
+                            if (message.byteLength >= 3) {
+                                var ap16 = message.getUint16(1, true);
+                                if (ap16)
+                                    altPeers[ap16] = true;
+                            }
+                        }
+                        else if (masterActive && message.byteLength >= 3) {
+                            var qp16 = message.getUint16(1, true);
+                            if (qp16 && altBufferedPeers[qp16]) {
+                                altBufferedPeers[qp16].quad = event.data.slice(0);
+                            }
+                        }
+                        break;
                     case 41:
                     case 42:
                     case 45:
-                        if (!this.master && masterOpen)
+                        if (isAltSock && masterOpen)
+                            return;
+                        if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode)
                             return;
                         break;
                 }
@@ -400,6 +726,16 @@ if (!window.recovery) {
                 return;
             var opcode = message.getUint8(0);
             switch (opcode) {
+                case 0:
+                case 5:
+                    if (message.byteLength >= 3) {
+                        altStateBufs[opcode] = message.buffer.slice(0);
+                    }
+                    break;
+                case 13:
+                case 14:
+                    altStateBufs[opcode] = message.buffer.slice(0);
+                    break;
                 /* the life state: spawn 1, death 2 and join 3 share one entry, so a reopen tells the
                  * last of them (it cached the join only: a living player was told as joined, not alive) */
                 case 1:
@@ -426,6 +762,7 @@ if (!window.recovery) {
                 ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras');
             }
             var head = self.sockets[0];
+            var masterCanRoute = typeof head === 'object' && head !== null && head.isOpened() && !self._lmAltFullMode;
             var altFull = self._lmAltFullMode || !(typeof head === 'object' && head !== null && head.isOpened());
             socketsEach(function (entry, idx) {
                 if (typeof entry === 'string')
@@ -433,6 +770,8 @@ if (!window.recovery) {
                 var s = entry;
                 var isAltSock = altIdx >= 0 && idx === altIdx;
                 if (!isAltSock && opcode === 43)
+                    return;
+                if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
                     if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43)
@@ -475,9 +814,16 @@ if (!window.recovery) {
                         out = altOp43Packet(out);
                     }
                     try {
+                        if (self.sockets[0] === s && (s.bufferedAmount || 0) > 262144) {
+                            throw new Error('Relay socket backpressure stalled');
+                        }
                         s.send(out);
                     }
                     catch (e) {
+                        var brokenIdx = self.sockets.indexOf(s);
+                        if (brokenIdx === masterid && altUrl) {
+                            triggerPrimaryFailover();
+                        }
                         if (s.readyState < 2) {
                             try {
                                 s.close();
@@ -511,6 +857,8 @@ if (!window.recovery) {
                 var so = (self.sockets[i] = (useV7 ? new self.WebSocket(LM_RELAY_V7_URL) : new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined)));
                 so._lmV7 = useV7 ? v7Transport(so) : null;
                 so._lmOpened = false;
+                so._lmProtoReady = false;
+                so._lmProtoTimer = null;
                 so.master = !isAlt && ((self.sockets.length === 1) || (masterid == i)); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
                 so.binaryType = 'arraybuffer';
@@ -547,30 +895,39 @@ if (!window.recovery) {
                         return;
                     _lmRetryDelay = 0;
                     so._lmOpened = true;
-                    if (!isAlt && i === masterid) {
-                        self._lmAltFullMode = false;
-                        _lmAltToastShown = false;
-                    }
                     /* /delta7: Delta's handshake first; the party data below only fills its state */
                     if (so._lmV7)
                         so._lmV7.onOpen();
                     if (isAlt) {
                         if (self._lmAltFullMode) {
-                            var altAppOpen = false;
-                            if (!_lmAppOpenFired && typeof self.onopen === 'function') {
-                                _lmAppOpenFired = true;
-                                altAppOpen = true;
-                                self.onopen();
-                            }
-                            if (!(altAppOpen && self._lmOpenOwner === true)) {
-                                replayAltFull(so);
-                            }
+                            activateAltFull(so);
                         }
                         else {
                             replayAltExtras(so);
                         }
                         self.sendAll();
                         if (!_lmClosed && self.sockets[i] === so && so.readyState === 1)
+                            so.imAlive();
+                        return;
+                    }
+                    if (!so._lmV7 && altUrl) {
+                        clearProtoTimer(so);
+                        so._lmProtoTimer = setTimeout(function () {
+                            so._lmProtoTimer = null;
+                            if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1 || so._lmProtoReady)
+                                return;
+                            triggerPrimaryFailover();
+                            try {
+                                so.close();
+                            }
+                            catch (e) { }
+                        }, 8000);
+                    }
+                    if (self._lmAltFullMode) {
+                        /* Primary reopened while Rust is active: prove readiness (opcode 0) before switching back */
+                        replayMasterRecovery(so);
+                        self.sendAll();
+                        if (!so._lmV7 && !_lmClosed && self.sockets[i] === so && so.readyState === 1)
                             so.imAlive();
                         return;
                     }
@@ -614,16 +971,15 @@ if (!window.recovery) {
                     if (so._lmV7 && so._lmV7.onClose(ev))
                         return;
                     //console.log('[Router]: disconnected', s);
+                    clearProtoTimer(so);
+                    so._lmOpened = false;
+                    so._lmProtoReady = false;
                     so.playerID = 0;
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = null;
-                    if (!isAlt && i === masterid && !so._lmOpened && altUrl) {
-                        if (!_lmAltToastShown) {
-                            _lmAltToastShown = true;
-                            lmNotifyAltRelayOpen();
-                        }
-                        ensureAltSocket('full');
+                    if (!isAlt && i === masterid && altUrl && !so._lmV7) {
+                        triggerPrimaryFailover();
                     }
                     /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
                      * a failed connection every 5 s forever; reset after a successful open */

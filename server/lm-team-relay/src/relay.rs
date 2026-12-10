@@ -342,6 +342,52 @@ impl RelayState {
                         c.quadrant = None;
                     }
                 }
+                4 => {
+                    // Explicit room peer snapshot refresh (used when promoting an already-open extras socket to full mode)
+                    let info = g.clients.get(&pid).and_then(|c| {
+                        if c.joined {
+                            Some((c.room.clone(), c.tx.clone()))
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some((room, self_tx)) = info {
+                        let mut snaps = Vec::new();
+                        if let Some(set) = g.rooms.get(&room) {
+                            for &peer_id in set.iter() {
+                                if peer_id == pid {
+                                    continue;
+                                }
+                                if snaps.len() >= MAX_ROOM_SNAPSHOT_PEERS {
+                                    break;
+                                }
+                                if let Some(peer) = g.clients.get(&peer_id) {
+                                    let meta = peer.meta_packet.clone();
+                                    let pos = if peer.alive {
+                                        peer.pos_packet.clone()
+                                    } else {
+                                        None
+                                    };
+                                    let quad = peer.quadrant.map(|q| {
+                                        build_quadrant_opcode16(peer.pid, peer.delta_pid, q)
+                                    });
+                                    snaps.push((meta, pos, quad));
+                                }
+                            }
+                        }
+                        for (meta, pos, quad) in snaps {
+                            if let Some(m) = meta {
+                                outgoing.push((self_tx.clone(), Message::Binary(m)));
+                            }
+                            if let Some(p) = pos {
+                                outgoing.push((self_tx.clone(), Message::Binary(p)));
+                            }
+                            if let Some(q) = quad {
+                                outgoing.push((self_tx.clone(), Message::Binary(q)));
+                            }
+                        }
+                    }
+                }
                 9 => {
                     if let Some([server_token, clan_tag, region, game_mode, party_token]) =
                         parse_write9(data)
@@ -1162,6 +1208,54 @@ mod tests {
         assert_eq!(u16::from_le_bytes([snap[5], snap[6]]), 4321u16);
         assert_eq!(snap[7], 8);
         assert_eq!(snap[8], 3);
+    }
+
+    #[tokio::test]
+    async fn opcode4_refreshes_room_peer_snapshot_on_promotion() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let a_f0 = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes([a_f0[1], a_f0[2], a_f0[3], a_f0[4]]);
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        a.send(Message::Binary(build_write9("srv", "PROMO").into()))
+            .await
+            .unwrap();
+        b.send(Message::Binary(build_write9("srv", "PROMO").into()))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+
+        a.send(Message::Binary(build_op20(99, "Alice").into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(build_op30(99, 100, -200, 1500).into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(vec![43u8, 2u8].into())).await.unwrap();
+
+        // Drain initial frames on B (simulating extras-only client that dropped 20/30 before promotion)
+        let _ = read_bin(&mut b).await; // 20
+        let _ = read_bin(&mut b).await; // 30
+        let _ = read_bin(&mut b).await; // 16
+
+        // B sends opcode 4 on promotion -> must receive A's fresh 20, 30, 16 again
+        b.send(Message::Binary(vec![4u8].into())).await.unwrap();
+        let r20 = read_bin(&mut b).await;
+        let r30 = read_bin(&mut b).await;
+        let r16 = read_bin(&mut b).await;
+        assert_eq!(r20[0], 20);
+        assert_eq!(u32::from_le_bytes([r20[1], r20[2], r20[3], r20[4]]), a_pid);
+        assert_eq!(r30[0], 30);
+        assert_eq!(u32::from_le_bytes([r30[1], r30[2], r30[3], r30[4]]), a_pid);
+        assert_eq!(r16[0], 16);
+        assert_eq!(r16[4], 2);
     }
 
     #[tokio::test]
