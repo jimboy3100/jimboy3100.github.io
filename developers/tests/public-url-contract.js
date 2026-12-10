@@ -3737,6 +3737,26 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         };
         assert.equal(await ask(), null);
         assert.equal(created, 0, 'questions never start a model download');
+        // Use the fake clock so a browser availability promise that never settles does not slow this suite.
+        let expire;
+        sandbox.setTimeout = (fn, ms) => {
+            if (ms === 2000)
+                expire = fn;
+            return 1;
+        };
+        sandbox.clearTimeout = () => undefined;
+        sandbox.LanguageModel = {
+            availability: () => new Promise(() => undefined),
+            create: async () => { created++; throw Error('unexpected download'); }
+        };
+        const unavailable = ask();
+        await new Promise(resolve => setImmediate(resolve));
+        assert(expire, 'availability has its own short deadline');
+        expire();
+        assert.equal(await unavailable, null, 'stalled capability probe falls back');
+        assert.equal(created, 0);
+        sandbox.setTimeout = setTimeout;
+        sandbox.clearTimeout = clearTimeout;
         sandbox.LanguageModel = {
             availability: async () => 'available',
             create: async () => ({ prompt: async (input) => {

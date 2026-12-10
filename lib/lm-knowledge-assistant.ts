@@ -747,6 +747,17 @@
         expectedInputs: [{type:'text',languages:['en']}],
         expectedOutputs: [{type:'text',languages:['en']}]
     });
+    // A stalled browser capability probe must never consume the inference budget.
+    async function nativeAvailability(model: KaNativeModel, options: KaNativeOptions): Promise<string> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            return await Promise.race([
+                model.availability(options),
+                new Promise<string>(resolve=>{timer=setTimeout(()=>resolve('unavailable'),2000);})
+            ]);
+        }catch(_){return 'unavailable';}
+        finally{if(timer!==undefined)clearTimeout(timer);}
+    }
     function nativeEvidence(answer: KaAnswer): KaRecord[] {
         const records=[...answer.docs,...(answer.evidence||[]),...(answer.groups||[]).flatMap(g=>g.evidence||[])];
         const seen=new Set<string>();
@@ -766,7 +777,7 @@
         try {
             timer=setTimeout(()=>controller.abort(),12000);
             const work=(async()=>{
-                if(await model.availability(options)!=='available'||controller.signal.aborted)return null;
+                if(await nativeAvailability(model,options)!=='available'||controller.signal.aborted)return null;
                 const current=await model.create({...options,signal:controller.signal});
                 if(controller.signal.aborted){current.destroy();return null;}
                 session=current;
@@ -818,21 +829,22 @@
     let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptionGroups: Array<{ box: HTMLElement; choices: KaChoice[] }>=[];
     let activeAskSeq = 0;
     let nativeRequest: AbortController | null=null, nativeDownload: AbortController | null=null;
-    let nativeCheck=0;
+    let nativeCheck=0, nativeReady=false;
     const nativeEnable=el('button','lm-help-copy');
     nativeEnable.type='button';nativeEnable.hidden=true;panel.append(nativeEnable);
     function cancelNative(){
         nativeCheck++;nativeRequest?.abort();nativeDownload?.abort();
-        nativeRequest=null;nativeDownload=null;nativeEnable.hidden=true;
+        nativeRequest=null;nativeDownload=null;nativeReady=false;nativeEnable.hidden=true;
     }
     function nativeLanguage(){return !window.LMi18n||window.LMi18n.lang()==='en';}
     async function checkNative(){
         const model=nativeModel(), seq=++nativeCheck;
-        nativeEnable.hidden=true;
+        nativeEnable.hidden=true;nativeReady=false;
         if(!model||!nativeLanguage()||panel.hidden||nativeDownload)return;
         try{
-            const availability=await model.availability(nativeOptions());
+            const availability=await nativeAvailability(model,nativeOptions());
             if(seq!==nativeCheck||panel.hidden)return;
+            nativeReady=availability==='available';
             if(availability==='downloadable'||availability==='downloading'){
                 nativeEnable.textContent=t('NativeEnable');
                 nativeEnable.hidden=false;
@@ -1184,7 +1196,7 @@
             status.textContent=failures?t('Partial'):'';
             if(answer.kind==='diagnostic'){showOptions(answer, !sourceGroup);return;}
             let generated: string | null=null;
-            if(nativeLanguage()&&!panel.hidden&&nativeModel()&&nativeEvidence(answer).length){
+            if(nativeReady&&nativeLanguage()&&!panel.hidden&&nativeModel()&&nativeEvidence(answer).length){
                 const controller=new AbortController();nativeRequest=controller;
                 status.textContent=t('NativePreparing');
                 try{generated=await nativeAnswer(question,prior,answer,controller);}
