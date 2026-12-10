@@ -544,7 +544,7 @@ impl RelayState {
                     let provided_delta_pid = if data.len() >= 6 {
                         Some(u32::from_le_bytes([data[2], data[3], data[4], data[5]]))
                     } else {
-                        None
+                        Some(0)
                     };
                     let room_and_pkt = {
                         let Some(c) = g.clients.get_mut(&pid) else {
@@ -588,9 +588,7 @@ impl RelayState {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
-                        if dpid != 0 {
-                            c.delta_pid = dpid;
-                        }
+                        c.delta_pid = dpid;
                         if tab_id != 0 {
                             c.tab_id = tab_id;
                         }
@@ -1373,6 +1371,19 @@ mod tests {
         let pong = read_bin(&mut a).await;
         assert_eq!(pong, vec![247u8, 0x78, 0x56, 0x34, 0x12]);
 
+        // Send quadrant with deltaPid=4242 then clear obsolete alias with deltaPid=0
+        a.send(Message::Binary(vec![43u8, 1u8, 0x92, 0x10, 0x00, 0x00].into()))
+            .await
+            .unwrap();
+        let r16_alias = read_bin(&mut b).await;
+        assert!(r16_alias.len() > 7, "expected delta alias record");
+
+        a.send(Message::Binary(vec![43u8, 1u8, 0, 0, 0, 0].into()))
+            .await
+            .unwrap();
+        let r16_cleared = read_bin(&mut b).await;
+        assert_eq!(r16_cleared.len(), 7, "obsolete delta alias should be cleared when deltaPid=0");
+
         // Extras opcode 44: deltaPid=4242, tabId=77, accountId=998877, pSkin="%doge"
         let pskin: Vec<u16> = "%doge".encode_utf16().collect();
         let mut op44 = vec![44u8];
@@ -1387,7 +1398,7 @@ mod tests {
 
         let r16 = read_bin(&mut b).await;
         assert_eq!(r16[0], 16);
-        assert_eq!(r16[3], 1); // top & 1
+        assert_eq!(r16[3], 1 | 8); // top: extras (1) + quadrant (8)
         assert_eq!(r16[4], 1 | 16 | 64); // down = clientID | pSkin | accountId
         assert_eq!(u16::from_le_bytes([r16[5], r16[6]]), 77);
         assert_eq!(r16[7], 5); // "%doge" UTF-16 len

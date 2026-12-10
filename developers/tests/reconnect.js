@@ -7337,6 +7337,45 @@ pending.push((async () => {
         const rec16 = dec16 && dec16.records.length === 1 ? dec16.records[0] : null;
         check('agile alt relay v7 extras: opcode 44 sends deltaPid+tabId+accountId+pSkin to /team-ws only, 246 replies 247, and rich opcode 16 delivers pSkin+clientID+quadrant', stampedCorrectly && s0HasNo44 && pongHex === 'f778563412' && !!rec16 && rec16.playerID === 501 && rec16.clientID === 77 && rec16.pSkin === '%doge' && rec16.quadrant === 3, JSON.stringify({ stampedCorrectly, s0HasNo44, pongHex, rec16, op44Sent }));
     }
+    {
+        /* 7. REL-08: room changed DURING Delta recovery registration window (after s2.onopen, BEFORE opcode 0) */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000');
+        p.relay.send(new Uint8Array([43, 2]).buffer); /* extras-only s1 */
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f9010000');
+        /* Delta disconnects -> s1 promotes and sends [43, 2, deltaPid=0] clearing obsolete alias */
+        const nBeforePromo = s1.sent.length;
+        s0.readyState = 3;
+        s0.onclose();
+        const clearedAliasHex = s1.sent.slice(nBeforePromo).map(hex).find((h) => h.slice(0, 2) === '2b');
+        const aliasClearedOnPromo = clearedAliasHex === '2b0200000000';
+        /* Delta retry opens WebSocket (awaiting opcode 0), user switches room to REL08, THEN Delta sends opcode 0 */
+        p.fire(5000);
+        const s2 = p.made[2];
+        p.open(s2);
+        p.relay.send(str(11, 'REL08'));
+        p.relay.send(p.C.write9('srvRel08', 'REL08', 'EU', ':ffa', '').buffer);
+        p.recv(s2, '0009030000');
+        const s2Hex = s2.sent.map(hex);
+        const newRoomAfterOpen = s2Hex.some((h) => h.indexOf('09') === 0 && h.indexOf(Buffer.from('REL08', 'utf16le').toString('hex')) >= 0);
+        const recoveryComplete = p.relay._lmAltFullMode === false;
+        check('REL-08 + alias clear: room switch during recovery before opcode 0 is reconciled onto Delta on handover, and promotion sends deltaPid=0 on 43', aliasClearedOnPromo && newRoomAfterOpen && recoveryComplete, JSON.stringify({ clearedAliasHex, newRoomAfterOpen, recoveryComplete }));
+    }
+    {
+        /* 8. Unresponsive still-open primary AFTER registration: 6s blackhole on outbound chat/wave triggers failover */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* registered cleanly */
+        p.relay.send(lmChat(101, 0, 'hello into blackhole'));
+        const before6s = p.made.length;
+        p.fire(6000);
+        const failedOver = before6s === 1 && p.made.length === 2 && s0.readyState === 3 &&
+            p.made[1].url === 'wss://api.legendmod.ml/team-ws' && p.relay._lmAltFullMode === true;
+        check('post-registration zombie Delta: outbound chat/wave unacknowledged for 6s closes primary cleanly and fails over to Rust relay', failedOver, JSON.stringify({ before6s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through

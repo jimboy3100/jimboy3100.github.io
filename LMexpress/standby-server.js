@@ -190,6 +190,8 @@ if (!window.recovery) {
         var altBufferedCount = 0;
         var _lmAltToastShown = false;
         var _lmAppOpenFired = false;
+        var stateSeq = 0;
+        var masterSentSeq = -1;
         this._lmAltFullMode = false;
         function emitSynthetic(buf) {
             if (_lmClosed || typeof self.settedOnmsg !== 'function')
@@ -225,6 +227,28 @@ if (!window.recovery) {
             clearTimeout(so._lmProtoTimer);
             so._lmProtoTimer = null;
         }
+        function clearEchoTimer(so) {
+            if (!so || so._lmEchoTimer === null || so._lmEchoTimer === undefined)
+                return;
+            clearTimeout(so._lmEchoTimer);
+            so._lmEchoTimer = null;
+        }
+        function armEchoTimer(so) {
+            if (_lmClosed || !altUrl || so._lmV7 || so._lmEchoTimer !== null && so._lmEchoTimer !== undefined)
+                return;
+            so._lmEchoTimer = setTimeout(function () {
+                so._lmEchoTimer = null;
+                if (_lmClosed || self.sockets[0] !== so || so.readyState !== 1 || !so._lmProtoReady || self._lmAltFullMode)
+                    return;
+                triggerPrimaryFailover();
+                if (so.readyState < 2) {
+                    try {
+                        so.close();
+                    }
+                    catch (e) { }
+                }
+            }, 6000);
+        }
         function masterProtoReady() {
             var head = self.sockets[0];
             return typeof head === 'object' && head !== null && head.isOpened() && !!head._lmProtoReady && !self._lmAltFullMode;
@@ -236,8 +260,6 @@ if (!window.recovery) {
             var q = rv.getUint8(1);
             var head = self.sockets[0];
             var deltaPid = !self._lmAltFullMode && typeof head === 'object' && head !== null && head.isOpened() && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0;
-            if (!deltaPid)
-                return new Uint8Array([43, q]).buffer;
             var p = new ArrayBuffer(6);
             var pv = new DataView(p);
             pv.setUint8(0, 43);
@@ -356,6 +378,7 @@ if (!window.recovery) {
         function replayMasterRecovery(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
+            masterSentSeq = stateSeq;
             for (var hs = 0; hs < 2; hs++) {
                 var hc = hs === 0 ? 0 : 5;
                 var hb = altStateBufs[hc] || (self.cached[hc] && self.cached[hc].buffer);
@@ -533,6 +556,7 @@ if (!window.recovery) {
                     clearTimeout(s._lmRetryTimer);
                 s._lmRetryTimer = null;
                 clearProtoTimer(s);
+                clearEchoTimer(s);
                 if (s.imAliveTimer !== null)
                     clearTimeout(s.imAliveTimer);
                 s.imAliveTimer = null;
@@ -568,6 +592,9 @@ if (!window.recovery) {
             var message = new DataView(event.data);
             var opcode = message.getUint8(0);
             var isAltSock = altIdx >= 0 && this === self.sockets[altIdx];
+            if (!isAltSock && this === self.sockets[0]) {
+                clearEchoTimer(this);
+            }
             var masterActive = masterProtoReady();
             var masterOpen = typeof self.sockets[0] === 'object' && self.sockets[0] !== null && self.sockets[0].isOpened() && !self._lmAltFullMode;
             try {
@@ -586,6 +613,9 @@ if (!window.recovery) {
                                 flushTrackedPeers(altPeers);
                                 altBufferedPeers = {};
                                 altBufferedCount = 0;
+                                if (masterSentSeq !== stateSeq) {
+                                    replayMasterRecovery(this);
+                                }
                             }
                             if (altIdx >= 0) {
                                 var altSock = self.sockets[altIdx];
@@ -803,8 +833,10 @@ if (!window.recovery) {
                  * last of them (it cached the join only: a living player was told as joined, not alive) */
                 case 1:
                 case 2:
-                    if (message.byteLength === 1)
+                    if (message.byteLength === 1) {
                         self.cached[3] = new DataView(message.buffer.slice(0));
+                        stateSeq++;
+                    }
                     break;
                 case 3:
                 case 10:
@@ -816,7 +848,11 @@ if (!window.recovery) {
                 case 18:
                 case 20:
                     self.cached[opcode] = new DataView(message.buffer.slice(0));
+                    stateSeq++;
                     break;
+            }
+            if (opcode === 9 || opcode === 13 || opcode === 14) {
+                stateSeq++;
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
@@ -883,6 +919,13 @@ if (!window.recovery) {
                             throw new Error('Relay socket backpressure stalled');
                         }
                         s.send(out);
+                        if (self.sockets[0] === s && s._lmProtoReady && !self._lmAltFullMode) {
+                            var sentView = new DataView(out);
+                            var sentOp = sentView.getUint8(0);
+                            if (sentOp === 45 || (sentOp === 100 && sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0)) {
+                                armEchoTimer(s);
+                            }
+                        }
                     }
                     catch (e) {
                         var brokenIdx = self.sockets.indexOf(s);
@@ -924,6 +967,7 @@ if (!window.recovery) {
                 so._lmOpened = false;
                 so._lmProtoReady = false;
                 so._lmProtoTimer = null;
+                so._lmEchoTimer = null;
                 so.master = !isAlt && ((self.sockets.length === 1) || (masterid == i)); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
                 so.binaryType = 'arraybuffer';
@@ -942,6 +986,9 @@ if (!window.recovery) {
                         if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1)
                             return;
                         try {
+                            if (!isAlt && !so._lmV7 && altUrl && (so.bufferedAmount || 0) > 262144) {
+                                throw new Error('Relay socket keepalive backpressure stalled');
+                            }
                             so.send(1);
                             if (isAlt) {
                                 var p246 = new DataView(new ArrayBuffer(5));
@@ -983,6 +1030,7 @@ if (!window.recovery) {
                     }
                     if (!so._lmV7 && altUrl) {
                         clearProtoTimer(so);
+                        clearEchoTimer(so);
                         so._lmProtoTimer = setTimeout(function () {
                             so._lmProtoTimer = null;
                             if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1 || so._lmProtoReady)
@@ -1043,6 +1091,7 @@ if (!window.recovery) {
                         return;
                     //console.log('[Router]: disconnected', s);
                     clearProtoTimer(so);
+                    clearEchoTimer(so);
                     so._lmOpened = false;
                     so._lmProtoReady = false;
                     so.playerID = 0;
