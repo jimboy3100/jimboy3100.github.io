@@ -123,7 +123,6 @@
 				'#LMShop .modal-header { min-height: 0 !important; padding: 10px 52px 8px !important; text-align: center !important; background: linear-gradient(180deg, var(--lm-pc2,#002f52) 0%, var(--lm-pc,#00243e) 100%) !important; color: var(--lm-tc,#fff) !important; border-bottom: 1px solid var(--lm-pc2,#002f52) !important; position: relative !important; z-index: 1060 !important; }' +
 				'#LMShop .modal-title { color: var(--lm-mc,#01d9cc) !important; font-size: 16px !important; font-weight: 700 !important; letter-spacing: 1px !important; text-transform: uppercase !important; line-height: 1.4 !important; margin: 0 !important; }' +
 				'#LMShop .modal-header .close { position: absolute !important; top: 6px !important; right: 10px !important; float: none !important; margin: 0 !important; padding: 0 !important; min-width: 28px !important; min-height: 28px !important; display: flex !important; align-items: center !important; justify-content: center !important; border-radius: var(--lm-radius-s,4px) !important; background: rgba(255,255,255,.05) !important; color: var(--lm-tc2,#8096a7) !important; opacity: 1 !important; text-shadow: none !important; font-size: 18px !important; line-height: 1 !important; cursor: pointer !important; border: none !important; outline: none !important; z-index: 1061 !important; }' +
-				'#LMShop .modal-header .close + .close { right: auto !important; left: 10px !important; font-size: 14px !important; }' +
 				'#LMShop .modal-header .close:hover { color: var(--lm-tc,#fff) !important; background: rgba(255,255,255,.12) !important; }' +
 				'#LMShop #navbar { position: relative !important; width: 100% !important; height: auto !important; top: auto !important; left: auto !important; right: auto !important; margin: 0 !important; padding: 8px 12px !important; background: rgba(0,0,0,.2) !important; border-bottom: 1px solid var(--lm-pc2,#002f52) !important; z-index: 1052 !important; }' +
 				'#LMShop #nav ul { margin: 0 !important; padding: 0 !important; float: none !important; display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px !important; }' +
@@ -144,7 +143,6 @@
                 '<div class="modal-content" style="overflow: hidden; position: relative; z-index: 1051; max-height: 85vh; display: flex; flex-direction: column;">' +
                 '<div id="CloseLMShop2" class="modal-header">' +
                 '<button id="CloseLMShop" type="button" class="close" data-dismiss="modal" title="Close" data-i18n-title="shop.close" onclick="jQuery(\'#LMShop\').remove(); jQuery(\'.modal-backdrop\').remove(); jQuery(\'body\').removeClass(\'modal-open\');"><span aria-hidden="true">&times;</span><span class="sr-only" data-i18n="shop.close">Close</span></button>' +
-                '<button id="FAQLMShop" type="button" class="close" title="Help" data-i18n-title="shop.help"><span aria-hidden="true">&#x2753;</span><span class="sr-only" data-i18n="shop.help">Help</span></button>' +
                 '<h4 class="modal-title"><i class="fa fa-shopping-cart"></i> <span data-i18n="shop.title">Shop</span></h4>' +
                 '</div>' +
 
@@ -228,11 +226,5 @@
                 $("#LMShop").remove();
                 $(".modal-backdrop").remove();
                 $("body").removeClass("modal-open");
-            });
-            $("#FAQLMShop").off('click').on('click', /** @param {Event} e */ function(e: Event) {
-                if (e) e.stopPropagation();
-                /* one handler only (an inline onclick opened the page a second time); the page gets the theme */
-                var _lmDeals = 'https://www.legendmod.ml/LMexpress/olddeals.html';
-                window.open(typeof lmThemeUrl === 'function' ? lmThemeUrl(_lmDeals) : _lmDeals, '_blank');
             });
 //$(".modal-dialog").draggable()

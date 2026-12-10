@@ -478,22 +478,6 @@
                 { id: 'BD8B6wo', delay: '0.15' }
             ]
         },
-        'brofist': {
-            cached: false,
-            ready: false,
-            current: 0,
-            timestamp: 0,
-            id: 'brofist',
-            color: '7c0001',
-            frames: [
-                { id: 'ShcWYvU', delay: '0.1' },
-                { id: 'sTfxqoG', delay: '0.1' },
-                { id: '8vEo8Bu', delay: '0.1' },
-                { id: 'oZRIIqE', delay: '0.1' },
-                { id: 'AxqYXKo', delay: '0.1' },
-                { id: '7z65jUI', delay: '3' }
-            ]
-        },
         'crazy': {
             cached: false,
             ready: false,
@@ -1046,27 +1030,6 @@
                 { id: 'G3lUEyj', delay: '0.06' },
                 { id: 'G4jxjM9', delay: '0.06' },
                 { id: 'WQA1R3N', delay: '0.06' }
-            ]
-        },
-        'wunwun': {
-            cached: false,
-            ready: false,
-            current: 0,
-            timestamp: 0,
-            id: 'wunwun_yt',
-            color: 'cfb53b',
-            frames: [
-                { id: 'HAgGIlS', delay: '0.08' },
-                { id: '2jEiLOq', delay: '0.08' },
-                { id: 'YyavcPR', delay: '0.08' },
-                { id: 'QRddsHF', delay: '0.08' },
-                { id: 's97xn1X', delay: '0.08' },
-                { id: 'G2bawix', delay: '0.08' },
-                { id: 'J5XBcRr', delay: '0.08' },
-                { id: 'jmCoKrN', delay: '0.08' },
-                { id: 'OOuT7gX', delay: '0.08' },
-                { id: '7m8p67N', delay: '0.08' },
-                { id: 'cKVriYg', delay: '2' }
             ]
         },
         'sirius': {
