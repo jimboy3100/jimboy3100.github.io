@@ -27,13 +27,14 @@
     var SERVER = 'wss://minimap.agartool.io:443';
     var VERSION = 5;
     var TICK_MS = 1000;
+    var READY_TIMEOUT_MS = 10000;
     var RELAY_KEY = 'wss://chat.delt.io/ws';
     var KEY = 'at:'; /* teamPlayers ids of AgarTool players: strings, never equal to a relay id */
     var MAX_MEMBERS = 250;
     var enc = new TextEncoder(), dec = new TextDecoder();
     var S = {
         ws: null, open: false, ready: false, id: '', joined: '',
-        tries: 0, retry: 0, tick: 0,
+        tries: 0, retry: 0, readyTimer: 0, tick: 0,
         last: {}, members: new Map(), lastOwn: null, listening: false
     };
     function Writer(op) { this.b = [op & 255]; }
@@ -117,9 +118,39 @@
             return false;
         }
     }
+    function clearReadyTimer() {
+        if (S.readyTimer) {
+            clearTimeout(S.readyTimer);
+            S.readyTimer = 0;
+        }
+    }
+    function armReadyTimer(ws) {
+        clearReadyTimer();
+        S.readyTimer = setTimeout(function () {
+            S.readyTimer = 0;
+            if (S.ws !== ws || S.ready)
+                return;
+            try {
+                ws.close();
+            }
+            catch (e) { }
+            if (S.ws === ws && !S.ready) {
+                S.ws = null;
+                S.open = false;
+                S.id = '';
+                S.joined = '';
+                S.last = {};
+                S.members.clear();
+                syncTeam();
+                if (S.tick)
+                    scheduleRetry();
+            }
+        }, READY_TIMEOUT_MS);
+    }
     function close() {
         clearTimeout(S.retry);
         S.retry = 0;
+        clearReadyTimer();
         var ws = S.ws;
         S.ws = null;
         S.open = S.ready = false;
@@ -156,11 +187,13 @@
         }
         ws.binaryType = 'arraybuffer';
         S.ws = ws;
+        armReadyTimer(ws);
         ws.onopen = function () {
             if (S.ws !== ws)
                 return;
             S.open = true;
             S.tries = 0;
+            armReadyTimer(ws);
             send(new Writer(0x9b).u8(VERSION), true);
         };
         ws.onmessage = function (e) { if (S.ws === ws)
@@ -168,6 +201,7 @@
         ws.onclose = function () {
             if (S.ws !== ws)
                 return;
+            clearReadyTimer();
             S.ws = null;
             S.open = S.ready = false;
             S.id = '';
@@ -433,6 +467,7 @@
         try {
             switch (r.v.getUint8(0)) {
                 case 0x9b:
+                    clearReadyTimer();
                     S.id = r.str();
                     S.ready = true;
                     S.joined = '';

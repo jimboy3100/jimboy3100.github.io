@@ -139,10 +139,14 @@ function startSpecialEffectSkin() {
 }
 /* the click event (unused) */
 function loadSpecialEffectSkin(_e) {
-    if ($("#skin-url").val() != "") {
-        if (($("#nick").val().includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
-            ($("#skin-url").val() == "Byzantium" || $("#skin-url").val() == "LegendHeroes" || $("#skin-url").val() == "LegendClan" || $("#skin-url").val() == "HappyNewYear" || $("#skin-url").val() == "ThanksGivings" || $("#skin-url").val() == "ChristmasTree" || $("#skin-url").val() == "Flag4July")
-            || window.tempAnimatedCoolArray.includes($("#skin-url").val())) {
+    var skinPick = String($("#skin-url").val() || "");
+    if (skinPick != "") {
+        var shopEntitled = window.application && typeof window.application._lmCanUseSpecialEffect === "function"
+            ? window.application._lmCanUseSpecialEffect(skinPick)
+            : (($("#nick").val().includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
+                (skinPick == "Byzantium" || skinPick == "LegendHeroes" || skinPick == "LegendClan" || skinPick == "HappyNewYear" || skinPick == "ThanksGivings" || skinPick == "ChristmasTree" || skinPick == "SantaHat" || skinPick == "Flag4July")
+                || window.tempAnimatedCoolArray.includes(skinPick));
+        if (shopEntitled) {
             try {
                 toastr.info(lmT('shop.activated', [String($('#skin-url').val() || '').replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; })]));
                 for (var i = 0; i < $(".skins-wrapper").length; i++) {
@@ -165,9 +169,11 @@ function loadSpecialEffectSkin(_e) {
                     window.application.setLocalSpecialEffect(picked);
                 }
                 else if (picked) {
+                    var fbNick = String($("#nick").val() || application.lastSentNick || "");
                     if (application.lastSentNick == "")
-                        application.lastSentNick = String($("#nick").val() || "");
-                    SpecialEffectPlayers[application.lastSentNick] = picked;
+                        application.lastSentNick = fbNick;
+                    if (fbNick)
+                        SpecialEffectPlayers[fbNick] = picked;
                 }
             }
             catch (e) { }

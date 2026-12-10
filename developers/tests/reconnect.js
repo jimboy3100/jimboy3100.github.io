@@ -8246,6 +8246,91 @@ pending.push((async () => {
             console.error = origErr15;
         }
     }
+    /* #182 op 47 Agile-exclusive command routing, domain isolation, and Delta failover */
+    {
+        const mkCmdOut = (cmdType, payload) => {
+            const pb = Buffer.from(payload, 'utf8');
+            const b = new Uint8Array(3 + pb.length);
+            b[0] = 47;
+            b[1] = cmdType;
+            b[2] = pb.length;
+            b.set(pb, 3);
+            return b.buffer;
+        };
+        const mkCmdIn = (pid, deltaPid, cmdType, nick, payload) => {
+            const nb = Buffer.from(nick, 'utf8'), pb = Buffer.from(payload, 'utf8');
+            const b = new Uint8Array(12 + nb.length + pb.length);
+            const dv = new DataView(b.buffer);
+            dv.setUint8(0, 47);
+            dv.setUint32(1, pid, true);
+            dv.setUint32(5, deltaPid, true);
+            dv.setUint8(9, cmdType);
+            dv.setUint8(10, nb.length);
+            b.set(nb, 11);
+            dv.setUint8(11 + nb.length, pb.length);
+            b.set(pb, 12 + nb.length);
+            return b.buffer;
+        };
+        const mkStr16 = (op, s) => {
+            const b = new ArrayBuffer(1 + s.length * 2), v = new DataView(b);
+            v.setUint8(0, op);
+            for (let i = 0; i < s.length; i++)
+                v.setUint16(1 + i * 2, s.charCodeAt(i), true);
+            return b;
+        };
+        const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ppv7Ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
+        const cmdSyms = [
+            'handleMessage', 'readMessage', 'sendAgileCommand', 'readAgileCommand',
+            '_lmRelayOpen', 'checkPlayerID', 'lmWaveOffsetX', 'lmWaveOffsetY',
+            'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
+            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
+        ];
+        const received = [];
+        let curSess = 'live';
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0042000000');
+        p.relay.send(mkStr16(16, 'ws://1.2.3.4:443'));
+        p.relay.send(mkStr16(15, 'roomCmd'));
+        const app = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + cmdSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(Object.assign(p.win, { LM: { chat: { receiveAgileCommand: (cmd, nick, payload) => received.push({ cmd, nick, payload }) } } }), { isLegendWorld: false, chat: { receiveAgileCommand: (cmd, nick, payload) => received.push({ cmd, nick, payload }) } }, { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomCmd', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay }, { nick: 'Commander', clanTag: 'T', customColor: '#ff0000', customSkin: '' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k, {}, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), {}), {
+            socket: p.relay, lastSentNick: 'Commander', teamPlayers: [{ id: 777, nick: 'DeltaPeer777' }, { id: 505, nick: 'AgileFailover505' }],
+            playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { }
+        });
+        p.relay.onmessage = (ev) => app.handleMessage(ev);
+        /* Before Agile opens: lazy-opens s1 cleanly, zero op 47 sent to Delta s0 */
+        const s0Before = s0.sent.length;
+        const preOpen = app.sendAgileCommand(1, '');
+        const lazyAltOpened = !preOpen && p.made.length === 2 && p.made[1].url === 'wss://api.legendmod.ml/team-ws' && s0.sent.length === s0Before;
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f5010000');
+        /* Dispatch all 7 commands + manual relay.send(op 47): travel only over Agile s1, zero Delta s0 frames */
+        const s1Before = s1.sent.length;
+        const allOk = [1, 2, 3, 4, 5].every((c) => app.sendAgileCommand(c, '')) &&
+            app.sendAgileCommand(6, 'EU-London') && app.sendAgileCommand(7, 'RU-Russia');
+        p.relay.send(mkCmdOut(2, ''));
+        const s1Cmds = s1.sent.slice(s1Before).map(hex);
+        const agileSentOk = allOk && s1Cmds.filter((h) => h.startsWith('2f')).length === 8 &&
+            !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 47);
+        /* Primary-only relay (no altUrl) refuses op 47 without touching Delta socket */
+        const pOnly = page(false, ''), sOnly = pOnly.made[0];
+        pOnly.open(sOnly);
+        const beforeOnly = sOnly.sent.length;
+        const primaryRefused = pOnly.relay.sendAltCmdNow(mkCmdOut(1, '')) === false &&
+            sOnly.sent.length === beforeOnly && pOnly.made.length === 1;
+        /* Spoofed op 47 on Delta s0 is ignored; Practice/Replay suppressed; Agile op 47 delivers & keeps domain separation */
+        p.recv(s0, hex(mkCmdIn(888, 777, 1, 'SpoofDelta', '')));
+        curSess = 'practice';
+        p.recv(s1, hex(mkCmdIn(501, 0, 2, 'PracPeer', '')));
+        curSess = 'live';
+        p.recv(s1, hex(mkCmdIn(501, 777, 6, 'AltSender', 'EU-London'))); /* extras-only without alias verification -> keeps relay nick AltSender */
+        p.recv(s1, hex(mkCmdIn(505, 0, 7, 'Fallback505', 'RU-Russia'))); /* before failover -> must NOT match Delta player 505 */
+        const recvLiveOk = received.length === 2 &&
+            received[0].cmd === 6 && received[0].nick === 'AltSender' && received[0].payload === 'EU-London' &&
+            received[1].cmd === 7 && received[1].nick === 'Fallback505' && received[1].payload === 'RU-Russia';
+        check('#182 op 47 routing & domain isolation: Agile-only transmission for commands 1..7, zero Delta /ws leak, primary-only rejection, and Practice/domain gating', lazyAltOpened && agileSentOk && primaryRefused && recvLiveOk, JSON.stringify({ lazyAltOpened, agileSentOk, primaryRefused, recvLiveOk, received }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through

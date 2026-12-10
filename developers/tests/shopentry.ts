@@ -4867,9 +4867,9 @@ async function runRest(): Promise<void> {
         shopCtx.LM = shopCtx.legendmod;
         vm.createContext(shopCtx);
         const appCode = ['_lmIsSpfxFormatValid', '_lmSpfxCatalogReady', '_lmIsSpfxIdValid', '_lmCanUseSpecialEffect',
-            '_lmSetSpfxSlot', '_lmApplySpfxBindings', 'setLocalSpecialEffect', 'syncSpecialEffect']
+            '_lmSetSpfxSlot', '_lmApplySpfxBindings', 'setLocalSpecialEffect', 'syncSpecialEffect', 'sendPlayerNick']
             .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n');
-        vm.runInContext('var application = ({' + appCode + ', lastSentNick: "ShopTester", serverIP: "ws://1.2.3.4:443", serverToken: "r1", teamPlayers: []});\n' +
+        vm.runInContext('var application = ({' + appCode + ', lastSentNick: "ShopTester", serverIP: "ws://1.2.3.4:443", serverToken: "r1", teamPlayers: [], sendPlayerData: function(o, k, v) { this[k] = v; }});\n' +
             'function showSuccess(m) { toastr.success(m); }\n' +
             'function showFail(m) { toastr.warning(m); }\n' +
             'function clearTextBox() { }\n', shopCtx);
@@ -4899,18 +4899,66 @@ async function runRest(): Promise<void> {
         (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
         const premiumWithLic = specialEffectPlayers['ShopTester'] === 'Hat' && spfxOutSent.length > 0;
 
-        /* Switch to animated (bomb), then static (SantaHat) via repeatSendingSpecialSkins */
+        /* Switch to animated (bomb), then static (SantaHat) via UI #UseEffect */
         effectVal = 'bomb';
         (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
         const animUsed = specialEffectPlayers['ShopTester'] === 'bomb' && (animatedSkins['ShopTester'] as { id?: string })?.id === 'bomb';
-        store['isActualUsingSpecialEffectsSkin'] = 'SantaHat';
         shopCtx.proLicenceUID = null;
-        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        effectVal = 'SantaHat';
+        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
         const repeatFreeSwitch = specialEffectPlayers['ShopTester'] === 'SantaHat' && animatedSkins['ShopTester'] === null &&
             !!(animatedSkins['bomb'] as { id?: string })?.id && !!(animatedSkins['legend_clan'] as { id?: string })?.id;
 
+        /* SPFX-R01: failed removeItem on Stop or failed setItem on Use King never lets repeatSendingSpecialSkins() revert from stale storage */
+        store['isActualUsingSpecialEffectsSkin'] = 'Hat';
+        throwRem = true;
+        spfxOutSent.length = 0;
+        (handlers['click:#UseEffect2'] || []).forEach((fn) => fn());
+        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        const stopPermanent = !('ShopTester' in specialEffectPlayers) &&
+            !spfxOutSent.some((b) => new DataView(b).byteLength > 2);
+        throwRem = false;
+        throwSet = true;
+        shopCtx.proLicenceUID = 'LIC1';
+        effectVal = 'King';
+        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        const switchResilient = specialEffectPlayers['ShopTester'] === 'King';
+        const spfxR01Ok = stopPermanent && switchResilient;
+
+        /* SPFX-R02: repeated identical setLocalSpecialEffect / repeatSendingSpecialSkins / unchanged sendPlayerNick send only 1 packet */
+        throwSet = false;
+        const appFull = shopCtx.application as {
+            lastSentNick: string;
+            _lmCanUseSpecialEffect(id: string): boolean;
+            _lmIsSpfxIdValid(id: string): boolean;
+            setLocalSpecialEffect(id: string | null): boolean;
+            sendPlayerNick(): void;
+        };
+        spfxOutSent.length = 0;
+        appFull.setLocalSpecialEffect('Hat');
+        appFull.setLocalSpecialEffect('Hat');
+        appFull.setLocalSpecialEffect('Hat');
+        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        appFull.sendPlayerNick();
+        appFull.sendPlayerNick();
+        const spfxR02Ok = spfxOutSent.length === 1;
+
+        /* SPFX-R04: offline nick change binds to live ogarcopythelb.nick instead of stale lastSentNick and clears old slot */
+        appFull.lastSentNick = 'ShopTester';
+        (shopCtx.ogarcopythelb as { nick: string }).nick = 'FreshNick';
+        nickVal = 'FreshNick';
+        shopCtx.proLicenceUID = null;
+        appFull.setLocalSpecialEffect('SantaHat');
+        const spfxR04Ok = specialEffectPlayers['FreshNick'] === 'SantaHat' && !('ShopTester' in specialEffectPlayers);
+        appFull.setLocalSpecialEffect(null);
+        (shopCtx.ogarcopythelb as { nick: string }).nick = 'ShopTester';
+        appFull.lastSentNick = 'ShopTester';
+
         /* Clan tag entitlement check via app._lmCanUseSpecialEffect + ChristmasHat parity with Hat */
-        const appRef = shopCtx.application as { _lmCanUseSpecialEffect(id: string): boolean; _lmIsSpfxIdValid(id: string): boolean };
+        const appRef = appFull;
         nickVal = 'Shop℄'; clanVal = 'ZZX';
         const clanAllowed = appRef._lmCanUseSpecialEffect('Hat') && appRef._lmCanUseSpecialEffect('ChristmasHat');
         clanVal = 'WRONG';
@@ -4920,10 +4968,10 @@ async function runRest(): Promise<void> {
             rd('LMexpress/engine/core/world/cell-model.js').indexOf('iconSpecialSkinEffectsChristmasHat') !== -1 &&
             appRef._lmCanUseSpecialEffect('bomb') && appRef._lmCanUseSpecialEffect('Byzantium');
 
-        check('#182 shopscript + team-panels + app-ppv7 spfc: storage-resilient Use/Stop, immediate local visual without ogarioWS, entitlement checks, animated->static safety, zero chat/Socket3 leaks',
+        check('#182 shopscript + team-panels + app-ppv7 spfc: SPFX-R01/R02/R04, storage-resilient Use/Stop, immediate local visual without ogarioWS, entitlement checks, animated->static safety, zero chat/Socket3 leaks',
             freeWithStorageErr && stopWithStorageErr && premiumBlocked && premiumWithLic && animUsed && repeatFreeSwitch &&
-            clanAllowed && wrongClanBlocked && chatLeaks === 0,
-            { freeWithStorageErr, stopWithStorageErr, premiumBlocked, premiumWithLic, animUsed, repeatFreeSwitch, clanAllowed, wrongClanBlocked, chatLeaks, toasts: toasts.slice(-3) });
+            spfxR01Ok && spfxR02Ok && spfxR04Ok && clanAllowed && wrongClanBlocked && chatLeaks === 0,
+            { freeWithStorageErr, stopWithStorageErr, premiumBlocked, premiumWithLic, animUsed, repeatFreeSwitch, spfxR01Ok, spfxR02Ok, spfxR04Ok, clanAllowed, wrongClanBlocked, chatLeaks, toasts: toasts.slice(-3) });
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

@@ -1,11 +1,9 @@
 // @ts-check
-/* Chat Message Commands — data-driven replacement for msgcommand1f–msgcommand6f
+/* Chat Message Commands — Agile opcode 47 replacement for msgcommand1f–msgcommand6f
  * and dosendmsgcommand() from frozen LMexpress.js (L3135–3192).
  *
- * The frozen file has 5 functions (msgcommand1f through msgcommand6f, skipping 5)
- * that all do the same thing: set commandMsg, otherMsg="", call dosendmsgcommand().
- *
- * This module collapses them into a data table + single dispatcher.
+ * All 5 script commands (Hello, Team5, NamePerm, dTroll2, HideAll) dispatch cleanly
+ * over Agile opcode 47 instead of injecting hidden text into team chat 101 / Delta.
  *
  * Load order: after _namespace.js, before LMexpress.js.
  */
@@ -27,9 +25,17 @@
         4: 'dTroll2',
         6: 'HideAll'
     };
+    /** @type {Record<string, number>} */
+    var CMD_TYPES: Record<string, number> = {
+        Hello: 1,
+        Team5: 2,
+        NamePerm: 3,
+        dTroll2: 4,
+        HideAll: 5
+    };
 
     /**
-     * Send a chat command message via the Legend Mod protocol.
+     * Send a team command exclusively over Agile opcode 47 (never legacy chat 101 / Delta).
      * @param {string} commandMsg  The command string
      * @param {string=} otherMsg   Optional extra data (defaults to "")
      */
@@ -41,17 +47,16 @@
             if (window.toastr && window.Premadeletter123 && window.Premadeletter39) {
                 window.toastr.warning('<b>[' + window.Premadeletter123 + ']:</b> ' + window.Premadeletter39);
             }
-        } else if (window.application && window.application.sendChatMessage) {
-            /* a lone surrogate becomes U+FFFD (as the spawn packet's TextEncoder): encodeURIComponent threw
-             * URIError on it; surrogate pairs and every other nick encode as before */
-            var nick = String($('#nick').val()).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
-                return m.length === 2 ? m : '�';
-            });
-            window.application.sendChatMessage(
-                101,
-                'Legend.Mod&?player=' + encodeURIComponent(nick) +
-                '&?com=' + commandMsg + '&?do=' + otherMsg
-            );
+            return;
+        }
+        var cmdType = commandMsg ? CMD_TYPES[String(commandMsg)] || 0 : 0;
+        var sent = cmdType && typeof window.application.sendAgileCommand === 'function'
+            ? window.application.sendAgileCommand(cmdType, String(otherMsg))
+            : false;
+        if (!sent && window.toastr) {
+            var prefix = window.Premadeletter123 ? '<b>[' + window.Premadeletter123 + ']:</b> ' : '';
+            var msg = typeof window.lmT === 'function' ? window.lmT('game1.chat.notConnected') : '';
+            window.toastr.warning(prefix + msg);
         }
     }
 

@@ -401,7 +401,7 @@ interface LmRelaySocket extends WebSocket {
     sockets?: readonly (string | { readonly readyState: number; readonly isOpened?: () => boolean } | null | undefined)[];
 }
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
-interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean }
+interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean; sendAltCmdNow?(data: ArrayBuffer): boolean }
 interface LmRemoteSpfx { pid: number; deltaPid: number; verifiedDeltaPid?: number; extrasOnly?: boolean; agileFull?: boolean; nick: string; effect: string }
 /* a teammate of application.teamPlayers: a minimapCell (ui/gui-context-chat.js) plus what the relay
  * adds to it: quadrant (PPv7 flag 8: the sender's map fingerprint, a signed byte; opcode 42: its
@@ -521,6 +521,8 @@ interface LmApplication {
     lmWaveRoute(): LmRelayRoute | null;
     /* false: not sent */
     sendWavePing(wx: number, wy: number, type: number): boolean;
+    sendAgileCommand?(cmdType: number, payload?: string): boolean;
+    readAgileCommand?(view: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; spfxReset?: boolean | undefined; spfxDemote?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     /* 1 spawn, 2 death, 3 join */
     sendPlayerState(state: number): void;
     sendPlayerSpawn(): void;
@@ -549,6 +551,7 @@ interface LmApplication {
     _lmSpfxCatalog?: Record<string, true>;
     _lmSpfxLastSent?: string | null;
     _lmSpfxPendingSync?: boolean;
+    _lmSpfxInitialized?: boolean;
     _lmSpfxServerKey?: string | null;
     _lmIsSpfxFormatValid(id: string): boolean;
     _lmSpfxCatalogReady(): boolean;

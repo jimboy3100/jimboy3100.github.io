@@ -354,6 +354,12 @@
                         return;
                     this.readSpecialEffect(message, waveMeta);
                     break;
+                case 47:
+                    if (waveMeta && waveMeta.route !== 'agile')
+                        return;
+                    if (typeof this.readAgileCommand === 'function')
+                        this.readAgileCommand(message, waveMeta);
+                    break;
                 case 96:
                     break;
                 case 100:
@@ -1059,9 +1065,12 @@
             }
         },
         sendPlayerNick() {
+            var prevNick = this.lastSentNick;
             this.sendPlayerData(10, 'lastSentNick', ogarcopythelb.nick);
-            if (typeof this._lmApplySpfxBindings === 'function' && this._lmLocalSpfx) {
+            var nickChanged = this.lastSentNick !== prevNick;
+            if (typeof this._lmApplySpfxBindings === 'function')
                 this._lmApplySpfxBindings();
+            if (nickChanged && this._lmLocalSpfx) {
                 this.syncSpecialEffect(true);
             }
         },
@@ -1500,7 +1509,9 @@
                         desired[resolvedNick] = rec.effect;
                 }
             }
-            var localNick = String(this.lastSentNick || (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || (typeof $ === 'function' ? $('#nick').val() : '') || '');
+            var rawLiveNick = (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick)
+                || (typeof $ === 'function' ? $('#nick').val() : '');
+            var localNick = String(rawLiveNick || this.lastSentNick || '');
             var localEff = this._lmLocalSpfx || '';
             if (localNick && localNick !== '__proto__' && localEff) {
                 desired[localNick] = localEff;
@@ -1530,12 +1541,21 @@
             var next = typeof effectId === 'string' && effectId && effectId !== 'null' ? effectId.trim() : '';
             if (next && !this._lmIsSpfxIdValid(next))
                 return false;
-            var hadPending = !!(this._lmSpfxPendingSync || this._lmLocalSpfx);
-            this._lmLocalSpfx = next;
-            if (next || hadPending)
-                this._lmSpfxPendingSync = true;
-            this._lmApplySpfxBindings();
-            this.syncSpecialEffect(false);
+            this._lmSpfxInitialized = true;
+            var prev = this._lmLocalSpfx || '';
+            var liveNick = String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || (typeof $ === 'function' ? $('#nick').val() : '') || this.lastSentNick || '');
+            var nickChanged = !!(this._lmLocalSpfxNick && this._lmLocalSpfxNick !== liveNick);
+            if (next !== prev || nickChanged || this._lmSpfxPendingSync) {
+                this._lmLocalSpfx = next;
+                if (next !== prev && (next || this._lmSpfxPendingSync || this._lmSpfxLastSent)) {
+                    this._lmSpfxPendingSync = true;
+                }
+                this._lmApplySpfxBindings();
+                this.syncSpecialEffect(false);
+            }
+            else {
+                this._lmApplySpfxBindings();
+            }
             return true;
         },
         syncSpecialEffect(force) {
@@ -1639,6 +1659,109 @@
                 map[senderPid] = { pid: senderPid, deltaPid: deltaPid, verifiedDeltaPid: verifiedDeltaPid, extrasOnly: extrasOnly, agileFull: agileFull, nick: nick, effect: eff };
             }
             this._lmApplySpfxBindings();
+        },
+        sendAgileCommand(cmdType, payload) {
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on))
+                return false;
+            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 7)
+                return false;
+            var rawPayload = typeof payload === 'string' ? payload.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
+                return m.length === 2 ? m : '\uFFFD';
+            }) : '';
+            var pBytes;
+            if (typeof TextEncoder === 'function') {
+                pBytes = new TextEncoder().encode(rawPayload);
+            }
+            else {
+                var arr = [];
+                for (var si = 0; si < rawPayload.length; si++) {
+                    var cc = rawPayload.charCodeAt(si);
+                    if (cc < 128)
+                        arr.push(cc);
+                    else if (cc < 2048)
+                        arr.push(192 | (cc >> 6), 128 | (cc & 63));
+                    else
+                        arr.push(224 | (cc >> 12), 128 | ((cc >> 6) & 63), 128 | (cc & 63));
+                }
+                pBytes = new Uint8Array(arr);
+            }
+            var plen = pBytes.length;
+            if (plen > 64) {
+                plen = 64;
+                while (plen > 0 && (pBytes[plen] & 0xC0) === 0x80)
+                    plen--;
+            }
+            var rw = window.ogarioWS;
+            if (!rw || this.socket !== rw || typeof rw.sendAltCmdNow !== 'function')
+                return false;
+            var buf = new ArrayBuffer(3 + plen);
+            var view = new DataView(buf);
+            view.setUint8(0, 47);
+            view.setUint8(1, cmdType);
+            view.setUint8(2, plen);
+            for (var bi = 0; bi < plen; bi++)
+                view.setUint8(3 + bi, pBytes[bi]);
+            return rw.sendAltCmdNow(buf);
+        },
+        readAgileCommand(view, waveMeta) {
+            if (waveMeta && waveMeta.route && waveMeta.route !== 'agile')
+                return;
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay')
+                return;
+            if (!view || view.byteLength < 12 || view.getUint8(0) !== 47)
+                return;
+            var senderPid = view.getUint32(1, true);
+            var deltaPid = view.getUint32(5, true);
+            var cmdType = view.getUint8(9);
+            var nickLen = view.getUint8(10);
+            if (!senderPid || cmdType < 1 || cmdType > 7 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength)
+                return;
+            var payloadLen = view.getUint8(11 + nickLen);
+            if (payloadLen > 64 || 11 + nickLen + 1 + payloadLen !== view.byteLength)
+                return;
+            var nickBytes = new Uint8Array(view.buffer, view.byteOffset + 11, nickLen);
+            var payloadBytes = new Uint8Array(view.buffer, view.byteOffset + 12 + nickLen, payloadLen);
+            var decodeUtf8 = function (bytes) {
+                if (!bytes.length)
+                    return '';
+                if (typeof TextDecoder === 'function')
+                    return new TextDecoder('utf-8').decode(bytes);
+                var s = '';
+                for (var i = 0; i < bytes.length; i++)
+                    s += String.fromCharCode(bytes[i]);
+                return s;
+            };
+            var nick = decodeUtf8(nickBytes);
+            var payload = decodeUtf8(payloadBytes);
+            for (var pi = 0; pi < payload.length; pi++) {
+                var code = payload.charCodeAt(pi);
+                if (code < 0x20 || code === 0x7F)
+                    return;
+            }
+            if (typeof this.checkPlayerID === 'function') {
+                var sock = this.socket;
+                var sockFake = !!(sock && sock.isFake);
+                var extrasOnly = !!(waveMeta && waveMeta.altExtrasOnly);
+                var agileFull = !!(waveMeta && waveMeta.route === 'agile' && !waveMeta.altExtrasOnly && sockFake && sock && sock._lmAltFullMode === true);
+                var ti = null;
+                if (extrasOnly && waveMeta && waveMeta.altColorPid) {
+                    ti = this.checkPlayerID(waveMeta.altColorPid);
+                }
+                else if (agileFull) {
+                    ti = this.checkPlayerID(senderPid);
+                }
+                else if (!extrasOnly && deltaPid) {
+                    ti = this.checkPlayerID(deltaPid);
+                }
+                if (ti !== null && this.teamPlayers && this.teamPlayers[ti] && this.teamPlayers[ti].nick) {
+                    nick = String(this.teamPlayers[ti].nick);
+                }
+            }
+            if (window.LM && window.LM.chat && typeof window.LM.chat.receiveAgileCommand === 'function') {
+                window.LM.chat.receiveAgileCommand(cmdType, nick, payload);
+            }
         },
         /* ─── §4.17 Team Player Tracking ─── */
         checkPlayerID(id) {

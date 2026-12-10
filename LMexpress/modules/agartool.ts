@@ -26,6 +26,7 @@
     var SERVER = 'wss://minimap.agartool.io:443';
     var VERSION = 5;
     var TICK_MS = 1000;
+    var READY_TIMEOUT_MS = 10000;
     var RELAY_KEY = 'wss://chat.delt.io/ws';
     var KEY = 'at:';          /* teamPlayers ids of AgarTool players: strings, never equal to a relay id */
     var MAX_MEMBERS = 250;
@@ -39,9 +40,9 @@
      *  last: the AgarTool fields last sent (AtOwn keys); retry / tick: timer ids, 0 when none */
     type AtMember = { id: string, nick: string, skin: string, alive: boolean, x: number, y: number, mass: number, og: number[] | null, hasPos: boolean };
     type AtOwn = { nick: string, skin: string, skinName: string, alive: boolean, mass: number, og: string, x?: number, y?: number };
-    var S: { ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, tick: number, last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: { t: number, nick: string, text: string } | null, listening: boolean } = {
+    var S: { ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, readyTimer: number, tick: number, last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: { t: number, nick: string, text: string } | null, listening: boolean } = {
         ws: null, open: false, ready: false, id: '', joined: '',
-        tries: 0, retry: 0, tick: 0,
+        tries: 0, retry: 0, readyTimer: 0, tick: 0,
         last: {}, members: new Map(), lastOwn: null, listening: false
     };
 
@@ -119,8 +120,29 @@
         if (!ws || !S.open || ws.readyState !== 1 || (!S.ready && !beforeReady)) return false;
         try { ws.send(w.buffer()); return true; } catch (e) { return false; }
     }
+    function clearReadyTimer() {
+        if (S.readyTimer) {
+            clearTimeout(S.readyTimer);
+            S.readyTimer = 0;
+        }
+    }
+    function armReadyTimer(ws: WebSocket) {
+        clearReadyTimer();
+        S.readyTimer = setTimeout(function () {
+            S.readyTimer = 0;
+            if (S.ws !== ws || S.ready) return;
+            try { ws.close(); } catch (e) { }
+            if (S.ws === ws && !S.ready) {
+                S.ws = null; S.open = false; S.id = ''; S.joined = ''; S.last = {};
+                S.members.clear();
+                syncTeam();
+                if (S.tick) scheduleRetry();
+            }
+        }, READY_TIMEOUT_MS);
+    }
     function close() {
         clearTimeout(S.retry); S.retry = 0;
+        clearReadyTimer();
         var ws = S.ws;
         S.ws = null; S.open = S.ready = false; S.id = ''; S.joined = ''; S.last = {};
         if (ws) {
@@ -143,14 +165,17 @@
         try { ws = new WebSocket(SERVER); } catch (e) { scheduleRetry(); return; }
         ws.binaryType = 'arraybuffer';
         S.ws = ws;
+        armReadyTimer(ws);
         ws.onopen = function () {
             if (S.ws !== ws) return;
             S.open = true; S.tries = 0;
+            armReadyTimer(ws);
             send(new (Writer as unknown as new (op: number) => Writer)(0x9b).u8(VERSION), true);
         };
         ws.onmessage = function (e) { if (S.ws === ws) onMessage(e.data); };
         ws.onclose = function () {
             if (S.ws !== ws) return;
+            clearReadyTimer();
             S.ws = null; S.open = S.ready = false; S.id = ''; S.joined = ''; S.last = {};
             S.members.clear();
             syncTeam();
@@ -326,7 +351,7 @@
         var r = new (Reader as unknown as new (buf: ArrayBuffer) => Reader)(data);
         try {
             switch (r.v.getUint8(0)) {
-                case 0x9b: S.id = r.str(); S.ready = true; S.joined = ''; syncRoom(); sendState(); break;
+                case 0x9b: clearReadyTimer(); S.id = r.str(); S.ready = true; S.joined = ''; syncRoom(); sendState(); break;
                 case 0xc5: send(new (Writer as unknown as new (op: number) => Writer)(0xc5)); break;
                 case 0x82: {
                     var ps: AtMember[] = [];

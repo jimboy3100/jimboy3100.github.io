@@ -781,6 +781,39 @@ impl RelayState {
                         );
                     }
                 }
+                47 => {
+                    // Clan-room agile tactical/admin UI commands (#182 command migration):
+                    // Client sends [47][u8 cmd_type (1..=7)][u8 payload_len (0..=64)][UTF-8 payload]
+                    if data.len() < 3 {
+                        return;
+                    }
+                    let cmd_type = data[1];
+                    if !(1..=7).contains(&cmd_type) {
+                        return;
+                    }
+                    let plen = data[2] as usize;
+                    if plen > MAX_SPFX_BYTES || data.len() != 3 + plen {
+                        return;
+                    }
+                    let Ok(payload) = std::str::from_utf8(&data[3..]) else {
+                        return;
+                    };
+                    if payload.chars().any(|ch| ch.is_control()) {
+                        return;
+                    }
+                    if let Some(c) = g.clients.get(&pid) {
+                        if c.joined && !c.room.is_empty() {
+                            let pkt = build_opcode47(pid, c.delta_pid, cmd_type, &c.nick, payload);
+                            Self::collect_room_peers(
+                                &g,
+                                &c.room,
+                                Some(pid),
+                                Message::Binary(pkt),
+                                &mut outgoing,
+                            );
+                        }
+                    }
+                }
                 100 => {
                     if data.len() < 12 {
                         return;
@@ -1081,6 +1114,27 @@ fn build_opcode46(pid: u32, delta_pid: u32, nick: &str, spfx: &str) -> Bytes {
     b.put_slice(nick_bytes);
     b.put_u8(spfx_bytes.len() as u8);
     b.put_slice(spfx_bytes);
+    b.freeze()
+}
+
+fn build_opcode47(
+    pid: u32,
+    delta_pid: u32,
+    cmd_type: u8,
+    nick: &str,
+    payload: &str,
+) -> Bytes {
+    let nick_bytes = clamp_utf8_len(nick, MAX_SPFX_BYTES);
+    let payload_bytes = clamp_utf8_len(payload, MAX_SPFX_BYTES);
+    let mut b = BytesMut::with_capacity(12 + nick_bytes.len() + payload_bytes.len());
+    b.put_u8(47);
+    b.put_u32_le(pid);
+    b.put_u32_le(delta_pid);
+    b.put_u8(cmd_type);
+    b.put_u8(nick_bytes.len() as u8);
+    b.put_slice(nick_bytes);
+    b.put_u8(payload_bytes.len() as u8);
+    b.put_slice(payload_bytes);
     b.freeze()
 }
 
@@ -1770,6 +1824,77 @@ mod tests {
         let cnlen = b_clr[9] as usize;
         assert_eq!(b_clr[10 + cnlen], 0, "Stop must emit spfx_len = 0");
         drop(c);
+    }
+
+    #[tokio::test]
+    async fn opcode47_room_scoped_command_dispatch_and_validation() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let a_f0 = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes([a_f0[1], a_f0[2], a_f0[3], a_f0[4]]);
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        let (mut other_tag, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut other_tag).await;
+        assert_eq!(read_bin(&mut other_tag).await, vec![1]);
+
+        // A and B in (srv1, TAG1); other_tag in (srv1, TAG2)
+        a.send(Message::Binary(build_write9("srv1", "TAG1").into()))
+            .await
+            .unwrap();
+        let mut op10 = vec![10u8];
+        for u in "Leader".encode_utf16() {
+            op10.extend_from_slice(&u.to_le_bytes());
+        }
+        a.send(Message::Binary(op10.into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv1", "TAG1").into()))
+            .await
+            .unwrap();
+        other_tag
+            .send(Message::Binary(build_write9("srv1", "TAG2").into()))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+
+        // Invalid cmd_type (0 or 8) or bad length/control byte is dropped silently
+        a.send(Message::Binary(vec![47u8, 0u8, 0u8].into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(vec![47u8, 8u8, 0u8].into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(vec![47u8, 1u8, 2u8, b'a'].into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(vec![47u8, 6u8, 2u8, b'a', 0x0a].into()))
+            .await
+            .unwrap();
+
+        // Valid admin command 6 (disconnect2min, payload "EU-London") reaches B only (not sender A, not TAG2)
+        let mut cmd = vec![47u8, 6u8, 9u8];
+        cmd.extend_from_slice(b"EU-London");
+        a.send(Message::Binary(cmd.into())).await.unwrap();
+
+        let b47 = read_bin(&mut b).await;
+        assert_eq!(b47[0], 47);
+        assert_eq!(u32::from_le_bytes([b47[1], b47[2], b47[3], b47[4]]), a_pid);
+        assert_eq!(b47[9], 6);
+        let nlen = b47[10] as usize;
+        assert_eq!(&b47[11..11 + nlen], b"Leader");
+        let plen = b47[11 + nlen] as usize;
+        assert_eq!(11 + nlen + 1 + plen, b47.len());
+        assert_eq!(&b47[12 + nlen..], b"EU-London");
+
+        let a_res = tokio::time::timeout(Duration::from_millis(60), a.next()).await;
+        assert!(a_res.is_err(), "sender A must not receive its own op47");
+        let ot_res = tokio::time::timeout(Duration::from_millis(60), other_tag.next()).await;
+        assert!(ot_res.is_err(), "TAG2 must not receive TAG1 op47");
     }
 
     #[tokio::test]

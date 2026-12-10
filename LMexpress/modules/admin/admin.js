@@ -146,8 +146,7 @@
         if (window.AdminRights == 1) {
             window.commandMsg = 'EU-London';
             window.otherMsg = '';
-            dosendadmincommand();
-            if (window.toastr)
+            if (dosendadmincommand() && window.toastr)
                 toastr.info(xT('lmx.ex.adminRejoinAsk'));
         }
     }
@@ -155,8 +154,7 @@
         if (window.AdminRights == 1) {
             window.commandMsg = 'RU-Russia';
             window.otherMsg = '';
-            dosendadmincommand();
-            if (window.toastr)
+            if (dosendadmincommand() && window.toastr)
                 toastr.info(xT('lmx.ex.adminRejoinNow'));
         }
     }
@@ -166,23 +164,19 @@
     }
     function dosendadmincommand() {
         if (window.AdminRights == 1) {
-            if ($('#message-box').css('display') === 'none' && window.KeyEvent) {
-                window.KeyEvent.simulate(13, 13);
+            var cmdType = window.commandMsg === 'RU-Russia' ? 7 : 6;
+            var sent = window.application && typeof window.application.sendAgileCommand === 'function'
+                ? window.application.sendAgileCommand(cmdType, String(window.commandMsg || ''))
+                : false;
+            if (!sent && window.toastr) {
+                toastr.warning(xT('game1.chat.notConnected'));
             }
-            setTimeout(function () {
-                $('#message').val('https://agar.io/sip=151.80.91.73:1511&?do=' + (window.otherMsg || '') + '&?com=' + (window.commandMsg || ''));
-                if (window.KeyEvent) {
-                    window.KeyEvent.simulate(13, 13);
-                    if ($('#message').css('display') === 'block')
-                        window.KeyEvent.simulate(13, 13);
-                    if ($('#message-box').css('display') === 'block')
-                        window.KeyEvent.simulate(13, 13);
-                }
-            }, 100);
+            return sent;
         }
         else if (window.toastr) {
             toastr.info(xT('lmx.ex.somethingWrong'));
         }
+        return false;
     }
     function administrationtools() {
         $('#main-menu').show();

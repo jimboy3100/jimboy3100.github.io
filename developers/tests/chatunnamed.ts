@@ -669,6 +669,54 @@ const msgText = (html: string): string | null => {
     check('#146 RA-13-01 AgarTool: room mismatch quarantines obsolete roster, drops stale updates/state/chat until leave+join succeeds',
         quarantinedMembers === 0 && lateBlocked && staleStateBlocked && staleChatBlocked && afterRejoin.room === 'team @ xyz' && rejoinedSentState,
         JSON.stringify({ quarantinedMembers, lateBlocked, staleStateBlocked, staleChatBlocked, afterRejoin, rejoinedSentState }));
+
+    /* #146 / #184 LM-MED-AT-READY AgarTool: wedged CONNECTING or open-without-0x9b sockets time out cleanly and schedule retry */
+    {
+        const timeouts: Array<{ fn: () => void; ms: number }> = [];
+        const rSocks: Array<{ readyState: number; closed: number; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null; onclose: (() => void) | null; onerror: (() => void) | null }> = [];
+        class WedgedWs {
+            readyState = 0; binaryType = ''; closed = 0;
+            onopen: (() => void) | null = null; onmessage: ((e: { data: ArrayBuffer }) => void) | null = null; onclose: (() => void) | null = null; onerror: (() => void) | null = null;
+            constructor() { rSocks.push(this); }
+            send() { }
+            close() { this.closed++; this.readyState = 3; }
+        }
+        let nextT = 1;
+        const rCtx: Record<string, unknown> = {
+            TextEncoder, TextDecoder, ArrayBuffer, Uint8Array, DataView, RangeError, Object, Math, JSON, Date, Number, String, Array, Map, console,
+            setTimeout: (fn: () => void, ms: number) => { timeouts.push({ fn, ms }); return nextT++; },
+            clearTimeout() { }, setInterval: () => 1, clearInterval() { },
+            WebSocket: WedgedWs, defaultmapsettings: { agarToolTeam: true }, legendmod: { integrity: true, ws: 'wss://live-arena-rdy.agar.io:443' },
+            ogario: { play: false, mapOffsetX: 0, mapOffsetY: 0, playerMass: 0 },
+            application: { teamPlayers: [], getPlayerX: () => 0, getPlayerY: () => 0 },
+            document: { getElementById: () => ({ value: 't' }) }
+        };
+        rCtx.window = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), rCtx);
+        const rAT = rCtx.LMAgarTool as { status(): { open: boolean; ready: boolean }; _test: { state: { ws: unknown }; onMessage(d: ArrayBuffer): void } };
+        const connectingWatchdog = timeouts.shift()!;
+        const s0 = rSocks[0]!;
+        connectingWatchdog.fn();
+        const connectingTimedOut = connectingWatchdog.ms === 10000 && s0.closed === 1 && !rAT._test.state.ws && timeouts.length >= 1;
+        timeouts.shift()!.fn(); /* retry connects second socket */
+        const s1 = rSocks[1]!;
+        s1.readyState = 1;
+        if (s1.onopen) s1.onopen();
+        const openBeforeWatchdog = rAT.status().open === true && rAT.status().ready === false;
+        const handshakeWatchdog = timeouts[timeouts.length - 1]!;
+        handshakeWatchdog.fn();
+        const handshakeTimedOut = handshakeWatchdog.ms === 10000 && s1.closed === 1 && rAT.status().open === false && rAT.status().ready === false && timeouts.length >= 2;
+        timeouts.pop()!.fn(); /* third attempt receives 0x9b cleanly */
+        const s2 = rSocks[2]!;
+        s2.readyState = 1;
+        if (s2.onopen) s2.onopen();
+        rAT._test.onMessage(new Uint8Array([0x9b, 0x69, 0x64, 0x00]).buffer);
+        const recovered = rAT.status().open === true && rAT.status().ready === true;
+        check('#146 LM-MED-AT-READY AgarTool: stalled CONNECTING and open-without-0x9b sockets abort after 10s watchdog and recover via retry',
+            connectingTimedOut && openBeforeWatchdog && handshakeTimedOut && recovered,
+            JSON.stringify({ connectingTimedOut, openBeforeWatchdog, handshakeTimedOut, recovered, socks: rSocks.length }));
+    }
 }
 
 {
@@ -1786,27 +1834,117 @@ const msgText = (html: string): string | null => {
     check('reconnect and [DosAttack] toasts: a nick with $& or $$ is shown as it is',
         nToasts.length === 2 && nToasts.every((h) => h.indexOf('<b>$&amp;x$$</b>') !== -1), JSON.stringify(nToasts));
 }
-/* bhsmall: a chat command (chat-commands.js dosendmsgcommand, LM.chat.sendCommand) with a lone surrogate in the
- * player's own nick: encodeURIComponent threw URIError and no command was sent. The lone surrogate is sent as
- * U+FFFD; a nick with a surrogate pair (an emoji) or plain text is sent as before */
+/* #182 opcode 47 command migration: chat-commands (1..5) and admin disconnect2min/disconnectnow (6..7) dispatch exclusively via sendAgileCommand;
+ * Hello never mutates #nick or submits Play without consent; lone surrogates/emojis remain bounded UTF-8 without throws. */
 {
-    const sent: string[] = [];
-    let nick = '';
+    const agileOut: Array<{ buf: ArrayBuffer; cmd: number; payload: string }> = [];
+    let legacyChat101 = 0;
+    let keySimCount = 0;
+    const toastsCmd: Array<{ type: string; html: string }> = [];
+    let nick = 'Me';
+    let clanVal = 'T';
+    let hudBg = 'url("orig.png")';
+    let hudOpacity = '1';
+    let submitCount = 0;
+    let rejoinClicks = 0;
+    let agileConnected = true;
     const cObj: Record<string, unknown> = {
-        console, String, encodeURIComponent, jQuery: {},
-        $: (sel: string) => ({ val: () => (sel === '#nick' ? nick : sel === '#clantag' ? 'T' : '') }),
-        application: { lastSentClanTag: 'T', sendChatMessage: (_t: number, m: string) => { sent.push(m); } }
+        console, String, Array, Number, Object, DataView, ArrayBuffer, Uint8Array, TextEncoder, TextDecoder,
+        setTimeout: () => 1, clearTimeout() { },
+        lmT: (k: string) => k,
+        _lmxT: (k: string) => k,
+        _lmxE: (k: string) => k,
+        jQuery: {},
+        KeyEvent: { simulate: () => { keySimCount++; } },
+        newsubmit: () => { submitCount++; },
+        settrolling: () => { },
+        AdminRights: 1,
+        Premadeletter22: 'Player', Premadeletter23: 'hide', Premadeletter24: 'Yes', Premadeletter25: 'No',
+        Premadeletter26: 'name', Premadeletter27: 'troll', Premadeletter123: 'SERVER', Premadeletter39: 'TagReq',
+        $: (sel: string) => {
+            if (sel === '#nick') return { val: (v?: string) => (v !== undefined ? (nick = String(v), {}) : nick) };
+            if (sel === '#clantag') return { val: () => clanVal };
+            if (sel === '#top5-hud') return {
+                length: 1, 0: { id: 'top5-hud' },
+                css: (a: unknown, b?: unknown) => {
+                    if (typeof a === 'string' && b !== undefined) { hudBg = String(b); return { css: (o: { opacity?: number }) => { if (o && o.opacity !== undefined) hudOpacity = String(o.opacity); } }; }
+                    return a === 'background-image' ? hudBg : hudOpacity;
+                }
+            };
+            if (sel === '#server-join') return { click: () => { rejoinClicks++; } };
+            return { val: () => '', css: () => 'none', show: () => { }, attr: () => 'false', click: () => { } };
+        },
+        toastr: {
+            info: (m: string) => { toastsCmd.push({ type: 'info', html: m }); return { css: () => ({}), find: () => ({ click: () => { }, attr: () => { } }) }; },
+            warning: (m: string) => { toastsCmd.push({ type: 'warn', html: m }); return { css: () => ({}), find: () => ({ click: () => { }, attr: () => { } }) }; }
+        },
+        ogarioWS: {
+            sendAltCmdNow: (buf: ArrayBuffer) => {
+                if (!agileConnected) return false;
+                const dv = new DataView(buf);
+                const plen = dv.getUint8(2);
+                const payload = new TextDecoder().decode(new Uint8Array(buf, 3, plen));
+                agileOut.push({ buf, cmd: dv.getUint8(1), payload });
+                return true;
+            }
+        }
     };
     cObj.window = cObj;
     cObj.lmWinGet = (k: string) => cObj[k]; cObj.lmWinSet = (k: string, v: unknown) => { cObj[k] = v; };
+    cObj.application = Object.assign({
+        lastSentClanTag: 'T',
+        sendChatMessage: () => { legacyChat101++; }
+    }, {});
     const cctx = vm.createContext(cObj);
-    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-commands.js'), 'utf8'), cctx);
-    const sendCmd = (cObj.LM as { chat: { sendCommand(c: string, o: string): void } }).chat.sendCommand;
-    const send = (n: string): string => { nick = n; sent.length = 0; try { sendCmd('Hello', ''); } catch (e) { return 'threw ' + String(e); } return sent.join('|'); };
-    const lone = send('Bob\uD83D'), loneLow = send('\uDE00\uDE00x'), pair = send('A😀 b&c');
-    check('bhsmall: a chat command with a lone surrogate in the own nick is sent (U+FFFD) instead of throwing URIError; an emoji or plain nick is encoded as before',
-        lone === 'Legend.Mod&?player=Bob%EF%BF%BD&?com=Hello&?do=' && loneLow === 'Legend.Mod&?player=%EF%BF%BD%EF%BF%BDx&?com=Hello&?do=' &&
-        pair === 'Legend.Mod&?player=' + encodeURIComponent('A😀 b&c') + '&?com=Hello&?do=', JSON.stringify({ lone, loneLow, pair }));
+    vm.runInContext(
+        'application.socket = ogarioWS;\n' +
+        'application.sendAgileCommand = ({' + mainAst.symbol('application/sendAgileCommand') + '}).sendAgileCommand;',
+        cctx
+    );
+    for (const f of ['utils/html-escape.js', 'i18n/i18n-bridge.js', 'chat/chat-embeds.js', 'chat/chat-commands.js', 'admin/admin.js']) {
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', f), 'utf8'), cctx);
+    }
+
+    const msgCmd = cObj.LM as { chat: { sendCommand(c: string, o?: string): void; msgcommand(n: number): void; receiveAgileCommand(c: number, n: string, p?: string): void }; admin: { disconnect2min(): void; disconnectnow(): void } };
+    for (const n of [1, 2, 3, 4, 6]) msgCmd.chat.msgcommand(n);
+    msgCmd.admin.disconnect2min();
+    msgCmd.admin.disconnectnow();
+    const sentTypes = agileOut.map((x) => x.cmd).join(',');
+    const adminPayloads = agileOut.slice(5).map((x) => x.payload).join(',');
+
+    /* Unavailable Agile warns without ever falling back to chat 101 or KeyEvent */
+    agileConnected = false;
+    const warnBefore = toastsCmd.length;
+    msgCmd.chat.msgcommand(1);
+    msgCmd.admin.disconnect2min();
+    const unavailWarned = toastsCmd.length === warnBefore + 2 && toastsCmd.slice(warnBefore).every((t) => t.type === 'warn') && legacyChat101 === 0 && keySimCount === 0;
+
+    /* Lone surrogates / emojis truncate cleanly to <= 64 UTF-8 bytes without throwing */
+    agileConnected = true;
+    agileOut.length = 0;
+    const appSend = (cObj.application as { sendAgileCommand(c: number, p: string): boolean });
+    const surrOk = appSend.sendAgileCommand(1, 'Bob\uD83D') && appSend.sendAgileCommand(2, '😀'.repeat(20)) &&
+        agileOut.length === 2 && agileOut[0]!.payload === 'Bob\uFFFD' && Buffer.byteLength(agileOut[1]!.payload, 'utf8') <= 64;
+
+    /* Receive opcode 47: Hello does NOT mutate #nick or call newsubmit(), Team5 banners HUD, 6 vs 7 distinct prompts */
+    toastsCmd.length = 0;
+    msgCmd.chat.receiveAgileCommand(1, 'Alice', '');
+    const helloNonMutating = nick === 'Me' && submitCount === 0 && toastsCmd.length === 1 && toastsCmd[0]!.type === 'info' && toastsCmd[0]!.html.indexOf('Alice') !== -1;
+    msgCmd.chat.receiveAgileCommand(2, 'Alice', '');
+    const team5HudOk = hudBg.indexOf('icogeneral.gif') !== -1;
+    msgCmd.chat.receiveAgileCommand(3, 'Alice', '');
+    msgCmd.chat.receiveAgileCommand(4, 'Alice', '');
+    msgCmd.chat.receiveAgileCommand(5, 'Alice', '');
+    msgCmd.chat.receiveAgileCommand(6, 'AdminA', 'EU-London');
+    msgCmd.chat.receiveAgileCommand(7, 'AdminA', 'RU-Russia');
+    const consentToastsOk = toastsCmd.length === 6 &&
+        toastsCmd[4]!.html.indexOf('data-lm-rejoin="2min"') !== -1 &&
+        toastsCmd[5]!.html.indexOf('data-lm-rejoin="now"') !== -1 &&
+        rejoinClicks === 0;
+
+    check('#182 op 47 commands (chat-commands + admin + chat-embeds): all 7 outgoing senders use Agile op 47 cleanly, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
+        sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && unavailWarned && surrOk && helloNonMutating && team5HudOk && consentToastsOk,
+        JSON.stringify({ sentTypes, adminPayloads, unavailWarned, surrOk, helloNonMutating, team5HudOk, consentToastsOk, legacyChat101, keySimCount }));
 }
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {

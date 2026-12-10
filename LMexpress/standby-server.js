@@ -385,6 +385,13 @@ if (!window.recovery) {
             }
             return isValidSpfxId(s);
         }
+        function isValidAgileCmd47(view) {
+            if (view.byteLength < 3 || view.getUint8(0) !== 47)
+                return false;
+            var cmdType = view.getUint8(1);
+            var plen = view.getUint8(2);
+            return cmdType >= 1 && cmdType <= 7 && plen <= 64 && view.byteLength === 3 + plen;
+        }
         function hasRoomRegBuf() {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
         }
@@ -584,6 +591,35 @@ if (!window.recovery) {
             clearAltSpfxTimer();
             var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
             return flushAltSpfx(alt);
+        }
+        function sendAltCmd47(data) {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
+                return false;
+            var view = new DataView(data);
+            if (!isValidAgileCmd47(view))
+                return false;
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt))
+                return false;
+            if ((alt.bufferedAmount || 0) > 262144)
+                return false;
+            try {
+                if (!self._lmAltFullMode && self.cached && self.cached[10] && !alt._lmSpfxNickSent) {
+                    alt.send(self.cached[10].buffer);
+                    alt._lmSpfxNickSent = true;
+                }
+                alt.send(data);
+                return true;
+            }
+            catch (e) {
+                if (alt.readyState < 2) {
+                    try {
+                        alt.close();
+                    }
+                    catch (eClose) { }
+                }
+                return false;
+            }
         }
         function replayAltExtras(so) {
             if (_lmClosed || so.readyState !== 1)
@@ -1242,6 +1278,31 @@ if (!window.recovery) {
                             self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: spfxVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
                         }
                         return;
+                    case 47:
+                        if (!isAltSock)
+                            return;
+                        if (!this._lmProtoReady && self._lmAltFullMode)
+                            return;
+                        if (message.byteLength < 12)
+                            return;
+                        var cmdPid = message.getUint32(1, true);
+                        var cmdDeltaPid = message.getUint32(5, true);
+                        var cmdVerifiedPid = 0;
+                        if (masterOpen) {
+                            var cmdAliasEntry = altBufferedPeers[cmdPid];
+                            if (cmdAliasEntry && cmdAliasEntry.deltaAlias) {
+                                if (masterPeers[cmdAliasEntry.deltaAlias]) {
+                                    cmdVerifiedPid = cmdAliasEntry.deltaAlias >>> 0;
+                                }
+                            }
+                            else if (cmdDeltaPid && masterPeers[cmdDeltaPid]) {
+                                cmdVerifiedPid = cmdDeltaPid >>> 0;
+                            }
+                        }
+                        if (typeof self.settedOnmsg === 'function') {
+                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: cmdVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
+                        }
+                        return;
                     case 246:
                         if (isAltSock && message.byteLength >= 5) {
                             var pong = new Uint8Array(5);
@@ -1311,6 +1372,9 @@ if (!window.recovery) {
         this.sendSpfxNow = function (data) {
             return sendAltSpfx(data);
         }.bind(this);
+        this.sendAltCmdNow = function (data) {
+            return sendAltCmd47(data);
+        }.bind(this);
         this.send = function (data) {
             var message = new DataView(data);
             if (self._lmClosed || !message.byteLength)
@@ -1323,6 +1387,10 @@ if (!window.recovery) {
             }
             if (opcode === 46) {
                 sendAltSpfx(data);
+                return;
+            }
+            if (opcode === 47) {
+                sendAltCmd47(data);
                 return;
             }
             if (opcode === 30 && message.byteLength !== 17) {

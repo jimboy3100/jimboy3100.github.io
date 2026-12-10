@@ -615,6 +615,7 @@ interface LmChatModule {
     linkTarget?: (text: unknown) => ({ kind: 'url', href: string } | { kind: 'party', token: string } | { kind: 'server', token: string, pass: string }) | null;
     joinFromChat?: (text: unknown) => boolean;
     handleCommand?: (MSGCOMMANDS: string, MSGNICK: string, MSGEL: { length: number, remove(): unknown } | null | undefined, trusted?: boolean) => void;
+    receiveAgileCommand?: (cmdType: number, senderNick: string, payload?: string) => void;
     isLegendExpress?: () => 'True' | 'False';
     parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */
     universalChatFix?: () => void;

@@ -117,20 +117,36 @@ function lmTop5TempTeammates(teamPlayers: Record<string, LmTeamMate> | LmTeamMat
 function repeatSendingSpecialSkins() {
     /* Skip entirely if tab is hidden — no one sees the skin anyway */
     if (document.hidden) return;
+    if (application && application._lmSpfxInitialized) {
+        var activeEff = application._lmLocalSpfx || '';
+        if (!activeEff) return;
+        if (typeof application._lmCanUseSpecialEffect === 'function' && !application._lmCanUseSpecialEffect(activeEff)) {
+            if (typeof application.setLocalSpecialEffect === 'function') application.setLocalSpecialEffect(null);
+            return;
+        }
+        if (typeof application._lmApplySpfxBindings === 'function') application._lmApplySpfxBindings();
+        if (typeof application.syncSpecialEffect === 'function') application.syncSpecialEffect(false);
+        return;
+    }
     var temp: string | null = null;
     /* a blocked storage throws (it did every 10 s): as nothing stored (inline: ogario.v4.js can load this file before utils/_namespace.js) */
     try { temp = localStorage.getItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
-    var nick;
-    if (temp && temp != "null" && (((nick = $("#nick").val() as string).includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID ||
-        temp === "Byzantium" || temp === "LegendHeroes" || temp === "LegendClan" || temp === "HappyNewYear" ||
-        temp === "ThanksGivings" || temp === "ChristmasTree" || temp === "SantaHat" || temp === "Flag4July" ||
-        (window.tempAnimatedCoolArray && window.tempAnimatedCoolArray.includes(temp)))) {
+    if (application) application._lmSpfxInitialized = true;
+    var nick = String($("#nick").val() || (application && application.lastSentNick) || "");
+    if (temp && temp != "null") {
+        var entitled = typeof application !== 'undefined' && application && typeof application._lmCanUseSpecialEffect === 'function'
+            ? application._lmCanUseSpecialEffect(temp)
+            : ((nick.includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID ||
+                temp === "Byzantium" || temp === "LegendHeroes" || temp === "LegendClan" || temp === "HappyNewYear" ||
+                temp === "ThanksGivings" || temp === "ChristmasTree" || temp === "SantaHat" || temp === "Flag4July" ||
+                (window.tempAnimatedCoolArray && window.tempAnimatedCoolArray.includes(temp)));
+        if (!entitled) return;
         if (application.lastSentNick === "") application.lastSentNick = nick;
         if (typeof application.setLocalSpecialEffect === "function") {
             application.setLocalSpecialEffect(temp);
         } else {
-            SpecialEffectPlayers[application.lastSentNick] = temp;
-            animateCustomSkin(nick, temp);
+            SpecialEffectPlayers[nick || application.lastSentNick] = temp;
+            animateCustomSkin(nick || application.lastSentNick, temp);
         }
     }
 }
