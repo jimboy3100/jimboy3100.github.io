@@ -161,15 +161,15 @@ function shim(c) {
         '})();\n';
 }
 /* the one boot.loading row of all areas (a missing or second row is an error) */
-function bootLoadingRow(all) {
+function bootLoadingRow(all, key = 'boot.loading') {
     const rows = [];
     for (const area of Object.keys(all)) {
-        if (Object.prototype.hasOwnProperty.call(all[area], 'boot.loading')) {
-            rows.push(all[area]['boot.loading']);
+        if (Object.prototype.hasOwnProperty.call(all[area], key)) {
+            rows.push(all[area][key]);
         }
     }
     if (rows.length !== 1) {
-        throw new Error('Expected exactly one boot.loading row; found ' + rows.length);
+        throw new Error('Expected exactly one ' + key + ' row; found ' + rows.length);
     }
     const row = rows[0];
     if (typeof row !== 'object' || row === null || Array.isArray(row)) {
@@ -191,20 +191,27 @@ function inlineAsciiString(text) {
 /* play.html's loading screen runs before any file: its "Loading..." texts are a generated native source
  * (no HTML access here: the classic TypeScript build owns play.html and composes this file into it) */
 function bootLoadingSource(all) {
-    const entry = bootLoadingRow(all);
-    const english = entry.en;
-    if (typeof english !== 'string')
-        throw new Error('Invalid boot.loading.en');
-    const list = I.CODES.map((code) => {
-        const value = entry[code];
-        if (value !== undefined && value !== null && typeof value !== 'string') {
-            throw new Error('Invalid boot.loading translation: ' + code);
-        }
-        /* a missing or empty translation shows the English text, as before */
-        return inlineAsciiString(value || english);
-    });
-    return '/* GENERATED from developers/i18n/src (boot.loading) by developers/i18n/build.js; do not edit. */\n' +
-        'var _lmBootLoadingTexts: readonly string[] = [' + list.join(', ') + '];\n';
+    function localized(key) {
+        const entry = bootLoadingRow(all, key);
+        const english = entry.en;
+        if (typeof english !== 'string')
+            throw new Error('Invalid English fallback: ' + key);
+        const list = I.CODES.map((code) => {
+            const value = entry[code];
+            if (value !== undefined && value !== null && typeof value !== 'string') {
+                throw new Error('Invalid boot translation: ' + key + '/' + code);
+            }
+            return inlineAsciiString(value || english);
+        });
+        return '[' + list.join(', ') + ']';
+    }
+    const keys = ['boot.failed', 'boot.reload', 'boot.stalled', 'boot.resourceLoaded',
+        'boot.resourcePending', 'boot.resourceError', 'boot.resourceExecutionError', 'boot.resourceRecovered',
+        'boot.resourcesAttention', 'boot.resourcesWaiting', 'boot.resourcesRecent', 'boot.initializingClient'];
+    return '/* GENERATED from developers/i18n/src (boot texts) by developers/i18n/build.js; do not edit. */\n' +
+        'var _lmBootLoadingTexts: readonly string[] = ' + localized('boot.loading') + ';\n' +
+        'var _lmBootMessages: Readonly<Record<string, readonly string[]>> = {\n' +
+        keys.map(key => '    ' + inlineAsciiString(key) + ': ' + localized(key)).join(',\n') + '\n};\n';
 }
 const norm = (s) => s.replace(/\r\n/g, '\n');
 function run(check) {
