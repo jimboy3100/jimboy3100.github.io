@@ -27,6 +27,9 @@
 - [Compatibility (JSON)](https://www.legendmod.ml/knowledge/compatibility.json): supported games, platforms, and feature matrix.
 
 - [Consolidated documentation](https://www.legendmod.ml/llms-full.txt): verified core facts, features, controls, FAQ and links.
+- [Legend Clan](https://www.legendmod.ml/Lc/Lc.html): public clan information, history, rules and articles.
+- [Public project pages](https://www.legendmod.ml/knowledge/project-pages.json): indexed public clan, mod, mobile, utility and official help documentation, with original source URLs and historical context.
+- [Public source index](https://www.legendmod.ml/knowledge/source-index.json): approved TypeScript declarations and source fingerprints.
 - [Knowledge API](https://www.legendmod.ml/knowledge/api.json): public read-only JSON resources.
 - [Knowledge graph (JSON-LD)](https://www.legendmod.ml/knowledge/graph.jsonld): 32-entity structured data graph.
 

@@ -7,6 +7,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const childProcess = require("node:child_process");
 const i18nLib = require("../i18n/lib");
 const { createHash } = crypto;
 const root = path.resolve(__dirname, '../..');
@@ -208,8 +209,164 @@ function translationStamper(readFile = read) {
         return original.replace(tag, versionedTag);
     };
 }
+/* Public project page knowledge. Deliberately only editorial HTML, not private,
+ * live game, account, form, executable or arbitrary external content. */
+const projectKnowledgeFile = 'knowledge/project-pages.json';
+const externalKnowledgeFile = 'developers/website/project-external-pages.json';
+const projectPages = [
+    'index.html', 'Lc/Lc.html', 'Lc/Afewthings.html', 'Lc/LcPartyMode.html', 'Lc/members.html', 'Lc/rules.html',
+    'LMmobile/index.html', 'LMexpress/addons/expanding-land-description.html', 'extras/legendffa.html',
+    'developers/videoskins.html', 'nicks/index.html', 'nicks/nicknamechars.html', 'nicks/emoji/index.html',
+    'skins/index.html', 'skins/skinchecker.html', 'skinrotator.html', 'themes/index.html', 'compare.html',
+    'privacy.html', 'terms.html', 'knowledge/index.html'
+];
+const helpKnowledgePages = ['index.html', 'guide.html', 'glossary.html', 'dynamic-map.html', 'alternative.html',
+    'best-io-games.html', 'no-bots.html', 'embed.html', 'unblocked.html', 'privacy.html', 'changelog.html'];
+function projectPlain(html) {
+    const named = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bull: '•', copy: '©', reg: '®' };
+    return html.replace(/<[^>]*>/g, ' ').replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all, key) => {
+        if (key.startsWith('#')) {
+            const n = key[1]?.toLowerCase() === 'x' ? parseInt(key.slice(2), 16) : parseInt(key.slice(1), 10);
+            return Number.isInteger(n) && n >= 32 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : ' ';
+        }
+        return named[key.toLowerCase()] ?? all;
+    }).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function projectChunks(text) {
+    const out = [];
+    while (text.length > 850) {
+        let at = text.lastIndexOf(' ', 850);
+        if (at < 400)
+            at = 850;
+        out.push(text.slice(0, at).trim());
+        text = text.slice(at).trim();
+    }
+    if (text)
+        out.push(text);
+    return out;
+}
+function extractProjectPage(html, scope, url, archival) {
+    const title = projectPlain(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] || '').slice(0, 170);
+    if (!title)
+        return [];
+    const output = [];
+    const seen = new Set();
+    const add = (heading, body) => {
+        const chunks = projectChunks(body);
+        for (const [i, part] of chunks.entries()) {
+            if (part.length < 12 || seen.has(part))
+                continue;
+            seen.add(part);
+            output.push({ title: (scope + ': ' + heading + (chunks.length > 1 ? ' (part ' + (i + 1) + ')' : '')).slice(0, 230),
+                body: part, scope, url, archival });
+        }
+    };
+    const meta = /<meta\s+name=["']description["']\s+content=(?:"([^"]*)"|'([^']*)')/i.exec(html);
+    if (meta)
+        add(title + ' (overview)', projectPlain(meta[1] || meta[2] || ''));
+    // Text only from controlled, allowlisted public documents. Strip raw-text
+    // elements, comments, forms, private links/attributes, and embedded media.
+    let content = html.replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<(script|style|head|svg|noscript|template|textarea|pre|select|canvas|iframe|video|audio|form|nav|footer)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+    const body = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(content);
+    if (body)
+        content = body[1];
+    let heading = title, parts = [];
+    const flush = () => { if (parts.length)
+        add(heading, parts.join('\n')); parts = []; };
+    const blocks = /<(h[1-6]|p|li|dt|dd|figcaption|summary|td|th|blockquote)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
+    for (const m of content.matchAll(blocks)) {
+        const tag = m[1].toLowerCase(), text = projectPlain(m[2]);
+        if (!text)
+            continue;
+        if (/^h[1-6]$/.test(tag)) {
+            flush();
+            heading = text.slice(0, 175);
+            continue;
+        }
+        // Do not turn bare links, account identifiers or contact details into records.
+        if (/^(?:https?:\/\/|mailto:)/i.test(text) || /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(text))
+            continue;
+        parts.push(text);
+    }
+    flush();
+    // Some public tutorials use a dedicated div/span step layout rather than lists.
+    if (url.endsWith('/developers/videoskins.html')) {
+        const steps = Array.from(content.matchAll(/<div\s+class="lm-tutorial-step"[^>]*>([\s\S]*?)<\/div\s*>/gi), m => projectPlain(m[1])).filter(Boolean);
+        if (steps.length)
+            add('Video skin tutorial steps', steps.join('\n'));
+    }
+    return output;
+}
+function projectScope(page) {
+    if (page.startsWith('Lc/'))
+        return 'Legend Clan';
+    if (page.startsWith('LMmobile/'))
+        return 'Legend Mobile';
+    if (page.includes('expanding-land-description') || page === 'extras/legendffa.html')
+        return 'Expanding Land';
+    if (page.startsWith('nicks/'))
+        return 'Legend Mod nickname tools';
+    if (page.startsWith('skins/') || page === 'skinrotator.html')
+        return 'Legend Mod skin tools';
+    if (page.startsWith('themes/'))
+        return 'Legend Mod themes';
+    if (page === 'developers/videoskins.html')
+        return 'Legend Mod video skin tutorial';
+    return 'Legend Mod';
+}
+function localProjectRecords() {
+    const articleDir = path.join(root, 'Lc/articles');
+    const articles = fs.readdirSync(articleDir, { withFileTypes: true }).filter(e => e.isFile() && /^[a-z0-9-]+\.html$/i.test(e.name)).map(e => 'Lc/articles/' + e.name).sort();
+    const listed = [...projectPages, ...articles];
+    const records = listed.flatMap(page => extractProjectPage(read(page), projectScope(page), 'https://www.legendmod.ml/' + (page === 'index.html' ? '' : page), page.startsWith('Lc/') && page !== 'Lc/LcPartyMode.html'));
+    return { pages: listed, records };
+}
+function refreshProjectHelp(checkout) {
+    const git = (...args) => childProcess.execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).trimEnd();
+    const remote = git('remote', 'get-url', 'origin');
+    if (!/^(?:git@github\.com:|https:\/\/github\.com\/)kyriakidisdimitrios\/legendworld-help(?:\.git)?$/i.test(remote))
+        throw Error('Unexpected public help repository');
+    const revision = git('rev-parse', 'HEAD');
+    if (!/^[a-f0-9]{40}$/.test(revision) || git('show', revision + ':CNAME').trim() !== 'help.expanding.land')
+        throw Error('Invalid public help revision');
+    const records = helpKnowledgePages.flatMap(page => extractProjectPage(git('show', revision + ':' + page), 'Expanding Land help', 'https://help.expanding.land/' + (page === 'index.html' ? '' : page), page === 'changelog.html'));
+    return { revision, pages: helpKnowledgePages, records };
+}
+function projectKnowledge(check, argv) {
+    const opt = argv.indexOf('--knowledge-help-root');
+    if (opt >= 0) {
+        if (check || !argv[opt + 1] || argv[opt + 1].startsWith('--'))
+            throw Error('--knowledge-help-root requires a public help checkout and write mode');
+        const snapshot = refreshProjectHelp(path.resolve(argv[opt + 1]));
+        fs.writeFileSync(path.join(root, externalKnowledgeFile), JSON.stringify(snapshot, null, 2) + '\n');
+    }
+    const snapshot = JSON.parse(read(externalKnowledgeFile));
+    if (!/^[a-f0-9]{40}$/.test(snapshot.revision) || JSON.stringify(snapshot.pages) !== JSON.stringify(helpKnowledgePages) || !Array.isArray(snapshot.records) ||
+        snapshot.records.some(r => r.scope !== 'Expanding Land help' || !helpKnowledgePages.some(p => r.url === 'https://help.expanding.land/' + (p === 'index.html' ? '' : p)) || !r.title || !r.body || r.body.length > 850))
+        throw Error('Invalid public help snapshot');
+    const local = localProjectRecords();
+    const records = [...local.records, ...snapshot.records];
+    if (records.length > 1800 || local.records.length < 50 || !snapshot.records.length)
+        throw Error('Unexpected public project knowledge coverage');
+    const output = JSON.stringify({ version: 1, localPages: local.pages, externalRevision: snapshot.revision, externalPages: snapshot.pages, records }) + '\n';
+    if (Buffer.byteLength(output) > 750 * 1024)
+        throw Error('Project knowledge byte budget exceeded');
+    const target = path.join(root, projectKnowledgeFile);
+    if (check) {
+        if (read(projectKnowledgeFile) !== output)
+            throw Error('Stale project page knowledge; run build-public-versions.cjs');
+    }
+    else
+        fs.writeFileSync(target, output);
+    console.log('Project page knowledge: ' + local.pages.length + ' local, ' + snapshot.pages.length + ' external pages, ' + records.length + ' records' + (check ? ' verified' : ' generated'));
+}
 function main(argv) {
     const check = argv.includes('--check');
+    if (argv.includes('--check-project-knowledge')) {
+        projectKnowledge(true, argv);
+        return;
+    }
     verifyFonts();
     let count = 0;
     const update = (file, label, original, next, reason) => {
@@ -267,9 +424,10 @@ function main(argv) {
             }
         }
     }
+    projectKnowledge(check, argv);
     console.log('Public asset versions: ' + count + ' references' + (check ? ' verified' : ' updated'));
 }
-const api = { pages, translationPages, bridgePages, contentVersion, assetVersions, translationStamper, bridgeStamper };
+const api = { pages, translationPages, bridgePages, contentVersion, assetVersions, translationStamper, bridgeStamper, extractProjectPage, projectKnowledge };
 if (require.main === module)
     main(process.argv.slice(2));
 module.exports = api;

@@ -1,0 +1,844 @@
+{
+  "revision": "5a3781e79ee9e7219ddb767b2003295d1d7557c1",
+  "pages": [
+    "index.html",
+    "guide.html",
+    "glossary.html",
+    "dynamic-map.html",
+    "alternative.html",
+    "best-io-games.html",
+    "no-bots.html",
+    "embed.html",
+    "unblocked.html",
+    "privacy.html",
+    "changelog.html"
+  ],
+  "records": [
+    {
+      "title": "Expanding Land help: Expanding Land Help | Game Guide and Documentation (overview)",
+      "body": "Learn controls, game mechanics, dynamic maps, strategies and server features.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How to Get Good at IO Games — Cell Game Strategy Guide, Tips & Tricks | Expanding Land (overview)",
+      "body": "Master IO cell games with this complete strategy guide. Learn splitting techniques, virus mechanics, mass management, map positioning, and advanced tricks. Works for Expanding Land, Agar.io, and all cell IO games.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How to Get Good at IO Games",
+      "body": "The complete strategy guide for cell IO games. From beginner basics to advanced split techniques — everything you need to dominate the leaderboard.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 📋 Table of Contents",
+      "body": "Controls & Basics\nEarly Game — Surviving the First 30 Seconds\nSplitting — The Core Skill\nVirus Mechanics\nMass Management\nMap Positioning\nAdvanced Techniques\nExpanding Land–Specific Tips\nCommon Mistakes",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 1. Controls & Basics",
+      "body": "Before diving into strategy, make sure you know the controls. These are universal across most cell IO games:\nYour cell moves faster when smaller and slower when bigger . This speed difference is the foundation of all cell game strategy — it determines who can chase, who can escape, and when to fight.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 2. Early Game — Surviving the First 30 Seconds",
+      "body": "You spawn as a tiny cell. Your only goal right now is to grow without dying:\nEat dots (pellets) — they're everywhere and they're safe. Move through clusters of them.\nAvoid all other cells — anything bigger than you can eat you. Until you're mid-sized, run from everything.\nHug the edges — the center of the map has the biggest players. Stay near the edges where it's safer for small cells.\nWatch the minimap — if available, the minimap shows where big players are. Stay away from them.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 3. Splitting — The Core Skill",
+      "body": "Splitting is the single most important mechanic in cell games. When you press Space , your cell divides into two equal halves, and one half shoots toward your cursor.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: When to Split",
+      "body": "To eat a smaller player — if they're in range, splitting launches half your mass at them. You need to be roughly 2× their size to eat them after splitting.\nTo escape a bigger player — splitting makes you faster (smaller cells move quicker). Split away from danger.\nTo reach food clusters — split to quickly grab a clump of dots before someone else does.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: When NOT to Split",
+      "body": "When a bigger player is nearby — splitting makes you smaller, and your halves might be edible.\nWhen you're already split into many pieces — each additional split makes your cells smaller and more vulnerable.\nNear viruses — if your split half hits a virus and you're big, you'll pop into many tiny pieces.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: The 2× Rule",
+      "body": "You can only eat another cell if you're roughly 1.3× their mass . But after splitting, you lose half your mass to the other half. So to eat someone by splitting, you need to be approximately 2.6× their mass before the split.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 4. Virus Mechanics",
+      "body": "Viruses are the green spiky circles on the map. They're both a weapon and a shield:",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: As Defense",
+      "body": "Hide behind viruses — big players can't eat the virus without popping. If someone is chasing you, put a virus between you and them.\nBait splits near viruses — if a big player splits at you near a virus, their split half might hit the virus and pop.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: As Offense",
+      "body": "Feed viruses to shoot them — press W seven times into a virus to launch a new virus in that direction. If it hits a big player, they pop into ~16 pieces.\nVirus someone, then eat the pieces — this is one of the most satisfying plays in the game. Shoot a virus at a #1 player and eat the scattered pieces.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 5. Mass Management",
+      "body": "Your mass constantly decays — bigger cells lose mass faster. This creates natural pressure to keep eating:\nDon't get too big too fast — mass decay accelerates with size. The #1 player loses mass the fastest.\nEject mass ( W ) strategically — feed viruses, bait smaller players, or donate mass to allies.\nKnow when to split-kill vs. wait — sometimes it's better to wait for a player to come to you rather than splitting and losing your size advantage.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 6. Map Positioning",
+      "body": "Where you are on the map matters as much as how big you are:",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Corners",
+      "body": "Corners are death traps. If someone chases you into a corner, you have nowhere to run. Avoid corners unless you're the biggest on the map.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Edges",
+      "body": "Edges are safer than corners but still dangerous. Use edges as a wall — you can use them to trap smaller players who can't escape.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Center",
+      "body": "The center has the most food and the most players. It's high-risk, high-reward. Go center when you're mid-to-large. Avoid it when small.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Tricksplit",
+      "body": "A rapid double or triple split ( Space × 2–3 quickly) to launch a small piece far ahead. Used to eat someone who thinks they're out of your split range. Very risky — only use when you're confident in the kill.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Popsplit",
+      "body": "Run into a virus deliberately when a big player is chasing you. Your popped pieces scatter, and if you're lucky, the chaser eats the virus too and pops. Very situational, very satisfying.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Bait and Switch",
+      "body": "Pretend to be going one direction, then suddenly split the other way. Works against players who are following your movement to predict your split.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Anti-Team Awareness",
+      "body": "In games with anti-teaming (like Expanding Land), be careful about ejecting mass to other players. The anti-teaming system tracks feeding patterns — excessive mass sharing triggers penalties that make your cells decay faster.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 8. Expanding Land–Specific Tips",
+      "body": "Expanding Land has unique mechanics that change the strategy:\nCrowded arenas — check your surroundings before splitting.\nDynamic map — watch the expanding and contracting circular border .\nHuman players and server bots — Human players and server-controlled bots are counted separately; populations vary by arena.\n4-multibox limit — some players control up to 4 cells simultaneously. If you see coordinated cells, they might be multiboxing — be cautious.\nSpectator mode — use free-roam spectate (200+ slots) to watch top players and learn their positioning and split timing.\nGhost cells — when you die, a ghost shows where you died. Use this to avoid dangerous areas on respawn.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 9. Common Mistakes",
+      "body": "Splitting when you don't need to — the #1 mistake. Every split is a risk. Only split for a guaranteed eat or a necessary escape.\nIgnoring the minimap — you should be glancing at the minimap every few seconds. Big players move fast and can appear from off-screen.\nChasing small cells into ambushes — that tiny cell running away might be leading you into a bigger player or a virus.\nPlaying too passively — mass decays. If you just sit still and eat dots, you'll slowly shrink. You need kills to maintain your size.\nForgetting merge time — after splitting, your cells need time to merge. Don't split again until you've merged, or you'll be stuck as many tiny vulnerable pieces.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Ready to Practice?",
+      "body": "Practice against opponents and learn the controls, positioning and split timing.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 💻 For Webmasters: Embed Expanding Land",
+      "body": "Do you run a gaming blog or IO games directory? You can embed Expanding Land directly onto your website for free. Just copy and paste this iframe snippet into your HTML!\n🎮 Play Expanding Land — Free\nMore resources: Help Center · Players and bots · EL vs Agar.io · Changelog",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/guide.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: IO Games Glossary — 40+ Terms Every Player Should Know | Expanding Land (overview)",
+      "body": "Complete glossary of IO game terms: splitting, tricksplit, popsplit, virus, W, mass, multiboxing, teaming, anti-team, and more. Learn the language of Agar.io, Slither.io, and Expanding Land.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: IO Games Glossary",
+      "body": "40+ terms every IO game player should know. From basic controls to advanced techniques — the complete dictionary for Agar.io, Slither.io, Expanding Land, and all cell games.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: ⚪ Cell",
+      "body": "The circular blob you control in the game. Your cell grows by eating food dots and other smaller cells. In Agar.io and Expanding Land, you start as a tiny cell and try to become the biggest on the server.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: ⚖️ Mass",
+      "body": "The size/weight of your cell, displayed as a number. Higher mass = bigger cell. You gain mass by eating food, other players, or viruses (if big enough). You lose mass from natural decay over time — about 0.8% every 4 seconds in standard Agar.io rules.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🟢 Food / Pellets",
+      "body": "Small colored dots scattered across the map. Eating them gives you a small amount of mass (usually 1 per pellet). They respawn continuously, so there's always something to eat — especially useful in the early game when you're too small to eat other players.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🏆 Leaderboard",
+      "body": "The ranked list of the top players by mass, shown in the top-right corner. Getting on the leaderboard makes you a target — every ambitious player will come hunting for you. In Expanding Land, the leaderboard updates in real time across all 3840 players.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🔄 Spawn",
+      "body": "The act of entering the game as a new cell. When you spawn, you start with a small amount of mass at a random position on the map. After dying, you can respawn immediately with a new cell.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: ✂️ Split (Space)",
+      "body": "Press Space to split your cell into two halves. One half shoots forward at high speed — use this to catch smaller players who think they're out of range. You can split up to 16 times (creating 16 cell fragments). Split cells merge back together after a cooldown timer.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🟡 W (Eject Mass)",
+      "body": "Press W to eject a small blob of mass in the direction of your cursor. Uses: feeding teammates, shooting viruses (7 W presses = virus shot), baiting traps, or reducing your size to move faster. Each W press costs about 15-16 mass but the ejected blob is slightly smaller due to mass loss.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 👁️ Spectate",
+      "body": "Watch the game without playing. In Expanding Land, there are 200+ spectator slots with a free-roam camera — you can fly around the entire map and watch any player. Great for learning techniques from experienced players.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🟢 Virus",
+      "body": "The spiky green circles on the map. If you're bigger than a virus and touch it, you pop — your cell splits into many small pieces. If you're smaller, you can hide behind or inside a virus for protection. You can also shoot viruses at enemies by pressing W 7 times into a virus to launch a new one in that direction.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🔗 Merge / Recombine",
+      "body": "After splitting, your cell fragments will eventually merge back into one cell. The merge timer depends on your total mass — bigger cells take longer to merge. During the merge cooldown, your cells will overlap but not combine. Once the timer expires, they snap together.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 📉 Decay",
+      "body": "All cells lose mass over time. This is called decay, and it prevents any player from growing infinitely large. The decay rate in standard Agar.io and Expanding Land is about 0.8% of your mass every 4 seconds . Bigger cells decay faster in absolute terms — a 10,000 mass cell loses ~80 mass per tick, while a 100 mass cell loses less than 1.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 👻 Ghost Cells",
+      "body": "In Expanding Land, when you die your cells briefly appear as transparent \"ghost cells\" showing exactly where you were eaten. This helps you understand what happened and learn from your death — was it a split kill? A virus pop? A teammate feeding?",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🗺️ Map / Arena",
+      "body": "The playing field where all cells exist. In Agar.io, the map is a fixed size. In Expanding Land, the map dynamically scales from ¼× to 4× based on the number of active players — more players means a bigger arena, fewer players means a tighter map that keeps the action dense.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🎯 Tricksplit",
+      "body": "An advanced move where you split multiple times in rapid succession (double or triple split) to reach a target that seems too far away. By splitting your already-split cells, each piece shoots forward with momentum, extending your effective range far beyond a single split. Requires precise timing and cursor positioning.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 💥 Popsplit",
+      "body": "A technique where you intentionally eat a virus to split into many pieces, then immediately split again to eat a nearby enemy. The idea is that your many small cells from the virus pop + your split momentum lets you engulf an enemy who thought they were safe. High risk, high reward — you need enough mass to survive the pop.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🪤 Bait-and-Switch",
+      "body": "A strategy where you use a small piece of your split cell as bait. The enemy chases your small piece, not realizing your larger piece is positioned to split-eat them when they commit. Works best when you have 2 cells of different sizes.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🔫 Cannon / Self-Feed",
+      "body": "Rapidly pressing W to transfer mass from one of your cells to another. When you have two split cells, you can W from your smaller cell into your larger one to make it big enough to eat a nearby target. Also called \"self-feeding\" because you're feeding yourself across your own cells.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🚀 Virus Shot",
+      "body": "Pressing W into a virus 7 times launches a new virus in that direction. Use this offensively to pop large enemies, or defensively to create cover. Each W press into a virus costs mass, so 7 presses = about 100-110 mass total. The launched virus flies in a straight line until it stops.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: ➡️ Line Split",
+      "body": "Splitting in a straight line toward your target to maximize the distance your split cell travels. By positioning your cursor far away in a straight line from both your cell and the target, your split piece gets maximum velocity. Essential for long-range kills.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🤝 Teaming",
+      "body": "Two or more players cooperating to dominate the server. Teammates feed each other mass (W), coordinate virus attacks, and protect each other. Teaming is controversial — some consider it unfair in free-for-all modes. Expanding Land has an anti-teaming system that applies mass decay penalties to players who team excessively.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: ⚖️ Anti-Teaming",
+      "body": "A system that penalizes players for excessive teaming behavior. In Expanding Land, anti-teaming uses an exponential multiplier decay system (ported from Delta Server) — each action (virus pop, split, W press) increases a single multiplier value. Your effective decay is calculated as base_decay × pow(1.086, multiplier). The multiplier naturally decreases over time via a compensation constant, so normal play recovers automatically without any timers.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 📱 Multiboxing",
+      "body": "Playing with multiple browser tabs or accounts simultaneously, controlling several cells at once. In Expanding Land, multiboxing is allowed but regulated — each player can run up to 4 accounts . This gives skilled players the ability to multibox strategically while keeping the game fair.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🤖 Bots",
+      "body": "Automated players controlled by software rather than humans. In Expanding Land, server-controlled bots and human players are distinct populations. See the bot guide .",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🧱 Corner Trap",
+      "body": "Trapping a player in the corner of the map where they can't escape. The map border blocks movement, so if you're big enough and position yourself between an enemy and the corner, they have nowhere to go. One of the most reliable kill methods for experienced players.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🎮 Solo / FFA",
+      "body": "FFA stands for Free-For-All. Individual competitors play without assigned teams.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🐢 Slow Play",
+      "body": "A patient strategy where you avoid splitting unless you have a guaranteed kill. Instead of chasing every target, you grow by eating food and waiting for enemies to make mistakes. Slow players often survive longer and build up consistent mass. Especially effective in high-player-count arenas like Expanding Land.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🧩 Mod / Extension",
+      "body": "A browser extension that enhances the game with extra features: custom skins, minimap, zoom controls, macros, and more. Popular mods for Agar.io and Expanding Land include Legend Mod , Delta , and Agar2 .",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🎨 Skin",
+      "body": "A custom image displayed on your cell instead of the default color. Skins can be country flags, memes, logos, or custom artwork. In Agar.io, most skins require payment. In Expanding Land, skins are free through mod extensions like Legend Mod.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🏰 Clan",
+      "body": "A group of players who play together, usually identified by a shared tag in their name (e.g., [LC] for Legend Clan ). Clans often have their own Discord servers, practice sessions, and internal rankings.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🖥️ Private Server",
+      "body": "A game server run independently from the official Agar.io servers. Private servers can have custom rules, higher player limits, and different features. Expanding Land is a private server built from scratch in C, supporting up to 3840 players per arena.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🗺️ Dynamic Map",
+      "body": "Expanding Land's map automatically resizes based on the number of active players. More players = bigger map. Fewer players = smaller map. The map scales from ¼× to 4× of the standard size, keeping player density consistent regardless of how many people are online.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: ⚠️ Danger Zone",
+      "body": "When the Expanding Land map is contracting (shrinking), the outer ring becomes the \"danger zone.\" Players with cells in this area receive anti-team multiplier bumps (+0.01 per decay cycle). The danger zone encourages players to move toward the center as the map shrinks, preventing edge-camping.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 📊 Session Stats",
+      "body": "After dying in Expanding Land, you see your session statistics: time alive, highest mass reached, food eaten, and players eaten. These stats help you track your improvement over time and compare performance across sessions.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🔒 Coordinate Scrambling",
+      "body": "An anti-cheat feature in Expanding Land where the server sends different coordinate offsets to each player. This makes it impossible for cheat tools to read other players' exact positions from the network packets — each player's view is encoded differently.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🔐 WSS / TLS",
+      "body": "Encrypted WebSocket connections used by Expanding Land. All data between your browser and the game server is encrypted using TLS (the same technology that secures online banking). This prevents packet sniffing and man-in-the-middle attacks.\n🎮 Play Expanding Land — Free\nHelp Center · Strategy Guide · Best IO Games 2026 · EL vs Agar.io · Players and bots · Changelog",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/glossary.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expanding Land Dynamic Map | Expansion and Contraction (overview)",
+      "body": "How the circular arena changes during gameplay.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/dynamic-map.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expanding Land Dynamic Map | Expansion and Contraction",
+      "body": "Expanding Land uses a circular arena with a server-controlled border that can expand or contract during a session.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/dynamic-map.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expansion",
+      "body": "When the arena grows, additional space becomes available. Use the minimap to orient yourself.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/dynamic-map.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Contraction",
+      "body": "When the border contracts, move toward the remaining playable area. Follow in-game warning and danger indicators.\nGameplay guide · Play",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/dynamic-map.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expanding Land vs Agar.io | Free Browser Cell Game Alternative (overview)",
+      "body": "Compare cell-game mechanics, dynamic maps, gameplay modes and browser controls.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/alternative.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expanding Land vs Agar.io | Free Browser Cell Game Alternative",
+      "body": "Compare cell-game mechanics, dynamic maps, gameplay modes and browser controls.\nExpanding Land is an independent browser cell game inspired by familiar mechanics: move, collect food, grow, split and avoid larger opponents. It is not the official Agar.io service.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/alternative.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Dynamic circular arena",
+      "body": "The map expands and contracts during gameplay. Watch the border and use the minimap.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/alternative.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Multiplayer modes",
+      "body": "Play FFA or Teams on supported arenas. Human and server-controlled bot populations vary; see the player and bot guide .",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/alternative.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Controls and customization",
+      "body": "Legend Mod offers skins, themes and configurable controls. See features and the gameplay guide .",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/alternative.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Try both games",
+      "body": "Compare your own experience on your device. Latency and population vary by connection and server.\nPlay Expanding Land · Agar.io",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/alternative.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 15 Best IO Games in 2026 — Top Free Browser Games Ranked | Play Now (overview)",
+      "body": "The definitive list of the best IO games in 2026. From Agar.io to Slither.io, Diep.io to Expanding Land — ranked by gameplay, player count, and fun factor. All free, all browser-based.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 15 Best IO Games in 2026",
+      "body": "A selection of browser IO games. This guide is published by Expanding Land, which is included in the list. Rankings reflect editorial judgment, not independent performance measurements.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How We Ranked These Games (part 1)",
+      "body": "We evaluated each game on gameplay depth , active player count , performance , fairness (bots, pay-to-win), and fun factor . Every game on this list is free and playable in a browser.\nThe game that invented the IO genre in 2015. Eat smaller cells, avoid bigger ones, use viruses as weapons. Split to attack, eject mass to feed allies. Agar.io defined what an IO game is — and every cell game since has been measured against it. Still the most recognizable name in the space, though modern Agar.io struggles with bot-filled servers and microtransactions. Server limit is 200 players.\nThe game that made IO games mainstream. Control a snake, eat glowing dots, and grow longer. The catch: if your head touches another snake's body, you die — but they can eat your remains. Simple controls, addictive loop, and chaotic multiplayer with hundreds of",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How We Ranked These Games (part 2)",
+      "body": "players per server.\nExpanding Land is an independent browser cell game with a dynamic circular map, FFA and Teams modes and a C-based server. Human players and server-controlled bots are counted separately; populations vary by arena. Game guide .\nA tank shooter IO game with deep upgrade mechanics. Destroy shapes and other players to level up, then spend points on stats like bullet speed, body damage, reload, and movement. At level 45, you choose from dozens of tank classes — each with unique playstyles. One of the deepest IO games ever made.\nA 2D top-down battle royale in your browser. Loot weapons, find armor, fight in a shrinking circle — last player standing wins. Plays like a simplified PUBG or Fortnite without any download required. Multiple game modes including solo, duo, and squad.\nA fast-paced 3D first-person shooter entirely in",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How We Ranked These Games (part 3)",
+      "body": "the browser. Blocky graphics hide surprisingly deep FPS mechanics — bunny hopping, slide hopping, and snappy aim. Multiple classes, custom maps, and a built-in map editor. One of the most skill-demanding IO games.\nAnother browser-based battle royale, but more colorful and arcade-style than Surviv.io. Fast matches, diverse weapons, and seasonal events keep it fresh. Great for casual players who want battle royale without the commitment of a full game download.\nClaim territory by drawing shapes on the map. Leave your zone, draw a loop, and return to claim new land. But if anyone crosses your trail while you're outside your zone, you die. Simple concept, intense execution. Very satisfying when you pull off a massive land grab.\nAn animal-themed IO game where you evolve from a mouse to a dragon. Eat food and other players to grow, find water",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How We Ranked These Games (part 4)",
+      "body": "to survive, and evolve through 15+ animal tiers. Each tier has unique abilities — from diving to spitting fire. A creative twist on the growth formula.\nA multiplayer Pictionary game. One player draws, everyone else guesses the word. Hilarious with friends, surprisingly fun with strangers. No skill ceiling — terrible artists are often the funniest. Perfect party game that runs in any browser.\nFly a plane, collect weapons, and dogfight other players. Fast-paced aerial combat with power-ups scattered across the map. Simple to learn but mastering the flight physics takes practice. Great for quick adrenaline sessions.\nYou're a black hole. Move through a city, swallow objects to grow bigger, then swallow buildings, cars, and other players' holes. Timed rounds create urgency. The physics engine is oddly satisfying — watching a skyscraper slide",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: How We Ranked These Games (part 5)",
+      "body": "into your hole never gets old.\nA flashier take on the Slither.io formula. Your worm eats candy to grow, and the visual effects are more colorful and polished. Power-ups add variety — magnets, speed boosts, and lock abilities. A good choice if you like Slither but want something that feels more modern.\nAn IO game meets real-time strategy. Build a base, recruit soldiers, archers, and knights, then lead your army against other players. Resource management meets army combat in a browser-friendly package. Unique in the IO space for its strategy depth.\nA 3D first-person shooter where everyone is an egg. Yes, eggs with guns. Despite the absurd premise, it's a genuinely fun FPS with multiple classes (scrambler, eggsploder, etc.), custom maps, and fast respawns. The humor factor makes it a hit with younger audiences.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Quick Comparison: Top 5 Cell/Growth Games",
+      "body": "Game\nMax Players\nBots\nMap Type\nCost\nAgar.io\n200\nMany\nFixed\nFree + MTX\nExpanding Land\nVaries by arena\nServer bots\nDynamic\nFree\nSlither.io\n500+\nSome\nFixed\nFree (ads)\nMope.io\n~100\nSome\nFixed\nFree (ads)\nWormate.io\n~200\nSome\nFixed\nFree (ads)",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: What Makes a Great IO Game?",
+      "body": "The best IO games share a few things: instant access (no download), simple controls (mouse + 1–2 keys), deep mechanics (easy to learn, hard to master), and real competition . The ones that add bots or pay-to-win mechanics always lose their communities eventually.\nChoose games based on gameplay, community, device compatibility and current server conditions.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 💻 For Webmasters: Embed Expanding Land",
+      "body": "Do you run a gaming blog or IO games directory? You can embed Expanding Land directly onto your website for free. Just copy and paste this iframe snippet into your HTML!\n🎮 Try Expanding Land — Play Free\nMore: Help Center · Strategy Guide · Players and bots · Changelog",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/best-io-games.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expanding Land: Human Players, Bots and Fair Play (overview)",
+      "body": "Understand human players, server-controlled bots and external automation in Expanding Land.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/no-bots.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Human players and server bots",
+      "body": "Expanding Land arenas can contain human players and server-controlled bots. The in-game counters distinguish these populations. Counts change during play and differ by arena.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/no-bots.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: External automation",
+      "body": "Server-controlled bots are distinct from automated clients operated by players. Check the current terms of service and server rules before using automation.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/no-bots.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Play the game",
+      "body": "Learn movement and splitting in the gameplay guide .\nPlay Expanding Land",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/no-bots.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Embed Expanding Land | Browser IO Game Widget (overview)",
+      "body": "Embed the Expanding Land browser game on your website using an iframe.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Embed Expanding Land",
+      "body": "Add the free IO game to your website or gaming portal. 100% FREE MULTIPLAYER",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 🎮 Live Preview",
+      "body": "Start the interactive game preview on demand so reading or copying embed snippets uses no background network or canvas resources.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Full Page",
+      "body": "width=\"100%\" height=\"100vh\"",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Large Widget",
+      "body": "960 × 600 px",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Medium Widget",
+      "body": "800 × 500 px",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Sidebar",
+      "body": "400 × 600 px",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/embed.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Play Expanding Land in Your Browser | Device and Network Guide (overview)",
+      "body": "Learn how to open Expanding Land in a compatible browser. Access depends on your network rules and device.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/unblocked.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Play Expanding Land in Your Browser",
+      "body": "Play a multiplayer cell game in a compatible browser. Access depends on your device and network policy.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/unblocked.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Browser and network requirements",
+      "body": "Expanding Land uses web browser technology and a server connection. A school or workplace may restrict gaming sites; follow its acceptable-use policy. Availability cannot be guaranteed on a filtered network.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/unblocked.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Game mechanics",
+      "body": "Expanding Land is an independent multiplayer browser cell game with a circular map that expands and contracts. Human and server-controlled bot populations vary by arena.\nGameplay guide · Dynamic map · Players and bots",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/unblocked.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Privacy Policy - Expanding Land (overview)",
+      "body": "Privacy policy for Expanding Land and Legend Mod services. Learn how we handle your data, cookies, and third-party services.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Privacy Policy",
+      "body": "Last updated: March 18, 2026\nThis is a translation for your convenience. The English version of this policy is the binding one.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 1. Introduction",
+      "body": "Expanding Land (\"we\", \"us\", or \"our\") operates the website expanding.land and related services including the Legend Mod browser extension. This Privacy Policy explains how we collect, use, and protect your information.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 2. Information We Collect",
+      "body": "Account Data: When you sign in with Google, we receive your display name, email address, and profile picture. We do not store your Google password.\nGame Data: In-game statistics such as scores, mass, and gameplay metrics are collected to provide leaderboards and game features.\nTechnical Data: Browser type, IP address, and connection metadata are used for security, anti-cheat measures, and server performance.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 3. How We Use Your Information",
+      "body": "To authenticate your identity and provide access to game features\nTo display your profile and scores on leaderboards\nTo maintain server security and prevent cheating\nTo improve our services and fix bugs",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 4. Third-Party Services",
+      "body": "We use Google OAuth for authentication. When you sign in with Google, Google's Privacy Policy applies to the data they process. We only receive the information you authorize during sign-in.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 5. Data Storage & Security",
+      "body": "Your data is stored securely and transmitted using encrypted connections (HTTPS/WSS). We retain account data only as long as your account is active. Game statistics may be retained for leaderboard purposes.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 6. Your Rights",
+      "body": "You may request deletion of your account data at any time\nYou can revoke Google sign-in access from your Google Account settings\nYou can play as a guest without signing in",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 7. Children's Privacy",
+      "body": "Our services are not directed at children under 13. We do not knowingly collect personal information from children under 13.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 8. Changes to This Policy",
+      "body": "We may update this Privacy Policy from time to time. Changes will be posted on this page with an updated revision date.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: 9. Contact",
+      "body": "For questions about this Privacy Policy, please contact us through our Discord server .\n← Back to Help",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/privacy.html",
+      "archival": false
+    },
+    {
+      "title": "Expanding Land help: Expanding Land Changelog & Updates — New Features, Fixes & Improvements (overview)",
+      "body": "Expanding Land changelog — latest updates, new features, bug fixes, and server improvements for the free browser IO game. Human and server-controlled bot populations vary by arena.",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 1)",
+      "body": "Latest updates and improvements to Expanding Land\nExpanding Land Cinematic Death & FX Pipeline — integrated client-side cinematic death sequence into standard packet handlers. Includes particle bursts, eater pulse effect, camera screen shake, and 600ms player absorption animation.\nVirus Jelly Physics — updated virus renderer to support dynamic jelly spring physics while maintaining jagged spike boundaries.\nClient Connection & Skin Loading Stability — added backoff/capping on auto-reconnect loops, color gradient fallbacks for missing skins, and lock protection against grey transit cells.\nFixed spectator cell color mismatch — spectators could see a player's cells rendered with different colors after a skin loaded via login. Root cause: server_invalidate_player_cells() only invalidated active (alive) players' view caches, never touching",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 2)",
+      "body": "spectator view state ( spec_view_state , center_spec_view_state ). Old cells kept the no-skin appearance while new splits showed the skin, creating a two-tone visual\nInvalidation now covers all three viewer paths: individual (alive + free-roam spectators via connected_ids ), grouped spectators, and center spectators\nAlso clears view_state[] when removing cells from client_nodes , ensuring the diff engine classifies re-added cells as ADD (with full skin/name) instead of UPDATE\nDeferred view_state clearing — server_remove_cell() no longer iterates all connected players to clear visibility state per removal. Clearing is deferred to server_alloc_cell() at reuse time. Eliminates O(connected × removed) random cache-cold writes per tick\nSingle quadtree rebuild per tick — merged the two separate server_rebuild_quadtree() calls (post-movement and",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 3)",
+      "body": "post-spawn) into a single rebuild after all mutations are complete. Saves ~0.3–0.5ms per tick at 5000+ dynamic cells\nIncremental food grid — added fg_remove() for O(1) bucket removal. Food eat/spawn now use incremental insert/remove instead of triggering a full rebuild of 4000+ entries. Full rebuild only triggers on border change (map resize)\nEjected rigid body early-out — the ejected-vs-ejected push-apart loop now skips entirely when moving_count == 0 (no cells in flight). Avoids scanning all dynamic_nodes on quiet ticks\nAnti-teaming system rewritten — replaced the legacy discrete event-based system (64-event array per player, 788 bytes/player) with a Delta Server-style exponential decay multiplier (single float, 8 bytes). Each teaming action bumps a multiplier; decay = base × pow(1.086, multiplier). Recovery is automatic via a",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 4)",
+      "body": "compensation constant (-0.005/cycle). ~780 bytes saved per player (~3MB for 3840 players).\nNew config parameters: at_extra_decay_base , at_compensation , at_split_loss , at_eject_loss , at_virus_pop_loss , at_danger_loss\nOpcode 0xCA (202) updated to report the new multiplier value while maintaining backward-compatible wire format\nFixed spectator #1 follow flickering — viruses and cells near the viewport edge no longer blink in and out. Root cause: the grouped spectator viewbox had no true hysteresis — the same 600px padding was used for both adding and removing cells, so natural scale/center jitter from the followed player caused edge cells to oscillate between visible/invisible every tick\nImplemented asymmetric hysteresis: cells enter visibility at 600px viewport padding but only leave at 1200px, creating a 600px dead zone that absorbs",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 5)",
+      "body": "camera jitter\nAdded EMA smoothing to spectator scale (15% weight per tick) to dampen per-tick fluctuations from eating, decaying, splitting, and merging\nLive server status endpoint: GET /status returns real-time JSON with player count, spectators, uptime, and map scale\nLegendMod homepage now shows live ONLINE/OFFLINE badge with dynamic player counts fetched from the game server\nMap scale indicator: displays current map tier (1/4, 1/2, 1×, 2×, up to 8×) in real time\nStatus updates run on the accept thread with lock-free volatile reads — zero impact on game loop performance\nFixed cell flickering/blinking during spectate — MAX_QUERY_NODES increased 8× (8192→65536) to prevent non-deterministic viewport truncation\nview_state cleared on every spectate mode transition, fixing one-frame blinks from stale add/update classification\nFixed stale",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 6)",
+      "body": "leaderboard — disconnected players/bots no longer persist on the leaderboard. Server now sends an empty leaderboard packet (count=0) when all players leave\nNew embed page — gaming portals can now embed Expanding Land on their websites with a simple iframe snippet\nMAX_VIEW_NODES limit (16384) prevents OOM crashes during extreme zoom-out while keeping 30× headroom for spectators\nViewport culling now sends only visible nodes — eliminates FPS drops when zoomed out on large maps\nConditional logout: auto-signs out when joining a private server that isn't Expanding Land, preventing opcode 102 conflicts\nLogin buttons (Facebook, Google, Discord) are now disabled on unsupported server types\nFixed cell color inconsistencies under high bot density by including name/skin data in update packets\nCell merging logic restored and stabilized under",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 7)",
+      "body": "high-density scenarios\nPlayer identity now consistent across cell updates (name + skin in every packet)\nMobile touch controls: \"Stop Where Finger Was\" mode fully restored\nMultibox auto-spectate fix ported to TypeScript branch\nFull Map spectate button now triggers legendmod.sendAction(56) on EL servers\nFixed game disconnects on imsolo/agar2 servers when logging in via Google or Facebook\nLogin opcode 102 now conditionally skipped for legacy servers\nEncrypted WebSocket connections enforced across all server types\nPure C server engine achieving ~5ms tick time (8× faster than Node.js)\n3840 concurrent real players per arena — zero bots\nResizable map system: 0.25× to 8× dynamic scaling based on player count\n200+ spectator slots with free-roam camera\nAnti-teaming system with exponential decay multiplier (Delta Server architecture)\nGhost cells on",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    },
+    {
+      "title": "Expanding Land help: 📋 Changelog (part 8)",
+      "body": "death — see where you died\nSession stats: time alive, highest mass, food eaten, players eaten\nFull Legend Mod, Delta, and Agar2 compatibility\nAndroid APK support via WebView wrapper\nDiscord OAuth login integration",
+      "scope": "Expanding Land help",
+      "url": "https://help.expanding.land/changelog.html",
+      "archival": true
+    }
+  ]
+}
