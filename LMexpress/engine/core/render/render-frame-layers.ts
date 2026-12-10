@@ -637,7 +637,7 @@
                     /* the Canvas2D cursor bubbles and line split guide (no PixiJS layer: _pxO) */
                     (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker) ||
                     (!_pxO && LM.lineSplitActive) ||
-                    (!_pxO && this._spawnEffect && this._spawnEffect.active) || (!_pxO && (_deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length))) ||
+                    (!_pxO && ((this._spawnEffects && this._spawnEffects.hasActive()) || (this._spawnEffect && this._spawnEffect.active))) || (!_pxO && (_deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length))) ||
                     (!_pxO && window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
             if (_lmFgOn) {
                 this._lmFitOverlay();

@@ -441,6 +441,10 @@
                 this._lmGhostRows = null;
                 this._lmProtoEpoch = (this._lmProtoEpoch || 0) + 1;
             }
+            if (typeof drawRender !== 'undefined' && drawRender) {
+                if (!keepSp && typeof drawRender._lmResetSpawnEffects === 'function') drawRender._lmResetSpawnEffects();
+                else if (keepSp && typeof drawRender._lmClearPendingSpawn === 'function') drawRender._lmClearPendingSpawn(1);
+            }
             this._lmWorldResetLast = { scope: scope, why: why };
         },
         /* Ends multibox: closes the multibox units only (player true) and gives the focus back to

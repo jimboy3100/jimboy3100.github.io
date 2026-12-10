@@ -55,6 +55,7 @@ interface LmDyingLight {
     virusTexture(): string | null;
     /* a frozen list */
     particlePalette(): readonly string[] | null;
+    spawnStyle?(): { numRays?: number; glow?: boolean } | null;
     effect(name: string): boolean;
     setEffect(name: string, on: boolean): boolean;
     hasForegroundFx(): boolean;

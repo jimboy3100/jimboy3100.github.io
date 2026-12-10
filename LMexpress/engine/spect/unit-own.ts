@@ -156,6 +156,9 @@
                 loadMultiCellSkin(this)
                 if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerSpawned', this)
             }
+            if (this.player === true && this.active === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnUnitSpawn === 'function') {
+                drawRender._lmOnUnitSpawn(this);
+            }
             return true;
         },
 
@@ -198,6 +201,7 @@
             this.playerCellIDs = [];
             /* and this unit's merge timing (the other units and the main player keep theirs) */
             if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
+            if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function') drawRender._lmClearPendingUnit(this);
         },
 
         /** @param {LmCell} cell */

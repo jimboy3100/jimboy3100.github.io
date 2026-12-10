@@ -1908,6 +1908,8 @@ class Spect {
         var wasAlive = this.player === true && this.active === true, wasActive = window.multiboxPlayerEnabled === this.number;
         var died = wasAlive && reason === 'death';
         this.active = false;
+        if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function')
+            drawRender._lmClearPendingUnit(this);
         this._lmElDecay = { active: false };
         this._lmElDecayAt = 0; /* its decay stats were this life's */
         /* a focus it waited for ends with the life (a choice of it too) */

@@ -180,6 +180,7 @@
                 } catch (ogarcloseconlabel) { }
                 window.Socket3 = null;
             }
+            if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingSpawn === 'function') drawRender._lmClearPendingSpawn(1);
         },
         closeSLGConnection() { },
         reconnect() {
@@ -2487,6 +2488,21 @@
                 if (sp.mapOffsetFixed && yFlipped && Number.isFinite(sp.playerY)) sp.playerY = legendmod.translateY(sp.playerY);
             }
             var H = window._lmHooks; if (H && H.has('mapFlip')) H.emit('mapFlip', { conn: legendmod, x: xFlipped, y: yFlipped }); /* B008: the Director's own points */
+            /* 5b-fx. Active spawn bursts: stored in the renderer's centred world frame; translate with Rotate Map */
+            if (typeof drawRender !== 'undefined' && drawRender) {
+                if (drawRender._spawnEffects && typeof drawRender._spawnEffects.rotate === 'function') {
+                    drawRender._spawnEffects.rotate(function (x, y) {
+                        return {
+                            x: xFlipped && Number.isFinite(x) ? legendmod.translateX(x) : x,
+                            y: yFlipped && Number.isFinite(y) ? legendmod.translateY(y) : y
+                        };
+                    });
+                }
+                if (drawRender._spawnEffect && drawRender._spawnEffect.active) {
+                    if (xFlipped && Number.isFinite(drawRender._spawnEffect.x)) drawRender._spawnEffect.x = legendmod.translateX(drawRender._spawnEffect.x);
+                    if (yFlipped && Number.isFinite(drawRender._spawnEffect.y)) drawRender._spawnEffect.y = legendmod.translateY(drawRender._spawnEffect.y);
+                }
+            }
             /* 5c. the minimap trails (drawn positions of the last minute): P1's and each unit's */
             /** @param {{ x: number, y: number }[] | null | undefined} trail */
             var flipTrail = function (trail: { x: number, y: number }[] | null | undefined) {

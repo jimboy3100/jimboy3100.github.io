@@ -74,6 +74,10 @@
             }
             this._lmOri = state;
             this.ghostFixed = state === 'VERIFIED';
+            if (this.player === true && this.active === true && this.transformReady() &&
+                typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnUnitSpawn === 'function') {
+                drawRender._lmOnUnitSpawn(this);
+            }
             /* RA-06-01: clear derived food links as soon as the source no longer feeds. */
             if (changed && state !== 'VERIFIED' && typeof lmFoodSyncSource === 'function')
                 lmFoodSyncSource(this.number);

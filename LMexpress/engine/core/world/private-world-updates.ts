@@ -41,6 +41,7 @@
                 if (this.playerNick && !cellObj.targetNick) cellObj.targetNick = this.playerNick;
                 indexedPush(this.playerCells, cellObj, '_playerIdx');
                 lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
+                if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnMainOwnCell === 'function') drawRender._lmOnMainOwnCell(this, cellObj);
             }
         },
         /* An own cell whose record now names another account (not one of our tab ids), or that a

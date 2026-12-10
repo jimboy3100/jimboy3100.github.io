@@ -52,7 +52,6 @@
     ]);
     /* the death particles' colours while on (a fixed few: the particle picture cache stays small) */
     var PARTICLES = Object.freeze(['#a12b30', '#6e1a1d', '#3b0d10']);
-    var SPAWN_COLOUR = '#a12b30';
     /* each effect can be suppressed on its own (setEffect); none of them does any work while off */
     var FX = { variants: true, particles: true, spawn: true, gameOver: true, threat: true, virus: true };
     /* the infected virus picture (manifest effects: virus, 150 px), drawn by the renderers
@@ -108,8 +107,6 @@
     var byNick = new Map(); /* nick -> design key, at most 512 names, emptied on disable */
     /** @type {Map<unknown, string>} */
     var byCell = new Map(); /* lmCellIdentity -> design key, at most 4096 cells, emptied with byNick */
-    /** @type {((e: LmEventBase & { readonly source?: ConnectionId }) => void) | null} */
-    var onSpawn = null, /** @type {'spawn' | 'playerSpawned'} */ spawnEv = 'spawn', spawnTimer = 0, burstAt = 0;
     /* A replay recorded with the theme on (replayLook): rp is its recorded look { i, cy, ck } (the
      * intensity, the Day and night setting, the director's clock at the replay position), read by
      * the director instead of the player's. scoped: this activation was made only for the replay
@@ -341,42 +338,9 @@
         else
             d.documentElement.classList.remove('lm-dl-go');
     }
-    /* the existing spawn burst (drawRender.startSpawnBurst) in the theme's colour at the own
-     * spawn. Expanding Land / Legend World start their own; nothing in a replay, the practice
-     * arena or with Reduced motion. The point is the own cells' centre in the frame the burst is
-     * drawn in (the cells' own coordinates; getPlayerX() adds mapOffsetX, which put the burst off
-     * the player on a server whose border is not centred). No own cell yet: one try 150 ms later.
-     * With the multibox players' events (playerSpawned) it is the player that spawned: src is its
-     * connection number (0 the main player) and its own cells give the point, so a unit's spawn
-     * is not drawn at the main player. */
-    /** @param {number} g @param {boolean} again @param {number} src */
-    function spawnBurst(g, again, src) {
-        spawnTimer = 0;
-        if (g !== generation || state !== 'on' || !FX.spawn)
-            return;
-        var dr = W.drawRender, lm = W.legendmod, ms = W.defaultmapsettings;
-        if (!lm || !dr || typeof dr.startSpawnBurst !== 'function')
-            return;
-        if (lm.isLegendWorld || lm.serverType === 'expandingland' || (ms && ms.reducedMotion) || sysCalm() ||
-            (W.LMPractice && W.LMPractice.on) || W._lmEvReplayOn)
-            return;
-        var pc = src ? unitCells(src) : lm.playerCells, n = 0, x = 0, y = 0;
-        for (var i = 0; pc && i < pc.length; i++) {
-            if (!pc[i] || pc[i].removed)
-                continue;
-            x += +pc[i].x;
-            y += +pc[i].y;
-            n++;
-        }
-        if (!n || !isFinite(x) || !isFinite(y)) {
-            if (!again)
-                spawnTimer = setTimeout(function () { spawnBurst(g, true, src); }, 150);
-            return;
-        }
-        dr.startSpawnBurst(x / n, y / n, SPAWN_COLOUR);
-        burstAt = dr._spawnEffect ? dr._spawnEffect.startTime : 0;
-    }
-    /* the system asks for reduced motion: no burst either, as with Legend's Reduced motion */
+    /* the existing spawn burst controller (drawRender._spawnEffects) owns scheduling, position,
+     * coordinates, and each player's effective cell colour (#169). Dying Light supplies only
+     * optional non-colour styling via spawnStyle() and never starts or cancels bursts independently. */
     function sysCalm() {
         try {
             return !!(W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -385,58 +349,13 @@
             return false;
         }
     }
-    /* the own cells of a multibox unit (its connection number) from the players' registry
-     * (lmMbPlayers; else window.spects for a unit of an older spect.js), once its cells are on
-     * this map (transformReady); else null */
-    /** @param {number} src */
-    function unitCells(src) {
-        var reg = W.lmMbPlayers, sp = reg && typeof reg.getBySource === 'function' ? reg.getBySource(src) : null, list = W.spects;
-        for (var i = 0; !sp && list && i < list.length; i++)
-            if (list[i] && list[i].player === true && +list[i].number === src)
-                sp = list[i];
-        if (!sp || sp.player !== true || typeof sp.getOwnPlayerCells !== 'function')
-            return null;
-        if (typeof sp.transformReady === 'function' && !sp.transformReady())
-            return null;
-        return sp.getOwnPlayerCells();
-    }
-    /* the players' spawn event: playerSpawned (every player of ours, with its connection number),
-     * else (an older core) spawn, the main player's */
-    /** @returns {'playerSpawned' | 'spawn'} */
-    function spawnEvent() { return typeof W.lmMbPlayerEvent === 'function' ? 'playerSpawned' : 'spawn'; }
-    /** @param {number} g */
-    function startFx(g) {
+    /** @param {number} _g */
+    function startFx(_g) {
         syncGameOver();
-        if (onSpawn || !W.LMEvents || typeof W.LMEvents.on !== 'function')
-            return;
-        spawnEv = spawnEvent();
-        onSpawn = function (e) {
-            if (spawnTimer)
-                clearTimeout(spawnTimer);
-            spawnTimer = 0;
-            /* the event's own context (practice / replay); older cores: the flags in spawnBurst */
-            if (e && e.context && e.context !== 'live')
-                return;
-            /* source: absent before the multibox players' events (NaN: not > 0) */
-            spawnBurst(g, false, e && +(e.source) > 0 ? +(e.source) : 0);
-        };
-        W.LMEvents.on(spawnEv, onSpawn);
     }
     function stopFx() {
-        var f = onSpawn;
-        onSpawn = null;
         byNick.clear();
         byCell.clear();
-        safeCleanup('spawn listener', function () { if (f && W.LMEvents && typeof W.LMEvents.off === 'function')
-            W.LMEvents.off(spawnEv, f); });
-        if (spawnTimer)
-            clearTimeout(spawnTimer);
-        spawnTimer = 0;
-        /* a burst of ours still showing ends with the theme (another one is left alone) */
-        var fx = W.drawRender && W.drawRender._spawnEffect;
-        if (burstAt && fx && fx.active && fx.startTime === burstAt && fx.color === SPAWN_COLOUR && fx.el === false)
-            fx.active = false;
-        burstAt = 0;
     }
     /* a player's design: by name (the same for all of its cells and copies), kept for the
      * activation; a short FNV-1a over the name, once per name */
@@ -1052,6 +971,15 @@
         particlePalette: function () {
             var lm = W.legendmod;
             return state === 'on' && FX.particles && !(lm && lm.gameMode === ':teams') ? PARTICLES : null;
+        },
+        /* optional non-colour styling parameters for SpawnEffectController (never overrides player colour) */
+        spawnStyle: function () {
+            if (state !== 'on' || !FX.spawn || sysCalm())
+                return null;
+            var ms = W.defaultmapsettings;
+            if (ms && ms.reducedMotion)
+                return null;
+            return { numRays: 16, glow: true };
         },
         /* an effect is on: variants, particles, spawn, gameOver, threat (the director's red edge),
          * virus (the virus picture) */

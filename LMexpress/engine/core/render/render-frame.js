@@ -1654,8 +1654,8 @@
              * context, the merge sound and the edge arrows; returns at once while all are off */
             if (window.LMHudHelpers)
                 window.LMHudHelpers.frame(this, _lmFxCtx, LM);
-            /* Expanding Land: spawn burst effect (drawn above cells) */
-            if (this._spawnEffect && this._spawnEffect.active) {
+            /* Expanding Land / Legend Mod: spawn burst effect(s) (drawn above cells) */
+            if ((this._spawnEffects && this._spawnEffects.hasActive()) || (this._spawnEffect && this._spawnEffect.active)) {
                 this.drawSpawnEffect(_pxO || _lmFxReal);
             }
             /* ── Death particle burst rendering ──

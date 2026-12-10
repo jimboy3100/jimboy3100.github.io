@@ -36,6 +36,7 @@ interface Window {
      * their parts into it; legendmod2 is the old name scripts read, the same object */
     drawRender: DrawRender;
     legendmod2: DrawRender;
+    LmSpawnEffectController?: { new(): LmSpawnEffectController };
     /* the part timers of the bench (developers/tests/lib/bench-scene.js; the page leaves it unset):
      * renderFrame times its grid, jelly and rings/HUD parts with b(name) -> id (-1: not timed), e(id) */
     _lmScope?: LmRenderScope | null;
@@ -433,12 +434,64 @@ interface LmElMapDeform {
     centerX: number; centerY: number; halfW: number; halfH: number;
     debrisCarry: number;
 }
-/* the spawn burst (render-el-map.js _spawnEffect); el: Expanding Land's own burst, whose first
- * frame also ends that server's death cinematic */
+interface LmSpawnPointIdentity {
+    slot: number;
+    source: number;
+    slotEpoch: number;
+    socketGeneration: number;
+    life: number;
+}
+interface LmSpawnPoint extends LmSpawnPointIdentity {
+    x: number;
+    y: number;
+    color: string;
+}
+interface LmSpawnPendingState extends LmSpawnPointIdentity {
+    isEl: boolean;
+    pendingAt: number;
+}
+interface LmSpawnEffectOptions {
+    slot?: number | undefined;
+    source?: number | undefined;
+    slotEpoch?: number | undefined;
+    socketGeneration?: number | undefined;
+    life?: number | undefined;
+    numRays?: number | undefined;
+    duration?: number | undefined;
+    el?: boolean | undefined;
+    practiceOrReplay?: boolean | undefined;
+}
+interface LmSpawnBurstRenderOpts {
+    numRays?: number | undefined;
+    duration?: number | undefined;
+    el?: boolean | undefined;
+}
+interface LmSpawnEffectController {
+    readonly duration: number;
+    readonly numRays: number;
+    readonly maxEffects: number;
+    readonly pendingMaxAge: number;
+    spawn(p: LmSpawnPoint, enabled: boolean, now?: number, opts?: LmSpawnBurstRenderOpts): boolean;
+    spawnManual(worldX: number, worldY: number, color?: string, now?: number, opts?: LmSpawnBurstRenderOpts): LmSpawnEffect;
+    setPending(p: LmSpawnPointIdentity & { isEl?: boolean }, now?: number): boolean;
+    getPending(slot: number, now?: number): LmSpawnPendingState | null;
+    clearPending(slot: number, match?: Partial<LmSpawnPointIdentity>): boolean;
+    clearPendingAll(): void;
+    prune(now?: number): void;
+    hasActive(now?: number): boolean;
+    getEffects(): readonly LmSpawnEffect[];
+    draw(paint: (fx: LmSpawnEffect, t: number) => void, now?: number): void;
+    rotate(transform: (x: number, y: number) => { x: number; y: number }): void;
+    reset(): void;
+}
+/* the spawn burst (render-el-map.js _spawnEffect / _spawnEffects); el: Expanding Land's own
+ * burst, whose first frame also ends that server's death cinematic */
 interface LmSpawnEffect {
     active: boolean; startTime: number; x: number; y: number;
     color: string; duration: number; numRays: number;
     el?: boolean;
+    slot?: number; source?: number; slotEpoch?: number; socketGeneration?: number; life?: number;
+    glow?: boolean;
 }
 
 /* settings/theme-presets.js: the Expanding Land death cinematic (null: none); LmElDeathVisual is
@@ -1489,7 +1542,15 @@ interface DrawRender {
     updateLegendWorldMapDebris(dt: number): void;
     drawLegendWorldMapDebris(ctx: CanvasRenderingContext2D): void;
     _spawnEffect: LmSpawnEffect;
-    triggerSpawnEffect(worldX: number, worldY: number, color?: string): void;
+    _spawnEffects: LmSpawnEffectController;
+    _lmSpawnFxEnabled(isPracticeOrReplay?: boolean): boolean;
+    _lmOnMainSpawnAck(conn: LmConnection | null | undefined, app?: LmApplication | null): boolean;
+    _lmOnMainOwnCell(conn: LmConnection | null | undefined, cell?: LmCell | null): boolean;
+    _lmOnUnitSpawn(sp: LmMbUnit | null | undefined): boolean;
+    _lmClearPendingSpawn(slot: number): void;
+    _lmClearPendingUnit(sp: LmMbUnit | null | undefined): void;
+    _lmResetSpawnEffects(): void;
+    triggerSpawnEffect(worldX: number, worldY: number, color?: string, opts?: LmSpawnEffectOptions): void;
     startSpawnBurst(worldX: number, worldY: number, color?: string): void;
     drawSpawnEffect(ctx: CanvasRenderingContext2D): void;
     /* ---- render-pixi-shape-pack.js: helper rings, multibox / selected rings, bubbles and

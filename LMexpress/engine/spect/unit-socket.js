@@ -436,6 +436,8 @@
             catch (e) {
                 err = err || e;
             }
+            if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function')
+                drawRender._lmClearPendingUnit(this);
             if (err)
                 console.error('[SPECT] Unit ' + this.number + ': error while closing (cleanup done):', err);
             /* a spectator's written state: connecting (the give-up below writes failed) */
@@ -652,6 +654,8 @@
             catch (e) {
                 err = err || e;
             }
+            if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function')
+                drawRender._lmClearPendingUnit(this);
             this.closedByUser = true;
             /* lifecycle: closed for good (Remove Player, multibox off, the end of the main session, a captcha) */
             this._lmUnitSync('remove');

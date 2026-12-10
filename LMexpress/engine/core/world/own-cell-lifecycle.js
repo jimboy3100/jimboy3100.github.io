@@ -266,6 +266,8 @@
             this.playerRawServerColor = rawServerColor;
             indexedPush(this.playerCells, cell, '_playerIdx');
             lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
+            if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnMainOwnCell === 'function')
+                drawRender._lmOnMainOwnCell(this, cell);
         },
     });
     window._lmCore_world_own_lifecycle = true;

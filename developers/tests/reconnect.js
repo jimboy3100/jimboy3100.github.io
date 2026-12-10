@@ -7520,6 +7520,115 @@ pending.push((async () => {
     }
     check('drawSpawnEffect: a clock set back during the spawn burst restarts it from then (no negative radius, no throw, ended 1.4 s later); a throwing paint restores its save', threw === 0 && bad === 1 && rebased && ended && depth === 0 && !leaked, JSON.stringify({ threw, bad, rebased, ended, depth, leaked }));
 })();
+/* #169: unified spawn controller policy (master spawnWaveEffect, reduced-motion, Practice/Replay,
+ * EL death-screen cleanup with visuals off, Dying Light non-colour styling without override or cancel,
+ * bounded 48-item capacity, Canvas2D & PixiJS stand-in painting, and render-frame over-cell gate) */
+(function spawnControllerPolicyAndTheme() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    let clock = 50000;
+    let prefReduced = false;
+    const ms = { spawnWaveEffect: true, reducedMotion: true, dyingLight: true };
+    const lm = { isLegendWorld: false, serverType: 'agario', gameMode: ':ffa', play: true, _connectSeq: 1, _lmLife: 1, playerCells: [], playerColor: null };
+    let dlEnabled = false, dlSpawnFx = true;
+    const gCtx = {
+        console: { log() { }, warn() { }, error() { } },
+        Math, Number, Object, Array, Map, Set, String, Boolean, isFinite,
+        Date: { now: () => clock },
+        performance: { now: () => clock },
+        matchMedia: () => ({ matches: prefReduced }),
+        defaultmapsettings: ms,
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        LMDyingLight: {
+            isEnabled: () => dlEnabled,
+            effect: (k) => k === 'spawn' ? dlSpawnFx : true,
+            spawnStyle: () => (dlEnabled && dlSpawnFx && !prefReduced && !ms.reducedMotion) ? { numRays: 16, glow: true } : null
+        },
+        legendmod: lm,
+        LM: lm,
+        drawRender: {},
+        LMPractice: { on: false },
+        _lmEvReplayOn: false,
+        _lmReplayQuiet: false,
+        _elDeathVisual: { active: true }
+    };
+    gCtx.window = gCtx;
+    vm.createContext(gCtx);
+    vm.runInContext(rd('LMexpress/engine/core/render/render-el-map.js'), gCtx);
+    const dr = gCtx.drawRender;
+    /* 1. Dying Light enabled must NOT override player cell colour and must NOT cancel when toggled off */
+    dlEnabled = true;
+    ms.reducedMotion = false;
+    dr.triggerSpawnEffect(120, -240, '#22dd88', { slot: 1, source: 0, slotEpoch: 0, socketGeneration: 1, life: 1 });
+    dr.triggerSpawnEffect(340, 560, '#ff44aa', { slot: 2, source: 2, slotEpoch: 1, socketGeneration: 1, life: 1 });
+    dlEnabled = false;
+    dlSpawnFx = false;
+    const keepColors = dr._spawnEffects.getEffects().map((e) => e.color).join(',');
+    const themeNoOverrideOrCancel = keepColors === '#22dd88,#ff44aa';
+    /* 2. Canvas2D & PixiJS stand-in paint ALL concurrent bursts at exact world coordinates, balanced save/restore */
+    const painted = [];
+    let depth = 0, curColor = '';
+    const ctx2d = {
+        strokeStyle: '', fillStyle: '', lineWidth: 1, globalAlpha: 1,
+        save() { depth++; }, restore() { depth--; }, beginPath() { }, moveTo() { }, lineTo() { }, fill() { },
+        stroke() { curColor = this.strokeStyle; },
+        arc(x, y, _r) { if (x === 120 || x === 340)
+            painted.push({ color: this.strokeStyle || curColor, x, y }); },
+        createRadialGradient() { return { addColorStop() { } }; }
+    };
+    clock += 100;
+    let pixiStandInUsed = 0;
+    dr._lmPixiFeature = (c, paint) => { pixiStandInUsed++; paint(c); return true; };
+    dr.drawSpawnEffect(ctx2d);
+    delete dr._lmPixiFeature;
+    const paintedOk = depth === 0 && pixiStandInUsed === 2 &&
+        painted.some((p) => p.x === 120 && p.y === -240 && p.color === '#22dd88') &&
+        painted.some((p) => p.x === 340 && p.y === 560 && p.color === '#ff44aa');
+    /* 3. spawnWaveEffect=false suppresses burst even with Dying Light on, but still cleans EL death visual */
+    dr._spawnEffects.reset();
+    dlEnabled = true;
+    dlSpawnFx = true;
+    ms.spawnWaveEffect = false;
+    lm.serverType = 'expandingland';
+    gCtx._elDeathVisual = { active: true };
+    dr.triggerSpawnEffect(50, 60, '#00ccff', { slot: 1, source: 0, slotEpoch: 0, socketGeneration: 1, life: 2 });
+    const elCleaned = gCtx._elDeathVisual === null && dr._spawnEffects.getEffects().length === 0;
+    /* 4. Reduced motion, Practice, and Replay suppress at the single entrypoint */
+    ms.spawnWaveEffect = true;
+    prefReduced = true;
+    const rmBlocked = !dr._lmSpawnFxEnabled(false);
+    prefReduced = false;
+    gCtx.LMPractice.on = true;
+    const pracBlocked = !dr._lmSpawnFxEnabled(false);
+    gCtx.LMPractice.on = false;
+    gCtx._lmEvReplayOn = true;
+    const repBlocked = !dr._lmSpawnFxEnabled(false);
+    gCtx._lmEvReplayOn = false;
+    /* 5. Bounded capacity (48) on rapid respawns */
+    dr._spawnEffects.reset();
+    let accepted = 0;
+    for (let i = 1; i <= 60; i++) {
+        if (dr._spawnEffects.spawn({ slot: ((i - 1) % 6) + 1, source: (i - 1) % 6, slotEpoch: 1, socketGeneration: 1, life: i, x: i, y: -i, color: '#00ccff' }, true, clock))
+            accepted++;
+    }
+    const boundedOk = accepted === 48 && dr._spawnEffects.getEffects().length === 48;
+    /* 6. Dying Light JS has zero competing spawnBurst / startSpawnBurst calls */
+    const dlSrc = rd('LMexpress/utils/dyinglight.js');
+    const dlNoOverride = !dlSrc.includes('startSpawnBurst') && !dlSrc.includes('SPAWN_COLOUR');
+    /* 7. _lmFrameOverCells draws when _spawnEffects.hasActive() and stops when expired */
+    const frameAst = sourceAst.symbols(rd('LMexpress/engine/core/render/render-frame.js'), 'render-frame.js');
+    let drawCalls = 0;
+    const F = new Function('window', 'LM', 'Date', 'performance', '_deathParticles', '_getParticleBlob', 'return ({' + frameAst.symbol('_lmFrameOverCells') + '});')({}, {}, { now: () => clock }, { now: () => 0 }, [], (c) => c);
+    Object.assign(F, {
+        drawPostCellOverlays() { }, drawMiscRings() { }, drawRings() { }, drawRMB() { },
+        _spawnEffects: dr._spawnEffects, _spawnEffect: { active: false },
+        drawSpawnEffect() { drawCalls++; }
+    });
+    F._lmFrameOverCells(ctx2d, null);
+    clock += 1500;
+    F._lmFrameOverCells(ctx2d, null);
+    const frameGateOk = drawCalls === 1 && !dr._spawnEffects.hasActive(clock);
+    check('#169 spawn controller policy & integration: Dying Light no colour/trigger override, Canvas2D & PixiJS multi-burst, spawnWaveEffect=false EL cleanup, reducedMotion/Practice/Replay gates, 48-item cap, render-frame gate', themeNoOverrideOrCancel && paintedOk && elCleaned && rmBlocked && pracBlocked && repBlocked && boundedOk && dlNoOverride && frameGateOk, JSON.stringify({ themeNoOverrideOrCancel, paintedOk, elCleaned, rmBlocked, pracBlocked, repBlocked, boundedOk, dlNoOverride, frameGateOk }));
+})();
 /* the death particles over the cells (render/render-frame.js _lmFrameOverCells, the real code): a particle
  * born after now (the wall clock set back since its burst) ends like an expired one instead of staying on
  * screen until the clock catches up; a live one is drawn */

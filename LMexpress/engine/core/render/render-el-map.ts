@@ -2861,13 +2861,121 @@
             duration: 1400,
             numRays: 16
         },
-        triggerSpawnEffect(worldX, worldY, color) {
+        _spawnEffects: /** @type {LmSpawnEffectController} assigned below after _lmMergeDescriptors */ ((null) as unknown as LmSpawnEffectController),
+        _lmSpawnFxEnabled(isPracticeOrReplay) {
+            if (isPracticeOrReplay) return false;
+            if (typeof window !== 'undefined' && ((window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn || window._lmReplayQuiet)) return false;
+            if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.spawnWaveEffect === false) return false;
+            try {
+                if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+            } catch (e) { }
+            return true;
+        },
+        _lmOnMainSpawnAck(conn, app) {
+            var isEl = !!(conn ? (conn.isLegendWorld || conn.serverType === 'expandingland') : (LM && (LM.isLegendWorld || LM.serverType === 'expandingland')));
+            if (isEl && typeof this.resetDeathScreen === 'function') this.resetDeathScreen();
+            if (!conn || !conn.play) return false;
+            if ((typeof window !== 'undefined' && (window._lmReplayQuiet || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn))) return false;
+            var sockGen = Number(conn._connectSeq) || 0;
+            var life = Number(conn._lmLife) > 0 ? Number(conn._lmLife) : ((app && Number(app._lmLifeStartAt) > 0) ? Number(app._lmLifeStartAt) : 1);
+            this._spawnEffects.setPending({ slot: 1, source: 0, slotEpoch: 0, socketGeneration: sockGen, life: life, isEl: isEl });
+            var pt = _lmPickFirstOwnCell(conn.playerCells, conn.playerColor);
+            if (!pt) return true;
+            var tOpts = _lmSpawnThemeOpts();
+            return this._spawnEffects.spawn(
+                { slot: 1, source: 0, slotEpoch: 0, socketGeneration: sockGen, life: life, x: pt.x, y: pt.y, color: pt.color },
+                this._lmSpawnFxEnabled(false),
+                Date.now(),
+                { el: isEl, numRays: tOpts ? tOpts.numRays : undefined }
+            );
+        },
+        _lmOnMainOwnCell(conn, cell) {
+            if (!conn || (typeof window !== 'undefined' && window.legendmod && conn !== window.legendmod)) return false;
+            if (!conn.play) return false;
+            if (typeof window !== 'undefined' && (window._lmReplayQuiet || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn)) return false;
+            var pend = this._spawnEffects.getPending(1);
+            if (!pend) return false;
+            var sockGen = Number(conn._connectSeq) || 0;
+            if (pend.socketGeneration !== sockGen) return false;
+            if (Number(conn._lmLife) > 0 && pend.life !== Number(conn._lmLife)) return false;
+            var pt = _lmPickFirstOwnCell(conn.playerCells, conn.playerColor);
+            if (!pt && cell && !cell.removed && Number.isFinite(+cell.x) && Number.isFinite(+cell.y)) {
+                pt = { x: +cell.x, y: +cell.y, color: _lmPickSpawnColor(cell.color, conn.playerColor, cell._lmRawColor, cell.rawServerColor) };
+            }
+            if (!pt) return false;
+            var tOpts = _lmSpawnThemeOpts();
+            return this._spawnEffects.spawn(
+                { slot: 1, source: 0, slotEpoch: 0, socketGeneration: pend.socketGeneration, life: pend.life, x: pt.x, y: pt.y, color: pt.color },
+                this._lmSpawnFxEnabled(false),
+                Date.now(),
+                { el: pend.isEl, numRays: tOpts ? tOpts.numRays : undefined }
+            );
+        },
+        _lmOnUnitSpawn(sp) {
+            if (!sp || sp.player !== true || sp._lmRemoved || sp.active !== true) return false;
+            if (typeof window !== 'undefined' && (window._lmReplayQuiet || (window.LMPractice && window.LMPractice.on) || window._lmEvReplayOn)) return false;
+            var slot = Number(sp.slotId) || (typeof lmMbSlotOf === 'function' ? lmMbSlotOf(sp) : 0);
+            var source = Number(sp.number) || 0;
+            var life = Number(sp._lmLife) || 0;
+            if (!Number.isInteger(slot) || slot < 2 || slot > 6 || !(source > 0) || !(life > 0)) return false;
+            var slotEpoch = Number(sp.slotEpoch) || 0;
+            var sockGen = Number(sp.connectionGeneration) || 0;
+            this._spawnEffects.setPending({ slot: slot, source: source, slotEpoch: slotEpoch, socketGeneration: sockGen, life: life, isEl: false });
+            if (typeof sp.transformReady === 'function' && !sp.transformReady()) return false;
+            var own = typeof sp.getOwnPlayerCells === 'function' ? sp.getOwnPlayerCells() : null;
+            var pt = _lmPickFirstOwnCell(own, sp.playerColor);
+            if (!pt) return false;
+            var tOpts = _lmSpawnThemeOpts();
+            return this._spawnEffects.spawn(
+                { slot: slot, source: source, slotEpoch: slotEpoch, socketGeneration: sockGen, life: life, x: pt.x, y: pt.y, color: pt.color },
+                this._lmSpawnFxEnabled(false),
+                Date.now(),
+                { el: false, numRays: tOpts ? tOpts.numRays : undefined }
+            );
+        },
+        _lmClearPendingSpawn(slot) {
+            if (this._spawnEffects) this._spawnEffects.clearPending(slot);
+        },
+        _lmClearPendingUnit(sp) {
+            if (!this._spawnEffects || !sp || sp.player !== true) return;
+            var slot = Number(sp.slotId) || (typeof lmMbSlotOf === 'function' ? lmMbSlotOf(sp) : 0);
+            if (Number.isInteger(slot) && slot >= 2 && slot <= 6) {
+                this._spawnEffects.clearPending(slot, { source: Number(sp.number) || 0 });
+            }
+        },
+        _lmResetSpawnEffects() {
+            if (this._spawnEffects) this._spawnEffects.reset();
+            if (this._spawnEffect) this._spawnEffect.active = false;
+        },
+        triggerSpawnEffect(worldX, worldY, color, opts) {
             if (!LM) return;
             var isEl = !!(LM.isLegendWorld || LM.serverType === 'expandingland');
             if (isEl) {
                 this.resetDeathScreen();
             }
-            if (defaultmapsettings.spawnWaveEffect === false) return;
+            var enabled = typeof this._lmSpawnFxEnabled === 'function'
+                ? this._lmSpawnFxEnabled(opts && opts.practiceOrReplay)
+                : (typeof defaultmapsettings === 'undefined' || defaultmapsettings.spawnWaveEffect !== false);
+            if (opts && Number.isInteger(opts.slot) && this._spawnEffects) {
+                var tOpts = _lmSpawnThemeOpts();
+                this._spawnEffects.spawn({
+                    slot: opts.slot as number,
+                    source: Number(opts.source) || 0,
+                    slotEpoch: Number(opts.slotEpoch) || 0,
+                    socketGeneration: Number(opts.socketGeneration) || 0,
+                    life: Number(opts.life) || 0,
+                    x: worldX,
+                    y: worldY,
+                    color: _lmPickSpawnColor(color)
+                }, enabled, Date.now(), { el: opts.el !== undefined ? opts.el : isEl, numRays: opts.numRays || (tOpts ? tOpts.numRays : undefined), duration: opts.duration });
+                return;
+            }
+            if (!enabled) return;
+            if (this._spawnEffects) {
+                this._spawnEffects.spawnManual(worldX, worldY, color, Date.now(), { el: isEl, numRays: opts && opts.numRays, duration: opts && opts.duration });
+                if (this._spawnEffect) this._spawnEffect.active = false;
+                return;
+            }
             this.startSpawnBurst(worldX, worldY, color);
             /* Expanding Land's life cycle: its first frame also ends that server's death cinematic */
             this._spawnEffect.el = isEl;
@@ -2876,126 +2984,353 @@
          * for 1.4 s on the existing effect pass. No death screen, game state or server check here:
          * triggerSpawnEffect keeps those for Expanding Land / Legend World. */
         startSpawnBurst(worldX, worldY, color) {
+            var now = Date.now();
+            var col = color || '#00ccff';
+            if (this._spawnEffects && typeof this._spawnEffects.spawnManual === 'function') {
+                this._spawnEffects.spawnManual(worldX, worldY, col, now, { el: false });
+                if (this._spawnEffect) this._spawnEffect.active = false;
+                return;
+            }
             var fx = this._spawnEffect;
+            if (!fx) return;
             fx.active = true;
-            fx.startTime = Date.now();
+            fx.startTime = now;
             fx.x = worldX;
             fx.y = worldY;
-            fx.color = color || '#00ccff';
+            fx.color = col;
             fx.el = false;
         },
         drawSpawnEffect(ctx) {
-            var fx =
-                this._spawnEffect;
-
-            if (
-                !fx.active
-            ) {
-                return;
-            }
-
-
+            var self = this;
             var now = Date.now();
-            var elapsed =
-                now -
-                fx.startTime;
-            /* a wall clock set back after the start (or no start time): the burst starts again
-             * from now; a negative time gave negative radii, which Canvas2D's arc and
-             * createRadialGradient reject, so every frame threw until the clock caught up */
-            if (!(elapsed >= 0)) {
-                fx.startTime = now;
-                elapsed = 0;
-            }
-
-            var t =
-                elapsed /
-                fx.duration;
-
-
-            if (
-                elapsed <
-                    30 && fx.el !== false
-            ) {
-                if (typeof window !== 'undefined' && typeof window._elDeathVisual !== 'undefined') {
-                    window._elDeathVisual = null;
+            var paintFx = function (fx: LmSpawnEffect): void {
+                if (!fx || !fx.active) return;
+                var elapsed = now - fx.startTime;
+                /* a wall clock set back after the start (or no start time): the burst starts again
+                 * from now; a negative time gave negative radii, which Canvas2D's arc and
+                 * createRadialGradient reject, so every frame threw until the clock caught up */
+                if (!(elapsed >= 0)) {
+                    fx.startTime = now;
+                    elapsed = 0;
                 }
-            }
-
-
-            if (
-                t >=
-                    1
-            ) {
-                fx.active =
-                    false;
-
-                return;
-            }
-
-            /* Easing: fast start, slow end */
-            var ease = 1.0 - Math.pow(1.0 - t, 3);
-            var fadeOut = 1.0 - t;
-
-            /* the paint alone (O1): a PixiJS stand-in may draw it once more, on Canvas2D */
-            var paint = (ctx: CanvasRenderingContext2D): void => {
-                ctx.save();
-                try {
-
-                /* --- Outer expanding ring --- */
-                var maxRadius = 600;
-                var ringRadius = ease * maxRadius;
-                var ringWidth = Math.max(2, (1.0 - ease) * 18);
-                ctx.beginPath();
-                ctx.arc(fx.x, fx.y, ringRadius, 0, 2 * Math.PI, false);
-                ctx.strokeStyle = fx.color;
-                ctx.lineWidth = ringWidth;
-                ctx.globalAlpha = fadeOut * 0.7;
-                ctx.stroke();
-
-                /* --- Inner glow ring --- */
-                var innerRadius = ease * maxRadius * 0.5;
-                ctx.beginPath();
-                ctx.arc(fx.x, fx.y, innerRadius, 0, 2 * Math.PI, false);
-                ctx.lineWidth = Math.max(1, (1.0 - ease) * 8);
-                ctx.globalAlpha = fadeOut * 0.4;
-                ctx.stroke();
-
-                /* --- Radial light rays --- */
-                var rayLen = ease * maxRadius * 1.2;
-                var rayInner = ease * 40;
-                ctx.lineWidth = Math.max(1, (1.0 - ease) * 4);
-                ctx.globalAlpha = fadeOut * 0.5;
-                for (var r = 0; r < fx.numRays; r++) {
-                    var angle = (r / fx.numRays) * 2 * Math.PI + t * 0.5;
-                    var cosA = Math.cos(angle);
-                    var sinA = Math.sin(angle);
-                    ctx.beginPath();
-                    ctx.moveTo(fx.x + cosA * rayInner, fx.y + sinA * rayInner);
-                    ctx.lineTo(fx.x + cosA * rayLen, fx.y + sinA * rayLen);
-                    ctx.stroke();
+                var t = elapsed / fx.duration;
+                if (elapsed < 30 && fx.el !== false) {
+                    if (typeof window !== 'undefined' && typeof window._elDeathVisual !== 'undefined') {
+                        window._elDeathVisual = null;
+                    }
                 }
-
-                /* --- Central flash --- */
-                if (t < 0.3) {
-                    var flashAlpha = (1.0 - t / 0.3) * 0.3;
-                    var flashR = ease * 120;
-                    var grad = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
-                    grad.addColorStop(0, fx.color);
-                    grad.addColorStop(1, 'transparent');
-                    ctx.fillStyle = grad;
-                    ctx.globalAlpha = flashAlpha;
-                    ctx.beginPath();
-                    ctx.arc(fx.x, fx.y, flashR, 0, 2 * Math.PI);
-                    ctx.fill();
+                if (t >= 1) {
+                    fx.active = false;
+                    return;
                 }
+                /* Easing: fast start, slow end */
+                var ease = 1.0 - Math.pow(1.0 - t, 3);
+                var fadeOut = 1.0 - t;
+                /* the paint alone (O1): a PixiJS stand-in may draw it once more, on Canvas2D */
+                var paint = function (target: CanvasRenderingContext2D): void {
+                    target.save();
+                    try {
+                        /* --- Outer expanding ring --- */
+                        var maxRadius = 600;
+                        var ringRadius = ease * maxRadius;
+                        var ringWidth = Math.max(2, (1.0 - ease) * 18);
+                        target.beginPath();
+                        target.arc(fx.x, fx.y, ringRadius, 0, 2 * Math.PI, false);
+                        target.strokeStyle = fx.color;
+                        target.lineWidth = ringWidth;
+                        target.globalAlpha = fadeOut * 0.7;
+                        target.stroke();
 
-                ctx.globalAlpha = 1.0;
-                } finally {
-                    ctx.restore();
-                }
+                        /* --- Inner glow ring --- */
+                        var innerRadius = ease * maxRadius * 0.5;
+                        target.beginPath();
+                        target.arc(fx.x, fx.y, innerRadius, 0, 2 * Math.PI, false);
+                        target.lineWidth = Math.max(1, (1.0 - ease) * 8);
+                        target.globalAlpha = fadeOut * 0.4;
+                        target.stroke();
+
+                        /* --- Radial light rays --- */
+                        var rayLen = ease * maxRadius * 1.2;
+                        var rayInner = ease * 40;
+                        target.lineWidth = Math.max(1, (1.0 - ease) * 4);
+                        target.globalAlpha = fadeOut * 0.5;
+                        for (var r = 0; r < fx.numRays; r++) {
+                            var angle = (r / fx.numRays) * 2 * Math.PI + t * 0.5;
+                            var cosA = Math.cos(angle);
+                            var sinA = Math.sin(angle);
+                            target.beginPath();
+                            target.moveTo(fx.x + cosA * rayInner, fx.y + sinA * rayInner);
+                            target.lineTo(fx.x + cosA * rayLen, fx.y + sinA * rayLen);
+                            target.stroke();
+                        }
+
+                        /* --- Central flash --- */
+                        if (t < 0.3) {
+                            var flashAlpha = (1.0 - t / 0.3) * 0.3;
+                            var flashR = ease * 120;
+                            var grad = target.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
+                            grad.addColorStop(0, fx.color);
+                            grad.addColorStop(1, 'transparent');
+                            target.fillStyle = grad;
+                            target.globalAlpha = flashAlpha;
+                            target.beginPath();
+                            target.arc(fx.x, fx.y, flashR, 0, 2 * Math.PI);
+                            target.fill();
+                        }
+
+                        target.globalAlpha = 1.0;
+                    } finally {
+                        target.restore();
+                    }
+                };
+                if (!self._lmPixiFeature?.(ctx, paint)) paint(ctx);
             };
-            if (!this._lmPixiFeature?.(ctx, paint)) paint(ctx);
+            if (this._spawnEffects && typeof this._spawnEffects.draw === 'function') {
+                this._spawnEffects.draw(function (fx) { paintFx(fx); }, now);
+            }
+            if (this._spawnEffect && this._spawnEffect.active) {
+                paintFx(this._spawnEffect);
+            }
         }
     });
+
+    function _lmNormalizeSpawnCssColor(c: unknown): string {
+        if (typeof c !== 'string') return '';
+        var raw = c.trim();
+        if (!raw) return '';
+        var utils = typeof window !== 'undefined' && window.LM && window.LM.utils;
+        var clean = utils && typeof utils.cssColor === 'function'
+            ? utils.cssColor(raw).trim()
+            : raw.replace(/[^#a-zA-Z0-9(),.%\s-]/g, '').trim();
+        if (!clean) return '';
+        var low = clean.toLowerCase();
+        if (low === 'null' || low === 'undefined' || low === 'none' || low === 'transparent') return '';
+        if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(clean)) return clean;
+        if (/^(?:rgb|rgba|hsl|hsla)\([^)]+\)$/i.test(clean)) return clean;
+        if (/^[a-z]{3,20}$/i.test(clean)) return clean;
+        return '';
+    }
+
+    function _lmPickSpawnColor(...candidates: unknown[]): string {
+        for (var i = 0; i < candidates.length; i++) {
+            var v = _lmNormalizeSpawnCssColor(candidates[i]);
+            if (v) return v;
+        }
+        return '#00ccff';
+    }
+
+    function _lmPickFirstOwnCell(cells: ArrayLike<LmCell | null | undefined> | null | undefined, ownerColor?: unknown): { x: number; y: number; color: string } | null {
+        if (!cells || !cells.length) return null;
+        for (var i = 0; i < cells.length; i++) {
+            var c = cells[i];
+            if (!c || c.removed) continue;
+            var cx = Number(c.x), cy = Number(c.y);
+            if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+            return {
+                x: cx,
+                y: cy,
+                color: _lmPickSpawnColor(c.color, ownerColor, c._lmRawColor, c.rawServerColor)
+            };
+        }
+        return null;
+    }
+
+    function _lmSpawnThemeOpts(): { numRays?: number; glow?: boolean } | null {
+        var dl = typeof window !== 'undefined' ? window.LMDyingLight : null;
+        if (!dl || typeof dl.isEnabled !== 'function' || !dl.isEnabled()) return null;
+        if (typeof dl.spawnStyle === 'function') return dl.spawnStyle();
+        if (typeof dl.effect === 'function' && !dl.effect('spawn')) return null;
+        return { numRays: 16, glow: true };
+    }
+
+    class LmSpawnEffectControllerImpl implements LmSpawnEffectController {
+        readonly duration = 1400;
+        readonly numRays = 16;
+        readonly maxEffects = 48;
+        readonly pendingMaxAge = 60000;
+        private effects: LmSpawnEffect[] = [];
+        private seen = new Map<number, string>();
+        private pending = new Map<number, LmSpawnPendingState>();
+
+        private key(p: LmSpawnPointIdentity): string {
+            return [p.slot, p.source, p.slotEpoch, p.socketGeneration, p.life].join(':');
+        }
+
+        spawn(p: LmSpawnPoint, enabled: boolean, now = Date.now(), opts?: LmSpawnBurstRenderOpts): boolean {
+            if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > 6) return false;
+            if (!Number.isFinite(p.source) || p.source < 0) return false;
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+            var k = this.key(p);
+            if (this.seen.get(p.slot) === k) return false;
+            this.seen.set(p.slot, k);
+            var curPend = this.pending.get(p.slot);
+            if (curPend && curPend.source === p.source && curPend.slotEpoch === p.slotEpoch &&
+                curPend.socketGeneration === p.socketGeneration && curPend.life === p.life) {
+                this.pending.delete(p.slot);
+            }
+            if (!enabled) return false;
+            var tNow = Number.isFinite(now) ? now : Date.now();
+            this.prune(tNow);
+            if (this.effects.length >= this.maxEffects) return false;
+            var rays = opts && Number.isInteger(opts.numRays) && (opts.numRays as number) > 0 ? (opts.numRays as number) : this.numRays;
+            var dur = opts && Number.isFinite(opts.duration) && (opts.duration as number) > 0 ? (opts.duration as number) : this.duration;
+            this.effects.push({
+                active: true,
+                slot: p.slot,
+                source: p.source,
+                slotEpoch: p.slotEpoch,
+                socketGeneration: p.socketGeneration,
+                life: p.life,
+                x: p.x,
+                y: p.y,
+                color: _lmPickSpawnColor(p.color),
+                startTime: tNow,
+                duration: dur,
+                numRays: rays,
+                el: !!(opts && opts.el)
+            });
+            return true;
+        }
+
+        spawnManual(worldX: number, worldY: number, color?: string, now = Date.now(), opts?: LmSpawnBurstRenderOpts): LmSpawnEffect {
+            var tNow = Number.isFinite(now) ? now : Date.now();
+            this.prune(tNow);
+            var rays = opts && Number.isInteger(opts.numRays) && (opts.numRays as number) > 0 ? (opts.numRays as number) : this.numRays;
+            var dur = opts && Number.isFinite(opts.duration) && (opts.duration as number) > 0 ? (opts.duration as number) : this.duration;
+            var fx: LmSpawnEffect = {
+                active: true,
+                x: Number.isFinite(worldX) ? worldX : 0,
+                y: Number.isFinite(worldY) ? worldY : 0,
+                color: _lmPickSpawnColor(color),
+                startTime: tNow,
+                duration: dur,
+                numRays: rays,
+                el: !!(opts && opts.el)
+            };
+            if (Number.isFinite(worldX) && Number.isFinite(worldY) && this.effects.length < this.maxEffects) {
+                this.effects.push(fx);
+            } else {
+                fx.active = false;
+            }
+            return fx;
+        }
+
+        setPending(p: LmSpawnPointIdentity & { isEl?: boolean }, now = Date.now()): boolean {
+            if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > 6) return false;
+            if (!Number.isFinite(p.source) || p.source < 0) return false;
+            var tNow = Number.isFinite(now) ? now : Date.now();
+            this.pending.set(p.slot, {
+                slot: p.slot,
+                source: p.source,
+                slotEpoch: Number(p.slotEpoch) || 0,
+                socketGeneration: Number(p.socketGeneration) || 0,
+                life: Number(p.life) || 0,
+                isEl: !!p.isEl,
+                pendingAt: tNow
+            });
+            return true;
+        }
+
+        getPending(slot: number, now = Date.now()): LmSpawnPendingState | null {
+            var cur = this.pending.get(slot);
+            if (!cur) return null;
+            var tNow = Number.isFinite(now) ? now : Date.now();
+            var age = tNow - cur.pendingAt;
+            if (!(age >= 0)) {
+                cur.pendingAt = tNow;
+                age = 0;
+            }
+            if (age >= this.pendingMaxAge) {
+                this.pending.delete(slot);
+                return null;
+            }
+            return cur;
+        }
+
+        clearPending(slot: number, match?: Partial<LmSpawnPointIdentity>): boolean {
+            var cur = this.pending.get(slot);
+            if (!cur) return false;
+            if (match) {
+                if (match.source !== undefined && cur.source !== match.source) return false;
+                if (match.slotEpoch !== undefined && cur.slotEpoch !== match.slotEpoch) return false;
+                if (match.socketGeneration !== undefined && cur.socketGeneration !== match.socketGeneration) return false;
+                if (match.life !== undefined && cur.life !== match.life) return false;
+            }
+            return this.pending.delete(slot);
+        }
+
+        clearPendingAll(): void {
+            this.pending.clear();
+        }
+
+        prune(now = Date.now()): void {
+            var tNow = Number.isFinite(now) ? now : Date.now();
+            var count = 0;
+            for (var i = 0; i < this.effects.length; i++) {
+                var fx = this.effects[i];
+                if (!fx || !fx.active) continue;
+                var elapsed = tNow - fx.startTime;
+                if (!(elapsed >= 0)) {
+                    fx.startTime = tNow;
+                    elapsed = 0;
+                }
+                if (elapsed < fx.duration) {
+                    this.effects[count++] = fx;
+                } else {
+                    fx.active = false;
+                }
+            }
+            this.effects.length = count;
+            if (this.pending.size) {
+                this.pending.forEach((cur, slot) => {
+                    var age = tNow - cur.pendingAt;
+                    if (!(age >= 0)) cur.pendingAt = tNow;
+                    else if (age >= this.pendingMaxAge) this.pending.delete(slot);
+                });
+            }
+        }
+
+        hasActive(now = Date.now()): boolean {
+            this.prune(now);
+            return this.effects.length > 0;
+        }
+
+        getEffects(): readonly LmSpawnEffect[] {
+            return this.effects;
+        }
+
+        draw(paint: (fx: LmSpawnEffect, t: number) => void, now = Date.now()): void {
+            var tNow = Number.isFinite(now) ? now : Date.now();
+            this.prune(tNow);
+            for (var i = 0; i < this.effects.length; i++) {
+                var fx = this.effects[i];
+                paint(fx, Math.max(0, (tNow - fx.startTime) / fx.duration));
+            }
+        }
+
+        rotate(transform: (x: number, y: number) => { x: number; y: number }): void {
+            for (var i = 0; i < this.effects.length; i++) {
+                var fx = this.effects[i];
+                if (!fx || !Number.isFinite(fx.x) || !Number.isFinite(fx.y)) continue;
+                var p = transform(fx.x, fx.y);
+                if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+                    fx.x = p.x;
+                    fx.y = p.y;
+                }
+            }
+        }
+
+        reset(): void {
+            for (var i = 0; i < this.effects.length; i++) {
+                if (this.effects[i]) this.effects[i].active = false;
+            }
+            this.effects.length = 0;
+            this.seen.clear();
+            this.pending.clear();
+        }
+    }
+
+    drawRender._spawnEffects = new LmSpawnEffectControllerImpl();
+    if (typeof window !== 'undefined') window.LmSpawnEffectController = LmSpawnEffectControllerImpl;
     window._lmCore_render_el_map = true;
 })();

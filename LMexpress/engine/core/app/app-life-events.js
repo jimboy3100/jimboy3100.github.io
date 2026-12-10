@@ -112,6 +112,10 @@
                         'none';
                 }
             }
+            var _drSpawn = (typeof drawRender !== 'undefined' && drawRender) || (typeof window !== 'undefined' && window.drawRender);
+            if (_drSpawn && typeof _drSpawn._lmOnMainSpawnAck === 'function') {
+                _drSpawn._lmOnMainSpawnAck(typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null), this);
+            }
             if (window.lmMbPlayers)
                 window.lmMbPlayers.setMainHeld(false, 'spawn'); // Re-enable main client cell updates
             if (ogario.playerColor) {
@@ -174,34 +178,8 @@
              * Keep only the separate player-centered spawn burst here,
              * exactly as the working morning version did.
              */
-            /* Expanding Land: trigger spawn burst animation, at P1's own centre (lmPlayerPoint(true),
-             * in the frame of getPlayerX/Y: mapOffsetX/Y added), not getPlayerX/Y: that is the
-             * camera, which with "View on middle of the players" sits between the players */
-            if (typeof drawRender !== 'undefined' && drawRender.triggerSpawnEffect) {
-                var _app = this;
-                var _lmSpawnPt = function () {
-                    var p = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 }) : null;
-                    if (p && Number.isFinite(p.x) && Number.isFinite(p.y))
-                        return { x: p.x + (ogario.mapOffsetX || 0), y: p.y + (ogario.mapOffsetY || 0) };
-                    return { x: _app.getPlayerX ? _app.getPlayerX() : 0, y: _app.getPlayerY ? _app.getPlayerY() : 0 };
-                };
-                var _spawnAt = _lmSpawnPt();
-                /* Position may be 0 on first frame — retry after a short delay, for this life only: a
-                 * death, another life or a stop of play since (a reconnect, replay, practice) drew the
-                 * burst at the next life's place and colour (#146 LM-COMB-SPAWN-01) */
-                if (_spawnAt.x === 0 && _spawnAt.y === 0) {
-                    var _burstGen = _app._lmSpawnGen || 0, _burstLife = _app._lmLifeStartAt;
-                    setTimeout(function () {
-                        if ((_app._lmSpawnGen || 0) !== _burstGen || _app._lmLifeStartAt !== _burstLife || !ogario.play)
-                            return;
-                        var at = _lmSpawnPt();
-                        drawRender.triggerSpawnEffect(at.x, at.y, ogario.playerColor || '#00ccff');
-                    }, 150);
-                }
-                else {
-                    drawRender.triggerSpawnEffect(_spawnAt.x, _spawnAt.y, ogario.playerColor || '#00ccff');
-                }
-            }
+            /* Spawn burst lifecycle is driven by authoritative spawn acknowledgement + first valid
+             * own-cell readiness on drawRender._spawnEffects (world frame, per-slot colour). */
             // Force re-register skins for main player and all multibox profiles on spawn
             var self = this;
             setTimeout(function () {
@@ -242,9 +220,12 @@
             }, 200);
         },
         onPlayerDeath() {
-            /* Cancels a pending onPlayerSpawn() retry from this life. */
+            /* Cancels a pending onPlayerSpawn() retry and pending spawn effect from this life. */
             this._lmSpawnGen = (this._lmSpawnGen || 0) + 1;
             this._lmSpawnTries = 0;
+            var _drDeath = (typeof drawRender !== 'undefined' && drawRender) || (typeof window !== 'undefined' && window.drawRender);
+            if (_drDeath && typeof _drDeath._lmClearPendingSpawn === 'function')
+                _drDeath._lmClearPendingSpawn(1);
             /* a death Replay Studio handles again to rebuild (lmReplayChatCut): the playing state
              * only, no death handling, events or respawn */
             if (window._lmReplayQuiet) {

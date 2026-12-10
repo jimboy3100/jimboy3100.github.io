@@ -3651,30 +3651,231 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             v1.pauses === 1 && v2.pauses === 0 && !v2.paused && !!v3 && v3.pauses === 0 && !v3.paused,
             JSON.stringify({ p1: v1.pauses, p2: v2.pauses, p3: v3 && v3.pauses }));
     }
-    /* #146 LM-COMB-SPAWN-01: P1's spawn burst (onPlayerSpawn, the real block) waits 150 ms when the centre is still
-     * (0,0); a death and a new life in between drew it at the new life's place and colour. The same life still gets it. */
+    /* #169: unified SpawnEffectController across P1-P6 (app-life-events, own-cell-lifecycle,
+     * render-el-map, spect/unit-own, spect/unit-transform, app-ppv7 Rotate Map): both packet arrival
+     * orders, >150ms delayed cell, (0,0) valid anchor, nonzero mapOffsetX/Y, per-slot colour ownership,
+     * PROVISIONAL->VERIFIED deferral, passive spectator ignored, focus independence, staggered expiry, and Rotate Map */
     {
-        const burstSrc = testHelpers.needBlock(v4, "if (typeof drawRender !== 'undefined' && drawRender.triggerSpawnEffect) {", 'ogario.v4.js');
-        const burst = (die: boolean): Array<[number, number, string]> => {
-            const bursts: Array<[number, number, string]> = [], later: Array<() => void> = [];
-            const pt = { x: 0, y: 0 };
-            const og = { play: true, playerColor: '#ff0000', mapOffsetX: 0, mapOffsetY: 0 };
-            const app = { _lmSpawnGen: 4, _lmLifeStartAt: 1000 };
-            const bctx = vm.createContext({
-                Number, ogario: og, setTimeout: (f: () => void) => { later.push(f); return 1; },
-                drawRender: { triggerSpawnEffect: (x: number, y: number, c: string) => { bursts.push([x, y, c]); } },
-                lmPlayerPoint: () => ({ x: pt.x, y: pt.y, mass: 10 })
-            });
-            (vm.runInContext('(function () {' + burstSrc + '})', bctx) as () => void).call(app);
-            if (die) { app._lmSpawnGen = 5; app._lmLifeStartAt = 2000; og.playerColor = '#0000ff'; pt.x = 700; pt.y = 800; }
-            else { pt.x = 7; pt.y = 8; }
-            later.forEach((f) => f());
-            return bursts;
+        const rd = (rel: string): string => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), rel), 'utf8').replace(/\r\n/g, '\n');
+        const elMapJs = rd('engine/core/render/render-el-map.js');
+        const leJs = rd('engine/core/app/app-life-events.js');
+        const ownJs = rd('engine/core/world/own-cell-lifecycle.js');
+        const uOwnJs = rd('engine/spect/unit-own.js');
+        const uXfJs = rd('engine/spect/unit-transform.js');
+        const ppv7Js = rd('engine/core/app/app-ppv7.js');
+
+        let clockNow = 10000;
+        const timers: Array<() => void> = [];
+        const conn: Record<string, unknown> & {
+            play: boolean; playerColor: string | null; gameMode: string;
+            playerCells: unknown[]; playerCellsMulti: unknown[]; playerCellIDs: number[];
+            mapOffsetX: number; mapOffsetY: number; mapMinX: number; mapMinY: number; mapMaxX: number; mapMaxY: number;
+            viewXTrue: number; viewYTrue: number; playerX: number; playerY: number;
+            _connectSeq: number; _lmLife: number; _lmAliveEnd: number;
+            _lmOwnCellAdopt(c: unknown, col: string | null, raw: string | null): void;
+            translateX(x: number): number; translateY(y: number): number;
+        } = {
+            play: false, playerColor: null, gameMode: ':ffa',
+            playerCells: [], playerCellsMulti: [], playerCellIDs: [],
+            mapOffsetX: 3200, mapOffsetY: -1800, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,
+            viewXTrue: 9000, viewYTrue: -9000, playerX: 9000, playerY: -9000,
+            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario',
+            vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr: 0,
+            indexedCells: {}, ghostCells: [], removedCells: [], deathLocations: [],
+            translateX: (x: number) => -x,
+            translateY: (y: number) => -y,
+            _lmOwnCellAdopt() { }
         };
-        const stale = burst(true), same = burst(false);
-        check('spawn burst: the 150 ms retry of a (0,0) centre draws nothing for a life that ended meanwhile; the same life gets its one burst (#146 LM-COMB-SPAWN-01)',
-            stale.length === 0 && same.length === 1 && same[0]![0] === 7 && same[0]![1] === 8 && same[0]![2] === '#ff0000',
-            JSON.stringify({ stale, same }));
+        const profs = [
+            { color: '' },
+            { color: '#ff0000' },
+            { color: '#0088ff' },
+            { color: '#00cc55' },
+            { color: '#ffcc00' },
+            { color: '#9933ff' },
+            { color: '#ff8800' }
+        ];
+        const sCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } },
+            Math, Number, Object, Array, Map, Set, String, Boolean, isFinite,
+            Date: { now: () => clockNow },
+            performance: { now: () => clockNow },
+            setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+            clearTimeout() { },
+            document: { getElementById: () => null },
+            defaultmapsettings: { spawnWaveEffect: true, reducedMotion: true, myCustomColor: true },
+            profiles: profs,
+            ogarcopythelb: { nick: 'P1', skinURL: '' },
+            lmIdxOf: (a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) => typeof item[k] === 'number' && a[item[k] as number] === item ? (item[k] as number) : a.indexOf(item),
+            indexedPush: (a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) => { item[k] = a.length; a.push(item); },
+            lmTimeAlive() { },
+            _isExpandingLandClient: () => false,
+            LegendModSpawn() { },
+            lmObsIds: () => null,
+            lmFoodRefInvalidate() { },
+            lmFoodSyncSource() { },
+            lmGhostOrientationCounts: () => [0, 0, 0, 0],
+            lmDecideOrientation: () => -1,
+            LM_WORLD_SIZE: 14142,
+            LM_GHOST_MAX_DT: 4000,
+            LM_GHOST_TOL0: 350,
+            LM_GHOST_SPEED: 0.5,
+            LM_GHOST_MASS: 0.4,
+            LM_GHOST_VOTE_GAP: 500,
+            lmRawToWorld: (x: number, off: number, s: number, d: number, k: number) => s * k * (x + off) + d,
+            lmWorldToRaw: (x: number, off: number, s: number, d: number, k: number) => (x - d) / (s * k) - off,
+            lmSpectIdx: () => ({
+                push(a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) { item[k] = a.length; a.push(item); },
+                remove(a: Array<Record<string, unknown>>, item: Record<string, unknown>, k: string) { const i = a.indexOf(item); if (i >= 0) { a.splice(i, 1); item[k] = -1; } }
+            }),
+            lmUnitProfileIdx: (sp: { slotId?: number; number: number }) => sp.slotId || sp.number,
+            lmPreloadUnitSkin() { },
+            loadMultiCellSkin() { },
+            lmMbPlayerEvent() { },
+            lmGhostListExpired: () => true,
+            lmGhostOfName: () => -1,
+            lmMainCentre: () => 0,
+            lmMainScale: () => 1,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
+            LMEvents: { _has: () => false, emit() { } },
+            drawRender: {},
+            application: {
+                selectedProfile: 1,
+                sendPlayerSpawn() { },
+                clearOwnCustomSkin() { },
+                cacheCustomSkin() { },
+                _lmSpawnGen: 0,
+                _lmSpawnTries: 0,
+                _lmLifeStartAt: 0
+            },
+            legendmod: conn,
+            ogario: conn
+        };
+        sCtx.window = sCtx;
+        sCtx.LM = conn;
+        vm.createContext(sCtx);
+        vm.runInContext(elMapJs, sCtx);
+        vm.runInContext(ownJs, sCtx);
+        vm.runInContext(uOwnJs, sCtx);
+        vm.runInContext(uXfJs, sCtx);
+        vm.runInContext(leJs, sCtx);
+
+        const dr = sCtx.drawRender as {
+            _spawnEffects: { getEffects(): Array<{ slot?: number; life?: number; x: number; y: number; color: string; startTime: number }>; getPending(s: number): unknown; prune(t: number): void; rotate(fn: (x: number, y: number) => { x: number; y: number }): void; reset(): void };
+            _lmResetSpawnEffects(): void;
+        };
+        const appObj = sCtx.application as { selectedProfile: number; _lmSpawnGen: number; _lmLifeStartAt: number; onPlayerSpawn(): void; onPlayerDeath?(): void };
+        const SpecProto = (sCtx.Spect as { prototype: Record<string, unknown> }).prototype;
+
+        /* 1. Ownership-before-cell, >150 ms delay, nonzero mapOffsetX/Y, valid (0,0) */
+        conn._lmLife = 1;
+        conn.play = true;
+        appObj.onPlayerSpawn();
+        const beforeCell = dr._spawnEffects.getEffects().length;
+        clockNow += 300; /* > 150 ms old retry */
+        const c1 = { id: 101, x: 0, y: 0, color: '#00aa00', rawServerColor: '#00aa00' };
+        conn._lmOwnCellAdopt(c1, '#00aa00', '#00aa00');
+        const eff1 = dr._spawnEffects.getEffects().slice();
+        const case1Ok = beforeCell === 0 && eff1.length === 1 && eff1[0]!.x === 0 && eff1[0]!.y === 0 && eff1[0]!.color === '#ff0000' && eff1[0]!.startTime === 10300;
+
+        /* 2. Cell-before-ownership + rapid respawn */
+        dr._lmResetSpawnEffects();
+        conn.playerCells = [];
+        conn.play = false;
+        conn.playerColor = null;
+        conn._lmLife = 2;
+        appObj._lmLifeStartAt = 0;
+        const c2 = { id: 102, x: 250, y: -400, color: '#00bb22', rawServerColor: '#00bb22' };
+        conn._lmOwnCellAdopt(c2, '#00bb22', '#00bb22');
+        const beforeAck = dr._spawnEffects.getEffects().length;
+        conn.play = true;
+        appObj.onPlayerSpawn();
+        appObj.onPlayerSpawn(); /* duplicate call on retry must not duplicate */
+        const eff2 = dr._spawnEffects.getEffects().slice();
+        const case2Ok = beforeAck === 0 && eff2.length === 1 && eff2[0]!.x === 250 && eff2[0]!.y === -400 && eff2[0]!.color === '#ff0000';
+
+        /* 3. Pending invalidated on death / server reconnect */
+        dr._lmResetSpawnEffects();
+        conn.playerCells = [];
+        conn._lmLife = 3;
+        conn.play = true;
+        appObj._lmLifeStartAt = 0;
+        appObj.onPlayerSpawn();
+        conn._connectSeq = 2;
+        conn._lmLife = 4;
+        const staleC = { id: 103, x: 999, y: 999, color: '#111111' };
+        conn._lmOwnCellAdopt(staleC, '#111111', '#111111');
+        const case3Ok = dr._spawnEffects.getEffects().length === 0;
+
+        /* 4. Concurrent P1-P6 + PROVISIONAL->VERIFIED deferral + passive spectator ignored + focus change + expiry + Rotate Map */
+        dr._lmResetSpawnEffects();
+        clockNow = 20000;
+        conn._connectSeq = 3;
+        conn._lmLife = 10;
+        conn.play = true;
+        conn.playerCells = [];
+        appObj._lmLifeStartAt = 0;
+        const p1Cell = { id: 201, x: 100, y: -100, color: '#ff0000' };
+        conn._lmOwnCellAdopt(p1Cell, '#ff0000', '#ff0000');
+        appObj.onPlayerSpawn();
+
+        const makeUnit = (slot: number, source: number, player: boolean, ori: 'PROVISIONAL' | 'VERIFIED', x: number, y: number, color: string) => {
+            const own: Array<Record<string, unknown>> = [];
+            const ids = new Set<number>([1000 + slot]);
+            const u = Object.create(SpecProto) as Record<string, unknown> & {
+                _lmAdoptOwn(c: unknown): boolean;
+                _lmOriSet(s: string): void;
+                _lmApplyTransform?(sx: number, sy: number, dx: number, dy: number): void;
+            };
+            Object.assign(u, {
+                player, slotId: slot, number: source, slotEpoch: 1, connectionGeneration: 1, _lmLife: 0,
+                active: false, _lmRemoved: false, integrity: true, _lmSameFrame: false, mapOffsetFixed: true,
+                _lmOri: ori, fixX: 1, fixY: 1, fix3x: 0, fix3y: 0, _lmKX: 1, _lmKY: 1, mapOffsetX: 0, mapOffsetY: 0,
+                playerColor: null, nick: 'U' + slot, _lmOwn: own, _lmOwnIds: ids, _lmOwnIdList: [1000 + slot], playerCellIDs: [1000 + slot],
+                sendCursor() { }, _lmUnitSync() { }, _lmClearElStartupTimer() { }
+            });
+            const uc = { id: 1000 + slot, x, y, spectator: source, _lmGen: 1, _lmRawColor: color, color };
+            conn.indexedCells = conn.indexedCells || {};
+            (conn.indexedCells as Record<string, unknown>)[String(uc.id)] = uc;
+            u._lmAdoptOwn(uc);
+            return { u, uc };
+        };
+
+        /* P2 starts PROVISIONAL at mirrored position (-200, 300), deferred until VERIFIED */
+        const u2 = makeUnit(2, 2, true, 'PROVISIONAL', -200, 300, '#0088ff');
+        const p2Deferred = dr._spawnEffects.getEffects().length === 1; /* only P1 so far */
+        clockNow += 120;
+        u2.uc.x = 200; u2.uc.y = -300;
+        u2.u._lmOriSet('VERIFIED');
+        makeUnit(3, 3, true, 'VERIFIED', 300, -400, '#00cc55');
+        makeUnit(4, 4, true, 'VERIFIED', 400, -500, '#ffcc00');
+        makeUnit(5, 5, true, 'VERIFIED', 500, -600, '#9933ff');
+        makeUnit(6, 6, true, 'VERIFIED', 600, -700, '#ff8800');
+        /* Passive spectator (player: false) + another unit with same colour as P1 */
+        const specPassive = makeUnit(2, 9, false, 'VERIFIED', 777, 888, '#abcdef');
+        void specPassive;
+        sCtx.multiboxPlayerEnabled = 3; /* focus switch must not alter or cancel active bursts */
+        const allSix = dr._spawnEffects.getEffects().slice();
+        const coloursDistinct = new Set(allSix.map((e) => e.color)).size === 6;
+        const p2AtVerified = allSix.some((e) => e.slot === 2 && e.x === 200 && e.y === -300 && e.color === '#0088ff');
+
+        /* Staggered expiry: advance to 20000 + 1410 -> P1 expired, P2..P6 still live */
+        clockNow = 21410;
+        dr._spawnEffects.prune(clockNow);
+        const fiveLeft = dr._spawnEffects.getEffects().length === 5 && dr._spawnEffects.getEffects().every((e) => e.slot !== 1);
+
+        /* Rotate Map flip across active bursts */
+        const rotSrc = testHelpers.needBlock(ppv7Js, '        _retranslateAllOnFlip(', 'app-ppv7.js');
+        const rotFn = vm.runInContext('(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx) as (ox: boolean, oy: boolean, m: number[]) => void;
+        sCtx._lmMbTrails = [];
+        rotFn.call({ targetStatus: 0 }, false, false, [1, 1]);
+        const afterRot = dr._spawnEffects.getEffects().slice();
+        const rotOk = afterRot.some((e) => e.slot === 2 && e.x === -200 && e.y === 300) && afterRot.some((e) => e.slot === 6 && e.x === -600 && e.y === 700);
+
+        check('#169 spawn burst controller: P1-P6 independent colours/coords, (0,0) & >150ms cell, both arrival orders, PROVISIONAL deferral, passive spectator ignored, focus/expiry & Rotate Map',
+            case1Ok && case2Ok && case3Ok && p2Deferred && allSix.length === 6 && coloursDistinct && p2AtVerified && fiveLeft && rotOk,
+            JSON.stringify({ case1Ok, case2Ok, case3Ok, p2Deferred, n: allSix.length, coloursDistinct, p2AtVerified, fiveLeft, rotOk }));
     }
 }
 
