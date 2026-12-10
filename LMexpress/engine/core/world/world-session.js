@@ -69,6 +69,10 @@
                 this._lmMassMilestoneTop = 0;
                 if (window.application) {
                     window.application._lmLifeStartAt = 0;
+                    if (window.application._lmAutoRespMenuT != null) {
+                        clearTimeout(window.application._lmAutoRespMenuT);
+                        window.application._lmAutoRespMenuT = null;
+                    }
                     if (!keep && typeof application._lmResetAudioSession === 'function')
                         application._lmResetAudioSession('flush');
                 }

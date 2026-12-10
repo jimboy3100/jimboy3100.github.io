@@ -39,9 +39,18 @@ interface LmRecaptchaV3 {
     execute(id: number | null | undefined, params: { action: string }): PromiseLike<string>;
 }
 /* window.myCaptcha: the reCAPTCHA v2 window (new Recaptcha(...) of engine/captcha.js) */
+interface LmRecaptchaV2Ticket {
+    gen: number;
+    settled: boolean;
+    alive?: (() => boolean) | undefined;
+    onFail?: (() => void) | undefined;
+    onToken?: ((token: string) => void) | undefined;
+}
 interface LmRecaptchaV2 {
     id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean;
-    init(): void; show(): void; hide(): void; reset(): void; onRender(token: string): void;
+    _lmV2Ticket?: LmRecaptchaV2Ticket | null;
+    _renderedGen?: number;
+    init(): void; show(): void; hide(): void; reset(): void; onRender(token: string, ticket?: LmRecaptchaV2Ticket | null): void;
     validateExpire(): void; onExpire(): void; render(): boolean;
 }
 /* window.agarCaptcha: what CaptchaRouter() of engine/captcha.js returns */
@@ -49,7 +58,7 @@ interface LmCaptchaRouter {
     load(): void;
     validateExpire(): void;
     /* onFail: called when v2 does not load (only a function is: master-client.js passes true); onToken: request-bound token delivery */
-    requestCaptcha(onFail?: (() => void) | boolean, onToken?: (token: string) => void): boolean;
+    requestCaptcha(onFail?: (() => void) | boolean, onToken?: (token: string) => void, alive?: () => boolean): boolean;
     /* _at: internal (its load wait and queue keep the time it was asked, for the role timing) */
     requestCaptchaV3(t: string, e: LmCaptchaCallback, _tries?: number, _retried?: boolean, owner?: LmCaptchaOwner, _at?: number): void;
     onloadCallback(): void;

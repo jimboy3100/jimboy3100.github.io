@@ -434,16 +434,31 @@
             if (!this.play) {
                 /* Spawned: cancel a pending 1.8 s spawn retry (sendNick), so dying
                  * before it fires does not send an unrequested respawn. */
+                var _lmSpawnSelf = this, _lmSpawnSock = this.socket, _lmSpawnSeq = this._connectSeq || 0;
+                var _lmSpawnAlive = function () {
+                    var gLm = typeof window !== 'undefined' ? window.legendmod : null;
+                    return (!gLm || gLm === _lmSpawnSelf) && _lmSpawnSelf.socket === _lmSpawnSock &&
+                        (_lmSpawnSelf._connectSeq || 0) === _lmSpawnSeq && _lmSpawnSelf.play === true;
+                };
                 this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
                 /* a new life (lifeGeneration), counted once per spawn */
                 this._lmLife = (this._lmLife || 0) + 1;
+                var _lmSpawnLife = this._lmLife;
                 this.play = true;
                 this._lmSpawnEndsSpectate();
+                if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife)
+                    return;
                 if (!window._lmReplayQuiet) {
                     application.hideMenu();
+                    if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife)
+                        return;
                     if (window._lmHooks)
                         window._lmHooks.emit('spawnAcked', { conn: this });
+                    if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife)
+                        return;
                     application.onPlayerSpawn();
+                    if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife)
+                        return;
                     window.userBots.isAlive = true;
                     if (window.userBots.startedBots)
                         window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
@@ -887,6 +902,8 @@
                         return;
                     }
                     _lmV2Self.sendRecaptcha(tok);
+                }, function () {
+                    return _lmV2Self._lmV2CaptchaReq === _lmV2Req && (_lmV2Self._connectSeq || 0) === _lmV2Seq && _lmV2Self.socket === _lmV2Sock;
                 });
                 //window.master.recaptchaRequested();
             }
@@ -922,6 +939,8 @@
                 var _lmAuth87Done = function (ok) {
                     if (_lmCaptchaSelf._lmCaptchaDone === _lmAuth87Done)
                         _lmCaptchaSelf._lmCaptchaDone = null;
+                    if (_lmCaptchaSelf._lmV3CaptchaReq !== _lmV3Req || (_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock)
+                        return;
                     _lmAuth87Req(ok);
                 };
                 _lmAuth87 = _lmAuth87Done;
@@ -932,17 +951,18 @@
              * the widget; a Quick Respawn of it is cancelled by its own generation check); its class there
              * is the player you control (0) or, while a multibox unit has the controls, a playing one (1) */
             var _lmOwn87 = {
-                alive: function () { return (_lmCaptchaSelf._connectSeq || 0) === _lmCaptchaSeq && _lmCaptchaSelf.socket === _lmCaptchaSock; },
+                alive: function () { return _lmCaptchaSelf._lmV3CaptchaReq === _lmV3Req && (_lmCaptchaSelf._connectSeq || 0) === _lmCaptchaSeq && _lmCaptchaSelf.socket === _lmCaptchaSock; },
                 prio: function () { return +(window.multiboxPlayerEnabled || 0) ? 1 : 0; }
             };
             _lmOwn87.failed = function () { _lmV3Req.settled = true; if (_lmAuth87)
                 _lmAuth87(false); };
             window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a) {
-                _lmV3Req.settled = true;
-                if ((_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) {
+                if (_lmV3Req.settled || _lmCaptchaSelf._lmV3CaptchaReq !== _lmV3Req || (_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) {
+                    _lmV3Req.settled = true;
                     window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
                     return;
                 }
+                _lmV3Req.settled = true;
                 if (!a) {
                     if (_lmAuth87)
                         _lmAuth87(false);

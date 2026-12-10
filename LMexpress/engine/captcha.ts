@@ -15,12 +15,14 @@ function CaptchaRouter(arg?: unknown) {
      * v3 path does (the request was dropped silently: the server waited for a token that could not come) */
     var _captchaV2Waiting = false;
     var _captchaV2Gen = 0;
-    var _captchaV2Active: { gen: number; settled: boolean; onFail?: (() => void) | undefined; onToken?: ((token: string) => void) | undefined } | null = null;
-    /** @param {(() => void) | boolean} [onFail] @param {(token: string) => void} [onToken] */
-    function requestCaptcha(onFail?: (() => void) | boolean, onToken?: (token: string) => void) {
-        var ticket = {
+    var _captchaV2Active: LmRecaptchaV2Ticket | null = null;
+    /** @param {(() => void) | boolean} [onFail] @param {(token: string) => void} [onToken] @param {() => boolean} [alive] */
+    function requestCaptcha(onFail?: (() => void) | boolean, onToken?: (token: string) => void, alive?: () => boolean) {
+        if (_captchaV2Active && !_captchaV2Active.settled) _captchaV2Active.settled = true;
+        var ticket: LmRecaptchaV2Ticket = {
             gen: ++_captchaV2Gen,
             settled: false,
+            alive: typeof alive === 'function' ? alive : undefined,
             onFail: typeof onFail === 'function' ? onFail : undefined,
             onToken: typeof onToken === 'function' ? onToken : undefined
         };
@@ -30,17 +32,21 @@ function CaptchaRouter(arg?: unknown) {
         if (_captchaV2Waiting) return false;
         _captchaV2Waiting = true;
         var tries = 0;
-        /* the one wait serves the newest request (#146 LM-B18): one that came while it waited returned
-         * false above and is rendered, or failed, by this loop (ending the loop when the ticket changed
-         * left that newer request with no render and no failure) */
+        /* the one wait serves the newest request (#146 LM-B18 / RA-02-05): an alive() false request
+         * was superseded/closed and stops silently without toasting or opening a replacement menu */
         (function wait() {
             var cur = _captchaV2Active;
-            if (!cur || cur.settled) { _captchaV2Waiting = false; return; }
+            if (!cur || cur.settled || (cur.alive && !cur.alive())) {
+                if (cur) cur.settled = true;
+                _captchaV2Waiting = false;
+                return;
+            }
             if (l.ready) { _captchaV2Waiting = false; l.render(); return; }
             if (++tries > 15) {
                 _captchaV2Waiting = false;
                 cur.settled = true;
                 console.warn("[Captcha] reCAPTCHA v2 did not load; request dropped");
+                if (cur.alive && !cur.alive()) return;
                 if (cur.onFail) cur.onFail();
                 if (window.toastr) toastr.error(lmT('game2.captchaLoadFailed'));
                 lmReopenMenu();
@@ -295,7 +301,7 @@ function CaptchaRouter(arg?: unknown) {
  * @param {string} e the id of the element the v2 widget is rendered in
  * @param {unknown} [n] not used
  */
-interface Recaptcha { id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean; _lmV2Ticket?: { gen: number; settled: boolean; onFail?: (() => void) | undefined; onToken?: ((token: string) => void) | undefined } | null; init(): void; show(): void; hide(): void; reset(): void; onRender(token: string): void; validateExpire(): void; onExpire(): void; render(): boolean; }
+interface Recaptcha { id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean; _lmV2Ticket?: LmRecaptchaV2Ticket | null; _renderedGen?: number; init(): void; show(): void; hide(): void; reset(): void; onRender(token: string, ticket?: LmRecaptchaV2Ticket | null): void; validateExpire(): void; onExpire(): void; render(): boolean; }
 function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
     /** @type {Recaptcha & { sessionExpired?: boolean }} show() / validateExpire() keep the v2 session state on it */
     var i: Recaptcha & { sessionExpired?: boolean } = this;
@@ -317,11 +323,11 @@ function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
         console.log('grecaptcha.reset()')
         //grecaptcha.reset()
     }
-    /** @param {string} t the v2 token */
-    this.onRender = function(this: Recaptcha, t: string) {
-        var v2Ticket = i._lmV2Ticket || null;
+    /** @param {string} t the v2 token @param {LmRecaptchaV2Ticket | null} [boundTicket] */
+    this.onRender = function(this: Recaptcha, t: string, boundTicket?: LmRecaptchaV2Ticket | null) {
+        var v2Ticket = boundTicket !== undefined ? boundTicket : (i._lmV2Ticket || null);
         if (v2Ticket) {
-            if (v2Ticket.settled) return;
+            if (v2Ticket !== i._lmV2Ticket || v2Ticket.settled || (v2Ticket.alive && !v2Ticket.alive())) return;
             v2Ticket.settled = true;
         }
         window.cookieCaptchaOK = true;
@@ -361,10 +367,22 @@ function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
     this.render = function(this: Recaptcha) {
         if (this.ready) {
             this.show()
-            if (null == this.widget) {
-                window.captchawidget = this.widget = grecaptcha.render(this.id, {
+            var renderTicket = this._lmV2Ticket || null;
+            var host = typeof document !== 'undefined' ? document.getElementById(this.id) : null;
+            var canMountChild = !!(host && typeof host.appendChild === 'function' && typeof document.createElement === 'function');
+            var needFreshSlot = null == this.widget || (!!renderTicket && this._renderedGen !== renderTicket.gen && canMountChild);
+            if (needFreshSlot) {
+                var target: string | HTMLElement = this.id;
+                if (canMountChild && host) {
+                    host.textContent = '';
+                    var slot = document.createElement('div');
+                    host.appendChild(slot);
+                    target = slot;
+                }
+                this._renderedGen = renderTicket ? renderTicket.gen : 0;
+                window.captchawidget = this.widget = grecaptcha.render(target as string, {
                     sitekey: RECAPTCHA_V2_KEY,
-                    callback: this.onRender.bind(this),
+                    callback: function (tok: string) { i.onRender(tok, renderTicket); },
                     "data-theme": 'dark',
                     "expired-callback": this.onExpire.bind(this)
                 })

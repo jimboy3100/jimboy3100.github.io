@@ -2869,6 +2869,31 @@ pending.push((async () => {
             t2.log.join() === 'send' && fN.log.join() === 'send' && fN.ret === false && fP.log.join() === 'send' && fP.ret === false, JSON.stringify({ f2: f2.log, t2: t2.log, fN: fN.log, fP: fP.log }));
         check('#146 B03: a sent Expanding Land spawn flushes the world (keeping the map geometry) right after the send; agar.io none', n2.log.join() === 'send,flush:true' && nk.log.join() === 'send,flush:true' && np.log.join() === 'send,flush:true' &&
             n2.ret === true && n2.d && n2.d.kind === 'sent' && ag.log.join() === 'send', JSON.stringify({ n2: n2.log, nk: nk.log, np: np.log, ag: ag.log }));
+        /* #146 RA-02-03: if flushCellsData synchronously replaces the connection/socket inside sendNick,
+         * sendNick must not stamp replacement _lmLastSpawnDispatch, bump _lmSpawnRetrySeq, or arm retry */
+        {
+            const timers2 = [];
+            const sock1 = { readyState: 1 }, sock2 = { readyState: 1 };
+            const { lm, base } = mk({
+                ws: 'wss://ffa.legendmod.ml:8080', isLegendWorld: true, serverType: 'expandingland', integrity: true,
+                socket: sock1, _connectSeq: 1, connectionOpened: true, connectionIntegrity: true, clientKey: 7,
+                _lmSpawnRetrySeq: 10, _lmLastSpawnDispatch: { kind: 'keep-B' },
+                isSocketOpen: () => true, sendMessage: () => true,
+                flushCellsData: () => {
+                    const target = lm;
+                    target.socket = sock2;
+                    target._connectSeq = 2;
+                    target._lmSpawnRetrySeq = 99;
+                }
+            });
+            base.LM = { integrity: true };
+            base.Boolean = Boolean;
+            base.setTimeout = (fn) => { timers2.push(fn); return timers2.length; };
+            const rRet = lm.sendNick('Nick');
+            const lmObj = lm;
+            const dispatchKept = !!(lmObj._lmLastSpawnDispatch && lmObj._lmLastSpawnDispatch.kind === 'keep-B');
+            check('#146 RA-02-03: synchronous worldFlush replacement inside sendNick preserves B state and arms no retry', rRet === false && dispatchKept && lmObj._lmSpawnRetrySeq === 99 && timers2.length === 0, JSON.stringify({ rRet, dispatch: lmObj._lmLastSpawnDispatch, seq: lmObj._lmSpawnRetrySeq, timers: timers2.length }));
+        }
     }
     {
         /* opcode 241 closes the socket on a throw: a null server URL must throw, an empty one or key keeps its null */
@@ -9550,6 +9575,130 @@ pending.push((async () => {
         const quietClean = sideFx.length === 0 && pdCtx.userBots.isAlive === true;
         pdCtx._lmReplayQuiet = 0;
         check('captcha/replay LM-B18 & LM-B19: stale/overlapping/repeated v2 captcha token rejected; _lmReplayQuiet suppresses op32/op21 live side effects', rejectedStale && acceptedFresh && aBlockedOnB && bSingleSend && quietClean, JSON.stringify({ rejectedStale, acceptedFresh, aBlockedOnB, bSingleSend, sentB18, reqFails, quietClean, sideFx, sentOps, ctrs }));
+        /* #146 RA-02-01, RA-02-02, RA-02-04, RA-02-05: spawnAcked / v2 widget / v3 concurrent / v2 dead-load isolation */
+        {
+            /* RA-02-01: synchronous spawnAcked subscriber replaces legendmod/socket/seq -> stops onPlayerSpawn & bots */
+            const spFx = [];
+            const spLmA = {
+                _connectSeq: 1, socket: { id: 'A' }, play: false, playerCellIDs: [], indexedCells: {},
+                _lmSpawnEndsSpectate() { spFx.push('endsSpec'); }
+            };
+            const spLmB = { _connectSeq: 2, socket: { id: 'B' }, play: false };
+            const spCtx = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array,
+                _lmReplayQuiet: 0, _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                lmOpcodeReaders: { ownCell32: (d, s) => d.getUint32(s, true) },
+                userBots: { startedBots: true, isAlive: false },
+                connectionBots: { send() { spFx.push('botsSend'); } },
+                application: {
+                    hideMenu() { spFx.push('hideMenu'); },
+                    onPlayerSpawn() { spFx.push('onSpawn'); }
+                },
+                _lmHooks: {
+                    emit(ev) {
+                        spFx.push('hook:' + ev);
+                        spCtx.legendmod = spLmB;
+                    }
+                },
+                legendmod: spLmA, LM: spLmA, ogario: spLmA, core: {}, defaultmapsettings: {}
+            };
+            spCtx.window = spCtx;
+            vm.createContext(spCtx);
+            vm.runInContext(pdJs, spCtx);
+            spLmA._lmOp32(new DataView(new Uint8Array([32, 9, 0, 0, 0]).buffer));
+            check('#146 RA-02-01: connection replacement during spawnAcked hook skips onPlayerSpawn and bots live mark on B', spFx.indexOf('onSpawn') === -1 && spFx.indexOf('botsSend') === -1 &&
+                spCtx.userBots.isAlive === false && spLmB.play === false, JSON.stringify({ spFx, alive: spCtx.userBots.isAlive, playB: spLmB.play }));
+            /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
+            const regCbs = [];
+            const ops22 = [];
+            const fails22 = [];
+            let childCount = 0;
+            const hostEl = { style: { display: '' }, textContent: '', appendChild() { childCount++; } };
+            const r22Ctx = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, DataView, ArrayBuffer, Uint8Array, TextDecoder,
+                Promise, setTimeout: () => 0, clearTimeout() { },
+                document: {
+                    getElementById: () => hostEl, head: { appendChild() { } },
+                    createElement: () => ({ id: 'slot-' + (++childCount) })
+                },
+                $: () => ({ val: () => '' }),
+                lmT: (k) => k, consoleMsgLM: '', smartbotslimited: false, _lmReplayQuiet: 0,
+                grecaptcha: { reset() { }, render(_tgt, opts) { regCbs.push(opts.callback); return regCbs.length; } },
+                lmOpcodeReaders: { ownCell32: () => null },
+                _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                lmCounters: { inc() { } },
+                application: {}, drawRender: {}, LMEvents: { _has: () => false }, defaultmapsettings: {}
+            };
+            const r22Lm = {
+                _connectSeq: 1, socket: { id: 'A' }, serverType: 'agario', play: false, isSocketOpen: () => true,
+                createView: (n) => new DataView(new ArrayBuffer(n)),
+                sendMessage: (v) => { ops22.push(v.getUint8(0)); return true; }
+            };
+            r22Ctx.legendmod = r22Ctx.LM = r22Ctx.ogario = r22Lm;
+            r22Ctx.core = { recaptchaResponse: (t) => { r22Lm.sendRecaptcha(t); } };
+            r22Ctx.window = r22Ctx;
+            vm.createContext(r22Ctx);
+            vm.runInContext(capJs + '\n' + pdJs + '\n' + aaJs, r22Ctx);
+            r22Ctx.myCaptcha.ready = true;
+            let curDone22 = (ok) => fails22.push('A:' + ok);
+            r22Ctx._lmHooks = { emit(_n, q) { q.done = curDone22; } };
+            r22Lm._lmOp85(new DataView(new Uint8Array([85, 1]).buffer));
+            r22Lm._connectSeq = 2;
+            r22Lm.socket = { id: 'B' };
+            curDone22 = (ok) => fails22.push('B:' + ok);
+            r22Lm._lmOp85(new DataView(new Uint8Array([85, 2]).buffer));
+            regCbs[0]('lateWidgetA');
+            const ignoredLateWidget = ops22.length === 0 && fails22.length === 0;
+            regCbs[1]('freshWidgetB');
+            check('#146 RA-02-02: captured A widget callback cannot hijack newer B widget challenge', regCbs.length === 2 && ignoredLateWidget && ops22.join() === '86' && fails22.join() === 'B:true', JSON.stringify({ cbs: regCbs.length, ignoredLateWidget, ops22, fails22 }));
+            /* RA-02-04: concurrent v3 opcode 87 challenges A and B on same socket/seq -> A cannot release B */
+            const v3Cbs = [];
+            const v3Sends = [];
+            const v3Auth = [];
+            let seq87 = 0;
+            const v3Lm = {
+                _connectSeq: 1, socket: { id: 'same' }, ws: 'wss://ffa.agar.io', serverType: 'agario',
+                createView: (n) => new DataView(new ArrayBuffer(n)),
+                sendMessage: (v) => { v3Sends.push(v.getUint8(0)); return true; }
+            };
+            const v3Ctx = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object, Array,
+                _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                lmCounters: { inc() { } },
+                agarCaptcha: { requestCaptchaV3(_t, cb) { v3Cbs.push(cb); } },
+                _lmHooks: { emit(_n, q) { const id = ++seq87; q.done = (ok) => v3Auth.push(id + ':' + ok); } },
+                legendmod: v3Lm, LM: v3Lm, ogario: v3Lm, application: {}, drawRender: {}, defaultmapsettings: {}
+            };
+            v3Ctx.window = v3Ctx;
+            vm.createContext(v3Ctx);
+            vm.runInContext(pdJs, v3Ctx);
+            v3Lm._lmOp87(new DataView(new Uint8Array([87, 1]).buffer));
+            v3Lm._lmOp87(new DataView(new Uint8Array([87, 2]).buffer));
+            v3Cbs[0]('stale-v3-A');
+            const heldWhilePending = v3Sends.length === 0 && v3Auth.length === 0;
+            v3Cbs[1]('fresh-v3-B');
+            check('#146 RA-02-04: newer v3 challenge supersedes prior same-socket v3 challenge before opcode 88 / Quick Respawn release', heldWhilePending && v3Sends.join() === '88' && v3Auth.join() === '2:true', JSON.stringify({ heldWhilePending, v3Sends, v3Auth }));
+            /* RA-02-05: obsolete v2 waiting for SDK load stops cleanly when replaced/dead without toast or menu reopen */
+            const waitTimers = [];
+            let waitErrors = 0, waitReopens = 0, aliveA = true;
+            const w25Ctx = {
+                console: { log() { }, warn() { }, error() { } }, Object, Array, Math, Date,
+                setTimeout(fn) { waitTimers.push(fn); return waitTimers.length; }, clearTimeout() { },
+                document: { getElementById: () => ({ style: { display: '' } }) },
+                grecaptcha: { render() { return 1; } },
+                lmT: (k) => k, toastr: { error() { waitErrors++; } }, lmReopenMenu() { waitReopens++; }
+            };
+            w25Ctx.window = w25Ctx;
+            vm.createContext(w25Ctx);
+            vm.runInContext(capJs, w25Ctx);
+            let failCalledA = false;
+            w25Ctx.agarCaptcha
+                .requestCaptcha(() => { failCalledA = true; }, () => { }, () => aliveA);
+            aliveA = false; // replaced with dead session B before SDK loads or poll expires
+            for (let k = 0; k < 20 && waitTimers.length; k++)
+                waitTimers.shift()();
+            check('#146 RA-02-05: obsolete v2 loading wait drops silently on dead session replacement (no error toast or menu reopen)', !failCalledA && waitErrors === 0 && waitReopens === 0 && waitTimers.length === 0, JSON.stringify({ failCalledA, waitErrors, waitReopens, leftTimers: waitTimers.length }));
+        }
     }
     /* LM-B26, LM-B27, LM-B28: async 102 replay context restore + global inflate waiter cap/eviction + delayed type 62 account isolation */
     pending.push((async () => {
@@ -10192,6 +10341,9 @@ pending.push((async () => {
             application: app, ogario: og, defaultmapsettings: { autoResp: true }, $: jq,
             setTimeout: (f) => { timers.set(++tid, f); return tid; }, clearTimeout: (id) => { timers.delete(id); },
             lmSessionType: () => sess,
+            legendmod: { _connectSeq: 1, socket: { id: 1 } },
+            _isExpandingLandClient: () => false,
+            lmMbSteersLiving: () => false,
             document: { getElementById: () => null, addEventListener() { } }
         };
         mCtx.window = mCtx;
@@ -10204,6 +10356,7 @@ pending.push((async () => {
             now += 10000;
             A._lmAutoRespAt = now;
             sess = '';
+            mCtx.lmMbSteersLiving = () => false;
             A.showMenu(300);
             const deferred = shown.length === 0;
             now += 500;
@@ -10215,7 +10368,10 @@ pending.push((async () => {
         const solo = death(() => { });
         const hidden = death(() => { sess = 'replay'; A.hideMenu(); });
         const replay = death(() => { sess = 'replay'; });
+        const sameKindReconnect = death(() => { (mCtx.legendmod._connectSeq)++; });
+        const mbLiving = death(() => { mCtx.lmMbSteersLiving = () => true; });
         check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind', solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:', JSON.stringify({ solo, hidden, replay }));
+        check('#146 RA-02-06: same-kind connection replacement without hideMenu and living controlled Multibox unit suppress deferred death menu', sameKindReconnect === 'deferred:' && mbLiving === 'deferred:', JSON.stringify({ sameKindReconnect, mbLiving }));
     }
     /* pass 13 LM-B50: a unit's split, feed and atomic double split go only with their aim (the real unit-send.js
      * methods; sendPosition and sendAction record): normal, a centre of another life, a refused aim, and the
@@ -10483,6 +10639,49 @@ pending.push((async () => {
         };
         const okAdd = askEnd({ number: 3 }, true), refusedAdd = askEnd(null, true), diedSince = askEnd({ number: 3 }, false);
         check('multibox LM-B45 (pass 11) b: the profile picked opens the player and closes the menu the question opened; a refused add or a death since keeps the menu', okAdd === 'hidden' && refusedAdd === 'menu' && diedSince === 'menu', JSON.stringify({ okAdd, refusedAdd, diedSince }));
+        /* #146 RA-03-02: full _lmMbAsk -> manual reopen / prior-open menu / new life keeps menu open on add */
+        {
+            let menuVisible = false, shownCalls = 0, hiddenCalls = 0;
+            const og32 = { play: true };
+            const lm32 = { _connectSeq: 1, _lmLife: 10 };
+            const a32Ctx = {
+                console: quiet, ogario: og32, legendmod: lm32, profiles: [{ nick: 'One' }, { nick: 'Two' }],
+                document: {}, $: () => ({ off() { return this; }, on() { return this; }, is: () => menuVisible }),
+                toastr: { info: () => ({ length: 1 }), clear() { } },
+                _lmG1tag: (_t, k) => k, _lmTH: (_k, d) => d,
+                _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                lmMbPlayers: { count: () => 1, slots: {}, reserved: {}, get: () => null, setDeathMenuAt() { } },
+                lmMbCapacity: () => 6, lmSettingSet() { }
+            };
+            a32Ctx.window = a32Ctx;
+            const askSrc = sourceAst.symbols(apSrc, 'app-profiles.js').through('_lmMbAsk', '_lmMbAskEnd');
+            vm.createContext(a32Ctx);
+            const app32 = vm.runInContext('({' + askSrc + '})', a32Ctx);
+            Object.assign(app32, {
+                selectedProfile: 0, mbSlots: [], _lmMenuRev: 0,
+                _lmMenuVisibleNow: () => menuVisible,
+                showMenu() { shownCalls++; menuVisible = true; this._lmMenuRev++; },
+                hideMenu() { hiddenCalls++; menuVisible = false; this._lmMenuRev++; },
+                mbAddPlayer: () => ({ number: 2 })
+            });
+            app32._lmMbAsk(2);
+            app32.showMenu(); // user explicitly reopened / claimed menu while picker stayed up
+            app32._lmMbAskEnd(true);
+            const manualKept = shownCalls === 2 && hiddenCalls === 0;
+            shownCalls = 0;
+            hiddenCalls = 0;
+            menuVisible = true;
+            app32._lmMbAsk(2); // menu ALREADY open manually before ask
+            app32._lmMbAskEnd(true);
+            const alreadyOpenKept = hiddenCalls === 0;
+            shownCalls = 0;
+            hiddenCalls = 0;
+            menuVisible = false;
+            app32._lmMbAsk(2);
+            app32._lmMbAskEnd(true); // normal ask-owned open closes cleanly
+            const normalClosed = shownCalls === 1 && hiddenCalls === 1;
+            check('#146 RA-03-02: prior open or manually reopened menu survives Multibox profile confirmation while normal ask-owned open closes', manualKept && alreadyOpenKept && normalClosed, JSON.stringify({ manualKept, alreadyOpenKept, normalClosed }));
+        }
     }
     /* pass 11 LM-B43: a packet flush of P1 while the multibox frame owns the camera leaves the camera where it is
      * (the real flushCellsData of world-session.js); without units it goes to the origin as before. Tab resume

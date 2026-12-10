@@ -120,6 +120,8 @@ interface LmApplication {
      * its notice (toastr's jQuery element) */
     _lmMbAskSlot?: number;
     _lmMbAskMenu?: boolean;
+    _lmMbAskSeq?: number;
+    _lmMbAskOwner?: { seq: number; wasOpen: boolean; menuRev: number; connSeq: number; life: number } | null;
     _lmMbAskToast?: { length: number } | null;
     /* slot: 1..6 (a number or its text); value: a profile index (a number or its text);
      * false: refused */

@@ -19,14 +19,23 @@
             * respawn did not happen within 3 s, show the menu after all. */
             if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
                 var _lmApp = this;
-                /* the death's menu, of this kind of session: hideMenu (a spawn, Spectate, a Play, a replay
-                 * or Practice started) drops it, and a session of another kind does not get it (#146 LM-B49) */
+                /* the death's menu, of this kind of session and connection: hideMenu (a spawn, Spectate,
+                 * a Play, a replay or Practice started), a connection replacement, or living controlled
+                 * multibox unit drops it (#146 LM-B49 / RA-02-06) */
                 var _lmSess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+                var _lmAutoLm = typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
+                var _lmAutoSeq = _lmAutoLm ? (_lmAutoLm._connectSeq || 0) : 0;
+                var _lmAutoSock = _lmAutoLm ? (_lmAutoLm.socket || null) : null;
                 clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (this._lmAutoRespMenuT));
                 this._lmAutoRespMenuT = setTimeout(function () {
                     _lmApp._lmAutoRespAt = 0;
                     _lmApp._lmAutoRespMenuT = null;
                     if ((typeof window.lmSessionType === 'function' ? window.lmSessionType() : '') !== _lmSess)
+                        return;
+                    var curLm = typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
+                    if (curLm && ((curLm._connectSeq || 0) !== _lmAutoSeq || (curLm.socket || null) !== _lmAutoSock))
+                        return;
+                    if (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving())
                         return;
                     if (!ogario.play)
                         _lmApp.showMenu(value);
@@ -52,6 +61,7 @@
                 console.log('[EL DEATH] showMenu() ignored during cinematic window');
                 return;
             }
+            this._lmMenuRev = (this._lmMenuRev || 0) + 1;
             if (window.MC && window.MC.showNickDialog) {
                 $('.ogario-menu').show();
                 if (!ogario.play && this.agarStatsAfterDeath()) {
@@ -75,6 +85,7 @@
                 window.LMGamepad.cancelHolds();
         },
         hideMenu(value) {
+            this._lmMenuRev = (this._lmMenuRev || 0) + 1;
             /* not for a spawn Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet)
                 return;
@@ -85,6 +96,7 @@
             }
             if (typeof this._lmCloseMbSlotMenu === 'function')
                 this._lmCloseMbSlotMenu();
+            this._lmMenuRev = (this._lmMenuRev || 0) + 1;
             if (window.MC && window.MC.showNickDialog) {
                 $('.ogario-menu').hide();
                 $('#helloContainer').hide();
@@ -97,6 +109,9 @@
                 $('#overlays').hide();
             }
             $('#helloContainer').hide();
+        },
+        _lmMenuVisibleNow() {
+            return menuShown();
         },
         escapeHTML: function (string) {
             return String(string).replace(/[&<>"'\/]/g, function (event) {

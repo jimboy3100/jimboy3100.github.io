@@ -943,8 +943,18 @@
                 toastr.clear(previous);
             this._lmMbAskSlot = slot;
             this._lmMbAskMenu = !!(typeof ogario !== 'undefined' && ogario && ogario.play);
+            var askSeq = this._lmMbAskSeq = (this._lmMbAskSeq || 0) + 1;
+            var wasOpen = typeof this._lmMenuVisibleNow === 'function' ? this._lmMenuVisibleNow() : (typeof $ === 'function' && $('#overlays').is(':visible'));
             if (typeof this.showMenu === 'function')
                 this.showMenu();
+            var askLm = typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
+            this._lmMbAskOwner = {
+                seq: askSeq,
+                wasOpen: !!wasOpen,
+                menuRev: this._lmMenuRev || 0,
+                connSeq: askLm ? (askLm._connectSeq || 0) : 0,
+                life: askLm ? (askLm._lmLife || 0) : 0
+            };
             if (typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function')
                 return;
             msg = _lmG1tag('game2.tag.multibox', k < n ? 'game1.hud.mbAskPick' : 'game1.hud.mbAskNone', [slot]);
@@ -984,10 +994,11 @@
             note = this._lmMbAskToast = toastr.info(msg, '', {
                 timeOut: 30000, extendedTimeOut: 10000, closeButton: true, tapToDismiss: false,
                 onHidden: function () {
-                    if (app._lmMbAskToast !== note)
+                    if (app._lmMbAskToast !== note || app._lmMbAskSeq !== askSeq)
                         return;
                     app._lmMbAskSlot = 0;
                     app._lmMbAskMenu = false;
+                    app._lmMbAskOwner = null;
                     app._lmMbAskToast = null;
                     if (typeof $ === 'function' && typeof document !== 'undefined')
                         $(document).off('click.lmMbAsk');
@@ -1036,9 +1047,11 @@
          * menu that the question opened during play closes again */
         _lmMbAskEnd(open) {
             var menu = this._lmMbAskMenu;
+            var owner = this._lmMbAskOwner;
             const note = this._lmMbAskToast;
             this._lmMbAskSlot = 0;
             this._lmMbAskMenu = false;
+            this._lmMbAskOwner = null;
             this._lmMbAskToast = null;
             if (typeof $ === 'function' && typeof document !== 'undefined')
                 $(document).off('click.lmMbAsk');
@@ -1047,9 +1060,12 @@
             if (!open)
                 return;
             var unit = this.mbAddPlayer();
-            /* only for a player that opened, and while the main player still plays: a refused add, or a
-             * death since the question (its menu), keeps the menu (#146 LM-B45) */
-            if (menu && unit && typeof ogario !== 'undefined' && ogario && ogario.play && typeof this.hideMenu === 'function')
+            /* only for a player that opened, while the main player still plays AND this request still owns
+             * the menu (not previously open, manually reopened, or superseded across life/connection) (#146 LM-B45 / RA-03-02) */
+            var curLm = typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
+            var ownerOk = !owner || (!owner.wasOpen && (this._lmMenuRev || 0) === owner.menuRev &&
+                (!curLm || ((curLm._connectSeq || 0) === owner.connSeq && (curLm._lmLife || 0) === owner.life)));
+            if (menu && ownerOk && unit && typeof ogario !== 'undefined' && ogario && ogario.play && typeof this.hideMenu === 'function')
                 this.hideMenu();
         }
     });

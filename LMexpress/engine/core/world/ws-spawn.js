@@ -227,7 +227,11 @@
             };
             /* the private servers' spawn: the same packet with token '0' */
             var sendSpawnPrivateServer = function () { return sendSpawn('0'); };
+            var _lmReqSocket = this.socket;
+            var _lmReqSeq = this._connectSeq || 0;
             var dispatched = !LM.integrity ? sendSpawnPrivateServer() : sendSpawn('0');
+            if (this.socket !== _lmReqSocket || (this._connectSeq || 0) !== _lmReqSeq)
+                return false;
             if (dispatched !== true) {
                 var waiting = (typeof this.isSocketOpen === 'function' && !this.isSocketOpen()) ||
                     (this.connectionIntegrity && !this.clientKey) ||
@@ -236,37 +240,13 @@
                 return false;
             }
             this._lmLastSpawnDispatch = { kind: 'sent' };
-            /*
-            if (!grecaptcha.onceLoad || grecaptcha.v2mode) {
-                //first time need recaptcha v2
-                requestCaptchaV3();
-                grecaptcha.onceLoad = true;
-                //grecaptcha.reset();
-                grecaptcha.execute(0, {
-                    'action': 'play'
-                }).then(function() {
-                    sendSpawn();
-                    grecaptcha.reset();
-                });
-            } else {
-                //next times need recaptcha v3
-                //grecaptcha.reset();
-                grecaptcha.execute(0, {
-                    'action': 'play'
-                }).then(function() {
-                    sendSpawn();
-                    grecaptcha.reset();
-                });
-            }
-*/
-            /* Retry only on the same socket, while still not playing and with no
-             * newer spawn or spectate request. Outside Expanding Land resend the normal
-             * spawn (nick\0 token\0): sendNick2 builds '<skin>nick' with no terminator or token. */
-            var _lmRetrySocket = this.socket;
+            /* Retry only on the same connection & socket, while still not playing and with no
+             * newer spawn or spectate request (#146 RA-02-03). */
+            var _lmRetrySocket = _lmReqSocket;
             var _lmRetrySeq = this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
             setTimeout(function () {
                 if (!window.cookieCaptchaOK && LM.integrity) {
-                    if (self.socket !== _lmRetrySocket || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq)
+                    if (self.socket !== _lmRetrySocket || (self._connectSeq || 0) !== _lmReqSeq || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq)
                         return;
                     if (typeof self._lmSpawnReady === 'function' && !self._lmSpawnReady())
                         return;

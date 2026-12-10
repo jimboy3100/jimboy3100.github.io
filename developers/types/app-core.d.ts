@@ -261,6 +261,8 @@ interface LmApplication {
     /* Date.now() auto-respawn pressed Play, the timer of the menu it put off */
     _lmAutoRespAt?: number;
     _lmAutoRespMenuT?: number | null;
+    _lmMenuRev?: number;
+    _lmMenuVisibleNow?(): boolean;
     skipStats: boolean;
     _lmSkipStatsByAutoResp?: boolean;
     agarStatsAfterDeath(): boolean;

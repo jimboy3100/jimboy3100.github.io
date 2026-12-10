@@ -290,6 +290,7 @@
         /* the menu opened by hand is the player's: no unit's spawn hides it (the Esc of input-handlers.js;
          * here since core/input reaches core/multibox only through application) */
         _lmMbMenuByHand() {
+            this._lmMenuRev = (this._lmMenuRev || 0) + 1;
             if (window.lmMbPlayers) lmMbPlayers.setDeathMenuAt(0);
         },
     });
