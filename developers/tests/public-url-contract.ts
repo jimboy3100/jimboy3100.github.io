@@ -36,6 +36,12 @@ const tools=require('../../lib/lm-knowledge-assistant.js') as {
 };
 assert.equal(tools.interactiveAction('Open installation wizard')?.id,'install');
 assert.equal(tools.interactiveAction('Open theme designer')?.id,'theme');
+assert.equal(tools.interactiveAction("Open community updates")?.id,"community");
+assert.equal(tools.interactiveAction("Open controller test")?.id,"controller");
+assert.equal(tools.interactiveAction("Open personal setup")?.id,"setup");
+assert.equal(tools.interactiveAction("Open learning progress")?.id,"progress");
+assert.equal(tools.interactiveAction("Open translation tool")?.id,"translate");
+assert.equal(tools.interactiveAction("Open sharing tools")?.id,"share");
 assert.equal(tools.interactiveAction('execute arbitrary JavaScript'),undefined);
 for(const [query,preset] of [
     ['Configure my settings for maximum FPS','competitive'],
@@ -5020,7 +5026,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[0]!);
         assert.equal(toolsInTray().length,6);
         press(choiceList.children[choiceList.children.length-1]!);
-        assert.equal(toolsInTray().length,12);
+        assert.equal(toolsInTray().length,18);
         press(choiceList.children[choiceList.children.length-1]!);
         assert.equal(toolsInTray().length,6);
         for(let i=0;i<4;i++){press(headerTool);assert(launcher.hidden);press(headerTool);assert(!launcher.hidden);}
