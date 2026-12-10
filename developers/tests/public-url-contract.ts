@@ -20,7 +20,7 @@ type API = {semanticQuestion(q:string):string;nextTopic(q:string,p:string,a:Answ
 const api = require('../../lib/lm-knowledge-assistant.js') as API;
 
 const tools=require('../../lib/lm-knowledge-assistant.js') as {
-    interactiveAction(q:string):{id:string}|undefined;
+    interactiveAction(q:string):{id:string;preset?:string;palette?:string}|undefined;
     followupActions(q:string):Array<{id:string}>;
     presetPreview(s:unknown,id:string):Array<{key:string;value:unknown}>;
     applyPresetCopy(original:unknown,s:unknown,id:string):Record<string,unknown>|null;
@@ -37,6 +37,20 @@ const tools=require('../../lib/lm-knowledge-assistant.js') as {
 assert.equal(tools.interactiveAction('Open installation wizard')?.id,'install');
 assert.equal(tools.interactiveAction('Open theme designer')?.id,'theme');
 assert.equal(tools.interactiveAction('execute arbitrary JavaScript'),undefined);
+for(const [query,preset] of [
+    ['Configure my settings for maximum FPS','competitive'],
+    ['Please optimize settings for battery life','battery'],
+    ['Optimise Legend Mod for reduced motion please','reducedMotion'],
+    ['Configure for clean HUD','cleanHud'],
+    ['Configure my settings for Multibox','multibox']
+])assert.equal(tools.interactiveAction(query!)?.preset,preset);
+assert.equal(tools.interactiveAction('Design me an ocean theme')?.palette,'ocean');
+assert.equal(tools.interactiveAction('Make a neon theme')?.palette,'neon');
+assert.equal(tools.interactiveAction('Show me the keyboard layout')?.id,'keys');
+assert.equal(tools.interactiveAction('Start a controls quiz')?.id,'learn');
+assert.equal(tools.interactiveAction('Open the installation guide')?.id,'install');
+assert.equal(tools.interactiveAction('Show me tutorials')?.id,'tutorial');
+for(const query of ['Do not configure my settings for maximum FPS','How do I optimize settings for battery life?','Configure for maximum FPS and Multibox','Design an ocean theme and open the game','What is the keyboard layout?','Explain how to make a neon theme','Open the settings configurator implementation','Configure for battery life '.repeat(20)])assert.equal(tools.interactiveAction(query),undefined,query);
 assert(tools.followupActions('How do I install Legend Mod?').some(a=>a.id==='install'));
 assert.equal(tools.followupActions('capital of Antarctica').length,0);
 const settingSchema=JSON.parse(read('knowledge/settings.json'));
