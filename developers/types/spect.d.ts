@@ -369,6 +369,8 @@ interface Spect {
     worldToRawY(y: number): number;
     mainToRawX(x: number): number;
     mainToRawY(y: number): number;
+    rawToMainX(x: number): number;
+    rawToMainY(y: number): number;
     getX(x: number): number;
     getY(y: number): number;
     convertX(x: number): number;

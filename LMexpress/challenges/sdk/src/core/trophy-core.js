@@ -678,20 +678,27 @@ const DailyTrophies = (function () {
         throw bad(); return x; };
     const CELL_TYPES = ['player', 'virus', 'ejected', 'food', 'other'];
     const ownerOf = (x) => x === null ? null : tok(x);
-    function point(out, v, keys) {
-        const o = out;
-        for (const k of keys)
-            if (v[k] !== undefined)
-                o[k] = coord(v[k]);
-        return out;
-    }
     function copyObserved(raw, mask) {
         const v = obj(raw);
-        const incomplete = Object.freeze(list(v.incomplete, 16).map(function (x) {
-            const g = obj(x);
-            return Object.freeze({ family: oneOf(g.family, OBSERVE_IDS), reason: oneOf(g.reason, ['unavailable', 'overflow', 'missing']) });
-        }));
-        const gapped = (id) => incomplete.some(g => g.family === id);
+        const incRaw = list(v.incomplete, 16), incLen = incRaw.length;
+        let incArr;
+        if (incLen === 0) {
+            incArr = [];
+        }
+        else {
+            incArr = new Array(incLen);
+            for (let i = 0; i < incLen; i++) {
+                const g = obj(incRaw[i]);
+                incArr[i] = Object.freeze({ family: oneOf(g.family, OBSERVE_IDS), reason: oneOf(g.reason, ['unavailable', 'overflow', 'missing']) });
+            }
+        }
+        const incomplete = Object.freeze(incArr);
+        const gapped = (id) => {
+            for (let i = 0; i < incLen; i++)
+                if (incomplete[i].family === id)
+                    return true;
+            return false;
+        };
         const out = { incomplete };
         if (mask & F_SOURCE) {
             if (v.source === undefined) {
@@ -700,47 +707,81 @@ const DailyTrophies = (function () {
             }
             else {
                 const s = obj(v.source), b = s.border === null ? null : obj(s.border);
+                const fRaw = list(s.features, 16), feats = new Array(fRaw.length);
+                for (let i = 0; i < fRaw.length; i++)
+                    feats[i] = word(fRaw[i]);
                 out.source = Object.freeze({
                     revision: count(s.revision), game: word(s.game), protocol: word(s.protocol), mode: word(s.mode), cellsMax: count(s.cellsMax),
-                    features: Object.freeze(list(s.features, 16).map(word)), border: b ? Object.freeze({ minX: coord(b.minX), minY: coord(b.minY), maxX: coord(b.maxX), maxY: coord(b.maxY) }) : null
+                    features: Object.freeze(feats), border: b ? Object.freeze({ minX: coord(b.minX), minY: coord(b.minY), maxX: coord(b.maxX), maxY: coord(b.maxY) }) : null
                 });
             }
         }
-        if (mask & F_UNITS)
-            out.units = Object.freeze(list(v.units, limits.ownersMax).map(function (x) {
-                const u = obj(x);
-                return Object.freeze({ life: tok(u.life), earning: bool(u.earning), state: oneOf(u.state, ['alive', 'dead', 'connecting', 'reconnecting', 'unknown']), input: bool(u.input), cells: count(u.cells), mass: mass(u.mass) });
-            }));
-        if (mask & F_OWN)
-            out.ownCells = Object.freeze(list(v.ownCells, limits.ownCellsMax).map(function (x) {
-                const c = obj(x);
-                return Object.freeze({ id: tok(c.id), x: coord(c.x), y: coord(c.y), r: mass(c.r), mass: mass(c.mass) });
-            }));
-        if (mask & F_DELTAS)
-            out.cells = Object.freeze(list(v.cells, limits.deltasMax).map(function (x) {
-                const c = obj(x);
+        if (mask & F_UNITS) {
+            const uRaw = list(v.units, limits.ownersMax), uOut = new Array(uRaw.length);
+            for (let i = 0; i < uRaw.length; i++) {
+                const u = obj(uRaw[i]);
+                uOut[i] = Object.freeze({ life: tok(u.life), earning: bool(u.earning), state: oneOf(u.state, ['alive', 'dead', 'connecting', 'reconnecting', 'unknown']), input: bool(u.input), cells: count(u.cells), mass: mass(u.mass) });
+            }
+            out.units = Object.freeze(uOut);
+        }
+        if (mask & F_OWN) {
+            const oRaw = list(v.ownCells, limits.ownCellsMax), oOut = new Array(oRaw.length);
+            for (let i = 0; i < oRaw.length; i++) {
+                const c = obj(oRaw[i]);
+                oOut[i] = Object.freeze({ id: tok(c.id), x: coord(c.x), y: coord(c.y), r: mass(c.r), mass: mass(c.mass) });
+            }
+            out.ownCells = Object.freeze(oOut);
+        }
+        if (mask & F_DELTAS) {
+            const cRaw = list(v.cells, limits.deltasMax), cOut = new Array(cRaw.length);
+            for (let i = 0; i < cRaw.length; i++) {
+                const c = obj(cRaw[i]);
                 const d = { id: tok(c.id), change: oneOf(c.change, ['add', 'update', 'removed', 'eaten']), type: oneOf(c.type, CELL_TYPES), owner: ownerOf(c.owner) };
-                point(d, c, ['x', 'y']);
+                if (c.x !== undefined)
+                    d.x = coord(c.x);
+                if (c.y !== undefined)
+                    d.y = coord(c.y);
                 if (c.r !== undefined)
                     d.r = mass(c.r);
                 if (c.mass !== undefined)
                     d.mass = mass(c.mass);
-                return Object.freeze(d);
-            }));
-        if (mask & F_EATS)
-            out.eats = Object.freeze(list(v.eats, limits.eatsMax).map(function (x) {
-                const e = obj(x);
+                cOut[i] = Object.freeze(d);
+            }
+            out.cells = Object.freeze(cOut);
+        }
+        if (mask & F_EATS) {
+            const eRaw = list(v.eats, limits.eatsMax), eOut = new Array(eRaw.length);
+            for (let i = 0; i < eRaw.length; i++) {
+                const e = obj(eRaw[i]);
                 const d = {
                     victim: tok(e.victim), eater: ownerOf(e.eater), victimType: oneOf(e.victimType, CELL_TYPES), eaterType: e.eaterType === null ? null : oneOf(e.eaterType, CELL_TYPES),
                     victimOwner: ownerOf(e.victimOwner), eaterOwner: ownerOf(e.eaterOwner), mass: mass(e.mass), eaterMass: e.eaterMass === null ? null : mass(e.eaterMass)
                 };
-                return Object.freeze(point(d, e, ['vx', 'vy', 'ex', 'ey']));
-            }));
-        if (mask & F_INPUT)
-            out.inputs = Object.freeze(list(v.inputs, limits.inputsMax).map(function (x) {
-                const i = obj(x);
-                return Object.freeze(point({ action: oneOf(i.action, ['split', 'eject', 'aim']), life: tok(i.life), t: time(i.t) }, i, ['x', 'y']));
-            }));
+                if (e.vx !== undefined)
+                    d.vx = coord(e.vx);
+                if (e.vy !== undefined)
+                    d.vy = coord(e.vy);
+                if (e.ex !== undefined)
+                    d.ex = coord(e.ex);
+                if (e.ey !== undefined)
+                    d.ey = coord(e.ey);
+                eOut[i] = Object.freeze(d);
+            }
+            out.eats = Object.freeze(eOut);
+        }
+        if (mask & F_INPUT) {
+            const iRaw = list(v.inputs, limits.inputsMax), iOut = new Array(iRaw.length);
+            for (let i = 0; i < iRaw.length; i++) {
+                const inp = obj(iRaw[i]);
+                const d = { action: oneOf(inp.action, ['split', 'eject', 'aim']), life: tok(inp.life), t: time(inp.t) };
+                if (inp.x !== undefined)
+                    d.x = coord(inp.x);
+                if (inp.y !== undefined)
+                    d.y = coord(inp.y);
+                iOut[i] = Object.freeze(d);
+            }
+            out.inputs = Object.freeze(iOut);
+        }
         if (mask & F_PARTY) {
             if (v.party === undefined) {
                 if (!gapped('observe.party'))
@@ -753,7 +794,7 @@ const DailyTrophies = (function () {
         }
         return Object.freeze(out);
     }
-    /* ---------------------------------------------------------------- the evidence builder (observations.md) */
+    const trustedTx = new WeakMap();
     /* records of one update (consumption: limits.consumptionMax; combat and split interactions
      * together: RECORDS_MAX) and the split requests held */
     const RECORDS_MAX = 512, SPLIT_PENDING_MAX = 8;
@@ -810,12 +851,67 @@ const DailyTrophies = (function () {
         const fGaps = [], fInputs = [];
         let fInputsOver = false, fSource = null, fSourceKey = '', fSourceRev = 0, fParty = null, fPartyKey = '';
         let planGen = 0;
-        const lifeToken = () => o.session + '.l' + life;
-        const streamToken = () => o.session + '.c' + conn + '.e' + epoch + '.s' + segment;
+        const canTrustSession = o.session.length <= 120;
+        const sessDot = o.session + '.', sessI = o.session + '.i', sessP = o.session + '.p', sessL = o.session + '.l';
+        const cellTokCache = new Map(), remoteTokCache = new Map(), unitTokCache = new Map();
+        let tokLife = -1, tokLifeStr = '', tokConn = -1, tokEpoch = -1, tokSeg = -1, tokStreamStr = '', tokServerStr = '';
+        let cachedOwnersLife = '', cachedOwnersKey = '', cachedOwnersFull = false;
+        let cachedOwnersObj = null;
+        let lastUnitsLife = '', lastUnitsKeys = [], lastUnitsData = [], lastUnitsOut = null;
+        const lifeToken = () => {
+            if (tokLife !== life) {
+                tokLife = life;
+                tokLifeStr = sessL + life;
+            }
+            return tokLifeStr;
+        };
+        const serverToken = () => {
+            if (tokConn !== conn || !tokServerStr)
+                tokServerStr = o.session + '.c' + conn;
+            return tokServerStr;
+        };
+        const streamToken = () => {
+            if (tokConn !== conn || tokEpoch !== epoch || tokSeg !== segment) {
+                tokConn = conn;
+                tokEpoch = epoch;
+                tokSeg = segment;
+                tokServerStr = o.session + '.c' + conn;
+                tokStreamStr = tokServerStr + '.e' + epoch + '.s' + segment;
+            }
+            return tokStreamStr;
+        };
         /* a cell incarnation; the owner of a remote one (one per incarnation: no remote cell is linked to
          * a player); an eater out of view; a split request */
-        const cellToken = (n) => o.session + '.i' + n;
-        const remoteOwner = (n) => o.session + '.p' + n;
+        const cellToken = (n) => {
+            let s = cellTokCache.get(n);
+            if (s === undefined) {
+                s = sessI + n;
+                if (cellTokCache.size >= 4096)
+                    cellTokCache.clear();
+                cellTokCache.set(n, s);
+            }
+            return s;
+        };
+        const remoteOwner = (n) => {
+            let s = remoteTokCache.get(n);
+            if (s === undefined) {
+                s = sessP + n;
+                if (remoteTokCache.size >= 2048)
+                    remoteTokCache.clear();
+                remoteTokCache.set(n, s);
+            }
+            return s;
+        };
+        const unitToken = (k) => {
+            let s = unitTokCache.get(k);
+            if (s === undefined) {
+                s = sessDot + k;
+                if (unitTokCache.size >= 512)
+                    unitTokCache.clear();
+                unitTokCache.set(k, s);
+            }
+            return s;
+        };
         function send(body, t) {
             const s = sub;
             if (!s || s.closed)
@@ -826,6 +922,16 @@ const DailyTrophies = (function () {
                 s.sink.publish(Object.freeze({ ...body, generation: s.generation, seq: ++s.seq, at }));
             }
             catch (e) { /* the sink never throws; the game never sees it */ }
+        }
+        function ownersOf(full) {
+            const L = lifeToken();
+            if (!cachedOwnersObj || cachedOwnersLife !== L || cachedOwnersKey !== unitsKey || cachedOwnersFull !== full) {
+                cachedOwnersLife = L;
+                cachedOwnersKey = unitsKey;
+                cachedOwnersFull = full;
+                cachedOwnersObj = Object.freeze({ local: L, units: full ? units : NO_UNITS, complete: full });
+            }
+            return cachedOwnersObj;
         }
         /* combat.accounting: the end of the current stream's accounting segment; complete only when the
          * caller's end loses nothing (a death after its last update, a stall) and every world
@@ -893,8 +999,8 @@ const DailyTrophies = (function () {
         function base() {
             const s = sub, full = !!s && s.detail;
             return {
-                kind: 'transaction', session: o.session, scope, server: o.session + '.c' + conn, connection: conn, epoch, packet,
-                stream: streamToken(), life: lifeToken(), owners: Object.freeze({ local: lifeToken(), units: full ? units : NO_UNITS, complete: full }),
+                kind: 'transaction', session: o.session, scope, server: serverToken(), connection: conn, epoch, packet,
+                stream: streamToken(), life: lifeToken(), owners: ownersOf(full),
                 spawnConfirmed: spawn, time: null
             };
         }
@@ -1008,17 +1114,67 @@ const DailyTrophies = (function () {
             segTx++;
             if (!complete)
                 segClean = false;
-            const head = base();
-            send({
-                ...head, source: 'world', complete,
-                ...(s.world ? { world: Object.freeze({ mass, count, ...(s.cells && cells ? { births, cells: Object.freeze(cells) } : {}), ...(s.interval ? { intervalMs: dt } : {}) }) } : {}),
-                ...(s.rank ? { rank: rankView(t, !death && count > 0) } : {}),
-                ...(s.combat ? { combat: Object.freeze(combatBuf.slice()) } : {}),
-                /* a split comes first: its request preceded the update */
-                ...(s.split ? { splitInteractions: Object.freeze(split ? [split, ...splitBuf] : splitBuf.slice()) } : {}),
-                ...(s.consumption ? { consumption: Object.freeze(buffer.slice()) } : {}),
-                ...(s.observe ? { observed: observed(s.observe, death) } : {})
-            }, t);
+            const full = !!s.detail;
+            const at = Math.max(lastAt, t);
+            lastAt = at;
+            const tx = {
+                kind: 'transaction', session: o.session, scope, server: serverToken(), connection: conn, epoch, packet,
+                stream: streamToken(), life: lifeToken(), owners: ownersOf(full),
+                spawnConfirmed: spawn, time: null, source: 'world', complete
+            };
+            let trust = canTrustSession && !s.closed;
+            if (s.world) {
+                if (!(typeof mass === 'number' && Number.isFinite(mass) && mass >= 0 && mass <= 1e9 && Number.isSafeInteger(count) && count >= 0 && (!s.interval || (typeof dt === 'number' && Number.isFinite(dt) && dt >= 0)))) {
+                    trust = false;
+                }
+                const wObj = { mass, count };
+                if (s.cells && cells) {
+                    wObj.births = births;
+                    wObj.cells = Object.freeze(cells);
+                }
+                if (s.interval)
+                    wObj.intervalMs = dt;
+                tx.world = Object.freeze(wObj);
+            }
+            if (s.rank)
+                tx.rank = rankView(t, !death && count > 0);
+            if (s.combat)
+                tx.combat = Object.freeze(combatBuf.slice());
+            if (s.split)
+                tx.splitInteractions = Object.freeze(split ? [split, ...splitBuf] : splitBuf.slice());
+            if (s.consumption)
+                tx.consumption = Object.freeze(buffer.slice());
+            if (s.observe)
+                tx.observed = observed(s.observe, death);
+            tx.generation = s.generation;
+            tx.seq = ++s.seq;
+            tx.at = at;
+            const msg = Object.freeze(tx);
+            if (trust && !fGaps.length && !fInputsOver) {
+                /* check unit tokens did not overflow identity length when trusted */
+                if (s.observe & F_UNITS && fUnits) {
+                    for (let i = 0; i < fUnits.length; i++)
+                        if (fUnits[i].life.length > 160) {
+                            trust = false;
+                            break;
+                        }
+                }
+                if (trust && (s.observe & F_INPUT)) {
+                    const inps = tx.observed.inputs;
+                    if (inps)
+                        for (let i = 0; i < inps.length; i++)
+                            if (inps[i].life.length > 160) {
+                                trust = false;
+                                break;
+                            }
+                }
+                if (trust)
+                    trustedTx.set(msg, { observe: s.observe, cells: s.cells, interval: s.interval });
+            }
+            try {
+                s.sink.publish(msg);
+            }
+            catch (e) { /* the sink never throws; the game never sees it */ }
             clear();
             spawn = false;
         }
@@ -1060,12 +1216,12 @@ const DailyTrophies = (function () {
                 view.party = fParty;
             return Object.freeze(view);
         }
-        const num = (x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e9;
-        const nonNeg = (x) => num(x) && x >= 0;
+        const num = (x) => typeof x === 'number' && x >= -1e9 && x <= 1e9;
+        const nonNeg = (x) => typeof x === 'number' && x >= 0 && x <= 1e9;
+        const posFast = (x) => ((x | 0) === x && x >= 1) || (Number.isSafeInteger(x) && x >= 1);
         const TYPE_OF = [null, 'player', 'virus', 'ejected', 'food', 'other'];
         const CHANGE_OF = [null, 'add', 'update', 'removed', 'eaten'];
         const STATE_OF = ['unknown', 'alive', 'dead', 'connecting', 'reconnecting'];
-        const owner = (code) => code === 1 ? lifeToken() : null;
         const gapOf = (id, reason) => { if (!fGaps.some(g => g.family === id))
             fGaps.push(Object.freeze({ family: id, reason })); };
         /* one family observation (contract 1.3.0): validated and made canonical at once, for the open
@@ -1108,7 +1264,10 @@ const DailyTrophies = (function () {
                     fInputsOver = true;
                     return;
                 }
-                const i = { action: x.action, life: x.unit ? o.session + '.' + x.unit : lifeToken(), t: x.t };
+                const uLife = x.unit ? unitToken(x.unit) : lifeToken();
+                if (!identity(uLife))
+                    return;
+                const i = { action: x.action, life: uLife, t: x.t };
                 if (num(x.x) && num(x.y)) {
                     i.x = x.x;
                     i.y = x.y;
@@ -1128,37 +1287,69 @@ const DailyTrophies = (function () {
                     if (!(s.observe & F_UNITS))
                         return;
                     const keys = isList(x.keys) ? x.keys : [], d = isList(x.data) ? x.data : [];
-                    if (keys.length > limits.ownersMax || d.length !== keys.length * 4) {
+                    const n = keys.length;
+                    if (n > limits.ownersMax || d.length !== n * 4) {
                         gapOf('observe.units', 'missing');
                         return;
                     }
-                    const out = [];
-                    for (let i = 0; i < keys.length; i++) {
+                    const L = lifeToken();
+                    if (lastUnitsOut && lastUnitsLife === L && lastUnitsKeys.length === n && lastUnitsData.length === d.length) {
+                        let same = true;
+                        for (let i = 0; i < n; i++)
+                            if (keys[i] !== lastUnitsKeys[i]) {
+                                same = false;
+                                break;
+                            }
+                        if (same)
+                            for (let i = 0; i < d.length; i++)
+                                if (d[i] !== lastUnitsData[i]) {
+                                    same = false;
+                                    break;
+                                }
+                        if (same) {
+                            fUnits = lastUnitsOut;
+                            return;
+                        }
+                    }
+                    const out = new Array(n), kCopy = new Array(n);
+                    for (let i = 0; i < n; i++) {
                         const k = keys[i], st = d[4 * i], cells = d[4 * i + 2], m = d[4 * i + 3];
                         if (typeof k !== 'string' || !(STATE_OF[st] !== undefined) || !Number.isSafeInteger(cells) || cells < 0 || !nonNeg(m)) {
                             gapOf('observe.units', 'missing');
                             return;
                         }
-                        out.push(Object.freeze({ life: k ? o.session + '.' + k : lifeToken(), earning: !k, state: STATE_OF[st], input: d[4 * i + 1] === 1, cells: cells, mass: m }));
+                        const uLife = k ? unitToken(k) : L;
+                        if (!identity(uLife)) {
+                            gapOf('observe.units', 'missing');
+                            return;
+                        }
+                        kCopy[i] = k;
+                        out[i] = Object.freeze({ life: uLife, earning: !k, state: STATE_OF[st], input: d[4 * i + 1] === 1, cells: cells, mass: m });
                     }
                     fUnits = Object.freeze(out);
+                    lastUnitsLife = L;
+                    lastUnitsKeys = kCopy;
+                    lastUnitsData = d.slice();
+                    lastUnitsOut = fUnits;
                     return;
                 }
                 case 'own.cells': {
                     if (!(s.observe & F_OWN))
                         return;
-                    const c = isList(x.cells) ? x.cells : [], out = [];
+                    const c = isList(x.cells) ? x.cells : [];
                     if (c.length % 5 || c.length > 5 * cellsMax) {
                         gapOf('observe.own-cells', 'overflow');
                         return;
                     }
+                    const out = new Array(c.length / 5);
+                    let w = 0;
                     for (let i = 0; i < c.length; i += 5) {
                         const n = c[i], px = c[i + 1], py = c[i + 2], r = c[i + 3], m = c[i + 4];
                         if (!posInt(n) || !num(px) || !num(py) || !nonNeg(r) || !nonNeg(m)) {
                             gapOf('observe.own-cells', 'missing');
                             return;
                         }
-                        out.push(Object.freeze({ id: cellToken(n), x: px, y: py, r, mass: m }));
+                        out[w++] = Object.freeze({ id: cellToken(n), x: px, y: py, r, mass: m });
                     }
                     fOwn = Object.freeze(out);
                     return;
@@ -1166,67 +1357,95 @@ const DailyTrophies = (function () {
                 case 'cell.deltas': {
                     if (!(s.observe & F_DELTAS))
                         return;
-                    const c = isList(x.deltas) ? x.deltas : [], out = [];
-                    if (c.length % 8 || c.length > 8 * limits.deltasMax) {
+                    const c = isList(x.deltas) ? x.deltas : [], cLen = c.length;
+                    if (cLen % 8 || cLen > 8 * limits.deltasMax) {
                         gapOf('observe.cell-deltas', 'overflow');
                         fDeltas = NONE;
                         return;
                     }
                     if (x.overflow)
                         gapOf('observe.cell-deltas', 'overflow');
-                    for (let i = 0; i < c.length; i += 8) {
+                    const L = lifeToken();
+                    const out = new Array(cLen >> 3);
+                    let w = 0;
+                    for (let i = 0; i < cLen; i += 8) {
                         const n = c[i], change = CHANGE_OF[c[i + 1]], type = TYPE_OF[c[i + 2]];
-                        if (!posInt(n) || !change || !type) {
+                        if (!posFast(n) || !change || !type) {
                             gapOf('observe.cell-deltas', 'missing');
                             continue;
                         }
-                        const d = { id: cellToken(n), change, type, owner: owner(c[i + 3]) };
+                        const ow = c[i + 3] === 1 ? L : null;
                         const px = c[i + 4], py = c[i + 5], r = c[i + 6], m = c[i + 7];
-                        if (num(px) && num(py)) {
-                            d.x = px;
-                            d.y = py;
+                        const xyOk = typeof px === 'number' && px >= -1e9 && px <= 1e9 && typeof py === 'number' && py >= -1e9 && py <= 1e9;
+                        const rOk = typeof r === 'number' && r >= 0 && r <= 1e9;
+                        const mOk = typeof m === 'number' && m >= 0 && m <= 1e9;
+                        if (xyOk && rOk && mOk) {
+                            out[w++] = Object.freeze({ id: cellToken(n), change, type, owner: ow, x: px, y: py, r, mass: m });
                         }
-                        if (nonNeg(r))
-                            d.r = r;
-                        if (nonNeg(m))
-                            d.mass = m;
-                        out.push(Object.freeze(d));
+                        else {
+                            const d = { id: cellToken(n), change, type, owner: ow };
+                            if (xyOk) {
+                                d.x = px;
+                                d.y = py;
+                            }
+                            if (rOk)
+                                d.r = r;
+                            if (mOk)
+                                d.mass = m;
+                            out[w++] = Object.freeze(d);
+                        }
                     }
+                    if (w !== out.length)
+                        out.length = w;
                     fDeltas = Object.freeze(out);
                     return;
                 }
                 case 'eats': {
                     if (!(s.observe & F_EATS))
                         return;
-                    const c = isList(x.eats) ? x.eats : [], out = [];
-                    if (c.length % 12 || c.length > 12 * limits.eatsMax) {
+                    const c = isList(x.eats) ? x.eats : [], cLen = c.length;
+                    if (cLen % 12 || cLen > 12 * limits.eatsMax) {
                         gapOf('observe.consumption', 'overflow');
                         fEats = NONE;
                         return;
                     }
                     if (x.overflow)
                         gapOf('observe.consumption', 'overflow');
-                    for (let i = 0; i < c.length; i += 12) {
+                    const L = lifeToken();
+                    const out = new Array((cLen / 12) | 0);
+                    let w = 0;
+                    for (let i = 0; i < cLen; i += 12) {
                         const v = c[i], e = c[i + 1], vt = TYPE_OF[c[i + 2]], et = TYPE_OF[c[i + 3]], m = c[i + 6], em = c[i + 7];
-                        if (!posInt(v) || !(e === 0 || posInt(e)) || !vt || !nonNeg(m)) {
+                        if (!posFast(v) || !(e === 0 || posFast(e)) || !vt || !nonNeg(m)) {
                             gapOf('observe.consumption', 'missing');
                             continue;
                         }
-                        const d = {
-                            victim: cellToken(v), eater: e ? cellToken(e) : null, victimType: vt, eaterType: e && et ? et : null,
-                            victimOwner: owner(c[i + 4]), eaterOwner: e ? owner(c[i + 5]) : null, mass: m, eaterMass: e && nonNeg(em) ? em : null
-                        };
                         const vx = c[i + 8], vy = c[i + 9], ex = c[i + 10], ey = c[i + 11];
-                        if (num(vx) && num(vy)) {
-                            d.vx = vx;
-                            d.vy = vy;
+                        const vxyOk = typeof vx === 'number' && vx >= -1e9 && vx <= 1e9 && typeof vy === 'number' && vy >= -1e9 && vy <= 1e9;
+                        const exyOk = e !== 0 && typeof ex === 'number' && ex >= -1e9 && ex <= 1e9 && typeof ey === 'number' && ey >= -1e9 && ey <= 1e9;
+                        const eTok = e ? cellToken(e) : null;
+                        const eType = e && et ? et : null;
+                        const vOwn = c[i + 4] === 1 ? L : null;
+                        const eOwn = e && c[i + 5] === 1 ? L : null;
+                        const eMass = e && nonNeg(em) ? em : null;
+                        if (vxyOk && exyOk) {
+                            out[w++] = Object.freeze({ victim: cellToken(v), eater: eTok, victimType: vt, eaterType: eType, victimOwner: vOwn, eaterOwner: eOwn, mass: m, eaterMass: eMass, vx, vy, ex, ey });
                         }
-                        if (e && num(ex) && num(ey)) {
-                            d.ex = ex;
-                            d.ey = ey;
+                        else {
+                            const d = { victim: cellToken(v), eater: eTok, victimType: vt, eaterType: eType, victimOwner: vOwn, eaterOwner: eOwn, mass: m, eaterMass: eMass };
+                            if (vxyOk) {
+                                d.vx = vx;
+                                d.vy = vy;
+                            }
+                            if (exyOk) {
+                                d.ex = ex;
+                                d.ey = ey;
+                            }
+                            out[w++] = Object.freeze(d);
                         }
-                        out.push(Object.freeze(d));
                     }
+                    if (w !== out.length)
+                        out.length = w;
                     fEats = Object.freeze(out);
                     return;
                 }
@@ -1419,7 +1638,10 @@ const DailyTrophies = (function () {
                     const k = x.units.join(',');
                     if (k !== unitsKey) {
                         unitsKey = k;
-                        units = Object.freeze(x.units.map(u => o.session + '.' + u));
+                        const uOut = new Array(x.units.length);
+                        for (let i = 0; i < x.units.length; i++)
+                            uOut[i] = unitToken(x.units[i]);
+                        units = Object.freeze(uOut);
                     }
                     return;
                 }
@@ -2344,18 +2566,42 @@ const DailyTrophies = (function () {
                 if (time(t.hi) < time(t.lo))
                     throw bad();
             }
-            const base = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
             const has = (view) => g.views.has(view);
-            const frame = source === 'board' ? Object.freeze({ ...base, board: copyBoard(v.board) }) : Object.freeze({
-                ...base,
-                ...(has('world') ? { world: copyWorld(v.world, g.cells, g.interval) } : {}),
-                ...(has('rank') ? { rank: copyRank(v.rank, g.rankMarker) } : {}),
-                ...(has('combat') ? { combat: copyCombat(v.combat) } : {}),
-                ...(has('splitInteractions') ? { splitInteractions: copySplit(v.splitInteractions) } : {}),
-                ...(has('cooperativeMotion') ? { cooperativeMotion: copyCooperative(v.cooperativeMotion) } : {}),
-                ...(has('consumption') ? { consumption: copyConsumption(v.consumption) } : {}),
-                ...(has('observed') ? { observed: copyObserved(v.observed, g.observe) } : {})
-            });
+            const tr = source === 'world' ? trustedTx.get(m) : undefined;
+            const fast = !!tr && tr.observe === g.observe && tr.cells === g.cells && tr.interval === g.interval && !has('cooperativeMotion');
+            let frame;
+            if (source === 'board') {
+                frame = Object.freeze({ kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, board: copyBoard(v.board) });
+            }
+            else if (fast) {
+                const p = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
+                if (has('world'))
+                    p.world = v.world;
+                if (has('rank'))
+                    p.rank = g.rankMarker ? v.rank : copyRank(v.rank, false);
+                if (has('combat'))
+                    p.combat = v.combat;
+                if (has('splitInteractions'))
+                    p.splitInteractions = v.splitInteractions;
+                if (has('consumption'))
+                    p.consumption = v.consumption;
+                if (has('observed'))
+                    p.observed = v.observed;
+                frame = Object.freeze(p);
+            }
+            else {
+                const base = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
+                frame = Object.freeze({
+                    ...base,
+                    ...(has('world') ? { world: copyWorld(v.world, g.cells, g.interval) } : {}),
+                    ...(has('rank') ? { rank: copyRank(v.rank, g.rankMarker) } : {}),
+                    ...(has('combat') ? { combat: copyCombat(v.combat) } : {}),
+                    ...(has('splitInteractions') ? { splitInteractions: copySplit(v.splitInteractions) } : {}),
+                    ...(has('cooperativeMotion') ? { cooperativeMotion: copyCooperative(v.cooperativeMotion) } : {}),
+                    ...(has('consumption') ? { consumption: copyConsumption(v.consumption) } : {}),
+                    ...(has('observed') ? { observed: copyObserved(v.observed, g.observe) } : {})
+                });
+            }
             hdr = Object.freeze({ stream, life, localLife: local, ownedLives, at: m.at });
             frameSince = true;
             push(frame);

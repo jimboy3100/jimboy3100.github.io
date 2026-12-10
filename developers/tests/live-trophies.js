@@ -1375,15 +1375,33 @@ async function familyTests() {
         cellsOf(o1) === 'eaten:player:null:1010,1000:30:9 eaten:food:null:105,200:10:1 add:ejected:null:0,0:20:4 update:player:own:100,200:50:25 removed:player:null:5,5:40:16' &&
         JSON.stringify(o1.units) === JSON.stringify([{ life: L, earning: true, state: 'alive', input: true, cells: 1, mass: 25 }]) &&
         !!own1 && own1.x === 100 && own1.y === 200 && own1.r === 50 && own1.mass === 25 && !!o1.cells && !!o1.cells[3] && own1.id === o1.cells[3].id, [o1, L]);
-    /* a multibox unit with the input focus: listed with its own state, cells and mass; its inputs are not observable */
-    f.ctx['spects'] = [{ player: true, active: true, number: 2, connectionGeneration: 5, _lmLife: 3, _lmUnitState: 6, _lmOwnIdList: [7, 8], playerMass: 77.9 }];
+    /* a multibox unit with the input focus: listed with its own state, cells and mass; its split, eject and aim inputs observed under its own life */
+    const u2Obj = {
+        player: true, active: true, number: 2, connectionGeneration: 5, _lmLife: 3, _lmUnitState: 6, _lmOwnIdList: [7, 8], playerMass: 77.9,
+        _lmPosX: 450, _lmPosY: 550, _lmPosAt: wall - 5, transformReady: () => true, rawToMainX: (x) => x + 10, rawToMainY: (y) => y - 20
+    };
+    f.ctx['spects'] = [u2Obj];
     f.ctx['multiboxPlayerEnabled'] = 2;
+    f.emit('unitSplitSent', { unit: u2Obj });
+    f.emit('unitEjectSent', { unit: u2Obj });
     const f1 = f.sink.length;
     f.packet();
     await until(() => f.sink.slice(f1).some(m => m['kind'] === 'frame'));
     const fr2 = f.sink.slice(f1).find(m => m['kind'] === 'frame'), o2 = fr2 && fr2.observed;
     const u2 = o2 && o2.units ? o2.units.map(u => [u.earning, u.state, u.input, u.cells, u.mass, /\.u2\.g5\.l3$/.test(u.life)].join(':')).join(' ') : '';
-    check('F3 a multibox unit: the earning life and the unit, each with its state, input focus, cells and mass (the unit\'s as its own connection committed them); the input family is incomplete (a unit\'s inputs have no hook)', u2 === 'true:alive:false:1:25:false false:alive:true:2:77:true' && !!o2 && JSON.stringify(o2.incomplete) === JSON.stringify([{ family: 'observe.input', reason: 'unavailable' }]), [u2, o2 && o2.incomplete]);
+    const u2Life = (o2 && o2.units && o2.units[1] && o2.units[1].life) || '';
+    const u2In = (o2 && o2.inputs) ? o2.inputs.map(i => i.action + ':' + (i.life === u2Life) + ':' + (i.x === undefined ? '-' : i.x + ',' + i.y)).join() : '';
+    /* uncalibrated unit (transformReady false): input action still attributed to the unit without coordinates */
+    u2Obj['transformReady'] = () => false;
+    u2Obj['_lmPosAt'] = wall - 2;
+    f.emit('unitSplitSent', { unit: u2Obj });
+    const f1b = f.sink.length;
+    f.packet();
+    await until(() => f.sink.slice(f1b).some(m => m['kind'] === 'frame'));
+    const fr2b = f.sink.slice(f1b).find(m => m['kind'] === 'frame'), o2b = fr2b && fr2b.observed;
+    const u2InB = (o2b && o2b.inputs) ? o2b.inputs.map(i => i.action + ':' + (i.life === u2Life) + ':' + (i.x === undefined ? '-' : i.x + ',' + i.y)).join() : '';
+    check('F3 a multibox unit: the earning life and the unit, each with its state, input focus, cells and mass; secondary unit split, eject and transformed aim inputs attributed to its own life (coords omitted before calibration), input family complete', u2 === 'true:alive:false:1:25:false false:alive:true:2:77:true' && !!o2 && !o2.incomplete.length &&
+        u2In === 'split:true:460,530,eject:true:460,530,aim:true:460,530' && !!o2b && !o2b.incomplete.length && u2InB === 'split:true:-,aim:true:-', [u2, o2 && o2.incomplete, u2In, u2InB]);
     f.ctx['spects'] = [];
     f.ctx['multiboxPlayerEnabled'] = 0;
     /* a failed update hands over nothing of its families; the next one only its own */

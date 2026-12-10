@@ -84,6 +84,8 @@
     let txFam = 0, planGen = -1, idled = false, deltaOver = false, eatOver = false;
     const deltaF = [], eatF = [], ownF = [], unitKeys = [], unitData = [];
     /* the last source and party reported for this plan, and the last aim sent */
+    const unitKeysMap = new WeakMap();
+    const unitAimAt = new WeakMap();
     let srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
     const FEATURES = Object.freeze(['split', 'eject', 'virus', 'merge']);
     let hud = null, hudDirty = false, hudTimer = 0;
@@ -171,6 +173,15 @@
             ordinary: victimRole === 'virus' && victim.startX === victim.targetX && victim.startY === victim.targetY
         });
     }
+    function unitKeyOf(s) {
+        const g = s.connectionGeneration, l = s._lmLife || 0, n = s.number;
+        let e = unitKeysMap.get(s);
+        if (!e || e.n !== n || e.g !== g || e.l !== l) {
+            e = { n, g, l, key: 'u' + n + '.g' + g + '.l' + l };
+            unitKeysMap.set(s, e);
+        }
+        return e.key;
+    }
     /* the world detail of a committed update: its own cells (incarnation, mass) and the multibox
      * lives (every living unit; a unit in any state means multibox is in use) */
     function worldX(conn, unexplained) {
@@ -192,7 +203,7 @@
                 continue;
             unitSeen = txT;
             if (s.active === true)
-                unitX.push('u' + s.number + '.g' + s.connectionGeneration + '.l' + (s._lmLife || 0));
+                unitX.push(unitKeyOf(s));
         }
         pushX({ kind: 'x.world', packet, cells: ownX, units: unitX, multibox: txT - unitSeen <= UNIT_LINGER, unexplained });
     }
@@ -222,8 +233,14 @@
             deltaOver = true;
             return;
         }
-        const r = +c.targetSize;
-        deltaF.push(incarnation(c), change, typeOf(c), owner, rawX(c), rawY(c), isFinite(r) && r >= 0 ? r : NaN, massOf(c));
+        const r = +c.targetSize, px = c._lmRawX, py = c._lmRawY;
+        const rOk = r >= 0 && r <= 100000;
+        let inc = incarnations.get(c);
+        if (inc === undefined) {
+            inc = ++incarnationNext;
+            incarnations.set(c, inc);
+        }
+        deltaF.push(inc, change, c.isFood ? 4 : c.isVirus ? 2 : c.isEjected ? 3 : 1, owner, typeof px === 'number' ? px : NaN, typeof py === 'number' ? py : NaN, rOk ? r : NaN, rOk ? Math.floor(r * r / 100) : NaN);
     }
     /* one eat of the update, before it changed anything (consumption: every victim but a pellet; an
      * eaten cell is also a cell-deltas change 4) */
@@ -245,6 +262,25 @@
     function inputX(action, t, conn) {
         const x = conn._lmLastCursorX, y = conn._lmLastCursorY;
         pushX({ kind: 'x.input', t, action, unit: '', x: typeof x === 'number' ? x : NaN, y: typeof y === 'number' ? y : NaN });
+    }
+    /* a gameplay input of a playing multibox unit went out (unitSplitSent / unitEjectSent hooks and
+     * sendPosition _lmPosAt; transformed to the main server frame while transformReady) */
+    function unitInputX(action, t, u) {
+        let x = NaN, y = NaN;
+        if (typeof u.transformReady !== 'function' || u.transformReady()) {
+            const px = u._lmPosX, py = u._lmPosY;
+            if (typeof px === 'number' && typeof py === 'number' && Number.isFinite(px) && Number.isFinite(py)) {
+                if (typeof u.rawToMainX === 'function' && typeof u.rawToMainY === 'function') {
+                    x = u.rawToMainX(px);
+                    y = u.rawToMainY(py);
+                }
+                else {
+                    x = px;
+                    y = py;
+                }
+            }
+        }
+        pushX({ kind: 'x.input', t, action, unit: unitKeyOf(u), x: typeof x === 'number' && Number.isFinite(x) ? x : NaN, y: typeof y === 'number' && Number.isFinite(y) ? y : NaN });
     }
     /* a multibox unit's lifecycle state: 1 alive, 2 dead, 3 connecting, 4 reconnecting, 0 unknown
      * (mb-players.js stateNames) */
@@ -280,25 +316,28 @@
                     continue;
                 /* its own ids and mass as its own connection committed them (spect.js) */
                 const ids = s._lmOwnIdList, m = +s.playerMass, st = s._lmUnitState;
-                unitKeys.push('u' + s.number + '.g' + s.connectionGeneration + '.l' + (s._lmLife || 0));
+                unitKeys.push(unitKeyOf(s));
                 unitData.push(st === undefined ? (s.active === true ? 1 : 0) : UNIT_STATE[st] || 0, focus && s.number === focus ? 1 : 0, ids ? ids.length : 0, isFinite(m) && m >= 0 ? Math.floor(m) : 0);
             }
             pushX({ kind: 'x.units', packet, keys: unitKeys, data: unitData });
         }
         if (sps && (fam & F_INPUT)) {
+            const nowWall = Date.now();
             const at = conn._lmLastCursorAt;
             if (typeof at === 'number' && at > 0 && at !== aimAt) {
                 aimAt = at;
-                inputX('aim', txT - Math.max(0, Date.now() - at), conn);
+                inputX('aim', txT - Math.max(0, nowWall - at), conn);
             }
-            /* a unit's inputs have no hook (its splits and ejects go out of its own connection) */
-            let units = false;
-            for (let i = 0; i < sps.length && !units; i++) {
+            for (let i = 0; i < sps.length; i++) {
                 const s = sps[i];
-                units = !!s && s.player === true;
+                if (!s || s.player !== true)
+                    continue;
+                const sat = s._lmPosAt;
+                if (typeof sat === 'number' && sat > 0 && sat !== unitAimAt.get(s)) {
+                    unitAimAt.set(s, sat);
+                    unitInputX('aim', txT - Math.max(0, nowWall - sat), s);
+                }
             }
-            if (units)
-                pushX({ kind: 'x.incomplete', packet, family: 'input', reason: 'unavailable' });
         }
         if (alive && (fam & F_OWN)) {
             ownF.length = 0;
@@ -439,15 +478,15 @@
                 if (role)
                     stageX(victim, role, eater, eaterOwn ? 'own' : !eater ? 'unknown' : playerCell(eater) ? 'player' : 'other', mass);
             }
-            const h = hdr(txT, packet + 1);
+            const cId = life ? life.conn : connGen, lId = life ? life.id : 0, pk = packet + 1;
             if (victimOwn)
                 explained.add(victimRaw);
             if (eaterOwn && victimOwn)
-                staged.push(Object.assign(h, { kind: 'merge', id: victimRaw, mass, eater: eaterRaw }));
+                staged.push({ t: txT, conn: cId, life: lId, epoch, packet: pk, kind: 'merge', id: victimRaw, mass, eater: eaterRaw });
             else if (eaterOwn) {
                 const target = victim.isFood ? 'food' : victim.isVirus ? 'virus' : victim.isEjected ? 'ejected' :
                     lmMbOwnUnitCell(victim, victimRaw) ? 'ownUnit' : 'cell';
-                staged.push(Object.assign(h, { kind: 'eat', target, id: victimRaw, mass, eater: eaterRaw }));
+                staged.push({ t: txT, conn: cId, life: lId, epoch, packet: pk, kind: 'eat', target, id: victimRaw, mass, eater: eaterRaw });
             }
             else {
                 const unit = !!eater && (!!eater.isPlayerCellMulti || (W.spects || []).some(function (s) {
@@ -455,7 +494,7 @@
                     return !!(c && c.isPlayerCellMulti);
                 }));
                 const by = !eater ? 'unknown' : unit ? 'ownUnit' : eater.isVirus ? 'virus' : 'cell';
-                staged.push(Object.assign(h, { kind: 'loss', by, id: victimRaw, mass }));
+                staged.push({ t: txT, conn: cId, life: lId, epoch, packet: pk, kind: 'loss', by, id: victimRaw, mass });
             }
         },
         commit(conn) {
@@ -547,20 +586,34 @@
                 gap('invalid');
             }
             let unexplained = false;
-            prevOwn.forEach(function (m, id) {
-                if (!nextOwn.has(id) && !explained.has(id)) {
-                    unexplained = true;
-                    push(Object.assign(hdr(now, packet), { kind: 'own.removed', id, mass: m }));
+            const cId = l.conn, lId = l.id;
+            const fastSameOne = prevOwn.size === 1 && nextOwn.size === 1;
+            let sameOne = false;
+            if (fastSameOne) {
+                for (const id of prevOwn.keys()) {
+                    if (nextOwn.has(id))
+                        sameOne = true;
+                    break;
                 }
-            });
+            }
+            if (!sameOne) {
+                for (const [id, m] of prevOwn) {
+                    if (!nextOwn.has(id) && !explained.has(id)) {
+                        unexplained = true;
+                        push({ t: now, conn: cId, life: lId, epoch, packet, kind: 'own.removed', id, mass: m });
+                    }
+                }
+            }
             if (detail)
                 worldX(conn, unexplained);
             if (fam)
                 famState(conn, fam, snap.cells, snap.mass, true);
-            nextOwn.forEach(function (m, id) {
-                if (!prevOwn.has(id))
-                    push(Object.assign(hdr(now, packet), { kind: 'own.added', id, mass: m }));
-            });
+            if (!sameOne) {
+                for (const [id, m] of nextOwn) {
+                    if (!prevOwn.has(id))
+                        push({ t: now, conn: cId, life: lId, epoch, packet, kind: 'own.added', id, mass: m });
+                }
+            }
             const swap = prevOwn;
             prevOwn = nextOwn;
             nextOwn = swap;
@@ -576,7 +629,7 @@
             }
             l.lastT = now;
             l.mass = snap.mass;
-            push(Object.assign(hdr(now, packet), { kind: 'world', mass: snap.mass, cells: snap.cells, dt, fed: l.fed }));
+            push({ t: now, conn: cId, life: lId, epoch, packet, kind: 'world', mass: snap.mass, cells: snap.cells, dt, fed: l.fed });
         },
         /* cell-deltas: the world update reports its records and removals only while this is true
          * (read once per loop) */
@@ -631,32 +684,57 @@
         }
     };
     /* what the parser calls: a collector error never reaches it (the update's evidence is dropped
-     * and continuity breaks instead) */
-    function guard(fn) {
-        return function (...args) {
-            try {
-                fn(...args);
-            }
-            catch (e) {
-                staged.length = 0;
-                stagedX.length = 0;
-                txFam = 0;
-                txBad = 'invalid';
-                try {
-                    gap('invalid');
-                }
-                catch (e2) { }
-            }
-        };
+     * and continuity breaks instead); fixed-arity guards avoid ...args array allocation per cell */
+    function guardFail() {
+        staged.length = 0;
+        stagedX.length = 0;
+        txFam = 0;
+        txBad = 'invalid';
+        try {
+            gap('invalid');
+        }
+        catch (e2) { }
+    }
+    function guard1(fn) {
+        return function (a) { try {
+            fn(a);
+        }
+        catch (e) {
+            guardFail();
+        } };
+    }
+    function guard3(fn) {
+        return function (a, b, c) { try {
+            fn(a, b, c);
+        }
+        catch (e) {
+            guardFail();
+        } };
+    }
+    function guard4(fn) {
+        return function (a, b, c, d) { try {
+            fn(a, b, c, d);
+        }
+        catch (e) {
+            guardFail();
+        } };
+    }
+    function guard5(fn) {
+        return function (a, b, c, d, e) { try {
+            fn(a, b, c, d, e);
+        }
+        catch (err) {
+            guardFail();
+        } };
     }
     const safeHooks = Object.freeze({
-        begin: guard(hooks.begin), eat: guard(hooks.eat), commit: guard(hooks.commit), fault: guard(hooks.fault), board: guard(hooks.board),
+        begin: guard1(hooks.begin), eat: guard5(hooks.eat), commit: guard1(hooks.commit), fault: guard1(hooks.fault), board: guard1(hooks.board),
         deltas() { try {
             return hooks.deltas();
         }
         catch (e) {
             return false;
-        } }, rec: guard(hooks.rec), gone: guard(hooks.gone)
+        } }, rec: guard4(hooks.rec), gone: guard3(hooks.gone)
     });
     /* lifecycle hooks of the engine while a day is tracked */
     function onConnection(d) { if (d.conn === W.legendmod)
@@ -699,6 +777,19 @@
             return;
         inputX('eject', performance.now(), d.conn);
     }
+    /* a split or eject request of a playing multibox unit went out (input family only) */
+    function onUnitSplit(d) {
+        const a = act, u = d && d.unit;
+        if (!u || u.player !== true || !a || !life || !(planOf(a) & F_INPUT))
+            return;
+        unitInputX('split', performance.now(), u);
+    }
+    function onUnitEject(d) {
+        const a = act, u = d && d.unit;
+        if (!u || u.player !== true || !a || !life || !(planOf(a) & F_INPUT))
+            return;
+        unitInputX('eject', performance.now(), u);
+    }
     function hook(h, on, name, fn) {
         if (on)
             h.on(name, fn);
@@ -718,6 +809,8 @@
             hook(h, on, 'autoPlayChange', onAutoPlay);
             hook(h, on, 'splitSent', onSplit);
             hook(h, on, 'ejectSent', onEject);
+            hook(h, on, 'unitSplitSent', onUnitSplit);
+            hook(h, on, 'unitEjectSent', onUnitEject);
         }
         if (on)
             document.addEventListener('visibilitychange', onHide);

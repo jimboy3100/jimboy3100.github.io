@@ -351,6 +351,11 @@
         mainToRawX(x: number): number { return this.mapOffsetFixed ? Math.round(this.worldToRawX((x - lmMainCentre(0)) * lmMainScale(0))) : x; },
         /** @param {number} y @returns {number} */
         mainToRawY(y: number): number { return this.mapOffsetFixed ? Math.round(this.worldToRawY((y - lmMainCentre(1)) * lmMainScale(1))) : y; },
+        /** @param {number} x @returns {number} */
+        /* inverse of mainToRawX: a raw position of this socket -> the main client's raw frame WITHOUT Rotate Map */
+        rawToMainX(x: number): number { return !this.mapOffsetFixed || this._lmSameFrame ? x : this.rawToWorldX(x) / lmMainScale(0) + lmMainCentre(0); },
+        /** @param {number} y @returns {number} */
+        rawToMainY(y: number): number { return !this.mapOffsetFixed || this._lmSameFrame ? y : this.rawToWorldY(y) / lmMainScale(1) + lmMainCentre(1); },
 
         /** its raw coordinate on an axis mapped into the main display space @param {number} x @returns {number} */
         /*

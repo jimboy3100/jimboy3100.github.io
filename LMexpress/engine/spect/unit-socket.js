@@ -796,8 +796,17 @@
             const view = this.createView(1);
             view.setUint8(0, action);
             const sent = this.sendMessage(view);
-            if (sent && (action === 17 || (action >= 26 && action <= 28)) && window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function')
-                window.MergeTimerController.onSplitRequest(this);
+            if (sent) {
+                if (action === 17 || (action >= 26 && action <= 28)) {
+                    if (window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function')
+                        window.MergeTimerController.onSplitRequest(this);
+                    if (this.player === true && window._lmHooks && window._lmHooks.has('unitSplitSent'))
+                        window._lmHooks.emit('unitSplitSent', { unit: this });
+                }
+                else if (action === 21 && this.player === true && window._lmHooks && window._lmHooks.has('unitEjectSent')) {
+                    window._lmHooks.emit('unitEjectSent', { unit: this });
+                }
+            }
             return sent;
         },
         /** @param {string} ip the server URL @param {Uint8Array} options @returns {number | null} */

@@ -199,6 +199,10 @@ interface LmHookMap {
     /* ejectSent: world/ws-actions.js sendAction, an eject (21) of the main connection went out; the
      * sender checks has() first. Listener: challenges/core/live-game.js (#143, an input intent) */
     ejectSent: { readonly conn: LmConnection };
+    /* unitSplitSent / unitEjectSent: spect/unit-socket.js sendAction, a split (17, 26-28) or eject (21)
+     * of a playing multibox unit went out (checked with has() first, so zero cost unless listened) */
+    unitSplitSent: { readonly unit: Spect };
+    unitEjectSent: { readonly unit: Spect };
     /* the connection steps Quick Respawn follows (event-driven EV-4): the core sends them where it
      * called application._lmQuick* before, at the same position; the listener is app/app-respawn.js
      * (it reads window.application when each one comes). Payloads are passed as they are and the
