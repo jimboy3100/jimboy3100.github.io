@@ -8191,13 +8191,15 @@ pending.push((async () => {
             const noIdTheftExtrasOk = spfxMap['AgileStranger'] === 'Hat' && spfxMap['SpoofDeltaId'] === 'King' && !('DeltaMate' in spfxMap);
             p.recv(s0, hex(mkPos30(777))); /* populates masterPeers[777] */
             p.recv(s0, hex(mkPos30(42))); /* populates masterPeers[42] too */
+            p.recv(s1, hex(mkSpfxIn(44, 42, 'Unaliased44', 'King'))); /* masterPeers[42] alone without altBufferedPeers alias must NOT steal DeltaMate! */
             p.recv(s1, hex(mkDual16(502, 777))); /* registers verified dual alias 502 -> 777 */
             p.recv(s1, hex(mkSpfxIn(502, 42, 'AltPeerNick', 'Hat'))); /* contradicting spfxDeltaPid 42 must NOT override alias 777! */
-            const verifiedAliasOk = spfxMap['VerifiedDelta'] === 'Hat' && !('DeltaMate' in spfxMap);
-            /* SPFX-R01 & SPFX-R01b: internal Agile close clears stale _lmRemoteEffects both in live and during Practice/Replay */
+            const verifiedAliasOk = spfxMap['VerifiedDelta'] === 'Hat' && spfxMap['Unaliased44'] === 'King' && !('DeltaMate' in spfxMap);
+            /* SPFX-R01 & SPFX-R01b: internal Agile close clears stale _lmRemoteEffects & visuals immediately even in Practice/Replay,
+             * and real Practice teardown + Replay exit transition hooks refresh SPFX bindings automatically */
             s1.readyState = 3;
             s1.onclose();
-            const clearedOnAgileCloseOk = !('AgileStranger' in spfxMap) && !('SpoofDeltaId' in spfxMap) && !('VerifiedDelta' in spfxMap) &&
+            const clearedOnAgileCloseOk = !('AgileStranger' in spfxMap) && !('SpoofDeltaId' in spfxMap) && !('Unaliased44' in spfxMap) && !('VerifiedDelta' in spfxMap) &&
                 Object.keys(app._lmRemoteEffects || {}).length === 0 && spfxMap['Alice'] === 'King' && s0.readyState === 1;
             p.fire(5000);
             const s1b = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
@@ -8206,10 +8208,26 @@ pending.push((async () => {
             p.recv(s1b, hex(mkSpfxIn(601, 0, 'PracticeClearPeer', 'Hat')));
             sess15 = 'practice';
             s1b.readyState = 3;
-            s1b.onclose(); /* close during Practice must still wipe _lmRemoteEffects */
+            s1b.onclose(); /* close during Practice must wipe _lmRemoteEffects AND spfxMap immediately (no manual _lmApplySpfxBindings) */
+            const clearedWhileInPracticeOk = Object.keys(app._lmRemoteEffects || {}).length === 0 && !('PracticeClearPeer' in spfxMap);
             sess15 = 'live';
-            app._lmApplySpfxBindings();
-            const clearedDuringPracticeOk = Object.keys(app._lmRemoteEffects || {}).length === 0 && !('PracticeClearPeer' in spfxMap);
+            const rrSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'replay', 'replay-runtime.js'), 'utf8');
+            const rrAst = sourceAst.symbols(rrSrc, 'replay-runtime.js');
+            let transitionCalls = 0;
+            const rrWin = {
+                _lmEvReplayOn: true,
+                LMEvents: { _has: () => false, emit() { } },
+                application: { _lmApplySpfxBindings: () => { transitionCalls++; } },
+                lmSetReplayPaused() { },
+                RecordedProtocol: {}, legendmod: {}
+            };
+            rrWin.window = rrWin;
+            const rrFns = new Function('window', 'lmSetReplayPaused', rrAst.symbol('lmReplayStudioApi') + '\n' + rrAst.symbol('_lmEvReplay') + '\n' + rrAst.symbol('lmReplayLeave') + '\nreturn { _lmEvReplay: _lmEvReplay, lmReplayLeave: lmReplayLeave };')(rrWin, () => { });
+            rrFns._lmEvReplay(false, 'stopped');
+            rrFns.lmReplayLeave({});
+            const prSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'practice.js'), 'utf8');
+            const prHasHook = prSrc.indexOf('window.application._lmApplySpfxBindings') !== -1;
+            const clearedDuringPracticeOk = clearedWhileInPracticeOk && transitionCalls === 2 && prHasHook;
             /* SPFX-R02b full failover & recovery domain isolation:
              * - In full Agile failover, lookup uses ONLY Agile rec.pid (never rec.deltaPid colliding with another Agile peer 800)
              * - Even a record received in extras mode (502 -> 777) switches to Agile ID 502 during full failover
@@ -8319,12 +8337,16 @@ pending.push((async () => {
         const beforeOnly = sOnly.sent.length;
         const primaryRefused = pOnly.relay.sendAltCmdNow(mkCmdOut(1, '')) === false &&
             sOnly.sent.length === beforeOnly && pOnly.made.length === 1;
-        /* Spoofed op 47 on Delta s0 is ignored; Practice/Replay suppressed; Agile op 47 delivers & keeps domain separation */
+        /* Spoofed op 47 on Delta s0 is ignored; Practice/Replay suppressed; masterPeers[777] without alias never matches DeltaPeer777 */
+        const pos777 = new ArrayBuffer(17);
+        new DataView(pos777).setUint8(0, 30);
+        new DataView(pos777).setUint32(1, 777, true);
+        p.recv(s0, hex(pos777)); /* populates masterPeers[777] on primary */
         p.recv(s0, hex(mkCmdIn(888, 777, 1, 'SpoofDelta', '')));
         curSess = 'practice';
         p.recv(s1, hex(mkCmdIn(501, 0, 2, 'PracPeer', '')));
         curSess = 'live';
-        p.recv(s1, hex(mkCmdIn(501, 777, 6, 'AltSender', 'EU-London'))); /* extras-only without alias verification -> keeps relay nick AltSender */
+        p.recv(s1, hex(mkCmdIn(501, 777, 6, 'AltSender', 'EU-London'))); /* masterPeers[777] without alias -> keeps relay nick AltSender */
         p.recv(s1, hex(mkCmdIn(505, 0, 7, 'Fallback505', 'RU-Russia'))); /* before failover -> must NOT match Delta player 505 */
         const recvLiveOk = received.length === 2 &&
             received[0].cmd === 6 && received[0].nick === 'AltSender' && received[0].payload === 'EU-London' &&

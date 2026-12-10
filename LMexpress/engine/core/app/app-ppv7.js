@@ -1591,11 +1591,9 @@
             var senderPid = view.getUint32(1, true);
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (waveMeta && waveMeta.spfxReset && senderPid === 0) {
-                /* SPFX-R01b: clear remote effects even if currently in Practice/Replay so returning to live is clean */
+                /* SPFX-R01b: wipe remote effects and refresh visual bindings even during Practice/Replay */
                 this._lmRemoteEffects = Object.create(null);
-                if (_lmSess !== 'practice' && _lmSess !== 'replay') {
-                    this._lmApplySpfxBindings();
-                }
+                this._lmApplySpfxBindings();
                 return;
             }
             if (waveMeta && waveMeta.spfxDemote && senderPid === 0) {
@@ -1611,9 +1609,7 @@
                         drec.agileFull = false;
                     }
                 }
-                if (_lmSess !== 'practice' && _lmSess !== 'replay') {
-                    this._lmApplySpfxBindings();
-                }
+                this._lmApplySpfxBindings();
                 return;
             }
             if (_lmSess === 'practice' || _lmSess === 'replay')
@@ -1713,7 +1709,6 @@
             if (!view || view.byteLength < 12 || view.getUint8(0) !== 47)
                 return;
             var senderPid = view.getUint32(1, true);
-            var deltaPid = view.getUint32(5, true);
             var cmdType = view.getUint8(9);
             var nickLen = view.getUint8(10);
             if (!senderPid || cmdType < 1 || cmdType > 7 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength)
@@ -1751,9 +1746,6 @@
                 }
                 else if (agileFull) {
                     ti = this.checkPlayerID(senderPid);
-                }
-                else if (!extrasOnly && deltaPid) {
-                    ti = this.checkPlayerID(deltaPid);
                 }
                 if (ti !== null && this.teamPlayers && this.teamPlayers[ti] && this.teamPlayers[ti].nick) {
                     nick = String(this.teamPlayers[ti].nick);

@@ -129,8 +129,15 @@ function _lmEvReplay(on, reason, start) {
         var rec = window.RecordedProtocol && window.legendmod && window.RecordedProtocol[String(window.legendmod.playingReplayServer)];
         window.LMEvents.emit('replayStart', { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ (start), 10) || 0) });
     }
-    else if (window.LMEvents._has('replayStop'))
-        window.LMEvents.emit('replayStop', { reason: reason === 'left' ? 'left' : 'stopped' });
+    else {
+        if (window.LMEvents._has('replayStop'))
+            window.LMEvents.emit('replayStop', { reason: reason === 'left' ? 'left' : 'stopped' });
+        try {
+            if (window.application && typeof window.application._lmApplySpfxBindings === 'function')
+                window.application._lmApplySpfxBindings();
+        }
+        catch (e) { }
+    }
 }
 /* lmSetReplayPaused / lmSetReplayQuiet: the one writers (centralized-state STATE-14) of the replay
  * pause flag (read by the replay bar and the phone pause button) and of the quiet rebuild flag
@@ -165,6 +172,11 @@ function lmReplayLeave(lm) {
     lmSetReplayPaused(false);
     if (lm)
         lm.playingReplayServer = null;
+    try {
+        if (window.application && typeof window.application._lmApplySpfxBindings === 'function')
+            window.application._lmApplySpfxBindings();
+    }
+    catch (e) { }
 }
 window._lmEvReplay = _lmEvReplay;
 /* Replay packets are read as the server they were recorded on sends them (legendmod.serverType).

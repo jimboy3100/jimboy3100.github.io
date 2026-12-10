@@ -1027,16 +1027,11 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (message.byteLength < 11) return;
                         var spfxPid = message.getUint32(1, true);
-                        var spfxDeltaPid = message.getUint32(5, true);
                         var spfxVerifiedPid = 0;
                         if (masterOpen) {
                             var spfxAliasEntry = altBufferedPeers[spfxPid];
-                            if (spfxAliasEntry && spfxAliasEntry.deltaAlias) {
-                                if (masterPeers[spfxAliasEntry.deltaAlias]) {
-                                    spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
-                                }
-                            } else if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
-                                spfxVerifiedPid = spfxDeltaPid >>> 0;
+                            if (spfxAliasEntry && spfxAliasEntry.deltaAlias && masterPeers[spfxAliasEntry.deltaAlias]) {
+                                spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
                             }
                         }
                         if (typeof self.settedOnmsg === 'function') {
@@ -1048,16 +1043,11 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (message.byteLength < 12) return;
                         var cmdPid = message.getUint32(1, true);
-                        var cmdDeltaPid = message.getUint32(5, true);
                         var cmdVerifiedPid = 0;
                         if (masterOpen) {
                             var cmdAliasEntry = altBufferedPeers[cmdPid];
-                            if (cmdAliasEntry && cmdAliasEntry.deltaAlias) {
-                                if (masterPeers[cmdAliasEntry.deltaAlias]) {
-                                    cmdVerifiedPid = cmdAliasEntry.deltaAlias >>> 0;
-                                }
-                            } else if (cmdDeltaPid && masterPeers[cmdDeltaPid]) {
-                                cmdVerifiedPid = cmdDeltaPid >>> 0;
+                            if (cmdAliasEntry && cmdAliasEntry.deltaAlias && masterPeers[cmdAliasEntry.deltaAlias]) {
+                                cmdVerifiedPid = cmdAliasEntry.deltaAlias >>> 0;
                             }
                         }
                         if (typeof self.settedOnmsg === 'function') {

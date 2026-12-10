@@ -557,6 +557,11 @@
         if (!again) {
             hud(false);
             overlayRemove();
+            try {
+                if (window.application && typeof window.application._lmApplySpfxBindings === 'function')
+                    window.application._lmApplySpfxBindings();
+            }
+            catch (e) { }
         }
         ui();
         return true;

@@ -455,7 +455,10 @@
             if (!byClose && superseded()) return yieldTo();
             l.play = false;
             if (!again && !restorePrev(l, s.prev, byClose, superseded)) return yieldTo();        }
-        if (!again) { hud(false); overlayRemove(); }
+        if (!again) {
+            hud(false); overlayRemove();
+            try { if (window.application && typeof window.application._lmApplySpfxBindings === 'function') window.application._lmApplySpfxBindings(); } catch (e) { }
+        }
         ui();
         return true;
     }
