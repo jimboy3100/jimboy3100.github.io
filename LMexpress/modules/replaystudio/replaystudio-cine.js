@@ -1240,14 +1240,14 @@
             out.push('');
         return out;
     }
-    function openCineRecorder(stream, hasAudio) {
+    function openCineRecorder(stream, hasAudio, startFrom) {
         var candidates = pickCineMimes(hasAudio);
-        for (var i = 0; i < candidates.length; i++) {
+        for (var i = Math.max(0, startFrom || 0); i < candidates.length; i++) {
             var cand = candidates[i];
             try {
                 var rec = cand ? new MediaRecorder(stream, { mimeType: cand }) : new MediaRecorder(stream);
                 var actualMime = rec.mimeType || cand || 'video/webm';
-                return { rec: rec, mime: actualMime };
+                return { rec: rec, mime: actualMime, nextIdx: i + 1 };
             }
             catch (eCtor) { }
         }
@@ -1412,7 +1412,8 @@
                 statusText = T('cineMusicMissingInfo');
             }
         }
-        var openedRec = openCineRecorder(stream, !!(expAudioSrc && expAudioCtx));
+        var hasAudioTracks = !!(expAudioSrc && expAudioCtx);
+        var openedRec = openCineRecorder(stream, hasAudioTracks, 0);
         if (!openedRec) {
             stream.getTracks().forEach(function (tr) { try {
                 tr.stop();
@@ -1429,6 +1430,7 @@
         }
         var rec = openedRec.rec;
         var mime = openedRec.mime;
+        var nextCandIdx = openedRec.nextIdx;
         /* Capture runtime backup only after captureStream + MediaRecorder construction succeed (prevents stale backup on early failures). */
         captureRuntimeBackup();
         var dsExp = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
@@ -1468,7 +1470,7 @@
         };
         /* the recorder's callbacks act on their own job only (job.gen is always myGen): a late event of
          * a finished export never cancels a newer one (#145: exact job identity) */
-        rec.ondataavailable = function (ev) {
+        var onRecData = function (ev) {
             if (job.cancelled || activeExport !== job || !ev.data || !(ev.data.size > 0))
                 return;
             totalBytes += ev.data.size;
@@ -1479,13 +1481,13 @@
             }
             chunks.push(ev.data);
         };
-        rec.onerror = function () {
+        var onRecErr = function () {
             if (job.cancelled || activeExport !== job)
                 return;
             cancelExport(T('cineExportFailed'));
             toast('warning', T('recNoSup'));
         };
-        rec.onstop = function () {
+        var onRecStop = function () {
             if (job.cancelled || activeExport !== job || job.gen !== myGen || mySess !== sessionGen)
                 return;
             if (job.timeoutTimer) {
@@ -1595,6 +1597,12 @@
             paint();
             toast('success', T('recSaved'));
         };
+        var bindRecorder = function (r) {
+            r.ondataavailable = onRecData;
+            r.onerror = onRecErr;
+            r.onstop = onRecStop;
+        };
+        bindRecorder(rec);
         core.P.dir = 1;
         core.P.inMs = proj.inMs;
         core.P.outMs = proj.outMs;
@@ -1621,10 +1629,34 @@
                 toast('warning', T('recNoSup'));
                 return;
             }
-            try {
-                rec.start(250);
+            /* Paint initial source frame so captureStream has an initialized video frame before MediaRecorder starts */
+            applyCameraOverrideForTime(proj, proj.inMs);
+            renderCompositeFrame(expCv, proj, proj.inMs, false);
+            var startedRec = false;
+            while (!startedRec) {
+                try {
+                    rec.start(250);
+                    startedRec = true;
+                }
+                catch (eSt) {
+                    try {
+                        rec.ondataavailable = null;
+                        rec.onstop = null;
+                        rec.onerror = null;
+                    }
+                    catch (eClr) { }
+                    var fallbackRec = openCineRecorder(stream, hasAudioTracks, nextCandIdx);
+                    if (!fallbackRec)
+                        break;
+                    rec = fallbackRec.rec;
+                    mime = fallbackRec.mime;
+                    nextCandIdx = fallbackRec.nextIdx;
+                    job.rec = rec;
+                    job.mime = mime;
+                    bindRecorder(rec);
+                }
             }
-            catch (eSt) {
+            if (!startedRec) {
                 cancelExport();
                 toast('warning', T('recNoSup'));
                 return;

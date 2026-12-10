@@ -1284,20 +1284,36 @@ void (async function () {
             return n;
         };
         const triedMimes = [];
+        const startedMimes = [];
         const OrigMR17 = env17.ctx.MediaRecorder;
         env17.ctx.MediaRecorder = class extends OrigMR17 {
-            static isTypeSupported(m) { return m === 'video/mp4;codecs=avc1' || m === 'video/webm;codecs=vp9'; }
+            static isTypeSupported(m) { return m === 'video/mp4;codecs=avc1' || m === 'video/webm;codecs=vp9' || m === 'video/webm;codecs=vp8'; }
             constructor(s, o) {
                 super(s, o);
-                triedMimes.push(o && o.mimeType ? o.mimeType : '(default)');
-                if (o && o.mimeType === 'video/mp4;codecs=avc1')
+                this._mime17 = '';
+                this._mime17 = o && o.mimeType ? o.mimeType : '(default)';
+                triedMimes.push(this._mime17);
+                if (this._mime17 === 'video/mp4;codecs=avc1')
                     throw new Error('ctor rejected avc1');
+            }
+            start() {
+                startedMimes.push(this._mime17);
+                if (this._mime17 === 'video/webm;codecs=vp9')
+                    throw new Error('start rejected vp9');
+                super.start();
             }
         };
         env17.cine.mount(doc17.createElement('div'));
         const expBtn17 = btns17.find((b) => String(b.textContent || '').includes('cineExportVideo'));
         expBtn17.click();
-        const c33FallbackOk = env17.cine.isBusy() && triedMimes[0] === 'video/mp4;codecs=avc1' && triedMimes[1] === 'video/webm;codecs=vp9';
+        const rafs17 = Array.from(env17.rafQueue.values());
+        env17.rafQueue.clear();
+        rafs17.forEach((f) => f());
+        const c33FallbackOk = env17.cine.isBusy() &&
+            triedMimes[0] === 'video/mp4;codecs=avc1' &&
+            triedMimes[1] === 'video/webm;codecs=vp9' &&
+            triedMimes[2] === 'video/webm;codecs=vp8' &&
+            startedMimes.join(',') === 'video/webm;codecs=vp9,video/webm;codecs=vp8';
         env17.cine.cancel();
         /* C34: import real soundtrack so activeMusicBuffer(proj) is active, then force AudioContext ctor failure on export */
         const stored17 = {};
