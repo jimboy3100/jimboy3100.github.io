@@ -185,9 +185,9 @@
         return state;
     }
 
-    /** @param {NfState} st @param {NfPrefs | null} p */
-    function compactIds(st: NfState, p: NfPrefs | null) {
-        if (st.nextId <= MAX_SAFE_ID && (!st.items.length || st.items[st.items.length - 1].id <= MAX_SAFE_ID)) return;
+    /** @param {NfState} st @param {NfPrefs | null} p @returns {boolean} */
+    function compactIds(st: NfState, p: NfPrefs | null): boolean {
+        if (st.nextId <= MAX_SAFE_ID && (!st.items.length || st.items[st.items.length - 1].id <= MAX_SAFE_ID)) return false;
         var readId = p ? p.readId : 0;
         var newReadId = 0;
         for (var i = 0; i < st.items.length; i++) {
@@ -198,6 +198,7 @@
         st.nextId = st.items.length + 1;
         st.clearedId = 0;
         if (p) p.readId = newReadId;
+        return true;
     }
 
     /* JSON for storage, oldest entries dropped until it fits maxBytes (characters). */
@@ -279,8 +280,8 @@
 
     /* state, prefs: set by load(), which every user calls first (the casts below: after load()) */
     var state: NfState | null = null, prefs: NfPrefs | null = null, saveTimer: number | null = null;
-    var prefsReloadBlocked = false;
     var dirtyMutes: Record<string, boolean> = {};
+    var dirtyCat = false, dirtyType = false, dirtyRead = false;
     var pendingAdded: NfItem[] = [];
     var pendingClearedId = 0;
     var pendingReadLocalId = 0;
@@ -323,7 +324,7 @@
         if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
         if (!state) return;
         var ls = storage();
-        var rawDisk: string | null = null, diskOk = false;
+        var rawDisk: string | null = null, diskOk = false, didCompact = false;
         if (ls && typeof ls.getItem === 'function') {
             try { rawDisk = ls.getItem(STORE_KEY); diskOk = true; } catch (eDisk) { }
             if (diskOk && rawDisk !== null) {
@@ -333,7 +334,7 @@
                     var rawDiskPrefs: string | null = null;
                     try { rawDiskPrefs = ls.getItem(PREFS_KEY); } catch (eDP) { }
                     var diskP = parsePrefs(rawDiskPrefs);
-                    compactIds(disk, diskP);
+                    if (compactIds(disk, diskP)) didCompact = true;
                     diskCompacted = true;
                     if (prefs) {
                         var diskTop = disk.items.length ? disk.items[disk.items.length - 1].id : 0;
@@ -355,7 +356,7 @@
                 }
                 if (merged.length > MAX_ITEMS) merged = merged.slice(merged.length - MAX_ITEMS);
                 state = { items: merged, nextId: nextId, clearedId: cleared };
-                compactIds(state, prefs);
+                if (compactIds(state, prefs)) didCompact = true;
                 if (pendingClearedId > 0 && prefs) prefs.readId = state.nextId - 1;
                 ui.changed();
             }
@@ -378,11 +379,45 @@
             pendingClearedId = 0;
             pendingReadLocalId = 0;
         }
-        if (prefsReloadBlocked) {
-            if (!tryReloadPrefs()) return;
-            try { ui.syncMutes(); } catch (eSync) { }
+        var curPrefs = ntNeed(prefs);
+        var rawDiskP: string | null = null, prefsDiskOk = !ls || typeof ls.getItem !== 'function';
+        if (ls && typeof ls.getItem === 'function') {
+            try { rawDiskP = ls.getItem(PREFS_KEY); prefsDiskOk = true; } catch (ePR) { prefsDiskOk = false; }
         }
-        writeKey(PREFS_KEY, JSON.stringify(prefs));
+        if (!prefsDiskOk) {
+            return;
+        }
+        var mergedPrefs: NfPrefs = rawDiskP !== null ? parsePrefs(rawDiskP) : { readId: curPrefs.readId, muted: {}, cat: curPrefs.cat, type: curPrefs.type };
+        if (rawDiskP === null) {
+            CATEGORIES.forEach(function (c) { if (curPrefs.muted[c]) mergedPrefs.muted[c] = true; });
+        } else {
+            Object.keys(dirtyMutes).forEach(function (c) {
+                if (dirtyMutes[c]) {
+                    if (curPrefs.muted[c]) mergedPrefs.muted[c] = true;
+                    else delete mergedPrefs.muted[c];
+                }
+            });
+            if (dirtyCat) mergedPrefs.cat = curPrefs.cat;
+            if (dirtyType) mergedPrefs.type = curPrefs.type;
+            var maxValidId = Math.max(0, state.nextId - 1);
+            if (didCompact) {
+                mergedPrefs.readId = Math.min(maxValidId, curPrefs.readId);
+            } else if (dirtyRead) {
+                mergedPrefs.readId = Math.min(maxValidId, Math.max(mergedPrefs.readId, curPrefs.readId));
+            } else {
+                mergedPrefs.readId = Math.min(maxValidId, mergedPrefs.readId);
+            }
+        }
+        prefs = mergedPrefs;
+        try { ui.syncMutes(); } catch (eSync) { }
+        var prefsPayload = JSON.stringify(prefs);
+        if (rawDiskP === null || prefsPayload !== rawDiskP) {
+            if (!writeKey(PREFS_KEY, prefsPayload)) return;
+        }
+        dirtyMutes = {};
+        dirtyCat = false;
+        dirtyType = false;
+        if (wrote) dirtyRead = false;
     }
 
     /* The muted categories stored now into the running prefs: an import or a cloud download wrote
@@ -392,14 +427,12 @@
         load();
         var ls = storage();
         if (!ls || typeof ls.getItem !== 'function') {
-            prefsReloadBlocked = true;
             return false;
         }
         var raw: string | null = null;
         try {
             raw = ls.getItem(PREFS_KEY);
         } catch (e) {
-            prefsReloadBlocked = true;
             return false;
         }
         var recovered = parsePrefs(raw).muted;
@@ -411,8 +444,6 @@
             }
         });
         ntNeed(prefs).muted = recovered;
-        prefsReloadBlocked = false;
-        dirtyMutes = {};
         return true;
     }
 
@@ -784,14 +815,14 @@
             addOpt(cat, 'all', L('lmNotifAllCats'));
             CATEGORIES.forEach(function (c) { addOpt(cat, c, catLabel(c)); });
             cat.value = ntNeed(prefs).cat;
-            cat.addEventListener('change', function () { ntNeed(prefs).cat = cat.value; saveSoon(); ui.renderList(); });
+            cat.addEventListener('change', function () { ntNeed(prefs).cat = cat.value; dirtyCat = true; saveSoon(); ui.renderList(); });
             var type = d.createElement('select');
             type.className = 'lmn-type';
             type.setAttribute('aria-label', L('lmNotifType'));
             addOpt(type, 'all', L('lmNotifAllTypes'));
             TYPES.forEach(function (t) { addOpt(type, t, typeLabel(t)); });
             type.value = ntNeed(prefs).type;
-            type.addEventListener('change', function () { ntNeed(prefs).type = type.value; saveSoon(); ui.renderList(); });
+            type.addEventListener('change', function () { ntNeed(prefs).type = type.value; dirtyType = true; saveSoon(); ui.renderList(); });
             var mutesBtn = btn(L('lmNotifMutesBtn'), function () {
                 mutes.style.display = mutes.style.display === 'none' ? '' : 'none';
             });
@@ -813,7 +844,7 @@
                 boxes[c] = cb;
                 cb.addEventListener('change', function () {
                     if (cb.checked) ntNeed(prefs).muted[c] = true; else delete ntNeed(prefs).muted[c];
-                    if (prefsReloadBlocked) dirtyMutes[c] = true;
+                    dirtyMutes[c] = true;
                     saveNow();
                 });
                 lab.appendChild(cb);
@@ -1048,6 +1079,7 @@
         var top = Math.max(st.nextId - 1, st.items.length ? st.items[st.items.length - 1].id : 0);
         if (top > p.readId) p.readId = top;
         if (top > pendingReadLocalId) pendingReadLocalId = top;
+        dirtyRead = true;
         saveNow();
         ui.changed();
     }
@@ -1062,6 +1094,7 @@
         pendingAdded = [];
         st.items = [];
         ntNeed(prefs).readId = st.nextId - 1;
+        dirtyRead = true;
         saveNow();
         ui.changed();
     }
@@ -1111,7 +1144,7 @@
             load();
             if (CATEGORIES.indexOf(cat) < 0) return;
             if (on) ntNeed(prefs).muted[cat] = true; else delete ntNeed(prefs).muted[cat];
-            if (prefsReloadBlocked) dirtyMutes[cat] = true;
+            dirtyMutes[cat] = true;
             saveNow();
             ui.syncMutes();
         },

@@ -1043,6 +1043,54 @@ let duckA06Run: Promise<void> = Promise.resolve();
         check('#179 A06-Q01 / Q02: non-quota refusal preserves history, retry keeps all, quota truncates half, mute skips redundant write',
             afterSecErr === 'old0,old1,old2,old3,old4,old5' && afterRetryOk && q02SkippedUnchanged && afterQuota === 'old3,old4,old5,new',
             JSON.stringify({ afterSecErr, afterRetryOk, q02SkippedUnchanged, afterQuota }));
+
+        /* #179 A08-C3: multi-tab PREFS_KEY delta merge + blocked prefs read refusal */
+        delete qStore.lmNotifications; delete qStore.lmNotificationPrefs;
+        let throwNextPrefsRead = false;
+        const mkPrefTab = () => {
+            const c: Record<string, unknown> = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Object, Array, Number, String,
+                defaultmapsettings: { notificationCentre: true }, lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+                _lmVol01: () => 1, setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { },
+                localStorage: {
+                    getItem: (k: string) => {
+                        if (k === 'lmNotificationPrefs' && throwNextPrefsRead) {
+                            throwNextPrefsRead = false;
+                            const err = new Error('prefs read blocked');
+                            err.name = 'SecurityError';
+                            throw err;
+                        }
+                        return Object.prototype.hasOwnProperty.call(qStore, k) ? qStore[k] : null;
+                    },
+                    setItem: (k: string, v: string) => { qStore[k] = String(v); }
+                }
+            };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+            return c.LMNotifications as {
+                record(t: string, m: string): void; markAllRead(): void; unread(): number;
+                setMuted(ch: string, on: boolean): void; isMuted(ch: string): boolean; _core: { saveNow(): void };
+            };
+        };
+        const tab1 = mkPrefTab();
+        const tab2 = mkPrefTab();
+        tab1.record('info', 'n1'); tab1._core.saveNow();
+        tab1.setMuted('chat', true);
+        tab2.setMuted('party', true);
+        const tab3Check = mkPrefTab();
+        const bothMutesPreserved = tab3Check.isMuted('chat') && tab3Check.isMuted('party');
+        tab1.markAllRead();
+        tab2.record('info', 'n2'); tab2._core.saveNow();
+        const readPreservedOnTab2Save = mkPrefTab().unread() === 1 && tab2.isMuted('chat') && tab2.isMuted('party');
+        throwNextPrefsRead = true;
+        tab1.setMuted('settings', true);
+        const blockedReadKeptDisk = mkPrefTab().isMuted('chat') && mkPrefTab().isMuted('party') && !mkPrefTab().isMuted('settings');
+        tab1._core.saveNow();
+        const retryAppliesPendingMute = mkPrefTab().isMuted('settings') && mkPrefTab().isMuted('chat') && mkPrefTab().isMuted('party');
+        check('#179 A08-C3: multi-tab PREFS_KEY delta merge preserves mutes & readId and refuses overwrite when prefs read fails',
+            bothMutesPreserved && readPreservedOnTab2Save && blockedReadKeptDisk && retryAppliesPendingMute,
+            JSON.stringify({ bothMutesPreserved, readPreservedOnTab2Save, blockedReadKeptDisk, retryAppliesPendingMute }));
     }
 }
 
