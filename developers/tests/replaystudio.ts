@@ -472,6 +472,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     interface WorldCell {
         id: number;
         x: number;
+        y?: number;
         size: number;
         isPlayerCell?: boolean;
     }
@@ -1600,6 +1601,56 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.connect('wss://live.example:443');
             e.advance(100);
             check('change selection then close: joining a live server ends the replay once (' + e.log.join(' ') + ')', e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
+        }
+        {
+            /* #142: Replay cursor & split overlay routes via PixiJS FX layer 3 without allocating lm-rs-overlay DOM canvas,
+             * removes any stale DOM overlay once PixiJS takes over, and falls back to DOM canvas when _lmPixiCtxFor returns null */
+            const e = driverEnv();
+            const k = e.add('wss://ov.example/1', small);
+            let pxMode = false, domEnsures = 0, domRemoves = 0, pxLayers: number[] = [], pxArcs = 0;
+            const domCanvas = {
+                width: 0, height: 0,
+                parentNode: { removeChild(n: unknown) { if (n === domCanvas) domRemoves++; } },
+                getContext() { return { clearRect() {}, save() {}, restore() {}, setTransform() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() {}, fillText() {}, lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', textAlign: '', globalAlpha: 1 }; }
+            };
+            const pxCtx = {
+                save() {}, restore() {}, setTransform() {}, globalAlpha: 1, globalCompositeOperation: 'source-over',
+                setLineDash() {}, lineCap: 'butt', lineJoin: 'miter', lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', textAlign: '',
+                beginPath() {}, moveTo() {}, lineTo() {}, arc() { pxArcs++; }, stroke() {}, fillText() {}
+            };
+            const dRen: { scale: number; camX: number; camY: number; canvasWidth: number; canvasHeight: number; _lmReplayOverlayFrame?: (() => void) | null; _lmPixiCtxFor(k: number): unknown } = {
+                scale: 0.5, camX: 0, camY: 0, canvasWidth: 1600, canvasHeight: 900,
+                _lmPixiCtxFor(kl: number) { pxLayers.push(kl); return pxMode ? pxCtx : null; }
+            };
+            e.g.drawRender = dRen;
+            e.g.document = Object.assign(e.g.document as object, {
+                getElementById(id: string) { return id === 'canvas' ? { getBoundingClientRect: () => ({ width: 1600, height: 900 }) } : null; }
+            });
+            const gRec = e.g as unknown as Record<string, unknown>;
+            gRec.LM = Object.assign((gRec.LM as Record<string, unknown>) || {}, {
+                ui: {
+                    ensureOverlayCanvas(_g: unknown, cur: unknown, id: string) { if (id === 'lm-rs-overlay') domEnsures++; return cur || domCanvas; },
+                    prepareOverlayCanvas(c: typeof domCanvas) { return c.getContext(); }
+                }
+            });
+            e.l.playerCells = [{ id: 1, x: 0, y: 0, size: 120 }];
+            e.start(k, 0, true);
+            e.advance(200);
+            const rec = e.g.RecordedProtocol![k];
+            if (rec && rec._lmSide) {
+                rec._lmSide.c = [0, 100, 100];
+                rec._lmSide.e = [0, 'p', 2];
+            }
+            e.RS.drive.seek(0, false);
+            e.advance(50);
+            dRen._lmReplayOverlayFrame!();
+            const afterDomFallback = domEnsures === 1 && pxArcs === 0;
+            pxMode = true;
+            dRen._lmReplayOverlayFrame!();
+            const afterPixiNative = domEnsures === 1 && domRemoves === 1 && pxLayers.includes(3) && pxArcs > 0;
+            e.RS.close();
+            check('replay overlay: native PixiJS FX layer 3 avoids DOM canvas and removes stale fallback (' + JSON.stringify({ domEnsures, domRemoves, pxLayers, pxArcs }) + ')',
+                afterDomFallback && afterPixiNative);
         }
         if (connSrc) {
             /* R13-1: replay^<key> of a recording no longer in memory joined while replay A plays: connect()

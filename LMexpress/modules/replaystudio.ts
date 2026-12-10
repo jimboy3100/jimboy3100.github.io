@@ -1723,21 +1723,7 @@
         }
         return best;
     }
-    function drawOverlay() {
-        if (!P.driving || !active() || !(OPT.cur || OPT.spl)) { overlayClear(); return; }
-        /* a seek being rebuilt: the overlay of the last frame stays, like the game's (HOLD_MS) */
-        if (P.ff && window._lmReplayHoldUntil) return;
-        var game = document.getElementById('canvas'), dr = window.drawRender, l = LM();
-        if (!game || !dr || !l) return;
-        var ui = /** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi);
-        ov = rsNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-rs-overlay');
-        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        /* a 2d context of a canvas made here */
-        var ctx = rsNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
-        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr;
-        var sx = function (x: number) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
-        var sy = function (y: number) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
-        var vt = !P.playing ? tAt(P.pos) : P.dir < 0 ? Math.max(tAt(P.pos - 1), vNow(performance.now())) : Math.min(tAt(P.pos + 1), vNow(performance.now()));
+    function paintOverlay(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number, sc: number, u: number, pxMode: boolean, l: LmConnection, vt: number) {
         /* own cells' centre */
         var cx = 0, cy = 0, cn = 0, cs = 0;
         (l.playerCells || []).forEach(/** @param {LmCell} c an engine cell (untyped) */ function (c: LmCell) { if (c && isNum(c.x)) { cx += c.x; cy += c.y; cn++; cs = Math.max(cs, c.size || 0); } });
@@ -1747,15 +1733,15 @@
             var i = lastIdx(side.c, 3, vt);
             if (i >= 0 && vt - side.c[i * 3] < 1500) {
                 var px = sx(side.c[i * 3 + 1]), py = sy(side.c[i * 3 + 2]);
-                ctx.lineWidth = 2 * dpr;
+                ctx.lineWidth = 2 * u;
                 ctx.strokeStyle = 'rgba(255,255,255,0.85)';
                 if (cn) {
-                    ctx.setLineDash([6 * dpr, 6 * dpr]);
+                    ctx.setLineDash([6 * u, 6 * u]);
                     ctx.beginPath(); ctx.moveTo(sx(cx), sy(cy)); ctx.lineTo(px, py); ctx.stroke();
                     ctx.setLineDash([]);
                 }
-                ctx.beginPath(); ctx.arc(px, py, 9 * dpr, 0, Math.PI * 2); ctx.stroke();
-                ctx.beginPath(); ctx.moveTo(px - 14 * dpr, py); ctx.lineTo(px + 14 * dpr, py); ctx.moveTo(px, py - 14 * dpr); ctx.lineTo(px, py + 14 * dpr); ctx.stroke();
+                ctx.beginPath(); ctx.arc(px, py, 9 * u, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(px - 14 * u, py); ctx.lineTo(px + 14 * u, py); ctx.moveTo(px, py - 14 * u); ctx.lineTo(px, py + 14 * u); ctx.stroke();
             }
         }
         if (OPT.spl && cn && side.e && side.e.length) {
@@ -1765,16 +1751,63 @@
                 var age = (vt - (+side.e[j * 3])) / 700;
                 ctx.globalAlpha = 1 - age;
                 ctx.strokeStyle = KIND.split.c;
-                ctx.lineWidth = 4 * dpr;
-                ctx.beginPath(); ctx.arc(sx(cx), sy(cy), (cs * dr.scale * k) + (20 + 60 * age) * dpr, 0, Math.PI * 2); ctx.stroke();
-                ctx.font = 'bold ' + Math.round(16 * dpr) + 'px sans-serif';
+                ctx.lineWidth = 4 * u;
+                ctx.beginPath(); ctx.arc(sx(cx), sy(cy), (cs * sc) + (20 + 60 * age) * u, 0, Math.PI * 2); ctx.stroke();
+                ctx.font = 'bold ' + (pxMode ? (16 * u).toFixed(3) : String(Math.round(16 * u))) + 'px sans-serif';
                 ctx.fillStyle = KIND.split.c;
                 ctx.textAlign = 'center';
-                ctx.fillText(T('splitOv') + ((+side.e[j * 3 + 2]) > 1 ? ' \u00d7' + side.e[j * 3 + 2] : ''), sx(cx), sy(cy) - (cs * dr.scale * k) - 28 * dpr);
+                ctx.fillText(T('splitOv') + ((+side.e[j * 3 + 2]) > 1 ? ' \u00d7' + side.e[j * 3 + 2] : ''), sx(cx), sy(cy) - (cs * sc) - 28 * u);
                 ctx.globalAlpha = 1;
                 break;
             }
         }
+    }
+    function drawOverlay() {
+        if (!P.driving || !active() || !(OPT.cur || OPT.spl)) { overlayClear(); return; }
+        /* a seek being rebuilt: the overlay of the last frame stays on the DOM canvas (HOLD_MS) */
+        if (P.ff && window._lmReplayHoldUntil && ov) return;
+        var dr = window.drawRender, l = LM();
+        if (!dr || !l) return;
+        var vt = !P.playing ? tAt(P.pos) : P.dir < 0 ? Math.max(tAt(P.pos - 1), vNow(performance.now())) : Math.min(tAt(P.pos + 1), vNow(performance.now()));
+        /* #142: draw natively into PixiJS FX layer 3 ('under', same order as the bridge extras) when active,
+         * avoiding a full-screen DOM overlay canvas allocation and per-frame bridge texture upload. */
+        var pxCtx = typeof dr._lmPixiCtxFor === 'function' ? dr._lmPixiCtxFor(3) : null;
+        if (pxCtx) {
+            if (ov) {
+                try { rsNeed(ov.getContext('2d')).clearRect(0, 0, ov.width, ov.height); } catch (e) { }
+                if (ov.parentNode) ov.parentNode.removeChild(ov);
+                ov = null;
+            }
+            var u = 1 / Math.max(dr.scale || 1, 1e-4);
+            var id = function (v: number) { return v; };
+            var paintPx = function (c: CanvasRenderingContext2D) {
+                c.save();
+                try {
+                    c.setTransform(1, 0, 0, 1, 0, 0);
+                    c.globalAlpha = 1;
+                    c.globalCompositeOperation = 'source-over';
+                    c.setLineDash([]);
+                    c.lineCap = 'butt';
+                    c.lineJoin = 'miter';
+                    paintOverlay(c, id, id, 1, u, true, l, vt);
+                } finally {
+                    c.restore();
+                }
+            };
+            if (!(typeof dr._lmPixiFeature === 'function' && dr._lmPixiFeature(pxCtx, paintPx))) paintPx(pxCtx as unknown as CanvasRenderingContext2D);
+            return;
+        }
+        var game = document.getElementById('canvas');
+        if (!game) return;
+        var ui = /** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi);
+        ov = rsNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-rs-overlay');
+        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        /* a 2d context of a canvas made here */
+        var ctx = rsNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
+        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr;
+        var sx = function (x: number) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
+        var sy = function (y: number) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
+        paintOverlay(ctx, sx, sy, dr.scale * k, dpr, false, l, vt);
     }
 
     /* ------------------------------------------------------------------ */

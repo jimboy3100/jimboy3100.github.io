@@ -808,7 +808,11 @@
                 /* glyphs of another style or font revision leave by the text cache's own trimming */
                 gs = this._lmMassGlyphs = { font: font, fill: fillStyle, stroke: strokeStyle, sw: strokeWidth, rev: rev, sep: !!(strokeStyle && strokeWidth > 0), g: [] };
             }
-            var combo = !!(gs.sep && (defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1) < 1);
+            /* #142: stroked mass labels with textAlpha < 1 overlap horizontally across adjacent glyph sidePad
+             * boxes (stroke-over-fill and double-blended seams, maxD 74..124), so delegate to _lmMassTexture
+             * (pre-composited whole string at textAlpha); unstroked textAlpha < 1 stays on the glyph atlas. */
+            if (gs.sep && (defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1) < 1) return false;
+            var combo = false;
             var frame = this._lmTextFrame || 0, list = this._lmMassGlyphList || (this._lmMassGlyphList = []), total = 0, i, g;
             try {
                 for (i = 0; i < n; i++) {

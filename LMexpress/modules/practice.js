@@ -668,28 +668,12 @@
             ov.parentNode.removeChild(ov);
         ov = null;
     }
-    function drawOverlay() {
-        if (!ses || !ses.w) {
-            overlayClear();
-            return;
-        }
-        var game = document.getElementById('canvas'), dr = window.drawRender;
-        if (!game || !dr)
-            return;
-        var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
-        ov = prNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
-        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        var ctx = prNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
-        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
-        /** @param {number} x */
-        var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
-        /** @param {number} y */
-        var sy = function (y) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
-        var w = ses.w, ex = w.ex, A = accent();
-        ctx.lineWidth = 2 * dpr;
+    function paintOverlay(ctx, sx, sy, sc, u, pxMode, w) {
+        var ex = w.ex, A = accent();
+        ctx.lineWidth = 2 * u;
         if (ex.path) {
             ctx.strokeStyle = 'rgba(255,215,0,0.35)';
-            ctx.setLineDash([10 * dpr, 8 * dpr]);
+            ctx.setLineDash([10 * u, 8 * u]);
             ctx.beginPath();
             ex.path.forEach(function (p, i) { if (i)
                 ctx.lineTo(sx(p.x), sy(p.y));
@@ -704,12 +688,12 @@
                     return;
                 var cur = i === ex.next;
                 ctx.strokeStyle = cur ? A : 'rgba(255,255,255,0.35)';
-                ctx.lineWidth = (cur ? 4 : 2) * dpr;
+                ctx.lineWidth = (cur ? 4 : 2) * u;
                 ctx.beginPath();
-                ctx.arc(sx(g.x), sy(g.y), Math.max(8 * dpr, g.r * sc), 0, Math.PI * 2);
+                ctx.arc(sx(g.x), sy(g.y), Math.max(8 * u, g.r * sc), 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.fillStyle = ctx.strokeStyle;
-                ctx.font = 'bold ' + Math.round(16 * dpr) + 'px sans-serif';
+                ctx.font = 'bold ' + (pxMode ? (16 * u).toFixed(3) : String(Math.round(16 * u))) + 'px sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(String(i + 1), sx(g.x), sy(g.y));
@@ -725,40 +709,92 @@
                 }
             if (t && v) {
                 ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-                ctx.setLineDash([6 * dpr, 6 * dpr]);
+                ctx.setLineDash([6 * u, 6 * u]);
                 ctx.beginPath();
                 ctx.moveTo(sx(v.x), sy(v.y));
                 ctx.lineTo(sx(t.x), sy(t.y));
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.fillStyle = 'rgba(255,255,255,0.8)';
-                ctx.font = 'bold ' + Math.round(14 * dpr) + 'px sans-serif';
+                ctx.font = 'bold ' + (pxMode ? (14 * u).toFixed(3) : String(Math.round(14 * u))) + 'px sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(v.fed + ' / ' + S.VIRUS_FEED, sx(v.x), sy(v.y));
             }
         }
         /* the ghost: where the personal best run was at this moment, as large as it was */
-        if (ses.best && ses.best.g && ses.best.g.length) {
+        if (ses && ses.best && ses.best.g && ses.best.g.length) {
             var tick = w.tick + Math.min(1, ses.acc / S.TICK_MS);
             var g = S.ghostAt(ses.best.g, tick);
             if (g) {
-                var gr = Math.max(6 * dpr, S.radius(g.m) * sc);
+                var gr = Math.max(6 * u, S.radius(g.m) * sc);
                 ctx.fillStyle = 'rgba(255,255,255,0.10)';
                 ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-                ctx.setLineDash([8 * dpr, 6 * dpr]);
+                ctx.setLineDash([8 * u, 6 * u]);
                 ctx.beginPath();
                 ctx.arc(sx(g.x), sy(g.y), gr, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.fillStyle = 'rgba(255,255,255,0.75)';
-                ctx.font = 'bold ' + Math.round(12 * dpr) + 'px sans-serif';
+                ctx.font = 'bold ' + (pxMode ? (12 * u).toFixed(3) : String(Math.round(12 * u))) + 'px sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(T('pbShort', [Math.round(g.m)]), sx(g.x), sy(g.y));
             }
         }
+    }
+    function drawOverlay() {
+        if (!ses || !ses.w) {
+            overlayClear();
+            return;
+        }
+        var dr = window.drawRender;
+        if (!dr)
+            return;
+        /* #142: draw natively into PixiJS FX layer 3 ('under', same order as the bridge extras) when active,
+         * avoiding a full-screen DOM overlay canvas allocation and per-frame bridge texture upload. */
+        var pxCtx = typeof dr._lmPixiCtxFor === 'function' ? dr._lmPixiCtxFor(3) : null;
+        if (pxCtx) {
+            if (ov) {
+                if (ov.parentNode)
+                    ov.parentNode.removeChild(ov);
+                ov = null;
+            }
+            var w = ses.w, u = 1 / Math.max(dr.scale || 1, 1e-4);
+            var id = function (v) { return v; };
+            var paintPx = function (c) {
+                c.save();
+                try {
+                    c.setTransform(1, 0, 0, 1, 0, 0);
+                    c.globalAlpha = 1;
+                    c.globalCompositeOperation = 'source-over';
+                    c.setLineDash([]);
+                    c.lineCap = 'butt';
+                    c.lineJoin = 'miter';
+                    paintOverlay(c, id, id, 1, u, true, w);
+                }
+                finally {
+                    c.restore();
+                }
+            };
+            if (!(typeof dr._lmPixiFeature === 'function' && dr._lmPixiFeature(pxCtx, paintPx)))
+                paintPx(pxCtx);
+            return;
+        }
+        var game = document.getElementById('canvas');
+        if (!game)
+            return;
+        var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
+        ov = prNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
+        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        var ctx = prNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
+        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
+        /** @param {number} x */
+        var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
+        /** @param {number} y */
+        var sy = function (y) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
+        paintOverlay(ctx, sx, sy, sc, dpr, false, ses.w);
     }
     /* ------------------------------------------------------------------ */
     /* HUD: exercise, progress, current vs best mass graph, quick buttons  */

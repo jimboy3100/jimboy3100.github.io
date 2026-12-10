@@ -914,6 +914,53 @@ S.SPLIT_MODES.forEach(mode => {
         }
         check('practice: ' + N + ' start / stop cycles with Esc leave no timer, frame, overlay painter, listener or socket (in use during a cycle: ' + held.join() + ')', !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 2, listeners: 1 }), errs + leftover.join(' | '));
     }
+    /* #142: Practice overlay paints natively via PixiJS FX layer 3 without allocating lm-pr-overlay DOM canvas,
+     * removes any stale DOM overlay once PixiJS takes over, and falls back to DOM canvas when _lmPixiCtxFor is null */
+    {
+        let pxMode = false, domEnsures = 0, domRemoves = 0, pxLayers = [], pxArcs = 0, pxTexts = 0;
+        const domCanvas = {
+            width: 0, height: 0,
+            parentNode: { removeChild(n) { if (n === domCanvas)
+                    domRemoves++; } },
+            getContext() { return { clearRect() { }, save() { }, restore() { }, setTransform() { }, setLineDash() { }, beginPath() { }, moveTo() { }, lineTo() { }, arc() { }, fill() { }, stroke() { }, fillText() { }, lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', textAlign: '', textBaseline: '' }; }
+        };
+        const pxCtx = {
+            save() { }, restore() { }, setTransform() { }, globalAlpha: 1, globalCompositeOperation: 'source-over',
+            setLineDash() { }, lineCap: 'butt', lineJoin: 'miter', lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', textAlign: '', textBaseline: '',
+            beginPath() { }, moveTo() { }, lineTo() { }, arc() { pxArcs++; }, fill() { }, stroke() { }, fillText() { pxTexts++; }
+        };
+        const dRen = {
+            scale: 0.5, camX: 0, camY: 0, canvasWidth: 1600, canvasHeight: 900,
+            _lmPixiCtxFor(k) { pxLayers.push(k); return pxMode ? pxCtx : null; }
+        };
+        const baseWin = mkWin();
+        const page = Object.assign(baseWin, {
+            drawRender: dRen,
+            document: Object.assign(baseWin.document, {
+                getElementById(id) { return id === 'canvas' ? { getBoundingClientRect: () => ({ width: 1600, height: 900 }) } : null; }
+            }),
+            legendmod: { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } }
+        });
+        page.window = page;
+        vm.createContext(page);
+        i18n(page);
+        vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), page);
+        const lmPg = page.LM;
+        lmPg.ui.ensureOverlayCanvas = (_g, cur, id) => { if (id === 'lm-pr-overlay')
+            domEnsures++; return cur || domCanvas; };
+        lmPg.ui.prepareOverlayCanvas = (c) => c.getContext();
+        vm.runInContext(simSrc, page);
+        vm.runInContext(uiSrc, page);
+        const LP = vm.runInContext('LMPractice', page);
+        LP.start({ exercise: 'dodge' });
+        dRen._lmPracticeOverlayFrame();
+        const afterDomFallback = domEnsures === 1 && pxArcs === 0;
+        pxMode = true;
+        dRen._lmPracticeOverlayFrame();
+        const afterPixiNative = domEnsures === 1 && domRemoves === 1 && pxLayers.includes(3) && pxArcs > 0 && pxTexts > 0;
+        LP.stop();
+        check('practice overlay: native PixiJS FX layer 3 avoids DOM canvas and removes stale fallback (' + JSON.stringify({ domEnsures, domRemoves, pxLayers, pxArcs, pxTexts }) + ')', afterDomFallback && afterPixiNative);
+    }
     const mkArena = (extra) => {
         const clock = { T: 1000 };
         const timers = [];

@@ -162,6 +162,7 @@ interface GlCanvas2D {
     lineTo(x: number, y: number): void;
     arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean): void;
     clip(): void;
+    setLineDash?(d: number[]): void;
     fill(): void;
     stroke(): void;
     fillRect(x: number, y: number, w: number, h: number): void;
@@ -786,6 +787,10 @@ interface GlCfg {
     specials?: boolean | undefined;
     /* B4: labels in their own textures (labelAlign): 'direct', 'staged', null the atlas oracle */
     ownLabels?: string | null | undefined;
+    /* #142: pixel-parity check for transparent mass labels */
+    cellColor?: string | undefined;
+    massPixelCheck?: boolean | undefined;
+    keepMassGlyph?: boolean | undefined;
 }
 interface GlCompareStats {
     max: number;
@@ -2711,7 +2716,7 @@ function pageLib() {
         for (var k = 0; k < cfg.sizes!.length; k++) {
             var r = cfg.sizes![k];
             var cell: GlPageCell = { id: k + 1, x: 13, y: -7, size: r, isVirus: !!cfg.virus, isFood: false, isEjected: false, invisible: false, removed: false, points: [], maxPointRad: r,
-                color: '#000000', targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0,
+                color: cfg.cellColor || '#000000', targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0,
                 _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; }, lmChatLine: function () { return null; } };
             env.LM.cells = [cell];
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
@@ -2729,10 +2734,19 @@ function pageLib() {
             x.setTransform(1, 0, 0, 1, 0, 0);
             x.clearRect(0, 0, W, H);
             x.setTransform(sc, 0, 0, sc, W / 2 - R.camX * sc, H / 2 - R.camY * sc);
+            if (cfg.massPixelCheck) {
+                x.fillStyle = cell.color;
+                x.beginPath();
+                x.arc(cell.x, cell.y, r, 0, 2 * Math.PI, false);
+                x.fill();
+            }
             c.setDrawing();
             c.setDrawingScale();
+            var ta = cfg.massPixelCheck && env.defaultSettings.textAlpha != null ? (env.defaultSettings.textAlpha as number) : 1;
+            x.globalAlpha = ta;
             if (!env.defaultmapsettings.noNames && c.setNick(c.targetNick)) c.drawNick(x);
             if (env.defaultmapsettings.showMass && c.setMass(c.size)) c.drawMass(x);
+            x.globalAlpha = 1;
             x.setTransform(1, 0, 0, 1, 0, 0);
             var p = x.getImageData(0, 0, W, H).data;
             var gn = ink(g, true, 0), cn = ink(p, false, 0), gm = ink(g, true, 2), cm = ink(p, false, 2);
@@ -2751,7 +2765,28 @@ function pageLib() {
                     odiff = { max: omax, count: ocount, over1: over1 };
                 }
             }
-            out.push({ size: r, ownN: ownN, ownWay: { direct: ownWay.direct, staged: ownWay.staged }, sceneOk: sceneOk, presentOk: presentOk, diff: odiff, font: Math.round(Math.max(r * 0.3, 26) * sc),
+            var pixDiff: LabelAlignRes['rows'][number]['pixDiff'] = null;
+            if (cfg.massPixelCheck) {
+                var origMassGlyph = R._lmMassGlyphDraw;
+                R._lmMassGlyphDraw = function () { return false; };
+                R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                R._lmPixiFrameStart();
+                R.drawPixiCellScene([cell]);
+                presentFrame(R, P);
+                var gw = new Uint8Array(W * H * 4);
+                gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, gw);
+                if (origMassGlyph) R._lmMassGlyphDraw = origMassGlyph;
+                var pmax = 0, pover8 = 0, pover32 = 0, psum = 0;
+                for (var pi2 = 0; pi2 < g.length; pi2 += 4) {
+                    var dm = Math.max(Math.abs(g[pi2] - gw[pi2]), Math.abs(g[pi2 + 1] - gw[pi2 + 1]), Math.abs(g[pi2 + 2] - gw[pi2 + 2]), Math.abs(g[pi2 + 3] - gw[pi2 + 3]));
+                    psum += dm;
+                    if (dm > pmax) pmax = dm;
+                    if (dm > 8) pover8++;
+                    if (dm > 32) pover32++;
+                }
+                pixDiff = { max: pmax, over8: pover8, over32: pover32, mean: psum / (W * H) };
+            }
+            out.push({ size: r, ownN: ownN, ownWay: { direct: ownWay.direct, staged: ownWay.staged }, sceneOk: sceneOk, presentOk: presentOk, diff: odiff, pixDiff: pixDiff, font: Math.round(Math.max(r * 0.3, 26) * sc),
                 nickGl: gn && +gn.y.toFixed(2), nick2d: cn && +cn.y.toFixed(2), nickDy: gn && cn ? +(gn.y - cn.y).toFixed(2) : null, nickH: [gn && gn.h, cn && cn.h],
                 massGl: gm && +gm.y.toFixed(2), mass2d: cm && +cm.y.toFixed(2), massDy: gm && cm ? +(gm.y - cm.y).toFixed(2) : null, massH: [gm && gm.h, cm && cm.h] });
         }
@@ -2836,8 +2871,8 @@ function pageLib() {
                 Object.keys(window.__glbSkinned).forEach(function (nk) { env.application.customSkinsMap[nk] = surls[window.__glbSkinned[nk]]; });
             }
             /* like with like: the reference draws each mass text as one raster, so here too; the
-             * glyph atlas layout (#141 item 3) is checked by the label checks and the goldens */
-            if (R._lmMassGlyphDraw) R._lmMassGlyphDraw = function (): boolean { return false; };
+             * glyph atlas layout (#141 item 3) is checked by the label checks and the goldens (keepMassGlyph keeps it active) */
+            if (!cfg.keepMassGlyph && R._lmMassGlyphDraw) R._lmMassGlyphDraw = function (): boolean { return false; };
             makeCells(env, scene);
             var presentOk = true;
             var drawPx = function (): boolean {
@@ -4459,7 +4494,8 @@ interface LabelAlignRes {
     glError: number;
     rows: Array<{ size: number; font: number; nickGl: number | null; nick2d: number | null; nickDy: number | null; nickH: Array<number | null>; massGl: number | null; mass2d: number | null; massDy: number | null; massH: Array<number | null>;
         /* B4 (--standalone-labels): own-texture labels drawn, scene and present results, the frame against the atlas one */
-        ownN: number; ownWay: { direct: number; staged: number }; sceneOk: boolean; presentOk: boolean; diff: { max: number; count: number; over1: number } | null }>;
+        ownN: number; ownWay: { direct: number; staged: number }; sceneOk: boolean; presentOk: boolean; diff: { max: number; count: number; over1: number } | null;
+        pixDiff?: { max: number; over8: number; over32: number; mean: number } | null }>;
 }
 interface PixiCompareRes extends GlCompareStats {
     why?: string;
@@ -6448,27 +6484,34 @@ async function main(): Promise<void> {
                 { scale: 1, dpr: 2, sizes: [60, 250], settings: { namesScale: 1.5, massScale: 4, strokeScale: 2 } }, { scale: 1, dpr: 1, sizes: [60, 250], settings: { namesFontFamily: 'Arial', massFontFamily: 'Arial' } },
                 { scale: 1, dpr: 1, sizes: [60, 250], map: { noNames: true } }, { scale: 0.8, dpr: 1.25, sizes: [45, 140, 400] }, { scale: 0.7, dpr: 1.5, sizes: [45, 140, 400] },
                 { scale: 1, dpr: 1, sizes: [60, 250], settings: { textAlpha: 0.7 } },
+                { scale: 1, dpr: 1, sizes: [250, 400], map: { noNames: true, massStroke: true, shortMass: true }, settings: { massColor: '#ffffff', massStrokeColor: '#000000', strokeScale: 2, textAlpha: 0.7 }, cellColor: '#008000', massPixelCheck: true, maxDiff: 8, maxOver8: 0 },
+                { scale: 1, dpr: 1, sizes: [250], map: { noNames: true, massStroke: true, shortMass: false }, settings: { massColor: '#ffffff', massStrokeColor: '#000000', strokeScale: 4, textAlpha: 0.7 }, cellColor: '#008000', massPixelCheck: true, maxDiff: 8, maxOver8: 0 },
+                { scale: 1, dpr: 1, sizes: [250], map: { noNames: true, massStroke: false, shortMass: true }, settings: { massColor: '#ffffff', textAlpha: 0.7 }, cellColor: '#008000', massPixelCheck: true, maxDiff: 48, maxOver8: 256 },
                 { scale: 1, dpr: 1, sizes: [100, 150], virus: true }, { scale: 0.5, dpr: 2, sizes: [100, 150], virus: true }] as Array<{
-                scale: number; dpr: number; sizes: number[]; map?: Record<string, unknown>; settings?: Record<string, unknown>; virus?: boolean;
+                scale: number; dpr: number; sizes: number[]; map?: Record<string, unknown>; settings?: Record<string, unknown>; virus?: boolean; cellColor?: string; massPixelCheck?: boolean; maxDiff?: number; maxOver8?: number;
             }>) {
                 const la = await evaluate<LabelAlignRes>('__glb.labelAlign(__glbNew, __glbDefaults, ' + JSON.stringify(Object.assign({ pixi: pixi }, lc)) + ', __glbC2d)');
-                const nm = (pixi ? 'PixiJS ' : '') + 'labels where Canvas2D has them ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined }));
+                const nm = (pixi ? 'PixiJS ' : '') + 'labels where Canvas2D has them ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined, maxDiff: undefined, maxOver8: undefined }));
                 if (la.why) { console.log('FAIL ' + nm + ': ' + la.why); nf++; continue; }
-                let worst = 0, drawn = la.glError === 0 && la.rows.length === lc.sizes.length;
+                let worst = 0, drawn = la.glError === 0 && la.rows.length === lc.sizes.length, pxMax = 0, pxOver8 = 0;
                 if (la.rows.length !== lc.sizes.length) console.log('     ' + nm + ': ' + la.rows.length + ' rows for ' + lc.sizes.length + ' sizes');
                 for (const r of la.rows) {
                     if (!r.sceneOk || !r.presentOk) { drawn = false; console.log('     ' + nm + ' size ' + r.size + ': scene ' + r.sceneOk + ', present witnessed ' + r.presentOk); }
+                    if (r.pixDiff) { pxMax = Math.max(pxMax, r.pixDiff.max); pxOver8 = Math.max(pxOver8, r.pixDiff.over8); }
                     console.log('     ' + nm + ' size ' + r.size + ' (nick ' + r.font + ' px): nick ink centre GPU ' + r.nickGl + ' / Canvas2D ' + r.nick2d + ' (dy ' + r.nickDy + ', ink rows ' + r.nickH.join('/') +
-                        '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')');
+                        '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')' +
+                        (r.pixDiff ? ', pixels max ' + r.pixDiff.max + ' >8: ' + r.pixDiff.over8 + ' >32: ' + r.pixDiff.over32 : ''));
                     if (!lc.virus && !(lc.map && lc.map.noNames)) { if (r.nickDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.nickDy)); }
                     if (r.massDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.massDy));
+                    if (lc.massPixelCheck && (!r.pixDiff || r.pixDiff.max > (lc.maxDiff ?? 8) || r.pixDiff.over8 > (lc.maxOver8 ?? 0))) drawn = false;
                 }
                 /* 1 px; when a world unit is more than a pixel, a world unit and a half pixel more:
                  * Canvas2D (layoutNick) cuts the nick box and its half to whole world units */
                 const wu = lc.scale * lc.dpr, tol = wu > 1 ? +(wu + 0.5).toFixed(2) : 1;
                 const okl = drawn && worst <= tol;
                 if (!okl) nf++;
-                console.log((okl ? 'ok   ' : 'FAIL ') + nm + ': drawn by both, nick and mass at most ' + tol + ' px above or below the Canvas2D ones (worst ' + worst.toFixed(2) + ' px)');
+                console.log((okl ? 'ok   ' : 'FAIL ') + nm + ': drawn by both, nick and mass at most ' + tol + ' px above or below the Canvas2D ones (worst ' + worst.toFixed(2) + ' px' +
+                    (lc.massPixelCheck ? ', mass pixels max ' + pxMax + ' >8: ' + pxOver8 : '') + ')');
             }
             return nf;
         };
@@ -7106,7 +7149,7 @@ async function main(): Promise<void> {
             }
             const pcases: Array<{
                 name: string; jelly: boolean; scale?: number; camX?: number; camY?: number; labels?: boolean; skins?: boolean;
-                magenta?: boolean; ejected?: boolean; map?: Record<string, unknown>; settings?: Record<string, unknown>;
+                magenta?: boolean; ejected?: boolean; keepMassGlyph?: boolean; map?: Record<string, unknown>; settings?: Record<string, unknown>;
             }> = [
                 { name: 'jelly off, labels off', jelly: false, map: { noNames: true, showMass: false } },
                 { name: 'jelly off, labels off, zoomed in', jelly: false, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } },
@@ -7116,6 +7159,7 @@ async function main(): Promise<void> {
                 { name: 'jelly off, labels on', jelly: false, labels: true },
                 { name: 'jelly off, labels on, zoomed in (large labels), short mass, no strokes', jelly: false, labels: true, scale: 1.1, camX: 300, camY: -200, map: { shortMass: true, namesStroke: false, massStroke: false } },
                 { name: 'jelly off, labels on, text alpha 0.7', jelly: false, labels: true, settings: { textAlpha: 0.7 } },
+                { name: 'jelly off, mass glyph atlas, text alpha 0.7', jelly: false, labels: true, keepMassGlyph: true, settings: { textAlpha: 0.7 } },
                 { name: 'jelly off, skins, labels off', jelly: false, skins: true, map: { noNames: true, showMass: false } },
                 { name: 'jelly off, skins and labels', jelly: false, skins: true, labels: true },
                 { name: 'jelly off, skins, transparent cells / skins', jelly: false, skins: true, map: { noNames: true, showMass: false, transparentSkins: true }, settings: { skinsAlpha: 0.5 } },
@@ -8035,6 +8079,28 @@ async function main(): Promise<void> {
                 } },
                 { name: 'V1-8 drawFBTracking, dark theme, zoomed in', scale: 1, layer: 4, settings: { darkTheme: true, splitRangeColor: 'rgba(255,60,200,0.9)' }, scene: function (ctx, R) {
                     R.drawFBTracking(ctx, [{ x: -200, y: 80, size: 230 }, { x: 260, y: -120, size: 140 }], -900, -700);
+                } },
+                { name: 'Practice & Replay FX layer 3 (dashed path, goal arc + pxW text, cursor crosshair, split ring)', text: true, scale: 0.5, layer: 3, scene: function (ctx, R) {
+                    var u = 1 / Math.max(R.scale || 1, 1e-4);
+                    ctx.save();
+                    try {
+                        ctx.lineWidth = 2 * u;
+                        ctx.strokeStyle = 'rgba(255,215,0,0.35)';
+                        ctx.setLineDash!([10 * u, 8 * u]);
+                        ctx.beginPath(); ctx.moveTo(-400, -180); ctx.lineTo(-100, -40); ctx.lineTo(220, -180); ctx.stroke();
+                        ctx.setLineDash!([]);
+                        ctx.strokeStyle = 'rgba(1,217,204,1)'; ctx.lineWidth = 4 * u;
+                        ctx.beginPath(); ctx.arc(-100, -40, 120, 0, Math.PI * 2); ctx.stroke();
+                        ctx.fillStyle = ctx.strokeStyle;
+                        ctx.font = 'bold ' + (16 * u).toFixed(3) + 'px sans-serif';
+                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.fillText('1', -100, -40);
+                        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2 * u;
+                        ctx.beginPath(); ctx.arc(220, 140, 9 * u, 0, Math.PI * 2); ctx.stroke();
+                        ctx.beginPath(); ctx.moveTo(220 - 14 * u, 140); ctx.lineTo(220 + 14 * u, 140); ctx.moveTo(220, 140 - 14 * u); ctx.lineTo(220, 140 + 14 * u); ctx.stroke();
+                        ctx.globalAlpha = 0.6; ctx.strokeStyle = '#ff9900'; ctx.lineWidth = 4 * u;
+                        ctx.beginPath(); ctx.arc(-300, 160, 160, 0, Math.PI * 2); ctx.stroke();
+                    } finally { ctx.restore(); }
                 } },
                 /* V1-17: removed-cell fades in a replay and in Expanding Land: the native removed path (O3)
                  * as in any other game, nothing through the bridge; with the replay colour filter Cell.paint
