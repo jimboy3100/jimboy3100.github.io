@@ -795,7 +795,8 @@ function createAudioEnv(opts) {
     {
         let t = 1000;
         const labels = [];
-        const edgeCtx = new Proxy({ fillText: (s) => { labels.push(s); } }, {
+        const arrowX = [];
+        const edgeCtx = new Proxy({ fillText: (s) => { labels.push(s); }, translate: (x) => { arrowX.push(x); } }, {
             get: (o, k) => (k in o ? o[k] : () => { }), set: () => true
         });
         const ctx = {
@@ -832,6 +833,43 @@ function createAudioEnv(opts) {
         const copy = draw();
         check('threat arrows LM-B73 / LM-B74: the arrow of the connection before is not drawn on the new one (' + seenA + ' -> "' + afterSwitch + '"); an enemy sharing your nick is one (' +
             sameNick + '); a copy of your own cell is not ("' + copy + '")', seenA === '4.00x' && afterSwitch === '' && sameNick === '4.00x' && copy === '');
+        /* #146 RA-09-02: a distinct-ID enemy on the SAME authoritative connection inside your radius
+         * and/or larger mass must not be suppressed by ownCopy even when sharing your nick */
+        t = 1800;
+        const conn2 = {
+            _connectSeq: 4, socket: { id: 4 }, vnr: 0, _lmCoordRev: 1,
+            translateX: (x) => -x, translateY: (y) => -y,
+            playerCells: [own], playerCellsMulti: [],
+            cells: [own, { id: 2, x: 50, y: 0, size: 200, targetSize: 200, nick: 'mine' }]
+        };
+        const renderZoom = { ...render, scale: 6 };
+        labels.length = 0;
+        hh.frame(renderZoom, null, conn2);
+        check('#146 RA-09-02: distinct same-source enemy within own radius & same nick is tracked as threat, not ownCopy', labels.join() === '4.00x', labels.join());
+        /* #146 RA-09-01: Rotate Map X-flip reprojects cached last-seen threat via translateX (no stale
+         * wrong-side arrow within the fade/rescan window); without translate fn, frame change clears slot */
+        t = 2000;
+        conn2.cells = [own, enemy('far-threat')];
+        t = 2200;
+        arrowX.length = 0;
+        hh.frame(render, null, conn2);
+        const beforeFlipX = arrowX[0];
+        /* Enemy disappears from active cells; Rotate Map flips X (vnr 0 -> 1, _lmCoordRev 1 -> 2) */
+        conn2.cells = [own];
+        conn2.vnr = 1;
+        conn2._lmCoordRev = 2;
+        t = 2300;
+        arrowX.length = 0;
+        hh.frame(render, null, conn2);
+        const afterFlipX = arrowX[0];
+        /* Frame change without translateX clears cached threat instead of keeping wrong coordinates */
+        delete conn2.translateX;
+        conn2.vnr = 2;
+        conn2._lmCoordRev = 3;
+        t = 2400;
+        labels.length = 0;
+        hh.frame(render, null, conn2);
+        check('#146 RA-09-01: Rotate Map reprojects cached threat to opposite edge (x: ' + beforeFlipX + ' -> ' + afterFlipX + ') and clears when unconvertible', beforeFlipX > 400 && afterFlipX < 100 && labels.length === 0, JSON.stringify({ beforeFlipX, afterFlipX, cleared: labels }));
     }
 }
 /* #146 B65: the real hudhelpers.js PiP: an exit that settles after a newer PiP opened leaves that

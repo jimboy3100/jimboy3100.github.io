@@ -463,8 +463,12 @@
          * nick has no ghost of its own; an expired ghost list (pgExpired, LB-R11) is not read. Otherwise the
          * teammate's own position by the rules below, nothing when none applies. */
         _lmTop5SectorHtml(p, pgExpired) {
-            var ghost = null, found = 0;
-            for (var et = 0; !pgExpired && p.nick && et < legendmod.ghostCells.length; et++) {
+            var ghost = null, found = 0, mateCount = 0;
+            for (var mt = 0; p.nick && mt < this.top5.length; mt++) {
+                if (this.top5[mt] && this.top5[mt].nick === p.nick)
+                    mateCount++;
+            }
+            for (var et = 0; !pgExpired && p.nick && mateCount <= 1 && et < legendmod.ghostCells.length; et++) {
                 var g = window.predictedGhostCells[et];
                 if (g && p.nick === g.nick) {
                     ghost = g;
@@ -472,7 +476,7 @@
                 }
             }
             var cell = function (s) { return '<span class="hud-main-color">[' + s + ']</span>'; };
-            if (found === 1 && ghost)
+            if (mateCount <= 1 && found === 1 && ghost)
                 return cell(this.calculateMapSector(ghost.x + legendmod.mapOffsetX, ghost.y + legendmod.mapOffsetY));
             /* no lbgpi: undefined >= 0 is false */
             if ((p.lbgpi >= 0) || !LM.integrity)

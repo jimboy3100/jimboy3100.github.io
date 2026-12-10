@@ -601,31 +601,31 @@ function leftClickOpen3() {
     window.open(temp12, '_blank');
 }
 
+var _lmCtxOwner: { sess: string, seq: number, sock: unknown } | null = null;
+
+function sendTeamContextCmd(tag: string) {
+    var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+    var ownerOk = curSess !== 'practice' && curSess !== 'replay' && !!legendmod.play &&
+        (!_lmCtxOwner || (_lmCtxOwner.seq === (legendmod._connectSeq || 0) && _lmCtxOwner.sock === (legendmod.socket || null) && _lmCtxOwner.sess === curSess));
+    if (ownerOk) {
+        /* the spot that was right-clicked, not where the menu item is */
+        var temp = window._lmContextMenuX + legendmod.mapOffsetX;
+        var temp2 = window._lmContextMenuY + legendmod.mapOffsetY;
+        application.sendChatMessage(101, '[' + tag + ']' + temp + ',' + temp2 + '[/' + tag + ']');
+    }
+    hideContextMenu();
+}
+
 function leftClickAttack() {
-    /* the spot that was right-clicked, not where the menu item is */
-    var temp = window._lmContextMenuX + legendmod.mapOffsetX
-    var temp2 = window._lmContextMenuY + legendmod.mapOffsetY
-    application.sendChatMessage(101, "[DosAttack]" + temp + "," + temp2 + "[/DosAttack]")
-    //console.log(application.getPlayerX() + legendmod.cursorX, application.getPlayerY() + legendmod.cursorY)
-    hideContextMenu()
+    sendTeamContextCmd('DosAttack');
 }
 
 function leftClickFight() {
-    /* the spot that was right-clicked, not where the menu item is */
-    var temp = window._lmContextMenuX + legendmod.mapOffsetX
-    var temp2 = window._lmContextMenuY + legendmod.mapOffsetY
-    application.sendChatMessage(101, "[DosFight]" + temp + "," + temp2 + "[/DosFight]")
-    //console.log(application.getPlayerX() + legendmod.cursorX, application.getPlayerY() + legendmod.cursorY)
-    hideContextMenu()
+    sendTeamContextCmd('DosFight');
 }
 
 function leftClickRun() {
-    /* the spot that was right-clicked, not where the menu item is */
-    var temp = window._lmContextMenuX + legendmod.mapOffsetX
-    var temp2 = window._lmContextMenuY + legendmod.mapOffsetY
-    application.sendChatMessage(101, "[DosRun]" + temp + "," + temp2 + "[/DosRun]")
-    //console.log(application.getPlayerX() + legendmod.cursorX, application.getPlayerY() + legendmod.cursorY)
-    hideContextMenu()
+    sendTeamContextCmd('DosRun');
 }
 
 /** @param {MouseEvent} evt */
@@ -639,10 +639,17 @@ function openContextMenu(evt: MouseEvent) {
         evt.preventDefault();
         window._lmContextMenuX = legendmod.cursorX;
         window._lmContextMenuY = legendmod.cursorY;
+        var _lmCtxSeq = legendmod._connectSeq || 0;
+        var _lmCtxSock = legendmod.socket || null;
+        if (typeof _lmCtxOwner !== 'undefined') _lmCtxOwner = { sess: _lmSess, seq: _lmCtxSeq, sock: _lmCtxSock };
         const time = menuLeft.isOpen() ? 100 : 0;
         menuLeft.hide();
         setTimeout(() => {
-            menuLeft.show(evt.pageX, evt.pageY)
+            var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (curSess === 'practice' || curSess === 'replay' || !legendmod.play) return;
+            if ((legendmod._connectSeq || 0) !== _lmCtxSeq || (legendmod.socket || null) !== _lmCtxSock) return;
+            if (typeof _lmCtxOwner !== 'undefined' && (!_lmCtxOwner || _lmCtxOwner.seq !== _lmCtxSeq || _lmCtxOwner.sock !== _lmCtxSock || _lmCtxOwner.sess !== curSess)) return;
+            menuLeft.show(evt.pageX, evt.pageY);
         }, time);
         window.canvasElem.addEventListener('click', hideContextMenu, false);
     }

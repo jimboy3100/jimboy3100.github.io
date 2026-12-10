@@ -8284,6 +8284,24 @@ pending.push((async () => {
         }
     }
     check('#146 LM-TEAM-01: two ghosts with the teammate\'s nick give no sector by the list\'s order (its own position, both orders, both list styles); a single one still gives it', sectors.join() === 'E5,E5,A1,E5,E5,A1', sectors.join());
+    /* #146 RA-13-03: one predicted ghost sharing nick with TWO distinct teammates must not assign that single
+     * physical ghost's sector to both teammate rows; both use their own relay coordinates instead */
+    const twoMatesSectors = [];
+    for (const skins of [false, true]) {
+        settings.top5skins = skins;
+        ghosts.length = 0;
+        ghosts.push({ nick: 'X', x: -100, y: 0 }); // single ghost at A1
+        app.teamPlayers = [];
+        app.top5 = [
+            { id: 7, nick: 'X', x: 100, y: 0, mass: 500, lbgpi: 0 },
+            { id: 8, nick: 'X', x: 100, y: 0, mass: 400, lbgpi: 0 }
+        ];
+        app.displayTop5();
+        const htmlOut = rows[rows.length - 1] || '';
+        const matches = htmlOut.match(/\[(A1|E5)\]/g) || [];
+        twoMatesSectors.push(matches.join(','));
+    }
+    check('#146 RA-13-03: one ghost cannot overwrite two distinct same-nick teammate sectors (both keep own E5)', twoMatesSectors.join(';') === '[E5],[E5];[E5],[E5]', twoMatesSectors.join(';'));
     const map = g.lmTeamSkinMap;
     const skinFor = g.lmTeamSkinFor;
     const two = (a, b) => [{ ...mate(), skinURL: a }, { ...mate(), id: 8, skinURL: b }];

@@ -228,14 +228,16 @@
             ov.id = id;
             ov.style.cssText = 'position:fixed;pointer-events:none;';
         }
-        else if (ov.parentNode && ov.parentNode === game.parentNode) {
-            return ov;
-        }
-        /* new, or off the page / beside another game canvas since (the page's canvas replaced): put
-         * after the game canvas at its z-index again (#146 LM-B84: the detached one was kept) */
-        game.insertAdjacentElement('afterend', ov);
         var z = getComputedStyle(game).zIndex;
-        ov.style.zIndex = z && z !== 'auto' ? z : '1';
+        var targetZ = z && z !== 'auto' ? z : '1';
+        var siblingOk = ('nextSibling' in game) ? game.nextSibling === ov : true;
+        if (!ov.parentNode || ov.parentNode !== game.parentNode || !siblingOk) {
+            /* new, off the page, beside a replaced canvas, or wrong same-parent order: put after
+             * the game canvas (#146 LM-B84 / RA-19-04) */
+            game.insertAdjacentElement('afterend', ov);
+        }
+        if (ov.style.zIndex !== targetZ)
+            ov.style.zIndex = targetZ;
         return ov;
     }
     /** Size, position, and clear an overlay Canvas2D element for the current frame.

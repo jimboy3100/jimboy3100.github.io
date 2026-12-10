@@ -404,36 +404,82 @@
         }
         edgeShown = false;
     }
-    /* another connection's copy of one of your own cells: your nick and where one of your cells of
-     * that nick is (the copy and the cell are the same cell). The nick alone also left out an enemy
-     * that only shares your name (#146 LM-B74). */
+    /* another connection's copy of one of your own cells: your nick, distinct connection source,
+     * matching cell location and comparable size (#146 LM-B74 / RA-09-02). A distinct entity on
+     * the same authoritative source or a mismatched-mass enemy sharing your nick is never suppressed. */
     /** @param {HhCell} c */
     function ownCopy(c) {
+        var cSrc = c._lmSrc != null ? c._lmSrc : 0;
+        var cSize = c.targetSize || c.size || 0;
         for (var i = 0; i < MAX_OWNERS; i++) {
             var o = owners[i];
-            if (!o.n || o.cells[0].nick !== c.nick)
+            if (!o.n)
                 continue;
             for (var j = 0; j < o.n; j++) {
-                var oc = o.cells[j], r = (oc.size || 0) + 1;
+                var oc = o.cells[j];
+                if (!oc || oc.nick !== c.nick)
+                    continue;
+                var ocSrc = oc._lmSrc != null ? oc._lmSrc : (o.num || 0);
+                if (cSrc === ocSrc && c.id !== oc.id)
+                    continue;
+                var ocSize = oc.size || 0;
+                var maxS = Math.max(cSize, ocSize), minS = Math.min(cSize, ocSize);
+                if (maxS > minS * 1.25 + 2)
+                    continue;
+                var r = ocSize + 1;
                 if ((oc.x - c.x) * (oc.x - c.x) + (oc.y - c.y) * (oc.y - c.y) <= r * r)
                     return true;
             }
         }
         return false;
     }
-    /* the threats belong to one connection (its socket and number): another server's, or the
-     * previous socket's, are not on this map (#146 LM-B73: they stayed drawn up to 4 s) */
+    /* the threats belong to one connection (its socket and number) and display coordinate basis:
+     * another server's, previous socket's, or rotated Rotate Map frames are reprojected or cleared
+     * (#146 LM-B73 / RA-09-01) */
     var _threatConn = null, _threatSeq = null, _threatSock = null;
+    var _threatCoordRev = undefined, _threatFlip = 0;
+    function threatBasis(LM) {
+        var v = LM.vector && LM.vector[LM.vnr];
+        return v ? (v[0] ? 1 : 0) | (v[1] ? 2 : 0) : ((LM.vnr | 0) & 3);
+    }
     /** @param {LmConnection} LM */
     function threatOwner(LM) {
-        if (_threatConn === LM && _threatSeq === LM._connectSeq && _threatSock === LM.socket)
+        var flip = threatBasis(LM);
+        var rev = LM._lmCoordRev;
+        if (_threatConn !== LM || _threatSeq !== LM._connectSeq || _threatSock !== LM.socket) {
+            _threatConn = LM;
+            _threatSeq = LM._connectSeq;
+            _threatSock = LM.socket;
+            _threatFlip = flip;
+            _threatCoordRev = rev;
+            for (var i = 0; i < THREAT_SLOTS; i++)
+                threats[i].id = -1;
+            _threatScanAt = 0;
             return;
-        _threatConn = LM;
-        _threatSeq = LM._connectSeq;
-        _threatSock = LM.socket;
-        for (var i = 0; i < THREAT_SLOTS; i++)
-            threats[i].id = -1;
-        _threatScanAt = 0;
+        }
+        if (_threatFlip !== flip || _threatCoordRev !== rev) {
+            var diff = _threatFlip ^ flip;
+            var canX = !(diff & 1) || typeof LM.translateX === 'function';
+            var canY = !(diff & 2) || typeof LM.translateY === 'function';
+            var canReproject = (diff !== 0) && canX && canY;
+            for (var k = 0; k < THREAT_SLOTS; k++) {
+                var t = threats[k];
+                if (t.id === -1)
+                    continue;
+                if (canReproject) {
+                    if (diff & 1)
+                        t.x = LM.translateX(t.x);
+                    if (diff & 2)
+                        t.y = LM.translateY(t.y);
+                }
+                else {
+                    t.id = -1;
+                }
+            }
+            _threatFlip = flip;
+            _threatCoordRev = rev;
+            _threatScanAt = 0;
+        }
     }
     /** @param {LmConnection} LM @param {number} now */
     function scanThreats(LM, now) {

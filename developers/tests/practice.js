@@ -1499,6 +1499,24 @@ S.SPLIT_MODES.forEach(mode => {
     const pB = parent(), gB = game(pB, '9');
     const moved = ensure(gB, ov, 'lm-test-overlay');
     check('#146 LM-B84: ensureOverlayCanvas leaves a placed overlay alone (' + steadyMoves + ' insert) and puts a detached one after the new game canvas at its z-index (' + moved.style.zIndex + ')', again === ov && steadyMoves === 1 && moved === ov && ov.parentNode === pB && ov.style.zIndex === '9' && ov.moves === 2);
+    const pSame = { parentNode: null, nextSibling: null, style: {}, moves: 0 };
+    const mkOrd = (z) => {
+        const g = {
+            parentNode: pSame, nextSibling: null, style: { zIndex: z }, moves: 0,
+            insertAdjacentElement(_w, n) { n.parentNode = pSame; n.moves++; g.nextSibling = n; return n; }
+        };
+        return g;
+    };
+    const ensureOrd = kw.LM.ui.ensureOverlayCanvas;
+    const g1 = mkOrd('2');
+    const ov2 = { parentNode: pSame, nextSibling: null, style: { zIndex: '2' }, moves: 0 };
+    g1.nextSibling = ov2;
+    const steadyOrd = ensureOrd(g1, ov2, 'lm-ord-ov');
+    const g2 = mkOrd('9'); // replacement canvas added into SAME parent pSame, not adjacent to ov2
+    const repairedOrder = ensureOrd(g2, ov2, 'lm-ord-ov');
+    g2.style.zIndex = '12';
+    const repairedTier = ensureOrd(g2, ov2, 'lm-ord-ov');
+    check('#146 RA-19-04: ensureOverlayCanvas repairs same-parent adjacency and updates changed game z-index cleanly', steadyOrd === ov2 && ov2.moves === 1 && repairedOrder === ov2 && g2.nextSibling === ov2 && repairedTier.style.zIndex === '12', JSON.stringify({ moves: ov2.moves, adj: g2.nextSibling === ov2, z: repairedTier.style.zIndex }));
 }
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');
 process.exit(fail ? 1 : 0);

@@ -2610,6 +2610,45 @@ unnamedLeaderboard();
     const live = opened('live'), practice = opened('practice'), replay = opened('replay');
     check('team command menu (Attack, Fight, Run): opens in a live game, not in Practice or a replay',
         live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
+    /* #146 RA-13-06: delayed show and menu item actions (leftClickAttack/Fight/Run) revalidate live
+     * session type and connection ownership at execution time across mode/socket switches */
+    const gcSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'ui', 'gui-context-chat.js'), 'utf8');
+    const slice = gcSrc.slice(gcSrc.indexOf('var _lmCtxOwner'), gcSrc.indexOf('/** @param {MouseEvent} evt */\nfunction openContextMenu4'));
+    const timersCtx: Array<() => void> = [];
+    const sentCmds: string[] = [];
+    let curSession = 'live', hiddenCount = 0, shownLate = 0;
+    const sock1 = {}, sock2 = {};
+    const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, socket: sock1 };
+    const gcCtx = vm.createContext({
+        window: { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 },
+        legendmod: gcLm,
+        application: { sendChatMessage: (_op: number, msg: string) => { sentCmds.push(msg); } },
+        $: () => ({ length: 0 }),
+        menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
+        setTimeout: (f: () => void) => { timersCtx.push(f); return timersCtx.length; },
+        hideContextMenu() { hiddenCount++; },
+        lmSessionType: () => curSession
+    });
+    vm.runInContext(slice, gcCtx);
+    const runOpen = (gcCtx as { openContextMenu(e: unknown): void }).openContextMenu;
+    const runAtk = (gcCtx as { leftClickAttack(): void }).leftClickAttack;
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    curSession = 'practice';
+    timersCtx.splice(0).forEach((f) => f()); // delayed show now in practice -> must NOT show
+    runAtk(); // already-queued action invoked in practice -> must NOT send, still hides
+    const blockedPractice = shownLate === 0 && sentCmds.length === 0 && hiddenCount === 1;
+    curSession = 'live';
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    timersCtx.splice(0).forEach((f) => f()); // shown while live
+    gcLm._connectSeq = 2; gcLm.socket = sock2;
+    runAtk(); // action invoked on replacement connection -> must NOT send
+    const blockedReconnect = shownLate === 1 && sentCmds.length === 0 && hiddenCount === 2;
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    timersCtx.splice(0).forEach((f) => f());
+    runAtk(); // valid same-session same-connection action -> sends once
+    check('#146 RA-13-06: team commander context menu rejects delayed show & stale actions after session/connection switch',
+        blockedPractice && blockedReconnect && sentCmds.join() === '[DosAttack]15,15[/DosAttack]',
+        JSON.stringify({ blockedPractice, blockedReconnect, sentCmds, shownLate, hiddenCount }));
 }
 
 testHelpers.finishPromise(
