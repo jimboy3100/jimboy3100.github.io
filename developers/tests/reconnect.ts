@@ -7897,12 +7897,33 @@ pending.push((async () => {
             const noBleed = lmR.Waves.length === 3 && lmR.Waves.every((w) => w.color === '#00e6ff'); /* must NOT steal Delta 4242 #ff00ff! */
             return { noBleed, stats: appR.lmWaveStats() };
         })();
-        /* AG-R04: unverified dual alias op 16 on Agile s1 while masterOpen is held in pendingMasterExtras (never immediately delivered) */
+        /* AG-R04: dual alias op 16 [rustPid=777, deltaPid=999] when colliding 777 IS in masterPeers but deltaPid 999 is NOT
+         * must NEVER deliver to unrelated Delta peer 777 and stays buffered in pendingMasterExtras until 999 arrives;
+         * AG-R01: internal Agile socket reconnect inside same wrapper gets distinct lmWaveRelayGen */
         let unverifiedDual16Held = false;
+        let innerReconGenOk = false;
         if (s1) {
             const before16 = delivered.length;
-            p.recv(s1, hex(new Uint8Array([16, 0x79, 0x03, 8, 2, 0xe7, 0x03, 8, 2, 0, 0]).buffer)); /* [889, 999] where 999 not in masterPeers */
+            p.recv(s1, hex(new Uint8Array([16, 0x09, 0x03, 8, 2, 0xe7, 0x03, 8, 2, 0, 0]).buffer)); /* [777, 999]: 777 in masterPeers, 999 NOT! */
             unverifiedDual16Held = delivered.length === before16;
+
+            const sendWaveFn = (p.relay as unknown as { sendWaveNow(b: ArrayBuffer): { route: string; senderID: number; relayGen?: number; roomSeq?: number } | null }).sendWaveNow;
+            const wB = new ArrayBuffer(14), wBv = new DataView(wB);
+            wBv.setUint8(0, 45); wBv.setUint16(1, 501, true); wBv.setUint16(3, 501, true); wBv.setUint8(5, 4); wBv.setInt32(6, 10, true); wBv.setInt32(10, 20, true);
+            const recBefore = sendWaveFn(wB);
+            s1.readyState = 3; s1.onclose!();
+            p.fire(5000);
+            const s2 = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
+            if (s2 && s2 !== s1) {
+                p.open(s2);
+                p.recv(s2, '00f5010000');
+                const recAfter = sendWaveFn(wB);
+                p.recv(s2, hex(wB));
+                const ev2 = delivered[delivered.length - 1] as { lmWaveRelayGen?: number } | undefined;
+                innerReconGenOk = !!recBefore && !!recAfter &&
+                    typeof recBefore.relayGen === 'number' && typeof recAfter.relayGen === 'number' &&
+                    recAfter.relayGen > recBefore.relayGen && ev2?.lmWaveRelayGen === recAfter.relayGen;
+            }
         }
         /* AG-R03: _lmTeamUnitsOut does NOT clear _lmTeamUnitsSent when Agile rejects empty clear */
         const unitsRetryOk = (() => {
@@ -7923,9 +7944,9 @@ pending.push((async () => {
             return firstFalse && retryTrue;
         })();
 
-        check('#181 AG-03, AG-04 & AG-R01..R05: 0x4C multibox Agile-only with verified alias reconciliation, empty clear retry, gen/room wave isolation, no PID bleed, strict allowlist',
-            lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk && rWaveEnv.noBleed && unverifiedDual16Held && unitsRetryOk,
-            JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, rWaveEnv, unverifiedDual16Held, unitsRetryOk, deliveredCount: delivered.length, s1SentHex }));
+        check('#181 AG-03, AG-04 & AG-R01..R05: 0x4C multibox Agile-only with verified alias reconciliation, empty clear retry, per-conn wave gen, no PID bleed, strict allowlist',
+            lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk && rWaveEnv.noBleed && unverifiedDual16Held && innerReconGenOk && unitsRetryOk,
+            JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, rWaveEnv, unverifiedDual16Held, innerReconGenOk, unitsRetryOk, deliveredCount: delivered.length, s1SentHex }));
     }
 })();
 

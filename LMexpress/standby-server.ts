@@ -118,6 +118,7 @@ var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var lmRelayV7Said: Record<string, boolean> = {};
 var _lmRelayWrapperSeq = 0;
+var _lmRelaySockSeq = 0;
 function lmRelayAltUrl(): string {
     try {
         var custom = (window as LmStandbyWindow)._lmAltRelayUrl;
@@ -831,20 +832,13 @@ if (!(window as LmStandbyWindow).recovery) {
                                             altBufferedPeers[rAlias16]!.deltaAlias = dAlias >>> 0;
                                         }
                                     }
-                                    var matched: ArrayBuffer[] = [];
-                                    for (var wi = 0; wi < walked.length; wi++) {
-                                        var wr = walked[wi]!;
-                                        if (masterPeers[wr.rec.playerID]) {
-                                            matched.push(wr.single);
-                                        }
-                                    }
-                                    if (matched.length > 0) {
-                                        for (var mi = 0; mi < matched.length; mi++) emitSynthetic(matched[mi]!);
+                                    var cand = walked[walked.length - 1]!;
+                                    if (cand.rec.playerID && masterPeers[cand.rec.playerID]) {
+                                        emitSynthetic(cand.single);
                                         return;
                                     }
                                     /* Dual alias pair [rustPid, deltaPid] received before Delta 20/30: buffer Delta alias only
-                                     * so app.teamPlayers never gets a ghost rustPid entry in extras-only mode. */
-                                    var cand = walked[walked.length - 1]!;
+                                     * so app.teamPlayers never gets a ghost rustPid entry or corrupts a coinciding Delta peer. */
                                     if (cand.rec.playerID && pendingMasterExtrasCount < 64) {
                                         if (!pendingMasterExtras[cand.rec.playerID]) pendingMasterExtrasCount++;
                                         pendingMasterExtras[cand.rec.playerID] = cand.single;
@@ -877,14 +871,14 @@ if (!(window as LmStandbyWindow).recovery) {
                                 dispPid = aliasEntry && aliasEntry.deltaAlias && masterPeers[aliasEntry.deltaAlias] ? (aliasEntry.deltaAlias >>> 0) : 0;
                             }
                             if (typeof self.settedOnmsg === 'function') {
-                                self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen } as LmWaveMessageEvent);
+                                self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                             }
                             return;
                         }
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (waveType >= 9) return;
                         if (typeof self.settedOnmsg === 'function') {
-                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen } as LmWaveMessageEvent);
+                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                         }
                         return;
                     case 246:
@@ -929,7 +923,7 @@ if (!(window as LmStandbyWindow).recovery) {
             if (!outAlt) return null;
             try {
                 alt.send(outAlt);
-                return { route: 'agile', senderID: alt.playerID >>> 0, relayGen: relayGen, roomSeq: roomSeq };
+                return { route: 'agile', senderID: alt.playerID >>> 0, relayGen: alt._lmConnGen || relayGen, roomSeq: roomSeq };
             } catch (e) {
                 if (alt.readyState < 2) {
                     try { alt.close(); } catch (eClose) { }
@@ -1113,6 +1107,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 so._lmOpened = false;
                 so._lmProtoReady = false;
                 so._lmAliasSentPid = 0;
+                so._lmConnGen = ++_lmRelaySockSeq;
                 so._lmProtoTimer = null;
                 so._lmEchoTimer = null;
                 so._lmPongTimer = null;
@@ -1584,7 +1579,7 @@ if (!(window as LmStandbyWindow).recovery) {
                                 var wv = new DataView(w);
                                 if (st.pid && wv.getUint16(1, true) === st.conn && wv.getUint16(3, true) === st.pid) wv.setUint16(1, st.pid, true);
                                 if (typeof self.settedOnmsg === 'function' && live()) {
-                                    try { self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen } as LmWaveMessageEvent); } catch (e) { }
+                                    try { self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: so._lmConnGen || relayGen } as LmWaveMessageEvent); } catch (e) { }
                                 }
                                 return;
                             }
@@ -1701,6 +1696,7 @@ interface LmInnerSocket {
     _lmOpened?: boolean;
     _lmProtoReady?: boolean;
     _lmAliasSentPid?: number;
+    _lmConnGen?: number;
     bufferedAmount?: number;
     imAlive(): void;
     send(data: ArrayBuffer | number): void;
