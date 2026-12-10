@@ -3832,6 +3832,15 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
             assert(answer.docs.some(d=>d.link.includes(source)&&pattern.test(d.body)),q+' has a sourced answer');
             assert(api.nativeRetrieve(idx,q,'',answer).some(d=>d.link.includes(source)),q+' supplies native AI evidence');
         }
+        // Assistant identity is independent of the current topic and never retrieves clan navigation.
+        for(const q of ['who are you?','Who are YOU?!','What are you?','What is your name?','Tell me about yourself','What can you do?']){
+            const identity=api.planAnswer(idx,q,'Legend Clan: Who We Are');
+            assert.equal(identity.kind,'conversation',q);
+            assert.equal(identity.docs.length,0,q);
+            assert.equal(api.nativeRetrieve(idx,q,'Legend Clan: Who We Are',{kind:'retrieval',docs:[docs[0]!]}).length,0,'social intent blocks even preselected evidence');
+        }
+        assert(!data.records.some(r=>r.scope==='Legend Clan'&&/^Our Roots & Goals\s+Welcome Message$/i.test(r.body)),'clan navigation headings are not knowledge');
+        assert(api.planAnswer(idx,'Who are the members of Legend Clan?','').docs.some(d=>d.link.endsWith('/Lc/members.html')),'explicit clan question remains a project query');
         const history=api.planAnswer(idx,queries[0]![0],'');
         assert(history.docs[0]?.link.endsWith('/Lc/Afewthings.html'));
         assert(history.docs[0]?.context.includes('historical account'));
@@ -4581,6 +4590,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             get firstElementChild(): FakeKaEl | null { return this.children[0] ?? null; }
             setAttribute(k: string, v: string): void { this.attrs.set(k, String(v)); }
             getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
+            removeAttribute(k: string): void { this.attrs.delete(k); }
             append(...nodes: FakeKaEl[]): void { for (const n of nodes) if (n && typeof n === 'object') this.children.push(n); }
             replaceChildren(...nodes: FakeKaEl[]): void { this.children = nodes.filter(n => n && typeof n === 'object'); }
             remove(): void {}
@@ -4590,7 +4600,9 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         }
         const kaBody = new FakeKaEl('body');
         const kaById: Record<string, FakeKaEl> = {};
+        let kaFetches=0;
         const kaCtx: Record<string, unknown> = {
+            navigator:{},
             document: {
                 getElementById: (id: string) => kaById[id] ?? null,
                 querySelectorAll: () => [],
@@ -4600,7 +4612,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
                 addEventListener() {}
             },
             location: { origin: 'https://www.legendmod.ml', href: 'https://www.legendmod.ml/' },
-            fetch: () => Promise.resolve({ ok: true, status: 200, json: () => new Promise(() => undefined), text: () => new Promise(() => undefined) }),
+            fetch: () => {kaFetches++;return Promise.resolve({ ok: true, status: 200, json: () => new Promise(() => undefined), text: () => new Promise(() => undefined) });},
             AbortController,
             AbortSignal: Object.assign(function () {}, { prototype: AbortSignal.prototype }), // explicitly missing AbortSignal.timeout (WEB-034)
             URL, RegExp, Map, Set, Promise, Error, JSON, Array, Object, String, Number,
@@ -4610,7 +4622,42 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             window: {} as Record<string, unknown>
         };
         kaCtx.window = kaCtx;
-        vm.runInNewContext(readRepo('lib/lm-knowledge-assistant.js'), kaCtx);
+        const assistantSource=readRepo('lib/lm-knowledge-assistant.js');
+        const assistantTestSource=assistantSource.replace(/\}\)\(\);\s*$/,'globalThis.answerTest={ask,seed(records){index=records?createIndex(records):null;nativeReady=!!records;panel.hidden=!records;previous="Legend Clan: Who We Are";},renderNativeSources};})();');
+        assert.notEqual(assistantTestSource,assistantSource);
+        vm.runInNewContext(assistantTestSource,kaCtx);
+        type RenderDoc={title:string;body:string;context:string;source:string;link:string;updated:string;rank:number};
+        const assistant=kaCtx.answerTest as {ask(q:string):Promise<void>;seed(rows:RenderDoc[]|null):void;renderNativeSources(parent:FakeKaEl,rows:RenderDoc[]):void};
+        const flatten=(node:FakeKaEl):string=>[node.textContent,...(node.children||[]).map(flatten)].join(' ');
+        const tree=(node:FakeKaEl):FakeKaEl[]=>[node,...(node.children||[]).flatMap(tree)];
+        const log=kaCreated.find(e=>e.className==='lm-help-log')!;
+        const doc={title:'Legend Clan: The birth of the clan',body:'The clan was founded on 12/11/2016. DOCUMENT BODY MUST NOT REPEAT.',context:'Legend Clan | Published historical account; not proof of current status',source:'/knowledge/project-pages.json',link:'https://www.legendmod.ml/Lc/Afewthings.html',updated:'',rank:0};
+        assistant.seed([doc]);
+        let prompts=0;
+        kaCtx.LanguageModel={availability:async()=> 'available',create:async()=>({prompt:async (p:string)=>{prompts++;assert(p.includes('You are Legend AI'));return 'The published clan history dates its founding to 12 November 2016.';},destroy(){}})};
+        await assistant.ask('who are you?');
+        assert(flatten(log.children[log.children.length-1]!).includes('assistantIdentity'));
+        assert.equal(prompts,0);assert.equal(kaFetches,0,'identity requires no model or network');
+        await assistant.ask('When was Legend Clan founded?');
+        const reply=log.children[log.children.length-1]!;
+        assert(flatten(reply).includes('12 November 2016'));
+        assert(!flatten(reply).includes('DOCUMENT BODY MUST NOT REPEAT'),'native answer replaces retrieved document bodies');
+        assert(!flatten(reply).includes('assistantNativeVerify'),'no repeated AI disclaimer');
+        assert(!flatten(reply).includes('assistantNativeAnswer'),'no visible technical heading');
+        assert.equal(tree(reply).filter(n=>n.tagName==='DETAILS').length,1,'one optional source drawer');
+        assert.equal(tree(reply).filter(n=>n.tagName==='A').length,2,'clan action and one original source link');
+        assert(tree(reply).some(n=>n.tagName==='A'&&n.href===doc.link));
+        const sourceList=new FakeKaEl('div');
+        assistant.renderNativeSources(sourceList,[doc,{...doc,title:'Another excerpt'}]);
+        assert.equal(tree(sourceList).filter(n=>n.tagName==='A').length,1,'same original page is not duplicated');
+        await assistant.ask('who are you?');
+        assert(flatten(log.children[log.children.length-1]!).includes('assistantIdentity'));
+        assert.equal(prompts,1,'identity still bypasses inference after clan discussion');
+        kaCtx.LanguageModel={availability:async()=> 'available',create:async()=>({prompt:async()=> 'UNKNOWN',destroy(){}})};
+        await assistant.ask('When was Legend Clan founded?');
+        assert(flatten(log.children[log.children.length-1]!).includes('DOCUMENT BODY MUST NOT REPEAT'),'documentation remains the fallback if AI cannot answer');
+        assistant.seed(null);
+        delete kaCtx.LanguageModel;
         const kaForm = kaCreated.find(e => e.tagName === 'FORM')!;
         const kaInput = kaCreated.find(e => e.tagName === 'INPUT')!;
         kaInput.value = 'how do presets work';
