@@ -109,6 +109,32 @@ function evaluate(c:Case,prior=''): {result:Result;next:string} {
     return {result:{id:c.id,q:c.q,prior,status,kind:a.kind,top:top?.title||a.intro||'',source:top?.source||'',links:[...a.docs.map(d=>d.link),...(a.actions||[]).map(x=>x.url)].filter(Boolean),nativeHit:!c.unknown&&!c.intro&&native.some(match),ms},next:api.nextTopic(c.q,prior,a)};
 }
 const results=cases.map(c=>evaluate(c).result);
+for(const [id,q,required] of [
+    ['GUIDE-HUD','How do I use the HUD Editor?',[/Discover features/i,/lock\/unlock/i,/grid/i]],
+    ['GUIDE-THEME','How do I save and restore my theme?',[/last 5 versions/i,/15 seconds/i,/Export \/ Import/i]],
+    ['GUIDE-REPLAY','How do I record and watch a replay?',[/Every game is recorded/i,/only the latest game/i,/\.lm files/i,/IndexedDB/i]],
+    ['GUIDE-SETTINGS','How do I export and import settings?',[/Profiles/i,/JSON file/i,/Import/i]],
+    ['GUIDE-CONTROLS','How do I change my controls?',[/rebindable keyboard, mouse and gamepad/i,/left unassigned/i]],
+    ['GUIDE-PERMISSION','Do I need Developer Mode?',[/Allow User Scripts/i,/Firefox does not require/i]],
+    ['GUIDE-MISSING','Why is the mod not appearing after installation?',[/Allow User Scripts/i]]
+] as const){
+    const answer=api.planAnswer(idx,q,'');
+    assert.equal(answer.kind,'composition',q);
+    const body=answer.docs.map(d=>d.body).join('\n');
+    for(const pattern of required)assert.match(body,pattern,q);
+    results.push(evaluate({id,q,pattern:required[0]},'').result);
+}
+const combined=api.planAnswer(idx,'How do I install Legend Mod? What is LC?','');
+assert.equal(combined.kind,'parts');
+assert.equal(combined.docs.filter(d=>/^[1-4]\. /.test(d.title)).length,4);
+assert(combined.docs.some(d=>d.title==='Legend Clan'));
+const dependent=api.planAnswer(idx,'What is LC? What is their website?','');
+assert.equal(dependent.kind,'parts');
+assert(dependent.docs.some(d=>d.link==='https://www.join.lc/'));
+const independent=api.planAnswer(idx,'What is LC? How do I use the HUD Editor?','');
+assert.equal(independent.kind,'parts');
+assert(independent.docs.some(d=>/HUD Editor/.test(d.title)));
+
 const installTitles=['1. Install Tampermonkey','2. Enable Developer Mode or Allow User Scripts','3. Install Legend Express','4. Open Agar.io'];
 for(const [id,q] of [
     ['INSTALL-GENERAL','how to install legend mod?'],
