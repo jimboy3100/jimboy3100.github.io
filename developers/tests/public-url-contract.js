@@ -3810,6 +3810,50 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         }
         assert.equal(test.nativeRetrieve(idx, 'What is the capital of Antarctica?', '', { kind: 'retrieval', docs: [] }).length, 0, 'unrelated questions do not acquire arbitrary reference records');
     }
+    // Public source retrieval remains on demand, bounded, and separate from ordinary help.
+    {
+        const end = kaJs.indexOf('const guideGroups =');
+        assert(end > 0);
+        const requests = [];
+        const registry = JSON.parse(readRepo('developers/typescript.sources.json'));
+        const safePath = 'LMexpress/modules/director.ts';
+        const sandbox = { AbortController, TextDecoder, setTimeout, clearTimeout,
+            fetch: async (path, options) => {
+                requests.push(path);
+                assert.equal(options.credentials, 'omit');
+                assert.equal(options.redirect, 'error');
+                if (path === '/developers/typescript.sources.json')
+                    return new Response(JSON.stringify(registry));
+                if (path === '/' + safePath)
+                    return new Response(readRepo(safePath));
+                return new Response('', { status: 404 });
+            } };
+        vm.runInNewContext(kaJs.slice(0, end) + 'globalThis.codeTest={publicCodePath,technicalQuestion,codeCandidates,codeExcerpt,readPublicCodeText,nativeCodeEvidence};})();', sandbox);
+        const api = sandbox.codeTest;
+        assert(api.publicCodePath(safePath));
+        for (const p of ['../private.ts', 'https://other.invalid/source.ts', 'LMexpress/modules/auth/auth.ts', 'LMexpress/modules/admin/admin.ts', 'LMexpress/modules/boot/inline/captcha-callback.ts', 'LMexpress/modules/shop/shop-payment.ts', 'LMexpress/modules/ui/../../private.ts']) {
+            assert(!api.publicCodePath(p), 'unapproved path rejected: ' + p);
+        }
+        const ctrl = new AbortController();
+        assert.equal((await api.nativeCodeEvidence('How do I use Spectator Director?', '', ctrl.signal)).length, 0);
+        assert.equal(requests.length, 0, 'ordinary help never downloads code');
+        const q = 'Explain the implementation of director.ts';
+        assert.equal(api.codeCandidates(registry, q, '')[0], safePath);
+        assert(api.codeCandidates(registry, q, '').length <= 3);
+        const evidence = await api.nativeCodeEvidence(q, '', ctrl.signal);
+        assert(evidence.length >= 1);
+        assert(requests.length <= 4, 'catalogue and at most three sources');
+        const doc = evidence.find(d => d.source === '/' + safePath);
+        assert(doc);
+        assert(doc.body.length <= 900 && doc.link.includes('/blob/master/' + safePath + '#L'));
+        assert.equal(api.codeExcerpt(safePath, '<!doctype html>not source', q), null);
+        assert.equal(api.codeExcerpt(safePath, 'x'.repeat(262145), q), null);
+        await assert.rejects(api.readPublicCodeText('/LMexpress/modules/auth/auth.ts', ctrl.signal));
+        const count = requests.length;
+        ctrl.abort();
+        assert.equal((await api.nativeCodeEvidence(q, '', ctrl.signal)).length, 0);
+        assert.equal(requests.length, count, 'cancelled requests do not start reads');
+    }
     // 4. Nicknames & Emoji hardening (WEB-046..049, 113, 114)
     const charsHtml = readRepo('nicks/nicknamechars.html');
     assert.match(charsHtml, /id="gamerName"[^>]*role="status"/, 'WEB-047: nicknamechars.html provides live #gamerName failure region');
