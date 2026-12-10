@@ -133,14 +133,17 @@
                         return;
                     _resumed = true;
                     clearTimeout(_fallbackTimer);
-                    if (_self._lmCloseWaitTimer === _fallbackTimer)
-                        _self._lmCloseWaitTimer = null;
-                    if (_self._lmClosingSocket === _waitSocket)
-                        _self._lmClosingSocket = null;
-                    _waitSocket.onclose = null;
-                    /* A newer connect() already replaced this one. */
-                    if (_self._connectSeq !== _connectSeq)
+                    /* Stale/cancelled continuation owns neither the timer nor the closing-socket slot
+                     * (A -> B -> C reuses the same CLOSING socket; closeConnection clears _lmCloseWaitTimer). */
+                    if (_self._connectSeq !== _connectSeq ||
+                        _self._lmCloseWaitTimer !== _fallbackTimer ||
+                        _self._lmClosingSocket !== _waitSocket)
                         return;
+                    _self._lmCloseWaitTimer = null;
+                    _self._lmClosingSocket = null;
+                    if (_waitSocket.onclose === _resumeConnect) {
+                        _waitSocket.onclose = null;
+                    }
                     _self._finishConnect(_connectUrl, app);
                 }
                 if (this._lmCloseWaitTimer) {

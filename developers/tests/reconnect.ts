@@ -10661,6 +10661,100 @@ pending.push((async () => {
         check('#146 INT-RUNTIME-02 / US03 / RA-17-03: config provenance refreshes safely, coalesced recovery resolves _lmSrvSkin keeping _lmProfileSkin, account reset clears upload & pending state',
             cfgRefreshed && recoveredOk && resetOk, JSON.stringify({ cfgRefreshed, recoveredOk, resetOk, vanillaskinsCalls }));
     }
+
+    /* #136 LAT-07: close-wait continuation ownership across A->B->C closing-socket reuse, direct cancel & listener replacement */
+    {
+        const clientJs = rd('LMexpress/engine/core/world/ws-client.js');
+        const closeJs = rd('LMexpress/engine/core/world/ws-close.js');
+        type Sock7 = { readyState: number; onclose: (() => void) | null; onopen?: unknown; onmessage?: unknown; onerror?: unknown; close(): void };
+        type Lm7 = {
+            serverType: string; _connectSeq: number; gameMode: string;
+            socket: Sock7 | null; ws: Sock7 | null;
+            _lmClosingSocket?: Sock7 | null; _lmCloseWaitTimer?: number | null;
+            connect(u: string): void; closeConnection(): void;
+        };
+        const runLat07 = (scenario: 'supersede' | 'cancel' | 'close-first' | 'fallback-first' | 'handler-replaced') => {
+            let tid = 0;
+            const timers = new Map<number, { fn: () => void; ms: number }>();
+            const finishes: string[] = [];
+            const lm: Lm7 = {
+                serverType: 'agario', _connectSeq: 1, gameMode: ':ffa', socket: null, ws: null,
+                connect() { }, closeConnection() { }
+            };
+            const ctx7: Record<string, unknown> = {
+                console: quiet, legendmod: lm, application: {}, ogario: {},
+                WebSocket: { CLOSING: 2, CLOSED: 3 },
+                lmSetRecLive() { },
+                setTimeout: (fn: () => void, ms: number) => { const k = ++tid; timers.set(k, { fn, ms }); return k; },
+                clearTimeout: (k: number) => { timers.delete(k); },
+                _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                lmProtocolAdapterFor: () => ({}),
+                pauseVideos() { }
+            };
+            ctx7.window = ctx7;
+            vm.createContext(ctx7);
+            vm.runInContext(clientJs, ctx7, { filename: 'ws-client.js' });
+            vm.runInContext(closeJs, ctx7, { filename: 'ws-close.js' });
+            Object.assign(lm, {
+                _lmConnResolve: () => ({ type: 'agario', domain: 'agario' }),
+                _lmConnAccountSwitch: () => false,
+                _lmConnResetOrientation() { },
+                _lmConnTo() { },
+                _lmConnResetLink(this: Lm7) { this.closeConnection(); },
+                _lmConnResetServer(this: Lm7, u: string) { this.ws = null; this.serverType = 'agario'; void u; },
+                _clearKeepalives() { },
+                _lmResetFreezeDetector() { },
+                _finishConnect: (u: string) => { finishes.push(u); }
+            });
+            const old: Sock7 = { readyState: 1, onclose: null, close() { this.readyState = 2; } };
+            lm.socket = old;
+            lm.connect('wss://b.arena.example:443');
+            const bClose = old.onclose!;
+            const bHandle = lm._lmCloseWaitTimer!;
+            const bTimer = timers.get(bHandle)!;
+            const queuedBeforeB = bTimer && bTimer.ms === 300 && typeof bClose === 'function' && finishes.length === 0;
+            if (scenario === 'supersede') {
+                lm.connect('wss://c.arena.example:443');
+                const cClose = old.onclose!;
+                const cHandle = lm._lmCloseWaitTimer!;
+                const cTimer = timers.get(cHandle)!;
+                const cReplacedB = cHandle !== bHandle && typeof cClose === 'function' && cClose !== bClose && lm._lmClosingSocket === old;
+                bTimer.fn();
+                bClose();
+                const intactAfterStale = lm._lmClosingSocket === old && lm._lmCloseWaitTimer === cHandle && old.onclose === cClose && finishes.length === 0;
+                old.readyState = 3;
+                if (old.onclose) old.onclose();
+                const atClose = finishes.slice();
+                cTimer.fn();
+                return { queuedBeforeB, cReplacedB, intactAfterStale, atClose, final: finishes };
+            }
+            if (scenario === 'cancel') {
+                lm.closeConnection();
+                bTimer.fn(); bClose();
+                return { final: finishes };
+            }
+            if (scenario === 'handler-replaced') {
+                const ext = () => { };
+                old.onclose = ext;
+                bTimer.fn();
+                return { preserved: old.onclose === ext, final: finishes };
+            }
+            if (scenario === 'close-first') { old.readyState = 3; bClose(); bTimer.fn(); }
+            else { bTimer.fn(); old.readyState = 3; bClose(); }
+            return { final: finishes };
+        };
+        const sup = runLat07('supersede');
+        const can = runLat07('cancel');
+        const cf = runLat07('close-first');
+        const ff = runLat07('fallback-first');
+        const rep = runLat07('handler-replaced');
+        check('#136 LAT-07: close-wait continuation checks timer/socket/seq ownership across A->B->C reuse, direct closeConnection cancel & listener preservation',
+            sup.queuedBeforeB && sup.cReplacedB && sup.intactAfterStale &&
+            sup.atClose!.join() === 'wss://c.arena.example:443' && sup.final.join() === 'wss://c.arena.example:443' &&
+            can.final.length === 0 && cf.final.join() === 'wss://b.arena.example:443' &&
+            ff.final.join() === 'wss://b.arena.example:443' && rep.preserved && rep.final.join() === 'wss://b.arena.example:443',
+            JSON.stringify({ sup, can, cf, ff, rep }));
+    }
 })();
 
 testHelpers.finishPromise(
