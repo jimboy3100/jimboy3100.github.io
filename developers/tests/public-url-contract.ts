@@ -5008,9 +5008,15 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[1]!);
         assert.equal(toolsInTray().length,0,'topics and tools must not be shown together');
         assert(flatten(choiceList).includes('assistantGettingStarted'));
+        const hasNavIcon=(node:FakeKaEl)=>node.children.some(n=>n.className==='lm-help-nav-icon'&&n.getAttribute('aria-hidden')==='true');
+        assert(hasNavIcon(choiceList.children[0]!),'topic entry has a decorative directional icon');
         press(choiceList.children[0]!);
         assert(flatten(choiceList).includes('assistantInstallQuestion'));
+        assert.equal(choiceList.children[0]!.className,'lm-help-guide-back');
+        assert(hasNavIcon(choiceList.children[0]!),'back icon must not replace the accessible label');
+        assert(choiceList.children[0]!.textContent.length>0);
         press(choiceList.children[0]!);
+        assert(flatten(choiceList).includes('assistantGettingStarted'),'back still returns to the topics list');
         press(tabs.children[0]!);
         assert.equal(toolsInTray().length,6);
         press(choiceList.children[choiceList.children.length-1]!);

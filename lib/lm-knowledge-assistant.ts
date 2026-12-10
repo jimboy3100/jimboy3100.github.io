@@ -2171,7 +2171,7 @@
         }else{
             const add=(key:string,click:()=>Promise<void>|void,back=false)=>{
                 const b=el('button',back?'lm-help-guide-back':'',t(key));b.type='button';b.disabled=busy;
-                const arrow=el('i','fa fa-arrow-right');arrow.setAttribute('aria-hidden','true');b.append(arrow);
+                decorateNavigation(b,back?'back':'next');
                 b.addEventListener('click',()=>{if(!busy&&!panel.hidden&&currentGuide===guideRevision&&!suggestionBar.hidden&&launcherView==='topics')return click();return;});suggestions.append(b);
             };
             if(guideGroup){
@@ -2538,6 +2538,11 @@
         if(owner)try{owner.abort();}catch(_){}
         if(ownedUtterance){try{window.speechSynthesis?.cancel();}catch(_){}ownedUtterance=null;}
     }
+    // Shared directional affordance; icons are decorative, translated labels remain accessible.
+    function decorateNavigation(button:HTMLButtonElement,direction:'back'|'next'|'finish'):void{
+        button.classList.add('lm-help-nav-'+direction);
+        const icon=el('span','lm-help-nav-icon');icon.setAttribute('aria-hidden','true');button.append(icon);
+    }
     function toolButton(parent:Element,label:string,run:()=>void):HTMLButtonElement{
         const b=el('button','lm-help-tool-button',ui(label));b.type='button';
         b.addEventListener('click',()=>{if(!panel.hidden&&b.isConnected)run();});parent.append(b);return b;
@@ -2625,9 +2630,10 @@
             if(step===1)toolLinks(view,[['Permission help','https://www.tampermonkey.net/faq.php?locale=en&q=Q209']]);
             if(step===2)toolLinks(view,[['Install Legend Express','/LMexpress/LMexpress.user.js']]);
             if(step===3)toolLinks(view,[['Open Agar.io','https://agar.io/']]);
-            const nav=el('div','lm-help-tool-grid');view.append(nav);
-            const back=toolButton(nav,'Back',()=>{if(live()){step--;render();}});back.disabled=step===0;
+            const nav=el('div','lm-help-tool-grid lm-help-step-nav');view.append(nav);
+            const back=toolButton(nav,'Back',()=>{if(live()){step--;render();}});back.disabled=step===0;decorateNavigation(back,'back');
             const next=toolButton(nav,step===3?'Finish guide':'Completed - next',()=>{if(!live())return;if(step<3){step++;render();}else {wizardState={browser,step,complete:true};view.replaceChildren(el('p','',ui('Guide completed. If the mod does not appear, use Troubleshoot.')));toolButton(view,'Start again',()=>{step=0;render();});toolQuestion(view,'Troubleshoot','Check my browser capabilities');}});
+            decorateNavigation(next,step===3?'finish':'next');
             next.setAttribute('aria-label',ui(step===3?'Finish guide':'Mark this step completed and show next step'));
         };
         for(const name of Object.keys(stores))toolButton(choices,name==='Chrome'?'Chrome / Brave / Vivaldi':name,()=>{if(live()){browser=name;step=0;render();}});
@@ -2777,7 +2783,8 @@
                 if(key===correct)score++;else missed.push(item);
                 progress.value=position+1;
                 options.replaceChildren(el('p','',key===correct?ui('Correct.'):ui('Correct answer: {0}',correct)));
-                toolButton(options,'Next',()=>{if(ticket===round){position++;render();}});
+                const next=toolButton(options,'Next',()=>{if(ticket===round){position++;render();}});
+                next.classList.add('lm-help-quiz-next');decorateNavigation(next,'next');
             });
         };
         function start(next:KaRecord[]){items=next.slice();position=score=0;missed=[];render();}
