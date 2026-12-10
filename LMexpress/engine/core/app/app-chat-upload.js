@@ -508,6 +508,9 @@
                     var _lmNoLinks = /** @param {string} h */ function (h) { return h.indexOf('lm-chat-link') === -1 ? h : h.replace(/<a class="lm-chat-link[^>]*>|<\/a>/g, ''); };
                     if (a = this.escapeHTML(a), 101 === caseof) {
                         var _lmNPlain = _lmNoLinks(n);
+                        var _lmLegacyCmdM = _lmChatSource === 'team' ? /^\[(DosAttack|DosFight|DosRun)\]([^,\[\]]+),([^,\[\]]+)\[\/\1\]$/.exec(String(rawText || '').trim()) : null;
+                        var _lmSkipLegacyCmdSound = !!_lmLegacyCmdM && _lmLegacyCmdM[2].trim() !== '' && _lmLegacyCmdM[3].trim() !== '' &&
+                            Number.isFinite(Number(_lmLegacyCmdM[2])) && Number.isFinite(Number(_lmLegacyCmdM[3]));
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
                             'nick': rawNick,
@@ -560,12 +563,12 @@
                                 (_lmAtBottom ? $('#chat-box').stop(true).animate({
                                     'scrollTop': $('#chat-box').prop('scrollHeight')
                                 }, 200) : 0),
-                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
+                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
                             _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass)
                             to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r)),
-                            defaultmapsettings.chatSounds && this.playSound(this.messageSound));
+                            defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     }

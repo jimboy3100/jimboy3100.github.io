@@ -208,6 +208,12 @@ interface LmActiveUnitFn {
 
 type LmMbStatusName = 'alive' | 'dead' | 'connecting' | 'offline';
 
+type LmWaveRouteName = 'agile' | 'primary' | 'direct';
+interface LmWaveSubmission {
+    route: LmWaveRouteName;
+    senderID: number;
+}
+
 /* window.ogarioWS: the game socket a script keeps there: Neoprivate.js's page WebSocket, or the relay
  * wrapper of standby-server.js (isFake, with its own sockets: a URL not opened yet, or a socket) */
 interface LmOgarioWs {
@@ -215,6 +221,7 @@ interface LmOgarioWs {
     isFake?: boolean;
     sockets?: ReadonlyArray<string | { readonly readyState: number } | null | undefined>;
     send(data: ArrayBuffer): void;
+    sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null;
 }
 
 interface Window {

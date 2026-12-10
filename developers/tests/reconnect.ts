@@ -7631,82 +7631,107 @@ pending.push((async () => {
             JSON.stringify({ aliasCleanOk, noDupToRust, altIsolatedWhileMaster, altPongClosed, drainFailoverOk, gotIds }));
     }
     {
-        /* 11. Agile tactical waves (opcode 45 types 9..11): Attack / Fight / Run route cleanly over Rust without touching Delta primary or triggering echo timeout */
+        /* 11. #181 TAC-F01..F05: Agile tactical waves (op 45 types 9..11): no delayed pendingAltWave replay, room registration readiness,
+         * sendWaveNow receipts, route-separated own-echo/namespace dedup (Rust PID == Delta PID collision), invalid point/type guards */
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);
         p.recv(s0, '0092100000'); /* deltaPid = 4242 */
 
-        /* Sending tactical wave type 9 lazily opens altSock without sending type 9 to primary s0 or arming echo timer */
-        const s0Before = s0.sent.length;
-        const w9 = new ArrayBuffer(14), dv9 = new DataView(w9);
-        dv9.setUint8(0, 45); dv9.setUint16(1, 4242, true); dv9.setUint16(3, 4242, true);
-        dv9.setUint8(5, 9); dv9.setInt32(6, 320, true); dv9.setInt32(10, -480, true);
-        p.relay.send(w9);
-        const s0Untouched = s0.sent.length === s0Before;
-        const altLazyOpened = p.made.length === 2 && p.made[1]!.url === 'wss://api.legendmod.ml/team-ws';
-        const s1 = p.made[1]!;
-        p.open(s1);
-        p.recv(s1, '00f5010000'); /* altPid = 501 -> flushes pendingAltWave with rustPid 501 */
-        const sentAltHex = s1.sent.map((b) => hex(b));
-        const sentInitialWave = sentAltHex.some((h) => h.indexOf('2df501f50109') === 0);
-
-        /* Ensure no false failover fires on s0 after 6s */
-        p.fire(6001);
-        const noFalseFailover = (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === false && s0.readyState === 1;
-
-        /* Dual-record alias [rustPid=601, deltaPid=777] maps incoming tactical op 45 from 601 -> 777; own echo 501 -> 4242; standard type 4 stays suppressed on s1 */
-        const dvAlias = new DataView(new ArrayBuffer(11));
-        dvAlias.setUint8(0, 16);
-        dvAlias.setUint16(1, 601, true); dvAlias.setUint8(3, 8); dvAlias.setInt8(4, 1);
-        dvAlias.setUint16(5, 777, true); dvAlias.setUint8(7, 8); dvAlias.setInt8(8, 1);
-        dvAlias.setUint16(9, 0, true);
-        p.recv(s1, Buffer.from(dvAlias.buffer).toString('hex'));
-
-        p.got.length = 0;
-        const mkW = (pid: number, tp: number, x: number, y: number): string => {
+        /* Room A registered BEFORE alt opens; send w9 while alt unready -> NO delayed replay after greeting (TAC-F01) */
+        const mkStr16 = (op: number, s: string): ArrayBuffer => {
+            const b = new ArrayBuffer(1 + s.length * 2), v = new DataView(b);
+            v.setUint8(0, op);
+            for (let i = 0; i < s.length; i++) v.setUint16(1 + i * 2, s.charCodeAt(i), true);
+            return b;
+        };
+        const mkW = (pid: number, tp: number, x: number, y: number): ArrayBuffer => {
             const b = new ArrayBuffer(14), v = new DataView(b);
             v.setUint8(0, 45); v.setUint16(1, pid, true); v.setUint16(3, pid, true);
             v.setUint8(5, tp); v.setInt32(6, x, true); v.setInt32(10, y, true);
-            return hex(b);
+            return b;
         };
-        p.recv(s1, mkW(501, 9, 155, 16)); /* own echo -> rewritten to 4242 (0x1092) */
-        p.recv(s1, mkW(601, 10, 111, 222)); /* peer alias -> rewritten to 777 (0x0309) */
-        p.recv(s1, mkW(601, 4, 50, 60));    /* standard wave on alt while masterOpen -> dropped */
-        const ownEchoMapped = p.got[0] && p.got[0].indexOf('2d9210921009') === 0;
-        const peerAliasMapped = p.got[1] && p.got[1].indexOf('2d090309030a') === 0;
-        const stdSuppressed = p.got.length === 2;
+        const sendWave = (r: unknown, d: ArrayBuffer) => (r as { sendWaveNow(b: ArrayBuffer): { route: string; senderID: number } | null }).sendWaveNow(d);
+        p.relay.send(mkStr16(16, 'roomA'));
+        const s0Before = s0.sent.length;
+        const w9 = mkW(4242, 9, 155, 16);
+        const rBeforeOpen = sendWave(p.relay, w9);
+        const s0Untouched = s0.sent.length === s0Before && rBeforeOpen === null;
+        const altLazyOpened = p.made.length === 2 && p.made[1]!.url === 'wss://api.legendmod.ml/team-ws';
+        const s1 = p.made[1]!;
 
-        /* app-ppv7 tactical helper verification: sendTeamPing(9/10/11, wx, wy) renders immediate local wave + ping with semantic colors & suppresses in Practice/Replay */
+        /* Room switched A -> B while alt still connecting; then open(alt) sends room B, then greeting op 0 -> NO prior wave queued/flushed */
+        p.relay.send(mkStr16(16, 'roomB'));
+        p.open(s1);
+        p.recv(s1, '00f5010000'); /* altPid = 501 */
+        const noDelayedWave = !s1.sent.some((b) => hex(b).indexOf('2d') === 0);
+
+        /* Reject truncated (type 9, len 6) and unsupported Legend type (12) on both primary & agile (TAC-F02) */
+        const badTrunc = new Uint8Array([45, 0, 0, 0, 0, 9]).buffer;
+        const badType12 = mkW(4242, 12, 10, 20);
+        const badRejected = sendWave(p.relay, badTrunc) === null && sendWave(p.relay, badType12) === null && !s0.sent.some((b) => hex(b).indexOf('2d') === 0);
+
+        /* Absent altUrl: still must NOT fall back to primary s0 (TAC-F02) */
+        const pNoAlt = page(false, '');
+        pNoAlt.open(pNoAlt.made[0]!);
+        pNoAlt.recv(pNoAlt.made[0]!, '0092100000');
+        const nNoAltBefore = pNoAlt.made[0]!.sent.length;
+        const noAltBlocked = sendWave(pNoAlt.relay, w9) === null && pNoAlt.made[0]!.sent.length === nNoAltBefore;
+
+        /* Fresh w9 when ready sends ONLY to Agile s1 with receipt { route: 'agile', senderID: 501 } & zero false primary failover */
+        const receipt = sendWave(p.relay, w9);
+        const sentFreshOk = !!receipt && receipt.route === 'agile' && receipt.senderID === 501 &&
+            s1.sent.some((b) => hex(b).indexOf('2df501f50109') === 0) && !s0.sent.some((b) => hex(b).indexOf('2d') === 0);
+        p.fire(6001);
+        const noFalseFailover = (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === false && s0.readyState === 1;
+
+        /* TAC-F04: No PID rewriting on wire; primary never delivers Legend tactical 9..11; Agile delivers raw 501/4242 cleanly */
+        const evLog: Array<{ data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number }> = [];
+        const prevOnmsg = p.relay.onmessage;
+        (p.relay as unknown as { onmessage: ((ev: { data: ArrayBuffer }) => void) | null }).onmessage = (ev: { data: ArrayBuffer }) => {
+            evLog.push(ev as { data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number });
+        };
+        p.recv(s0, hex(mkW(888, 9, 10, 20))); /* tactical type 9 on primary -> dropped! */
+        p.recv(s1, hex(mkW(601, 4, 50, 60))); /* standard wave on alt while masterOpen -> dropped! */
+        p.recv(s1, hex(mkW(501, 9, 155, 16))); /* own Agile echo (501) */
+        p.recv(s1, hex(mkW(4242, 9, 155, 16))); /* DIFFERENT Rust peer whose PID 4242 == Delta PID! */
+        p.recv(s1, hex(mkW(4242, 9, 155, 16))); /* exact duplicate from 4242 */
+        p.relay.onmessage = prevOnmsg;
+        const routesClean = evLog.length === 3 && evLog.every((e) => e.lmRoute === 'agile') &&
+            new DataView(evLog[0]!.data).getUint16(1, true) === 501 && new DataView(evLog[1]!.data).getUint16(1, true) === 4242;
+
+        /* app-ppv7 with real relay receipt + namespace-safe own-echo suppression + invalid explicit coordinate rejection (TAC-F03/F04/F05) */
         const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
         const ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
         let curSess = 'live';
-        const lmFake = { mapOffsetFixed: true, mapOffsetX: 100, mapOffsetY: -50, isLegendWorld: false, cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
+        const lmFake = { mapOffsetFixed: true, mapOffsetX: 100, mapOffsetY: -50, isLegendWorld: false, cursorX: 999, cursorY: 999, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
             Waves: [] as Array<{ x: number; y: number; color: string }>, _lmPings: [] as Array<{ x: number; y: number; type: number; label: string; color: string }>,
             sendWaves(this: { Waves: Array<{ x: number; y: number; color: string }> }, x: number, y: number, color: string) { this.Waves.push({ x, y, color }); } };
-        const ogSent: ArrayBuffer[] = [];
         const appObj = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT',
-            'return ({' + ['lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+            'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
                 .map((n) => ast.symbol('application/' + n)).join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
-            { legendmod: lmFake, LM: lmFake, ogarioWS: { readyState: 1, send(b: ArrayBuffer) { ogSent.push(b); } }, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } },
+            { legendmod: lmFake, LM: lmFake, ogarioWS: p.relay, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } },
             lmFake, lmFake, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess,
             (k: string) => k === 'game2.ctxAttack' ? 'Attack' : k === 'game2.ctxFight' ? 'Fight' : k === 'game2.ctxRun' ? 'Run' : k
-        ), { playerID: 4242, teamPlayers: [{ id: 777, color: '#33aaff' }], _lmWaveSent: [], _lmWaveRecv: [] }) as unknown as {
+        ), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#33aaff' }], _lmWaveSent: [], _lmWaveRecv: [] }) as unknown as {
             sendTeamPing(t: number, x?: number, y?: number): void;
-            readWavePing(v: DataView): void;
+            handleMessage(ev: unknown): void;
+            lmWaveStats(): { sent: number; notSent: number; ownEcho: number; duplicate: number; shown: number };
         };
-        appObj.sendTeamPing(9, 55, 66);
-        appObj.readWavePing(new DataView(bytes(p.got[0]!))); /* own echo suppressed! */
-        appObj.readWavePing(new DataView(bytes(p.got[1]!))); /* peer Fight ping drawn! */
+        appObj.sendTeamPing(9, NaN, 20); /* explicit NaN MUST reject rather than falling back to cursorX/Y */
+        appObj.sendTeamPing(9, 55, 66);  /* valid captured right-click -> sends via p.relay.sendWaveNow (agile, senderID=501) */
+        appObj.handleMessage(evLog[0]);   /* own Agile echo (501) -> suppressed! */
+        appObj.handleMessage(evLog[1]);   /* different Rust peer whose PID 4242 == Delta PID -> SHOWN! */
+        appObj.handleMessage(evLog[2]);   /* duplicate from 4242 -> suppressed! */
         curSess = 'practice';
         appObj.sendTeamPing(11, 77, 88); /* suppressed in practice! */
+        const wst = appObj.lmWaveStats();
         const appPingsOk = lmFake.Waves.length === 2 && lmFake._lmPings.length === 2 &&
             lmFake._lmPings[0]!.label === 'Attack' && lmFake._lmPings[0]!.color === '#ff4d4f' && lmFake._lmPings[0]!.x === 55 && lmFake._lmPings[0]!.y === 66 &&
-            lmFake._lmPings[1]!.label === 'Fight' && lmFake._lmPings[1]!.color === '#ff9800' &&
-            ogSent.length === 1 && new DataView(ogSent[0]!).getUint8(5) === 9 && new DataView(ogSent[0]!).getInt32(6, true) === 155;
+            wst.sent === 1 && wst.ownEcho === 1 && wst.duplicate === 1 && wst.shown === 1;
 
-        check('Agile tactical waves (op 45 types 9..11): extras-only routing, own echo dedup, teammate alias map, instant sender wave & practice block',
-            s0Untouched && altLazyOpened && sentInitialWave && noFalseFailover && ownEchoMapped && peerAliasMapped && stdSuppressed && appPingsOk,
-            JSON.stringify({ s0Untouched, altLazyOpened, sentInitialWave, noFalseFailover, ownEchoMapped, peerAliasMapped, stdSuppressed, appPingsOk, got: p.got, pings: lmFake._lmPings }));
+        check('#181 TAC-F01..F05: no delayed replay, room gate, no primary/altUrl leak, sendWaveNow receipt, namespace-safe echo vs peer PID collision, invalid point rejection',
+            s0Untouched && altLazyOpened && noDelayedWave && badRejected && noAltBlocked && sentFreshOk && noFalseFailover && routesClean && appPingsOk,
+            JSON.stringify({ s0Untouched, altLazyOpened, noDelayedWave, badRejected, noAltBlocked, sentFreshOk, noFalseFailover, routesClean, appPingsOk, wst, pings: lmFake._lmPings }));
     }
 })();
 

@@ -282,7 +282,9 @@
             }
 
             try {
-                this.readMessage(view);
+                var waveEv = message as unknown as { lmRoute?: LmWaveRouteName; lmAltColorPid?: number } | null;
+                this.readMessage(view, waveEv && (waveEv.lmRoute || waveEv.lmAltColorPid)
+                    ? { route: waveEv.lmRoute, altColorPid: waveEv.lmAltColorPid } : undefined);
             } catch (messageError) {
                 if (
                     messageError instanceof RangeError
@@ -302,7 +304,7 @@
         },
         //Sonia4
         handleSLGMessage(_message) { },
-        readMessage(message) {
+        readMessage(message, waveMeta) {
             if (
                 !message ||
                 message.byteLength < 1
@@ -382,7 +384,9 @@
 
                 case 45:
                     this.readWavePing(
-                        message
+                        message,
+                        waveMeta && waveMeta.route,
+                        waveMeta && waveMeta.altColorPid
                     );
                     break;
 
@@ -818,28 +822,29 @@
          * (both fields, or the 32-bit ID of the old ogario layout). The ID alone is not enough:
          * Delta's playerID is the ID of a tab and its userID the ID of its connection, and a
          * remote playerID equal to ours dropped that player's waves. */
-        lmWaveSeen(userID, playerID, type, x, y, now) {
+        lmWaveSeen(userID, playerID, type, x, y, now, route) {
+            var rRoute: LmWaveRouteName = route || 'primary';
             var st = this.lmWaveStats(), i, r;
             var sent = this._lmWaveSent || [];
             for (i = 0; i < sent.length; i++) {
                 r = sent[i];
-                if (now - r.t < 5000 && r.type === type && r.x === x && r.y === y && userID === r.lo && (playerID === r.lo || playerID === r.hi)) {
+                if ((r.route || 'primary') === rRoute && now - r.t < 5000 && r.type === type && r.x === x && r.y === y && userID === r.lo && (playerID === r.lo || playerID === r.hi)) {
                     st.ownEcho++;
                     return true;
                 }
             }
-            /* the same packet again within 1 s (more than one relay socket delivering it) */
+            /* the same packet again within 1 s (on the same transport route) */
             var seen = this._lmWaveRecv || (this._lmWaveRecv = []);
             for (i = 0; i < seen.length; i++) {
                 r = seen[i];
-                if (now - r.t < 1000 && r.u === userID && r.p === playerID && r.type === type && r.x === x && r.y === y) {
+                if ((r.route || 'primary') === rRoute && now - r.t < 1000 && r.u === userID && r.p === playerID && r.type === type && r.x === x && r.y === y) {
                     st.duplicate++;
                     return true;
                 }
             }
-            if (seen.length < 8) seen.push({ u: 0, p: 0, type: 0, x: 0, y: 0, t: 0 });
+            if (seen.length < 8) seen.push({ u: 0, p: 0, type: 0, x: 0, y: 0, t: 0, route: 'primary' });
             r = seen[(this._lmWaveRecvN = ((this._lmWaveRecvN || 0) + 1) % seen.length)];
-            r.u = userID; r.p = playerID; r.type = type; r.x = x; r.y = y; r.t = now;
+            r.u = userID; r.p = playerID; r.type = type; r.x = x; r.y = y; r.t = now; r.route = rRoute;
             return false;
         },
         /* Colour of the sender: its teammate entry by playerID (Delta tab, or our 16-bit ID), the
@@ -857,7 +862,7 @@
             }
             return found;
         },
-        readWavePing(view) {
+        readWavePing(view, route, altColorPid) {
             /* Delta's wave (opcode 45). window.LM is only a UI stub and had no addWave, so
              * received waves were never drawn. Our own echo is skipped: sendTeamWave already
              * drew it. */
@@ -871,6 +876,10 @@
             var userID = view.getUint16(1, true);
             var playerID = view.getUint16(3, true);
             var type = view.getUint8(5);
+            if (type >= 9 && (!this.lmPingLabel(type) || view.byteLength !== 14)) {
+                st.malformed++;
+                return;
+            }
             var wx = view.getInt32(6, true);
             var wy = view.getInt32(10, true);
             var lm = window.legendmod;
@@ -879,7 +888,7 @@
              * sendWavePing sends none from Practice); it showed there, with its label on the minimap */
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay') return;
-            if (this.lmWaveSeen(userID, playerID, type, wx, wy, Date.now())) return;
+            if (this.lmWaveSeen(userID, playerID, type, wx, wy, Date.now(), route)) return;
             /* no border yet on this server (connecting, or just switched): the offset is not
              * known and the wave can still be one from the room we left */
             if (!LM.mapOffsetFixed) {
@@ -888,7 +897,9 @@
             }
             /** @type {string | null} */
             var color: string | null = '#00e6ff';
-            var idx = this.lmWaveSenderIndex(playerID, view.getUint32(1, true));
+            var lookupPid = route === 'agile' && altColorPid && altColorPid > 0 ? altColorPid : playerID;
+            var lookup32 = route === 'agile' && altColorPid && altColorPid > 0 ? altColorPid : view.getUint32(1, true);
+            var idx = this.lmWaveSenderIndex(lookupPid, lookup32);
             if (idx !== null && this.teamPlayers[idx] && this.teamPlayers[idx].color) color = this.teamPlayers[idx].color;
             color = this.lmPingColor(type, color);
             /* world units (Delta and this build, lmTeamScale), except from a teammate whose
@@ -897,7 +908,7 @@
             var x = (old ? wx : wx / this.lmTeamScale(0)) - this.lmWaveOffsetX();
             var y = (old ? wy : wy / this.lmTeamScale(1)) - this.lmWaveOffsetY();
             if (lm.Waves.length > 30) lm.Waves.splice(0, lm.Waves.length - 30);
-            lm.sendWaves(x, y, color, 1000, 'wave:' + playerID, false);
+            lm.sendWaves(x, y, color, 1000, 'wave:' + (route === 'agile' ? 'a:' : '') + playerID, false);
             /* counted once when drawn and once when it expires (drawWaves) */
             lm.Waves[lm.Waves.length - 1]._lmTeam = 1;
             st.shown++;
@@ -954,11 +965,14 @@
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay') return;
             if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves) || !this.lmPingLabel(type)) return;
+            var explicit = worldX !== undefined || worldY !== undefined;
+            var at = explicit
+                ? (typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
+                    ? [worldX, worldY] : null)
+                : this.lmMarkerPoint();
+            if (!at) return;
             var now = Date.now();
             if (this._lmLastPing && now - this._lmLastPing < 500) return;
-            var at = typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
-                ? [worldX, worldY] : this.lmMarkerPoint();
-            if (!at) return;
             var x = at[0], y = at[1];
             this._lmLastPing = now;
             var baseColor = (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.color) || defaultSettings.splitRangeColor;
@@ -1025,33 +1039,79 @@
         },
         sendWavePing(wx, wy, type) {
             var st = this.lmWaveStats();
+            var t = type || 0;
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             /* a practice arena position is not on any server: teammates must not see it */
-            var ws = window.LMPractice && window.LMPractice.on ? null : this.lmWaveRoute();
-            if (!ws || !this.playerID) {
+            if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on)) {
                 st.notSent++;
                 return false;
             }
-            var lo = this.playerID & 0xFFFF;
+            if (t >= 9 && !this.lmPingLabel(t)) {
+                st.notSent++;
+                return false;
+            }
+            if (!Number.isFinite(wx) || !Number.isFinite(wy)) {
+                st.notSent++;
+                return false;
+            }
+            var sx = Math.round(wx * this.lmTeamScale(0));
+            var sy = Math.round(wy * this.lmTeamScale(1));
+            if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < -2147483648 || sx > 2147483647 || sy < -2147483648 || sy > 2147483647) {
+                st.notSent++;
+                return false;
+            }
+            var r = window.ogarioWS;
+            var ws = this.lmWaveRoute();
+            if (!ws) {
+                st.notSent++;
+                return false;
+            }
+            if (t >= 9 && (!r || ws !== r || typeof r.sendWaveNow !== 'function')) {
+                st.notSent++;
+                return false;
+            }
+            if (t < 9 && !this.playerID) {
+                st.notSent++;
+                return false;
+            }
+            var lo = (this.playerID || 0) & 0xFFFF;
             var buffer = new ArrayBuffer(14);
             var view = new DataView(buffer);
             view.setUint8(0, 45);
             view.setUint16(1, lo, true);
             view.setUint16(3, lo, true);
-            view.setUint8(5, type || 0);
+            view.setUint8(5, t);
             /* wx, wy: our centred coordinates, sent in world units (lmTeamScale) */
-            view.setInt32(6, Math.round(wx * this.lmTeamScale(0)), true);
-            view.setInt32(10, Math.round(wy * this.lmTeamScale(1)), true);
-            try { ws.send(buffer); } catch (e) {
+            view.setInt32(6, sx, true);
+            view.setInt32(10, sy, true);
+            var receipt: LmWaveSubmission | null = null;
+            if (typeof (ws as LmRelayRoute).sendWaveNow === 'function') {
+                receipt = (ws as LmRelayRoute).sendWaveNow!(buffer);
+            } else if (this.playerID) {
+                try {
+                    ws.send(buffer);
+                    receipt = { route: ws === r ? 'primary' : 'direct', senderID: this.playerID >>> 0 };
+                } catch (e) {
+                    receipt = null;
+                }
+            }
+            if (!receipt) {
                 st.notSent++;
                 return false;
             }
             st.sent++;
-            /* remembered to know its echo (lmWaveSeen), with the ID it was sent with */
+            st.route = receipt.route;
+            /* remembered to know its echo (lmWaveSeen), with the actual route & wire ID */
             var sent = this._lmWaveSent || (this._lmWaveSent = []);
-            if (sent.length < 8) sent.push({ lo: 0, hi: 0, type: 0, x: 0, y: 0, t: 0 });
+            if (sent.length < 8) sent.push({ lo: 0, hi: 0, type: 0, x: 0, y: 0, t: 0, route: 'primary' });
             var rec = sent[(this._lmWaveSentN = ((this._lmWaveSentN || 0) + 1) % sent.length)];
-            rec.lo = lo; rec.hi = (this.playerID >>> 16) & 0xFFFF; rec.type = view.getUint8(5);
-            rec.x = view.getInt32(6, true); rec.y = view.getInt32(10, true); rec.t = Date.now();
+            rec.lo = receipt.senderID & 0xFFFF;
+            rec.hi = (receipt.senderID >>> 16) & 0xFFFF;
+            rec.type = view.getUint8(5);
+            rec.x = view.getInt32(6, true);
+            rec.y = view.getInt32(10, true);
+            rec.t = Date.now();
+            rec.route = receipt.route;
             return true;
         },
         /* ─── §4.16 Player State Sync ─── */
