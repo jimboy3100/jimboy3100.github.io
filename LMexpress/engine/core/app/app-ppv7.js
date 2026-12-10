@@ -264,8 +264,11 @@
         sendBuffer(value) {
             if (!value || !this.socket || this.socket.readyState !== 1)
                 return;
+            var s = this.socket;
             var r = window.ogarioWS;
-            if (r && this.socket !== r && typeof value.getUint8 === 'function' && value.byteLength > 0) {
+            var isRelayWrapper = (r && this.socket === r) || s.isFake === true;
+            var isDirectExternal = !isRelayWrapper && (!!r || typeof s.url === 'string');
+            if (isDirectExternal && typeof value.getUint8 === 'function' && value.byteLength > 0) {
                 var op = value.getUint8(0);
                 if (op === 43 || op === 44 || op === 45 || (op === 30 && value.byteLength !== 17))
                     return;

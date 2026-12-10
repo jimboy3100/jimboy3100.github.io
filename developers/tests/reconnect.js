@@ -7772,7 +7772,20 @@ pending.push((async () => {
         const recvIsolationOk = delivered.length === 2 &&
             !('lmExtPosOnly' in delivered[0]) &&
             delivered[1].lmRoute === 'agile' && delivered[1].lmAltColorPid === 777 && delivered[1].lmExtPosOnly === true;
-        check('#181 AG-03 & AG-04: 0x4C multibox Agile-only with verified alias reconciliation, empty clear, no ghost peer/numeric collision, strict Delta allowlist', lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk, JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, deliveredCount: delivered.length, s1SentHex }));
+        /* AG-04 application boundary: sendBuffer blocks 43/44/45 and extended 0x4C 30 on direct external WebSocket even if ogarioWS is unset */
+        const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ppv7Ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
+        const directSent = [];
+        const directApp = Object.assign(new Function('window', 'return ({' + ppv7Ast.symbol('application/sendBuffer') + '});')({ ogarioWS: null }), {
+            socket: { readyState: 1, url: 'wss://chat.delt.io/ws?020', send(b) { directSent.push(b); } }
+        });
+        directApp.sendBuffer(new DataView(new Uint8Array([43, 1]).buffer));
+        directApp.sendBuffer(new DataView(new Uint8Array([44, 0, 0, 0, 0, 0]).buffer));
+        directApp.sendBuffer(new DataView(new Uint8Array([45, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0]).buffer));
+        directApp.sendBuffer(new DataView(extNonEmpty));
+        directApp.sendBuffer(new DataView(mkPlain30(4242, 10, 20, 300)));
+        const directGuardOk = directSent.length === 1 && directSent[0].byteLength === 17 && new DataView(directSent[0]).getUint8(0) === 30;
+        check('#181 AG-03 & AG-04: 0x4C multibox Agile-only with verified alias reconciliation, empty clear, no ghost peer/numeric collision, strict Delta allowlist', lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk, JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, deliveredCount: delivered.length, s1SentHex }));
     }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
