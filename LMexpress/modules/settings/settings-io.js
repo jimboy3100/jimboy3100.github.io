@@ -831,6 +831,19 @@
         }
         return out;
     }
+    /** @param {LmSettingsHistoryEntry[]} list @returns {boolean} */
+    function writeHistoryExact(list) {
+        try {
+            if (list.length)
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+            else
+                localStorage.removeItem(HISTORY_KEY);
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
+    }
     /** @param {string} id @returns {boolean} */
     function rollbackHistory(id) {
         var list = readHistory();
@@ -839,13 +852,123 @@
             return false;
         var plan = rollbackTargets(list, idx);
         var targets = plan.targets, deletedByBag = plan.deletedByBag;
+        var app = window.application;
+        if (targets.ogarioSettings && app && (app._lmSettingsReadBlocked || app._lmSettingsLoadPending))
+            return false;
+        /* Prepare all domain payloads before touching storage or live state so partial writes
+         * or a failed history commit cannot leave domains out of sync (#146 LM-ORG-07). */
+        var defT = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null;
+        if (targets.ogarioThemeSettings) {
+            var tsPrep = targets.ogarioThemeSettings;
+            if (defT && typeof lmThemeValue === 'function') {
+                var tDelBag = deletedByBag.ogarioThemeSettings || (deletedByBag.ogarioThemeSettings = Object.create(null));
+                var tCheck = Object.keys(tsPrep);
+                for (var tc = 0; tc < tCheck.length; tc++) {
+                    if (!Object.prototype.hasOwnProperty.call(defT, tCheck[tc]))
+                        continue;
+                    var tFit = lmThemeValue(tCheck[tc], tsPrep[tCheck[tc]]);
+                    if (tFit === undefined) {
+                        delete tsPrep[tCheck[tc]];
+                        tDelBag[tCheck[tc]] = true;
+                    }
+                    else
+                        tsPrep[tCheck[tc]] = tFit;
+                }
+            }
+        }
+        if (targets.ogarioHotkeys) {
+            var hkPrep = targets.ogarioHotkeys;
+            Object.keys(hkPrep).forEach(function (k) { if (typeof hkPrep[k] !== 'string')
+                delete hkPrep[k]; });
+        }
+        var backupKeys = [];
+        if (targets.ogarioSettings)
+            backupKeys.push('ogarioSettings');
+        if (targets.ogarioThemeSettings)
+            backupKeys.push('ogarioThemeSettings');
+        if (targets.ogarioHotkeys)
+            backupKeys.push('ogarioHotkeys');
+        backupKeys.push(HISTORY_KEY);
+        /** @type {Record<string, string | null>} */
+        var backupLs = Object.create(null);
+        try {
+            for (var bi = 0; bi < backupKeys.length; bi++) {
+                backupLs[backupKeys[bi]] = localStorage.getItem(backupKeys[bi]);
+            }
+        }
+        catch (eRead) {
+            return false;
+        }
+        var liveG = window.defaultmapsettings;
+        var liveT = window.defaultSettings;
+        var liveHk = window.hotkeys;
+        var ogObj = window.ogario;
+        var prevLiveG = liveG ? snapshotHistBag(liveG) : null;
+        var prevOgG = ogObj && targets.ogarioSettings ? snapshotHistBag(ogObj) : null;
+        var prevLiveT = liveT ? snapshotHistBag(liveT) : null;
+        var prevLiveHk = liveHk ? snapshotHistBag(liveHk) : null;
+        /** @type {Partial<Record<LmSettingsHistoryBag, Record<string, unknown>>>} */
+        var prevBase = Object.create(null);
+        for (var pbi = 0; pbi < HISTORY_BAGS.length; pbi++) {
+            var pbb = HISTORY_BAGS[pbi];
+            if (_histBaseline[pbb])
+                prevBase[pbb] = snapshotHistBag(_histBaseline[pbb]);
+        }
+        function rollbackTx() {
+            for (var ri = backupKeys.length - 1; ri >= 0; ri--) {
+                var rk = backupKeys[ri];
+                var oldV = backupLs[rk];
+                try {
+                    if (oldV === null || oldV === undefined)
+                        localStorage.removeItem(rk);
+                    else
+                        localStorage.setItem(rk, oldV);
+                }
+                catch (eRb) { }
+            }
+            for (var bbi = 0; bbi < HISTORY_BAGS.length; bbi++) {
+                var bbb = HISTORY_BAGS[bbi];
+                var prevBaseEntry = prevBase[bbb];
+                if (prevBaseEntry)
+                    _histBaseline[bbb] = prevBaseEntry;
+                else
+                    delete _histBaseline[bbb];
+            }
+            if (liveG && prevLiveG) {
+                Object.keys(prevLiveG).forEach(function (k) {
+                    if (Object.prototype.hasOwnProperty.call(liveG, k))
+                        liveG[k] = prevLiveG[k];
+                });
+            }
+            if (ogObj && prevOgG) {
+                Object.keys(prevOgG).forEach(function (k) {
+                    if (Object.prototype.hasOwnProperty.call(ogObj, k))
+                        ogObj[k] = prevOgG[k];
+                });
+            }
+            if (liveT && prevLiveT) {
+                Object.keys(prevLiveT).forEach(function (k) {
+                    if (Object.prototype.hasOwnProperty.call(liveT, k))
+                        liveT[k] = prevLiveT[k];
+                });
+            }
+            if (liveHk && prevLiveHk) {
+                Object.keys(liveHk).forEach(function (k) { delete liveHk[k]; });
+                Object.keys(prevLiveHk).forEach(function (k) { liveHk[k] = prevLiveHk[k]; });
+            }
+        }
         _histPaused = true;
         try {
-            var app = window.application;
+            if (targets.ogarioSettings)
+                localStorage.setItem('ogarioSettings', JSON.stringify(targets.ogarioSettings));
+            if (targets.ogarioThemeSettings)
+                localStorage.setItem('ogarioThemeSettings', JSON.stringify(targets.ogarioThemeSettings));
+            if (targets.ogarioHotkeys)
+                localStorage.setItem('ogarioHotkeys', JSON.stringify(targets.ogarioHotkeys));
+            if (!writeHistoryExact(list.slice(idx + 1)))
+                throw new Error('History write failed');
             if (targets.ogarioSettings) {
                 var gs = targets.ogarioSettings;
-                localStorage.setItem('ogarioSettings', JSON.stringify(gs));
-                var liveG = window.defaultmapsettings;
                 if (liveG) {
                     var wasBatch = app ? app._lmBatchSave : undefined;
                     if (app)
@@ -882,34 +1005,15 @@
                         if (app)
                             app._lmBatchSave = wasBatch;
                     }
-                    if (app && typeof app.saveSettings === 'function')
-                        app.saveSettings(window.defaultmapsettings, 'ogarioSettings');
+                    if (app && typeof app.saveSettings === 'function') {
+                        if (app.saveSettings(window.defaultmapsettings, 'ogarioSettings') === false)
+                            throw new Error('Settings save refused');
+                    }
                 }
                 _histBaseline.ogarioSettings = readStoredBag('ogarioSettings');
             }
             if (targets.ogarioThemeSettings) {
                 var ts = targets.ogarioThemeSettings;
-                var defT = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null;
-                /* a value of an older entry (or of the stored theme the first entry was compared with)
-                 * that the theme no longer takes, e.g. a border glow above its range: fitted, or the
-                 * default, as the load does (lmThemeValue); never put into the game as it was */
-                if (defT && typeof lmThemeValue === 'function') {
-                    var tDelBag = deletedByBag.ogarioThemeSettings || (deletedByBag.ogarioThemeSettings = Object.create(null));
-                    var tCheck = Object.keys(ts);
-                    for (var tc = 0; tc < tCheck.length; tc++) {
-                        if (!Object.prototype.hasOwnProperty.call(defT, tCheck[tc]))
-                            continue;
-                        var tFit = lmThemeValue(tCheck[tc], ts[tCheck[tc]]);
-                        if (tFit === undefined) {
-                            delete ts[tCheck[tc]];
-                            tDelBag[tCheck[tc]] = true;
-                        }
-                        else
-                            ts[tCheck[tc]] = tFit;
-                    }
-                }
-                localStorage.setItem('ogarioThemeSettings', JSON.stringify(ts));
-                var liveT = window.defaultSettings;
                 if (liveT) {
                     var tApplied = [];
                     var tKeys = Object.keys(ts);
@@ -934,12 +1038,6 @@
             }
             if (targets.ogarioHotkeys) {
                 var hk = targets.ogarioHotkeys;
-                /* a binding is a command name: anything else of a damaged entry is left out (as the
-                 * load and the sync pull do) */
-                Object.keys(hk).forEach(function (k) { if (typeof hk[k] !== 'string')
-                    delete hk[k]; });
-                localStorage.setItem('ogarioHotkeys', JSON.stringify(hk));
-                var liveHk = window.hotkeys;
                 if (liveHk) {
                     var curHkKeys = Object.keys(liveHk);
                     for (var hi = 0; hi < curHkKeys.length; hi++)
@@ -951,11 +1049,11 @@
                 refreshHotkeysLive();
                 _histBaseline.ogarioHotkeys = readStoredBag('ogarioHotkeys');
             }
-            writeHistory(list.slice(idx + 1));
             syncPushNow(false);
             return true;
         }
         catch (e) {
+            rollbackTx();
             return false;
         }
         finally {
@@ -1079,8 +1177,9 @@
     }
     function touchSyncTimestamp(at, srcOrigin) {
         try {
+            var nextAt = typeof at === 'number' && at > 0 ? at : Math.max(Date.now(), readSyncUpdatedAt() + 1);
             localStorage.setItem(SYNC_META_KEY, JSON.stringify({
-                updatedAt: typeof at === 'number' && at > 0 ? at : Date.now(),
+                updatedAt: nextAt,
                 origin: srcOrigin || (typeof window !== 'undefined' && window.location ? window.location.origin : '')
             }));
         }

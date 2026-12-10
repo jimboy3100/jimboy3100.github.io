@@ -588,15 +588,47 @@
         if (!t) return;
         try { (t[kind] || t.info).call(t, '<b>[' + esc(tx('tag')) + ']:</b> ' + html); } catch (e) { }
     }
+    /** @template {Record<string, unknown>} T @param {T} view @returns {T} */
+    function cleanGameplayView<T extends Record<string, unknown>>(view: T): T {
+        if (!preview || !view || !preview.sounds.length) return view;
+        var p = preview, copy: Record<string, unknown> | null = null;
+        p.sounds.forEach(function (sk) {
+            if (has(view, sk) && same(view[sk], twNeed(p).appliedS[sk]) && !same(view[sk], twNeed(p).snap.s[sk])) {
+                if (!copy) copy = Object.assign({}, view);
+                copy[sk] = twNeed(p).snap.s[sk];
+            }
+        });
+        return /** @type {T} */ ((copy || view) as T);
+    }
+    /** @template {Record<string, unknown>} T @param {T} themeObj @returns {T} */
+    function cleanThemeView<T extends Record<string, unknown>>(themeObj: T): T {
+        if (!preview || !themeObj) return themeObj;
+        var p = preview, copy: Record<string, unknown> | null = null;
+        Object.keys(twNeed(p).applied).forEach(function (k) {
+            if (!has(themeObj, k) || !same(themeObj[k], twNeed(p).applied[k])) return;
+            if (has(p.snap.t, k)) {
+                if (!same(themeObj[k], p.snap.t[k])) {
+                    if (!copy) copy = Object.assign({}, themeObj);
+                    copy[k] = p.snap.t[k];
+                }
+            } else {
+                if (!copy) copy = Object.assign({}, themeObj);
+                delete copy[k];
+            }
+        });
+        return /** @type {T} */ ((copy || themeObj) as T);
+    }
     /* the current theme as a body */
     /** @returns {TwBody} */
     function captureBody(): TwBody {
-        var theme = sparseTheme(cleanThemeMap(Object.assign({}, T())) || {});
+        var curT = cleanThemeView(/** @type {Record<string, unknown>} */ ((T() || {}) as Record<string, unknown>));
+        var theme = sparseTheme(cleanThemeMap(Object.assign({}, curT)) || {});
         /** @type {TwBody} */
         var body: TwBody = { theme: theme };
-        var s = S(), sd: Record<string, unknown> = W.LM_SETTINGS_DEFAULTS || {}, snd: Record<string, string> = {}, n = 0;
+        var curS = S(), sd: Record<string, unknown> = W.LM_SETTINGS_DEFAULTS || {}, snd: Record<string, string> = {}, n = 0;
+        var s = curS ? cleanGameplayView(curS) : null;
         if (s) SOUND_KEYS.forEach(function (k) {
-            var v = soundValue(k, s[k]);
+            var v = soundValue(k, s![k]);
             if (v !== undefined && v !== sd[k]) { snd[k] = v; n++; }
         });
         if (n) body.sounds = snd;
@@ -1380,6 +1412,8 @@
         endPreview(false, false, false, false, gameplayReplaced === true);
         return true;
     };
+    api.cleanGameplayView = cleanGameplayView;
+    api.cleanThemeView = cleanThemeView;
     api.list = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
     api.importText = importText;
     api.exportPackage = /** @param {string} [id] */ function (id?: string) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };

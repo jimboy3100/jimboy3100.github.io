@@ -719,10 +719,21 @@
             return null;
         }
     }
-    function save(code) {
+    function save(code, notifySync) {
         memoryChosen = code;
+        var nextVal = String(CODES.indexOf(code) + 1);
+        var prevVal = null;
+        if (notifySync) {
+            try {
+                prevVal = W.localStorage.getItem('languagemod');
+            }
+            catch (eGet) { }
+        }
         try {
-            W.localStorage.setItem('languagemod', String(CODES.indexOf(code) + 1));
+            W.localStorage.setItem('languagemod', nextVal);
+            if (notifySync && prevVal !== nextVal && W.LM && W.LM.settings && typeof W.LM.settings.syncPushNow === 'function') {
+                W.LM.settings.syncPushNow(false);
+            }
         }
         catch (e) { }
     }
@@ -962,7 +973,7 @@
         if (isExplicitSave) {
             if (chosen() !== String(CODES.indexOf(code) + 1))
                 pendingPublishCode = code;
-            save(code);
+            save(code, !(options && options._boot));
         }
         else if (pendingPublishCode && pendingPublishCode !== code) {
             pendingPublishCode = null;

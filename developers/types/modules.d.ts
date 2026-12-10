@@ -1096,6 +1096,8 @@ interface LmThemeWorkshopApi {
     open(): void;
     toggle(): void;
     settle?: (gameplayReplaced?: boolean) => boolean;
+    cleanGameplayView?: <T extends LmSettingsValues>(view: T) => T;
+    cleanThemeView?: <T extends LmThemeValues>(theme: T) => T;
 }
 /* window.LegendJSON (settings/settings-ui.js): a Legend settings file being imported (parsed JSON) */
 interface LmLegendJSON {

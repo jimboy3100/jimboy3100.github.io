@@ -223,7 +223,15 @@
     function changeLang(fromUser?: unknown) {
         window.languagemod = $('#legendlanguages').val();
         if (!window.LMi18n) {
-            try { localStorage.setItem('languagemod', String(window.languagemod)); } catch (err) { }
+            var prevLang: string | null = null;
+            try { prevLang = localStorage.getItem('languagemod'); } catch (eGet) { }
+            var nextLang = String(window.languagemod);
+            try {
+                localStorage.setItem('languagemod', nextLang);
+                if (prevLang !== nextLang && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
+                    window.LM.settings.syncPushNow(false);
+                }
+            } catch (err) { }
             return;
         }
         window.LMi18n.setLang(window.languagemod, function (_code: string, ok?: boolean) {

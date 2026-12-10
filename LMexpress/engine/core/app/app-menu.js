@@ -519,9 +519,12 @@
                     app._lmBatchSave = true;
                     try {
                         keys.forEach(function (k) {
-                            /* the cell physics also at its value: under an override (autoplay) it is the player's choice */
-                            if (k !== 'cellPhysicsMode' && same(/** @type {LmSettingsByName} */ (defaultmapsettings)[k], sv[k]))
+                            /* an unchanged value can still match an active override: record it as the player's choice */
+                            if (k !== 'cellPhysicsMode' && same(/** @type {LmSettingsByName} */ (defaultmapsettings)[k], sv[k])) {
+                                if (typeof lmSettingsHeldChoice === 'function')
+                                    lmSettingsHeldChoice(k, sv[k]);
                                 return;
+                            }
                             try {
                                 /* anti-aliasing is named in the import's own Reload notice (need below),
                                  * so setSettings gives no second message for it */
@@ -993,6 +996,8 @@
                 if (ogario.hasOwnProperty(id)) {
                     ogario[id] = checked;
                 }
+                if (typeof lmSettingsHeldChoice === 'function')
+                    lmSettingsHeldChoice(id, checked);
                 /* the same value again (a script, a profile, an older caller): the effects that
                  * belong to a change (canvas resize, HUD shown, notices) are not run again; the
                  * save below still stores it */

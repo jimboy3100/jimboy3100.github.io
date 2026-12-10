@@ -260,8 +260,17 @@
     function changeLang(fromUser) {
         window.languagemod = $('#legendlanguages').val();
         if (!window.LMi18n) {
+            var prevLang = null;
             try {
-                localStorage.setItem('languagemod', String(window.languagemod));
+                prevLang = localStorage.getItem('languagemod');
+            }
+            catch (eGet) { }
+            var nextLang = String(window.languagemod);
+            try {
+                localStorage.setItem('languagemod', nextLang);
+                if (prevLang !== nextLang && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
+                    window.LM.settings.syncPushNow(false);
+                }
             }
             catch (err) { }
             return;

@@ -27,10 +27,10 @@ function lmSettingSet(key, value, why, save) {
     }
     defaultmapsettings[key] = v;
     /* the choice is the player's also when it equals a value an override forces (lmSettingsHeldChoice) */
-    if (key === 'cellPhysicsMode') {
+    if (key === 'cellPhysicsMode')
         lmCellPhysicsSync(defaultmapsettings);
-        lmSettingsHeldChoice('cellPhysicsMode', v);
-    }
+    if (why !== 'load' && why !== 'repair' && why !== 'revert')
+        lmSettingsHeldChoice(key, v);
     if (save === false)
         return true;
     try {

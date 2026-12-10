@@ -69,9 +69,17 @@
     function stored(): string | null {
         try { return toCode(W.localStorage.getItem('languagemod')); } catch (e) { return null; }
     }
-    function save(code: string): void {
+    function save(code: string, notifySync?: boolean): void {
         memoryChosen = code;
-        try { W.localStorage.setItem('languagemod', String(CODES.indexOf(code) + 1)); } catch (e) { }
+        var nextVal = String(CODES.indexOf(code) + 1);
+        var prevVal: string | null = null;
+        if (notifySync) { try { prevVal = W.localStorage.getItem('languagemod'); } catch (eGet) { } }
+        try {
+            W.localStorage.setItem('languagemod', nextVal);
+            if (notifySync && prevVal !== nextVal && W.LM && W.LM.settings && typeof W.LM.settings.syncPushNow === 'function') {
+                W.LM.settings.syncPushNow(false);
+            }
+        } catch (e) { }
     }
     /* the first supported language of the browser's list (navigator.languages in order, then navigator.language:
      * "uk, ru" -> ru, "el-GR" -> el), else null (the same rule as play.html's loading screen) */
@@ -250,7 +258,7 @@
         var isExplicitSave = !options || options.save !== false;
         if (isExplicitSave) {
             if (chosen() !== String(CODES.indexOf(code) + 1)) pendingPublishCode = code;
-            save(code);
+            save(code, !(options && options._boot));
         } else if (pendingPublishCode && pendingPublishCode !== code) {
             pendingPublishCode = null;
         }
@@ -678,6 +686,7 @@
         _startSite?: () => void;
     }
     interface LmI18nRuntimeWindow extends Record<string, unknown> {
+        LM?: { settings?: { syncPushNow?: (immediate?: boolean) => void } };
         LMi18n?: LmI18nRuntimeObj;
         _lmI18nQueue?: [string, string, Record<string, string>][] | LmI18nQueueSink;
         lmT?: LmRuntimeTranslator | ((key: string, vars?: unknown) => string);

@@ -3247,5 +3247,276 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     seq.push(esc(10600, false), esc(11000, false));
     check('#146 LM-MED-HUD-ESC (hudeditor-ui onKey): a held Esc does not discard the draft, an edit after the warning warns again, a fresh second press discards', seq.join(',') === '1/0,1/0,1/0,2/0,2/1', seq.join(','));
 }
+/* #146 LM-ORG-05: an explicit user choice equal to a forced override updates held.user and survives override clear */
+{
+    const run = (code) => vm.runInContext(code, ctx);
+    const stored = () => JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
+    const origCustomSkins = S.customSkins;
+    const setSettingsApp = vm.runInContext('({\n' + ss + '\n saveSettings: application.saveSettings, _lmChoiceSync: application._lmChoiceSync || function () {}, _lmOptionUi() {}, _lmSliderCb: {} })', ctx);
+    S.customSkins = true;
+    app.saveSettings(S, 'ogarioSettings');
+    run("lmSettingsOverride('autoplay', { customSkins: false })");
+    run("lmSettingSet('customSkins', false, 'user')");
+    const savedViaSetter = stored().customSkins;
+    run("lmSettingsClearOverrides('autoplay')");
+    const afterViaSetter = S.customSkins;
+    S.customSkins = true;
+    app.saveSettings(S, 'ogarioSettings');
+    run("lmSettingsOverride('autoplay', { customSkins: false })");
+    setSettingsApp.setSettings('customSkins', false);
+    const savedViaApp = stored().customSkins;
+    run("lmSettingsClearOverrides('autoplay')");
+    const afterViaApp = S.customSkins;
+    S.customSkins = origCustomSkins;
+    app.saveSettings(S, 'ogarioSettings');
+    check('#146 LM-ORG-05: explicit lmSettingSet or setSettings matching a forced override persists and survives clear', savedViaSetter === false && afterViaSetter === false && savedViaApp === false && afterViaApp === false, J([savedViaSetter, afterViaSetter, savedViaApp, afterViaApp]));
+}
+/* #146 LM-ORG-07: rollbackHistory is transactional across domains and history store failure */
+{
+    const backing = new Map();
+    let failSetKey = '';
+    let failRemoveKey = '';
+    const ls = {
+        get length() { return backing.size; },
+        key(i) { return Array.from(backing.keys())[i] ?? null; },
+        clear() { backing.clear(); },
+        getItem(k) { return backing.has(k) ? backing.get(k) : null; },
+        setItem(k, v) { if (k === failSetKey)
+            throw new Error('QuotaExceededError'); backing.set(k, String(v)); },
+        removeItem(k) { if (k === failRemoveKey)
+            throw new Error('SecurityError'); backing.delete(k); }
+    };
+    const rCtx = {
+        localStorage: ls,
+        defaultmapsettings: { showGrid: true },
+        defaultSettings: { borderGlowSize: 20 },
+        hotkeys: { Q: 'hk-split' },
+        LM_SETTINGS_DEFAULTS: { showGrid: true },
+        LM_THEME_DEFAULTS: { borderGlowSize: 10 },
+        lmThemeValue: (_k, v) => v,
+        location: { origin: 'https://www.legendmod.ml' },
+        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout
+    };
+    rCtx.window = rCtx;
+    rCtx.lmWinGet = (n) => rCtx[n];
+    rCtx.lmWinSet = (n, v) => { rCtx[n] = v; };
+    vm.createContext(rCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rCtx, { filename: 'settings-io.js' });
+    const io = rCtx.LM.settings;
+    const seed = () => {
+        ls.setItem('ogarioSettings', J({ showGrid: true }));
+        ls.setItem('ogarioThemeSettings', J({ borderGlowSize: 20 }));
+        ls.setItem('ogarioHotkeys', J({ Q: 'hk-split' }));
+        ls.setItem('lmSettingsHistory', J([
+            { id: 'r1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } },
+            { id: 'r2', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showGrid: [false, true] } }
+        ]));
+        rCtx.defaultmapsettings.showGrid = true;
+        rCtx.hotkeys = { Q: 'hk-split' };
+    };
+    seed();
+    failSetKey = 'ogarioHotkeys';
+    const resKeyFail = io.rollbackHistory('r2');
+    failSetKey = '';
+    const keyFailClean = !resKeyFail &&
+        JSON.parse(ls.getItem('ogarioSettings')).showGrid === true &&
+        rCtx.defaultmapsettings.showGrid === true &&
+        JSON.parse(ls.getItem('lmSettingsHistory')).length === 2;
+    seed();
+    failRemoveKey = 'lmSettingsHistory';
+    const resHistFail = io.rollbackHistory('r2');
+    failRemoveKey = '';
+    const histFailClean = !resHistFail &&
+        JSON.parse(ls.getItem('ogarioSettings')).showGrid === true &&
+        JSON.parse(ls.getItem('ogarioHotkeys')).Q === 'hk-split' &&
+        rCtx.defaultmapsettings.showGrid === true &&
+        JSON.parse(ls.getItem('lmSettingsHistory')).length === 2;
+    seed();
+    const resOk = io.rollbackHistory('r2');
+    const okClean = resOk &&
+        JSON.parse(ls.getItem('ogarioSettings')).showGrid === false &&
+        JSON.parse(ls.getItem('ogarioHotkeys')).Q === 'hk-feed' &&
+        ls.getItem('lmSettingsHistory') === null;
+    check('#146 LM-ORG-07: rollbackHistory rolls back all domains on storage or history write failure', keyFailClean && histFailClean && okClean, J({ keyFailClean, histFailClean, okClean }));
+}
+/* #146 LM-ORG-08: non-history synced keys (profiles, commands, scale, language) advance _lmSyncMeta revision */
+{
+    const st = makeStorage();
+    st.setItem('_lmSyncMeta', J({ updatedAt: 10, origin: 'https://www.legendmod.ml' }));
+    st.setItem('ogarioPlayerProfiles', J([{ nick: 'original' }]));
+    const peers = [];
+    const listeners = {};
+    const timers = [];
+    const sCtx = {
+        localStorage: st,
+        location: { origin: 'https://www.legendmod.ml' },
+        document: {
+            readyState: 'complete',
+            body: { appendChild(el) { peers.push(el); } },
+            createElement() { return { style: {}, setAttribute() { }, addEventListener() { }, remove() { }, contentWindow: { postMessage() { } } }; }
+        },
+        addEventListener(t, f) { (listeners[t] = listeners[t] || []).push(f); },
+        removeEventListener() { },
+        setTimeout(fn) { timers.push(fn); return timers.length; },
+        clearTimeout() { },
+        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error,
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        defaultmapsettings: Object.assign({}, D),
+        LM_SETTINGS_DEFAULTS: D, LM_THEME_DEFAULTS: {}, ogario: {},
+        lmSettingValue: (_k, v) => v,
+        lmSettingsUserView: () => sCtx.defaultmapsettings,
+        lmSettingsCommit() { }, readLocalStorageJSON: () => null,
+        lmEndPerfMode: () => false, lmFoldLegacySettings: () => false, lmHudAdoptOld: () => false,
+        lmRenderBackendNote: () => false, lmExportExtras: () => ({}),
+        profiles: [{ nick: 'original' }], chatCommand: { a: 'hi' }, hotkeys: {}, hotkeysCommand: {},
+        defaultSettings: {}, Settings: { _lmThemeReadBlocked: false, _lmMiniBigOrig: 0 },
+        $: () => ({ each() { return this; }, val() { return ''; }, prop() { return false; } })
+    };
+    sCtx.window = sCtx;
+    sCtx.application = {};
+    sCtx.lmWinGet = (n) => sCtx[n];
+    sCtx.lmWinSet = (n, v) => { sCtx[n] = v; };
+    vm.createContext(sCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sCtx, { filename: 'settings-io.js' });
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), sCtx, { filename: 'app-settings-storage.js' });
+    const appS = sCtx.application;
+    appS.saveSettings([{ nick: 'new local' }], 'ogarioPlayerProfiles');
+    const revAfterProf = JSON.parse(st.getItem('_lmSyncMeta')).updatedAt;
+    const pullFn = timers[0];
+    if (pullFn)
+        pullFn();
+    const elPeer = peers[peers.length - 1];
+    const pushed = [];
+    if (elPeer)
+        elPeer.contentWindow = { postMessage(m) { pushed.push(m); } };
+    (listeners.message || []).forEach((f) => f({
+        origin: 'https://expanding.land',
+        source: elPeer && elPeer.contentWindow,
+        data: { ns: 'lm-sync', type: 'ready', updatedAt: 20, payload: { ogarioPlayerProfiles: J([{ nick: 'remote old' }]) } }
+    }));
+    const keptLocal = JSON.parse(st.getItem('ogarioPlayerProfiles'))[0].nick === 'new local';
+    appS.saveSettings(0.75, 'scale_setting');
+    const revAfterScale = JSON.parse(st.getItem('_lmSyncMeta')).updatedAt;
+    appS.saveSettings({ a: 'yo' }, 'ogarioCommands');
+    const revAfterCmd = JSON.parse(st.getItem('_lmSyncMeta')).updatedAt;
+    const hsAst = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8'), 'hotkeys-setup.js');
+    const hsObj = vm.runInContext('({\n' + hsAst.members('saveCommands') + ',\n defineChatCommand() {}, _lmCommandsReadBlocked: false, _lmHotkeysLoadPending: false })', Object.assign(sCtx, { defineChatCommand() { } }));
+    sCtx.chatCommand = { a: 'updated-via-hotkeys-setup' };
+    hsObj.saveCommands();
+    const revAfterHsCmd = JSON.parse(st.getItem('_lmSyncMeta')).updatedAt;
+    const i18nCtx = {
+        localStorage: st,
+        location: { origin: 'https://www.legendmod.ml', pathname: '/', search: '', hash: '' },
+        navigator: { languages: ['en'], language: 'en' },
+        document: {
+            readyState: 'complete',
+            documentElement: { lang: 'en', dir: 'ltr', setAttribute() { } },
+            head: { appendChild() { } },
+            body: null,
+            createElement: () => ({ style: {}, setAttribute() { }, addEventListener() { } }),
+            querySelectorAll: () => []
+        },
+        LM: sCtx.LM,
+        LMi18n: undefined,
+        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout,
+        addEventListener() { }, removeEventListener() { }, parent: null, opener: null
+    };
+    i18nCtx.window = i18nCtx;
+    i18nCtx.parent = i18nCtx;
+    vm.createContext(i18nCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'languages/lm-i18n.js'), 'utf8'), i18nCtx, { filename: 'lm-i18n.js' });
+    i18nCtx.LMi18n.setLang('el');
+    const revAfterLang = JSON.parse(st.getItem('_lmSyncMeta')).updatedAt;
+    check('#146 LM-ORG-08: profile, scale, command and language saves advance sync revision and resist stale remote ready overwrite', revAfterProf > 20 && keptLocal && pushed.length === 1 && revAfterScale > revAfterProf && revAfterCmd > revAfterScale && revAfterHsCmd > revAfterCmd && revAfterLang > revAfterHsCmd, J({ revAfterProf, keptLocal, pushed: pushed.length, revAfterScale, revAfterCmd, revAfterHsCmd, revAfterLang }));
+}
+/* #146 LM-ORG-12: active Theme Workshop preview does not leak into gameplay save or settings export */
+{
+    const st = makeStorage();
+    const sLive = Object.assign({}, D, { messageSound: 'https://example.com/confirmed.mp3', showGrid: false });
+    const tLive = { mainColor: '#111111' };
+    st.setItem('ogarioSettings', J(sLive));
+    st.setItem('ogarioThemeSettings', J(tLive));
+    const els = {};
+    const mkEl = (tag) => ({
+        tagName: tag.toUpperCase(), style: {}, className: '', children: [],
+        setAttribute() { }, getAttribute() { return ''; }, appendChild(c) { this.children.push(c); return c; },
+        addEventListener() { }, removeEventListener() { }, get parentNode() { return { removeChild() { } }; }
+    });
+    const jqVals = {};
+    const jqFn = (sel) => ({
+        0: mkEl('div'),
+        length: typeof sel === 'string' && sel === '#theme-main' ? 1 : 0,
+        text() { return this; }, html() { return this; }, css() { return this; }, append() { return this; },
+        appendTo() { return this; }, remove() { return this; }, empty() { return this; }, first() { return this; },
+        attr() { return this; }, prop() { return true; },
+        on() { return this; }, off() { return this; }, addClass() { return this; }, removeClass() { return this; },
+        closest() { return { length: 0 }; }, trigger() { return this; },
+        val(v) { if (v === undefined)
+            return jqVals[String(sel)] ?? ''; jqVals[String(sel)] = String(v); return this; }
+    });
+    Object.assign(jqFn, { extend: Object.assign });
+    const twCtx = {
+        localStorage: st,
+        $: jqFn, jQuery: jqFn,
+        document: {
+            getElementById(id) { return els[id] || null; },
+            querySelector() { return null; },
+            createElement: mkEl,
+            head: mkEl('head'),
+            body: mkEl('body')
+        },
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        defaultSettings: tLive,
+        defaultmapsettings: sLive,
+        LM_SETTINGS_DEFAULTS: D,
+        LM_THEME_DEFAULTS: { mainColor: '#01d9cc' },
+        LM_THEME_SCHEMA: { mainColor: { color: true } },
+        lmThemeValue: (_k, v) => v,
+        lmThemeValueEqual: (a, b) => a === b,
+        lmSettingsUserView: () => sLive,
+        lmSettingsCommit() { }, lmStoredObjectView: (v) => !!v && typeof v === 'object',
+        readLocalStorageJSON: () => null, lmEndPerfMode: () => false, lmFoldLegacySettings: () => false,
+        lmHudAdoptOld: () => false, lmRenderBackendNote: () => false, lmExportExtras: () => ({}),
+        lmUtil: { lsGet: (k) => st.getItem(k), lsSet: (k, v) => { st.setItem(k, v); return true; } },
+        profiles: [], chatCommand: {}, hotkeys: {}, hotkeysCommand: {}, ogario: {},
+        Settings: {
+            _lmThemeReadBlocked: false, _lmMiniBigOrig: 0,
+            setTheme() { },
+            saveThemeSettings() { st.setItem('ogarioThemeSettings', J(tLive)); }
+        },
+        LM: {
+            i18n: { t: (k) => k },
+            theme: { presetKeys: ['mainColor'] }
+        },
+        addEventListener() { }, removeEventListener() { },
+        setTimeout, clearTimeout, setInterval, clearInterval,
+        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error,
+        application: {}
+    };
+    twCtx.window = twCtx;
+    twCtx.lmWinGet = (n) => twCtx[n];
+    twCtx.lmWinSet = (n, v) => { twCtx[n] = v; };
+    twCtx.application.setMessageSound = () => { };
+    twCtx.application.setCommandSound = () => { };
+    twCtx.application.setvirusSound = () => { };
+    vm.createContext(twCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), twCtx, { filename: 'app-settings-storage.js' });
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), twCtx, { filename: 'themeworkshop.js' });
+    const appTw = twCtx.application;
+    const twApi = twCtx.LMThemeWorkshop;
+    const started = twApi.preview({ theme: { mainColor: '#222222' }, sounds: { messageSound: 'https://example.com/preview.mp3' } }, 'PvTest', 15000);
+    const liveDuringPv = sLive.messageSound === 'https://example.com/preview.mp3' && tLive.mainColor === '#222222';
+    sLive.showGrid = true;
+    appTw.saveSettings(sLive, 'ogarioSettings');
+    const storedSoundDuringPv = JSON.parse(st.getItem('ogarioSettings')).messageSound;
+    const storedGridDuringPv = JSON.parse(st.getItem('ogarioSettings')).showGrid;
+    appTw.exportSettings();
+    const expDuringPv = JSON.parse(jqVals['#export-settings'] || '{}');
+    const expClean = expDuringPv.ogarioSettings?.messageSound === 'https://example.com/confirmed.mp3' && expDuringPv.ogarioThemeSettings?.mainColor === '#111111';
+    twApi.keep();
+    const storedAfterKeep = JSON.parse(st.getItem('ogarioSettings')).messageSound;
+    const themeAfterKeep = JSON.parse(st.getItem('ogarioThemeSettings')).mainColor;
+    check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings', started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222', J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

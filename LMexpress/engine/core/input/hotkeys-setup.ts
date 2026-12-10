@@ -306,7 +306,13 @@
                 }
             });
             if (this._lmCommandsReadBlocked || this._lmHotkeysLoadPending) throw new Error('Chat command storage was not read');
-            window.localStorage.setItem('ogarioCommands', JSON.stringify(chatCommand));
+            var _prevCmds: string | null = null;
+            try { _prevCmds = window.localStorage.getItem('ogarioCommands'); } catch (eGet) { }
+            var _nextCmds = JSON.stringify(chatCommand);
+            window.localStorage.setItem('ogarioCommands', _nextCmds);
+            if (_prevCmds !== _nextCmds && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
+                window.LM.settings.syncPushNow(false);
+            }
         },
         resetHotkeys() {
             this.loadDefaultHotkeys();
