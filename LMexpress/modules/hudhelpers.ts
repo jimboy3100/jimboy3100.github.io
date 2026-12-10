@@ -775,7 +775,7 @@
     }
 
     var _pbTimer = 0;
-    var _pipState: { video: PipVideo, stream: MediaStream } | null = null;
+    var _pipState: { video: PipVideo | null, stream: MediaStream, released?: boolean } | null = null;
     var _fxBound = false;
 
     function syncPipBtn(active: boolean) {
@@ -783,10 +783,13 @@
         var btn = document.getElementById('lm-pip-btn');
         if (btn) btn.classList.toggle('lm-pip-on', active);
     }
-    function releasePipState(cur: { video: PipVideo, stream: MediaStream } | null) {
-        if (!cur) return;
-        try { cur.video.pause(); } catch (e) { }
-        try { cur.video.srcObject = null; } catch (e) { }
+    function releasePipState(cur: { video: PipVideo | null, stream: MediaStream, released?: boolean } | null) {
+        if (!cur || cur.released) return;
+        cur.released = true;
+        if (cur.video) {
+            try { cur.video.pause(); } catch (e) { }
+            try { cur.video.srcObject = null; } catch (e) { }
+        }
         cur.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) { } });
     }
     function stopPipStream() {
@@ -831,27 +834,33 @@
         stopPipStream();
         var stream: MediaStream;
         try { stream = cv.captureStream(30); } catch (e) { return; }
-        var video = /** @type {PipVideo} */ ((document.createElement('video')) as PipVideo);
-        video.muted = true;
-        video.playsInline = true;
-        video.srcObject = stream;
-        if (typeof video.requestPictureInPicture !== 'function') {
-            releasePipState({ video: video, stream: stream });
-            return;
-        }
-        var state = { video: video, stream: stream };
+        var state: { video: PipVideo | null, stream: MediaStream, released?: boolean } = { video: null, stream: stream };
         _pipState = state;
-        video.addEventListener('leavepictureinpicture', function () { stopPipIf(video); }, { once: true });
-        Promise.resolve(video.play()).then(function () {
-            if (_pipState !== state || typeof video.requestPictureInPicture !== 'function') return undefined;
-            return video.requestPictureInPicture();
-        }).then(function () {
-            if (_pipState === state) syncPipBtn(true);
-            else releasePipState(state);
-        }, function () {
+        var fail = function () {
             if (_pipState === state) stopPipStream();
             else releasePipState(state);
-        });
+        };
+        try {
+            var video = /** @type {PipVideo} */ ((document.createElement('video')) as PipVideo);
+            state.video = video;
+            video.muted = true;
+            video.playsInline = true;
+            video.srcObject = stream;
+            if (typeof video.requestPictureInPicture !== 'function') { fail(); return; }
+            video.addEventListener('leavepictureinpicture', function () { stopPipIf(video); }, { once: true });
+            var entered = false;
+            Promise.resolve(video.play()).then(function () {
+                if (_pipState !== state) return undefined;
+                if (typeof video.requestPictureInPicture !== 'function') { fail(); return undefined; }
+                entered = true;
+                return video.requestPictureInPicture();
+            }).then(function () {
+                if (_pipState === state && entered) syncPipBtn(true);
+                else releasePipState(state);
+            }, fail);
+        } catch (eSetup) {
+            fail();
+        }
     }
     function mountPipBtn() {
         if (typeof document === 'undefined') return;

@@ -108,6 +108,7 @@ type LmProtoFields = {
     longestTimeAlive?: number;
     mass?: number;
     massConsumed?: number | LmProtoLong;
+    _lmMassConsumedExact?: string; // local decoder metadata, never a protobuf field
     member?: LmProtoFields | null;
     mostCellsEaten?: number;
     newUserPotion?: LmProtoFields | null;

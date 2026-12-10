@@ -5782,7 +5782,7 @@ pending.push((async () => {
         cells: DCell[]; leaderboard: unknown[]; ghostCells: unknown[]; _connectSeq: number; vnr: number; vector: number[][];
         mapMinX: number; mapMaxX: number; mapMinY: number; mapMaxY: number; translateX(x: number): number; translateY(y: number): number;
         _lmSpecLb: number | null; _lmSpecLbRow: unknown; _lmSpecLbPt: DPt | null; _lmSpecCell: unknown;
-        _lmSpecLbGhost(): boolean; _lmSpecLbCheck(): void; _lmSpecCellStop(): void;
+        _lmSpecLbGhost(): (DPt & { mass?: number }) | null; _lmSpecLbCheck(): void; _lmSpecCellStop(): void;
     }
     interface DFlip { conn: DLM; x: boolean; y: boolean }
     interface DApi {
@@ -5824,7 +5824,7 @@ pending.push((async () => {
             cells: [], leaderboard: [], ghostCells: [], _connectSeq: 1, vnr: 0, vector: [[0, 0], [1, 0], [1, 1], [0, 1]],
             mapMinX: -7000, mapMaxX: 5000, mapMinY: -6000, mapMaxY: 4000,
             translateX(x: number) { return this.mapMaxX - (x - this.mapMinX); }, translateY(y: number) { return this.mapMaxY - (y - this.mapMinY); },
-            _lmSpecLb: null, _lmSpecLbRow: null, _lmSpecLbPt: null, _lmSpecCell: null, _lmSpecLbGhost: () => false,
+            _lmSpecLb: null, _lmSpecLbRow: null, _lmSpecLbPt: null, _lmSpecCell: null, _lmSpecLbGhost: () => null,
             _lmSpecLbCheck: follow._lmSpecLbCheck, _lmSpecCellStop: follow._lmSpecCellStop
         };
         ctx.legendmod = LM; ctx.drawRender = { camX: 0, camY: 0 };
@@ -5981,7 +5981,7 @@ pending.push((async () => {
                 mkAcc(4, 'Same', '#ff0000', 1300, 0, 100, 0xf0000001)
             ]);
             type BcNode = { className?: string; textContent: string; children: Array<{ textContent: string }>; firstChild: unknown; offsetWidth: number; offsetHeight: number; style: Record<string, unknown>; classList: { toggle(): void; add(): void }; setAttribute(): void; appendChild(c: { textContent: string }): unknown; removeChild(c: { textContent: string }): unknown };
-            let bcMainEl: BcNode | null = null;
+            let bcMainEl: BcNode | null = null, bcRootEl: BcNode | null = null;
             const mkBcEl = (): BcNode => {
                 const kids: Array<{ textContent: string }> = [];
                 const node: BcNode = {
@@ -5997,10 +5997,11 @@ pending.push((async () => {
             (ctx.document as { createElement(tag: string): unknown; createTextNode(t: string): unknown }).createElement = () => {
                 const el = mkBcEl();
                 return new Proxy(el, {
-                    set(t, k, v) { (t as Record<string, unknown>)[String(k)] = v; if (k === 'className' && v === 'lmd-bc-main') bcMainEl = t; return true; }
+                    set(t, k, v) { (t as Record<string, unknown>)[String(k)] = v; if (k === 'className' && v === 'lmd-bc-main') bcMainEl = t; if (k === 'id' && v === 'lm-dir-bc') bcRootEl = t; return true; }
                 });
             };
             (ctx.document as { createTextNode(t: string): unknown }).createTextNode = (t: string) => ({ textContent: String(t) });
+            const bcRootDisplay = (): unknown => bcRootEl ? bcRootEl.style.display : undefined;
             const bcMainText = (): string => bcMainEl ? bcMainEl.children.map((c) => c.textContent || '').join('') : '';
             ctx.application = { shortMassFormat: (m: number) => String(Math.round(m)) };
             LM.cells = [mkAcc(10, 'Target', '#00ff00', 200, 200, 200, 0)];
@@ -6015,6 +6016,113 @@ pending.push((async () => {
             r.frame(260);
             const provMass = bcMainText();
             (LM as unknown as { _lmSpecCell: unknown })._lmSpecCell = null;
+            /* #179 A02: leaderboard-follow uses the selected ghost's exact observation, not a
+             * visible same-name group. Execute the real emitted identity and follow methods. */
+            type AuditRow = { nick: string; id: number };
+            type AuditGhost = DPt & { mass: number; rawX?: number; cid?: number; name?: string };
+            type AuditLM = DLM & {
+                _lmGhostRows: AuditRow[]; _lmGhostRowsNext: AuditRow[] | null;
+                _lmGhostRowsSeq: number; _lmGhostRowsEpoch: number; _lmProtoEpoch?: number;
+                _lmLbConn: number; _lmSpecLbSeq: number; ghostCellsTime: number;
+            };
+            type FollowResolver = (lm: AuditLM, row: AuditRow, hint?: number) => number;
+            type ListExpired = (lm: AuditLM, time: number) => boolean;
+            type GhostHelpers = Record<string, unknown> & { lmGhostOfRow: FollowResolver; lmGhostListExpired: ListExpired };
+            const auditLM = LM as AuditLM;
+            const ga = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-ghosts.js'), 'mb-ghosts.js');
+            const names = ['lmGhostRowLevel', 'lmGhostRowOf', 'lmGhostName', 'lmGhostIsRow', 'lmGhostOfRow', '_lmGhostNickOnce', 'lmGhostAtRow', 'lmGhostOfName', 'lmGhostListExpired', 'lmGhostObsAtRow'];
+            const expiry = ga.symbol('lmGhostListExpired');
+            // Reuse the production expiry constant, rather than silently duplicating the threshold.
+            const ghostSource = rd('LMexpress/engine/core/multibox/mb-ghosts.js');
+            const maxAgeMatch = /\bLM_GHOST_LIST_MAX_AGE\s*=\s*(\d+)/.exec(ghostSource);
+            if (!maxAgeMatch) throw new Error('ghost list expiry constant missing');
+            const maxAge = Number(maxAgeMatch[1]);
+            const helpers = (new Function('var LM_GHOST_LIST_MAX_AGE=' + maxAge + ', LM_OBS_UNAVAILABLE=0, LM_OBS_RESOLVED=1, LM_OBS_AMBIGUOUS=2, LM_OBS_NEAR=3;\n' +
+                names.filter(n => n !== 'lmGhostListExpired').map(n => ga.symbol(n)).concat(expiry).join('\n') + '\nreturn {' + names.join(',') + '};') as () => GhostHelpers)();
+            Object.assign(ctx, helpers, { LM_OBS_UNAVAILABLE: 0, LM_OBS_RESOLVED: 1, LM_OBS_AMBIGUOUS: 2, LM_OBS_NEAR: 3 });
+            auditLM._lmSpecLbGhost = (new Function('lmGhostOfRow', 'lmGhostListExpired', 'return ({' + ft.symbol('_lmSpecLbGhost') + '})._lmSpecLbGhost;') as
+                (resolve: FollowResolver, expired: ListExpired) => DLM['_lmSpecLbGhost'])(helpers.lmGhostOfRow, helpers.lmGhostListExpired);
+            const rowA: AuditRow = { nick: 'Twin', id: 101 }, rowB: AuditRow = { nick: 'Twin', id: 202 }, ambiguous: AuditRow = { nick: 'Twin', id: 0 };
+            const ghostA: AuditGhost = { rawX: 10, x: 10, y: 20, mass: 100 }, ghostB: AuditGhost = { rawX: 900, x: 900, y: 20, mass: 400 };
+            const visibleA = mkAcc(10, 'Twin', '#ff0000', 10, 20, 100, 101), visibleB = mkAcc(20, 'Twin', '#0000ff', 900, 20, 200, 202);
+            const reset = (rows: AuditRow[] = [rowA, rowB], ghosts: AuditGhost[] = [ghostA, ghostB], cells: DCell[] = [visibleA, visibleB]): void => {
+                auditLM.leaderboard = rows; auditLM._lmGhostRows = rows; auditLM._lmGhostRowsNext = null;
+                auditLM._lmGhostRowsSeq = auditLM._connectSeq; auditLM._lmGhostRowsEpoch = auditLM._lmProtoEpoch || 0;
+                auditLM._lmLbConn = auditLM._connectSeq; auditLM.ghostCells = ghosts; auditLM.ghostCellsTime = Date.now();
+                auditLM.cells = cells; auditLM._lmSpecLbSeq = auditLM._connectSeq; auditLM._lmSpecCell = null;
+                auditLM._lmSpecLbPt = { x: 10, y: 20 };
+            };
+            const testFollowHud = (label: string, row: AuditRow | null, idx: number, expectedHud: string,
+                expectedX: number | null, expectedMass: number | null, mutate?: () => void): void => {
+                auditLM._lmSpecLb = idx; auditLM._lmSpecLbRow = row;
+                if (mutate) mutate();
+                const target = auditLM._lmSpecLbGhost();
+                const before = JSON.stringify([auditLM._lmSpecLb, auditLM._lmSpecLbRow, auditLM._lmSpecLbSeq, auditLM._lmSpecLbPt]);
+                r.frame(260);
+                const hud = bcMainText();
+                const after = JSON.stringify([auditLM._lmSpecLb, auditLM._lmSpecLbRow, auditLM._lmSpecLbSeq, auditLM._lmSpecLbPt]);
+                const x = target ? target.x : null;
+                const mass = target && typeof target.mass === 'number' && Number.isFinite(target.mass) ? target.mass : null;
+                check('#179 A02 leaderboard HUD: ' + label, hud === expectedHud && x === expectedX && mass === expectedMass && before === after,
+                    JSON.stringify({ hud, expectedHud, x, expectedX, mass, expectedMass, unchanged: before === after }));
+            };
+            reset(); testFollowHud('small selected', rowA, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            reset(); testFollowHud('large selected', rowB, 1, 'Twin \u00b7 400 \u00b7 #2', 900, 400);
+            reset([rowA, rowB], [ghostA, ghostB], [visibleB]); testFollowHud('only wrong visible group', rowA, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            reset([rowA, rowB], [ghostA, ghostB], []); testFollowHud('no visible groups', rowA, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            reset([rowB, rowA], [ghostB, ghostA]); testFollowHud('fresh reorder, old hint', rowA, 0, 'Twin \u00b7 100 \u00b7 #2', 10, 100);
+            reset([ambiguous, ambiguous]); testFollowHud('ambiguous identity retains only point', ambiguous, 0, 'Twin', 10, null);
+            reset(); testFollowHud('stale follow generation', rowA, 0, 'Twin', null, null, () => { auditLM._lmSpecLbSeq = auditLM._connectSeq - 1; });
+            reset(); testFollowHud('expired ghost list', rowA, 0, 'Twin', null, null, () => { auditLM.ghostCellsTime = Date.now() - maxAge - 1000; });
+            reset([rowA, rowB], [{ ...ghostA, mass: 0 }, ghostB]); testFollowHud('zero mass valid', rowA, 0, 'Twin \u00b7 0 \u00b7 #1', 10, 0);
+            reset([rowA, rowB], [{ ...ghostA, mass: NaN }, ghostB]); testFollowHud('nonfinite mass omitted', rowA, 0, 'Twin \u00b7 #1', 10, null);
+            reset(); testFollowHud('rank hotkey ghost target', null, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            reset([ambiguous, ambiguous]); testFollowHud('rank hotkey duplicate row, rank unknown', null, 0, 'Twin \u00b7 100', 10, 100);
+            reset([rowA, rowB], [{ cid: 202, name: 'Twin', x: 900, y: 20, mass: 400 }, { cid: 101, name: 'Twin', x: 10, y: 20, mass: 100 }]);
+            testFollowHud('explicit client ID reordered list', rowA, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            // Additional controls: exercise actual bracket transitions and cleanup, not only snapshot replacement.
+            const alpha: AuditRow = { nick: 'Alpha', id: 101 }, beta: AuditRow = { nick: 'Beta', id: 202 };
+            reset([alpha, beta]); testFollowHud('next board changes order, identity held', alpha, 0, 'Alpha', 10, null, () => {
+                auditLM.leaderboard = [beta, alpha]; auditLM._lmGhostRowsNext = auditLM.leaderboard as AuditRow[];
+            });
+            // A stable bracket established identity, then a later board reordered independently.
+            reset([alpha, beta]); testFollowHud('stable bracket, later board reorder', alpha, 0, 'Alpha \u00b7 100 \u00b7 #2', 10, 100, () => {
+                auditLM._lmGhostRowsNext = [alpha, beta]; auditLM.leaderboard = [beta, alpha];
+            });
+            reset([alpha, beta]); testFollowHud('stable bracket, target absent from current board', alpha, 0, 'Alpha \u00b7 100', 10, 100, () => {
+                auditLM._lmGhostRowsNext = [alpha, beta]; auditLM.leaderboard = [beta];
+            });
+            reset(); testFollowHud('old ghost observation epoch', rowA, 0, 'Twin', 10, null, () => {
+                auditLM._lmGhostRowsEpoch = (auditLM._lmProtoEpoch || 0) - 1;
+            });
+            reset(); testFollowHud('old ghost observation generation', rowA, 0, 'Twin', 10, null, () => {
+                auditLM._lmGhostRowsSeq = auditLM._connectSeq - 1;
+            });
+            reset([rowA, rowB], [{ ...ghostA, mass: -5 }, ghostB]); testFollowHud('negative mass omitted', rowA, 0, 'Twin \u00b7 #1', 10, -5);
+            reset([rowA, rowB], [{ ...ghostA, y: NaN }, ghostB]); testFollowHud('invalid placement cannot supply HUD mass', rowA, 0, 'Twin', 10, 100);
+            reset([rowA, rowB], [{ cid: 101, name: 'Twin', x: 10, y: 20, mass: 100 }, { cid: 101, name: 'Twin', x: 900, y: 20, mass: 400 }]);
+            testFollowHud('duplicate explicit identity holds point', rowA, 0, 'Twin', 10, null);
+            reset(); testFollowHud('fresh before expiry', rowA, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            auditLM.ghostCellsTime = Date.now() - maxAge - 1000;
+            auditLM._lmSpecLbCheck(); r.frame(260);
+            check('#179 A02 transition: expired follow cleared by core, HUD clears',
+                auditLM._lmSpecLb === null && auditLM._lmSpecLbRow === null && auditLM._lmSpecLbPt === null && bcMainText() === '' && bcRootDisplay() === 'none',
+                JSON.stringify({ idx: auditLM._lmSpecLb, row: auditLM._lmSpecLbRow, pt: auditLM._lmSpecLbPt, hud: bcMainText(), display: bcRootDisplay() }));
+            reset(); testFollowHud('fresh selection after expiry', rowB, 1, 'Twin \u00b7 400 \u00b7 #2', 900, 400);
+            auditLM._lmSpecLb = null; auditLM._lmSpecLbRow = null; auditLM._lmSpecLbPt = null;
+            auditLM._lmSpecCell = { id: 0, nick: 'Other', x: 40, y: 60, mass: 75, liveMassAt: Date.now(), seq: auditLM._connectSeq, provisional: false };
+            r.frame(260);
+            check('#179 A02 transition: ordinary cell-follow replaces leaderboard HUD', bcMainText() === 'Other \u00b7 75', bcMainText());
+            reset(); testFollowHud('leaderboard replaces cell-follow', rowA, 0, 'Twin \u00b7 100 \u00b7 #1', 10, 100);
+            auditLM.play = true; r.frame(260);
+            const hiddenWhilePlaying = bcRootDisplay() === 'none';
+            auditLM.play = false; auditLM.playerCellsMulti = [{}]; r.frame(260);
+            const hiddenWhileOwned = bcRootDisplay() === 'none';
+            auditLM.playerCellsMulti = []; r.frame(260);
+            check('#179 A02 transition: Broadcast HUD hidden while own cells exist, resumes in spectate',
+                hiddenWhilePlaying && hiddenWhileOwned && bcRootDisplay() === '' && bcMainText() === 'Twin \u00b7 100 \u00b7 #1',
+                JSON.stringify({ hiddenWhilePlaying, hiddenWhileOwned, display: bcRootDisplay(), hud: bcMainText() }));
+            auditLM._lmSpecLb = null; auditLM._lmSpecLbRow = null;
             const accSep = grp.length === 4 && new Set(grp.map((g) => g.key)).size === 4 && grp.some((g) => g.key === 'Same\u0001#ff0000\u0001' + 0xf0000001);
             check('#146 RA-07-05 / RA-07-07: groupCells separates accID (incl high uint32), bcSync enforces fresh same-seq liveMassAt (omits stale/provisional)',
                 accSep && freshMass === 'Target \u00b7 75' && staleMass === 'Target' && provMass === 'Target',

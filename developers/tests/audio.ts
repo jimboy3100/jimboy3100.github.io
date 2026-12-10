@@ -780,6 +780,98 @@ function createAudioEnv(opts?: {
             !!gapSpot && gapSpot.free && clear && gapSpot.x >= 96 && gapSpot.x <= 104 && gapSpot.y === 8 && !!blocked && !blocked.free);
     }
 }
+/* #179 A06-M02: nonqualifying newer playback on the same element invalidates pending duck promises and releases active duck */
+let duckA06Run: Promise<void> = Promise.resolve();
+{
+    const mkDuckCtx = () => {
+        const dCtx: Record<string, unknown> = {
+            console, Date: { now: () => 1000 },
+            defaultmapsettings: { audioDucking: true, volMaster: 1, notificationCentre: false },
+            _lmVol01: (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; },
+            lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
+            setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
+        };
+        dCtx.window = dCtx;
+        vm.createContext(dCtx);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'notifications.js'), 'utf8'), dCtx, { filename: 'notifications.js' });
+        return dCtx;
+    };
+    const mkAud = () => {
+        const a: { muted: boolean; volume: number; paused: boolean; ended: boolean; duration: number; currentTime: number; _on: Record<string, Array<() => void>>; addEventListener(n: string, f: () => void): void } = {
+            muted: false, volume: 1, paused: false, ended: false, duration: 8, currentTime: 0, _on: {},
+            addEventListener(n, f) { (a._on[n] = a._on[n] || []).push(f); }
+        };
+        return a;
+    };
+    duckA06Run = (async () => {
+        // 1. Muted newer playback invalidates old eligible promise (even if unmuted before old resolves)
+        {
+            const dCtx = mkDuckCtx();
+            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            let resolveOld: () => void = () => { };
+            const oldPlay = new Promise<void>((r) => { resolveOld = r; });
+            const a = mkAud();
+            NA2.duckPlayback(a, 'chat', oldPlay);
+            a.muted = true;
+            NA2.duckPlayback(a, 'chat', new Promise<void>(() => { }));
+            a.muted = false;
+            resolveOld();
+            await Promise.resolve();
+            check('#179 A06-M02: superseded eligible promise cannot duck after muted newer play', NA2.videoVolume(1) === 1, String(NA2.videoVolume(1)));
+        }
+        // 2. Audio ducking disabled for newer play, re-enabled before old settles
+        {
+            const dCtx = mkDuckCtx();
+            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            let resolveOld: () => void = () => { };
+            const oldPlay = new Promise<void>((r) => { resolveOld = r; });
+            const a = mkAud();
+            NA2.duckPlayback(a, 'chat', oldPlay);
+            (dCtx.defaultmapsettings as { audioDucking: boolean }).audioDucking = false;
+            NA2.duckPlayback(a, 'chat', Promise.resolve());
+            (dCtx.defaultmapsettings as { audioDucking: boolean }).audioDucking = true;
+            resolveOld();
+            await Promise.resolve();
+            check('#179 A06-M02: superseded eligible promise cannot duck after audioDucking-off newer play', NA2.videoVolume(1) === 1, String(NA2.videoVolume(1)));
+        }
+        // 3. Same element reused on non-duck channel ('effects') invalidates pending chat duck
+        {
+            const dCtx = mkDuckCtx();
+            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            let resolveOld: () => void = () => { };
+            const oldPlay = new Promise<void>((r) => { resolveOld = r; });
+            const a = mkAud();
+            NA2.duckPlayback(a, 'chat', oldPlay);
+            NA2.duckPlayback(a, 'effects', Promise.resolve());
+            resolveOld();
+            await Promise.resolve();
+            check('#179 A06-M02: reusing element for non-duck channel invalidates pending chat duck', NA2.videoVolume(1) === 1, String(NA2.videoVolume(1)));
+        }
+        // 4. Active duck is released on newer muted play, while an independent second duck keeps video ducked
+        {
+            const dCtx = mkDuckCtx();
+            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            const a1 = mkAud(), a2 = mkAud();
+            NA2.duckPlayback(a1, 'chat');
+            const v1 = NA2.videoVolume(1);
+            a1.muted = true;
+            NA2.duckPlayback(a1, 'chat');
+            const vAfterMute1 = NA2.videoVolume(1);
+            a1.muted = false;
+            NA2.duckPlayback(a1, 'chat');
+            NA2.duckPlayback(a2, 'chat');
+            a1.muted = true;
+            NA2.duckPlayback(a1, 'chat');
+            const vWithSecond = NA2.videoVolume(1);
+            a2.muted = true;
+            NA2.duckPlayback(a2, 'chat');
+            const vAfterBothMuted = NA2.videoVolume(1);
+            check('#179 A06-M02: newer muted playback releases active duck on same element without prematurely clearing other elements',
+                v1 === 0.3 && vAfterMute1 === 1 && vWithSecond === 0.3 && vAfterBothMuted === 1,
+                JSON.stringify({ v1, vAfterMute1, vWithSecond, vAfterBothMuted }));
+        }
+    })().catch((e) => check('#179 A06-M02: duckPlayback run', false, String(e)));
+}
 
 /* #146 INT-RUNTIME-06 / RA-16-06: exercise the complete notification module and its persisted preferences. */
 {
@@ -1071,6 +1163,122 @@ let pipRun: Promise<void> = Promise.resolve();
         check('#146 RA-15-04: subsequent successful PiP exit releases stream cleanly',
             bTrack.stopped === 1 && vB.srcObject === null && btnOn === false,
             JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
+        /* #179 A06-M01: synchronous setup failure, rejected/throwing play(), missing PiP after play, and stale continuation supersession */
+        const runPipCase = async (mode: 'createThrow' | 'playThrow' | 'playReject' | 'reqVanish' | 'reqThrow' | 'reqReject') => {
+            let caseBtnOn = false;
+            const caseVids: PipVid[] = [];
+            const caseTracks: Trk[] = [];
+            const caseBtn = { classList: { toggle(_c: string, on: boolean) { caseBtnOn = on; } } };
+            const caseCv = {
+                captureStream: () => {
+                    const tr: Trk = { stopped: 0, stop() { tr.stopped++; } };
+                    caseTracks.push(tr);
+                    return { tr, getTracks: () => [tr] };
+                }
+            };
+            const caseDoc: Record<string, unknown> = {
+                pictureInPictureEnabled: true,
+                pictureInPictureElement: null,
+                getElementById: (id: string) => id === 'canvas' ? caseCv : id === 'lm-pip-btn' ? caseBtn : null,
+                createElement: (t: string) => {
+                    if (t !== 'video') return { style: {}, setAttribute() { }, addEventListener() { }, appendChild() { } };
+                    if (mode === 'createThrow') throw new Error('createElement refused');
+                    const v: PipVid = {
+                        muted: false, playsInline: false, srcObject: null, paused: 0, tracks: [],
+                        play: () => {
+                            if (mode === 'playThrow') throw new Error('play refused sync');
+                            if (mode === 'playReject') return Promise.reject(new Error('play rejected'));
+                            if (mode === 'reqVanish') {
+                                return Promise.resolve().then(() => {
+                                    (v as unknown as { requestPictureInPicture?: unknown }).requestPictureInPicture = undefined;
+                                });
+                            }
+                            return Promise.resolve();
+                        },
+                        pause() { v.paused++; },
+                        requestPictureInPicture: () => {
+                            if (mode === 'reqThrow') throw new Error('pip sync refused');
+                            if (mode === 'reqReject') return Promise.reject(new Error('pip rejected'));
+                            return Promise.resolve();
+                        },
+                        addEventListener() { }
+                    };
+                    caseVids.push(v);
+                    return v;
+                },
+                head: { appendChild() { } },
+                addEventListener() { }
+            };
+            const cCtx: Record<string, unknown> = { console, document: caseDoc, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { } };
+            cCtx.window = cCtx;
+            vm.createContext(cCtx);
+            vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), cCtx, { filename: 'hudhelpers.js' });
+            let escaped = false;
+            try { (cCtx.LMHudHelpers as { togglePiP(): void }).togglePiP(); } catch (e) { escaped = true; }
+            await flush(); await flush();
+            return {
+                escaped,
+                stopped: caseTracks.length === 1 && caseTracks[0]!.stopped === 1,
+                clearedVideo: caseVids.every((v) => v.srcObject === null),
+                btnOff: caseBtnOn === false
+            };
+        };
+        const pipModes: Array<'createThrow' | 'playThrow' | 'playReject' | 'reqVanish' | 'reqThrow' | 'reqReject'> = ['createThrow', 'playThrow', 'playReject', 'reqVanish', 'reqThrow', 'reqReject'];
+        for (const m of pipModes) {
+            const r = await runPipCase(m);
+            check('#179 A06-M01 PiP cleanup (' + m + '): stops captured track cleanly with no leaked stream or active button',
+                !r.escaped && r.stopped && r.clearedVideo && r.btnOff,
+                JSON.stringify({ m, ...r }));
+        }
+        /* Stale play() continuation settling after superseding PiP B opens */
+        {
+            let resolveSlowPlay: () => void = () => { };
+            let callN = 0;
+            const sBtnState = { on: false };
+            const sVids: PipVid[] = [];
+            const sTracks: Trk[] = [];
+            const sBtn = { classList: { toggle(_c: string, on: boolean) { sBtnState.on = on; } } };
+            const sCv = {
+                captureStream: () => {
+                    const tr: Trk = { stopped: 0, stop() { tr.stopped++; } };
+                    sTracks.push(tr);
+                    return { tr, getTracks: () => [tr] };
+                }
+            };
+            const sDoc: Record<string, unknown> = {
+                pictureInPictureEnabled: true,
+                pictureInPictureElement: null,
+                getElementById: (id: string) => id === 'canvas' ? sCv : id === 'lm-pip-btn' ? sBtn : null,
+                createElement: (t: string) => {
+                    if (t !== 'video') return { style: {}, setAttribute() { }, addEventListener() { }, appendChild() { } };
+                    const idx = callN++;
+                    const v: PipVid = {
+                        muted: false, playsInline: false, srcObject: null, paused: 0, tracks: [],
+                        play: () => idx === 0 ? new Promise<void>((res) => { resolveSlowPlay = res; }) : Promise.resolve(),
+                        pause() { v.paused++; },
+                        requestPictureInPicture: () => Promise.resolve(),
+                        addEventListener() { }
+                    };
+                    sVids.push(v);
+                    return v;
+                },
+                head: { appendChild() { } },
+                addEventListener() { }
+            };
+            const sCtx: Record<string, unknown> = { console, document: sDoc, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { } };
+            sCtx.window = sCtx;
+            vm.createContext(sCtx);
+            vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), sCtx, { filename: 'hudhelpers.js' });
+            const stog = (sCtx.LMHudHelpers as { togglePiP(): void }).togglePiP;
+            stog();
+            stog();
+            await flush(); await flush();
+            resolveSlowPlay();
+            await flush(); await flush();
+            check('#179 A06-M01 stale play continuation after superseding PiP keeps B alive and stops A exactly once',
+                sTracks.length === 2 && sTracks[0]!.stopped === 1 && sTracks[1]!.stopped === 0 && sVids[1]!.srcObject !== null && sBtnState.on === true,
+                JSON.stringify({ t0: sTracks[0]?.stopped, t1: sTracks[1]?.stopped, bSrc: sVids[1]?.srcObject !== null, sBtnOn: sBtnState.on }));
+        }
     };
     pipRun = run().catch((e) => check('#146 B65: PiP run', false, String(e)));
 }
@@ -1304,7 +1512,7 @@ void sourcePaths;
         JSON.stringify({ runningBeforeReset, stoppedOnReset, forcedStops, oscs: oscs.length }));
 }
 
-testHelpers.finishPromise(Promise.all([pipRun, audioReadRun]), () => {
+testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run]), () => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);

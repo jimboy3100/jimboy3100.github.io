@@ -2133,6 +2133,7 @@
         var sig;
         if (f != null) {
             var mass: number | null = null, g;
+            var rank = lbRank(LM, f);
             if (LM && st.manual && st.manual.type === 'player') {
                 var mp = playerPos(LM, f, undefined, st.manual.color);
                 mass = mp ? mp.mass : ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0 ? g.mass : null);
@@ -2151,12 +2152,30 @@
                     mass = sc.mass;
                 }
             } else if (LM && LM._lmSpecLb != null) {
-                var lp = f ? playerPos(LM, f) : null;
-                if (lp) mass = lp.mass;
-                else if (f && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0)) mass = _obs.mass;
-                else if (f && (g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0) mass = g.mass;
+                // The camera follows a resolved row or a ghost-list rank, not a nickname group.
+                rank = 0;
+                if (!LM.play && LM.isFreeSpectate && !ghostsOld(LM)) {
+                    var li = LM._lmSpecLb;
+                    if (LM._lmSpecLbRow) {
+                        li = (LM._lmSpecLbSeq || 0) === (LM._connectSeq || 0) && typeof W.lmGhostOfRow === 'function'
+                            ? W.lmGhostOfRow(LM, LM._lmSpecLbRow, li) : -1;
+                    }
+                    var lg = li >= 0 && LM.ghostCells ? placed(LM.ghostCells[li]) : null;
+                    if (lg) {
+                        if (fin(lg.mass) && lg.mass >= 0) mass = lg.mass;
+                        // Rank is a current board observation, not the ghost array index.
+                        if (LM.leaderboard && typeof W.lmGhostIsRow === 'function') {
+                            var match = -1;
+                            for (var ri = 0; ri < LM.leaderboard.length; ri++) {
+                                if (!W.lmGhostIsRow(LM, li, LM.leaderboard[ri])) continue;
+                                if (match >= 0) { match = -1; break; }
+                                match = ri;
+                            }
+                            if (match >= 0 && rowObs(LM, match).status === W.LM_OBS_RESOLVED && _obs.at === li) rank = match + 1;
+                        }
+                    }
+                }
             }
-            var rank = lbRank(LM, f);
             if (cfg.bcName) parts.push(nickText(f));
             if (cfg.bcMass && mass !== null) parts.push(shortMass(mass));
             if (cfg.bcRank && rank) parts.push('#' + rank);

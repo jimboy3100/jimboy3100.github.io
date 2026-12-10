@@ -629,13 +629,15 @@
      * (DUCK_MS when its length is unknown, at most DUCK_MAX_MS), less when it ends or fails. */
     /** @param {NfAudio | null | undefined} audio @param {string} channel @param {Promise<void> | undefined} [p] */
     function duckPlayback(audio, channel, p) {
-        if (!audio || !settings().audioDucking || !DUCK_CHANNELS[channel])
-            return;
-        if (audio.muted || !(+audio.volume > 0))
+        if (!audio)
             return;
         var mySeq = ++duckPlaySeq;
         if (duckSeqMap)
             duckSeqMap.set(audio, mySeq);
+        if (!settings().audioDucking || !DUCK_CHANNELS[channel] || audio.muted || !(+audio.volume > 0)) {
+            release(audio);
+            return;
+        }
         var go = function () {
             if (duckSeqMap && duckSeqMap.get(audio) !== mySeq)
                 return;

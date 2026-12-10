@@ -101,6 +101,35 @@ const check = (n: string, c: unknown, info?: unknown): void => {
     check('#146 uint64 exact wire: duplicate last wins, unknown fields skip, optional scan bounded',
         duplicate._lmAllTimeScoreExact === '18446744073709551615' && lastSafe.allTimeScore === 100 && lastSafe._lmAllTimeScoreExact === undefined &&
         unknownField._lmAllTimeScoreExact === score && oversized._lmAllTimeScoreExact === undefined);
+    /* #179 A07-01: massConsumed and allTimeScore exact uint64 wire, own-account panel, XP quotient, null guard, and inspected modal */
+    {
+        const massBig = '9007199254740995', scoreBig = '9007199254740993';
+        const bothExact = decodeStats([...f(1, 1), ...f(2, massBig), ...f(3, scoreBig)]);
+        const bothMax = decodeStats([...f(2, '18446744073709551615'), ...f(3, '18446744073709551615')]);
+        const lastMassSafe = decodeStats([...f(2, massBig), ...f(2, 100), ...f(3, scoreBig)]);
+        display.call(lm, bothExact);
+        const panelBothOk = panel.includes('>game2.stAllTime</span> : ' + scoreBig + '<br/>') && panel.includes('>game2.stConsumed</span> : ' + massBig + '<br/>');
+        let lastIdentity: Record<string, unknown> | null = null;
+        ctx.lmIdentitySet = (x: Record<string, unknown>) => { lastIdentity = x; };
+        const boundary = '9007199255999999';
+        display.call(lm, decodeStats([...f(1, 1), ...f(3, boundary)]));
+        const xpExactOk = !!lastIdentity && (lastIdentity as Record<string, unknown>).LMscore === Number(BigInt(boundary) / 2000000n);
+        display.call(lm, { massConsumed: null, gamesPlayed: 0 });
+        const nullMassOk = panel.includes('>game2.stConsumed</span> : 0<br/>');
+        display.call(lm, decodeStats([...f(1, 1), ...f(2, 100), ...f(3, 200)]));
+        const safeOk = panel.includes('>game2.stAllTime</span> : 200<br/>') && panel.includes('>game2.stConsumed</span> : 100<br/>');
+        let modalMass: unknown = null;
+        const origModal = ctx.showUserStatsModal as (s: { massConsumed?: unknown }) => void;
+        ctx.showUserStatsModal = (s: { massConsumed?: unknown }) => { modalMass = s.massConsumed; origModal(s); };
+        protoStats.call(lm, { userId: 'u2', level: 1, userStats: bothExact });
+        const inspectedMassOk = modalMass === massBig && modal.innerHTML.includes(BigInt(massBig).toLocaleString());
+        check('#179 A07-01: uint64 massConsumed & allTimeScore exact wire, own panel, exact XP quotient, null mass, and inspected modal',
+            bothExact._lmMassConsumedExact === massBig && bothExact._lmAllTimeScoreExact === scoreBig &&
+            bothMax._lmMassConsumedExact === '18446744073709551615' && bothMax._lmAllTimeScoreExact === '18446744073709551615' &&
+            lastMassSafe.massConsumed === 100 && lastMassSafe._lmMassConsumedExact === undefined && lastMassSafe._lmAllTimeScoreExact === scoreBig &&
+            panelBothOk && xpExactOk && nullMassOk && safeOk && inspectedMassOk,
+            JSON.stringify({ panelBothOk, xpExactOk, nullMassOk, safeOk, inspectedMassOk, lastIdentity, modalMass }));
+    }
 }
 const J = (v: unknown): string => JSON.stringify(v);
 const rd = (o: Record<string, unknown>, k: string): unknown => o[k];
@@ -2399,7 +2428,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const text = (n: FakeNode): string => n.textContent + n.children.map(text).join(' ');
     /* the game as the owners show it, with a nick, server and token that must never be shown */
     const LMf = { play: true, playerMass: 1234.6, playerCells: [{}, {}], playerPosition: 3, nick: 'SECRET_NICK', ws: 'wss://10.0.0.1:443/?party=SECRET_PARTY&token=SECRET_TOKEN', open: true, isSocketOpen() { return LMf.open; } };
-    const unit = { player: true, active: false, playerMass: 500, playerCellIDs: [1, 2, 3], nick: 'SECRET_UNIT' };
+    const unit = { player: true, active: false, playerMass: 500, playerCellIDs: [1, 2, 3], nick: 'SECRET_UNIT', open: true, isSocketOpen() { return unit.open; } };
     const mbReg = { activeSlot: 1, get: (s: number) => (s === 1 ? LMf : s === 2 ? unit : null) };
     let ctxName = 'live', clock = 1000000, opens = 0, tid = 0;
     const listeners: Record<string, Array<() => void>> = {};
@@ -2500,10 +2529,23 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     listeners.playerDied[0]();
     run(clock + 600);
     check('obs: main dead while P2 lives and is controlled: still playing, P2\'s own mass and cells, no rank', shown().indexOf('500') >= 0 && shown().indexOf('#') < 0 && /pkg\.obs\.f\.cells 3/.test(shown()), shown());
+    /* #179 A07-04 OBS: P1 disconnected while P2 alive & open keeps playing; P2 closed with stale active flag clears mass/time */
+    LMf.open = false; unit.open = true; unit.playerMass = 321; unit.playerCellIDs = [1, 2];
+    listeners.massUpdate[0]();
+    run(clock + 600);
+    check('#179 A07-04 obs: P1 disconnected while P2 lives and is open shows P2 mass and cells',
+        shown().indexOf('321') >= 0 && /pkg\.obs\.f\.cells 2/.test(shown()), shown());
+    LMf.open = true; unit.open = false; unit.active = true;
+    listeners.disconnect[0]();
+    run(clock + 600);
+    check('#179 A07-04 obs: closed selected P2 with stale active flag does not emit stale mass or time',
+        shown().indexOf('321') < 0 && shown().indexOf('0:12') < 0, shown());
+    unit.open = false; unit.playerMass = 500; unit.playerCellIDs = [1, 2, 3];
     LMf.open = false;
     listeners.disconnect[0]();
     run(clock + 600);
     check('obs: a lost connection blanks the window at the next update', shown().trim() === '', shown());
+    unit.open = true;
     LMf.open = true; LMf.play = true; unit.active = false; mbReg.activeSlot = 1;
     ctxName = 'practice';
     listeners.connectionReady[0]();

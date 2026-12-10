@@ -1055,14 +1055,14 @@ var AwesomeMessage = root ? root.lookupType("Data") : undefined;
             return;
         stats.setup();
         var decode = stats.decode;
-        function exactScore(data) {
+        function exactStats(data) {
             /* Normal userStats is tiny. Do not scan arbitrarily large extension payloads. */
             if (data.length > 4096)
                 return null;
-            var scan = Reader.create(data), exact = null;
+            var scan = Reader.create(data), exact = {};
             while (scan.pos < scan.len) {
                 var tag = scan.uint32(), field = tag >>> 3, wire = tag & 7;
-                if (field !== 3) {
+                if (field !== 2 && field !== 3) {
                     scan.skipType(wire);
                     continue;
                 }
@@ -1088,19 +1088,26 @@ var AwesomeMessage = root ? root.lookupType("Data") : undefined;
                         carry = Math.floor(carry / 10);
                     }
                 }
-                exact = digits.reverse().join(''); // repeated singular fields: last value wins
+                if (field === 2)
+                    exact.mass = digits.reverse().join(''); // repeated singular fields: last value wins
+                else
+                    exact.score = digits.reverse().join('');
             }
             return exact;
         }
         stats.decode = function (data, length) {
             var reader = 'pos' in data ? data : Reader.create(data);
             var start = reader.pos, msg = decode.call(stats, reader, length), end = reader.pos;
-            if (typeof msg.allTimeScore === 'number' && !Number.isSafeInteger(msg.allTimeScore) &&
+            var needMass = typeof msg.massConsumed === 'number' && !Number.isSafeInteger(msg.massConsumed);
+            var needScore = typeof msg.allTimeScore === 'number' && !Number.isSafeInteger(msg.allTimeScore);
+            if ((needMass || needScore) &&
                 start >= 0 && end >= start && end <= reader.len && (length === undefined || end === start + length)) {
                 try {
-                    var exact = exactScore(reader.buf.subarray(start, end));
-                    if (exact !== null)
-                        msg._lmAllTimeScoreExact = exact;
+                    var exact = exactStats(reader.buf.subarray(start, end));
+                    if (exact && needMass && exact.mass !== undefined)
+                        msg._lmMassConsumedExact = exact.mass;
+                    if (exact && needScore && exact.score !== undefined)
+                        msg._lmAllTimeScoreExact = exact.score;
                 }
                 catch (e) { /* never reject an otherwise decoded message for optional statistics */ }
             }

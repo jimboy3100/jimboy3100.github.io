@@ -606,7 +606,7 @@
                             /* AP-15: uint32 seconds; massConsumed is uint64, passed as decoded
                              * (Long / string / number) so the modal keeps its exact digits */
                             longestTimeAlive: Number(st.userStats.longestTimeAlive) || 0,
-                            massConsumed: st.userStats.massConsumed,
+                            massConsumed: st.userStats._lmMassConsumedExact ?? st.userStats.massConsumed,
                             allTimeScore: st.userStats._lmAllTimeScoreExact ?? st.userStats.allTimeScore
                         });
                     }

@@ -500,6 +500,7 @@ interface Window {
     agarioNextXP: number;
     /* account/user-info.js (agar-config/agar-auth.js, agar-identity.js): the account */
     _lastAllTimeScore: number;
+    _lastAllTimeScoreExact?: string | undefined;
     agarioID: string;
     agarioProfileName: string;
     expandingLandUID: string;

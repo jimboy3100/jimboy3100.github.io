@@ -165,22 +165,35 @@
         var E = window.LMEvents, api = E && E.api, LM = window.legendmod || null;
         var ctx: LmEventContext = api ? api.getContext() : 'live';
         var living = typeof lmMbLiving === 'function' ? lmMbLiving() : (api && api.isPlaying() ? 1 : 0);
+        /* the player you control (lmMbPlayers.activeSlot: 1 the main player, 2-6 a unit) */
+        var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
+        var slot = reg && +reg.activeSlot >= 1 ? +reg.activeSlot : 1;
+        var p = slot > 1 && reg ? reg.get(slot) : LM;
+        var current = !!p && (p === LM || (typeof lmMbUnitValid === 'function' ? lmMbUnitValid(p) : !!reg && reg.get(slot) === p));
+        var alive = current && !!p && (typeof lmMbAlive === 'function' ? lmMbAlive(p) : p === LM && !!LM && !!LM.play);
+        var hasOpenSock = function (o: { isSocketOpen?: () => boolean; socket?: { readyState?: number } | null } | null | undefined): boolean {
+            return !!o && (typeof o.isSocketOpen === 'function' ? o.isSocketOpen() : !!o.socket && o.socket.readyState === 1);
+        };
+        var selectedOpen = ctx !== 'live' || hasOpenSock(p);
+        var livingOpen = ctx !== 'live' ||
+            (!!LM && hasOpenSock(LM) && (typeof lmMbAlive === 'function' ? lmMbAlive(LM) : !!LM.play)) ||
+            (!!reg && typeof reg.get === 'function' && [2, 3, 4, 5, 6].some(function (k) {
+                var u = reg!.get(k);
+                return !!u && (typeof lmMbUnitValid !== 'function' || lmMbUnitValid(u)) &&
+                    (typeof lmMbAlive === 'function' ? lmMbAlive(u) : false) && hasOpenSock(u);
+            }));
         var state: ObsState;
-        if (ctx === 'live' && LM && typeof LM.isSocketOpen === 'function' && !LM.isSocketOpen()) state = 'disconnected';
-        else if (living > 0) state = 'playing';
+        if (alive && selectedOpen) state = 'playing';
+        else if (ctx === 'live' && !livingOpen && (living === 0 || !LM || typeof LM.isSocketOpen !== 'function' || !LM.isSocketOpen() || selectedOpen === false)) state = 'disconnected';
+        else if (living > 0 && livingOpen) state = 'playing';
         else {
             var ss = typeof lmSessionType === 'function' ? lmSessionType() : '';
             state = ss === 'spectate' || ss === 'worldSpectate' ? 'spectating' : 'menu';
         }
         var raw: ObsRaw = { context: ctx, state: state, mass: null, rank: null, cells: null, aliveMs: null, slot: null, living: living };
         if (state !== 'playing' || !LM) return raw;
-        /* the player you control (lmMbPlayers.activeSlot: 1 the main player, 2-6 a unit) */
-        var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
-        var slot = reg && +reg.activeSlot >= 1 ? +reg.activeSlot : 1;
-        var p = slot > 1 && reg ? reg.get(slot) : LM;
         raw.slot = slot;
-        var alive = !!p && (typeof lmMbAlive === 'function' ? lmMbAlive(p) : p === LM && !!LM.play);
-        if (!p || !alive) return raw;
+        if (!p || !alive || !selectedOpen) return raw;
         if (p === LM) {
             raw.mass = LM.playerMass;
             raw.cells = LM.playerCells ? LM.playerCells.length : null;

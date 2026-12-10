@@ -8,33 +8,47 @@
     var application = window.application;
     window._lmMergeDescriptors(LM, {
         /**
-         * @param {{ _lmAllTimeScoreExact?: string, allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined} s
+         * @param {{ _lmAllTimeScoreExact?: string, _lmMassConsumedExact?: string, allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined} s
          */
         displayStats(s) {
             if (!s)
                 s = {}; /* guard: protobuf may not decode userStats */
-            /* allTimeScore and massConsumed are uint64 → protobuf.js returns Long objects.
-             * Convert to Number so arithmetic and template literals work correctly. */
-            var rawAllTimeScore = null;
+            /* allTimeScore and massConsumed are uint64 → protobuf.js returns Long objects (or exact decimal strings above 2^53). */
+            var numOf = function (v) {
+                return v != null && typeof v === 'object' && typeof v.toNumber === 'function'
+                    ? v.toNumber() : Number(v);
+            };
             var exactScore = s._lmAllTimeScoreExact ?? s.allTimeScore;
-            if (s.allTimeScore !== undefined && s.allTimeScore !== null) {
-                rawAllTimeScore = (typeof s.allTimeScore === 'object' && s.allTimeScore.toNumber) ? s.allTimeScore.toNumber() : Number(s.allTimeScore);
-            }
-            else if (window.application && window.application.user && window.application.user.stats && /** @type {{ allTimeScore?: unknown }} */ ((window.application.user.stats)).allTimeScore !== undefined) {
+            if (exactScore == null && window.application && window.application.user && window.application.user.stats) {
                 var cached = window.application.user.stats;
                 exactScore = cached._lmAllTimeScoreExact ?? cached.allTimeScore;
-                rawAllTimeScore = Number(cached.allTimeScore);
             }
+            var util = window.lmUtil;
+            var exact = util && typeof util.averageUint64 === 'function' ? util.averageUint64(exactScore, 1) : undefined;
+            var rawAllTimeScore = exactScore == null ? null : numOf(exactScore);
             /* Only update LMscore when we have a real positive allTimeScore.
              * rawAllTimeScore === 0 means the server sent no data or a new account —
              * do NOT overwrite a previously known score. */
-            if (rawAllTimeScore !== null && !isNaN(rawAllTimeScore) && rawAllTimeScore > 0) {
+            if (exact !== undefined) {
+                if (exact !== null && exact !== '0') {
+                    window._lastAllTimeScoreExact = exact;
+                    window._lastAllTimeScore = Number(exact);
+                    var xp = util.averageUint64(exact, 2000000);
+                    if (xp !== null)
+                        window.lmIdentitySet({ LMscore: Number(xp) }, 'user-info stats');
+                }
+            }
+            else if (rawAllTimeScore !== null && !isNaN(rawAllTimeScore) && rawAllTimeScore > 0) {
                 window._lastAllTimeScore = rawAllTimeScore;
                 window.lmIdentitySet({ LMscore: Math.trunc(rawAllTimeScore / 2000000) }, 'user-info stats');
             }
-            var allTimeScore = window._lastAllTimeScore || 0;
+            var allTimeScore = exact === undefined ? window._lastAllTimeScore || 0 :
+                (window._lastAllTimeScoreExact ?? (exact === null ? (exactScore == null ? '0' : '\u2014') : exact));
             var lmScoreVal = window.LMscore || 0;
-            var massConsumed = (typeof s.massConsumed === 'object' && s.massConsumed.toNumber) ? s.massConsumed.toNumber() : Number(s.massConsumed) || 0;
+            var massInput = s._lmMassConsumedExact ?? s.massConsumed;
+            var mass = util && typeof util.averageUint64 === 'function' ? util.averageUint64(massInput, 1) : undefined;
+            var massConsumed = mass === undefined ? (numOf(massInput) || 0) :
+                (mass === null ? (massInput == null ? '0' : '\u2014') : mass);
             var gamesPlayed = Number(s.gamesPlayed) || 0;
             var highestMass = Number(s.highestMass) || 0;
             var longestTimeAlive = Number(s.longestTimeAlive) || 0;

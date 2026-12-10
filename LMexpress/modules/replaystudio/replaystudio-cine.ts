@@ -1099,6 +1099,13 @@
         if (stateMode === 'preview') stateMode = core.REC ? 'editing' : 'inactive';
     }
 
+    function closeExportAudio(ctx: AudioContext | null): void {
+        if (!ctx) return;
+        try {
+            void Promise.resolve(ctx.close()).catch(function () { });
+        } catch (e) { }
+    }
+
     function cancelExport(reason?: string, skipTransportRestore?: boolean): void {
         var exp = activeExport;
         activeExport = null;
@@ -1112,7 +1119,7 @@
             try { if (exp.rec.state !== 'inactive') exp.rec.stop(); } catch (eS) { }
             exp.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (eT) { } });
             if (exp.audioSrc) { try { exp.audioSrc.stop(); exp.audioSrc.disconnect(); } catch (eA) { } }
-            if (exp.audioCtx) { try { void exp.audioCtx.close(); } catch (eC) { } }
+            if (exp.audioCtx) closeExportAudio(exp.audioCtx);
             restoreRuntimeState(true, !!skipTransportRestore);
         } else {
             restoreRuntimeState(false, true);
@@ -1257,12 +1264,12 @@
                     audioSetupOk = aTracks.length > 0;
                 }
             } catch (eAu) {
-                if (expAudioCtx) { try { void expAudioCtx.close(); } catch (eC) { } expAudioCtx = null; }
+                if (expAudioCtx) { closeExportAudio(expAudioCtx); expAudioCtx = null; }
                 expAudioSrc = null;
                 expGainNode = null;
             }
             if (!audioSetupOk) {
-                if (expAudioCtx) { try { void expAudioCtx.close(); } catch (eC2) { } expAudioCtx = null; }
+                if (expAudioCtx) { closeExportAudio(expAudioCtx); expAudioCtx = null; }
                 expAudioSrc = null;
                 expGainNode = null;
                 toast('warning', T('cineMusicMissingInfo'));
@@ -1274,7 +1281,7 @@
         var openedRec = openCineRecorder(stream, hasAudioTracks, 0);
         if (!openedRec) {
             stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e2) { } });
-            if (expAudioCtx) { try { void expAudioCtx.close(); } catch (e3) { } }
+            if (expAudioCtx) closeExportAudio(expAudioCtx);
             toast('warning', T('recNoSup'));
             return;
         }
@@ -1345,7 +1352,7 @@
             if (job.unwatchVis) { try { job.unwatchVis(); } catch (eU) { } }
             stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
             if (job.audioSrc) { try { job.audioSrc.stop(); job.audioSrc.disconnect(); } catch (eAS) { } }
-            if (job.audioCtx) { try { void job.audioCtx.close(); } catch (eAC) { } }
+            if (job.audioCtx) closeExportAudio(job.audioCtx);
             activeExport = null;
             if (document.hidden || !canEnterCinematic().ok || !job.completedCleanly) {
                 var abortedEarly = !job.completedCleanly && !document.hidden && canEnterCinematic().ok;
@@ -1675,11 +1682,11 @@
             if (f.size > MAX_AUDIO_BYTES) { toast('warning', T('cineAudioTooBig')); return; }
             var p = ensureProject(); if (!p) return;
             var pickedName = f.name;
-            var reqGen = ++audioImportGen, reqRec = p.recId, reqSess = sessionGen, reqExpGen = exportGen;
+            var reqGen = ++audioImportGen, reqProj = p, reqRecObj = core.REC, reqRec = p.recId, reqSess = sessionGen, reqExpGen = exportGen;
             var current = function () {
                 return !activeExport && exportGen === reqExpGen && canEnterCinematic().ok &&
                     audioImportGen === reqGen && sessionGen === reqSess &&
-                    !!curProj && curProj.recId === reqRec;
+                    curProj === reqProj && !!curProj && curProj.recId === reqRec && core.REC === reqRecObj;
             };
             Promise.resolve().then(function () { return f!.arrayBuffer(); }).then(function (buf) {
                 if (!current()) return;

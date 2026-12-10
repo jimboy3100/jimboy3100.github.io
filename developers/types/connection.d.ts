@@ -564,7 +564,7 @@ interface LmConnection {
     readonly sendSpawn2: (token: unknown) => void;
     /* LMexpress/engine/core/account/user-info.ts */
     agarExp(q: number): number;
-    displayStats(s: { _lmAllTimeScoreExact?: string; allTimeScore?: number | { toNumber?: () => number; }; massConsumed?: number | { toNumber?: () => number; }; gamesPlayed?: string | number; highestMass?: string | number; longestTimeAlive?: string | number; mostCellsEaten?: string | number; } | null | undefined): void;
+    displayStats(s: { _lmAllTimeScoreExact?: string; _lmMassConsumedExact?: string; allTimeScore?: number | { toNumber?: () => number; }; massConsumed?: number | { toNumber?: () => number; }; gamesPlayed?: string | number; highestMass?: string | number; longestTimeAlive?: string | number; mostCellsEaten?: string | number; } | null | undefined): void;
     renderUserInfoPanel(i: { displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
     updateUserInfo(i: { level?: string | number; xp?: string | number; userId?: string; realmInfo?: { realmId?: string | undefined; avatarUrl?: string | undefined; } | null; displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
     /* LMexpress/engine/core/account/user-settings.ts */

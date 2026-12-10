@@ -1458,6 +1458,204 @@ void (async function () {
             c35Ok && c36ReuseOk && c37Ok, JSON.stringify({ c35Ok, c36ReuseOk, c37Ok, zoomTag2x, draggedMoved, zoomBack1x, winMoves: (winListeners['mousemove'] || []).length, movedTo: key18?.cameraTrack?.[0]?.sourceMs }));
     }
 
+    /* 16. #179 A04-02: pending decodeAudioData cannot publish into replacement JSON project, Undo state, or replaced REC object */
+    {
+        const recKey = 'wss://eu.arena:1:50';
+        const settle = () => new Promise<void>((r) => setTimeout(r, 10));
+        const runDecodeBoundary = async (boundary: 'current' | 'json' | 'undo' | 'rec') => {
+            const storedD: Record<string, unknown> = {
+                [recKey]: {
+                    v: 1, recId: recKey, recDurMs: 20000, inMs: 0, outMs: 1000,
+                    cameraTrack: [], speedTrack: [], overlays: [],
+                    output: { preset: '720p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+                    audio: { enabled: false, fileName: '', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+                }
+            };
+            let saves = 0;
+            const envD = loadCineVm(true);
+            (envD.ctx.lmUtil as { lsGetJson: () => unknown; lsSetJson: (k: string, v: unknown) => void }).lsGetJson = () => storedD;
+            (envD.ctx.lmUtil as { lsSetJson: (k: string, v: unknown) => void }).lsSetJson = (_k: string, v: unknown) => {
+                saves++;
+                Object.assign(storedD, v as Record<string, unknown>);
+            };
+            const docD = envD.ctx.document as { createElement(t: string): unknown };
+            const origD = docD.createElement;
+            const dBtns: Array<{ textContent?: string; click(): void }> = [];
+            const dInputs: Array<{ accept?: string; files?: unknown[]; _ch?: Array<() => void> }> = [];
+            docD.createElement = function (tag: string) {
+                const n = origD.call(this, tag) as { textContent: string; accept?: string; files?: unknown[]; _ch?: Array<() => void>; click(): void; addEventListener(ev: string, fn: (ev?: unknown) => void): void };
+                if (tag === 'button') {
+                    const cbs: Array<(ev: unknown) => void> = [];
+                    n.addEventListener = function (_ev: string, fn: (ev?: unknown) => void) { cbs.push(fn); };
+                    n.click = function () { cbs.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+                    dBtns.push(n);
+                } else if (tag === 'input') {
+                    n._ch = [];
+                    n.addEventListener = function (_ev: string, fn: () => void) { n._ch!.push(fn); };
+                    dInputs.push(n);
+                }
+                return n;
+            };
+            envD.cine.mount(docD.createElement('div'));
+            const audD = dInputs.find((i) => String(i.accept || '').includes('audio'))!;
+            const jsonD = dInputs.find((i) => String(i.accept || '').includes('.json'))!;
+            const undoD = dBtns.find((b) => String(b.textContent || '') === '\u21b6')!;
+            const applyJson = async (outMs: number) => {
+                const body = JSON.stringify({
+                    v: 1, recId: recKey, recDurMs: 20000, inMs: 0, outMs,
+                    cameraTrack: [], speedTrack: [], overlays: [],
+                    output: { preset: '720p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+                    audio: { enabled: false, fileName: '', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+                });
+                jsonD.files = [{ size: body.length, text: () => Promise.resolve(body) }];
+                jsonD._ch!.forEach((f) => f());
+                await settle();
+            };
+            if (boundary === 'undo') await applyJson(1500);
+            let resolveDecode!: (buf: { duration: number; length: number; numberOfChannels: number; sampleRate: number }) => void;
+            let opened = 0, closed = 0;
+            (envD.ctx as { AudioContext?: unknown }).AudioContext = class {
+                constructor() { opened++; }
+                decodeAudioData() { return new Promise((r) => { resolveDecode = r; }); }
+                close() { closed++; return Promise.resolve(); }
+            };
+            const bytes = new Uint8Array(100).fill(7);
+            audD.files = [{ name: 'pending.wav', size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.slice().buffer as ArrayBuffer) }];
+            audD._ch!.forEach((f) => f());
+            await settle();
+            if (boundary === 'json') await applyJson(1800);
+            else if (boundary === 'undo') { undoD.click(); await settle(); }
+            else if (boundary === 'rec') { envD.coreObj.REC = Object.assign({}, envD.coreObj.REC as object); }
+            const savesBefore = saves;
+            const toastsBefore = envD.tracked.toasts.length;
+            resolveDecode({ duration: 2, length: 88200, numberOfChannels: 1, sampleRate: 44100 });
+            await settle(); await settle();
+            const proj = storedD[recKey] as { outMs: number; audio: { fileName: string } };
+            envD.cine.onDispose('left');
+            return { opened, closed, savesDelta: saves - savesBefore, toastDelta: envD.tracked.toasts.length - toastsBefore, outMs: proj.outMs, fileName: proj.audio.fileName };
+        };
+        const rCur = await runDecodeBoundary('current');
+        const rJson = await runDecodeBoundary('json');
+        const rUndo = await runDecodeBoundary('undo');
+        const rRec = await runDecodeBoundary('rec');
+        check('#179 A04-02: stale decoded AudioContext never publishes into replacement JSON, Undo state, or replaced REC',
+            rCur.opened === 1 && rCur.closed === 1 && rCur.savesDelta === 1 && rCur.fileName === 'pending.wav' &&
+            rJson.opened === 1 && rJson.closed === 1 && rJson.savesDelta === 0 && rJson.toastDelta === 0 && rJson.outMs === 1800 && rJson.fileName === '' &&
+            rUndo.opened === 1 && rUndo.closed === 1 && rUndo.savesDelta === 0 && rUndo.toastDelta === 0 && rUndo.outMs === 1000 && rUndo.fileName === '' &&
+            rRec.opened === 1 && rRec.closed === 1 && rRec.savesDelta === 0 && rRec.toastDelta === 0 && rRec.fileName === '',
+            JSON.stringify({ rCur, rJson, rUndo, rRec }));
+    }
+
+    /* 17. #179 A04 candidate 5: rejected export AudioContext.close() Promise settles without unhandledRejection across all 5 sites */
+    {
+        const recKey = 'wss://eu.arena:1:50';
+        const settle = () => new Promise<void>((r) => setTimeout(r, 10));
+        type ExpScenario = 'setup-throw' | 'no-audio-tracks' | 'ctor-fail' | 'cancel' | 'terminal';
+        const scenarios: ExpScenario[] = ['setup-throw', 'no-audio-tracks', 'ctor-fail', 'cancel', 'terminal'];
+        for (const scenario of scenarios) {
+            const injected = new Error('A04 injected export context close rejection: ' + scenario);
+            let exportPhase = false, closeCalls = 0, observed = 0;
+            const unexpected: unknown[] = [];
+            const observe = (reason: unknown) => {
+                if (reason === injected) observed++;
+                else unexpected.push(reason);
+            };
+            process.on('unhandledRejection', observe);
+            const envE = loadCineVm(true);
+            try {
+                const storedE: Record<string, unknown> = {
+                    [recKey]: {
+                        v: 1, recId: recKey, recDurMs: 20000, inMs: 0, outMs: 1000,
+                        cameraTrack: [], speedTrack: [], overlays: [],
+                        output: { preset: '720p', fps: 30, fit: 'contain', letterbox: 0, grade: 'none', hideHud: false, hideChat: true, hideNames: false, safeArea: true, cropFocusX: 0.5, cropFocusY: 0.5 },
+                        audio: { enabled: false, fileName: '', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
+                    }
+                };
+                (envE.ctx.lmUtil as { lsGetJson: () => unknown; lsSetJson: (k: string, v: unknown) => void }).lsGetJson = () => storedE;
+                (envE.ctx.lmUtil as { lsSetJson: (k: string, v: unknown) => void }).lsSetJson = (_k: string, v: unknown) => {
+                    Object.assign(storedE, v as Record<string, unknown>);
+                };
+                (envE.ctx as { removeEventListener?: unknown }).removeEventListener = () => { };
+                let clockE = 1000;
+                (envE.ctx.performance as { now: () => number }).now = () => clockE;
+                const docE = envE.ctx.document as { createElement(t: string): unknown };
+                const origE = docE.createElement;
+                const eBtns: Array<{ textContent?: string; click(): void }> = [];
+                const eInputs: Array<{ accept?: string; files?: unknown[]; _ch?: Array<() => void> }> = [];
+                docE.createElement = function (tag: string) {
+                    const n = origE.call(this, tag) as { textContent: string; accept?: string; files?: unknown[]; _ch?: Array<() => void>; click(): void; addEventListener(ev: string, fn: (ev?: unknown) => void): void; captureStream?: (fps: number) => { getTracks(): Array<{ stop(): void }>; addTrack?(tr: unknown): void } };
+                    if (tag === 'button') {
+                        const cbs: Array<(ev: unknown) => void> = [];
+                        n.addEventListener = function (_ev: string, fn: (ev?: unknown) => void) { cbs.push(fn); };
+                        n.click = function () { cbs.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+                        eBtns.push(n);
+                    } else if (tag === 'input') {
+                        n._ch = [];
+                        n.addEventListener = function (_ev: string, fn: () => void) { n._ch!.push(fn); };
+                        eInputs.push(n);
+                    } else if (tag === 'canvas' && typeof n.captureStream === 'function') {
+                        const origCap = n.captureStream;
+                        n.captureStream = function (fps: number) {
+                            const s = origCap.call(this, fps);
+                            if (typeof s.addTrack !== 'function') s.addTrack = () => { };
+                            return s;
+                        };
+                    }
+                    return n;
+                };
+                (envE.ctx as { AudioContext?: unknown }).AudioContext = class {
+                    private readonly exporting = exportPhase;
+                    currentTime = 0;
+                    decodeAudioData() { return Promise.resolve({ duration: 2, length: 88200, numberOfChannels: 1, sampleRate: 44100 }); }
+                    createMediaStreamDestination() {
+                        if (scenario === 'setup-throw') throw new Error('injected setup');
+                        return { stream: { getAudioTracks: () => scenario === 'no-audio-tracks' ? [] : [{ stop() { } }] } };
+                    }
+                    createGain() { return { gain: { setValueAtTime() { }, linearRampToValueAtTime() { } }, connect() { } }; }
+                    createBufferSource() { return { connect() { }, start() { }, stop() { }, disconnect() { } }; }
+                    resume() { return Promise.resolve(); }
+                    close() {
+                        if (!this.exporting) return Promise.resolve();
+                        closeCalls++;
+                        return Promise.reject(injected);
+                    }
+                };
+                envE.cine.mount(docE.createElement('div'));
+                const audE = eInputs.find((i) => String(i.accept || '').includes('audio'))!;
+                const expE = eBtns.find((b) => String(b.textContent || '').includes('cineExportVideo'))!;
+                const bytes = new Uint8Array(100).fill(7);
+                audE.files = [{ name: 'loaded.wav', size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.slice().buffer as ArrayBuffer) }];
+                audE._ch!.forEach((f) => f());
+                await settle(); await settle();
+                exportPhase = true;
+                if (scenario === 'ctor-fail') envE.tracked.recCtorThrows = true;
+                expE.click();
+                const started = envE.cine.isBusy();
+                if (scenario === 'terminal') {
+                    const runLast = () => {
+                        const id = Array.from(envE.rafQueue.keys()).at(-1)!;
+                        const fn = envE.rafQueue.get(id)!;
+                        envE.rafQueue.delete(id);
+                        fn();
+                    };
+                    runLast();
+                    clockE += 2000;
+                    runLast();
+                } else if (scenario !== 'ctor-fail') {
+                    envE.cine.cancel();
+                }
+                await settle(); await settle();
+                check('#179 A04 export AudioContext.close() rejection settles (' + scenario + ')',
+                    (scenario === 'ctor-fail' ? !started : started) && !envE.cine.isBusy() && closeCalls === 1 && observed === 0,
+                    JSON.stringify({ scenario, started, busy: envE.cine.isBusy(), closeCalls, observed }));
+                if (unexpected.length) throw unexpected[0];
+            } finally {
+                process.removeListener('unhandledRejection', observe);
+                envE.cine.onDispose('left');
+            }
+        }
+    }
+
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);

@@ -546,6 +546,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (window.legendmod) {
             window.legendmod._lmAccountResponseEpoch = (window.legendmod._lmAccountResponseEpoch || 0) + 1;
         }
+        window._lastAllTimeScore = 0;
+        window._lastAllTimeScoreExact = undefined;
         (window as { serverEquippedSkinId?: string | undefined }).serverEquippedSkinId = undefined;
         window._lmSkinEquipId = null;
         window._lmSkinEquipTime = 0;
@@ -1045,6 +1047,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
              * back to agarioLEVEL and the guest's XP bar showed the old account's level again */
             window.lmIdentitySet({ LMscore: 0, agarioLEVEL: 0, agarioXP: 0, agarioNextXP: 0 }, 'logout');
             window._lastAllTimeScore = 0;
+            window._lastAllTimeScoreExact = undefined;
             try { localStorage.removeItem('LMscore'); } catch (e) { }
             if (typeof window.updateLegendXpPanel === 'function') {
                 window.updateLegendXpPanel();

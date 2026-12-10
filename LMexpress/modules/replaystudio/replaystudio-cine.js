@@ -1163,6 +1163,14 @@
         if (stateMode === 'preview')
             stateMode = core.REC ? 'editing' : 'inactive';
     }
+    function closeExportAudio(ctx) {
+        if (!ctx)
+            return;
+        try {
+            void Promise.resolve(ctx.close()).catch(function () { });
+        }
+        catch (e) { }
+    }
     function cancelExport(reason, skipTransportRestore) {
         var exp = activeExport;
         activeExport = null;
@@ -1201,12 +1209,8 @@
                 }
                 catch (eA) { }
             }
-            if (exp.audioCtx) {
-                try {
-                    void exp.audioCtx.close();
-                }
-                catch (eC) { }
-            }
+            if (exp.audioCtx)
+                closeExportAudio(exp.audioCtx);
             restoreRuntimeState(true, !!skipTransportRestore);
         }
         else {
@@ -1389,10 +1393,7 @@
             }
             catch (eAu) {
                 if (expAudioCtx) {
-                    try {
-                        void expAudioCtx.close();
-                    }
-                    catch (eC) { }
+                    closeExportAudio(expAudioCtx);
                     expAudioCtx = null;
                 }
                 expAudioSrc = null;
@@ -1400,10 +1401,7 @@
             }
             if (!audioSetupOk) {
                 if (expAudioCtx) {
-                    try {
-                        void expAudioCtx.close();
-                    }
-                    catch (eC2) { }
+                    closeExportAudio(expAudioCtx);
                     expAudioCtx = null;
                 }
                 expAudioSrc = null;
@@ -1419,12 +1417,8 @@
                 tr.stop();
             }
             catch (e2) { } });
-            if (expAudioCtx) {
-                try {
-                    void expAudioCtx.close();
-                }
-                catch (e3) { }
-            }
+            if (expAudioCtx)
+                closeExportAudio(expAudioCtx);
             toast('warning', T('recNoSup'));
             return;
         }
@@ -1515,12 +1509,8 @@
                 }
                 catch (eAS) { }
             }
-            if (job.audioCtx) {
-                try {
-                    void job.audioCtx.close();
-                }
-                catch (eAC) { }
-            }
+            if (job.audioCtx)
+                closeExportAudio(job.audioCtx);
             activeExport = null;
             if (document.hidden || !canEnterCinematic().ok || !job.completedCleanly) {
                 var abortedEarly = !job.completedCleanly && !document.hidden && canEnterCinematic().ok;
@@ -1943,11 +1933,11 @@
             if (!p)
                 return;
             var pickedName = f.name;
-            var reqGen = ++audioImportGen, reqRec = p.recId, reqSess = sessionGen, reqExpGen = exportGen;
+            var reqGen = ++audioImportGen, reqProj = p, reqRecObj = core.REC, reqRec = p.recId, reqSess = sessionGen, reqExpGen = exportGen;
             var current = function () {
                 return !activeExport && exportGen === reqExpGen && canEnterCinematic().ok &&
                     audioImportGen === reqGen && sessionGen === reqSess &&
-                    !!curProj && curProj.recId === reqRec;
+                    curProj === reqProj && !!curProj && curProj.recId === reqRec && core.REC === reqRecObj;
             };
             Promise.resolve().then(function () { return f.arrayBuffer(); }).then(function (buf) {
                 if (!current())
