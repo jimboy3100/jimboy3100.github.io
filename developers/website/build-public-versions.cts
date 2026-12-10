@@ -255,6 +255,8 @@ function extractProjectPage(html:string,scope:string,url:string,archival:boolean
         const chunks=projectChunks(body);
         for(const [i,part] of chunks.entries()){
             if(part.length<12||seen.has(part))continue;
+            // This clan menu lists section names, not an editorial answer.
+            if(scope==='Legend Clan'&&/^our roots & goals\s+welcome message$/i.test(part.trim()))continue;
             seen.add(part);
             output.push({title:(scope+': '+heading+(chunks.length>1?' (part '+(i+1)+')':'')).slice(0,230),
                 body:part,scope,url,archival});
