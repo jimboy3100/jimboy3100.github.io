@@ -185,6 +185,7 @@ if (!window.recovery) {
         var altIdx = -1;
         var altRoomBufs = {};
         var altStateBufs = {};
+        var altSpfxBuf = null;
         var lmTabId = ((Math.random() * 0xFFFF) | 0) || 1;
         var altPingSeq = 0;
         var masterPeers = {};
@@ -334,6 +335,36 @@ if (!window.recovery) {
                     return false;
             }
         }
+        function isValidSpfxId(s) {
+            if (!s || s.length > 64)
+                return false;
+            var parts = s.split(';');
+            if (parts.length > 2)
+                return false;
+            for (var i = 0; i < parts.length; i++) {
+                var part = parts[i];
+                if (!part || part.length > 32 || !/^[A-Za-z0-9_]+$/.test(part))
+                    return false;
+            }
+            return true;
+        }
+        function isValidSpfxPacket(view) {
+            if (view.byteLength < 2 || view.getUint8(0) !== 46)
+                return false;
+            var slen = view.getUint8(1);
+            if (slen > 64 || view.byteLength !== 2 + slen)
+                return false;
+            if (slen === 0)
+                return true;
+            var s = '';
+            for (var i = 0; i < slen; i++) {
+                var b = view.getUint8(2 + i);
+                if (b > 127)
+                    return false;
+                s += String.fromCharCode(b);
+            }
+            return isValidSpfxId(s);
+        }
         function hasRoomRegBuf() {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
         }
@@ -473,6 +504,36 @@ if (!window.recovery) {
                 return false;
             }
         }
+        function sendAltSpfx(data) {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
+                return false;
+            var view = new DataView(data);
+            if (!isValidSpfxPacket(view))
+                return false;
+            altSpfxBuf = data.slice(0);
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt))
+                return false;
+            if ((alt.bufferedAmount || 0) > 262144)
+                return false;
+            try {
+                if (!self._lmAltFullMode && self.cached && self.cached[10] && !alt._lmSpfxNickSent) {
+                    alt.send(self.cached[10].buffer);
+                    alt._lmSpfxNickSent = true;
+                }
+                alt.send(altSpfxBuf);
+                return true;
+            }
+            catch (e) {
+                if (alt.readyState < 2) {
+                    try {
+                        alt.close();
+                    }
+                    catch (eClose) { }
+                }
+                return false;
+            }
+        }
         function replayAltExtras(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
@@ -497,6 +558,16 @@ if (!window.recovery) {
             }
             if (sentAll && seqSnap > 0 && seqSnap === roomSeq && hasRoomRegBuf()) {
                 altRoomReadySeq = seqSnap;
+                if (altSpfxBuf) {
+                    try {
+                        if (self.cached && self.cached[10] && !so._lmSpfxNickSent) {
+                            so.send(self.cached[10].buffer);
+                            so._lmSpfxNickSent = true;
+                        }
+                        so.send(altSpfxBuf);
+                    }
+                    catch (e) { }
+                }
             }
         }
         function replayAltFull(so) {
@@ -563,6 +634,12 @@ if (!window.recovery) {
                 catch (e) {
                     return;
                 }
+            }
+            if (altSpfxBuf && altRoomReadySeq === seqSnap) {
+                try {
+                    so.send(altSpfxBuf);
+                }
+                catch (e) { }
             }
             try {
                 so.send(new Uint8Array([4]).buffer);
@@ -658,6 +735,11 @@ if (!window.recovery) {
                     if (altRoomBufs[44])
                         try {
                             so.send(altOp44Packet(altRoomBufs[44]));
+                        }
+                        catch (e) { }
+                    if (altSpfxBuf)
+                        try {
+                            so.send(altSpfxBuf);
                         }
                         catch (e) { }
                 }
@@ -775,6 +857,7 @@ if (!window.recovery) {
             altRoomReadySeq = -1;
             pendingMasterExtras = {};
             pendingMasterExtrasCount = 0;
+            altSpfxBuf = null;
             if (window.ogarioWS === self)
                 window.ogarioWS = null;
         };
@@ -1085,6 +1168,17 @@ if (!window.recovery) {
                             self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
                         }
                         return;
+                    case 46:
+                        if (!isAltSock)
+                            return;
+                        if (!this._lmProtoReady && self._lmAltFullMode)
+                            return;
+                        if (message.byteLength < 11)
+                            return;
+                        if (typeof self.settedOnmsg === 'function') {
+                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
+                        }
+                        return;
                     case 246:
                         if (isAltSock && message.byteLength >= 5) {
                             var pong = new Uint8Array(5);
@@ -1151,6 +1245,9 @@ if (!window.recovery) {
         this.sendExtPos30Now = function (data) {
             return sendAltExtPos30(data);
         }.bind(this);
+        this.sendSpfxNow = function (data) {
+            return sendAltSpfx(data);
+        }.bind(this);
         this.send = function (data) {
             var message = new DataView(data);
             if (self._lmClosed || !message.byteLength)
@@ -1159,6 +1256,10 @@ if (!window.recovery) {
             if (opcode === 45) {
                 if (isLmOutgoingWave(message))
                     self.sendWaveNow(data);
+                return;
+            }
+            if (opcode === 46) {
+                sendAltSpfx(data);
                 return;
             }
             if (opcode === 30 && message.byteLength !== 17) {
@@ -1230,7 +1331,7 @@ if (!window.recovery) {
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44)
+                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && altSpfxBuf !== null))
                         return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
@@ -1337,6 +1438,7 @@ if (!window.recovery) {
                 so._lmOpened = false;
                 so._lmProtoReady = false;
                 so._lmAliasSentPid = 0;
+                so._lmSpfxNickSent = false;
                 so._lmConnGen = ++_lmRelaySockSeq;
                 so._lmProtoTimer = null;
                 so._lmEchoTimer = null;
@@ -1490,6 +1592,7 @@ if (!window.recovery) {
                     so._lmOpened = false;
                     so._lmProtoReady = false;
                     so._lmAliasSentPid = 0;
+                    so._lmSpfxNickSent = false;
                     so.playerID = 0;
                     if (isAlt) {
                         altRoomReadySeq = -1;

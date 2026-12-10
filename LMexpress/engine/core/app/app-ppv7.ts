@@ -162,6 +162,9 @@
                 this._lmRelaySlowPoll = null;
                 this._lmRelayRetries = 0;
                 this._lmRelayReconnecting = false;
+                this._lmRemoteEffects = Object.create(null);
+                this._lmSpfxLastSent = null;
+                if (typeof this._lmApplySpfxBindings === 'function') this._lmApplySpfxBindings();
             }
             if (this.socket) {
                 this.socket.onmessage = null;
@@ -410,6 +413,11 @@
                         waveMeta && waveMeta.waveRoomSeq,
                         waveMeta && waveMeta.waveRelayGen
                     );
+                    break;
+
+                case 46:
+                    if (waveMeta && waveMeta.route !== 'agile') return;
+                    this.readSpecialEffect(message);
                     break;
 
                 case 96:
@@ -1172,6 +1180,10 @@
         },
         sendPlayerNick() {
             this.sendPlayerData(10, 'lastSentNick', ogarcopythelb.nick);
+            if (typeof this._lmApplySpfxBindings === 'function' && this._lmLocalSpfx) {
+                this._lmApplySpfxBindings();
+                this.syncSpecialEffect(true);
+            }
         },
         sendPlayerClanTag() {
             this.sendPlayerData(11, 'lastSentClanTag', ogarcopythelb.clanTag);
@@ -1256,6 +1268,14 @@
             this._lmSentBgpi = -1;
             this._lmSentExtras = undefined;
             this.sendDeltaRoom();
+            var nextSrv = String(this.serverToken || '');
+            if (this._lmSpfxServerKey !== nextSrv) {
+                this._lmSpfxServerKey = nextSrv;
+                this._lmRemoteEffects = Object.create(null);
+                this._lmSpfxLastSent = null;
+                if (typeof this._lmApplySpfxBindings === 'function') this._lmApplySpfxBindings();
+                if (this._lmLocalSpfx) this.syncSpecialEffect(true);
+            }
         },
         sendDeltaRoom() {
             var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
@@ -1278,6 +1298,7 @@
             this._lmSentBgpi = -1;
             this._lmSentExtras = undefined;
             this.sendDeltaRoom();
+            if (this._lmLocalSpfx) this.syncSpecialEffect(false);
             //
             if (window._lmRecLive && window.RecordedArenasSpecifications[String(window.temporaryRecordedProtocol)]) {
                 window.RecordedArenasSpecifications[String(window.temporaryRecordedProtocol)][3] = application.lastSentNick
@@ -1470,22 +1491,197 @@
                 window.legendmod.sendMessage(view);
             } catch (err) { }
         },
-        sendSocket3Info(type, message) {
-            var temp = {
-                com: "info",
-                com2: type,
-                id: window.unescape(window.encodeURIComponent(application.lastSentNick)),
-                x: message,
-            };
-            if (Socket3 && Socket3.readyState === 1) {
-                try {
-                    Socket3.send(JSON.stringify({
-                        "toH": $("#server-token").val() + "3",
-                        "msg": temp
-                    }));
-                } catch (e) { }
+        _lmIsSpfxFormatValid(id) {
+            if (typeof id !== 'string' || !id || id.length > 64) return false;
+            var parts = id.split(';');
+            if (parts.length > 2) return false;
+            for (var i = 0; i < parts.length; i++) {
+                if (!/^[A-Za-z0-9_]{1,32}$/.test(parts[i])) return false;
             }
-            this.sendChatInvisibleData(temp);
+            return true;
+        },
+        _lmSpfxCatalogReady() {
+            if (!this._lmSpfxCatalog) {
+                var map: Record<string, true> = Object.create(null);
+                var names = 'AbsolutVodka BabyBoss Bird BobMarley Butterfly Byzantium Chemistry ChristmasTree Close Coffee Ddev DeadTable Eagle Earth Einstein Flag4July FootStep Forever Forever2 Forever3 Forward Gladiator HappyNewYear Hat Heart Hero Hero1 Hero2 Japan Japan2 JellyFish Kebab Key King LegendClan LegendHeroes Mask Meditation MetalOfHonor Moderator Mouse PanicAtDisco PeaceMaker Police Police2 RedArrow SantaHat Shiro Smoke Splash SunGlasses Survivor Sword ThanksGivings Tiger Turtle Unrest USA Vip WhiteArrow Youtube'.split(' ');
+                for (var i = 0; i < names.length; i++) map[names[i]] = true;
+                this._lmSpfxCatalog = map;
+            }
+            return true;
+        },
+        _lmIsSpfxIdValid(id) {
+            if (!this._lmIsSpfxFormatValid(id)) return false;
+            this._lmSpfxCatalogReady();
+            var cat = this._lmSpfxCatalog!;
+            var anim = typeof animatedskins !== 'undefined' && animatedskins ? animatedskins : null;
+            var parts = id.split(';');
+            for (var i = 0; i < parts.length; i++) {
+                var p = parts[i];
+                var okStatic = !!cat[p];
+                var sk = anim && p !== '__proto__' && p !== 'constructor' && Object.prototype.hasOwnProperty.call(anim, p) ? anim[p] : null;
+                var okAnim = !!(sk && sk.id === p && sk.frames && sk.frames.length);
+                if (!okStatic && !okAnim) return false;
+            }
+            return true;
+        },
+        _lmCanUseSpecialEffect(effectId) {
+            if (!this._lmIsSpfxIdValid(effectId)) return false;
+            var parts = effectId.split(';');
+            var freeList = 'Byzantium LegendHeroes LegendClan HappyNewYear ThanksGivings ChristmasTree SantaHat Flag4July'.split(' ');
+            var animFree = typeof window !== 'undefined' && Array.isArray(window.tempAnimatedCoolArray) ? window.tempAnimatedCoolArray : [];
+            var hasLic = typeof window !== 'undefined' && !!window.proLicenceUID;
+            var nick = typeof $ === 'function' ? String($('#nick').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || '');
+            var tag = typeof $ === 'function' ? String($('#clantag').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.clanTag) || '');
+            var lcTag = typeof window !== 'undefined' && typeof window.clanTagLc === 'string' ? window.clanTagLc : '';
+            var hasClan = Boolean(nick.indexOf('\u2104') >= 0 && lcTag && (tag === lcTag || (typeof atob === 'function' && (function () { try { return tag === atob(lcTag); } catch (e) { return false; } })())));
+            for (var i = 0; i < parts.length; i++) {
+                var p = parts[i];
+                if (hasClan || hasLic || freeList.indexOf(p) >= 0 || animFree.indexOf(p) >= 0) continue;
+                return false;
+            }
+            return true;
+        },
+        _lmSetSpfxSlot(nick, eff) {
+            if (!nick || nick === '__proto__') return;
+            var sp = typeof SpecialEffectPlayers !== 'undefined' ? SpecialEffectPlayers : null;
+            var anim = typeof animatedskins !== 'undefined' ? animatedskins : null;
+            var animPart = '';
+            if (eff && anim) {
+                var parts = eff.split(';');
+                for (var i = 0; i < parts.length; i++) {
+                    var part = parts[i];
+                    var entry = part && part !== '__proto__' && part !== 'constructor' && Object.prototype.hasOwnProperty.call(anim, part) ? anim[part] : null;
+                    if (entry && entry.id === part && entry.frames && entry.frames.length) { animPart = part; break; }
+                }
+            }
+            if (eff) {
+                if (sp) sp[nick] = eff;
+                if (animPart && typeof animateCustomSkin === 'function') {
+                    animateCustomSkin(nick, animPart);
+                } else if (anim && Object.prototype.hasOwnProperty.call(anim, nick)) {
+                    var curA = anim[nick];
+                    if (!curA || curA.id !== nick) anim[nick] = null;
+                }
+            } else {
+                if (sp) delete sp[nick];
+                if (anim && Object.prototype.hasOwnProperty.call(anim, nick)) {
+                    var prevA = anim[nick];
+                    if (!prevA || prevA.id !== nick) anim[nick] = null;
+                }
+            }
+        },
+        _lmApplySpfxBindings() {
+            var desired: Record<string, string> = Object.create(null);
+            var rem = this._lmRemoteEffects;
+            if (rem) {
+                for (var key in rem) {
+                    if (!Object.prototype.hasOwnProperty.call(rem, key)) continue;
+                    var rec = rem[key];
+                    if (!rec || !rec.effect) continue;
+                    var resolvedNick = rec.nick;
+                    if (typeof this.checkPlayerID === 'function') {
+                        var ti = rec.deltaPid ? this.checkPlayerID(rec.deltaPid) : null;
+                        if (ti === null && rec.pid) ti = this.checkPlayerID(rec.pid);
+                        if (ti !== null && this.teamPlayers && this.teamPlayers[ti] && this.teamPlayers[ti].nick) {
+                            resolvedNick = this.teamPlayers[ti].nick;
+                        }
+                    }
+                    if (!resolvedNick || resolvedNick === '__proto__') continue;
+                    /* First active sender owns the display slot so duplicate nicks never overwrite one another */
+                    if (!desired[resolvedNick]) desired[resolvedNick] = rec.effect;
+                }
+            }
+            var localNick = String(this.lastSentNick || (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || (typeof $ === 'function' ? $('#nick').val() : '') || '');
+            var localEff = this._lmLocalSpfx || '';
+            if (localNick && localNick !== '__proto__' && localEff) {
+                desired[localNick] = localEff;
+            }
+            if (this._lmLocalSpfxNick && this._lmLocalSpfxNick !== localNick && this._lmLocalSpfxNick !== '__proto__') {
+                if (!desired[this._lmLocalSpfxNick]) this._lmSetSpfxSlot(this._lmLocalSpfxNick, '');
+            }
+            this._lmLocalSpfxNick = localNick;
+            var prev = this._lmAppliedSpfxNicks;
+            if (prev) {
+                for (var oldNick in prev) {
+                    if (!Object.prototype.hasOwnProperty.call(prev, oldNick)) continue;
+                    if (!desired[oldNick]) this._lmSetSpfxSlot(oldNick, '');
+                }
+            }
+            for (var nk in desired) {
+                if (!Object.prototype.hasOwnProperty.call(desired, nk)) continue;
+                this._lmSetSpfxSlot(nk, desired[nk]);
+            }
+            this._lmAppliedSpfxNicks = desired;
+        },
+        setLocalSpecialEffect(effectId) {
+            var next = typeof effectId === 'string' && effectId && effectId !== 'null' ? effectId.trim() : '';
+            if (next && !this._lmIsSpfxIdValid(next)) return false;
+            var hadPending = !!(this._lmSpfxPendingSync || this._lmLocalSpfx);
+            this._lmLocalSpfx = next;
+            if (next || hadPending) this._lmSpfxPendingSync = true;
+            this._lmApplySpfxBindings();
+            this.syncSpecialEffect(false);
+            return true;
+        },
+        syncSpecialEffect(force) {
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on)) return false;
+            var curEff = this._lmLocalSpfx || '';
+            if (!force && this._lmSpfxLastSent === curEff && !this._lmSpfxPendingSync) return true;
+            var rw = window.ogarioWS;
+            if (!rw || this.socket !== rw || typeof rw.sendSpfxNow !== 'function') return false;
+            if (!force && !curEff && this._lmSpfxLastSent == null && !this._lmSpfxPendingSync) return false;
+            var buf = new ArrayBuffer(2 + curEff.length);
+            var view = new DataView(buf);
+            view.setUint8(0, 46);
+            view.setUint8(1, curEff.length & 0xFF);
+            for (var i = 0; i < curEff.length; i++) view.setUint8(2 + i, curEff.charCodeAt(i) & 0x7F);
+            var ok = rw.sendSpfxNow(buf);
+            if (ok) {
+                this._lmSpfxLastSent = curEff;
+                this._lmSpfxPendingSync = false;
+            }
+            return ok;
+        },
+        readSpecialEffect(view) {
+            if (!view || view.byteLength < 11 || view.getUint8(0) !== 46) return;
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay') return;
+            var senderPid = view.getUint32(1, true);
+            if (!senderPid) return;
+            var deltaPid = view.getUint32(5, true);
+            var nickLen = view.getUint8(9);
+            if (nickLen > 64 || 10 + nickLen + 1 > view.byteLength) return;
+            var effLen = view.getUint8(10 + nickLen);
+            if (effLen > 64 || 10 + nickLen + 1 + effLen !== view.byteLength) return;
+            var nickBytes = new Uint8Array(view.buffer, view.byteOffset + 10, nickLen);
+            var nick = '';
+            if (nickLen > 0) {
+                if (typeof TextDecoder === 'function') {
+                    nick = new TextDecoder('utf-8').decode(nickBytes);
+                } else {
+                    for (var ni = 0; ni < nickBytes.length; ni++) nick += String.fromCharCode(nickBytes[ni]);
+                }
+            }
+            var eff = '';
+            if (effLen > 0) {
+                for (var ei = 0; ei < effLen; ei++) {
+                    var b = view.getUint8(10 + nickLen + 1 + ei);
+                    if (b > 127) return;
+                    eff += String.fromCharCode(b);
+                }
+                if (!this._lmIsSpfxIdValid(eff)) return;
+            }
+            var map = this._lmRemoteEffects || (this._lmRemoteEffects = Object.create(null));
+            if (effLen === 0) delete map[senderPid];
+            else map[senderPid] = { pid: senderPid, deltaPid: deltaPid, nick: nick, effect: eff };
+            this._lmApplySpfxBindings();
+        },
+        sendSocket3Info(type, message) {
+            if (type === 'spfc') {
+                this.setLocalSpecialEffect(typeof message === 'string' ? message : null);
+                return;
+            }
         },
         sendSocket3Position() {
             if (ogario.play) {

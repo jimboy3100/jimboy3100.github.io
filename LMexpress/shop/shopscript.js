@@ -96,16 +96,18 @@ function _lmShopWindowHandlers() {
                     document.getElementsByClassName("skins-wrapper")[4].children[0].remove();
                     toastr.info(lmT('shop.erased'));
                 }
-                SpecialEffectPlayers[application.lastSentNick] = null;
-                //
-                animatedskins[application.lastSentNick] = null;
-                //
-                /* setItem(null) stored the text "null"; a blocked storage threw here and the server was not told (no remove helper in lmUtil) */
+                /* setItem(null) stored the text "null"; storage failure must never prevent clearing local/relay state */
                 try {
                     localStorage.removeItem("isActualUsingSpecialEffectsSkin");
                 }
                 catch (e) { }
-                window.application.sendSocket3Info("spfc", null);
+                if (window.application && typeof window.application.setLocalSpecialEffect === "function") {
+                    window.application.setLocalSpecialEffect(null);
+                }
+                else {
+                    SpecialEffectPlayers[application.lastSentNick] = null;
+                    animatedskins[application.lastSentNick] = null;
+                }
             });
             //setTimeout(function() {
             if ($("#nav a")[0]) {
@@ -154,12 +156,20 @@ function loadSpecialEffectSkin(_e) {
                             }
                     }
                 }
-                //if (window.proLicenceUID){
-                localStorage.setItem("isActualUsingSpecialEffectsSkin", $("#skin-url").val());
-                //}
-                //application.lastSentNick = $("#nick").val()
-                //SpecialEffectPlayers[application.lastSentNick]=$("#skin-url").val()
-                //window.application.sendSocket3Info("spfc", $("#skin-url").val())
+                /* Save storage in isolation so blocked/quota storage cannot abort applying locally or syncing over Agile */
+                try {
+                    localStorage.setItem("isActualUsingSpecialEffectsSkin", String($("#skin-url").val() || ""));
+                }
+                catch (e) { }
+                var picked = String($("#skin-url").val() || "");
+                if (window.application && typeof window.application.setLocalSpecialEffect === "function") {
+                    window.application.setLocalSpecialEffect(picked);
+                }
+                else if (picked) {
+                    if (application.lastSentNick == "")
+                        application.lastSentNick = String($("#nick").val() || "");
+                    SpecialEffectPlayers[application.lastSentNick] = picked;
+                }
             }
             catch (e) { }
         }

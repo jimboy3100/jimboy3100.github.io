@@ -4738,6 +4738,192 @@ async function runRest(): Promise<void> {
             { eqStateOk, delZeroOk, potOk, staleKept, emptyNoSettle, validSettled });
     }
 
+    /* ═══ 21. #182 shop special effects (shopscript.js + team-panels.js + app-ppv7.js): Use / Stop update
+     * local visual state immediately even when localStorage throws and ogarioWS is unavailable, respect UI
+     * entitlement checks, support static/animated/Stop switches cleanly, and never invoke chat/Socket3 ═══ */
+    {
+        const ppv7Src = rd('LMexpress/engine/core/app/app-ppv7.js').replace(/\r\n/g, '\n');
+        const ppv7Ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
+        const store = Object.create(null) as Record<string, string>;
+        let throwSet = false;
+        let throwRem = false;
+        let chatLeaks = 0;
+        const spfxOutSent: ArrayBuffer[] = [];
+        const specialEffectPlayers: Record<string, string> = {};
+        const animatedSkins: Record<string, unknown> = {
+            legend_clan: { id: 'legend_clan', frames: ['f1', 'f2'] },
+            bomb: { id: 'bomb', frames: ['b1', 'b2'] }
+        };
+        let nickVal = 'ShopTester';
+        let clanVal = '';
+        let effectVal = 'Byzantium';
+        const handlers = Object.create(null) as Record<string, Array<(ev?: unknown) => void>>;
+        const pendingTimers: Array<() => void> = [];
+        const toasts: string[] = [];
+        const makeToastObj = () => ({ css() { } });
+        const mkWrapper = () => ({
+            style: { display: 'none' },
+            classList: { add() { }, remove() { } },
+            children: [] as unknown[],
+            append(el: unknown) { this.children.push(el); }
+        });
+        const wrappers = [mkWrapper(), mkWrapper(), mkWrapper(), mkWrapper(), mkWrapper()];
+        const makeJq = (sel: unknown): Record<string, unknown> => {
+            if (sel === '.skins-wrapper') {
+                return Object.assign([], wrappers, {
+                    hide: () => { },
+                    show: () => { }
+                }) as unknown as Record<string, unknown>;
+            }
+            const o: Record<string, unknown> = {
+                val: (v?: unknown) => {
+                    if (v !== undefined) {
+                        if (sel === '#nick') nickVal = String(v);
+                        else if (sel === '#skin-url') effectVal = String(v);
+                        return o;
+                    }
+                    if (sel === '#nick') return nickVal;
+                    if (sel === '#clantag') return clanVal;
+                    if (sel === '#skin-url') return effectVal;
+                    return '';
+                },
+                attr: (k: string) => k === 'id' ? effectVal : '',
+                text: () => '',
+                on: (ev: string, fn: (e?: unknown) => void) => {
+                    const key = ev + ':' + String(sel);
+                    (handlers[key] || (handlers[key] = [])).push(fn);
+                    return o;
+                },
+                click: (fn?: (e?: unknown) => void) => {
+                    const key = 'click:' + String(sel);
+                    if (fn) (handlers[key] || (handlers[key] = [])).push(fn);
+                    else (handlers[key] || []).forEach((f) => f());
+                    return o;
+                },
+                lazyload: () => o,
+                select: () => o,
+                hasClass: () => false,
+                removeClass: () => o,
+                addClass: () => o,
+                show: () => o,
+                hide: () => o,
+                scrollTop: () => o,
+                trigger: () => o,
+                toggle: () => o,
+                length: sel === '#nav a' ? 1 : 0,
+                0: sel === '#nav a' ? { click() { } } : undefined
+            };
+            return o;
+        };
+        const jQueryFn = Object.assign((arg: unknown) => typeof arg === 'function' ? (arg as (jq: typeof makeJq) => void)(makeJq) : makeJq(arg), { _data: () => ({}) });
+        const shopCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } },
+            Math, String, Array, Object, Number, JSON, Date, Set, RegExp, DataView, ArrayBuffer, Uint8Array,
+            btoa: (s: string) => Buffer.from(s, 'latin1').toString('base64'),
+            atob: (s: string) => Buffer.from(s, 'base64').toString('latin1'),
+            setTimeout: (fn: () => void) => { pendingTimers.push(fn); return pendingTimers.length; },
+            clearTimeout() { },
+            localStorage: {
+                getItem: (k: string) => k in store ? store[k] : null,
+                setItem: (k: string, v: string) => { if (throwSet) throw new Error('quota'); store[k] = v; },
+                removeItem: (k: string) => { if (throwRem) throw new Error('blocked'); delete store[k]; }
+            },
+            $: makeJq,
+            jQuery: jQueryFn,
+            document: {
+                hidden: false,
+                getElementsByClassName: (c: string) => c === 'skins-wrapper' ? wrappers : [],
+                querySelectorAll: () => [],
+                getElementById: (id: string) => id === 'LMShop' ? { id: 'LMShop' } : null
+            },
+            toastr: {
+                warning: (m: string) => { toasts.push('w:' + m); return makeToastObj(); },
+                info: (m: string) => { toasts.push('i:' + m); return makeToastObj(); },
+                success: (m: string) => { toasts.push('s:' + m); return makeToastObj(); }
+            },
+            lmT: (k: string) => k,
+            lmUtil: { lsGet: (k: string) => { try { return k in store ? store[k] : null; } catch { return null; } } },
+            swal: () => Promise.resolve(false),
+            ogarioWS: { readyState: 1, sendSpfxNow: (b: ArrayBuffer) => { spfxOutSent.push(b); return true; } },
+            LMPractice: { on: false },
+            lmSessionType: () => 'live',
+            ogario: { gameMode: ':ffa', serverIP: 'ws://1.2.3.4:443', serverToken: 'r1' },
+            ogarcopythelb: { nick: 'ShopTester', clanTag: '', customColor: '#ff0000' },
+            defaultSettings: { splitRangeColor: '#00cc88' },
+            legendmod: {
+                sendChatInvisibleData() { chatLeaks++; },
+                sendMessage() { chatLeaks++; }
+            },
+            SpecialEffectPlayers: specialEffectPlayers,
+            animatedskins: animatedSkins,
+            animateCustomSkin: (nick: string, id: string) => { animatedSkins[nick] = { id, frames: (animatedSkins[id] as { frames: string[] }).frames }; },
+            proLicenceUID: null as string | null,
+            clanTagLc: Buffer.from('ZZX', 'latin1').toString('base64'),
+            tempAnimatedCoolArray: ['bomb'],
+            _lmShopOpenId: 1,
+            _lmShopWindowHandlers: () => [],
+            _lmShopLazyHandlers: [],
+            skins: []
+        };
+        shopCtx.window = shopCtx;
+        shopCtx.LM = shopCtx.legendmod;
+        vm.createContext(shopCtx);
+        const appCode = ['_lmIsSpfxFormatValid', '_lmSpfxCatalogReady', '_lmIsSpfxIdValid', '_lmCanUseSpecialEffect',
+            '_lmSetSpfxSlot', '_lmApplySpfxBindings', 'setLocalSpecialEffect', 'syncSpecialEffect', 'sendSocket3Info']
+            .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n');
+        vm.runInContext('var application = ({' + appCode + ', lastSentNick: "ShopTester", serverIP: "ws://1.2.3.4:443", serverToken: "r1", teamPlayers: []});\n' +
+            'function showSuccess(m) { toastr.success(m); }\n' +
+            'function showFail(m) { toastr.warning(m); }\n' +
+            'function clearTextBox() { }\n', shopCtx);
+        vm.runInContext(rd('LMexpress/engine/core/ui/team-panels.js'), shopCtx, { filename: 'team-panels.js' });
+        vm.runInContext(rd('LMexpress/shop/shopscript.js'), shopCtx, { filename: 'shopscript.js' });
+        while (pendingTimers.length) pendingTimers.shift()!();
+
+        /* Click '#UseEffect' & '#UseEffect2' directly via handlers recorded inside shopscript jQuery setup */
+        throwSet = true;
+        shopCtx.ogarioWS = null;
+        effectVal = 'Byzantium';
+        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        const freeWithStorageErr = specialEffectPlayers['ShopTester'] === 'Byzantium';
+
+        throwRem = true;
+        (handlers['click:#UseEffect2'] || []).forEach((fn) => fn());
+        const stopWithStorageErr = !('ShopTester' in specialEffectPlayers);
+
+        /* Premium 'Hat' blocked when unlicensed, allowed with proLicenceUID or clan tag '℄' + 'ZZX' */
+        throwSet = false; throwRem = false;
+        shopCtx.ogarioWS = { readyState: 1, sendSpfxNow: (b: ArrayBuffer) => { spfxOutSent.push(b); return true; } };
+        (shopCtx.application as { socket?: unknown }).socket = shopCtx.ogarioWS;
+        effectVal = 'Hat';
+        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        const premiumBlocked = !('ShopTester' in specialEffectPlayers);
+        shopCtx.proLicenceUID = 'LIC1';
+        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        const premiumWithLic = specialEffectPlayers['ShopTester'] === 'Hat' && spfxOutSent.length > 0;
+
+        /* Switch to animated (bomb), then static (SantaHat) via repeatSendingSpecialSkins */
+        effectVal = 'bomb';
+        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        const animUsed = specialEffectPlayers['ShopTester'] === 'bomb' && (animatedSkins['ShopTester'] as { id?: string })?.id === 'bomb';
+        store['isActualUsingSpecialEffectsSkin'] = 'SantaHat';
+        shopCtx.proLicenceUID = null;
+        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        const repeatFreeSwitch = specialEffectPlayers['ShopTester'] === 'SantaHat' && animatedSkins['ShopTester'] === null &&
+            !!(animatedSkins['bomb'] as { id?: string })?.id && !!(animatedSkins['legend_clan'] as { id?: string })?.id;
+
+        /* Clan tag entitlement check via app._lmCanUseSpecialEffect */
+        const appRef = shopCtx.application as { _lmCanUseSpecialEffect(id: string): boolean };
+        nickVal = 'Shop℄'; clanVal = 'ZZX';
+        const clanAllowed = appRef._lmCanUseSpecialEffect('Hat');
+        clanVal = 'WRONG';
+        const wrongClanBlocked = !appRef._lmCanUseSpecialEffect('Hat') && appRef._lmCanUseSpecialEffect('bomb') && appRef._lmCanUseSpecialEffect('Byzantium');
+
+        check('#182 shopscript + team-panels + app-ppv7 spfc: storage-resilient Use/Stop, immediate local visual without ogarioWS, entitlement checks, animated->static safety, zero chat/Socket3 leaks',
+            freeWithStorageErr && stopWithStorageErr && premiumBlocked && premiumWithLic && animUsed && repeatFreeSwitch &&
+            clanAllowed && wrongClanBlocked && chatLeaks === 0,
+            { freeWithStorageErr, stopWithStorageErr, premiumBlocked, premiumWithLic, animUsed, repeatFreeSwitch, clanAllowed, wrongClanBlocked, chatLeaks, toasts: toasts.slice(-3) });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

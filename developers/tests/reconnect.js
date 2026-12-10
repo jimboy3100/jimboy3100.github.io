@@ -7853,6 +7853,210 @@ pending.push((async () => {
         })();
         check('#181 AG-03, AG-04 & AG-R01..R05: 0x4C multibox Agile-only with verified alias reconciliation, empty clear retry, per-conn wave gen, no PID bleed, strict allowlist', lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk && rWaveEnv.noBleed && unverifiedDual16Held && innerReconGenOk && unitsRetryOk, JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, rWaveEnv, unverifiedDual16Held, innerReconGenOk, unitsRetryOk, deliveredCount: delivered.length, s1SentHex }));
     }
+    {
+        /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
+         * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,
+         * zero op 46 / hidden chat / Socket3 on Delta /ws or /delta7, Practice/Replay suppression, malformed/unknown rejection,
+         * and duplicate-nick + static/animated animatedskins slot isolation */
+        const mkSpfxOut = (id) => {
+            const b = new Uint8Array(2 + id.length);
+            b[0] = 46;
+            b[1] = id.length;
+            for (let i = 0; i < id.length; i++)
+                b[2 + i] = id.charCodeAt(i) & 0x7f;
+            return b.buffer;
+        };
+        const mkSpfxIn = (pid, deltaPid, nick, id) => {
+            const nb = Buffer.from(nick, 'utf8');
+            const b = new Uint8Array(11 + nb.length + id.length);
+            const dv = new DataView(b.buffer);
+            dv.setUint8(0, 46);
+            dv.setUint32(1, pid, true);
+            dv.setUint32(5, deltaPid, true);
+            dv.setUint8(9, nb.length);
+            b.set(nb, 10);
+            dv.setUint8(10 + nb.length, id.length);
+            for (let i = 0; i < id.length; i++)
+                b[11 + nb.length + i] = id.charCodeAt(i) & 0x7f;
+            return b.buffer;
+        };
+        const mkStr16 = (op, s) => {
+            const b = new ArrayBuffer(1 + s.length * 2), v = new DataView(b);
+            v.setUint8(0, op);
+            for (let i = 0; i < s.length; i++)
+                v.setUint16(1 + i * 2, s.charCodeAt(i), true);
+            return b;
+        };
+        const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
+        const ppv7Ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
+        const spfxSyms = [
+            'handleMessage', 'readMessage', 'readSpecialEffect', '_lmIsSpfxFormatValid', '_lmSpfxCatalogReady',
+            '_lmIsSpfxIdValid', '_lmCanUseSpecialEffect', '_lmSetSpfxSlot', '_lmApplySpfxBindings',
+            'setLocalSpecialEffect', 'syncSpecialEffect', 'sendSocket3Info', 'sendServerData', 'sendPlayerNick',
+            'sendPartyData', 'closeConnection', '_lmRelayOpen', 'checkPlayerID', 'lmWaveOffsetX', 'lmWaveOffsetY',
+            'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
+            'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
+        ];
+        const mkApp = (win, extra) => {
+            const winArg = Object.assign(win, extra.winFields || {});
+            const inst = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + spfxSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(winArg, extra.lm, extra.ogario, extra.ogar, { splitRangeColor: '#00cc88' }, { on: false }, extra.sessFn, (k) => k, extra.SpecialEffectPlayers, extra.animatedskins, extra.animateCustomSkin, extra.proLicenceUID, extra.clanTagLc, extra.tempAnimatedCoolArray, { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra.appRef || {}), extra.appFields || {});
+            if (extra.appRef && typeof extra.appRef === 'object')
+                Object.assign(extra.appRef, inst);
+            return inst;
+        };
+        /* Case A: setLocalSpecialEffect before Agile connects: applies locally immediately, lazily opens Agile,
+         * overwrites Hat -> King -> '' (Stop) while disconnected and buffers ONLY [46, 0], then Hat replays op 10 + op 46 once room ready;
+         * ZERO op 46 on Delta s0 or /delta7, ZERO hidden chat / Socket3 calls */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000');
+        p.relay.send(mkStr16(10, 'Alice'));
+        p.relay.send(mkStr16(16, 'roomA'));
+        let curSess = 'live';
+        let chatInvCalls = 0;
+        const spfxMap = {};
+        const animSkins = {
+            legend_clan: { id: 'legend_clan', frames: ['f1', 'f2'] },
+            bomb: { id: 'bomb', frames: ['b1', 'b2'] }
+        };
+        const lmFake = {
+            mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false,
+            cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
+            Waves: [], _lmPings: [], sendWaves() { },
+            sendChatInvisibleData() { chatInvCalls++; },
+            sendMessage() { chatInvCalls++; }
+        };
+        const app = mkApp(p.win, {
+            lm: lmFake,
+            ogario: { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay },
+            ogar: { nick: 'Alice', clanTag: '', customColor: '#ff0000', customSkin: '' },
+            sessFn: () => curSess,
+            SpecialEffectPlayers: spfxMap,
+            animatedskins: animSkins,
+            animateCustomSkin: (nick, id) => { animSkins[nick] = { id, frames: animSkins[id].frames }; },
+            proLicenceUID: null,
+            clanTagLc: '',
+            tempAnimatedCoolArray: [],
+            appRef: {},
+            appFields: {
+                socket: p.relay, lastSentNick: 'Alice', serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA',
+                teamPlayers: [{ id: 1001, nick: 'Bob' }], playerID: 4242, b64enc: (s) => Buffer.from(s, 'utf8').toString('base64'),
+                sendServerRegion() { }, sendServerGameMode() { }, sendDeltaRoom() { }, sendPlayerData() { }
+            }
+        });
+        p.relay.onmessage = (ev) => app.handleMessage(ev);
+        /* Equip Hat before Agile connects -> applied immediately locally, lazy-opens s1, zero s0 traffic */
+        const s0BeforeA = s0.sent.length;
+        const okHat = app.setLocalSpecialEffect('Hat');
+        const lazyOpened = p.made.length === 2 && p.made[1].url === 'wss://api.legendmod.ml/team-ws';
+        const s1 = p.made[1];
+        const localAppliedOffline = spfxMap['Alice'] === 'Hat' && okHat && s0.sent.length === s0BeforeA;
+        /* Overwrite Hat -> King -> null (Stop) while s1 is connecting -> only latest [46, 0] buffered */
+        app.setLocalSpecialEffect('King');
+        app.setLocalSpecialEffect(null);
+        const clearedOffline = !('Alice' in spfxMap) && app._lmSpfxPendingSync === true;
+        p.open(s1);
+        p.recv(s1, '00f5010000');
+        const stopSentAfterReady = s1.sent.map(hex).filter((h) => h.startsWith('2e'));
+        const latestStopOnlyOk = stopSentAfterReady.length === 1 && stopSentAfterReady[0] === '2e00';
+        /* Now equip Hat cleanly -> sends op 46 (Hat) over Agile only, zero s0 op 46 */
+        const s1BeforeHat = s1.sent.length;
+        app.setLocalSpecialEffect('Hat');
+        const hatFrames = s1.sent.slice(s1BeforeHat).map(hex);
+        const hatSentAgile = hatFrames.length === 1 && hatFrames[0] === hex(mkSpfxOut('Hat')) &&
+            !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 46);
+        /* Delta /ws incoming op 46 is IGNORED; /delta7 mode ignores & drops op 46 */
+        p.recv(s0, hex(mkSpfxIn(888, 0, 'EvilDelta', 'King')));
+        const ignoredFromDelta = !('EvilDelta' in spfxMap);
+        const p7 = page(true, ''), s7 = p7.made[0];
+        p7.open(s7);
+        const r7 = p7.relay;
+        const s7Before = s7.sent.length;
+        const p7Alt = page(true), s7Alt = p7Alt.made[0];
+        p7Alt.open(s7Alt);
+        const s7AltBefore = s7Alt.sent.length;
+        p7Alt.relay.sendSpfxNow(mkSpfxOut('Hat'));
+        const delta7Blocked = r7.sendSpfxNow(mkSpfxOut('Hat')) === false && s7.sent.length === s7Before && p7.made.length === 1 &&
+            s7Alt.sent.length === s7AltBefore && p7Alt.made.length === 2 && p7Alt.made[1].url === 'wss://api.legendmod.ml/team-ws';
+        /* Case B: Agile failover (s0 closes mid-game -> s1 enters _lmAltFullMode & replays Hat) + Agile inner reconnect (s1 closes -> s2 replays op 10 + op 46) */
+        const s1BeforeFailover = s1.sent.length;
+        s0.readyState = 3;
+        s0.onclose();
+        const failoverReplayed = p.relay._lmAltFullMode === true &&
+            s1.sent.slice(s1BeforeFailover).map(hex).some((h) => h === hex(mkSpfxOut('Hat')));
+        s1.readyState = 3;
+        s1.onclose();
+        p.fire(5000);
+        const s2 = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
+        p.open(s2);
+        p.recv(s2, '00f6010000'); /* altPid 502 */
+        const s2Hex = s2.sent.map(hex);
+        const idx10 = s2Hex.findIndex((h) => h.startsWith('0a'));
+        const idx46 = s2Hex.findIndex((h) => h === hex(mkSpfxOut('Hat')));
+        const reconnectReplayOk = s2 !== s1 && idx10 >= 0 && idx46 > idx10;
+        /* Case C: Room / server change clears stale _lmRemoteEffects & resyncs active local effect */
+        p.recv(s2, hex(mkSpfxIn(10, 0, 'Bob', 'King')));
+        const remoteAppliedBeforeMove = spfxMap['Bob'] === 'King';
+        const s2BeforeSrv = s2.sent.length;
+        app.serverIP = 'ws://5.6.7.8:443';
+        app.serverToken = 'roomB';
+        p.relay.send(mkStr16(16, 'roomB'));
+        app.sendServerData();
+        const roomChangeClearedAndResynced = !('Bob' in spfxMap) &&
+            Object.keys(app._lmRemoteEffects || {}).length === 0 &&
+            s2.sent.slice(s2BeforeSrv).map(hex).some((h) => h === hex(mkSpfxOut('Hat')));
+        /* Case D: Practice / Replay suppresses outgoing op 46 & ignores incoming op 46 */
+        const s2BeforePrac = s2.sent.length;
+        curSess = 'practice';
+        app.setLocalSpecialEffect('King');
+        p.recv(s2, hex(mkSpfxIn(11, 0, 'PracPeer', 'King')));
+        const practiceSuppressedOk = s2.sent.length === s2BeforePrac && !('PracPeer' in spfxMap);
+        curSess = 'live';
+        /* Case E: Malformed/unknown effect IDs rejected on send & receive */
+        const badSendRejected = app.setLocalSpecialEffect('https://evil.com/x.png') === false &&
+            app.setLocalSpecialEffect('Hat;UnknownBad99') === false;
+        p.recv(s2, hex(mkSpfxIn(12, 0, 'BadPeer', 'https://evil.com')));
+        p.recv(s2, hex(mkSpfxIn(12, 0, 'BadPeer', 'UnknownBad99')));
+        const badRecvRejected = !('BadPeer' in spfxMap);
+        /* Case F: Duplicate nick isolation + local own-nick precedence + static-after-animated animatedskins slot clearing */
+        p.recv(s2, hex(mkSpfxIn(10, 0, 'Bob', 'Hat')));
+        p.recv(s2, hex(mkSpfxIn(20, 0, 'Bob', 'King')));
+        p.recv(s2, hex(mkSpfxIn(20, 0, 'Bob', ''))); /* second Bob stops -> first Bob ('Hat') stays active! */
+        const dupKeepFirstOk = spfxMap['Bob'] === 'Hat';
+        p.recv(s2, hex(mkSpfxIn(10, 0, 'Bob', ''))); /* first Bob stops -> now 'Bob' clears */
+        const dupClearLastOk = !('Bob' in spfxMap);
+        /* Remote peer with local nick 'Alice' must NOT overwrite or clear Alice's own active effect */
+        app.setLocalSpecialEffect('Vip');
+        p.recv(s2, hex(mkSpfxIn(30, 0, 'Alice', 'King')));
+        p.recv(s2, hex(mkSpfxIn(30, 0, 'Alice', '')));
+        const localWinsDupNickOk = spfxMap['Alice'] === 'Vip';
+        /* Animated -> Static -> Stop: binds animatedskins['Dana'], then clears animatedskins['Dana'] without deleting catalog key animatedskins['legend_clan'] */
+        p.recv(s2, hex(mkSpfxIn(40, 0, 'Dana', 'legend_clan')));
+        const animBound = spfxMap['Dana'] === 'legend_clan' && animSkins['Dana']?.id === 'legend_clan';
+        p.recv(s2, hex(mkSpfxIn(40, 0, 'Dana', 'Hat')));
+        const animToStaticCleared = spfxMap['Dana'] === 'Hat' && animSkins['Dana'] === null && !!animSkins['legend_clan']?.id;
+        p.recv(s2, hex(mkSpfxIn(40, 0, 'Dana', '')));
+        const animFullStop = !('Dana' in spfxMap) && animSkins['Dana'] === null && !!animSkins['legend_clan']?.id;
+        /* sendSocket3Info('spfc', ...) delegates without touching Socket3 or chat invisible channel */
+        app.sendSocket3Info('spfc', 'King');
+        const zeroChatLeakOk = spfxMap['Alice'] === 'King' && chatInvCalls === 0;
+        /* closeConnection drops remote peer effects cleanly while preserving own local effect across server switches */
+        p.recv(s2, hex(mkSpfxIn(10, 0, 'Bob', 'Hat')));
+        const hadBobBeforeClose = spfxMap['Bob'] === 'Hat';
+        app.closeConnection(false);
+        const closeClearedOk = hadBobBeforeClose && !('Bob' in spfxMap) && Object.keys(app._lmRemoteEffects || {}).length === 0 && app._lmLocalSpfx === 'King' && spfxMap['Alice'] === 'King';
+        check('#182 spfc Agile op 46: lazy open, latest-state overwrite, failover/reconnect op10+46 replay, room resync, Delta/delta7/Practice isolation, duplicate-nick & animatedskins safety, zero chat/Socket3', okHat && lazyOpened && localAppliedOffline && clearedOffline && latestStopOnlyOk && hatSentAgile &&
+            ignoredFromDelta && delta7Blocked && failoverReplayed && reconnectReplayOk && remoteAppliedBeforeMove &&
+            roomChangeClearedAndResynced && practiceSuppressedOk && badSendRejected && badRecvRejected &&
+            dupKeepFirstOk && dupClearLastOk && localWinsDupNickOk && animBound && animToStaticCleared && animFullStop &&
+            zeroChatLeakOk && closeClearedOk, JSON.stringify({
+            okHat, lazyOpened, localAppliedOffline, clearedOffline, latestStopOnlyOk, hatSentAgile,
+            ignoredFromDelta, delta7Blocked, failoverReplayed, reconnectReplayOk, remoteAppliedBeforeMove,
+            roomChangeClearedAndResynced, practiceSuppressedOk, badSendRejected, badRecvRejected,
+            dupKeepFirstOk, dupClearLastOk, localWinsDupNickOk, animBound, animToStaticCleared, animFullStop,
+            zeroChatLeakOk, closeClearedOk
+        }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through

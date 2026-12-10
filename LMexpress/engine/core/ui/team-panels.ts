@@ -155,18 +155,19 @@ function repeatSendingSpecialSkins() {
     var temp: string | null = null;
     /* a blocked storage throws (it did every 10 s): as nothing stored (inline: ogario.v4.js can load this file before utils/_namespace.js) */
     try { temp = localStorage.getItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
-    //var temp= temp.split(';')
-    /* the nick box is read once per tick (it was read three times). The stored effect stays read
-     * here: the shop page (LMexpress/shop/shopscript.js) and other tabs write it, a cached copy
-     * would send an old effect. */
     var nick;
-    if (temp && temp != "null" && (((nick = $("#nick").val() as string).includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID || temp === "Byzantium" || window.tempAnimatedCoolArray.includes(temp))) {
-        if (application.lastSentNick === "") application.lastSentNick = nick
-        SpecialEffectPlayers[application.lastSentNick] = temp
-        //
-        animateCustomSkin(nick, temp)
-        //
-        window.application.sendSocket3Info("spfc", temp)
+    if (temp && temp != "null" && (((nick = $("#nick").val() as string).includes('℄') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID ||
+        temp === "Byzantium" || temp === "LegendHeroes" || temp === "LegendClan" || temp === "HappyNewYear" ||
+        temp === "ThanksGivings" || temp === "ChristmasTree" || temp === "SantaHat" || temp === "Flag4July" ||
+        (window.tempAnimatedCoolArray && window.tempAnimatedCoolArray.includes(temp)))) {
+        if (application.lastSentNick === "") application.lastSentNick = nick;
+        if (typeof application.setLocalSpecialEffect === "function") {
+            application.setLocalSpecialEffect(temp);
+        } else {
+            SpecialEffectPlayers[application.lastSentNick] = temp;
+            animateCustomSkin(nick, temp);
+            window.application.sendSocket3Info("spfc", temp);
+        }
     }
 }
 

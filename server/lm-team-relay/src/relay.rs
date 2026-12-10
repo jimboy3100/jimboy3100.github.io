@@ -20,6 +20,7 @@ const MAX_PER_IP: usize = 16;
 const MAX_MESSAGE_BYTES: usize = 4096;
 const MAX_POS_BYTES: usize = 512;
 const MAX_STRING_BYTES: usize = 256;
+const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 const SEND_QUEUE_CAP: usize = 128;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
@@ -74,6 +75,7 @@ struct ClientRecord {
     p_skin: String,
     c_color: String,
     p_color: String,
+    spfx: String,
     meta_packet: Option<Bytes>,
     pos_packet: Option<Bytes>,
     rate: RateBucket,
@@ -89,6 +91,7 @@ struct RelayInner {
     clients: HashMap<u32, ClientRecord>,
     per_ip: HashMap<IpAddr, usize>,
     rooms: HashMap<RoomKey, HashSet<u32>>,
+    servers: HashMap<String, HashSet<u32>>,
 }
 
 pub struct RelayState {
@@ -132,6 +135,7 @@ impl RelayState {
                 clients: HashMap::new(),
                 per_ip: HashMap::new(),
                 rooms: HashMap::new(),
+                servers: HashMap::new(),
             }),
         }
     }
@@ -204,6 +208,7 @@ impl RelayState {
                 p_skin: String::new(),
                 c_color: String::new(),
                 p_color: String::new(),
+                spfx: String::new(),
                 meta_packet: None,
                 pos_packet: None,
                 rate: RateBucket::new(Instant::now()),
@@ -224,7 +229,7 @@ impl RelayState {
     }
 
     fn unregister_client(&self, pid: u32) {
-        let (leave_targets, leave_msg) = {
+        let (leave_targets, leave_msg, srv_targets, spfx_clear_msg) = {
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let Some(rec) = g.clients.remove(&pid) else {
                 return;
@@ -240,18 +245,40 @@ impl RelayState {
             }
 
             if !rec.joined {
-                (Vec::new(), None)
+                (Vec::new(), None, Vec::new(), None)
             } else {
                 let inner = &mut *g;
                 let peers =
                     Self::remove_from_room(&mut inner.rooms, &rec.room, pid, &inner.clients);
                 let msg = build_opcode12(pid);
-                (peers, Some(msg))
+                let (s_peers, s_msg) = if !rec.server_token.is_empty() {
+                    let sp = Self::remove_from_server(
+                        &mut inner.servers,
+                        &rec.server_token,
+                        pid,
+                        &inner.clients,
+                    );
+                    let cm = if !rec.spfx.is_empty() && !sp.is_empty() {
+                        Some(build_opcode46(pid, rec.delta_pid, &rec.nick, ""))
+                    } else {
+                        None
+                    };
+                    (sp, cm)
+                } else {
+                    (Vec::new(), None)
+                };
+                (peers, Some(msg), s_peers, s_msg)
             }
         };
 
         if let Some(msg) = leave_msg {
             let dropped = send_to_many(&leave_targets, msg);
+            if dropped > 0 {
+                self.record_dropped(dropped);
+            }
+        }
+        if let Some(msg) = spfx_clear_msg {
+            let dropped = send_to_many(&srv_targets, msg);
             if dropped > 0 {
                 self.record_dropped(dropped);
             }
@@ -285,6 +312,32 @@ impl RelayState {
         }
         if empty {
             rooms.remove(room);
+        }
+        peers
+    }
+
+    fn remove_from_server(
+        servers: &mut HashMap<String, HashSet<u32>>,
+        server_token: &str,
+        pid: u32,
+        clients: &HashMap<u32, ClientRecord>,
+    ) -> Vec<mpsc::Sender<Message>> {
+        let mut peers = Vec::new();
+        let mut empty = false;
+        if let Some(set) = servers.get_mut(server_token) {
+            set.remove(&pid);
+            empty = set.is_empty();
+            if !empty {
+                peers.reserve(set.len());
+                for peer_id in set.iter() {
+                    if let Some(c) = clients.get(peer_id) {
+                        peers.push(c.tx.clone());
+                    }
+                }
+            }
+        }
+        if empty {
+            servers.remove(server_token);
         }
         peers
     }
@@ -418,9 +471,20 @@ impl RelayState {
                 10..=18 => {
                     let s = decode_utf16le_tail(&data[1..]);
                     let mut maybe_switch: Option<(RoomKey, bool)> = None;
+                    let mut spfx_nick_update: Option<(String, Bytes)> = None;
                     if let Some(c) = g.clients.get_mut(&pid) {
                         match op {
-                            10 => c.nick = s,
+                            10 => {
+                                if c.nick != s {
+                                    c.nick = s;
+                                    if c.joined && !c.server_token.is_empty() && !c.spfx.is_empty() {
+                                        spfx_nick_update = Some((
+                                            c.server_token.clone(),
+                                            build_opcode46(pid, c.delta_pid, &c.nick, &c.spfx),
+                                        ));
+                                    }
+                                }
+                            }
                             11 => {
                                 c.clan_tag = s;
                                 maybe_switch = Some((
@@ -445,6 +509,9 @@ impl RelayState {
                             _ => {}
                         }
                     }
+                    if let Some((srv, pkt)) = spfx_nick_update {
+                        Self::collect_server_peers(&g, &srv, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
                     if let Some((new_room, server_changed)) = maybe_switch {
                         Self::switch_room(&mut g, pid, new_room, server_changed, &mut outgoing);
                     }
@@ -456,17 +523,32 @@ impl RelayState {
                     let mut buf = BytesMut::from(data);
                     buf[1..5].copy_from_slice(&pid.to_le_bytes());
                     let pkt = buf.freeze();
-                    let room_info = {
+                    let parsed_nick = decode_utf16le_tail(&data[5..]);
+                    let (room_info, spfx_nick_update) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
                         c.meta_packet = Some(pkt.clone());
-                        if c.joined {
+                        let mut spfx_upd = None;
+                        if c.nick != parsed_nick {
+                            c.nick = parsed_nick;
+                            if c.joined && !c.server_token.is_empty() && !c.spfx.is_empty() {
+                                spfx_upd = Some((
+                                    c.server_token.clone(),
+                                    build_opcode46(pid, c.delta_pid, &c.nick, &c.spfx),
+                                ));
+                            }
+                        }
+                        let rm = if c.joined {
                             Some(c.room.clone())
                         } else {
                             None
-                        }
+                        };
+                        (rm, spfx_upd)
                     };
+                    if let Some((srv, spkt)) = spfx_nick_update {
+                        Self::collect_server_peers(&g, &srv, Some(pid), Message::Binary(spkt), &mut outgoing);
+                    }
                     if let Some(room) = room_info {
                         Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                     }
@@ -653,6 +735,52 @@ impl RelayState {
                         }
                     }
                 }
+                46 => {
+                    // Server-wide shop special-effect cosmetic state (#182 spfc migration):
+                    // Client sends [46][u8 spfx_len (0..=64)][ASCII effect_id...]
+                    // Exact packet length is 2 + spfx_len; spfx_len=0 is explicit Stop/clear.
+                    if data.len() < 2 {
+                        return;
+                    }
+                    let slen = data[1] as usize;
+                    if slen > MAX_SPFX_BYTES || data.len() != 2 + slen {
+                        return;
+                    }
+                    let new_spfx = if slen == 0 {
+                        String::new()
+                    } else {
+                        let Ok(s) = std::str::from_utf8(&data[2..]) else {
+                            return;
+                        };
+                        if !is_valid_spfx_id(s) {
+                            return;
+                        }
+                        s.to_string()
+                    };
+                    let bcast = {
+                        let Some(c) = g.clients.get_mut(&pid) else {
+                            return;
+                        };
+                        c.spfx = new_spfx;
+                        if c.joined && !c.server_token.is_empty() {
+                            Some((
+                                c.server_token.clone(),
+                                build_opcode46(pid, c.delta_pid, &c.nick, &c.spfx),
+                            ))
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some((srv, pkt)) = bcast {
+                        Self::collect_server_peers(
+                            &g,
+                            &srv,
+                            Some(pid),
+                            Message::Binary(pkt),
+                            &mut outgoing,
+                        );
+                    }
+                }
                 100 => {
                     if data.len() < 12 {
                         return;
@@ -702,11 +830,18 @@ impl RelayState {
         clear_world_state: bool,
         outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
     ) {
-        let (was_joined, old_room, self_tx) = {
+        let (was_joined, old_room, self_tx, old_spfx, old_dpid, old_nick) = {
             let Some(c) = g.clients.get(&pid) else {
                 return;
             };
-            (c.joined, c.room.clone(), c.tx.clone())
+            (
+                c.joined,
+                c.room.clone(),
+                c.tx.clone(),
+                c.spfx.clone(),
+                c.delta_pid,
+                c.nick.clone(),
+            )
         };
 
         if was_joined && old_room == new_room {
@@ -722,17 +857,39 @@ impl RelayState {
                     outgoing.push((peer_tx, Message::Binary(leave.clone())));
                 }
             }
+            if !old_room.0.is_empty() && old_room.0 != new_room.0 {
+                let old_srv_peers = Self::remove_from_server(
+                    &mut inner.servers,
+                    &old_room.0,
+                    pid,
+                    &inner.clients,
+                );
+                if !old_spfx.is_empty() && !old_srv_peers.is_empty() {
+                    let clr = build_opcode46(pid, old_dpid, &old_nick, "");
+                    for peer_tx in old_srv_peers {
+                        outgoing.push((peer_tx, Message::Binary(clr.clone())));
+                    }
+                }
+            }
         }
 
-        if let Some(c) = g.clients.get_mut(&pid) {
+        let (cur_spfx, cur_dpid, cur_nick) = {
+            let Some(c) = g.clients.get_mut(&pid) else {
+                return;
+            };
             c.room = new_room.clone();
             c.joined = true;
             if clear_world_state {
                 c.alive = false;
                 c.pos_packet = None;
                 c.quadrant = None;
+                c.spfx.clear();
             }
-        }
+            (c.spfx.clone(), c.delta_pid, c.nick.clone())
+        };
+
+        let server_key = new_room.0.clone();
+        let entering_server = !server_key.is_empty() && (!was_joined || old_room.0 != server_key);
 
         let snapshot_peers: Vec<(Bytes, Option<Bytes>, Option<Bytes>)> = {
             let set = g.rooms.entry(new_room).or_default();
@@ -770,6 +927,68 @@ impl RelayState {
             }
             if let Some(quad) = third {
                 outgoing.push((self_tx.clone(), Message::Binary(quad)));
+            }
+        }
+
+        if entering_server {
+            let spfx_snaps: Vec<Bytes> = {
+                let sset = g.servers.entry(server_key.clone()).or_default();
+                let mut v = Vec::new();
+                for &peer_id in sset.iter() {
+                    if peer_id == pid {
+                        continue;
+                    }
+                    if v.len() >= MAX_ROOM_SNAPSHOT_PEERS {
+                        break;
+                    }
+                    if let Some(peer) = g.clients.get(&peer_id) {
+                        if !peer.spfx.is_empty() {
+                            v.push(build_opcode46(
+                                peer.pid,
+                                peer.delta_pid,
+                                &peer.nick,
+                                &peer.spfx,
+                            ));
+                        }
+                    }
+                }
+                sset.insert(pid);
+                v
+            };
+            for s in spfx_snaps {
+                outgoing.push((self_tx.clone(), Message::Binary(s)));
+            }
+            if !cur_spfx.is_empty() {
+                let announce = build_opcode46(pid, cur_dpid, &cur_nick, &cur_spfx);
+                Self::collect_server_peers(
+                    &g,
+                    &server_key,
+                    Some(pid),
+                    Message::Binary(announce),
+                    &mut outgoing,
+                );
+            }
+        }
+    }
+
+    fn collect_server_peers(
+        g: &RelayInner,
+        server_token: &str,
+        exclude_pid: Option<u32>,
+        msg: Message,
+        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+    ) {
+        if server_token.is_empty() {
+            return;
+        }
+        if let Some(set) = g.servers.get(server_token) {
+            for &peer_id in set {
+                if exclude_pid == Some(peer_id) {
+                    continue;
+                }
+                if let Some(c) = g.clients.get(&peer_id) {
+                    outgoing.push((c.tx.clone(), msg.clone()));
+                }
             }
         }
     }
@@ -820,6 +1039,48 @@ fn build_opcode12(pid: u32) -> Bytes {
     b.put_u8(12);
     b.put_u16_le(pid as u16);
     b.put_u16_le(0);
+    b.freeze()
+}
+
+fn is_valid_spfx_id(s: &str) -> bool {
+    if s.is_empty() || s.len() > MAX_SPFX_BYTES {
+        return false;
+    }
+    let mut count = 0usize;
+    for part in s.split(';') {
+        count += 1;
+        if count > 2 || part.is_empty() || part.len() > 32 {
+            return false;
+        }
+        if !part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return false;
+        }
+    }
+    true
+}
+
+fn clamp_utf8_len(s: &str, max_bytes: usize) -> &[u8] {
+    if s.len() <= max_bytes {
+        return s.as_bytes();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s.as_bytes()[..end]
+}
+
+fn build_opcode46(pid: u32, delta_pid: u32, nick: &str, spfx: &str) -> Bytes {
+    let nick_bytes = clamp_utf8_len(nick, MAX_SPFX_BYTES);
+    let spfx_bytes = clamp_utf8_len(spfx, MAX_SPFX_BYTES);
+    let mut b = BytesMut::with_capacity(11 + nick_bytes.len() + spfx_bytes.len());
+    b.put_u8(46);
+    b.put_u32_le(pid);
+    b.put_u32_le(delta_pid);
+    b.put_u8(nick_bytes.len() as u8);
+    b.put_slice(nick_bytes);
+    b.put_u8(spfx_bytes.len() as u8);
+    b.put_slice(spfx_bytes);
     b.freeze()
 }
 
@@ -1426,6 +1687,89 @@ mod tests {
         assert_eq!(r16_clear_skin[0], 16);
         assert_eq!(r16_clear_skin[4], 1 | 16);
         assert_eq!(r16_clear_skin[7], 0, "cleared pSkin must transmit empty length 0 explicitly");
+    }
+
+    #[tokio::test]
+    async fn opcode46_server_scoped_spfx_sync_clear_snapshot_and_isolation() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let a_f0 = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes([a_f0[1], a_f0[2], a_f0[3], a_f0[4]]);
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        let (mut other_srv, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut other_srv).await;
+        assert_eq!(read_bin(&mut other_srv).await, vec![1]);
+
+        // A on (srv1, TAG1) with nick Alice; B on same server srv1 but different clan TAG2; other_srv on srv2
+        a.send(Message::Binary(build_write9("srv1", "TAG1").into()))
+            .await
+            .unwrap();
+        let mut op10 = vec![10u8];
+        for u in "Alice".encode_utf16() {
+            op10.extend_from_slice(&u.to_le_bytes());
+        }
+        a.send(Message::Binary(op10.into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv1", "TAG2").into()))
+            .await
+            .unwrap();
+        other_srv
+            .send(Message::Binary(build_write9("srv2", "TAG1").into()))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+
+        // Malformed opcode 46 (length mismatch / bad URL) is rejected without broadcast
+        let mut bad_url = vec![46u8, 13u8];
+        bad_url.extend_from_slice(b"https://x.com");
+        a.send(Message::Binary(bad_url.into())).await.unwrap();
+        a.send(Message::Binary(vec![46u8, 5u8, b'H', b'a', b't'].into()))
+            .await
+            .unwrap();
+
+        // Valid opcode 46 ("Hat") reaches B across clan tags on srv1, NOT other_srv on srv2
+        let mut spfx = vec![46u8, 3u8];
+        spfx.extend_from_slice(b"Hat");
+        a.send(Message::Binary(spfx.into())).await.unwrap();
+
+        let b46 = read_bin(&mut b).await;
+        assert_eq!(b46[0], 46);
+        assert_eq!(u32::from_le_bytes([b46[1], b46[2], b46[3], b46[4]]), a_pid);
+        let nlen = b46[9] as usize;
+        assert_eq!(&b46[10..10 + nlen], b"Alice");
+        let elen = b46[10 + nlen] as usize;
+        assert_eq!(10 + nlen + 1 + elen, b46.len());
+        assert_eq!(&b46[11 + nlen..], b"Hat");
+
+        let os_res = tokio::time::timeout(Duration::from_millis(80), other_srv.next()).await;
+        assert!(os_res.is_err(), "srv2 must not receive srv1 op46");
+
+        // Late joiner C in a third clan TAG3 on srv1 gets active snapshot of A's spfx
+        let (mut c, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut c).await;
+        assert_eq!(read_bin(&mut c).await, vec![1]);
+        c.send(Message::Binary(build_write9("srv1", "TAG3").into()))
+            .await
+            .unwrap();
+        let c46 = read_bin(&mut c).await;
+        assert_eq!(c46[0], 46);
+        assert_eq!(u32::from_le_bytes([c46[1], c46[2], c46[3], c46[4]]), a_pid);
+
+        // Clan-tag switch on same server keeps A's spfx intact; Stop [46, 0] broadcasts clear
+        a.send(Message::Binary(vec![46u8, 0u8].into()))
+            .await
+            .unwrap();
+        let b_clr = read_bin(&mut b).await;
+        assert_eq!(b_clr[0], 46);
+        let cnlen = b_clr[9] as usize;
+        assert_eq!(b_clr[10 + cnlen], 0, "Stop must emit spfx_len = 0");
+        drop(c);
     }
 
     #[tokio::test]

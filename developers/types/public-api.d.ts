@@ -225,6 +225,7 @@ interface LmOgarioWs {
     send(data: ArrayBuffer): void;
     sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null;
     sendExtPos30Now?(data: ArrayBuffer): boolean;
+    sendSpfxNow?(data: ArrayBuffer): boolean;
 }
 
 interface Window {

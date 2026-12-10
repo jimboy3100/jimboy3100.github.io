@@ -188,6 +188,7 @@ if (!(window as LmStandbyWindow).recovery) {
         var altIdx = -1;
         var altRoomBufs: Record<number, ArrayBuffer> = {};
         var altStateBufs: Record<number, ArrayBuffer> = {};
+        var altSpfxBuf: ArrayBuffer | null = null;
         var lmTabId = ((Math.random() * 0xFFFF) | 0) || 1;
         var altPingSeq = 0;
         var masterPeers: Record<number, true> = {};
@@ -316,6 +317,29 @@ if (!(window as LmStandbyWindow).recovery) {
                     return false;
             }
         }
+        function isValidSpfxId(s: string): boolean {
+            if (!s || s.length > 64) return false;
+            var parts = s.split(';');
+            if (parts.length > 2) return false;
+            for (var i = 0; i < parts.length; i++) {
+                var part = parts[i]!;
+                if (!part || part.length > 32 || !/^[A-Za-z0-9_]+$/.test(part)) return false;
+            }
+            return true;
+        }
+        function isValidSpfxPacket(view: DataView): boolean {
+            if (view.byteLength < 2 || view.getUint8(0) !== 46) return false;
+            var slen = view.getUint8(1);
+            if (slen > 64 || view.byteLength !== 2 + slen) return false;
+            if (slen === 0) return true;
+            var s = '';
+            for (var i = 0; i < slen; i++) {
+                var b = view.getUint8(2 + i);
+                if (b > 127) return false;
+                s += String.fromCharCode(b);
+            }
+            return isValidSpfxId(s);
+        }
         function hasRoomRegBuf(): boolean {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
         }
@@ -434,6 +458,28 @@ if (!(window as LmStandbyWindow).recovery) {
                 return false;
             }
         }
+        function sendAltSpfx(data: ArrayBuffer): boolean {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return false;
+            var view = new DataView(data);
+            if (!isValidSpfxPacket(view)) return false;
+            altSpfxBuf = data.slice(0);
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt)) return false;
+            if ((alt.bufferedAmount || 0) > 262144) return false;
+            try {
+                if (!self._lmAltFullMode && self.cached && self.cached[10] && !alt._lmSpfxNickSent) {
+                    alt.send(self.cached[10].buffer);
+                    alt._lmSpfxNickSent = true;
+                }
+                alt.send(altSpfxBuf);
+                return true;
+            } catch (e) {
+                if (alt.readyState < 2) {
+                    try { alt.close(); } catch (eClose) { }
+                }
+                return false;
+            }
+        }
         function replayAltExtras(so: LmInnerSocket): void {
             if (_lmClosed || so.readyState !== 1) return;
             altRoomReadySeq = -1;
@@ -452,6 +498,15 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             if (sentAll && seqSnap > 0 && seqSnap === roomSeq && hasRoomRegBuf()) {
                 altRoomReadySeq = seqSnap;
+                if (altSpfxBuf) {
+                    try {
+                        if (self.cached && self.cached[10] && !so._lmSpfxNickSent) {
+                            so.send(self.cached[10].buffer);
+                            so._lmSpfxNickSent = true;
+                        }
+                        so.send(altSpfxBuf);
+                    } catch (e) { }
+                }
             }
         }
         function replayAltFull(so: LmInnerSocket): void {
@@ -484,6 +539,9 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             if (altRoomBufs[44]) {
                 try { so.send(altOp44Packet(altRoomBufs[44])); } catch (e) { return; }
+            }
+            if (altSpfxBuf && altRoomReadySeq === seqSnap) {
+                try { so.send(altSpfxBuf); } catch (e) { }
             }
             try { so.send(new Uint8Array([4]).buffer); } catch (e) { }
         }
@@ -539,6 +597,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 } else {
                     if (altRoomBufs[43]) try { so.send(altOp43Packet(altRoomBufs[43])); } catch (e) { }
                     if (altRoomBufs[44]) try { so.send(altOp44Packet(altRoomBufs[44])); } catch (e) { }
+                    if (altSpfxBuf) try { so.send(altSpfxBuf); } catch (e) { }
                 }
             } else {
                 if (so.playerID) emitPlayerIdOrCached20(so);
@@ -631,6 +690,7 @@ if (!(window as LmStandbyWindow).recovery) {
             altRoomReadySeq = -1;
             pendingMasterExtras = {};
             pendingMasterExtrasCount = 0;
+            altSpfxBuf = null;
             if ((window as LmStandbyWindow).ogarioWS === self) (window as LmStandbyWindow).ogarioWS = null;
         };
         this.newOnmsg = function (this: LmInnerSocket, event: MessageEvent<ArrayBuffer>): void {
@@ -881,6 +941,14 @@ if (!(window as LmStandbyWindow).recovery) {
                             self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                         }
                         return;
+                    case 46:
+                        if (!isAltSock) return;
+                        if (!this._lmProtoReady && self._lmAltFullMode) return;
+                        if (message.byteLength < 11) return;
+                        if (typeof self.settedOnmsg === 'function') {
+                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
+                        }
+                        return;
                     case 246:
                         if (isAltSock && message.byteLength >= 5) {
                             var pong = new Uint8Array(5);
@@ -936,12 +1004,20 @@ if (!(window as LmStandbyWindow).recovery) {
             return sendAltExtPos30(data);
         }.bind(this);
 
+        this.sendSpfxNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
+            return sendAltSpfx(data);
+        }.bind(this);
+
         this.send = function (this: LmRelayWrapper, data: ArrayBuffer): void {
             var message = new DataView(data);
             if (self._lmClosed || !message.byteLength) return;
             var opcode = message.getUint8(0);
             if (opcode === 45) {
                 if (isLmOutgoingWave(message)) self.sendWaveNow!(data);
+                return;
+            }
+            if (opcode === 46) {
+                sendAltSpfx(data);
                 return;
             }
             if (opcode === 30 && message.byteLength !== 17) {
@@ -1009,7 +1085,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (!isAltSock && (opcode === 43 || opcode === 44)) return;
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute) return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44) return;
+                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && altSpfxBuf !== null)) return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
                     /* Drop transient positions and ephemeral chat while disconnected; only bound
@@ -1107,6 +1183,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 so._lmOpened = false;
                 so._lmProtoReady = false;
                 so._lmAliasSentPid = 0;
+                so._lmSpfxNickSent = false;
                 so._lmConnGen = ++_lmRelaySockSeq;
                 so._lmProtoTimer = null;
                 so._lmEchoTimer = null;
@@ -1230,6 +1307,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     so._lmOpened = false;
                     so._lmProtoReady = false;
                     so._lmAliasSentPid = 0;
+                    so._lmSpfxNickSent = false;
                     so.playerID = 0;
                     if (isAlt) {
                         altRoomReadySeq = -1;
@@ -1696,6 +1774,7 @@ interface LmInnerSocket {
     _lmOpened?: boolean;
     _lmProtoReady?: boolean;
     _lmAliasSentPid?: number;
+    _lmSpfxNickSent?: boolean;
     _lmConnGen?: number;
     bufferedAmount?: number;
     imAlive(): void;
@@ -1786,6 +1865,7 @@ interface LmRelayWrapper {
     send(data: ArrayBuffer): void;
     sendWaveNow(data: ArrayBuffer): LmWaveSubmission | null;
     sendExtPos30Now(data: ArrayBuffer): boolean;
+    sendSpfxNow(data: ArrayBuffer): boolean;
     sendAll(): void;
 }
 interface LmStandbyWindow extends Window {
