@@ -1774,7 +1774,13 @@
         {id:'report',label:'Bug report',query:'Prepare a bug report'},
         {id:'compare',label:'Compare features',query:'Open feature comparison'},
         {id:'tutorial',label:'Tutorials',query:'Open tutorial library'},
-        {id:'history',label:'Recent tools',query:'Open recent help tools'}
+        {id:'history',label:'Recent tools',query:'Open recent help tools'},
+        {id:"community",label:"Community & updates",query:"Open community updates"},
+        {id:"controller",label:"Controller test",query:"Open controller test"},
+        {id:"setup",label:"Personal setup",query:"Open personal setup"},
+        {id:"progress",label:"Learning progress",query:"Open learning progress"},
+        {id:"translate",label:"Translate text",query:"Open translation tool"},
+        {id:"share",label:"Share Legend Mod",query:"Open sharing tools"}
     ] as const;
     const interactivePages=[
         {label:'Installation',path:'/#lm-install-steps',query:'How do I install Legend Mod?'},
@@ -2049,7 +2055,60 @@
     "Tools": "site.index.assistantToolLauncherTools",
     "Topics": "site.index.assistantToolLauncherTopics",
     "More tools": "site.index.assistantToolLauncherMore",
-    "Fewer tools": "site.index.assistantToolLauncherLess"
+    "Fewer tools": "site.index.assistantToolLauncherLess",
+    "Community & updates": "site.index.assistantToolCommunity",
+    "Controller test": "site.index.assistantToolController",
+    "Personal setup": "site.index.assistantToolSetupInterview",
+    "Learning progress": "site.index.assistantToolLearningProgress",
+    "Translate text": "site.index.assistantToolTranslationLab",
+    "Share Legend Mod": "site.index.assistantToolShareHelp",
+    "Open public community resources or retrieve current GitHub information. Nothing is posted automatically.": "site.index.assistantToolCommunityIntro",
+    "Latest GitHub release": "site.index.assistantToolLatestRelease",
+    "Open public issues": "site.index.assistantToolOpenIssues",
+    "Discord community": "site.index.assistantToolDiscordSupport",
+    "Connect a controller, press a button, then sample its inputs. This test never sends gameplay input.": "site.index.assistantToolControllerIntro",
+    "Sample controller": "site.index.assistantToolSampleController",
+    "Gamepad API unavailable or no controller detected.": "site.index.assistantToolControllerUnavailable",
+    "Controller {0}": "site.index.assistantToolControllerNumber",
+    "Axes: {0}": "site.index.assistantToolControllerAxes",
+    "Pressed buttons: {0}": "site.index.assistantToolControllerButtons",
+    "None": "site.index.assistantToolNoButtons",
+    "Start 10-second test": "site.index.assistantToolControllerLive",
+    "Stop test": "site.index.assistantToolControllerStop",
+    "Test ended.": "site.index.assistantToolControllerDone",
+    "Choose your main goal. Preview a shipped preset before changing anything in the game.": "site.index.assistantToolSetupIntro",
+    "What is most important to you?": "site.index.assistantToolSetupGoal",
+    "Competitive performance": "site.index.assistantToolGoalPerformance",
+    "Battery life": "site.index.assistantToolGoalBattery",
+    "Reduced motion": "site.index.assistantToolGoalMotion",
+    "Clean HUD": "site.index.assistantToolGoalHud",
+    "Multibox": "site.index.assistantToolGoalMultibox",
+    "How familiar are you with Legend Mod?": "site.index.assistantToolSetupExperience",
+    "New player": "site.index.assistantToolSetupBeginner",
+    "Experienced player": "site.index.assistantToolSetupExperienced",
+    "Recommended next steps": "site.index.assistantToolSetupRecommendation",
+    "Save only the best completed full lesson score for each category in this browser, if you opt in. No chat or player identity is stored.": "site.index.assistantToolLearningIntro",
+    "Save learning progress": "site.index.assistantToolEnableLearning",
+    "Stop saving and clear progress": "site.index.assistantToolDisableLearning",
+    "No completed lessons recorded.": "site.index.assistantToolNoLearning",
+    "Learning progress is enabled.": "site.index.assistantToolLearningSaved",
+    "Learning progress is off.": "site.index.assistantToolLearningOff",
+    "Best score: {0}%": "site.index.assistantToolLearningBest",
+    "Translate text locally using a supported browser. No remote translation service is used.": "site.index.assistantToolTranslateIntro",
+    "Source language": "site.index.assistantToolSourceLanguage",
+    "Target language": "site.index.assistantToolTargetLanguage",
+    "Translate locally": "site.index.assistantToolTranslateButton",
+    "Local translation is unavailable for this language pair.": "site.index.assistantToolTranslationUnavailable",
+    "Text to translate": "site.index.assistantToolTranslationText",
+    "Translated text": "site.index.assistantToolTranslationResult",
+    "Choose whether to share a public Legend Mod link. Nothing is sent until you select a destination.": "site.index.assistantToolShareIntro",
+    "Share": "site.index.assistantToolNativeShare",
+    "Copy public link": "site.index.assistantToolCopyPublicLink",
+    "Native sharing unavailable or cancelled.": "site.index.assistantToolShareUnavailable",
+    "Share reviewed report": "site.index.assistantToolShareReport",
+    "Share palette reference": "site.index.assistantToolSharePalette",
+    "Sharing unavailable or cancelled.": "site.index.assistantToolShareError",
+    "Choose a goal first.": "site.index.assistantToolSetupChoose"
 };
     function ui(text:string,...args:string[]):string{
         const key=toolTextKeys[text];
@@ -2757,21 +2816,22 @@
         const all=(idx.facts.get('hotkey')||[]).filter(d=>d.fact?.kind==='hotkey'&&d.fact.key);
         const lessons=[{label:'Core controls',ids:['hk-feed','hk-split','hk-macroFeed','hk-split16','hk-doubleSplit','hk-pause']},{label:'Display controls',ids:['hk-showFood','hk-showGrid','hk-showMass','hk-showMiniMap','hk-showStats','hk-showHUD']},{label:'Camera and Multibox',ids:['hk-multiboxswap','hk-resetZoom','hk-zoom1','hk-zoom2','hk-toggleCells']}];
         let lesson=all.filter(d=>lessons[0]!.ids.includes(d.fact?.id||'')),items=lesson.slice(),missed:KaRecord[]=[];
-        let position=0,score=0,round=0;
+        let position=0,score=0,round=0,lessonId=0,fullLesson=true;
         const view=el('div','lm-help-result'),modes=el('div','lm-help-tool-grid');
         m.append(el('p','',ui('Practice the default controls. This does not send game input.')),modes,view);
         const render=()=>{
             const ticket=++round;
             if(!items.length){view.replaceChildren(el('p','',t('GuideUnavailable')));return;}
             if(position>=items.length){
+                if(fullLesson)rememberLesson(lessonId,score,items.length);
                 view.replaceChildren(el('p','',ui('Score: {0} / {1}',String(score),String(items.length))));
                 const mistakes=missed.slice();
                 if(mistakes.length){
                     view.append(el('h3','',ui('Review missed controls')));
                     for(const item of mistakes)view.append(el('p','',item.title+': '+item.fact!.key!));
-                    toolButton(view,'Retry missed questions',()=>{if(ticket===round)start(mistakes);});
+                    toolButton(view,'Retry missed questions',()=>{if(ticket===round){fullLesson=false;start(mistakes);}});
                 }else view.append(el('p','',ui('All questions correct.')));
-                toolButton(view,'Try again',()=>{if(ticket===round)start(lesson);});return;
+                toolButton(view,'Try again',()=>{if(ticket===round){fullLesson=true;start(lesson);}});return;
             }
             const item=items[position]!,correct=item.fact!.key!;
             view.replaceChildren(el('small','',ui('Question {0} of {1}',String(position+1),String(items.length))),el('h3','',ui('Which default key is used for {0}?',item.title)));
@@ -2788,7 +2848,8 @@
             });
         };
         function start(next:KaRecord[]){items=next.slice();position=score=0;missed=[];render();}
-        for(const entry of lessons)toolButton(modes,entry.label,()=>{lesson=all.filter(d=>entry.ids.includes(d.fact?.id||''));start(lesson);});
+        for(const [i,entry] of lessons.entries())toolButton(modes,entry.label,()=>{lessonId=i;fullLesson=true;lesson=all.filter(d=>entry.ids.includes(d.fact?.id||''));start(lesson);});
+        toolQuestion(m,'Learning progress','Open learning progress');
         start(lesson);
     }
     function renderTheme(m:Element,initialPalette=""){
@@ -2810,6 +2871,7 @@
         const swatches=el('div','lm-help-tool-grid');m.append(swatches);for(const style of ['Ocean','Neon','Warm','Light','Dark'])toolButton(swatches,style,()=>{colors=themePalette(style);build();});
         toolButton(m,'Reset preview',()=>{colors=themePalette('');build();});
         toolCopy(m,'Copy palette values',()=>JSON.stringify(colors,null,2));
+        shareText(m,'Share palette reference',()=>JSON.stringify(colors,null,2));
         toolQuestion(m,'How to use Theme Workshop','What is the Theme Workshop?');build();
     }
     function renderComparison(m:Element,idx:KaIndex){
@@ -2824,11 +2886,152 @@
             if(!answer.docs.length&&!answer.intro)result.textContent=t('GuideUnavailable');
         });
     }
+
+    // Browser tools remain isolated from live gameplay. All input sampling and sharing
+    // starts from a player action; no device identifiers or transcripts are persisted.
+    const learningKey='lm-help-learning-v1',learningOptIn='lm-help-learning-opt-in-v1';
+    const lessonNames=['Core controls','Display controls','Camera and Multibox'] as const;
+    function learningEnabled():boolean{try{return localStorage.getItem(learningOptIn)==='yes';}catch(_){return false;}}
+    function learningScores():Record<string,number>{
+        const scores:Record<string,number>={};
+        if(!learningEnabled())return scores;
+        try{
+            const raw=localStorage.getItem(learningKey);
+            if(!raw||raw.length>256)return scores;
+            const parsed:unknown=JSON.parse(raw);
+            if(objectRecord(parsed))for(const id of ['0','1','2']){const v=parsed[id];if(typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=100)scores[id]=v;}
+        }catch(_){}
+        return scores;
+    }
+    function rememberLesson(id:number,score:number,total:number):void{
+        if(!learningEnabled()||!Number.isInteger(id)||id<0||id>2||!Number.isInteger(score)||!Number.isInteger(total)||total<1||score<0||score>total)return;
+        try{const scores=learningScores(),key=String(id);scores[key]=Math.max(scores[key]??0,Math.round(score*100/total));localStorage.setItem(learningKey,JSON.stringify(scores));}catch(_){}
+    }
+    function renderLearningProgress(m:Element):void{
+        m.append(el('p','',ui('Save only the best completed full lesson score for each category in this browser, if you opt in. No chat or player identity is stored.')));
+        const result=el('div','lm-help-result');m.append(result);
+        const paint=()=>{
+            result.replaceChildren(el('p','',ui(learningEnabled()?'Learning progress is enabled.':'Learning progress is off.')));
+            const scores=learningScores();
+            if(!Object.keys(scores).length)result.append(el('p','',ui('No completed lessons recorded.')));
+            for(const [i,name] of lessonNames.entries()){
+                const v=scores[String(i)];if(v===undefined)continue;
+                result.append(el('p','',ui(name)+': '+ui('Best score: {0}%',String(v))));
+                const bar=el('progress','lm-help-progress');bar.max=100;bar.value=v;bar.setAttribute('aria-label',ui(name));result.append(bar);
+            }
+            toolButton(result,learningEnabled()?'Stop saving and clear progress':'Save learning progress',()=>{
+                try{if(learningEnabled()){localStorage.removeItem(learningOptIn);localStorage.removeItem(learningKey);}else localStorage.setItem(learningOptIn,'yes');}catch(_){}
+                paint();
+            });
+        };paint();toolQuestion(m,'Learn','Open gameplay quiz');
+    }
+    function shareText(parent:Element,label:string,value:()=>string):void{
+        if(typeof navigator.share!=='function')return;
+        const feedback=el('small','');feedback.setAttribute('role','status');
+        toolButton(parent,label,()=>{
+            // The browser's native share sheet owns destination selection and confirmation.
+            try{void navigator.share({text:value().slice(0,8000)}).catch(()=>{if(feedback.isConnected)feedback.textContent=ui('Sharing unavailable or cancelled.');});}
+            catch(_){feedback.textContent=ui('Sharing unavailable or cancelled.');}
+        });parent.append(feedback);
+    }
+    function renderShare(m:Element):void{
+        m.append(el('p','',ui('Choose whether to share a public Legend Mod link. Nothing is sent until you select a destination.')));
+        const url='https://www.legendmod.ml/';
+        if(typeof navigator.share==='function')shareText(m,'Share',()=>url);
+        else m.append(el('p','',ui('Native sharing unavailable or cancelled.')));
+        toolCopy(m,'Copy public link',()=>url);link(m,url,url);
+    }
+    function renderCommunity(m:Element):void{
+        m.append(el('p','',ui('Open public community resources or retrieve current GitHub information. Nothing is posted automatically.')));
+        const choices=el('div','lm-help-tool-grid');m.append(choices);
+        toolQuestion(choices,'Latest GitHub release','What is the latest GitHub release?');
+        toolQuestion(choices,'Open public issues','Show open public issues');
+        toolQuestion(choices,'Bug report','Prepare a bug report');
+        toolQuestion(choices,'Tutorials','Open tutorial library');
+        toolLinks(m,[['Discord community','https://discord.com/invite/JUfpR9k'],['Legend Clan','/Lc/Lc.html'],['Game guide','https://help.expanding.land/guide.html']]);
+    }
+    function renderController(m:Element,active:()=>boolean):void{
+        m.append(el('p','',ui('Connect a controller, press a button, then sample its inputs. This test never sends gameplay input.')));
+        const result=el('div','lm-help-result');result.setAttribute('aria-live','off');m.append(result);
+        let run=0;
+        const sample=()=>{
+            result.replaceChildren();
+            try{
+                if(typeof navigator.getGamepads!=='function')throw Error('unavailable');
+                const pads=Array.from(navigator.getGamepads()).filter((p):p is Gamepad=>!!p&&p.connected).slice(0,4);
+                if(!pads.length)throw Error('unavailable');
+                for(const [i,pad] of pads.entries()){
+                    const axes=Array.from(pad.axes).slice(0,8).map(v=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)).toFixed(2):'?');
+                    const buttons=Array.from(pad.buttons).slice(0,32).flatMap((b,j)=>b.pressed?[String(j)]:[]);
+                    result.append(el('h3','',ui('Controller {0}',String(i+1))),el('p','',ui('Axes: {0}',axes.join(', '))),el('p','',ui('Pressed buttons: {0}',buttons.join(', ')||ui('None'))));
+                }
+            }catch(_){result.textContent=ui('Gamepad API unavailable or no controller detected.');}
+        };
+        toolButton(m,'Sample controller',()=>{run++;if(active())sample();});
+        toolButton(m,'Start 10-second test',()=>{
+            const ticket=++run,deadline=Date.now()+10000;let count=0;
+            const tick=()=>{if(ticket!==run||!active())return;if(Date.now()>=deadline||count++>=40){result.append(el('p','',ui('Test ended.')));return;}sample();setTimeout(tick,250);};tick();
+        });
+        toolButton(m,'Stop test',()=>{run++;result.append(el('p','',ui('Test ended.')));});
+    }
+    function renderSetupInterview(m:Element):void{
+        m.append(el('p','',ui('Choose your main goal. Preview a shipped preset before changing anything in the game.')));
+        const view=el('div','lm-help-result');m.append(view);
+        const goals=[['Competitive performance','Configure for maximum FPS'],['Battery life','Configure for battery life'],['Reduced motion','Configure for reduced motion'],['Clean HUD','Configure for clean HUD'],['Multibox','Configure for multibox']] as const;
+        const start=()=>{
+            view.replaceChildren(el('p','',ui('What is most important to you?')));
+            const choices=el('div','lm-help-tool-grid');view.append(choices);
+            for(const [goal,query] of goals)toolButton(choices,goal,()=>{
+                view.replaceChildren(el('p','',ui('How familiar are you with Legend Mod?')));
+                const level=el('div','lm-help-tool-grid');view.append(level);
+                for(const beginner of [true,false])toolButton(level,beginner?'New player':'Experienced player',()=>{
+                    view.replaceChildren(el('h3','',ui('Recommended next steps')));
+                    toolQuestion(view,'Configure',query);
+                    toolQuestion(view,beginner?'Install':'Learn',beginner?'Open installation wizard':'Open gameplay quiz');
+                    toolQuestion(view,'Troubleshoot','Check my browser capabilities');
+                    const back=toolButton(view,'Start again',start);decorateNavigation(back,'back');
+                });
+            });
+        };start();
+    }
+    function renderTranslation(m:Element,active:()=>boolean):void{
+        m.append(el('p','',ui('Translate text locally using a supported browser. No remote translation service is used.')));
+        const input=el('textarea','');input.maxLength=1000;input.rows=4;input.setAttribute('aria-label',ui('Text to translate'));m.append(input);
+        const langs=['en','el','es','tr','ar','de','fr','pt','it','pl','ru'] as const;
+        const makeSelect=(label:string,initial:string)=>{
+            const holder=el('label','',ui(label)),select=el('select','lm-help-tool-input');select.setAttribute('aria-label',ui(label));
+            for(const code of langs){const option=el('option','',code.toUpperCase());option.value=code;select.append(option);}select.value=initial;holder.append(select);m.append(holder);return select;
+        };
+        const source=makeSelect('Source language','en'),target=makeSelect('Target language','el'),out=el('div','lm-help-result');out.setAttribute('role','status');m.append(out);
+        let pending:AbortController|null=null;
+        const run=toolButton(m,'Translate locally',()=>{
+            if(!active()||!input.value.trim())return;
+            pending?.abort();const owner=new AbortController();pending=owner;run.disabled=true;
+            const text=input.value.slice(0,1000),from=source.value,to=target.value;
+            out.textContent=t('Loading');
+            void (async()=>{
+                try{
+                    const result=from===to?text:await localTranslate(text,from,to,owner.signal);
+                    if(pending!==owner||!active()||owner.signal.aborted)return;
+                    out.textContent=result||ui('Local translation is unavailable for this language pair.');
+                }catch(_){if(pending===owner&&active())out.textContent=ui('Local translation is unavailable for this language pair.');}
+                finally{if(pending===owner){pending=null;run.disabled=false;}}
+            })();
+        });out.setAttribute('aria-label',ui('Translated text'));
+    }
+
     async function renderInteractiveTool(question:string):Promise<boolean>{
         const action=interactiveAction(question);
         if(!action||['status','diagnose','review','report'].includes(action.id))return false;
         const m=message(ui(action.label)),generation=++toolGeneration,opened=revision;
-        const active=()=>generation===toolGeneration&&opened===revision&&!panel.hidden&&m.isConnected;
+        const request=activeAskSeq;
+        const active=()=>generation===toolGeneration&&opened===revision&&request===activeAskSeq&&!panel.hidden&&m.isConnected;
+        if(action.id==='community'){renderCommunity(m);reveal(m);return true;}
+        if(action.id==='controller'){renderController(m,active);reveal(m);return true;}
+        if(action.id==='setup'){renderSetupInterview(m);reveal(m);return true;}
+        if(action.id==='progress'){renderLearningProgress(m);reveal(m);return true;}
+        if(action.id==='translate'){renderTranslation(m,active);reveal(m);return true;}
+        if(action.id==='share'){renderShare(m);reveal(m);return true;}
         if(action.id==='theme'){renderTheme(m,action.palette);reveal(m);return true;}
         if(action.id==='history'){
             m.append(el('p','',ui('Recent tool names only, saved locally on this website. No questions or answers are stored.')));
@@ -2934,6 +3137,7 @@
                 copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(editor.value);copy.textContent=t('Copied');}catch(_){copy.textContent=t('CopyFailed');}});
                 m.append(copy);
             }
+            shareText(m,'Share reviewed report',()=>editor.value);
             link(m,githubRoot+'/issues/new',t('SupportOpenIssue'));
         }
         reveal(m);return true;
