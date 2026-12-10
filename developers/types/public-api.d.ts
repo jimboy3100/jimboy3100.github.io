@@ -262,6 +262,8 @@ interface Window {
     ogario: LmConnection;
     /* LMexpress/standby-server.js and Neoprivate.js: the game socket (null: none) */
     ogarioWS?: LmOgarioWs | null;
+    /* standby-server.js: explicit team relay wrapper constructor (SOCK-10) */
+    _lmRelayWrapperCtor?: typeof WebSocket;
     /* modules/dyinglight/dyinglight.js: open the Dying Light setup (startup: the boot's own call), turn it off */
     opendyinglight: (startup?: boolean) => void;
     stopdyinglight: () => void;

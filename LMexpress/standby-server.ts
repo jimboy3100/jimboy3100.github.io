@@ -110,9 +110,17 @@ var weirdoitem: string | undefined = undefined;
     }
 })();
 
+var LM_RELAY_PRIMARY_DEFAULT = 'wss://chat.delt.io/ws';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var _lmRelayWrapperSeq = 0;
 var _lmRelaySockSeq = 0;
+function isLmTeamRelayUrl(raw: unknown): boolean {
+    var s = String(raw || '').toLowerCase();
+    return s.indexOf('ogario') >= 0 ||
+        s === LM_RELAY_PRIMARY_DEFAULT ||
+        s.indexOf(LM_RELAY_PRIMARY_DEFAULT + '?') === 0 ||
+        s.indexOf(LM_RELAY_PRIMARY_DEFAULT + '/') === 0;
+}
 function lmRelayAltUrl(): string {
     try {
         var custom = (window as LmStandbyWindow)._lmAltRelayUrl;
@@ -143,8 +151,9 @@ if (!(window as LmStandbyWindow).recovery) {
         var self = this;
         this.isFake = true;
 
-        if (!!~url.indexOf('ogario')) {
-        } else return new this.WebSocket(url, protocol) as unknown as LmRelayWrapper;
+        if (!isLmTeamRelayUrl(url)) {
+            return new this.WebSocket(url, protocol) as unknown as LmRelayWrapper;
+        }
 
         this.url = url;
         this.readyState = this.OPEN = 1;
@@ -1390,7 +1399,7 @@ if (!(window as LmStandbyWindow).recovery) {
             query = '?' + r + m + s;
         } catch (e) {}
 
-        var masterid = this.sockets.push(('wss://snez.dev:8080/ws' + query).replace('snez.dev:8080', 'chat.delt.io'));
+        var masterid = this.sockets.push(LM_RELAY_PRIMARY_DEFAULT + query);
 
         (window as LmStandbyWindow).ogarioWS = this;
         /* Restore the native constructor only if this wrapper still owns the global.
@@ -1417,6 +1426,7 @@ if (!(window as LmStandbyWindow).recovery) {
         (ws as unknown as LmRelayWsCtor).CLOSING = 2;
         (ws as unknown as LmRelayWsCtor).CLOSED = 3;
         window.WebSocket = ws as unknown as typeof WebSocket;
+        (window as LmStandbyWindow)._lmRelayWrapperCtor = ws as unknown as typeof WebSocket;
 
         /* (dead Universal Analytics tag UA-145106226-2 removed: UA shut down 2023-07-01) */
     }
@@ -1514,6 +1524,7 @@ interface LmRelayWrapper {
 interface LmStandbyWindow extends Window {
     recovery?: boolean;
     ogarioWS?: LmRelayWrapper | null;
+    _lmRelayWrapperCtor?: typeof WebSocket;
     wsinjected?: boolean;
     /* optional override URL for the agile alternative relay socket */
     _lmAltRelayUrl?: string;

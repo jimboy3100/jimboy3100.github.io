@@ -15,7 +15,8 @@
          * a module that starts earlier) wrote the defaults over them, so it is refused */
         _lmSettingsLoadPending: true,
         protocolMode: true,
-        publicIP: 'wss://wss.ogario.eu:3443',
+        /* canonical Delta team relay endpoint (legacy OGARio host replaced, SOCK-10) */
+        publicIP: 'wss://chat.delt.io/ws',
         updateInterval: 1000,
         updateTick: 0,
         updateMaxTick: 2,

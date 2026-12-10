@@ -101,9 +101,17 @@ var weirdoitem = undefined;
         });
     }
 })();
+var LM_RELAY_PRIMARY_DEFAULT = 'wss://chat.delt.io/ws';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var _lmRelayWrapperSeq = 0;
 var _lmRelaySockSeq = 0;
+function isLmTeamRelayUrl(raw) {
+    var s = String(raw || '').toLowerCase();
+    return s.indexOf('ogario') >= 0 ||
+        s === LM_RELAY_PRIMARY_DEFAULT ||
+        s.indexOf(LM_RELAY_PRIMARY_DEFAULT + '?') === 0 ||
+        s.indexOf(LM_RELAY_PRIMARY_DEFAULT + '/') === 0;
+}
 function lmRelayAltUrl() {
     try {
         var custom = window._lmAltRelayUrl;
@@ -136,10 +144,9 @@ if (!window.recovery) {
             protocol = weirdoitem;
         var self = this;
         this.isFake = true;
-        if (!!~url.indexOf('ogario')) {
-        }
-        else
+        if (!isLmTeamRelayUrl(url)) {
             return new this.WebSocket(url, protocol);
+        }
         this.url = url;
         this.readyState = this.OPEN = 1;
         this.sockets = [];
@@ -1671,7 +1678,7 @@ if (!window.recovery) {
             query = '?' + r + m + s;
         }
         catch (e) { }
-        var masterid = this.sockets.push(('wss://snez.dev:8080/ws' + query).replace('snez.dev:8080', 'chat.delt.io'));
+        var masterid = this.sockets.push(LM_RELAY_PRIMARY_DEFAULT + query);
         window.ogarioWS = this;
         /* Restore the native constructor only if this wrapper still owns the global.
          * application remembers this constructor for later team relay replacements. */
@@ -1697,6 +1704,7 @@ if (!window.recovery) {
         ws.CLOSING = 2;
         ws.CLOSED = 3;
         window.WebSocket = ws;
+        window._lmRelayWrapperCtor = ws;
         /* (dead Universal Analytics tag UA-145106226-2 removed: UA shut down 2023-07-01) */
     }
 }

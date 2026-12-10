@@ -6933,6 +6933,50 @@ pending.push((async () => {
     const RelayCtor = relay.constructor;
     const again = new RelayCtor('wss://wss.ogario.eu:3443');
     check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again.isFake === true && again === win.ogarioWS);
+    /* #184 SOCK-10 & SOCK-11: canonical endpoint wss://chat.delt.io/ws + explicit _lmRelayWrapperCtor ownership + snez.dev removal */
+    const madeCanon = [];
+    function NativeWsCanon(url, protocols) {
+        madeCanon.push({ url: String(url), protocols });
+        this.url = String(url);
+        this.protocols = protocols;
+        this.readyState = 0;
+        this.OPEN = 1;
+        this.close = () => { this.readyState = 3; };
+        this.send = () => { };
+    }
+    Object.assign(NativeWsCanon, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+    const win2 = {
+        WebSocket: NativeWsCanon, URL, localStorage: { fnp2: 'fp-test' },
+        location: { hostname: 'www.legendmod.ml', href: 'https://www.legendmod.ml/play.html' },
+        document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
+        console: { log: noop, warn: noop, error: noop }, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop
+    };
+    win2.window = win2;
+    win2.self = win2;
+    const ctx2 = vm.createContext(win2);
+    vm.runInContext(rd('LMexpress/standby-server.js'), ctx2);
+    vm.runInContext(rg.slice(at, end), ctx2);
+    const Guard2 = win2.WebSocket;
+    const WrapperCtor = win2._lmRelayWrapperCtor;
+    const canonFirst = new Guard2('wss://chat.delt.io/ws');
+    const canonFirstOk = canonFirst.isFake === true && canonFirst === win2.ogarioWS;
+    const canonUrlOk = madeCanon.length === 1 && madeCanon[0].url === 'wss://chat.delt.io/ws?020' && madeCanon[0].protocols === 'fp-test';
+    madeCanon.length = 0;
+    new Guard2('wss://ffa.legendmod.ml:8080'); /* restored native constructor: zero fingerprint leak */
+    const restoredAfterCanonOk = madeCanon.length === 1 && madeCanon[0].url === 'wss://ffa.legendmod.ml:8080' && madeCanon[0].protocols === undefined;
+    madeCanon.length = 0;
+    const canonReconnect = typeof WrapperCtor === 'function' ? new WrapperCtor('wss://chat.delt.io/ws') : null;
+    const wrapperReconOk = !!canonReconnect && canonReconnect.isFake === true && canonReconnect === win2.ogarioWS &&
+        madeCanon.length === 1 && madeCanon[0].url === 'wss://chat.delt.io/ws?020';
+    const appCoreJs = rd('LMexpress/engine/core/app/app-core.js');
+    const standbyTs = rd('LMexpress/standby-server.ts');
+    const appPpv7Js = rd('LMexpress/engine/core/app/app-ppv7.js');
+    const canonicalDefaultsOk = appCoreJs.indexOf("publicIP: 'wss://chat.delt.io/ws'") >= 0 &&
+        appCoreJs.indexOf('wss.ogario.eu') < 0 &&
+        standbyTs.indexOf('snez.dev:8080') < 0 &&
+        rd('LMexpress/standby-server.js').indexOf('snez.dev:8080') < 0 &&
+        appPpv7Js.indexOf('_lmRelayWrapperCtor') >= 0;
+    check('#184 SOCK-10 & SOCK-11: canonical wss://chat.delt.io/ws, explicit _lmRelayWrapperCtor ownership, and snez.dev literal removal', canonFirstOk && canonUrlOk && restoredAfterCanonOk && wrapperReconOk && canonicalDefaultsOk, JSON.stringify({ canonFirstOk, canonUrlOk, restoredAfterCanonOk, wrapperReconOk, canonicalDefaultsOk }));
 })();
 /* Team relay transports (standby-server.js + protocols/ppv7.js on a fake window, no network):
  * standard Delta /ws (byte-identical whether obsolete relayDeltaV7 was false or true), retired /delta7
