@@ -442,3 +442,68 @@ nodeTest.test('verify.js --integration rejects incomplete budget-skipped runs an
         remove(root);
     }
 });
+nodeTest.test('verify.js --integration --chrome enforces strict desktop + mobile probe dispatch (A08-C2)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-verify-probes-'));
+    try {
+        const dev = path.join(root, 'developers');
+        for (const rel of [
+            'tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js',
+            'tests/lib/known-failures.js', 'tests/lib/node-run.js', 'tests/lib/test-budgets.js'
+        ]) {
+            put(path.join(dev, rel), fs.readFileSync(path.join(DEV, rel), 'utf8'));
+        }
+        const fixture = (name, val) => {
+            put(path.join(dev, 'tests', 'fixtures', name), JSON.stringify(val, null, 2) + '\n');
+        };
+        fixture('features.json', { features: { tiny: { paths: [], tests: ['a'], probes: ['boot-screen'] } } });
+        fixture('generated.json', { generators: [{ id: 'native-typescript-tests', outputs: [] }] });
+        fixture('known-failures.json', { failures: [] });
+        fixture('test-budgets.json', { quickSeconds: 10, jobsFactor: 2, slow: {} });
+        put(path.join(dev, 'tests', 'a.js'), 'process.exit(0);\n');
+        put(path.join(dev, 'tests', 'probes', 'boot-screen.js'), 'module.exports = {};\n');
+        const logPath = path.join(root, 'probe-calls.log');
+        put(path.join(dev, 'tests', 'run.js'), "'use strict';\nconst fs = require('fs'), path = require('path');\n" +
+            "fs.appendFileSync(path.join(process.cwd(), 'probe-calls.log'), JSON.stringify(process.argv.slice(2)) + '\\n');\n" +
+            "if (process.env.LM_FAIL_MODE && process.argv.includes(process.env.LM_FAIL_MODE)) process.exit(1);\n");
+        put(path.join(root, '.gitignore'), 'probe-calls.log\ndevelopers/tests/out/\n');
+        git(root, ['init', '-q']);
+        git(root, ['config', 'user.name', 'gate test']);
+        git(root, ['config', 'user.email', 'gate@test.invalid']);
+        git(root, ['config', 'core.autocrlf', 'false']);
+        git(root, ['add', '.']);
+        git(root, ['commit', '-q', '-m', 'fixture']);
+        const report = path.join(dev, 'tests', 'out', 'verify-last.json');
+        const invoke = (args, extra = {}) => {
+            fs.rmSync(report, { force: true });
+            fs.rmSync(logPath, { force: true });
+            const r = cp.spawnSync(process.execPath, [path.join(dev, 'tools', 'verify.js'), 'tiny', ...args], { cwd: root, env: { ...baseEnv(root), ...extra }, encoding: 'utf8', timeout: 30000 });
+            const callsList = fs.existsSync(logPath)
+                ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+                : [];
+            const ev = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, 'utf8')) : null;
+            return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), callsList, ev };
+        };
+        const quick = invoke(['--run', '--chrome']);
+        assert.equal(quick.status, 0, quick.out);
+        assert.deepEqual(quick.callsList, [['--probes', 'boot-screen']]);
+        const strictPass = invoke(['--integration', '--chrome']);
+        assert.equal(strictPass.status, 0, strictPass.out);
+        assert.deepEqual(strictPass.callsList, [
+            ['--only', 'desktop', '--probes', 'boot-screen', '--require-probes'],
+            ['--only', 'mobile', '--probes', 'boot-screen', '--require-probes']
+        ]);
+        assert.equal(strictPass.ev?.ok, true);
+        assert.equal(strictPass.ev?.integrationAccepted, true);
+        assert.equal(strictPass.ev?.chrome, true);
+        const strictMobileFail = invoke(['--integration', '--chrome'], { LM_FAIL_MODE: 'mobile' });
+        assert.equal(strictMobileFail.status, 1, strictMobileFail.out);
+        assert.equal(strictMobileFail.ev?.ok, false);
+        assert.equal(strictMobileFail.ev?.integrationAccepted, false);
+        const probeRes = strictMobileFail.ev?.results.find(r => r.test === 'probes');
+        assert.equal(probeRes?.verdict, 'FAIL');
+        assert.equal(probeRes?.note, 'failed modes: mobile');
+    }
+    finally {
+        remove(root);
+    }
+});

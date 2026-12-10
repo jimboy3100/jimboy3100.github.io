@@ -497,13 +497,33 @@ async function main(): Promise<number> {
         if (budget !== null && (Date.now() - t0) / 1000 >= budget) skipped.push('probes');
         else {
             const s = Date.now();
-            const r = await nodeRun.runNode([path.join(TESTS, 'run.js'), '--probes', probeList.join(',')], { cwd: ROOT, timeout: 1800000 });
-            const output = (r.stdout || '') + (r.stderr || '');
+            const runner = path.join(TESTS, 'run.js');
+            const probeArg = probeList.join(',');
+            const tasks = strictIntegration
+                ? (['desktop', 'mobile'] as const).map((mode) => ({
+                    label: mode,
+                    argv: [runner, '--only', mode, '--probes', probeArg, '--require-probes']
+                }))
+                : [{ label: 'smoke', argv: [runner, '--probes', probeArg] }];
+            let status: number | null = 0;
+            const failedModes: string[] = [];
+            for (const task of tasks) {
+                const r = await nodeRun.runNode(task.argv, { cwd: ROOT, timeout: 1800000 });
+                const output = (r.stdout || '') + (r.stderr || '');
+                console.log((r.status === 0 ? 'ok   ' : 'FAIL ') + 'probes ' + task.label + ': ' + probeArg);
+                if (r.status !== 0) {
+                    if (failedModes.length === 0) status = r.status;
+                    failedModes.push(task.label);
+                    console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-20).map((l) => '       ' + l).join('\n'));
+                }
+            }
             const seconds = Math.round((Date.now() - s) / 100) / 10;
-            const verdict = r.status === 0 ? 'ok' : 'FAIL';
-            results.push({ test: 'probes', tier: 'probes', verdict, status: r.status, seconds });
-            console.log((verdict === 'ok' ? 'ok   ' : 'FAIL ') + 'probes ' + probeList.join(',') + ' (' + seconds + ' s)');
-            if (verdict === 'FAIL') { bad.push('probes'); console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-20).map((l) => '       ' + l).join('\n')); }
+            const verdict = failedModes.length ? 'FAIL' : 'ok';
+            results.push({
+                test: 'probes', tier: 'probes', verdict, status, seconds,
+                ...(failedModes.length ? { note: 'failed modes: ' + failedModes.join(', ') } : {})
+            });
+            if (failedModes.length) bad.push('probes');
         }
     }
     const units = list.length + (probeList.length ? 1 : 0);
