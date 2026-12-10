@@ -19,7 +19,7 @@ function legendAiQuality() {
     const boundary = source.indexOf('const guideGroups =');
     assert(boundary > 0, 'production test seam changed');
     const sandbox = { api: undefined };
-    vm.runInNewContext(source.slice(0, boundary) + 'globalThis.api={collect,collectText,createIndex,planAnswer,nativeRetrieve,codeCandidates,catalogCandidates};})();', sandbox);
+    vm.runInNewContext(source.slice(0, boundary) + 'globalThis.api={collect,collectText,createIndex,planAnswer,nativeRetrieve,codeCandidates,catalogCandidates,nextTopic,bodyEvidence,editorialExcerpt};})();', sandbox);
     const manifest = JSON.parse(read('knowledge/api.json'));
     const paths = manifest.resources.map(r => new URL(r.url)).filter(u => u.hostname === 'www.legendmod.ml' && /^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)).map(u => u.pathname);
     assert.equal(new Set(paths).size, paths.length, 'manifest JSON paths unique');
@@ -75,6 +75,7 @@ function legendAiQuality() {
         { id: 'LC-HISTORY-LINK', q: 'Where is the Legend Clan history page?', link: history },
         { id: 'LC-RULES-LINK', q: 'Where can I find the Legend Clan rules?', link: '/Lc/rules.html' },
         { id: 'LM-GITHUB', q: 'Where is the GitHub repository of Legend Mod?', link: 'https://github.com/jimboy3100/jimboy3100.github.io' },
+        { id: 'LM-GITHUB-INLINE', q: 'What is the Legend Mod GitHub repository?', link: 'https://github.com/jimboy3100/jimboy3100.github.io' },
         { id: 'EL-GITHUB', q: 'Where is the GitHub repository of Expanding Land?', link: 'https://github.com/nicknameisavailable/LegendWorld' },
         { id: 'LM-CHANGELOG', q: 'Where can I find the Legend Mod changelog?', link: 'https://www.legendmod.ml/changelog.html' },
         { id: 'EL-CHANGELOG', q: 'Where can I find the Expanding Land changelog?', link: 'https://help.expanding.land/changelog.html' },
@@ -90,7 +91,7 @@ function legendAiQuality() {
         const actionHit = !!c.link && !c.pattern && !!a.actions?.some(x => x.url === c.link);
         const top = a.docs[0];
         const status = c.unknown ? (a.docs.length ? 'MISS' : 'PASS') : c.intro ? (a.intro === c.intro && !a.docs.length ? 'PASS' : 'MISS') : actionHit || !!top && match(top) ? 'PASS' : a.docs.slice(1).some(match) || a.evidence?.some(match) ? 'ALT' : 'MISS';
-        return { result: { id: c.id, q: c.q, prior, status, kind: a.kind, top: top?.title || a.intro || '', source: top?.source || '', links: [...a.docs.map(d => d.link), ...(a.actions || []).map(x => x.url)].filter(Boolean), nativeHit: !c.unknown && !c.intro && native.some(match), ms }, next: a.kind === 'parts' ? '' : top?.title || prior };
+        return { result: { id: c.id, q: c.q, prior, status, kind: a.kind, top: top?.title || a.intro || '', source: top?.source || '', links: [...a.docs.map(d => d.link), ...(a.actions || []).map(x => x.url)].filter(Boolean), nativeHit: !c.unknown && !c.intro && native.some(match), ms }, next: api.nextTopic(c.q, prior, a) };
     }
     const results = cases.map(c => evaluate(c).result);
     for (const [prefix, first] of [['THREAD-LC', 'What is LC?'], ['THREAD-CLAN', 'What is Legend Clan?']]) {
@@ -113,9 +114,36 @@ function legendAiQuality() {
         ['FOLLOW-SKIN', 'What is its website?', 'Skin Checker', 'https://www.legendmod.ml/skins/skinchecker.html']
     ])
         results.push(evaluate({ id, q, link }, prior).result);
-    const multiple = api.planAnswer(idx, 'What is their website?', 'Legend Clan / Expanding Land');
+    let topic = '';
+    for (const c of [
+        { id: 'THREAD-EL-1', q: 'What is EL?', link: 'https://expanding.land/' },
+        { id: 'THREAD-EL-2', q: 'Where can I find its documentation?', link: 'https://help.expanding.land/' },
+        { id: 'THREAD-EL-3', q: 'And GitHub?', link: 'https://github.com/nicknameisavailable/LegendWorld' },
+        { id: 'THREAD-EL-4', q: 'And the website?', link: 'https://expanding.land/' }
+    ]) {
+        const r = evaluate(c, topic);
+        results.push(r.result);
+        topic = r.next;
+    }
+    const comparison = api.planAnswer(idx, 'What is the difference between LC and EL?', '');
+    assert(comparison.docs.some(d => d.title === 'Legend Clan'));
+    assert(comparison.docs.some(d => d.title === 'Expanding Land'));
+    assert(!comparison.docs.some(d => d.title.includes('Announcement')));
+    const comparisonTopic = api.nextTopic('What is the difference between LC and EL?', '', comparison);
+    assert.equal(comparisonTopic, 'Legend Clan / Expanding Land');
+    const multiple = api.planAnswer(idx, 'What is their website?', comparisonTopic);
     assert(multiple.actions?.some(a => a.url === 'https://www.join.lc/'));
     assert(multiple.actions?.some(a => a.url === 'https://expanding.land/'));
+    assert.equal(api.nextTopic('What is their website?', comparisonTopic, multiple), comparisonTopic);
+    const feature = api.planAnswer(idx, 'Does it require a reload?', 'High DPI rendering (sharper, slower)');
+    assert(feature.docs.some(d => /high dpi/i.test(d.title)), 'feature follow-up retains setting context');
+    const fakeDocs = [{ title: 'Layout editor', body: 'The editor supports named layouts with grid snapping and precise alignment.', source: '/knowledge/features.json', link: '', context: 'Legend Mod', updated: '', rank: 0 }, { title: 'Unrelated settings', body: 'The settings contain an alignment option and independent named presets.', source: '/knowledge/features.json', link: '', context: 'Legend Mod', updated: '', rank: 0 }];
+    const fakeIndex = sandbox.api.createIndex(fakeDocs);
+    const found = sandbox.api.bodyEvidence(fakeIndex, 'Which feature supports grid snapping?', '');
+    assert.equal(found[0]?.title, 'Layout editor', 'body-only passage match');
+    assert(sandbox.api.nativeRetrieve(fakeIndex, 'Which feature supports grid snapping?', '', { kind: 'retrieval', docs: [] }).some(d => d.title === 'Layout editor'));
+    assert.equal(sandbox.api.bodyEvidence(fakeIndex, 'grid snapping Antarctica', '').length, 0, 'unknown query terms block speculative body evidence');
+    assert(sandbox.api.editorialExcerpt('Preface '.repeat(2000) + ' Distinctive calibration evidence is here.', 'distinctive calibration').includes('Distinctive calibration evidence'), 'long single-line document retains late relevant passage');
     const registry = JSON.parse(read('knowledge/source-index.json'));
     const technical = [
         ['TECH-1', 'Which file defines lmPlayGate?', 'LMexpress/engine/core/multibox/mb-camera-hud.ts'],
