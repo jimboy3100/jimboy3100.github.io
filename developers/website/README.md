@@ -248,3 +248,28 @@ with knowledge/project-pages.json. The snapshot records the help repository
 revision; it is not a live cross-repository feed. The normal build requires no
 network access and does not modify the companion checkout. The assistant uses
 the same catalogue for local AI and deterministic retrieval, with source links.
+
+## Homepage support assistant
+
+The homepage assistant supports optional local language detection and translation.
+An available translator is used without a model download; any pack download is
+explicitly initiated by the visitor. English knowledge stays canonical. Failed
+translation or model inference leaves the documented help available.
+
+Explicit GitHub release or issue questions request fixed public metadata endpoints
+without sending the question, browser diagnostics, cookies or settings. The five
+minute cache and failure cooldown are per page session. Release metadata is not
+proof of the deployed version. Only a bounded recent open issue list is shown;
+issue bodies, comments and pull requests are excluded.
+
+Support tools report homepage browser capabilities, reuse the existing Expanding
+Land status display, provide an editable/copyable bug report and review the
+approved gameplay section of a selected settings JSON export (maximum 1 MB).
+The settings adviser compares schema defaults, type/range constraints and known
+preset fields. It does not import, apply, upload or send the file to AI. The
+homepage cannot measure active game FPS, ping or renderer performance.
+
+No gameplay module, background poller, paid inference service or new workflow is
+required. Run the existing public URL regression contract for provider failures,
+cancellation, schema validation and privacy checks. Actual browser model and
+language-pack quality must also be verified on a supported device.

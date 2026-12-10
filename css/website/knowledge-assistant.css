@@ -75,3 +75,6 @@ body:has(#lm-bridge-reset) .lm-help-assistant{--ha-offset:66px}
 @media(max-height:500px){.lm-help-suggestion-bar{max-height:38%}.lm-help-log{padding:8px 10px}.lm-help-panel{min-height:120px}.lm-help-form{padding:6px 10px}}
 @media(prefers-reduced-motion:reduce){.lm-help-assistant .lm-help-launch{transition:none}.lm-help-status[aria-busy="true"]::before{animation:none}}
 @media print{.lm-help-assistant{display:none!important}}
+.lm-help-message textarea,.lm-help-message .lm-help-settings-file{display:block;width:100%;max-width:100%;min-width:0;margin:6px 0;padding:7px;border:1px solid var(--ha-border);border-radius:8px;background:var(--ha-input);color:var(--ha-fg);font:inherit}
+.lm-help-message textarea{resize:vertical;min-height:110px;max-height:300px}
+.lm-help-message :is(textarea,.lm-help-settings-file):focus-visible{outline:2px solid var(--ha-accent);outline-offset:2px}

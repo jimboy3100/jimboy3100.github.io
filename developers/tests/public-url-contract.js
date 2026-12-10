@@ -3852,6 +3852,84 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert(extracted.some(d => d.body.includes('Published public text & a name.')));
         assert(extracted.every(d => !/doNotIncludeSecret|PRIVATE FORM DATA|example\.invalid/.test(d.body)));
     }
+    // Homepage support providers use only public metadata and approved local settings.
+    {
+        const end = kaJs.indexOf('const guideGroups =');
+        assert(end > 0);
+        const sandbox = { AbortController, TextDecoder, setTimeout, clearTimeout };
+        vm.runInNewContext(kaJs.slice(0, end) + 'globalThis.supportTest={languageTag,questionLanguage,localTranslate,liveIntent,liveMetadata,fetchLiveMetadata,browserFacts,supportReport,reviewSettings,supportActions};})();', sandbox);
+        const api = sandbox.supportTest;
+        const ctrl = new AbortController();
+        assert.equal(api.languageTag('pt-BR'), 'pt');
+        assert.equal(api.languageTag('https://example.invalid'), '');
+        assert.equal(await api.questionLanguage('Πώς λειτουργεί το Multibox;', 'en', ctrl.signal), 'el');
+        assert.equal(await api.localTranslate('hello', 'en', 'el', ctrl.signal), null);
+        let created = 0, destroyed = 0;
+        sandbox.LanguageDetector = {
+            availability: async () => 'available',
+            create: async () => ({ detect: async () => [{ detectedLanguage: 'fr', confidence: 0.99 }], destroy: () => { destroyed++; } })
+        };
+        assert.equal(await api.questionLanguage('Comment jouer?', 'en', ctrl.signal), 'fr');
+        sandbox.Translator = { availability: async () => 'downloadable', create: async () => { created++; throw Error('must not download'); } };
+        assert.equal(await api.localTranslate('hello', 'en', 'el', ctrl.signal), null);
+        assert.equal(created, 0);
+        sandbox.Translator = { availability: async () => 'available', create: async () => { created++; return { translate: async () => 'translated', destroy: () => { destroyed++; } }; } };
+        assert.equal(await api.localTranslate('hello', 'en', 'el', ctrl.signal), 'translated');
+        assert.equal(created, 1);
+        assert.equal(destroyed, 2);
+        // Pending translation must settle on cancellation even if the native provider never returns.
+        const abort = new AbortController();
+        sandbox.Translator = { availability: async () => 'available', create: async () => ({ translate: () => new Promise(() => undefined), destroy: () => { destroyed++; } }) };
+        const pending = api.localTranslate('hello', 'en', 'el', abort.signal);
+        await new Promise(resolve => setImmediate(resolve));
+        abort.abort();
+        assert.equal(await pending, null);
+        assert.equal(destroyed, 3);
+        assert.equal(api.liveIntent('What is the latest GitHub release?'), 'release');
+        assert.equal(api.liveIntent('What are the current GitHub issues?'), 'issues');
+        assert.equal(api.liveIntent('What is the latest version?'), null, 'published release is distinct from installed version');
+        assert.equal(api.liveIntent('How do I use Multibox?'), null);
+        const release = { tag_name: 'v1.2.3', name: 'Public release', draft: false, prerelease: false, published_at: '2026-01-01T00:00:00Z', html_url: 'https://example.invalid', body: 'DO NOT COPY RELEASE BODY' };
+        const releaseDocs = api.liveMetadata('release', release, Date.now());
+        assert.equal(releaseDocs.length, 1);
+        assert(releaseDocs[0].link.endsWith('/releases/tag/v1.2.3'));
+        assert(!JSON.stringify(releaseDocs).includes('DO NOT COPY RELEASE BODY'));
+        assert.throws(() => api.liveMetadata('release', { ...release, draft: true }, Date.now()));
+        const items = [{ number: 42, title: 'Theme preview display', state: 'open', updated_at: '2026-01-01', body: 'SECRET BODY' },
+            { number: 43, title: 'Security exploit details', state: 'open' }, { number: 44, title: 'PR', state: 'open', pull_request: {} },
+            { number: 45, title: 'Old issue', state: 'closed' }, { number: 46, title: 'Other', state: 'open', labels: [{ name: 'security' }] }];
+        const issues = api.liveMetadata('issues', items, Date.now());
+        assert.equal(issues.length, 1);
+        assert(issues[0].link.endsWith('/issues/42'));
+        assert(!JSON.stringify(issues).includes('SECRET BODY'));
+        const requested = [];
+        sandbox.fetch = async (url, options) => {
+            requested.push(url);
+            assert.equal(options.credentials, 'omit');
+            assert.equal(options.redirect, 'error');
+            return new Response(JSON.stringify(release));
+        };
+        assert((await api.fetchLiveMetadata('release', ctrl.signal))?.length === 1);
+        assert((await api.fetchLiveMetadata('release', ctrl.signal))?.length === 1);
+        assert.equal(requested.length, 1, 'fresh public metadata uses the five minute cache');
+        assert.equal(requested[0], 'https://api.github.com/repos/jimboy3100/jimboy3100.github.io/releases/latest');
+        sandbox.fetch = async () => { requested.push('failure'); return new Response('', { status: 403 }); };
+        assert.equal(await api.fetchLiveMetadata('issues', ctrl.signal), null);
+        assert.equal(await api.fetchLiveMetadata('issues', ctrl.signal), null);
+        assert.equal(requested.length, 2, 'failed public API calls are throttled');
+        const schema = JSON.parse(readRepo('knowledge/settings.json'));
+        const audit = api.reviewSettings({ ogarioSettings: { renderBackend: 'webgl', multiboxAmount: 9, highDPI: false, cellPhysicsMode: 'unapproved-secret-text', unapprovedField: 'private' }, legendSettings: { note1: 'private-note' } }, schema);
+        assert(audit && audit.checked === 4 && audit.invalid === 2 && audit.different === 2);
+        assert(!JSON.stringify(audit).includes('private') && !JSON.stringify(audit).includes('unapproved-secret-text'));
+        assert.equal(api.reviewSettings({ legendSettings: { note1: 'private' } }, schema), null);
+        const facts = api.browserFacts({ onLine: true, hardwareConcurrency: 8 }, { localAI: true, translation: true, webgpu: false, secure: true });
+        assert.equal(facts.logicalCores, 8);
+        assert(api.supportReport(facts).includes('homepage cannot measure active gameplay'));
+        assert.equal(api.browserFacts({ onLine: 'unknown', hardwareConcurrency: -1 }, { localAI: false, translation: false, webgpu: false, secure: false }).logicalCores, null);
+        assert(api.supportActions('How do I make video skins?').some(a => a.url === '/developers/videoskins.html'));
+        assert(api.supportActions('Tell me about Legend Clan').some(a => a.url === '/Lc/Lc.html'));
+        assert.equal(api.supportActions('What is the capital of Antarctica?').length, 0);
+    }
     // Public source retrieval remains on demand, bounded, and separate from ordinary help.
     {
         const end = kaJs.indexOf('const guideGroups =');

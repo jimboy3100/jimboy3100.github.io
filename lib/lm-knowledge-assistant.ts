@@ -833,6 +833,219 @@
         }catch(_){return 'unavailable';}
         finally{if(timer!==undefined)clearTimeout(timer);}
     }
+
+    // These optional providers run only inside the homepage helper, never in the game.
+    interface KaTranslatorSession {translate(text:string,options:{signal:AbortSignal}):Promise<string>;destroy():void}
+    interface KaTranslatorFactory {
+        availability(options:{sourceLanguage:string;targetLanguage:string}):Promise<string>;
+        create(options:{sourceLanguage:string;targetLanguage:string;signal:AbortSignal}):Promise<KaTranslatorSession>;
+    }
+    interface KaDetectorSession {detect(text:string,options:{signal:AbortSignal}):Promise<Array<{detectedLanguage:string;confidence:number}>>;destroy():void}
+    interface KaDetectorFactory {availability():Promise<string>;create(options:{signal:AbortSignal}):Promise<KaDetectorSession>}
+    type KaLocalProviders=typeof globalThis & {Translator?:KaTranslatorFactory;LanguageDetector?:KaDetectorFactory};
+    function languageTag(tag:unknown):string {
+        if(typeof tag!=='string')return '';
+        const value=tag.toLowerCase().split('-')[0]!;
+        return /^(en|el|es|bg|fr|ar|zh|ru|de|tr|pl|nl|pt|id|ja|it|ko|uk|hi|vi)$/.test(value)?value:'';
+    }
+    // Abort the child operation at its own deadline; late-created sessions are destroyed
+    // by their owner rather than being returned to a superseded request.
+    async function supportDeadline<T>(outer:AbortSignal,ms:number,work:(signal:AbortSignal)=>Promise<T>):Promise<T|null>{
+        if(outer.aborted)return null;
+        const controller=new AbortController();
+        const abort=()=>controller.abort();
+        outer.addEventListener('abort',abort,{once:true});
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+            const deadline=new Promise<null>(resolve=>{
+                controller.signal.addEventListener('abort',()=>resolve(null),{once:true});
+                timer=setTimeout(abort,ms);
+            });
+            return await Promise.race([Promise.resolve().then(()=>work(controller.signal)),deadline]);
+        }catch(_){return null;}
+        finally{if(timer!==undefined)clearTimeout(timer);outer.removeEventListener('abort',abort);controller.abort();}
+    }
+    async function questionLanguage(question:string,preferred:string,signal:AbortSignal):Promise<string>{
+        // Greek-script questions remain usable even when the optional detector is absent.
+        const fallback=/\p{Script=Greek}/u.test(question)?'el':languageTag(preferred)||'en';
+        const detector=(globalThis as KaLocalProviders).LanguageDetector;
+        if(!detector||question.length<5)return fallback;
+        let opened:KaDetectorSession|undefined;
+        const found=await supportDeadline(signal,1000,async local=>{
+            if(await detector.availability()!=='available'||local.aborted)return '';
+            const session=await detector.create({signal:local});
+            if(local.aborted){try{session.destroy();}catch(_){}return '';}
+            opened=session;
+            try{
+                const detected=await session.detect(question,{signal:local});
+                const best=detected?.[0];
+                return best&&best.confidence>=0.65?languageTag(best.detectedLanguage):'';
+            }finally{if(opened===session){opened=undefined;try{session.destroy();}catch(_){}}}
+        });
+        if(opened){const session=opened;opened=undefined;try{session.destroy();}catch(_){}}
+        return found||fallback;
+    }
+    async function localTranslate(text:string,source:string,target:string,signal:AbortSignal):Promise<string|null>{
+        if(source===target)return text;
+        if(!languageTag(source)||!languageTag(target)||!text.trim()||text.length>3000)return null;
+        const model=(globalThis as KaLocalProviders).Translator;
+        if(!model)return null;
+        let opened:KaTranslatorSession|undefined;
+        const result=await supportDeadline(signal,3000,async local=>{
+            const options={sourceLanguage:source,targetLanguage:target};
+            if(await model.availability(options)!=='available'||local.aborted)return null;
+            const session=await model.create({...options,signal:local});
+            if(local.aborted){try{session.destroy();}catch(_){}return null;}
+            opened=session;
+            try{
+                const translated=await session.translate(text,{signal:local});
+                return !local.aborted&&typeof translated==='string'&&translated.trim()&&translated.length<=6000?translated.trim():null;
+            }finally{if(opened===session){opened=undefined;try{session.destroy();}catch(_){}}}
+        });
+        if(opened){const session=opened;opened=undefined;try{session.destroy();}catch(_){}}
+        return result;
+    }
+    type KaLiveKind='release'|'issues';
+    const githubRoot='https://github.com/jimboy3100/jimboy3100.github.io';
+    const githubApi='https://api.github.com/repos/jimboy3100/jimboy3100.github.io';
+    const liveCache=new Map<KaLiveKind,{at:number;docs:KaRecord[]}>();
+    const liveFailure=new Map<KaLiveKind,number>();
+    const livePaths:Record<KaLiveKind,string>={release:'/releases/latest',issues:'/issues?state=open&sort=updated&direction=desc&per_page=10'};
+    function liveIntent(question:string):KaLiveKind|null{
+        const q=norm(question).replace(/\bgit hub\b/g,'github');
+        if(/\b(?:latest|recent|current|newest)\b/.test(q)&&/\b(?:github release|github releases|published release|published releases)\b/.test(q))return 'release';
+        if(/\b(?:open|recent|current|latest|known)\b/.test(q)&&/\b(?:github issues|github bugs|public issues|known bugs)\b/.test(q))return 'issues';
+        return null;
+    }
+    function liveMetadata(kind:KaLiveKind,value:unknown,now:number):KaRecord[]{
+        const updated=new Date(now).toISOString();
+        const clean=(v:unknown,n:number)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n):'';
+        const record=(title:string,body:string,url:string):KaRecord=>({title,body,context:'Public GitHub metadata retrieved at '+updated+'; not verified deployment or resolution status',source:url,link:url,updated,rank:0});
+        if(kind==='release'){
+            if(!value||typeof value!=='object')throw Error('Invalid release');
+            const r=value as Record<string,unknown>, tag=clean(r.tag_name,120), date=clean(r.published_at,40);
+            if(!tag||r.draft!==false||r.prerelease!==false||!Number.isFinite(Date.parse(date)))throw Error('Invalid release metadata');
+            const title=clean(r.name,160)||tag;
+            return [record(title,'Published GitHub release: '+tag+'\nPublished: '+date+'\nThis is the latest published GitHub release, not proof of the version currently served or installed.',githubRoot+'/releases/tag/'+encodeURIComponent(tag))];
+        }
+        if(!Array.isArray(value)||value.length>10)throw Error('Invalid issue list');
+        const result:KaRecord[]=[];
+        for(const item of value){
+            if(!item||typeof item!=='object')continue;
+            const r=item as Record<string,unknown>, title=clean(r.title,160);
+            if(r.pull_request||r.state!=='open'||!Number.isSafeInteger(r.number)||Number(r.number)<1||!title)continue;
+            // Do not surface sensitive implementation/security issue details in public AI help.
+            if(/\b(?:security|vulnerab\w*|exploit\w*|bypass\w*|captcha|credential\w*|password\w*|token\w*|auth\w*|injection|protocol|packet\w*|cipher|relay|socket\w*)\b/i.test(title))continue;
+            if(Array.isArray(r.labels)&&r.labels.some(l=>l&&typeof l==='object'&&typeof l.name==='string'&&/security|vulnerab|exploit/i.test(l.name)))continue;
+            result.push(record('#'+r.number+' '+title,'Open public issue. Last updated: '+(clean(r.updated_at,40)||'Not reported')+'. An open issue is not proof of a confirmed defect.',githubRoot+'/issues/'+r.number));
+            if(result.length>=5)break;
+        }
+        return result;
+    }
+    async function fetchLiveMetadata(kind:KaLiveKind,signal:AbortSignal):Promise<KaRecord[]|null>{
+        if(signal.aborted)return null;
+        const old=liveCache.get(kind),now=Date.now();
+        if(old&&now>=old.at&&now-old.at<300000)return old.docs;
+        const failed=liveFailure.get(kind);
+        if(failed!==undefined&&now>=failed&&now-failed<30000)return null;
+        // Fixed public URLs: the user's question and diagnostics never go to GitHub.
+        const docs=await supportDeadline(signal,4000,async local=>{
+            const response=await fetch(githubApi+livePaths[kind],{credentials:'omit',redirect:'error',cache:'no-store',signal:local,headers:{Accept:'application/vnd.github+json'}});
+            if(!response.ok||!response.body)throw Error('Public metadata unavailable');
+            if(Number(response.headers.get('content-length')||0)>256*1024)throw Error('Metadata too large');
+            const reader=response.body.getReader(),decoder=new TextDecoder();
+            let bytes=0,body='';
+            try{
+                for(;;){
+                    const chunk=await reader.read();
+                    if(chunk.done)break;
+                    bytes+=chunk.value.byteLength;if(bytes>256*1024)throw Error('Metadata too large');
+                    body+=decoder.decode(chunk.value,{stream:true});
+                }
+                if(local.aborted)throw Error('Cancelled');
+                return liveMetadata(kind,JSON.parse(body+decoder.decode()),Date.now());
+            }finally{try{void reader.cancel().catch(()=>undefined);}catch(_){}}
+        });
+        if(docs&&!signal.aborted){liveCache.set(kind,{at:Date.now(),docs});liveFailure.delete(kind);}
+        else if(!signal.aborted)liveFailure.set(kind,Date.now());
+        return docs;
+    }
+    interface KaBrowserFacts {online:boolean|null;logicalCores:number|null;localAI:boolean;translation:boolean;webgpu:boolean;secure:boolean}
+    function browserFacts(nav:Pick<Navigator,'onLine'|'hardwareConcurrency'>,capabilities:{localAI:boolean;translation:boolean;webgpu:boolean;secure:boolean}):KaBrowserFacts{
+        return {online:typeof nav.onLine==='boolean'?nav.onLine:null,
+            logicalCores:Number.isSafeInteger(nav.hardwareConcurrency)&&nav.hardwareConcurrency>0&&nav.hardwareConcurrency<=256?nav.hardwareConcurrency:null,...capabilities};
+    }
+    function supportReport(facts:KaBrowserFacts):string{
+        return 'Legend Mod support report\n\n## Problem\nDescribe what happened (do not include account details, tokens or private links).\n\n## Steps to reproduce\n1. \n2. \n3. \n\n## Expected and actual result\n\n## Environment (homepage capabilities only)\n'+
+            'Browser reports online: '+(facts.online===null?'Unknown':facts.online?'Yes':'No')+
+            '\nReported logical CPU cores: '+(facts.logicalCores??'Unknown')+
+            '\nSecure browser context: '+(facts.secure?'Yes':'No')+
+            '\nLocal AI API present: '+(facts.localAI?'Yes':'No')+
+            '\nLocal translation API present: '+(facts.translation?'Yes':'No')+
+            '\nWebGPU API present (not a renderer test): '+(facts.webgpu?'Yes':'No')+
+            '\n\nMod version, game mode, FPS and ping: add manually. The homepage cannot measure active gameplay.';
+    }
+
+
+    interface KaSettingReviewRow {key:string;label:string;value:string;expected:string;valid:boolean;different:boolean}
+    interface KaSettingReview {checked:number;invalid:number;different:number;rows:KaSettingReviewRow[];presetDifferences:Array<{label:string;count:number;compared:number}>}
+    function objectRecord(value:unknown):value is Record<string,unknown>{
+        return !!value&&typeof value==='object'&&!Array.isArray(value);
+    }
+    function reviewSettings(raw:unknown,schema:KaRawData):KaSettingReview|null{
+        // Only the canonical ogarioSettings section is examined. Notes, profiles,
+        // scripts, server addresses and every other section are never returned.
+        if(!objectRecord(raw)||!Object.hasOwn(raw,'ogarioSettings')||!objectRecord(raw.ogarioSettings))return null;
+        const bag=raw.ogarioSettings, rows:KaSettingReviewRow[]=[];
+        const approvedOwners=new Set(['graphics','cells','camera','food','map','mass','skins','multibox','hud','stats','minimap','names','merge','sounds']);
+        const approved=new Map<string,boolean|number|string>();
+        let checked=0,invalid=0,different=0;
+        for(const [key,fact] of Object.entries(schema.schemaFacts||{})){
+            if(!fact||!approvedOwners.has(fact.owner||'')||!Object.hasOwn(bag,key)||typeof fact.label!=='string')continue;
+            const def=fact.default,value=bag[key];
+            if(typeof def!=='boolean'&&typeof def!=='number'&&typeof def!=='string')continue;
+            // Do not inspect free-text settings. Strings are accepted only from a
+            // finite, authoritative enum, never copied from the user's file.
+            if(typeof def==='string'&&(!Array.isArray(fact.choices)||!fact.choices.includes(def)))continue;
+            let valid=typeof value===typeof def;
+            if(typeof value==='number')valid=valid&&Number.isFinite(value);
+            if(fact.choices?.length)valid=valid&&fact.choices.some(v=>v===value);
+            const range=fact.range;
+            if(range&&typeof def==='number'){
+                valid=valid&&typeof value==='number'&&Number.isFinite(range[0])&&Number.isFinite(range[1])&&value>=range[0]!&&value<=range[1]!;
+                if(valid&&typeof value==='number'&&typeof range[2]==='number'&&range[2]>0){
+                    const steps=(value-range[0]!)/range[2];
+                    valid=Math.abs(steps-Math.round(steps))<1e-7;
+                }
+            }
+            checked++;
+            if(!valid)invalid++;
+            else {
+                approved.set(key,value as boolean|number|string);
+                if(value!==def)different++;
+            }
+            if(!valid||value!==def)rows.push({key,label:fact.label.slice(0,160),value:valid?String(value):'',expected:String(def),valid,different:valid&&value!==def});
+        }
+        const presetDifferences:Array<{label:string;count:number;compared:number}>=[];
+        for(const [id,preset] of Object.entries(schema.presetFacts||{})){
+            if(!['battery','competitive','reducedMotion','cleanHud','multibox'].includes(id)||!Array.isArray(preset.values)||typeof preset.label!=='string')continue;
+            const comparable=preset.values.filter(v=>typeof (v as KaPresetValue & {key?:string}).key==='string'&&approved.has((v as KaPresetValue & {key:string}).key));
+            if(comparable.length)presetDifferences.push({label:preset.label.slice(0,80),compared:comparable.length,count:comparable.filter(v=>approved.get((v as KaPresetValue & {key:string}).key)!==v.value).length});
+        }
+        return {checked,invalid,different,rows:rows.sort((a,b)=>Number(a.valid)-Number(b.valid)).slice(0,30),presetDifferences};
+    }
+    function supportActions(question:string):KaAction[]{
+        const q=norm(question),actions:KaAction[]=[];
+        const add=(label:string,url:string)=>{if(!actions.some(a=>a.url===url))actions.push({label,url});};
+        if(/\b(?:video skins?|make video skin)\b/.test(q))add('SupportVideoTutorial','/developers/videoskins.html');
+        if(/\b(?:skin checker|skinchecker|skin url|custom skins?)\b/.test(q))add('SupportSkinChecker','/skins/skinchecker.html');
+        if(/\b(?:skin rotator|skinrotator)\b/.test(q))add('SupportSkinRotator','/skinrotator.html');
+        if(/\b(?:legend mobile|legend mod mobile|android|ios)\b/.test(q))add('SupportMobileGuide','/LMmobile/index.html');
+        if(/\blegend clan\b/.test(q))add('SupportClanPage','/Lc/Lc.html');
+        if(/\bexpanding land\b/.test(q)&&/\b(?:guide|help|mechanics|rules)\b/.test(q))add('SupportGameGuide','https://help.expanding.land/guide.html');
+        return actions.slice(0,3);
+    }
+
     function nativeEvidence(answer: KaAnswer): KaRecord[] {
         const records=[...answer.docs,...(answer.evidence||[]),...(answer.groups||[]).flatMap(g=>g.evidence||[])];
         const seen=new Set<string>();
@@ -1076,6 +1289,7 @@
         {"id":"ControlsGuide","pattern":"hotkey|control|gamepad|macro|split|key","items":[{"key":"ControlsQuestion","query":"What are the default controls?"},{"key":"GamepadQuestion","query":"How do I use a gamepad?"},{"key":"GamepadGamesQuestion","query":"Which games support gamepad?"},{"key":"EQuestion","query":"What does E do?"},{"key":"LineKeyQuestion","query":"What is the hotkey for line split?"},{"key":"RadialKeyQuestion","query":"What is the hotkey for radial menu?"},{"key":"ChatZeroQuestion","query":"What does 0 do?"},{"key":"ScanQuestion","query":"What is a scan trick?"},{"key":"LineQuestion","query":"What is line split?"},{"key":"RadialQuestion","query":"What is the Radial Menu?"}]},
         {"id":"GameplayGuide","pattern":"gameplay|practice|merge|virus|replay|stats|recap","items":[{"key":"PracticeQuestion","query":"What is the Practice Arena?"},{"key":"MergeQuestion","query":"How does the merge timer work?"},{"key":"VirusQuestion","query":"How do viruses work?"},{"key":"ReplayQuestion","query":"What is the Replay Studio?"},{"key":"StatsQuestion","query":"Where are my match history and game stats?"},{"key":"RecapQuestion","query":"What is the death recap?"}]},
         {"id":"ExpandingGuide","pattern":"expanding land|danger zone|arena|decay|anti teaming|server","items":[{"key":"DifferenceQuestion","query":"What is the difference between Legend Mod and Expanding Land?"},{"key":"DynamicQuestion","query":"What is the dynamic map?"},{"key":"DangerQuestion","query":"What is the Danger Zone?"},{"key":"HumanQuestion","query":"Are all opponents in Expanding Land human?"},{"key":"ModesQuestion","query":"What game modes does Expanding Land have?"},{"key":"RegionQuestion","query":"What server regions are available?"},{"key":"DecayQuestion","query":"How does mass decay work in Expanding Land?"}]},
+        {"id":"SupportToolsGuide","pattern":"browser diagnostics|bug report|github release|github issues|server status","items":[{"key":"SupportBrowserQuestion","query":"Check my browser capabilities"},{"key":"SupportReportQuestion","query":"Prepare a bug report"},{"key":"SupportSettingsQuestion","query":"Review my settings file"},{"key":"SupportReleaseQuestion","query":"What is the latest GitHub release?"},{"key":"SupportIssuesQuestion","query":"What are the current GitHub issues?"},{"key":"SupportStatusQuestion","query":"What is the Expanding Land server status?"}]},
         {"id":"ClanGuide","pattern":"legend clan|clan history|clan rules|clan members|diplomacy","items":[{"key":"ClanHistoryQuestion","query":"When was Legend Clan founded?"},{"key":"ClanRulesQuestion","query":"What are the rules of Legend Clan?"},{"key":"ClanMembersQuestion","query":"Who are the published Legend Clan members?"},{"key":"ClanJoinQuestion","query":"How do I join Legend Clan?"}]},
         {"id":"WebsiteGuide","pattern":"skin checker|skin rotator|nickname tools|emoji picker|video skin tutorial|legend mobile|expanding land help","items":[{"key":"SkinCheckerQuestion","query":"What is the Skin Checker?"},{"key":"SkinRotatorQuestion","query":"What is the Skin Rotator?"},{"key":"NicknameToolsQuestion","query":"What nickname tools are available?"},{"key":"VideoSkinTutorialQuestion","query":"How do I make video skins?"},{"key":"LegendMobileQuestion","query":"How do I use Legend Mobile?"},{"key":"ELHelpQuestion","query":"Where is the Expanding Land help guide?"}]},
         {"id":"OtherGuide","pattern":"privacy|language|plugin|sound|monitor","items":[{"key":"PrivacyQuestion","query":"Does Legend Mod collect personal data?"},{"key":"LanguageQuestion","query":"What languages does Legend Mod support?"},{"key":"PluginsQuestion","query":"What are User Scripts / Plugins?"},{"key":"MonitorQuestion","query":"What is the Player Monitor?"},{"key":"SoundQuestion","query":"How do sound controls work?"},{"key":"ApiQuestion","query":"What is the LMEvents API?"}]}
@@ -1101,22 +1315,21 @@
     actions.append(browse,reset,close);names.append(heading);identity.append(avatar,names);head.append(identity,actions);panel.append(head,log,suggestionBar,status,form);root.append(panel,launch);document.body.append(root);
     let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptionGroups: Array<{ box: HTMLElement; choices: KaChoice[] }>=[];
     let activeAskSeq = 0;
-    let nativeRequest: AbortController | null=null, nativeDownload: AbortController | null=null;
+    let nativeRequest: AbortController | null=null, nativeDownload: AbortController | null=null, translationDownload:AbortController|null=null;
     let nativeCheck=0, nativeReady=false;
     const nativeEnable=el('button','lm-help-copy');
     nativeEnable.type='button';nativeEnable.hidden=true;panel.append(nativeEnable);
     const nativeMode=el('small','lm-help-mode');names.append(nativeMode);
     function setNativeMode(key: string){nativeMode.textContent=t(key);nativeMode.title=nativeMode.textContent||'';}
     function cancelNative(){
-        nativeCheck++;nativeRequest?.abort();nativeDownload?.abort();
-        nativeRequest=null;nativeDownload=null;nativeReady=false;nativeEnable.hidden=true;setNativeMode('NativeStandard');
+        nativeCheck++;nativeRequest?.abort();nativeDownload?.abort();translationDownload?.abort();
+        nativeRequest=null;nativeDownload=null;translationDownload=null;nativeReady=false;nativeEnable.hidden=true;setNativeMode('NativeStandard');
     }
-    function nativeLanguage(){return !window.LMi18n||window.LMi18n.lang()==='en';}
     async function checkNative(){
         const model=nativeModel(), seq=++nativeCheck;
         nativeEnable.hidden=true;nativeReady=false;
         setNativeMode('NativeStandard');
-        if(!model||!nativeLanguage()||panel.hidden||nativeDownload)return;
+        if(!model||panel.hidden||nativeDownload)return;
         setNativeMode('NativeChecking');
         const timer=setTimeout(()=>{if(seq===nativeCheck&&!panel.hidden)setNativeMode('NativeStandard');},2000);
         try{
@@ -1134,7 +1347,7 @@
     }
     nativeEnable.addEventListener('click',async()=>{
         const model=nativeModel();
-        if(!model||nativeDownload||panel.hidden||!nativeLanguage())return;
+        if(!model||nativeDownload||panel.hidden)return;
         const controller=new AbortController();nativeDownload=controller;
         nativeEnable.disabled=true;nativeEnable.textContent=t('NativePreparing');
         const timer=setTimeout(()=>controller.abort(),300000);
@@ -1444,6 +1657,112 @@
         if(answer.actions?.length){const links=el('div','lm-help-inline-links lm-help-action-links');for(const action of answer.actions)link(links,action.url,t(action.label));parent.append(links);}
         if(answer.evidence?.length){const evidence=el('details','lm-help-alternatives');evidence.append(el('summary','',t('Source')));for(const d of answer.evidence){const part=el('div','lm-help-result');renderRecord(part,d,false);evidence.append(part);}parent.append(evidence);}
     }
+    // An explicit question or guide choice is the only trigger for these support tools.
+    function currentBrowserFacts():KaBrowserFacts {
+        return browserFacts(navigator,{localAI:!!nativeModel(),translation:!!(globalThis as KaLocalProviders).Translator,
+            webgpu:'gpu' in navigator,secure:globalThis.isSecureContext===true});
+    }
+    function renderSettingsReview(m:Element):void{
+        const picker=el('input','lm-help-settings-file');picker.type='file';picker.accept='.json,application/json';
+        picker.setAttribute('aria-label',t('SupportSettingsFile'));m.append(picker);
+        const result=el('div','lm-help-result');result.setAttribute('role','status');m.append(result);
+        let seq=0;
+        picker.addEventListener('change',async()=>{
+            const current=++seq,openedRevision=revision,file=picker.files?.[0];picker.value='';result.replaceChildren();
+            if(!file)return;
+            if(file.size>1024*1024){result.textContent=t('SupportSettingsTooLarge');return;}
+            picker.disabled=true;result.textContent=t('Loading');
+            const active=()=>current===seq&&openedRevision===revision&&!panel.hidden&&m.isConnected;
+            try{
+                const [raw,schema]=await Promise.all([file.text(),cached('/knowledge/settings.json')]);
+                if(!active())return;
+                const review=reviewSettings(JSON.parse(raw),schema);
+                if(!review||!review.checked){result.textContent=t('SupportSettingsInvalid');return;}
+                result.replaceChildren(el('p','',t('SupportSettingsChecked')+': '+review.checked),el('p','',t('SupportSettingsChanged')+': '+review.different),el('p','',t('SupportSettingsInvalidCount')+': '+review.invalid));
+                for(const row of review.rows){
+                    result.append(el('p','',row.label+': '+(row.valid?row.value:t('SupportSettingsInvalidValue'))+' ('+t('SupportSettingsDefault')+': '+row.expected+')'));
+                }
+                if(review.presetDifferences.length){
+                    result.append(el('h3','',t('SupportSettingsPresetCompare')));
+                    for(const preset of review.presetDifferences)result.append(el('p','',preset.label+': '+preset.count+' / '+preset.compared+' '+t('SupportSettingsPresetDiff')));
+                }
+                result.append(el('small','',t('SupportSettingsLimit')));
+                link(result,'/knowledge/settings.json',t('SourceDocument'));
+            }catch(_){if(active())result.textContent=t('SupportSettingsInvalid');}
+            finally{if(current===seq)picker.disabled=false;}
+        });
+    }
+    function offerTranslation(parent:Element,lang:string):void{
+        const model=(globalThis as KaLocalProviders).Translator;
+        if(!model||!languageTag(lang)||lang==='en')return;
+        const button=el('button','lm-help-copy',t('SupportEnableTranslation'));button.type='button';parent.append(button);
+        button.addEventListener('click',async()=>{
+            if(panel.hidden||translationDownload||busy)return;
+            const controller=new AbortController();translationDownload=controller;button.disabled=true;
+            const localRevision=revision;
+            button.textContent=t('NativePreparing');
+            // Both language directions are explicitly requested by this user gesture.
+            // No text is translated or sent during model preparation.
+            const prepare=(sourceLanguage:string,targetLanguage:string)=>model.create({sourceLanguage,targetLanguage,signal:controller.signal}).then(session=>{try{session.destroy();}catch(_){}});
+            let timer:ReturnType<typeof setTimeout>|undefined;
+            try{
+                const deadline=new Promise<null>(resolve=>{
+                    controller.signal.addEventListener('abort',()=>resolve(null),{once:true});
+                    timer=setTimeout(()=>controller.abort(),300000);
+                });
+                const work=Promise.allSettled([prepare(lang,'en'),prepare('en',lang)]);
+                const result=await Promise.race([work,deadline]);
+                if(localRevision===revision&&!panel.hidden&&parent.isConnected)button.textContent=t(result&&result.every(v=>v.status==='fulfilled')?'SupportTranslationReady':'SupportTranslationUnavailable');
+            }catch(_){if(parent.isConnected)button.textContent=t('SupportTranslationUnavailable');}
+            finally{if(timer!==undefined)clearTimeout(timer);if(translationDownload===controller)translationDownload=null;controller.abort();button.disabled=false;}
+        });
+    }
+    function renderSupportTool(question:string):boolean{
+        const q=norm(question);
+        const diagnostic=/^(?:check my browser|check my browser capabilities|browser diagnostics|run browser diagnostics|check browser compatibility)$/.test(q);
+        const settings=/^(?:review my settings file|review settings file|analyze my settings|analyse my settings|check my settings export|review my exported settings)$/.test(q);
+        const report=/^(?:prepare a bug report|prepare bug report|create a bug report|draft a bug report)$/.test(q);
+        const server=/\bexpanding land\b/.test(q)&&/\b(?:server status|online now|offline now|player count|how many players online)\b/.test(q);
+        if(!diagnostic&&!report&&!server&&!settings)return false;
+        const m=message(t(settings?'SupportSettingsIntro':server?'SupportServerSnapshot':report?'SupportReportIntro':'SupportBrowserIntro'));
+        if(settings){renderSettingsReview(m);reveal(m);return true;}
+        if(server){
+            // Reuse the status owner and its last displayed values. Never add a poller.
+            const badge=document.getElementById('el-status-badge');
+            const panel=document.getElementById('Scripts');
+            if(!badge||!panel?.getClientRects().length||!['online','offline'].includes(badge.dataset.state||'')){
+                m.append(el('p','',t('SupportServerUnavailable')));
+            }else{
+                const state=badge.dataset.state==='online'?'SupportServerOnline':'SupportServerOffline';
+                m.append(el('p','',t(state)));
+                if(badge.dataset.state==='online')for(const [id,key] of [['el-alive','SupportAlive'],['el-spectators','SupportSpectators'],['el-uptime','SupportUptime'],['el-map','SupportMap']] as const){
+                    const value=document.getElementById(id)?.textContent?.trim();
+                    if(value)m.append(el('p','',t(key)+': '+value.slice(0,40)));
+                }
+            }
+            link(m,'https://help.expanding.land/',t('ReadMore'));reveal(m);return true;
+        }
+        const facts=currentBrowserFacts();
+        const value= (v:boolean|null)=>t(v===null?'SupportUnknown':v?'SupportYes':'SupportNo');
+        const rows:Array<[string,string]>=[['SupportOnline',value(facts.online)],['SupportCores',String(facts.logicalCores??t('SupportUnknown'))],
+            ['SupportSecure',value(facts.secure)],['SupportModel',value(facts.localAI)],['SupportTranslation',value(facts.translation)],['SupportWebGPU',value(facts.webgpu)]];
+        if(diagnostic){
+            for(const [key,v] of rows)m.append(el('p','',t(key)+': '+v));
+            link(m,'/#lm-faq-performance',t('ReadMore'));
+        }
+        const draft=supportReport(facts);
+        if(report){
+            const editor=el('textarea','');editor.value=draft;editor.rows=10;editor.maxLength=8000;
+            editor.setAttribute('aria-label',t('SupportReportEditor'));m.append(editor);
+            if(navigator.clipboard?.writeText){
+                const copy=el('button','lm-help-copy',t('SupportCopyReport'));copy.type='button';
+                copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(editor.value);copy.textContent=t('Copied');}catch(_){copy.textContent=t('CopyFailed');}});
+                m.append(copy);
+            }
+            link(m,githubRoot+'/issues/new',t('SupportOpenIssue'));
+        }
+        reveal(m);return true;
+    }
     async function ask(question: string,displayQuestion=question,sourceGroup?: { box: HTMLElement; choices: KaChoice[] }) {
         question=String(question).trim().slice(0,300);if(!question)return;
         if(busy)return;
@@ -1464,40 +1783,80 @@
         busy=true;reset.disabled=true;send.disabled=true;input.readOnly=true;for(const b of suggestions.children)(b as HTMLButtonElement).disabled=true;status.setAttribute('aria-busy','true');
         message(displayQuestion,true);input.value='';status.textContent=t('Loading');
         const requestRevision=revision;
+        const requestController=new AbortController();nativeRequest=requestController;
+        const originalQuestion=question;
         try {
+            const preferred=window.LMi18n?.lang()||'en';
+            // Guide queries are already canonical English. Free text is detected locally.
+            let responseLanguage=displayQuestion===question&&!chosen?'en':languageTag(preferred)||'en';
+            let translationUnavailable=false, unavailableLanguage='';
+            if(displayQuestion===question&&!chosen){
+                const lang=await questionLanguage(question,preferred,requestController.signal);
+                if(lang!=='en'){
+                    const translated=await localTranslate(question,lang,'en',requestController.signal);
+                    if(translated){question=translated.slice(0,300);responseLanguage=lang;}
+                    else {translationUnavailable=true;unavailableLanguage=lang;}
+                }
+            }
+            if(requestRevision!==revision||requestController.signal.aborted)throw Error('Cancelled');
+            if(renderSupportTool(question))return;
+            const live=liveIntent(question);
+            if(live){
+                status.textContent=t('SupportLiveLoading');
+                const docs=await fetchLiveMetadata(live,requestController.signal);
+                if(requestRevision!==revision||requestController.signal.aborted)throw Error('Cancelled');
+                const m=message(t(docs===null?'SupportLiveUnavailable':docs.length?'SupportLiveIntro':'SupportLiveEmpty'));
+                if(docs)for(const d of docs){const section=el('article','lm-help-result');renderRecord(section,d,false);m.append(section);}
+                link(m,githubRoot+(live==='release'?'/releases':'/issues'),t('ReadMore'));reveal(m);return;
+            }
             const idx=await load();
+            if(requestController.signal.aborted&&requestRevision===revision)return;
             if(requestRevision!==revision){
                 status.textContent='';
                 const m=message(t('Interrupted'));
                 const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
-                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});
+                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion);}return;});
                 m.append(retry);reveal(m);return;
             }
             const prior=previous;
             const answer=planAnswer(idx,question,previous), results=answer.docs;
+            const contextualActions=results.length?supportActions(question):[];
+            if(contextualActions.length)answer.actions=[...(answer.actions||[]),...contextualActions.filter(a=>!answer.actions?.some(v=>v.url===a.url))];
             if(results.length&&answer.kind!=='parts'){previous=results[0].title;if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
             status.textContent=failures?t('Partial'):'';
-            const useNative=nativeReady&&nativeLanguage()&&!panel.hidden&&!!nativeModel();
+            const useNative=nativeReady&&!panel.hidden&&!!nativeModel();
             const developer=technicalQuestion(question)&&!panel.hidden&&typeof AbortController!=='undefined';
             if(answer.kind==='diagnostic'&&!developer){showOptions(answer, !sourceGroup);return;}
             let generated: string | null=null;
             let aiDocs: KaRecord[]=[];
             let codeDocs: KaRecord[]=[];
             if(useNative||developer){
-                const controller=new AbortController();nativeRequest=controller;
+                const controller=requestController;
                 status.textContent=t(developer?'DeveloperPreparing':'NativePreparing');
-                try{
+                {
                     if(useNative)aiDocs=nativeRetrieve(idx,question,prior,answer);
                     if(developer){
                         codeDocs=await nativeCodeEvidence(question,prior,controller.signal);
                         aiDocs=[...codeDocs,...aiDocs].slice(0,6);
                     }
-                    if(useNative&&aiDocs.length&&!controller.signal.aborted)generated=await nativeAnswer(question,prior,{kind:'retrieval',docs:aiDocs},controller);
+                    if(useNative&&aiDocs.length&&!controller.signal.aborted){
+                        const inference=new AbortController(),abort=()=>inference.abort();
+                        controller.signal.addEventListener('abort',abort,{once:true});
+                        try{generated=await nativeAnswer(question,prior,{kind:'retrieval',docs:aiDocs},inference);}
+                        finally{controller.signal.removeEventListener('abort',abort);}
+                    }
+                    if(generated&&responseLanguage!=='en'&&!controller.signal.aborted){
+                        const translated=await localTranslate(generated,'en',responseLanguage,controller.signal);
+                        if(translated)generated=translated;
+                        else {translationUnavailable=true;unavailableLanguage=responseLanguage;}
+                    }
                 }
-                finally{if(nativeRequest===controller)nativeRequest=null;}
                 if(requestRevision!==revision)throw Error('Language changed');
                 status.textContent=failures?t('Partial'):'';
             }
+            if(requestController.signal.aborted&&requestRevision===revision)return;
+            if(requestRevision!==revision)throw Error('Language changed');
+            if(translationUnavailable){const note=message(t('SupportTranslationUnavailable'));offerTranslation(note,unavailableLanguage);reveal(note);}
             if(answer.kind==='diagnostic'&&!generated){showOptions(answer,!sourceGroup);if(codeDocs.length){const m=message(t('DeveloperSources'));renderActions(m,{evidence:codeDocs});reveal(m);}return;}
             if(answer.kind==='parts'){
                 previous='';
@@ -1517,7 +1876,7 @@
             }
             if(generated&&!results.length&&answer.kind!=='composition'){
                 previous=aiDocs[0]?.title||'';
-                const m=message('');renderNative(m,generated,codeDocs.length>0);renderActions(m,{evidence:aiDocs});reveal(m);return;
+                const m=message('');renderNative(m,generated,codeDocs.length>0);renderActions(m,{evidence:aiDocs,actions:supportActions(question)});reveal(m);return;
             }
             if(!results.length&&answer.kind!=='composition'){previous='';const m=message(t(codeDocs.length?'DeveloperSources':'GuideUnavailable'));if(codeDocs.length)renderActions(m,{evidence:codeDocs});guideCollapsed=false;const links=el('div','lm-help-inline-links');link(links,'/knowledge/',t('Knowledge'));link(links,'https://github.com/jimboy3100/jimboy3100.github.io/issues',t('Support'));m.append(links);reveal(m);return;}
             const m=message(answer.intro?t(answer.intro):'');
@@ -1535,16 +1894,17 @@
             if(answer.choices?.length)appendOptions(m,answer.choices,true);
             reveal(m);
         } catch(_) {
+            if(requestController.signal.aborted&&requestRevision===revision)return;
             if(requestRevision!==revision){
                 status.textContent='';
                 const m=message(t('Interrupted'));
                 const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';
-                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});
+                retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion);}return;});
                 m.append(retry);reveal(m);return;
             }
-            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});m.append(retry);reveal(m);
+            status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(originalQuestion,displayQuestion);}return;});m.append(retry);reveal(m);
         }
-        finally {if(mySeq===activeAskSeq){busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}}
+        finally {if(mySeq===activeAskSeq){nativeRequest=null;status.textContent=failures?t('Partial'):'';busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}}
     }
     function toggle(open: boolean) {
         panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));
