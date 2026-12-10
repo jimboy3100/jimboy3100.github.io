@@ -156,6 +156,9 @@ if (!window.recovery) {
         var altRoomBufs = {};
         var altStateBufs = {};
         var altSpfxBuf = null;
+        var altSpfxDirty = false;
+        var altSpfxTimer = null;
+        var altSpfxRetries = 0;
         var lmTabId = ((Math.random() * 0xFFFF) | 0) || 1;
         var altPingSeq = 0;
         var masterPeers = {};
@@ -216,6 +219,29 @@ if (!window.recovery) {
                 return;
             clearTimeout(so._lmDrainTimer);
             so._lmDrainTimer = null;
+        }
+        function clearAltSpfxTimer() {
+            if (altSpfxTimer === null)
+                return;
+            clearTimeout(altSpfxTimer);
+            altSpfxTimer = null;
+        }
+        function emitSpfxReset(gen) {
+            if (_lmClosed || self._lmClosed || typeof self.settedOnmsg !== 'function')
+                return;
+            var resetBuf = new ArrayBuffer(11);
+            var rv = new DataView(resetBuf);
+            rv.setUint8(0, 46);
+            try {
+                self.settedOnmsg({
+                    data: resetBuf,
+                    lmRoute: 'agile',
+                    lmSpfxReset: true,
+                    lmWaveRoomSeq: roomSeq,
+                    lmWaveRelayGen: gen || relayGen
+                });
+            }
+            catch (e) { }
         }
         function armDrainTimer(so) {
             if (_lmClosed || !altUrl || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined)
@@ -474,6 +500,54 @@ if (!window.recovery) {
                 return false;
             }
         }
+        function scheduleAltSpfxRetry() {
+            if (_lmClosed || self._lmClosed || !altSpfxDirty || !altSpfxBuf || altIdx < 0 || altSpfxTimer !== null || altSpfxRetries >= 25)
+                return;
+            altSpfxRetries++;
+            altSpfxTimer = setTimeout(function () {
+                altSpfxTimer = null;
+                if (_lmClosed || self._lmClosed || !altSpfxDirty || !altSpfxBuf || altIdx < 0)
+                    return;
+                var cur = self.sockets[altIdx];
+                if (typeof cur === 'object' && cur !== null) {
+                    flushAltSpfx(cur);
+                }
+            }, 200);
+        }
+        function flushAltSpfx(alt) {
+            if (_lmClosed || self._lmClosed || !altSpfxBuf) {
+                altSpfxDirty = false;
+                altSpfxRetries = 0;
+                clearAltSpfxTimer();
+                return false;
+            }
+            var target = alt || (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' ? self.sockets[altIdx] : null);
+            if (!target || !isCurrentReadyAlt(target) || (target.bufferedAmount || 0) > 262144) {
+                scheduleAltSpfxRetry();
+                return false;
+            }
+            try {
+                if (!self._lmAltFullMode && self.cached && self.cached[10] && !target._lmSpfxNickSent) {
+                    target.send(self.cached[10].buffer);
+                    target._lmSpfxNickSent = true;
+                }
+                target.send(altSpfxBuf);
+                altSpfxDirty = false;
+                altSpfxRetries = 0;
+                clearAltSpfxTimer();
+                return true;
+            }
+            catch (e) {
+                if (target.readyState < 2) {
+                    try {
+                        target.close();
+                    }
+                    catch (eClose) { }
+                }
+                scheduleAltSpfxRetry();
+                return false;
+            }
+        }
         function sendAltSpfx(data) {
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
                 return false;
@@ -481,28 +555,11 @@ if (!window.recovery) {
             if (!isValidSpfxPacket(view))
                 return false;
             altSpfxBuf = data.slice(0);
+            altSpfxDirty = true;
+            altSpfxRetries = 0;
+            clearAltSpfxTimer();
             var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
-            if (!alt || !isCurrentReadyAlt(alt))
-                return false;
-            if ((alt.bufferedAmount || 0) > 262144)
-                return false;
-            try {
-                if (!self._lmAltFullMode && self.cached && self.cached[10] && !alt._lmSpfxNickSent) {
-                    alt.send(self.cached[10].buffer);
-                    alt._lmSpfxNickSent = true;
-                }
-                alt.send(altSpfxBuf);
-                return true;
-            }
-            catch (e) {
-                if (alt.readyState < 2) {
-                    try {
-                        alt.close();
-                    }
-                    catch (eClose) { }
-                }
-                return false;
-            }
+            return flushAltSpfx(alt);
         }
         function replayAltExtras(so) {
             if (_lmClosed || so.readyState !== 1)
@@ -528,16 +585,8 @@ if (!window.recovery) {
             }
             if (sentAll && seqSnap > 0 && seqSnap === roomSeq && hasRoomRegBuf()) {
                 altRoomReadySeq = seqSnap;
-                if (altSpfxBuf) {
-                    try {
-                        if (self.cached && self.cached[10] && !so._lmSpfxNickSent) {
-                            so.send(self.cached[10].buffer);
-                            so._lmSpfxNickSent = true;
-                        }
-                        so.send(altSpfxBuf);
-                    }
-                    catch (e) { }
-                }
+                if (altSpfxBuf)
+                    flushAltSpfx(so);
             }
         }
         function replayAltFull(so) {
@@ -606,10 +655,7 @@ if (!window.recovery) {
                 }
             }
             if (altSpfxBuf && altRoomReadySeq === seqSnap) {
-                try {
-                    so.send(altSpfxBuf);
-                }
-                catch (e) { }
+                flushAltSpfx(so);
             }
             try {
                 so.send(new Uint8Array([4]).buffer);
@@ -709,10 +755,7 @@ if (!window.recovery) {
                         }
                         catch (e) { }
                     if (altSpfxBuf)
-                        try {
-                            so.send(altSpfxBuf);
-                        }
-                        catch (e) { }
+                        flushAltSpfx(so);
                 }
             }
             else {
@@ -828,7 +871,10 @@ if (!window.recovery) {
             altRoomReadySeq = -1;
             pendingMasterExtras = {};
             pendingMasterExtrasCount = 0;
+            clearAltSpfxTimer();
             altSpfxBuf = null;
+            altSpfxDirty = false;
+            altSpfxRetries = 0;
             if (window.ogarioWS === self)
                 window.ogarioWS = null;
         };
@@ -894,12 +940,10 @@ if (!window.recovery) {
                                                 }
                                                 catch (e) { }
                                             if (altSpfxBuf)
-                                                try {
-                                                    altSock.send(altSpfxBuf);
-                                                }
-                                                catch (e) { }
+                                                flushAltSpfx(altSock);
                                         }
                                         else if (wasAltFull && altIdx === self.sockets.length - 1) {
+                                            emitSpfxReset(altSock._lmConnGen || relayGen);
                                             try {
                                                 if (altSock._lmRetryTimer !== null)
                                                     clearTimeout(altSock._lmRetryTimer);
@@ -933,6 +977,9 @@ if (!window.recovery) {
                         }
                         if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
+                        }
+                        if (isAltSock && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(this)) {
+                            flushAltSpfx(this);
                         }
                         return;
                     case 1:
@@ -1151,8 +1198,22 @@ if (!window.recovery) {
                             return;
                         if (message.byteLength < 11)
                             return;
+                        var spfxPid = message.getUint32(1, true);
+                        var spfxDeltaPid = message.getUint32(5, true);
+                        var spfxVerifiedPid = 0;
+                        if (masterOpen) {
+                            if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
+                                spfxVerifiedPid = spfxDeltaPid >>> 0;
+                            }
+                            else {
+                                var spfxAliasEntry = altBufferedPeers[spfxPid];
+                                if (spfxAliasEntry && spfxAliasEntry.deltaAlias && masterPeers[spfxAliasEntry.deltaAlias]) {
+                                    spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
+                                }
+                            }
+                        }
                         if (typeof self.settedOnmsg === 'function') {
-                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
+                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: spfxVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
                         }
                         return;
                     case 246:
@@ -1383,6 +1444,9 @@ if (!window.recovery) {
                         break;
                     }
                 }
+                if (altIdx >= 0 && s === self.sockets[altIdx] && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(s)) {
+                    flushAltSpfx(s);
+                }
             });
         }.bind(this);
         var display = function (p, m) {
@@ -1553,12 +1617,17 @@ if (!window.recovery) {
                     so._lmSpfxNickSent = false;
                     so.playerID = 0;
                     if (isAlt) {
+                        clearAltSpfxTimer();
+                        if (altSpfxBuf)
+                            altSpfxDirty = true;
+                        altSpfxRetries = 0;
                         altRoomReadySeq = -1;
                         altBufferedPeers = {};
                         altBufferedCount = 0;
                         if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
                             self.sockets[altIdx]._lmAliasSentPid = 0;
                         }
+                        emitSpfxReset(so._lmConnGen || relayGen);
                     }
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);

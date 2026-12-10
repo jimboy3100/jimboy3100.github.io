@@ -162,6 +162,9 @@ if (!(window as LmStandbyWindow).recovery) {
         var altRoomBufs: Record<number, ArrayBuffer> = {};
         var altStateBufs: Record<number, ArrayBuffer> = {};
         var altSpfxBuf: ArrayBuffer | null = null;
+        var altSpfxDirty = false;
+        var altSpfxTimer: ReturnType<typeof setTimeout> | null = null;
+        var altSpfxRetries = 0;
         var lmTabId = ((Math.random() * 0xFFFF) | 0) || 1;
         var altPingSeq = 0;
         var masterPeers: Record<number, true> = {};
@@ -213,6 +216,26 @@ if (!(window as LmStandbyWindow).recovery) {
             if (!so || so._lmDrainTimer === null || so._lmDrainTimer === undefined) return;
             clearTimeout(so._lmDrainTimer);
             so._lmDrainTimer = null;
+        }
+        function clearAltSpfxTimer(): void {
+            if (altSpfxTimer === null) return;
+            clearTimeout(altSpfxTimer);
+            altSpfxTimer = null;
+        }
+        function emitSpfxReset(gen?: number): void {
+            if (_lmClosed || self._lmClosed || typeof self.settedOnmsg !== 'function') return;
+            var resetBuf = new ArrayBuffer(11);
+            var rv = new DataView(resetBuf);
+            rv.setUint8(0, 46);
+            try {
+                self.settedOnmsg({
+                    data: resetBuf,
+                    lmRoute: 'agile',
+                    lmSpfxReset: true,
+                    lmWaveRoomSeq: roomSeq,
+                    lmWaveRelayGen: gen || relayGen
+                } as LmWaveMessageEvent);
+            } catch (e) { }
         }
         function armDrainTimer(so: LmInnerSocket): void {
             if (_lmClosed || !altUrl || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined) return;
@@ -431,27 +454,58 @@ if (!(window as LmStandbyWindow).recovery) {
                 return false;
             }
         }
+        function scheduleAltSpfxRetry(): void {
+            if (_lmClosed || self._lmClosed || !altSpfxDirty || !altSpfxBuf || altIdx < 0 || altSpfxTimer !== null || altSpfxRetries >= 25) return;
+            altSpfxRetries++;
+            altSpfxTimer = setTimeout(function () {
+                altSpfxTimer = null;
+                if (_lmClosed || self._lmClosed || !altSpfxDirty || !altSpfxBuf || altIdx < 0) return;
+                var cur = self.sockets[altIdx];
+                if (typeof cur === 'object' && cur !== null) {
+                    flushAltSpfx(cur);
+                }
+            }, 200);
+        }
+        function flushAltSpfx(alt?: LmInnerSocket | null): boolean {
+            if (_lmClosed || self._lmClosed || !altSpfxBuf) {
+                altSpfxDirty = false;
+                altSpfxRetries = 0;
+                clearAltSpfxTimer();
+                return false;
+            }
+            var target = alt || (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' ? self.sockets[altIdx] as LmInnerSocket : null);
+            if (!target || !isCurrentReadyAlt(target) || (target.bufferedAmount || 0) > 262144) {
+                scheduleAltSpfxRetry();
+                return false;
+            }
+            try {
+                if (!self._lmAltFullMode && self.cached && self.cached[10] && !target._lmSpfxNickSent) {
+                    target.send(self.cached[10].buffer);
+                    target._lmSpfxNickSent = true;
+                }
+                target.send(altSpfxBuf);
+                altSpfxDirty = false;
+                altSpfxRetries = 0;
+                clearAltSpfxTimer();
+                return true;
+            } catch (e) {
+                if (target.readyState < 2) {
+                    try { target.close(); } catch (eClose) { }
+                }
+                scheduleAltSpfxRetry();
+                return false;
+            }
+        }
         function sendAltSpfx(data: ArrayBuffer): boolean {
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return false;
             var view = new DataView(data);
             if (!isValidSpfxPacket(view)) return false;
             altSpfxBuf = data.slice(0);
+            altSpfxDirty = true;
+            altSpfxRetries = 0;
+            clearAltSpfxTimer();
             var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
-            if (!alt || !isCurrentReadyAlt(alt)) return false;
-            if ((alt.bufferedAmount || 0) > 262144) return false;
-            try {
-                if (!self._lmAltFullMode && self.cached && self.cached[10] && !alt._lmSpfxNickSent) {
-                    alt.send(self.cached[10].buffer);
-                    alt._lmSpfxNickSent = true;
-                }
-                alt.send(altSpfxBuf);
-                return true;
-            } catch (e) {
-                if (alt.readyState < 2) {
-                    try { alt.close(); } catch (eClose) { }
-                }
-                return false;
-            }
+            return flushAltSpfx(alt);
         }
         function replayAltExtras(so: LmInnerSocket): void {
             if (_lmClosed || so.readyState !== 1) return;
@@ -471,15 +525,7 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             if (sentAll && seqSnap > 0 && seqSnap === roomSeq && hasRoomRegBuf()) {
                 altRoomReadySeq = seqSnap;
-                if (altSpfxBuf) {
-                    try {
-                        if (self.cached && self.cached[10] && !so._lmSpfxNickSent) {
-                            so.send(self.cached[10].buffer);
-                            so._lmSpfxNickSent = true;
-                        }
-                        so.send(altSpfxBuf);
-                    } catch (e) { }
-                }
+                if (altSpfxBuf) flushAltSpfx(so);
             }
         }
         function replayAltFull(so: LmInnerSocket): void {
@@ -514,7 +560,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 try { so.send(altOp44Packet(altRoomBufs[44])); } catch (e) { return; }
             }
             if (altSpfxBuf && altRoomReadySeq === seqSnap) {
-                try { so.send(altSpfxBuf); } catch (e) { }
+                flushAltSpfx(so);
             }
             try { so.send(new Uint8Array([4]).buffer); } catch (e) { }
         }
@@ -571,7 +617,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 } else {
                     if (altRoomBufs[43]) try { so.send(altOp43Packet(altRoomBufs[43])); } catch (e) { }
                     if (altRoomBufs[44]) try { so.send(altOp44Packet(altRoomBufs[44])); } catch (e) { }
-                    if (altSpfxBuf) try { so.send(altSpfxBuf); } catch (e) { }
+                    if (altSpfxBuf) flushAltSpfx(so);
                 }
             } else {
                 if (so.playerID) emitPlayerIdOrCached20(so);
@@ -664,7 +710,10 @@ if (!(window as LmStandbyWindow).recovery) {
             altRoomReadySeq = -1;
             pendingMasterExtras = {};
             pendingMasterExtrasCount = 0;
+            clearAltSpfxTimer();
             altSpfxBuf = null;
+            altSpfxDirty = false;
+            altSpfxRetries = 0;
             if ((window as LmStandbyWindow).ogarioWS === self) (window as LmStandbyWindow).ogarioWS = null;
         };
         this.newOnmsg = function (this: LmInnerSocket, event: MessageEvent<ArrayBuffer>): void {
@@ -713,8 +762,9 @@ if (!(window as LmStandbyWindow).recovery) {
                                         if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf) {
                                             if (altRoomBufs[43]) try { var o43 = altOp43Packet(altRoomBufs[43]); altSock.send(o43); markAltAliasSent(altSock, o43); } catch (e) { }
                                             if (altRoomBufs[44]) try { var o44 = altOp44Packet(altRoomBufs[44]); altSock.send(o44); markAltAliasSent(altSock, o44); } catch (e) { }
-                                            if (altSpfxBuf) try { altSock.send(altSpfxBuf); } catch (e) { }
+                                            if (altSpfxBuf) flushAltSpfx(altSock);
                                         } else if (wasAltFull && altIdx === self.sockets.length - 1) {
+                                            emitSpfxReset(altSock._lmConnGen || relayGen);
                                             try {
                                                 if (altSock._lmRetryTimer !== null) clearTimeout(altSock._lmRetryTimer);
                                                 altSock._lmRetryTimer = null;
@@ -741,6 +791,9 @@ if (!(window as LmStandbyWindow).recovery) {
                         }
                         if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
+                        }
+                        if (isAltSock && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(this)) {
+                            flushAltSpfx(this);
                         }
                         return;
                     case 1:
@@ -921,8 +974,21 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (!isAltSock) return;
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (message.byteLength < 11) return;
+                        var spfxPid = message.getUint32(1, true);
+                        var spfxDeltaPid = message.getUint32(5, true);
+                        var spfxVerifiedPid = 0;
+                        if (masterOpen) {
+                            if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
+                                spfxVerifiedPid = spfxDeltaPid >>> 0;
+                            } else {
+                                var spfxAliasEntry = altBufferedPeers[spfxPid];
+                                if (spfxAliasEntry && spfxAliasEntry.deltaAlias && masterPeers[spfxAliasEntry.deltaAlias]) {
+                                    spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
+                                }
+                            }
+                        }
                         if (typeof self.settedOnmsg === 'function') {
-                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
+                            self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: spfxVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                         }
                         return;
                     case 246:
@@ -1128,6 +1194,9 @@ if (!(window as LmStandbyWindow).recovery) {
                             break;
                         }
                     }
+                    if (altIdx >= 0 && s === self.sockets[altIdx] && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(s)) {
+                        flushAltSpfx(s);
+                    }
                 }
             );
         }.bind(this);
@@ -1273,12 +1342,16 @@ if (!(window as LmStandbyWindow).recovery) {
                     so._lmSpfxNickSent = false;
                     so.playerID = 0;
                     if (isAlt) {
+                        clearAltSpfxTimer();
+                        if (altSpfxBuf) altSpfxDirty = true;
+                        altSpfxRetries = 0;
                         altRoomReadySeq = -1;
                         altBufferedPeers = {};
                         altBufferedCount = 0;
                         if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
                             (self.sockets[altIdx] as LmInnerSocket)._lmAliasSentPid = 0;
                         }
+                        emitSpfxReset(so._lmConnGen || relayGen);
                     }
                     if (so.imAliveTimer !== null) clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = null;
@@ -1398,6 +1471,7 @@ interface LmWaveMessageEvent extends MessageEvent<ArrayBuffer> {
     lmRoute?: LmWaveRouteName;
     lmAltColorPid?: number;
     lmAltExtrasOnly?: boolean;
+    lmSpfxReset?: boolean;
     lmWaveRoomSeq?: number;
     lmWaveRelayGen?: number;
     lmExtPosOnly?: boolean;

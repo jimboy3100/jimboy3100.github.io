@@ -397,10 +397,12 @@ interface LmRelaySocket extends WebSocket {
     /* the relay wrapper (standby-server.js): the application's onopen sends all of the open-time state itself,
      * the wrapper replays no cache after it */
     _lmOpenOwner?: boolean;
+    _lmAltFullMode?: boolean;
+    sockets?: readonly (string | { readonly readyState: number; readonly isOpened?: () => boolean } | null | undefined)[];
 }
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
 interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean }
-interface LmRemoteSpfx { pid: number; deltaPid: number; nick: string; effect: string }
+interface LmRemoteSpfx { pid: number; deltaPid: number; verifiedDeltaPid?: number; extrasOnly?: boolean; nick: string; effect: string }
 /* a teammate of application.teamPlayers: a minimapCell (ui/gui-context-chat.js) plus what the relay
  * adds to it: quadrant (PPv7 flag 8: the sender's map fingerprint, a signed byte; opcode 42: its
  * sector text, e.g. "C3"), _lmTeamWorld (lmTeamWorldIn: -1 an older build, 1..6 even sums so far;
@@ -473,7 +475,7 @@ interface LmApplication {
     strToBuff(offset: number, str: string): DataView;
     sendBuffer(value: DataView): void;
     handleMessage(message: MessageEvent): void;
-    readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
+    readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; spfxReset?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     readPlayerRemove(view: DataView): void;
     /* false: 250 teammates and none of them can be dropped */
     _lmTeamRoom(): boolean;
@@ -556,7 +558,7 @@ interface LmApplication {
     _lmApplySpfxBindings(): void;
     setLocalSpecialEffect(effectId: string | null | undefined): boolean;
     syncSpecialEffect(force?: boolean): boolean;
-    readSpecialEffect(view: DataView): void;
+    readSpecialEffect(view: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; spfxReset?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     /* index of the teammate in teamPlayers, null: none (or no id) */
     checkPlayerID(id: number | string | null | undefined): number | null;
     checkPlayerNick(nick: unknown): number | null;
