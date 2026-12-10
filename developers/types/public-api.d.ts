@@ -212,6 +212,8 @@ type LmWaveRouteName = 'agile' | 'primary' | 'direct';
 interface LmWaveSubmission {
     route: LmWaveRouteName;
     senderID: number;
+    relayGen?: number;
+    roomSeq?: number;
 }
 
 /* window.ogarioWS: the game socket a script keeps there: Neoprivate.js's page WebSocket, or the relay
@@ -222,6 +224,7 @@ interface LmOgarioWs {
     sockets?: ReadonlyArray<string | { readonly readyState: number } | null | undefined>;
     send(data: ArrayBuffer): void;
     sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null;
+    sendExtPos30Now?(data: ArrayBuffer): boolean;
 }
 
 interface Window {

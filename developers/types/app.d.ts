@@ -399,7 +399,7 @@ interface LmRelaySocket extends WebSocket {
     _lmOpenOwner?: boolean;
 }
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
-interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null }
+interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean }
 /* a teammate of application.teamPlayers: a minimapCell (ui/gui-context-chat.js) plus what the relay
  * adds to it: quadrant (PPv7 flag 8: the sender's map fingerprint, a signed byte; opcode 42: its
  * sector text, e.g. "C3"), _lmTeamWorld (lmTeamWorldIn: -1 an older build, 1..6 even sums so far;
@@ -432,8 +432,8 @@ interface LmWaveStats {
     noMap: number; malformed: number; sent: number; notSent: number; route: string;
 }
 /* the last 8 waves sent (lo / hi: the halves of our ID) and received (u / p: user and player ID); t: Date.now() */
-interface LmWaveSentRec { lo: number; hi: number; type: number; x: number; y: number; t: number; route?: LmWaveRouteName }
-interface LmWaveRecvRec { u: number; p: number; type: number; x: number; y: number; t: number; route?: LmWaveRouteName }
+interface LmWaveSentRec { lo: number; hi: number; type: number; x: number; y: number; t: number; route?: LmWaveRouteName; gen?: number; room?: number }
+interface LmWaveRecvRec { u: number; p: number; type: number; x: number; y: number; t: number; route?: LmWaveRouteName; gen?: number; room?: number }
 /* lmPlayerPoint's out object and result */
 interface LmPlayerPoint { x: number; y: number; mass: number }
 /* the lastSent* fields sendPlayerData compares and keeps */
@@ -479,7 +479,7 @@ interface LmApplication {
     sendSLG(i: unknown, t: unknown): void;
     handleMessage(message: MessageEvent): void;
     handleSLGMessage(message: unknown): void;
-    readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined }): void;
+    readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     readPlayerRemove(view: DataView): void;
     /* false: 250 teammates and none of them can be dropped */
     _lmTeamRoom(): boolean;
@@ -509,9 +509,9 @@ interface LmApplication {
     /* the last block sent had players (one empty block follows the last) */
     _lmTeamUnitsSent?: boolean;
     _lmTeamUnits?: LmTeamUnit[];
-    lmWaveSeen(userID: number, playerID: number, type: number, x: number, y: number, now: number, route?: LmWaveRouteName): boolean;
+    lmWaveSeen(userID: number, playerID: number, type: number, x: number, y: number, now: number, route?: LmWaveRouteName, waveRoomSeq?: number, waveRelayGen?: number): boolean;
     lmWaveSenderIndex(playerID: number, id32: number): number | null;
-    readWavePing(view: DataView, route?: LmWaveRouteName, altColorPid?: number): void;
+    readWavePing(view: DataView, route?: LmWaveRouteName, altColorPid?: number, altExtrasOnly?: boolean, waveRoomSeq?: number, waveRelayGen?: number): void;
     /* null: not a typed ping (5..11) */
     lmPingLabel(type: number): string | null;
     lmPingColor(type: number, fallback?: string | null): string;

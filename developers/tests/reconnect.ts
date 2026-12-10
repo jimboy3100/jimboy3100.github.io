@@ -7857,7 +7857,7 @@ pending.push((async () => {
             !('lmExtPosOnly' in delivered[0]!) &&
             delivered[1]!.lmRoute === 'agile' && delivered[1]!.lmAltColorPid === 777 && delivered[1]!.lmExtPosOnly === true;
 
-        /* AG-04 application boundary: sendBuffer blocks 43/44/45 and extended 0x4C 30 on direct external WebSocket even if ogarioWS is unset */
+        /* AG-04 / AG-R05 application allowlist boundary: sendBuffer allows legacy allowlist (17B 30, 100) and blocks 43/44/45, extended 30 & unknown opcodes on direct external WebSocket even if ogarioWS is unset */
         const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
         const ppv7Ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
         const directSent: ArrayBuffer[] = [];
@@ -7869,13 +7869,63 @@ pending.push((async () => {
         directApp.sendBuffer(new DataView(new Uint8Array([43, 1]).buffer));
         directApp.sendBuffer(new DataView(new Uint8Array([44, 0, 0, 0, 0, 0]).buffer));
         directApp.sendBuffer(new DataView(new Uint8Array([45, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0]).buffer));
+        directApp.sendBuffer(new DataView(new Uint8Array([77, 1, 2, 3]).buffer));
         directApp.sendBuffer(new DataView(extNonEmpty));
         directApp.sendBuffer(new DataView(mkPlain30(4242, 10, 20, 300)));
-        const directGuardOk = directSent.length === 1 && directSent[0]!.byteLength === 17 && new DataView(directSent[0]!).getUint8(0) === 30;
+        directApp.sendBuffer(new DataView(new Uint8Array([100, 101, 0, 0, 0, 0, 0, 0, 0, 0, 65, 0]).buffer));
+        const directGuardOk = directSent.length === 2 && directSent[0]!.byteLength === 17 && new DataView(directSent[0]!).getUint8(0) === 30 && new DataView(directSent[1]!).getUint8(0) === 100;
 
-        check('#181 AG-03 & AG-04: 0x4C multibox Agile-only with verified alias reconciliation, empty clear, no ghost peer/numeric collision, strict Delta allowlist',
-            lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk,
-            JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, deliveredCount: delivered.length, s1SentHex }));
+        /* AG-R01 & AG-R02: roomSeq/relayGen scoping on wave dedup, no colliding raw Rust PID color bleed in extras-only mode, single-record op 16 isolation (AG-R04) */
+        const rWaveEnv = (() => {
+            const lmR = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
+                Waves: [] as Array<{ x: number; y: number; color: string }>, _lmPings: [] as unknown[],
+                sendWaves(this: { Waves: Array<{ x: number; y: number; color: string }> }, x: number, y: number, color: string) { this.Waves.push({ x, y, color }); } };
+            const appR = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT',
+                'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+                    .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
+                { legendmod: lmR, LM: lmR, ogarioWS: null, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } },
+                lmR, lmR, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => 'live', (k: string) => k
+            ), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#ff00ff' }], _lmWaveSent: [], _lmWaveRecv: [] }) as unknown as {
+                handleMessage(ev: unknown): void;
+                lmWaveStats(): { shown: number; duplicate: number };
+            };
+            const w4same = new ArrayBuffer(14), wv = new DataView(w4same);
+            wv.setUint8(0, 45); wv.setUint16(1, 4242, true); wv.setUint16(3, 4242, true); wv.setUint8(5, 4); wv.setInt32(6, 50, true); wv.setInt32(10, 60, true);
+            appR.handleMessage({ data: w4same, lmRoute: 'agile', lmAltColorPid: 0, lmAltExtrasOnly: true, lmWaveRoomSeq: 1, lmWaveRelayGen: 1 });
+            appR.handleMessage({ data: w4same, lmRoute: 'agile', lmAltColorPid: 0, lmAltExtrasOnly: true, lmWaveRoomSeq: 2, lmWaveRelayGen: 1 }); /* different roomSeq -> NOT dup! */
+            appR.handleMessage({ data: w4same, lmRoute: 'agile', lmAltColorPid: 0, lmAltExtrasOnly: true, lmWaveRoomSeq: 2, lmWaveRelayGen: 2 }); /* different relayGen -> NOT dup! */
+            const noBleed = lmR.Waves.length === 3 && lmR.Waves.every((w) => w.color === '#00e6ff'); /* must NOT steal Delta 4242 #ff00ff! */
+            return { noBleed, stats: appR.lmWaveStats() };
+        })();
+        /* AG-R04: unverified dual alias op 16 on Agile s1 while masterOpen is held in pendingMasterExtras (never immediately delivered) */
+        let unverifiedDual16Held = false;
+        if (s1) {
+            const before16 = delivered.length;
+            p.recv(s1, hex(new Uint8Array([16, 0x79, 0x03, 8, 2, 0xe7, 0x03, 8, 2, 0, 0]).buffer)); /* [889, 999] where 999 not in masterPeers */
+            unverifiedDual16Held = delivered.length === before16;
+        }
+        /* AG-R03: _lmTeamUnitsOut does NOT clear _lmTeamUnitsSent when Agile rejects empty clear */
+        const unitsRetryOk = (() => {
+            const fakeRelay = { readyState: 1, isFake: true, send() { }, sendExtPos30Now: () => false };
+            const appU = Object.assign((new Function('window', 'LM', 'lmSessionType', 'lmMbUnits', 'lmMbAlive', 'lmMbSlotOf',
+                'return ({' + ['createView', 'lmTeamWorldXY', 'lmTeamScale', '_lmTeamUnitsOut', 'sendBuffer']
+                    .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
+                { legendmod: { isLegendWorld: false, _lmBorderKX: 1, _lmBorderKY: 1 }, ogarioWS: fakeRelay },
+                { isLegendWorld: false, _lmBorderKX: 1, _lmBorderKY: 1 }, () => 'live', (out: unknown[]) => { out.length = 0; return out; }, () => false, () => 0
+            ), { socket: fakeRelay, _lmTeamUnitsSent: true }) as unknown as {
+                _lmTeamUnitsSent: boolean;
+                _lmTeamUnitsOut(m: DataView): boolean;
+            };
+            const main17 = new DataView(new ArrayBuffer(17));
+            const firstFalse = appU._lmTeamUnitsOut(main17) === false && appU._lmTeamUnitsSent === true;
+            fakeRelay.sendExtPos30Now = () => true;
+            const retryTrue = appU._lmTeamUnitsOut(main17) === true && appU._lmTeamUnitsSent === false;
+            return firstFalse && retryTrue;
+        })();
+
+        check('#181 AG-03, AG-04 & AG-R01..R05: 0x4C multibox Agile-only with verified alias reconciliation, empty clear retry, gen/room wave isolation, no PID bleed, strict allowlist',
+            lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk && rWaveEnv.noBleed && unverifiedDual16Held && unitsRetryOk,
+            JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, rWaveEnv, unverifiedDual16Held, unitsRetryOk, deliveredCount: delivered.length, s1SentHex }));
     }
 })();
 

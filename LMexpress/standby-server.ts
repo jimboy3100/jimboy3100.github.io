@@ -117,6 +117,7 @@ var weirdoitem: string | undefined = undefined;
 var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var lmRelayV7Said: Record<string, boolean> = {};
+var _lmRelayWrapperSeq = 0;
 function lmRelayAltUrl(): string {
     try {
         var custom = (window as LmStandbyWindow)._lmAltRelayUrl;
@@ -181,6 +182,7 @@ if (!(window as LmStandbyWindow).recovery) {
         }.bind(this);
         var _lmClosed = false;
         this._lmClosed = false;
+        var relayGen = ++_lmRelayWrapperSeq;
         var altUrl = lmRelayAltUrl();
         var altIdx = -1;
         var altRoomBufs: Record<number, ArrayBuffer> = {};
@@ -672,9 +674,10 @@ if (!(window as LmStandbyWindow).recovery) {
                             if (altIdx >= 0) {
                                 var altSock = self.sockets[altIdx];
                                 if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
+                                    if (wasAltFull) altSock._lmAliasSentPid = 0;
                                     if (altRoomBufs[43] || altRoomBufs[44]) {
-                                        if (altRoomBufs[43]) try { altSock.send(altOp43Packet(altRoomBufs[43])); } catch (e) { }
-                                        if (altRoomBufs[44]) try { altSock.send(altOp44Packet(altRoomBufs[44])); } catch (e) { }
+                                        if (altRoomBufs[43]) try { var o43 = altOp43Packet(altRoomBufs[43]); altSock.send(o43); markAltAliasSent(altSock, o43); } catch (e) { }
+                                        if (altRoomBufs[44]) try { var o44 = altOp44Packet(altRoomBufs[44]); altSock.send(o44); markAltAliasSent(altSock, o44); } catch (e) { }
                                     } else if (wasAltFull && altIdx === self.sockets.length - 1) {
                                         try {
                                             if (altSock._lmRetryTimer !== null) clearTimeout(altSock._lmRetryTimer);
@@ -874,14 +877,14 @@ if (!(window as LmStandbyWindow).recovery) {
                                 dispPid = aliasEntry && aliasEntry.deltaAlias && masterPeers[aliasEntry.deltaAlias] ? (aliasEntry.deltaAlias >>> 0) : 0;
                             }
                             if (typeof self.settedOnmsg === 'function') {
-                                self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmWaveRoomSeq: roomSeq } as LmWaveMessageEvent);
+                                self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen } as LmWaveMessageEvent);
                             }
                             return;
                         }
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (waveType >= 9) return;
                         if (typeof self.settedOnmsg === 'function') {
-                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq } as LmWaveMessageEvent);
+                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen } as LmWaveMessageEvent);
                         }
                         return;
                     case 246:
@@ -926,13 +929,17 @@ if (!(window as LmStandbyWindow).recovery) {
             if (!outAlt) return null;
             try {
                 alt.send(outAlt);
-                return { route: 'agile', senderID: alt.playerID >>> 0 };
+                return { route: 'agile', senderID: alt.playerID >>> 0, relayGen: relayGen, roomSeq: roomSeq };
             } catch (e) {
                 if (alt.readyState < 2) {
                     try { alt.close(); } catch (eClose) { }
                 }
                 return null;
             }
+        }.bind(this);
+
+        this.sendExtPos30Now = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
+            return sendAltExtPos30(data);
         }.bind(this);
 
         this.send = function (this: LmRelayWrapper, data: ArrayBuffer): void {
@@ -988,6 +995,8 @@ if (!(window as LmStandbyWindow).recovery) {
                 roomSeq++;
                 altBufferedPeers = {};
                 altBufferedCount = 0;
+                pendingMasterExtras = {};
+                pendingMasterExtrasCount = 0;
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
@@ -1575,7 +1584,7 @@ if (!(window as LmStandbyWindow).recovery) {
                                 var wv = new DataView(w);
                                 if (st.pid && wv.getUint16(1, true) === st.conn && wv.getUint16(3, true) === st.pid) wv.setUint16(1, st.pid, true);
                                 if (typeof self.settedOnmsg === 'function' && live()) {
-                                    try { self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq } as LmWaveMessageEvent); } catch (e) { }
+                                    try { self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen } as LmWaveMessageEvent); } catch (e) { }
                                 }
                                 return;
                             }
@@ -1732,7 +1741,9 @@ interface LmRelayV7 {
 interface LmWaveMessageEvent extends MessageEvent<ArrayBuffer> {
     lmRoute?: LmWaveRouteName;
     lmAltColorPid?: number;
+    lmAltExtrasOnly?: boolean;
     lmWaveRoomSeq?: number;
+    lmWaveRelayGen?: number;
     lmExtPosOnly?: boolean;
 }
 /* the values of our last 16 record */
@@ -1778,6 +1789,7 @@ interface LmRelayWrapper {
     newOnmsg(this: LmInnerSocket, event: MessageEvent<ArrayBuffer>): void;
     send(data: ArrayBuffer): void;
     sendWaveNow(data: ArrayBuffer): LmWaveSubmission | null;
+    sendExtPos30Now(data: ArrayBuffer): boolean;
     sendAll(): void;
 }
 interface LmStandbyWindow extends Window {

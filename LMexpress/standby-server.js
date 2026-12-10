@@ -108,6 +108,7 @@ var weirdoitem = undefined;
 var LM_RELAY_V7_URL = 'wss://chat.delt.io/delta7?protocol=v1';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var lmRelayV7Said = {};
+var _lmRelayWrapperSeq = 0;
 function lmRelayAltUrl() {
     try {
         var custom = window._lmAltRelayUrl;
@@ -178,6 +179,7 @@ if (!window.recovery) {
         }.bind(this);
         var _lmClosed = false;
         this._lmClosed = false;
+        var relayGen = ++_lmRelayWrapperSeq;
         var altUrl = lmRelayAltUrl();
         var altIdx = -1;
         var altRoomBufs = {};
@@ -820,15 +822,21 @@ if (!window.recovery) {
                             if (altIdx >= 0) {
                                 var altSock = self.sockets[altIdx];
                                 if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
+                                    if (wasAltFull)
+                                        altSock._lmAliasSentPid = 0;
                                     if (altRoomBufs[43] || altRoomBufs[44]) {
                                         if (altRoomBufs[43])
                                             try {
-                                                altSock.send(altOp43Packet(altRoomBufs[43]));
+                                                var o43 = altOp43Packet(altRoomBufs[43]);
+                                                altSock.send(o43);
+                                                markAltAliasSent(altSock, o43);
                                             }
                                             catch (e) { }
                                         if (altRoomBufs[44])
                                             try {
-                                                altSock.send(altOp44Packet(altRoomBufs[44]));
+                                                var o44 = altOp44Packet(altRoomBufs[44]);
+                                                altSock.send(o44);
+                                                markAltAliasSent(altSock, o44);
                                             }
                                             catch (e) { }
                                     }
@@ -1072,7 +1080,7 @@ if (!window.recovery) {
                                 dispPid = aliasEntry && aliasEntry.deltaAlias && masterPeers[aliasEntry.deltaAlias] ? (aliasEntry.deltaAlias >>> 0) : 0;
                             }
                             if (typeof self.settedOnmsg === 'function') {
-                                self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmWaveRoomSeq: roomSeq });
+                                self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen });
                             }
                             return;
                         }
@@ -1081,7 +1089,7 @@ if (!window.recovery) {
                         if (waveType >= 9)
                             return;
                         if (typeof self.settedOnmsg === 'function') {
-                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq });
+                            self.settedOnmsg({ data: event.data, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen });
                         }
                         return;
                     case 246:
@@ -1135,7 +1143,7 @@ if (!window.recovery) {
                 return null;
             try {
                 alt.send(outAlt);
-                return { route: 'agile', senderID: alt.playerID >>> 0 };
+                return { route: 'agile', senderID: alt.playerID >>> 0, relayGen: relayGen, roomSeq: roomSeq };
             }
             catch (e) {
                 if (alt.readyState < 2) {
@@ -1146,6 +1154,9 @@ if (!window.recovery) {
                 }
                 return null;
             }
+        }.bind(this);
+        this.sendExtPos30Now = function (data) {
+            return sendAltExtPos30(data);
         }.bind(this);
         this.send = function (data) {
             var message = new DataView(data);
@@ -1204,6 +1215,8 @@ if (!window.recovery) {
                 roomSeq++;
                 altBufferedPeers = {};
                 altBufferedCount = 0;
+                pendingMasterExtras = {};
+                pendingMasterExtrasCount = 0;
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
@@ -1913,7 +1926,7 @@ if (!window.recovery) {
                                     wv.setUint16(1, st.pid, true);
                                 if (typeof self.settedOnmsg === 'function' && live()) {
                                     try {
-                                        self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq });
+                                        self.settedOnmsg({ data: w, lmRoute: 'primary', lmAltColorPid: 0, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: relayGen });
                                     }
                                     catch (e) { }
                                 }
