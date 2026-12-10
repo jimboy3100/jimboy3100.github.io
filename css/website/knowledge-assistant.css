@@ -24,6 +24,7 @@ html.lm-themed-root .lm-help-assistant {--ha-bg:var(--lm-pc,#00243e);--ha-soft:v
 .lm-help-identity{display:flex;align-items:center;gap:8px;min-width:0}
 .lm-help-avatar{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--ha-soft);color:var(--ha-accent);font-size:15px}
 .lm-help-head h2{color:var(--ha-fg);font:700 14px/1.3 system-ui,sans-serif;margin:0;text-transform:none}
+.lm-help-mode{display:block;color:var(--ha-muted);font-size:10px;line-height:1.3;overflow-wrap:anywhere}
 .lm-help-actions{display:flex;align-items:center;gap:2px;flex-shrink:0}
 .lm-help-assistant .lm-help-actions :is(button,a){display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:0;border:1px solid transparent;background:transparent;color:var(--ha-muted);text-decoration:none;font-size:14px;border-radius:8px}
 .lm-help-assistant .lm-help-actions :is(button,a):hover{background:var(--ha-soft);color:var(--ha-accent)}

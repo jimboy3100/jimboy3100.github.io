@@ -3790,6 +3790,26 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(destroyed, 5, 'destroy late session after cancellation');
     }
+    // The local model must receive separate documented topics even when the strict planner rejects a comparison.
+    {
+        const end = kaJs.indexOf('const guideGroups =');
+        assert(end > 0);
+        const sandbox = {};
+        const api = vm.runInNewContext(kaJs.slice(0, end) +
+            'globalThis.nativeTest={collect,collectText,createIndex,planAnswer,nativeRetrieve};})();', sandbox);
+        void api;
+        const test = sandbox.nativeTest;
+        const docs = [...test.collect(JSON.parse(readRepo('knowledge/features.json')), '/knowledge/features.json'),
+            ...test.collectText(readRepo('llms-full.txt'))];
+        const idx = test.createIndex(docs);
+        const question = 'What is the difference between Multibox, Full Map and Spectator Director?';
+        const strict = test.planAnswer(idx, question, '');
+        const evidence = test.nativeRetrieve(idx, question, '', strict);
+        for (const pattern of [/multibox/i, /full map/i, /spectator director/i]) {
+            assert(evidence.some(d => pattern.test(d.title)), 'AI comparison has separate topic evidence: ' + pattern);
+        }
+        assert.equal(test.nativeRetrieve(idx, 'What is the capital of Antarctica?', '', { kind: 'retrieval', docs: [] }).length, 0, 'unrelated questions do not acquire arbitrary reference records');
+    }
     // 4. Nicknames & Emoji hardening (WEB-046..049, 113, 114)
     const charsHtml = readRepo('nicks/nicknamechars.html');
     assert.match(charsHtml, /id="gamerName"[^>]*role="status"/, 'WEB-047: nicknamechars.html provides live #gamerName failure region');
