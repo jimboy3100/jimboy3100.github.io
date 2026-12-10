@@ -9130,10 +9130,32 @@ pending.push((async () => {
             return { play: conn.play, notes, held, acks, spawnSent, lb: lateLb, timers: timers.length, tries: app._lmSpawnTries as number };
         };
         const same = run(false), rep = run(true);
-        check('spawn LM-B81 / RA-02-07a: color retry runs once per entry (notes=1, acks=1, held=1, late follow kept) and obsolete connection retry does nothing',
+        /* A01 POST-02 nuance: obsolete retry after replacement spawned must preserve replacement _lmSpawnTries = 7 */
+        const a01Timers: Timer[] = [];
+        const a01Conn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x', _lmSpecCell: null, play: false, playerColor: null as string | null };
+        const a01Ctx: Record<string, unknown> = {
+            console: silent, Date: { now: () => 1000 }, Math, Number,
+            setTimeout: (fn: () => void, ms: number) => { a01Timers.push({ fn, ms }); return a01Timers.length; }, clearTimeout() { },
+            document: { getElementById: () => null }, legendmod: a01Conn, ogario: a01Conn,
+            _isExpandingLandClient: () => false, lmTimeAlive() { },
+            lmMbPlayers: { setMainHeld() { } }
+        };
+        a01Ctx.window = a01Ctx;
+        vm.createContext(a01Ctx);
+        const a01App = vm.runInContext('({' + spawn + '})', a01Ctx) as Record<string, unknown> & { onPlayerSpawn(): void };
+        Object.assign(a01App, { _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0 });
+        a01App.onPlayerSpawn();
+        a01Conn._connectSeq = 2;
+        a01Conn.socket = { id: 2 };
+        a01Conn.play = true;
+        a01App._lmSpawnTries = 7;
+        const a01Retry = a01Timers.shift();
+        if (a01Retry) a01Retry.fn();
+        check('spawn LM-B81 / RA-02-07a: color retry runs once per entry (notes=1, acks=1, held=1, late follow kept) and obsolete retry preserves replacement _lmSpawnTries=7',
             same.play === true && same.notes === 1 && same.acks === 1 && same.held === 1 && same.lb === 'late-follow' && same.spawnSent === 2 && same.timers === 0 && same.tries === 0 &&
-            rep.play === false && rep.notes === 1 && rep.acks === 1 && rep.held === 1 && rep.lb === 'new target' && rep.spawnSent === 0 && rep.timers === 0 && rep.tries === 0,
-            JSON.stringify({ same, rep }));
+            rep.play === false && rep.notes === 1 && rep.acks === 1 && rep.held === 1 && rep.lb === 'new target' && rep.spawnSent === 0 && rep.timers === 0 && rep.tries === 0 &&
+            a01App._lmSpawnTries === 7,
+            JSON.stringify({ same, rep, a01Tries: a01App._lmSpawnTries }));
 
         /* RA-02-07b: obsolete Game Over dismiss callback must not clear replacement connection's timer */
         const goTimers: Timer[] = [];
@@ -9163,9 +9185,51 @@ pending.push((async () => {
         goConn.socket = { id: 2 };
         goConn._gameOverDismissTimer = 99;
         if (go3s) go3s.fn();
-        check('spawn RA-02-07b: obsolete Game Over dismiss timer callback leaves replacement timer 99 intact',
-            origTimerSet === 1 && goConn._gameOverDismissTimer === 99,
-            JSON.stringify({ origTimerSet, afterObsolete: goConn._gameOverDismissTimer }));
+
+        /* POST-03 match-results.ts: obsolete showSessionStats dismiss timer callback also leaves replacement timer 99 intact */
+        const mrSrc = rd('LMexpress/engine/core/ui/match-results.js');
+        const mrTimers: Timer[] = [];
+        const mrConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; _gameOverDismissTimer: number | null; showSessionStats?(u: unknown): void } = {
+            _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _gameOverDismissTimer: null
+        };
+        const mrModal: Record<string, unknown> = {
+            id: 'lm-gameover-modal', dataset: {}, style: {}, parentNode: null as unknown,
+            querySelectorAll: () => [], querySelector: () => null, remove() { }
+        };
+        mrModal.parentNode = { removeChild(el: unknown) { if (el === mrModal) mrModal.removed = true; } };
+        const mrCtx: Record<string, unknown> = {
+            console: silent, Date, Math, Number, String, CustomEvent: class { },
+            setTimeout: (fn: () => void, ms: number) => { mrTimers.push({ fn, ms }); return ms === 12000 || ms === 3000 ? 1 : 2; },
+            clearTimeout() { },
+            lmThemeEffective: () => ({}), _lmTH: (k: string) => k, lmT: (k: string) => k, fmtMass: String, fmtTime: String,
+            defaultmapsettings: { massFormat: 0 }, lmKillerShown: () => null, navigator: {},
+            _lmPersonalBests: () => ({ best: null }), lmMbLiving: () => 0, lmMbAlive: () => false,
+            LMEvents: { _has: () => false, emit() { } },
+            _lmHooks: { on() { } },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            document: {
+                head: { appendChild() { } },
+                body: { appendChild() { } },
+                getElementById: (id: string) => id === 'lm-gameover-modal' ? mrModal : id === 'lm-go-keyframes' ? {} : null,
+                createElement: () => ({ firstChild: mrModal, style: {}, textContent: '', id: '' })
+            },
+            legendmod: mrConn, application: {}
+        };
+        mrCtx.window = mrCtx;
+        vm.createContext(mrCtx);
+        vm.runInContext(mrSrc, mrCtx);
+        if (mrConn.showSessionStats) mrConn.showSessionStats({ highestMass: 100, finalMass: 100 });
+        const mrOrigTimer = mrConn._gameOverDismissTimer;
+        const mrDismissCb = mrTimers.find((t) => t.ms === 12000 || t.ms === 3000);
+        mrConn._connectSeq = 2;
+        mrConn._lmLife = 2;
+        mrConn.socket = { id: 2 };
+        mrConn._gameOverDismissTimer = 99;
+        if (mrDismissCb) mrDismissCb.fn();
+        check('spawn RA-02-07b / POST-03: obsolete Game Over dismiss callbacks (life-events & match-results) leave replacement timer 99 intact',
+            origTimerSet === 1 && goConn._gameOverDismissTimer === 99 &&
+            mrOrigTimer === 1 && mrConn._gameOverDismissTimer === 99 && !mrModal.removed,
+            JSON.stringify({ origTimerSet, afterObsolete: goConn._gameOverDismissTimer, mrOrigTimer, mrAfter: mrConn._gameOverDismissTimer, mrRemoved: mrModal.removed }));
     }
 })();
 

@@ -181,12 +181,20 @@
                 '</div></div>';
 
             /* Dismiss helper */
-            function dismissGameOver() {
-                if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
+            function dismissGameOver(fromAutoTimer?: number | null) {
+                if (fromAutoTimer !== undefined && !goAutoOwns(fromAutoTimer)) return;
+                if (goSelf && goSelf._gameOverDismissTimer) {
+                    if (fromAutoTimer === undefined) clearTimeout(goSelf._gameOverDismissTimer);
+                    goSelf._gameOverDismissTimer = null;
+                }
                 var el = document.getElementById('lm-gameover-modal');
-                if (!el) return;
+                if (!el || el !== modal) return;
                 el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
-                setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 350);
+                setTimeout(function () {
+                    if (fromAutoTimer !== undefined && (!goSelf || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== goSelf) ||
+                        goSelf._connectSeq !== goSeq || goSelf.socket !== goSock || goSelf._lmLife !== goLife)) return;
+                    if (el && el === modal && el === document.getElementById('lm-gameover-modal') && el.parentNode) el.parentNode.removeChild(el);
+                }, 350);
             }
 
             /* Inject keyframes if not yet */
@@ -212,6 +220,15 @@
             container.innerHTML = html;
             var modal = /** @type {HTMLElement} */ ((container.firstChild) as HTMLElement);
             document.body.appendChild(modal);
+            var goSelf = this;
+            var goSeq = goSelf ? goSelf._connectSeq : 0;
+            var goSock = goSelf ? goSelf.socket : null;
+            var goLife = goSelf ? goSelf._lmLife : 0;
+            function goAutoOwns(expectedTimer: number | null) {
+                if (!goSelf || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== goSelf)) return false;
+                return goSelf._connectSeq === goSeq && goSelf.socket === goSock && goSelf._lmLife === goLife &&
+                    goSelf._gameOverDismissTimer === expectedTimer;
+            }
             /* Death recap (LMexpress/modules/deathrecap.js): the last 20 s beside the card */
             try { if (window.LMDeathRecap) LMDeathRecap.card(modal, { mc: mc, pc: pc, pc2: pc2, tc: tc, tc2: tc2 }); } catch (e) { }
 
@@ -603,7 +620,6 @@
              * does not close this one early (dismissGameOver looks the modal up by id).
              * Interaction with share/download buttons clears this timer. */
             if (this._gameOverDismissTimer) clearTimeout(this._gameOverDismissTimer);
-            var goSelf = this;
             /* The main player died while Multibox units still play: the card (screen centre, top
              * z-index) sat over the unit being controlled and took its aim and clicks for 12 s.
              * As after a respawn (app-menu.js spawn): the mouse goes through to the game, its close
@@ -613,10 +629,11 @@
                 modal.style.pointerEvents = 'none';
                 if (closeBtn) closeBtn.style.pointerEvents = 'auto';
             }
-            this._gameOverDismissTimer = setTimeout(function () {
-                goSelf._gameOverDismissTimer = null;
-                dismissGameOver();
+            var goAutoTimer: number | null = null;
+            goAutoTimer = setTimeout(function () {
+                dismissGameOver(goAutoTimer);
             }, goUnits ? 3000 : 12000);
+            this._gameOverDismissTimer = goAutoTimer;
         }
     });
     /* The page's side of the protobuf responses (event-driven EV-8, ARCH-A7): world/proto-*.js do not

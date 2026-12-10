@@ -136,4 +136,22 @@ function lmSettingsOverrideView() {
     lmCellPhysicsSync(view);
     return view;
 }
+function lmSettingsHeldSnapshot() {
+    var out = Object.create(null);
+    Object.keys(_lmSettingsHeld).forEach(function (k) {
+        var held = _lmSettingsHeld[k];
+        if (held)
+            out[k] = { owner: held.owner, forced: held.forced, user: held.user };
+    });
+    return out;
+}
+function lmSettingsHeldRestore(snap) {
+    Object.keys(_lmSettingsHeld).forEach(function (k) { delete _lmSettingsHeld[k]; });
+    Object.keys(snap).forEach(function (k) {
+        var held = snap[k];
+        if (held)
+            _lmSettingsHeld[k] = { owner: held.owner, forced: held.forced, user: held.user };
+    });
+    lmCellPhysicsSync(defaultmapsettings);
+}
 window._lmCore_setting_writer = true;

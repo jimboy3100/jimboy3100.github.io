@@ -914,11 +914,19 @@
             if (_histBaseline[pbb])
                 prevBase[pbb] = snapshotHistBag(_histBaseline[pbb]);
         }
+        var prevHeld = typeof lmSettingsHeldSnapshot === 'function' ? lmSettingsHeldSnapshot() : null;
+        /** @type {Record<string, string | null>} */
+        var writtenLs = Object.create(null);
         function rollbackTx() {
             for (var ri = backupKeys.length - 1; ri >= 0; ri--) {
                 var rk = backupKeys[ri];
+                if (!Object.prototype.hasOwnProperty.call(writtenLs, rk))
+                    continue;
                 var oldV = backupLs[rk];
+                var expW = writtenLs[rk];
                 try {
+                    if (localStorage.getItem(rk) !== expW)
+                        continue;
                     if (oldV === null || oldV === undefined)
                         localStorage.removeItem(rk);
                     else
@@ -926,6 +934,8 @@
                 }
                 catch (eRb) { }
             }
+            if (prevHeld && typeof lmSettingsHeldRestore === 'function')
+                lmSettingsHeldRestore(prevHeld);
             for (var bbi = 0; bbi < HISTORY_BAGS.length; bbi++) {
                 var bbb = HISTORY_BAGS[bbi];
                 var prevBaseEntry = prevBase[bbb];
@@ -959,14 +969,25 @@
         }
         _histPaused = true;
         try {
-            if (targets.ogarioSettings)
-                localStorage.setItem('ogarioSettings', JSON.stringify(targets.ogarioSettings));
-            if (targets.ogarioThemeSettings)
-                localStorage.setItem('ogarioThemeSettings', JSON.stringify(targets.ogarioThemeSettings));
-            if (targets.ogarioHotkeys)
-                localStorage.setItem('ogarioHotkeys', JSON.stringify(targets.ogarioHotkeys));
-            if (!writeHistoryExact(list.slice(idx + 1)))
+            if (targets.ogarioSettings) {
+                var gStr = JSON.stringify(targets.ogarioSettings);
+                localStorage.setItem('ogarioSettings', gStr);
+                writtenLs.ogarioSettings = gStr;
+            }
+            if (targets.ogarioThemeSettings) {
+                var tStr = JSON.stringify(targets.ogarioThemeSettings);
+                localStorage.setItem('ogarioThemeSettings', tStr);
+                writtenLs.ogarioThemeSettings = tStr;
+            }
+            if (targets.ogarioHotkeys) {
+                var hStr = JSON.stringify(targets.ogarioHotkeys);
+                localStorage.setItem('ogarioHotkeys', hStr);
+                writtenLs.ogarioHotkeys = hStr;
+            }
+            var nextHist = list.slice(idx + 1);
+            if (!writeHistoryExact(nextHist))
                 throw new Error('History write failed');
+            writtenLs[HISTORY_KEY] = nextHist.length ? JSON.stringify(nextHist) : null;
             if (targets.ogarioSettings) {
                 var gs = targets.ogarioSettings;
                 if (liveG) {
@@ -1284,6 +1305,44 @@
                 }
             }
             var hotkeysWriteFailed = false;
+            if (Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeys') &&
+                Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeysKnown')) {
+                var pairHkKeys = ['ogarioHotkeys', 'ogarioHotkeysKnown'];
+                keys = keys.filter(function (k) { return k !== 'ogarioHotkeys' && k !== 'ogarioHotkeysKnown'; });
+                /** @type {Array<{ k: string, prev: string | null, next: string }>} */
+                var hkWrote = [];
+                try {
+                    for (var hi0 = 0; hi0 < pairHkKeys.length; hi0++) {
+                        var hkKey = pairHkKeys[hi0];
+                        var hkNext = clean[hkKey];
+                        var hkPrev = localStorage.getItem(hkKey);
+                        if (hkPrev !== hkNext) {
+                            localStorage.setItem(hkKey, hkNext);
+                            hkWrote.push({ k: hkKey, prev: hkPrev, next: hkNext });
+                        }
+                    }
+                    for (var hi1 = 0; hi1 < hkWrote.length; hi1++) {
+                        changed = true;
+                        changedKeys[hkWrote[hi1].k] = true;
+                    }
+                }
+                catch (eHkPair) {
+                    writeFailed = true;
+                    hotkeysWriteFailed = true;
+                    for (var hri = hkWrote.length - 1; hri >= 0; hri--) {
+                        var hw = hkWrote[hri];
+                        try {
+                            if (localStorage.getItem(hw.k) === hw.next) {
+                                if (hw.prev === null)
+                                    localStorage.removeItem(hw.k);
+                                else
+                                    localStorage.setItem(hw.k, hw.prev);
+                            }
+                        }
+                        catch (eHkRb) { }
+                    }
+                }
+            }
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
                 var prev = null;

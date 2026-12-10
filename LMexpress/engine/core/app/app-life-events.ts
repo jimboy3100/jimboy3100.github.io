@@ -215,10 +215,12 @@
             }
             /* Wait only for the first own cell (playerColor) on retry, without repeating spawn entry notifications,
              * follow resets, Game Over timer resets, spawn-effect acknowledgements, or main-held writes (#146 LM-B81). */
+            var localTries = 0;
             function waitForPlayerColor() {
                 if (ogario.playerColor) { completeWithColor(); return; }
-                app._lmSpawnTries = (app._lmSpawnTries || 0) + 1;
-                if (app._lmSpawnTries > 50) {
+                localTries++;
+                app._lmSpawnTries = localTries;
+                if (localTries > 50) {
                     app._lmSpawnTries = 0;
                     return;
                 }
@@ -226,7 +228,8 @@
                     if ((app._lmSpawnGen || 0) !== spawnGen || (app._lmColorWaitGen || 0) !== waitGen) return;
                     var conn = window.legendmod;
                     if (conn !== spawnConn || (conn && (conn._connectSeq !== spawnSeq || conn.socket !== spawnSock)) || !ogario.play) {
-                        app._lmSpawnTries = 0;
+                        /* Clear only if no newer connection/spawn wrote a different _lmSpawnTries value. */
+                        if (app._lmSpawnTries === localTries) app._lmSpawnTries = 0;
                         return;
                     }
                     waitForPlayerColor();

@@ -129,17 +129,66 @@
         /* a key the storage refused: the revision stays, so the same push is taken again later
          * instead of being acknowledged as complete (#146 LM-ORG-02) */
         var failed = false;
+        var handled = Object.create(null);
         var hotkeysWriteFailed = false;
-        var hotkeysPresent = false;
+        var hotkeysPresent = Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeys');
+        /* Write a logically coupled domain pair atomically across storage failures (#146 RA-16-05, LM-ORG-04).
+         * Returns false when either write fails after rolling back only values still owned by this attempt. */
+        function writeCoupled(keys) {
+            /** @type {Array<{ k: string, prev: string | null, next: string }>} */
+            var wrote = [];
+            try {
+                for (var ci = 0; ci < keys.length; ci++) {
+                    var ck = keys[ci];
+                    if (!Object.prototype.hasOwnProperty.call(data, ck))
+                        continue;
+                    var nextV = data[ck];
+                    var prevV = localStorage.getItem(ck);
+                    if (prevV !== nextV) {
+                        localStorage.setItem(ck, nextV);
+                        wrote.push({ k: ck, prev: prevV, next: nextV });
+                    }
+                }
+                return true;
+            }
+            catch (eC) {
+                for (var ri = wrote.length - 1; ri >= 0; ri--) {
+                    var item = wrote[ri];
+                    try {
+                        if (localStorage.getItem(item.k) === item.next) {
+                            if (item.prev === null)
+                                localStorage.removeItem(item.k);
+                            else
+                                localStorage.setItem(item.k, item.prev);
+                        }
+                    }
+                    catch (eRb) { }
+                }
+                return false;
+            }
+        }
+        if (Object.prototype.hasOwnProperty.call(data, 'ogarioPlayerProfiles') &&
+            Object.prototype.hasOwnProperty.call(data, 'ogarioSettings')) {
+            handled.ogarioPlayerProfiles = true;
+            handled.ogarioSettings = true;
+            if (!writeCoupled(['ogarioPlayerProfiles', 'ogarioSettings']))
+                failed = true;
+        }
+        if (hotkeysPresent && Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown')) {
+            handled.ogarioHotkeys = true;
+            handled.ogarioHotkeysKnown = true;
+            if (!writeCoupled(['ogarioHotkeys', 'ogarioHotkeysKnown'])) {
+                failed = true;
+                hotkeysWriteFailed = true;
+            }
+        }
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
-            if (SECRET_KEY_RE.test(k))
+            if (SECRET_KEY_RE.test(k) || handled[k])
                 continue;
             if (!Object.prototype.hasOwnProperty.call(data, k))
                 continue;
             var v = data[k];
-            if (k === 'ogarioHotkeys')
-                hotkeysPresent = true;
             try {
                 localStorage.setItem(k, v);
             }

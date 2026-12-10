@@ -109,4 +109,20 @@ function lmSettingsOverrideView(): LmSettingsValues {
     lmCellPhysicsSync(view as LmSettingsValues);
     return view;
 }
+function lmSettingsHeldSnapshot(): Record<string, { owner: string; forced: unknown; user: unknown }> {
+    var out: Record<string, { owner: string; forced: unknown; user: unknown }> = Object.create(null) as Record<string, { owner: string; forced: unknown; user: unknown }>;
+    Object.keys(_lmSettingsHeld).forEach(function (k) {
+        var held = _lmSettingsHeld[k];
+        if (held) out[k] = { owner: held.owner, forced: held.forced, user: held.user };
+    });
+    return out;
+}
+function lmSettingsHeldRestore(snap: Record<string, { owner: string; forced: unknown; user: unknown }>): void {
+    Object.keys(_lmSettingsHeld).forEach(function (k) { delete _lmSettingsHeld[k]; });
+    Object.keys(snap).forEach(function (k) {
+        var held = snap[k];
+        if (held) _lmSettingsHeld[k] = { owner: held.owner, forced: held.forced, user: held.user };
+    });
+    lmCellPhysicsSync(defaultmapsettings);
+}
 window._lmCore_setting_writer = true;

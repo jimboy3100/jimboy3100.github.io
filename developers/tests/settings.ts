@@ -2747,6 +2747,28 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 LM-ORG-02 sync: a pulled key the storage refused keeps the old revision; the same snapshot retried completes and takes it',
         partial && store.getItem('ogarioHotkeys') === J({ E: 'hk-feed' }) && rev() === 20, J([partial, store.getItem('ogarioHotkeys'), rev()]));
 
+    /* A05-2 (LM-ORG-04 residual): applyPulledSync treats (ogarioHotkeys, ogarioHotkeysKnown) atomically */
+    store.setItem('ogarioHotkeys', J({ SPACE: 'hk-split' }));
+    store.setItem('ogarioHotkeysKnown', J(['hk-split']));
+    sctx.hotkeys = { SPACE: 'hk-split' };
+    const pairedHkSnap = { ogarioHotkeys: J({ Q: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) };
+    refuse.add('ogarioHotkeys');
+    sio.applyPulledSync(pairedHkSnap, 20.1, from);
+    const rejHkOk = rev() === 20 && store.getItem('ogarioHotkeys') === J({ SPACE: 'hk-split' }) &&
+        store.getItem('ogarioHotkeysKnown') === J(['hk-split']) && J(sctx.hotkeys) === J({ SPACE: 'hk-split' });
+    refuse.clear();
+    refuse.add('ogarioHotkeysKnown');
+    sio.applyPulledSync(pairedHkSnap, 20.1, from);
+    const rejKnownOk = rev() === 20 && store.getItem('ogarioHotkeys') === J({ SPACE: 'hk-split' }) &&
+        store.getItem('ogarioHotkeysKnown') === J(['hk-split']) && J(sctx.hotkeys) === J({ SPACE: 'hk-split' });
+    refuse.clear();
+    sio.applyPulledSync(pairedHkSnap, 20.1, from);
+    check('#146 LM-ORG-04 / A05-2 sync: rejecting either bindings or inventory rolls back both durable & live hotkeys and keeps revision',
+        rejHkOk && rejKnownOk && rev() === 20.1 && store.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) &&
+        store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']),
+        J({ rejHkOk, rejKnownOk, rev: rev(), hk: store.getItem('ogarioHotkeys'), known: store.getItem('ogarioHotkeysKnown') }));
+    store.setItem('_lmSyncMeta', J({ updatedAt: 20 }));
+
     /* LM-ORG-13 / RA-16-03: settlement follows a durable write, but precedes the live load. */
     store.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
     sio.applyPulledSync({ languagemod: 'de' }, 21, from);
@@ -2872,6 +2894,36 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     push(18, { unknownFutureKey: '"x"' });
     check('#146 RA-16-01 sync frame: malformed domains, reserved keys, nonfinite revision, and unknown-only payload preserve revision (' + fRev() + ')',
         fRev() === revBeforeBad, J({ revBeforeBad, revNow: fRev(), acks }));
+
+    /* A05-1 (RA-16-05 / LM-ORG-02/10) & A05-2 (LM-ORG-04): paired domains roll back atomically in settings-sync-frame */
+    st.setItem('ogarioSettings', J({ profileCount: 2 }));
+    st.setItem('ogarioPlayerProfiles', J([{ n: 1 }, { n: 2 }]));
+    st.setItem('ogarioHotkeys', J({ SPACE: 'hk-split' }));
+    st.setItem('ogarioHotkeysKnown', J(['hk-split']));
+    const baseRev = fRev();
+    const profPair = { ogarioSettings: J({ profileCount: 3 }), ogarioPlayerProfiles: J([{ n: 1 }, { n: 2 }, { n: 3 }]) };
+    refuse.add('ogarioSettings');
+    push(baseRev + 1, profPair);
+    const frameRefuseSetOk = fRev() === baseRev && st.getItem('ogarioPlayerProfiles') === J([{ n: 1 }, { n: 2 }]) && st.getItem('ogarioSettings') === J({ profileCount: 2 });
+    refuse.clear();
+    refuse.add('ogarioPlayerProfiles');
+    push(baseRev + 1, profPair);
+    const frameRefuseProfOk = fRev() === baseRev && st.getItem('ogarioPlayerProfiles') === J([{ n: 1 }, { n: 2 }]) && st.getItem('ogarioSettings') === J({ profileCount: 2 });
+    refuse.clear();
+    const hkPair = { ogarioHotkeys: J({ Q: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) };
+    refuse.add('ogarioHotkeys');
+    push(baseRev + 1, hkPair);
+    const frameRefuseHkOk = fRev() === baseRev && st.getItem('ogarioHotkeys') === J({ SPACE: 'hk-split' }) && st.getItem('ogarioHotkeysKnown') === J(['hk-split']);
+    refuse.clear();
+    refuse.add('ogarioHotkeysKnown');
+    push(baseRev + 1, hkPair);
+    const frameRefuseKnownOk = fRev() === baseRev && st.getItem('ogarioHotkeys') === J({ SPACE: 'hk-split' }) && st.getItem('ogarioHotkeysKnown') === J(['hk-split']);
+    refuse.clear();
+    push(baseRev + 1, Object.assign({}, profPair, hkPair));
+    check('#146 A05-1/A05-2 sync frame: coupled profiles+settings and hotkeys+inventory roll back atomically on partial write failure',
+        frameRefuseSetOk && frameRefuseProfOk && frameRefuseHkOk && frameRefuseKnownOk &&
+        fRev() === baseRev + 1 && st.getItem('ogarioPlayerProfiles') === profPair.ogarioPlayerProfiles && st.getItem('ogarioHotkeysKnown') === hkPair.ogarioHotkeysKnown,
+        J({ frameRefuseSetOk, frameRefuseProfOk, frameRefuseHkOk, frameRefuseKnownOk, rev: fRev() }));
 }
 
 /* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
@@ -3273,6 +3325,76 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
     check('#146 LM-ORG-07: rollbackHistory rolls back all domains on storage or history write failure',
         keyFailClean && histFailClean && okClean, J({ keyFailClean, histFailClean, okClean }));
+
+    /* A05-3 (LM-ORG-07 peer-owned rollback) & A05-4 (LM-ORG-07 / STATE-10 held.user restore) */
+    const peerBacking = new Map<string, string>();
+    let injectPeerOnHotkeys = false;
+    const peerLs: Storage = {
+        get length() { return peerBacking.size; },
+        key(i: number) { return Array.from(peerBacking.keys())[i] ?? null; },
+        clear() { peerBacking.clear(); },
+        getItem(k: string) { return peerBacking.has(k) ? peerBacking.get(k)! : null; },
+        setItem(k: string, v: string) {
+            if (injectPeerOnHotkeys && k === 'ogarioHotkeys') {
+                peerBacking.set('ogarioSettings', J({ showStats: false, peerMark: 1 }));
+                throw new Error('QuotaExceededError');
+            }
+            peerBacking.set(k, String(v));
+        },
+        removeItem(k: string) { peerBacking.delete(k); }
+    };
+    const pCtx: Record<string, unknown> = {
+        localStorage: peerLs,
+        defaultmapsettings: { showStats: true, customSkins: true },
+        defaultSettings: {},
+        hotkeys: { Q: 'hk-split' },
+        LM_SETTINGS_DEFAULTS: { showStats: true, customSkins: true },
+        LM_THEME_DEFAULTS: {},
+        lmSettingValue: (_k: string, v: unknown) => v,
+        lmSchemaBoolean: (v: unknown) => (typeof v === 'boolean' ? v : undefined),
+        lmCellPhysicsSync() { },
+        lmSettingsUserView: () => (pCtx.lmSettingsOverrideView as () => Record<string, unknown>)(),
+        application: {
+            saveSettings: () => false,
+            setSettings(k: string, v: unknown) { (pCtx.lmSettingSet as (k: string, v: unknown, w: string, s: boolean) => void)(k, v, 'menu', false); }
+        },
+        location: { origin: 'https://www.legendmod.ml' },
+        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, setTimeout, clearTimeout
+    };
+    pCtx.window = pCtx;
+    pCtx.lmWinGet = (n: string) => pCtx[n];
+    pCtx.lmWinSet = (n: string, v: unknown) => { pCtx[n] = v; };
+    vm.createContext(pCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), pCtx, { filename: 'setting-writer.js' });
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), pCtx, { filename: 'settings-io.js' });
+    const pIo = (pCtx.LM as { settings: { rollbackHistory(id: string): boolean } }).settings;
+    peerLs.setItem('ogarioSettings', J({ showStats: true }));
+    peerLs.setItem('ogarioHotkeys', J({ Q: 'hk-split' }));
+    peerLs.setItem('lmSettingsHistory', J([
+        { id: 'h1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } },
+        { id: 'h2', t: Date.now() - 1000, bag: 'ogarioSettings', diff: { showStats: [false, true] } }
+    ]));
+    injectPeerOnHotkeys = true;
+    const peerRes = pIo.rollbackHistory('h2');
+    injectPeerOnHotkeys = false;
+    const peerParsed = JSON.parse(peerLs.getItem('ogarioSettings')!) as Record<string, unknown>;
+    const peerKept = !peerRes && peerParsed.showStats === false && peerParsed.peerMark === 1;
+
+    /* A05-4: customSkins=true under autoplay forced false; rollback targets false but saveSettings returns false */
+    const heldOverride = pCtx.lmSettingsOverride as (o: string, m: Record<string, unknown>) => void;
+    const heldClear = pCtx.lmSettingsClearOverrides as (o: string) => void;
+    const heldView = pCtx.lmSettingsOverrideView as () => Record<string, unknown>;
+    (pCtx.defaultmapsettings as Record<string, unknown>).customSkins = true;
+    peerLs.setItem('ogarioSettings', J({ customSkins: true }));
+    peerLs.setItem('lmSettingsHistory', J([{ id: 'h3', t: Date.now(), bag: 'ogarioSettings', diff: { customSkins: [false, true] } }]));
+    heldOverride('autoplay', { customSkins: false });
+    const heldFailRes = pIo.rollbackHistory('h3');
+    const viewDuringOverride = heldView().customSkins === true;
+    heldClear('autoplay');
+    const restoredAfterClear = (pCtx.defaultmapsettings as Record<string, unknown>).customSkins === true;
+    check('#146 A05-3/A05-4: failed rollbackHistory preserves peer-written bags and restores held.user under session override',
+        peerKept && !heldFailRes && viewDuringOverride && restoredAfterClear,
+        J({ peerKept, heldFailRes, viewDuringOverride, restoredAfterClear }));
 }
 
 /* #146 LM-ORG-08: non-history synced keys (profiles, commands, scale, language) advance _lmSyncMeta revision */
