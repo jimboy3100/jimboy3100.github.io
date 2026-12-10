@@ -293,7 +293,7 @@ the refreshed catalog in the same commit as its inputs. Do not edit it manually.
 Schema v1: files are grouped by kind, extension and SHA-256 of UTF-8 LF-normalized
 content. Each entry contains all repository-relative paths for identical content,
 normalized byte and line counts, and optionally up to 256 safe static declaration
-tuples (name, first line, last line, kind) or 48 Markdown heading/line pairs.
+tuples (name, first line, last line, kind) or 48 Markdown/HTML heading and line pairs. The extension, total safe declaration/heading counts and bounded metadata digest make truncation explicit and detect accidental cache corruption. JSON metadata includes only fixed public schema labels; no arbitrary keys or values are copied. HTML extraction omits comments, scripts, forms and raw-text elements; Markdown ignores fenced examples.
 The catalog contains no source bodies, live data or arbitrary remote content.
 Resolve a path at the matching repository revision and check its content hash
 before using it as evidence. Paths and declaration names are discovery hints,
@@ -302,7 +302,7 @@ files retain their own schemas, official links and independent generators.
 Project page records also carry their source path and content SHA-256; local
 page hashes identify their exact source and the pinned external revision identifies
 the official Help snapshot. The existing page generator reuses unchanged local
-pages; its check always extracts independently. Identical record body hashes
+pages; its per-page record count and digest detect corrupted cached content before reuse. The normalized external snapshot also has a digest. The shared publication guard protects input/output snapshots; checks always extract independently. Identical record body hashes
 allow retrieval to deduplicate without losing distinct source URLs.
 
 Eligibility follows the reviewed ownership ledger. Only tracked first-party
