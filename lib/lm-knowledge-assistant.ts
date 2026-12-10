@@ -767,6 +767,39 @@
             seen.add(key);return true;
         }).slice(0,6);
     }
+    // AI retrieval is deliberately more permissive than the deterministic answer planner:
+    // separate named topics can be supported by different records.
+    function nativeRetrieve(index: KaIndex, question: string, prior: string, answer: KaAnswer): KaRecord[] {
+        const base=nativeEvidence(answer);
+        const query=norm(contextualQuestion(question,prior)).replace(/\bfullmap\b/g,'full map');
+        const generic=new Set('difference between compare comparison versus vs legend mod agar io game player players feature features thing things'.split(' '));
+        const tokens=new Set(words(query).filter(w=>!generic.has(w)));
+        const candidates=index.docs.map(d=>{
+            const title=norm(d.title), titleTokens=words(title).filter(w=>!generic.has(w));
+            const hits=titleTokens.filter(w=>tokens.has(w));
+            if(!hits.length)return null;
+            const phrase=titleTokens.length>1&&query.includes(titleTokens.join(' '));
+            const canonical=/\/(features|mechanics|techniques|faq)\.json$/.test(d.source)||d.source==='/llms-full.txt';
+            const score=hits.length*6+hits.length/Math.max(1,titleTokens.length)*8+(phrase?18:0)+(canonical?6:0);
+            return {d,hits,score};
+        }).filter((v): v is {d: KaIndexedDoc; hits: string[]; score: number}=>v!==null).sort((a,b)=>b.score-a.score);
+        const selected: KaRecord[]=[...base], covered=new Set<string>();
+        const add=(d: KaRecord)=>{
+            if(selected.length>=6||selected.some(v=>norm(v.title)===norm(d.title)||norm(v.body)===norm(d.body)))return;
+            selected.push(d);
+        };
+        for(const d of base)for(const w of words(d.title))if(tokens.has(w))covered.add(w);
+        for(const c of candidates){
+            if(!c.hits.some(w=>!covered.has(w)))continue;
+            // Do not fill the context with generic one-word fragments.
+            if(c.hits.length===1&&c.score<14)continue;
+            const before=selected.length;add(c.d);
+            if(selected.length>before)for(const w of c.hits)covered.add(w);
+        }
+        // A second pass may supplement a named topic with a different documented aspect.
+        if(!selected.length&&candidates.length&&candidates[0]!.score>=14)add(candidates[0]!.d);
+        return selected;
+    }
     async function nativeAnswer(question: string, prior: string, answer: KaAnswer, controller: AbortController): Promise<string | null> {
         const model=nativeModel(), records=nativeEvidence(answer);
         if(!model||!records.length||controller.signal.aborted)return null;
@@ -832,24 +865,32 @@
     let nativeCheck=0, nativeReady=false;
     const nativeEnable=el('button','lm-help-copy');
     nativeEnable.type='button';nativeEnable.hidden=true;panel.append(nativeEnable);
+    const nativeMode=el('small','lm-help-mode');names.append(nativeMode);
+    function setNativeMode(key: string){nativeMode.textContent=t(key);nativeMode.title=nativeMode.textContent||'';}
     function cancelNative(){
         nativeCheck++;nativeRequest?.abort();nativeDownload?.abort();
-        nativeRequest=null;nativeDownload=null;nativeReady=false;nativeEnable.hidden=true;
+        nativeRequest=null;nativeDownload=null;nativeReady=false;nativeEnable.hidden=true;setNativeMode('NativeStandard');
     }
     function nativeLanguage(){return !window.LMi18n||window.LMi18n.lang()==='en';}
     async function checkNative(){
         const model=nativeModel(), seq=++nativeCheck;
         nativeEnable.hidden=true;nativeReady=false;
+        setNativeMode('NativeStandard');
         if(!model||!nativeLanguage()||panel.hidden||nativeDownload)return;
+        setNativeMode('NativeChecking');
+        const timer=setTimeout(()=>{if(seq===nativeCheck&&!panel.hidden)setNativeMode('NativeStandard');},2000);
         try{
-            const availability=await nativeAvailability(model,nativeOptions());
+            // The late result may activate AI after the nonblocking status deadline.
+            const availability=await model.availability(nativeOptions());
             if(seq!==nativeCheck||panel.hidden)return;
             nativeReady=availability==='available';
+            setNativeMode(nativeReady?'NativeReady':'NativeStandard');
             if(availability==='downloadable'||availability==='downloading'){
                 nativeEnable.textContent=t('NativeEnable');
                 nativeEnable.hidden=false;
             }
-        }catch(_){}
+        }catch(_){if(seq===nativeCheck)setNativeMode('NativeStandard');}
+        finally{clearTimeout(timer);}
     }
     nativeEnable.addEventListener('click',async()=>{
         const model=nativeModel();
@@ -1196,10 +1237,14 @@
             status.textContent=failures?t('Partial'):'';
             if(answer.kind==='diagnostic'){showOptions(answer, !sourceGroup);return;}
             let generated: string | null=null;
-            if(nativeReady&&nativeLanguage()&&!panel.hidden&&nativeModel()&&nativeEvidence(answer).length){
+            let aiDocs: KaRecord[]=[];
+            if(nativeReady&&nativeLanguage()&&!panel.hidden&&nativeModel()){
+                aiDocs=nativeRetrieve(idx,question,prior,answer);
+            }
+            if(aiDocs.length){
                 const controller=new AbortController();nativeRequest=controller;
                 status.textContent=t('NativePreparing');
-                try{generated=await nativeAnswer(question,prior,answer,controller);}
+                try{generated=await nativeAnswer(question,prior,{kind:'retrieval',docs:aiDocs},controller);}
                 finally{if(nativeRequest===controller)nativeRequest=null;}
                 if(requestRevision!==revision)throw Error('Language changed');
                 status.textContent=failures?t('Partial'):'';
@@ -1207,7 +1252,7 @@
             if(answer.kind==='parts'){
                 previous='';
                 const m=message('');
-                if(generated)renderNative(m,generated);
+                if(generated){renderNative(m,generated);renderActions(m,{evidence:aiDocs});}
                 for(const g of answer.groups!){
                     const section=el('article','lm-help-result');section.append(el('h3','',g.question));
                     if(g.intro)section.append(el('p','',t(g.intro)));
@@ -1219,9 +1264,13 @@
                 }
                 reveal(m);return;
             }
+            if(generated&&!results.length&&answer.kind!=='composition'){
+                previous=aiDocs[0]?.title||'';
+                const m=message('');renderNative(m,generated);renderActions(m,{evidence:aiDocs});reveal(m);return;
+            }
             if(!results.length&&answer.kind!=='composition'){previous='';const m=message(t('GuideUnavailable'));guideCollapsed=false;const links=el('div','lm-help-inline-links');link(links,'/knowledge/',t('Knowledge'));link(links,'https://github.com/jimboy3100/jimboy3100.github.io/issues',t('Support'));m.append(links);reveal(m);return;}
             const m=message(answer.intro?t(answer.intro):'');
-            if(generated)renderNative(m,generated);
+            if(generated){renderNative(m,generated);const extra=aiDocs.filter(d=>!nativeEvidence(answer).includes(d));if(extra.length)renderActions(m,{evidence:extra});}
             renderActions(m,answer);
             const alternatives=answer.kind==='retrieval'&&results.length>1?el('details','lm-help-alternatives'):null;
             if(alternatives)alternatives.append(el('summary','',t('OtherAnswers')));
