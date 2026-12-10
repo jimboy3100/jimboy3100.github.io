@@ -142,7 +142,7 @@ function shim(c) {
         '(function () {\n' +
         "    var code = '" + c + "', base = 'https://www.legendmod.ml/languages/', W = window, cs = document.currentScript;\n" +
         "    var v = (function () { var m = cs && /[?&]v=([^&#]+)/.exec(cs.src || ''); return m ? '?v=' + m[1] : ''; })();\n" +
-        "    var use = function () { if (W.LMi18n) W.LMi18n.setLang(code, { save: false }); };\n" +
+        "    var use = function () { W._lmI18nShim = null; if (W.LMi18n) W.LMi18n.setLang(code, { save: false }); };\n" +
         "    if (W.LMi18n && W.LMi18n.loaded(code, 'mod') && W.LMi18n.loaded('en', 'mod')) { use(); return; }\n" +
         "    var files = (W.LMi18n ? [] : ['lm-i18n.js']).concat(['lm-en.js', 'lm-' + code + '.js']);\n" +
         "    if (document.readyState === 'loading' && cs && !cs.async && !cs.defer) {\n" +
@@ -150,13 +150,21 @@ function shim(c) {
         "        document.write('<script>window.LMi18n && window.LMi18n.setLang(\"' + code + '\", { save: false });<\\/script>');\n" +
         '        return;\n' +
         '    }\n' +
-        '    /* later: the language is asked for now, and the runtime loads its files (a choice made in the menu\n' +
-        '     * while they load is newer and stays; asked after they loaded, this older request undid it) */\n' +
+        '    /* later: coalesce runtime bootstrap and apply the latest shim intent unless a newer choice ran (#146 RA-20-03) */\n' +
         '    if (W.LMi18n) { use(); return; }\n' +
+        '    W._lmI18nShim = code;\n' +
+        '    if (W._lmI18nBoot) return;\n' +
+        '    W._lmI18nBoot = true;\n' +
         "    var s = document.createElement('script');\n" +
         "    s.charset = 'utf-8';\n" +
         "    s.src = base + 'lm-i18n.js' + v;\n" +
-        '    s.onload = s.onerror = function () { s.onload = s.onerror = null; use(); };\n' +
+        '    s.onload = s.onerror = function () {\n' +
+        '        s.onload = s.onerror = null;\n' +
+        '        W._lmI18nBoot = false;\n' +
+        '        var want = W._lmI18nShim;\n' +
+        '        W._lmI18nShim = null;\n' +
+        '        if (want && W.LMi18n && (!W.LMi18n._acted || W.LMi18n._acted() === 0)) W.LMi18n.setLang(want, { save: false });\n' +
+        '    };\n' +
         '    (document.head || document.documentElement).appendChild(s);\n' +
         '})();\n';
 }

@@ -543,9 +543,20 @@ declare var module: { exports: unknown } | undefined;
         }
         if (r.opts !== o) return;
         if (name === 'onEnable' && r.status === 'running') {
-            r.status = 'error';
+            r.lifeGen = (r.lifeGen || 0) + 1;
             if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
             else lsSet('UserscriptEnabled' + n, '0');
+            var asyncRb = callOpt(n, 'onDisable');
+            if (asyncRb === 'ok') {
+                r.disposed = true;
+                r.status = 'error';
+                labSlot(n, 'off');
+            } else {
+                r.disposed = false;
+                r.reloadRequired = true;
+                r.status = 'reloadOn';
+                labSlot(n, 'gone');
+            }
             toast('error', tx('readFail'));
         } else if (name === 'onSettingsChange') {
             toast('warning', tx('readFail'));
@@ -659,6 +670,7 @@ declare var module: { exports: unknown } | undefined;
                 r.schema = [];
                 r.id = '';
                 liveGen[n] = 0;
+                labSlot(n, 'gone');
                 toast('error', tx('readFail'));
                 refresh();
                 return false;
@@ -705,14 +717,15 @@ declare var module: { exports: unknown } | undefined;
             } else {
                 r.disposed = true;
                 r.status = 'error';
-                labSlot(n, 'gone');
             }
+            labSlot(n, 'gone');
             refresh();
             return;
         }
         if (!ok) {
             r.status = 'error';
             r.disposed = false;
+            labSlot(n, 'gone');
             refresh();
             return;
         }
@@ -760,8 +773,8 @@ declare var module: { exports: unknown } | undefined;
         } else {
             r.disposed = true;
             if (!r.reloadRequired) r.status = '';
-            labSlot(n, 'gone');
         }
+        labSlot(n, 'gone');
         r.fetchStatus = '';
         liveGen[n] = 0;
         delete confirmed[n];
@@ -869,6 +882,14 @@ declare var module: { exports: unknown } | undefined;
 
     /* ---------- turning slots on and off ---------- */
 
+    /** @param {number} n */
+    function draftRevOf(n: number): number {
+        if (typeof window._lmUsSyncDraftRev === 'function') {
+            try { return window._lmUsSyncDraftRev(n); } catch (e) { }
+        }
+        return window._lmUsDraftRev && typeof window._lmUsDraftRev[n] === 'number' ? window._lmUsDraftRev[n] : 0;
+    }
+
     /** @param {number} n @param {boolean} [askInGate] */
     function runNow(n: number, askInGate?: boolean) {
         if (!validSlot(n)) return;
@@ -877,7 +898,9 @@ declare var module: { exports: unknown } | undefined;
         cancelFetch(n);
         var gen = fetchGen[n] || 0;
         var s = slot(n), r = R(n);
-        var go = /** @param {string} [code] */ function (code?: string) {
+        var draftRevAtStart = draftRevOf(n);
+        var draftAtStart = slotCode(n);
+        var go = /** @param {string} [code] @param {boolean} [fromFetch] */ function (code?: string, fromFetch?: boolean) {
             if (fetchGen[n] !== gen) return;
             var body = typeof code === 'string' ? code : '';
             if (!body.trim()) {
@@ -887,9 +910,17 @@ declare var module: { exports: unknown } | undefined;
                 refresh();
                 return;
             }
+            if (fromFetch && (draftRevOf(n) !== draftRevAtStart || slotCode(n) !== draftAtStart)) {
+                r.fetchStatus = '';
+                refresh();
+                return;
+            }
             r.fetchStatus = '';
             var ta = /** @type {HTMLTextAreaElement | null} */ ((document.getElementById('Userscripttexture' + n)) as HTMLTextAreaElement | null);
             if (ta) ta.value = body;
+            if (fromFetch && typeof window._lmUsAcceptFetchedDraft === 'function') {
+                try { window._lmUsAcceptFetchedDraft(n, body); } catch (e) { }
+            }
             /* Remote code is NEVER pre-approved before gate checks digest + compat + user confirmation (#133 A3/M4). */
             window._lmUsAsk[n] = !!askInGate;
             $!('#userscriptBtn' + n).trigger(s.url ? 'click' : 'click');
@@ -906,7 +937,7 @@ declare var module: { exports: unknown } | undefined;
                 r.fetchStatus = '';
                 var cur = slot(n);
                 if (!cur.enabled || cur.url !== expectedUrl) { refresh(); return; }
-                go(code);
+                go(code, true);
             }, function (err: Error | null | undefined) {
                 if (fetchCtrl[n] === ac) fetchCtrl[n] = null;
                 /* #146 LM-PLUGIN-03: a timeout (fetchText's 15 s) ends the transfer too: its own controller only,
@@ -949,25 +980,37 @@ declare var module: { exports: unknown } | undefined;
             if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, true);
             else lsSet('UserscriptEnabled' + n, '1');
             if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && (r.opts || r.id)) {
-                /* ran earlier in this page with identical code and plugin hooks: re-enable live */
-                r.lifeGen = (r.lifeGen || 0) + 1;
+                /* ran earlier in this page with identical code and plugin hooks: re-enable live; clear disposed
+                 * before calling onEnable so partial effects before throw/rejection are tracked (#146 RA-20-06) */
+                var actGen = r.lifeGen = (r.lifeGen || 0) + 1;
+                r.disposed = false;
+                r.status = 'running';
                 var enRes = callOpt(n, 'onEnable');
                 if (enRes === 'failed') {
-                    r.status = 'error';
                     if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, false);
                     else lsSet('UserscriptEnabled' + n, '0');
+                    var rbRes = (r.lifeGen === actGen && r.opts) ? callOpt(n, 'onDisable') : 'ok';
+                    r.lifeGen = (r.lifeGen || 0) + 1;
+                    if (rbRes === 'ok') {
+                        r.disposed = true;
+                        r.status = 'error';
+                        labSlot(n, 'off');
+                    } else {
+                        r.reloadRequired = true;
+                        r.status = 'reloadOn';
+                        labSlot(n, 'gone');
+                    }
                     toast('error', tx('readFail'));
                     refresh();
                     return false;
                 }
                 if (enRes === 'ok') {
-                    r.disposed = false;
-                    r.status = 'running';
-                    labSlot(n, 'on');
+                    if (r.lifeGen === actGen && r.status === 'running') labSlot(n, 'on');
                 } else {
                     if (r.opts && typeof r.opts.onDisable === 'function') {
                         r.reloadRequired = true;
                         r.status = 'reloadOn';
+                        labSlot(n, 'gone');
                     } else {
                         r.status = r.opts ? 'running' : 'injected';
                     }
@@ -990,14 +1033,16 @@ declare var module: { exports: unknown } | undefined;
                 if (disRes !== 'ok') {
                     r.reloadRequired = true;
                     r.status = 'reloadOn';
+                    labSlot(n, 'gone');
                 } else {
                     r.disposed = true;
                     r.status = 'stopped';
                     labSlot(n, 'off');
                 }
                 toast('info', tx('offToast', n));
-            } else if (r.status !== 'stopped' && !r.reloadRequired) {
-                r.status = '';
+            } else {
+                if (!r.reloadRequired && r.status !== 'stopped') r.status = '';
+                labSlot(n, r.reloadRequired ? 'gone' : 'off');
             }
         }
         refresh();
@@ -1217,7 +1262,7 @@ declare var module: { exports: unknown } | undefined;
     function renderPlugins(body: HTMLElement) {
         body.appendChild(el('div', 'lm-us-warn', tx('warn')));
         body.appendChild(el('div', 'lm-us-note', tx('offNote')));
-        var exps = experiments(), all = slots(), shown: Record<string, number> = {};
+        var exps = experiments(), all = slots(), shown: Record<string, number> = Object.create(null);
         all.forEach(function (s) {
             var row = el('div', 'lm-us-item'), main = el('div', 'lm-us-main');
             row.setAttribute('data-slot', String(s.n));

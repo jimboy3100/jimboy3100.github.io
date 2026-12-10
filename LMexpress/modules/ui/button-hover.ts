@@ -65,22 +65,34 @@
      * replaces them instead of adding a second pair; leaving puts back the background the button
      * had before the hover (its own inline value, '' for the stylesheet's) instead of transparent. */
     var HOVER_BG = '_lmHoverBg';
+    var HOVER_APPLIED = '_lmHoverApplied';
     function bluebtns() {
         BUTTON_SELECTORS.forEach(function (sel) {
             $(sel)
                 .off('mouseenter.lmBlueBtn mouseleave.lmBlueBtn')
-                .on('mouseenter.lmBlueBtn', function () {
-                    $(sel).each(function (this: HTMLElement) {
+                .on('mouseenter.lmBlueBtn', /** @param {Event} [ev] */ function (ev?: Event) {
+                    var cur = ev && ev.currentTarget ? $(ev.currentTarget) : $(sel);
+                    var color = $('#top5MassColor').val();
+                    cur.each(function (this: HTMLElement) {
                         var el = this as HTMLElement & Record<string, unknown>;
                         if (typeof el[HOVER_BG] !== 'string') el[HOVER_BG] = el.style.backgroundColor;
-                    }).css('background-color', $('#top5MassColor').val());
+                    }).css('background-color', color);
+                    cur.each(function (this: HTMLElement) {
+                        var el = this as HTMLElement & Record<string, unknown>;
+                        el[HOVER_APPLIED] = el.style.backgroundColor;
+                    });
                 })
-                .on('mouseleave.lmBlueBtn', function () {
-                    $(sel).each(function (this: HTMLElement) {
+                .on('mouseleave.lmBlueBtn', /** @param {Event} [ev] */ function (ev?: Event) {
+                    var cur = ev && ev.currentTarget ? $(ev.currentTarget) : $(sel);
+                    cur.each(function (this: HTMLElement) {
                         var el = this as HTMLElement & Record<string, unknown>;
                         var bg = el[HOVER_BG];
-                        el.style.backgroundColor = typeof bg === 'string' ? bg : '';
+                        var applied = el[HOVER_APPLIED];
+                        if (el.style.backgroundColor === applied) {
+                            el.style.backgroundColor = typeof bg === 'string' ? bg : '';
+                        }
                         delete el[HOVER_BG];
+                        delete el[HOVER_APPLIED];
                     });
                 });
         });

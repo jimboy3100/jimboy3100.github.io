@@ -1387,7 +1387,7 @@ const msgText = (html: string): string | null => {
     /* C06: the stats line below a teamboard that covers its place (position:fixed: offsetParent is null) */
     {
         let t5r = rect(4, 30, 150, 90);
-        const t5 = { style: { display: '' }, offsetParent: null, offsetTop: 30, offsetHeight: 120, dataset: {}, getBoundingClientRect: () => t5r };
+        const t5 = { style: { display: '' } as Record<string, string>, offsetParent: null, offsetTop: 30, offsetHeight: 120, dataset: {}, getBoundingClientRect: () => t5r };
         const mStats = { style: { display: '', top: '' }, offsetHeight: 14, offsetWidth: 90 };
         const ctx: Record<string, unknown> = { defaultmapsettings: { showStats: true }, mStats, document: { getElementById: (id: string) => (id === 'top5-hud' ? t5 : null) } };
         vm.createContext(ctx);
@@ -1397,8 +1397,15 @@ const msgText = (html: string): string | null => {
         t5r = rect(4, 4, 150, 90);
         vm.runInContext('positionStats()', ctx);
         const covered = mStats.style.top;
-        check('#146 LM-C06: the phone stats line stays at 4px over the usual teamboard (top 30px) and goes below a teamboard placed over it (98px)',
-            usual === '4px' && covered === '98px', usual + ', ' + covered);
+        t5.style.visibility = 'hidden';
+        vm.runInContext('positionStats()', ctx);
+        const visHidden = mStats.style.top;
+        delete (t5.style as Record<string, unknown>).visibility;
+        ctx.getComputedStyle = () => ({ display: 'block', visibility: 'hidden' });
+        vm.runInContext('positionStats()', ctx);
+        const compHidden = mStats.style.top;
+        check('#146 LM-C06 / RA-19-02: the phone stats line stays at 4px over the usual teamboard (top 30px), goes below a visible covering teamboard (98px), and stays at 4px when visibility:hidden',
+            usual === '4px' && covered === '98px' && visHidden === '4px' && compHidden === '4px', [usual, covered, visHidden, compHidden].join(', '));
     }
     /* C07: the tablet sizes follow a change of screen class (1024x768 -> 640x360 -> 1024x768) */
     {
@@ -1418,9 +1425,32 @@ const msgText = (html: string): string | null => {
         els['#minimap-hud'].style.transform = 'scale(1)'; /* enlarged by a tap */
         vm.runInContext('tabletAware()', ctx);
         const back = snap();
-        check('#146 LM-C07: the tablet HUD sizes are set at 1024x768, back to the phone sizes at 640x360, set again at 1024x768 (an enlarged minimap stays enlarged)',
+        /* #146 RA-19-01: HUD Editor-owned transforms are left untouched, while late-mounted nodes on same screen class still reconcile */
+        const lateEl = el();
+        let statsNode: ReturnType<typeof el> | null = null;
+        const editorTime = el();
+        editorTime.style.transform = 'translate(-50%, 0) scale(1.2)';
+        const ctx2: Record<string, unknown> = {
+            _lmmTouchOnly: true, _tabletOn: null, innerWidth: 1024, innerHeight: 768,
+            LMHudEditor: { owns: (id: string) => id === 'time' },
+            document: { querySelector: (s: string) => (s === '#stats-hud' ? statsNode : s === '#time-hud' ? editorTime : els[s] || null) }
+        };
+        ctx2.window = ctx2;
+        vm.createContext(ctx2);
+        vm.runInContext(fnFrom(mob, 'function tabletAware('), ctx2);
+        vm.runInContext('tabletAware()', ctx2);
+        const ownedBefore = editorTime.style.transform;
+        statsNode = lateEl;
+        vm.runInContext('tabletAware()', ctx2);
+        const lateMounted = lateEl.style.transform;
+        ctx2.innerWidth = 640; ctx2.innerHeight = 360;
+        vm.runInContext('tabletAware()', ctx2);
+        const ownedAfter = editorTime.style.transform;
+        check('#146 LM-C07 / RA-19-01: tablet HUD sizes track transitions, enlarged minimap stays, HUD Editor ownership is preserved and late-mounted HUDs reconcile',
             tab === 'scale(0.9) 0.9 scale(0.65) 0.65 translateX(-50%) scale(0.9)' && phone === '- - - - -' &&
-            back === 'scale(0.9) 0.9 scale(1) 0.65 translateX(-50%) scale(0.9)', [tab, phone, back].join(' | '));
+            back === 'scale(0.9) 0.9 scale(1) 0.65 translateX(-50%) scale(0.9)' &&
+            ownedBefore === 'translate(-50%, 0) scale(1.2)' && ownedAfter === 'translate(-50%, 0) scale(1.2)' &&
+            lateMounted === 'scale(0.9)', [tab, phone, back, ownedBefore, ownedAfter, lateMounted].join(' | '));
     }
     /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
     {

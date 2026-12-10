@@ -1740,6 +1740,9 @@ interface Window {
     _lmUsExecGen?: number;
     _lmUsExecSlot?: { slot: number; gen: number } | null;
     _lmUsCancelFetch?: (slot: number) => void;
+    _lmUsDraftRev?: Record<number, number>;
+    _lmUsSyncDraftRev?: (slot: number) => number;
+    _lmUsAcceptFetchedDraft?: (slot: number, code: string) => void;
     _setupUserscripts?: () => void;
     closeuserscripts?: () => void;
     datatooltipfix?: () => void;

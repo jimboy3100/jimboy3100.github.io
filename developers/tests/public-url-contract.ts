@@ -3538,6 +3538,65 @@ check('#146 i18n runtime: LM-SOFT-LANG-01, LM-B87, LM-B88, LM-B89, LM-B90', () =
     for (const fn of s.msg) fn({ origin: 'https://www.legendmod.ml', source: s.parentWin, data: { type: 'lm-theme', theme: { lang: 1 } } });
     s.api.add('de', { 'x.hello': 'Hallo' }, 'site');
     assert.equal(s.api.lang(), 'en', 'LM-B89: the newest theme language wins over an older choice still loading');
+
+    /* #146 RA-20-04: explicit same-language force:true AND ordinary delayed-dictionary retries publish once */
+    const b88Force = make('languages/lm-i18n.js');
+    b88Force.api.add('en', { 'x.hello': 'Hello' }, 'mod');
+    b88Force.api.setLang('en', { force: true });
+    assert.equal(b88Force.posts.length, 1, 'RA-20-04: forced first explicit choice of shown language still publishes once');
+    b88Force.api.setLang('en', { force: true });
+    assert.equal(b88Force.posts.length, 1, 'RA-20-04: repeated forced choice of already-saved language does not republish');
+
+    const b88Delay = make('languages/lm-i18n.js');
+    b88Delay.api.add('en', { 'x.hello': 'Hello' }, 'mod');
+    let delayCb = 0;
+    b88Delay.api.setLang('el', () => { delayCb++; });
+    b88Delay.api.setLang('el', () => { delayCb++; });
+    assert.equal(b88Delay.posts.length, 0, 'RA-20-04: nothing posted while delayed dictionary is pending');
+    b88Delay.api.add('el', { 'x.hello': 'Geia' }, 'mod');
+    assert.deepEqual([b88Delay.api.lang(), delayCb, b88Delay.posts.length], ['el', 1, 1],
+        'RA-20-04: ordinary delayed dictionary completion after duplicate choice publishes once and runs latest cb');
+
+    /* #146 RA-20-08: same-language reentrancy inside fire() preserves remaining listener delivery */
+    const b87Same = make('languages/lm-i18n.js');
+    b87Same.api.add('en', { 'x.hello': 'Hello' }, 'mod');
+    b87Same.api.add('el', { 'x.hello': 'Geia' }, 'mod');
+    const sameHeard: string[] = [];
+    let sameInner = 0, sameOuter = 0;
+    const offSameA = b87Same.api.onChange((c) => { if (c === 'el' && !sameInner) { sameInner++; b87Same.api.setLang('el', () => { sameInner++; }); } });
+    const offSameB = b87Same.api.onChange((c, p) => { sameHeard.push(c + '/' + p); });
+    b87Same.api.setLang('el', null, () => { sameOuter++; });
+    offSameA(); offSameB();
+    assert.deepEqual([sameHeard.join(), sameOuter, sameInner], ['el/en', 1, 2],
+        'RA-20-08: same-language no-op reentrant setLang does not drop subsequent listeners or outer callback');
+
+    /* #146 RA-20-03: legacy shims loaded when LMi18n is absent coalesce bootstrap and honor newest intent / explicit menu choice */
+    const bootHost = make('languages/lm-i18n.js');
+    bootHost.ctx.LMi18n = undefined;
+    bootHost.scripts.length = 0;
+    vm.runInNewContext(readRepo('languages/LanguagePackGreek.js'), bootHost.ctx);
+    vm.runInNewContext(readRepo('languages/LanguagePackItalian.js'), bootHost.ctx);
+    assert.equal(bootHost.scripts.length, 1, 'RA-20-03: duplicate legacy shims before runtime loads coalesce to a single runtime script');
+    vm.runInNewContext(readRepo('languages/lm-i18n.js'), bootHost.ctx);
+    const bootRt = bootHost.ctx.LMi18n as RtApi;
+    bootRt.add('en', { 'x.hello': 'Hello' }, 'mod');
+    bootRt.add('el', { 'x.hello': 'Geia' }, 'mod');
+    bootRt.add('it', { 'x.hello': 'Ciao' }, 'mod');
+    bootHost.settle('onload');
+    assert.equal(bootRt.lang(), 'it', 'RA-20-03: coalesced bootstrap applies newest shim language (it, not older el)');
+
+    const bootMenuOverride = make('languages/lm-i18n.js');
+    bootMenuOverride.ctx.LMi18n = undefined;
+    bootMenuOverride.scripts.length = 0;
+    vm.runInNewContext(readRepo('languages/LanguagePackGreek.js'), bootMenuOverride.ctx);
+    vm.runInNewContext(readRepo('languages/lm-i18n.js'), bootMenuOverride.ctx);
+    const overRt = bootMenuOverride.ctx.LMi18n as RtApi;
+    overRt.add('en', { 'x.hello': 'Hello' }, 'mod');
+    overRt.add('el', { 'x.hello': 'Geia' }, 'mod');
+    overRt.add('de', { 'x.hello': 'Hallo' }, 'mod');
+    overRt.setLang('de');
+    bootMenuOverride.settle('onload');
+    assert.equal(overRt.lang(), 'de', 'RA-20-03: delayed shim onload does not override an explicit menu choice');
 });
 
 checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (WEB-033..039, 046..049, 059, 075, 091..094, 110..116)', async () => {

@@ -3080,11 +3080,14 @@
                      * line. Its drawn box (any scale: 0.75, the tablet 0.9, a HUD layout's) is measured;
                      * the stats line goes below it only where it would cover the line's own place
                      * (top 4px, left 4px), so the usual teamboard at 30px keeps the line above it. */
-                    if (t5 && t5.style.display !== 'none') {
-                        var q = t5.getBoundingClientRect();
-                        var sh = Math.max(12, mStats.offsetHeight), sw = Math.max(12, mStats.offsetWidth);
-                        if (q.width >= 1 && q.height >= 1 && q.top < 4 + sh && q.bottom > 4 && q.left < 4 + sw && q.right > 4)
-                            newTop = Math.round(q.bottom + 4) + 'px';
+                    if (t5 && t5.style.display !== 'none' && t5.style.visibility !== 'hidden') {
+                        var cs = typeof getComputedStyle === 'function' ? getComputedStyle(t5) : null;
+                        if (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden')) {
+                            var q = t5.getBoundingClientRect();
+                            var sh = Math.max(12, mStats.offsetHeight), sw = Math.max(12, mStats.offsetWidth);
+                            if (q.width >= 1 && q.height >= 1 && q.top < 4 + sh && q.bottom > 4 && q.left < 4 + sw && q.right > 4)
+                                newTop = Math.round(q.bottom + 4) + 'px';
+                        }
                     }
                     if (_prevTop !== newTop) {
                         mStats.style.top = newTop;
@@ -3148,26 +3151,48 @@
          * a resized window; repositionButtons runs on resize and rotation), not only at the start:
          * the tablet sizes stayed on a phone-sized screen, and a screen that grew kept the phone
          * ones. Only a change of class writes. */
-        var _tabletOn = false;
+        var _tabletOn = null;
         function tabletAware() {
             /* phones and tablets: a touch laptop keeps its desktop HUD scale */
             if (!_lmmTouchOnly)
                 return;
             var tab = Math.min(window.innerWidth, window.innerHeight) >= 768;
-            if (tab === _tabletOn)
-                return;
+            var changed = tab !== _tabletOn;
             _tabletOn = tab;
-            var huds = ['#leaderboard-hud', '#top5-hud', '#stats-hud', '#time-hud'];
-            huds.forEach(function (sel) {
+            var he = window.LMHudEditor;
+            var huds = [
+                ['#leaderboard-hud', 'leaderboard'],
+                ['#top5-hud', 'team'],
+                ['#stats-hud', 'stats'],
+                ['#time-hud', 'time']
+            ];
+            huds.forEach(function (pair) {
+                var sel = pair[0], comp = pair[1];
                 var el = document.querySelector(sel);
                 if (!el)
                     return;
+                if (he && he.owns && he.owns(comp)) {
+                    /* preserve HUD Editor transform; clear only mobile-applied override (#146 RA-19-01) */
+                    if (el.dataset && el.dataset.lmMobileTabTransform === '1') {
+                        el.style.removeProperty('transform');
+                        delete el.dataset.lmMobileTabTransform;
+                    }
+                    return;
+                }
                 // the base scale comes from an !important stylesheet rule, not the inline style
                 /* the clock is centred on its left edge */
-                if (tab)
-                    el.style.setProperty('transform', (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)', 'important');
-                else
+                if (tab) {
+                    var tf = (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)';
+                    if (el.style.getPropertyValue('transform') !== tf)
+                        el.style.setProperty('transform', tf, 'important');
+                    if (el.dataset)
+                        el.dataset.lmMobileTabTransform = '1';
+                }
+                else if (changed || (el.dataset && el.dataset.lmMobileTabTransform === '1')) {
                     el.style.removeProperty('transform'); /* back to the stylesheet's phone size */
+                    if (el.dataset)
+                        delete el.dataset.lmMobileTabTransform;
+                }
             });
             /* fitLeaderboard shrinks from this size */
             var lbh = document.querySelector('#leaderboard-hud');
@@ -3179,16 +3204,30 @@
             }
             var mm = document.querySelector('#minimap-hud');
             if (mm) {
+                if (he && he.owns && he.owns('minimap')) {
+                    if (mm.dataset && mm.dataset.lmMobileTabTransform === '1') {
+                        mm.style.removeProperty('transform');
+                        delete mm.dataset.lmMobileTabTransform;
+                    }
+                    return;
+                }
                 if (tab)
                     mm.dataset.lmBaseScale = '0.65';
                 else
                     delete mm.dataset.lmBaseScale;
                 /* a minimap enlarged by a tap stays enlarged (its next tap collapses it to the new base) */
                 if (mm.style.getPropertyValue('transform') !== 'scale(1)') {
-                    if (tab)
-                        mm.style.setProperty('transform', 'scale(0.65)', 'important');
-                    else
+                    if (tab) {
+                        if (mm.style.getPropertyValue('transform') !== 'scale(0.65)')
+                            mm.style.setProperty('transform', 'scale(0.65)', 'important');
+                        if (mm.dataset)
+                            mm.dataset.lmMobileTabTransform = '1';
+                    }
+                    else if (changed || (mm.dataset && mm.dataset.lmMobileTabTransform === '1')) {
                         mm.style.removeProperty('transform');
+                        if (mm.dataset)
+                            delete mm.dataset.lmMobileTabTransform;
+                    }
                 }
             }
         }

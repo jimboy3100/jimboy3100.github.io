@@ -1039,18 +1039,20 @@
     var mePt = { x: 0, y: 0, mass: 0 };
     function curPos() {
         var o = lm();
-        if (!o)
+        if (!o || !o.play || !(o.playerCells && o.playerCells.length))
             return null;
         var size = +o.mapSize;
         if (!(size > 0))
             return null;
+        /* #146 RA-18-03: require live P1 cells and valid true aggregate before sampling; never fall back to camera */
+        var hasTrue = o.viewXTrue !== undefined || o.viewYTrue !== undefined;
+        if (hasTrue && (!isFinite(+o.viewXTrue) || !isFinite(+o.viewYTrue)))
+            return null;
         var me = null;
         if (typeof window.lmPlayerPoint === 'function') {
-            if (!(o.playerCells && o.playerCells.length) && !(+o.playerSize > 0))
-                return null;
             me = window.lmPlayerPoint(true, false, mePt);
         }
-        var px = me ? me.x : o.playerX, py = me ? me.y : o.playerY;
+        var px = me ? me.x : (hasTrue ? o.viewXTrue : o.playerX), py = me ? me.y : (hasTrue ? o.viewYTrue : o.playerY);
         var vec = o.vector && o.vector[o.vnr];
         var canonical = !!vec && (vec[0] === 0 || vec[0] === 1 || typeof vec[0] === 'boolean') &&
             (vec[1] === 0 || vec[1] === 1 || typeof vec[1] === 'boolean') &&

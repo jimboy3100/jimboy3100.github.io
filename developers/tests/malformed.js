@@ -967,11 +967,16 @@ compressedLimits('');
         blue();
         blue();
         const mine = handlers.filter((h) => h.sel === '#searchShortcut');
-        const fire = (ev) => mine.filter((h) => h.ev.split('.')[0] === ev).forEach((h) => h.fn());
+        const fire = (ev, el) => mine.filter((h) => h.ev.split('.')[0] === ev).forEach((h) => h.fn(el ? { currentTarget: el } : undefined));
         fire('mouseenter');
         const hover = btn.style.backgroundColor;
         fire('mouseleave');
-        check('HUD buttons LM-B80: bound twice, one enter and one leave handler (' + mine.length + '); the hover colour goes and the background before it comes back (' + hover + ' -> ' + btn.style.backgroundColor + ')', mine.length === 2 && hover === '#abc' && btn.style.backgroundColor === 'rgb(1, 2, 3)');
+        const restored = btn.style.backgroundColor;
+        /* #146 RA-19-06: external inline color update during hover is preserved on mouseleave */
+        fire('mouseenter', btn);
+        btn.style.backgroundColor = 'rgb(9, 8, 7)';
+        fire('mouseleave', btn);
+        check('HUD buttons LM-B80 / RA-19-06: bound twice, one enter and one leave handler (' + mine.length + '); hover colour restores old background (' + restored + ') and preserves external theme write (' + hover + ' -> ' + btn.style.backgroundColor + ')', mine.length === 2 && hover === '#abc' && restored === 'rgb(1, 2, 3)' && btn.style.backgroundColor === 'rgb(9, 8, 7)');
     }
     /* LM-B82 / LM-B83: the GameConfiguration bridge of visual-config.js and the shrinking banner */
     {

@@ -35,6 +35,8 @@ declare var module: { exports: unknown } | undefined;
 
     /** @param {object} o @param {string} k */
     function hasOwn(o: object, k: string) { return Object.prototype.hasOwnProperty.call(o, k); }
+    /** @template T @returns {Record<string, T>} */
+    function dict<T>(): Record<string, T> { return Object.create(null); }
     /** @param {unknown} v @param {number} max @returns {string} */
     function cleanText(v: unknown, max: number): string {
         if (v == null) return '';
@@ -44,7 +46,7 @@ declare var module: { exports: unknown } | undefined;
     /* stored switches -> { v: 1, on: { id: true } } (only valid ids that are on) */
     /** @param {unknown} raw JSON text or an object (any: localStorage / caller data, checked here) @returns {LabStore} */
     function validateStore(raw: unknown): LabStore {
-        var o = raw, out = /** @type {LabStore} */ (({ v: 1, on: {} }) as LabStore), n = 0;
+        var o = raw, out = /** @type {LabStore} */ (({ v: 1, on: dict<true>() }) as LabStore), n = 0;
         if (typeof raw === 'string') { try { o = JSON.parse(raw); } catch (e) { o = null; } }
         if (!o || typeof o !== 'object' || !(o as {on: Record<string, unknown>}).on || typeof (o as {on: Record<string, unknown>}).on !== 'object' || Array.isArray((o as {on: Record<string, unknown>}).on)) return out;
         for (var k in (o as {on: Record<string, unknown>}).on) {
@@ -92,7 +94,7 @@ declare var module: { exports: unknown } | undefined;
     /** @param {LabStore} st */
     function save(st: LabStore) { try { window.localStorage.setItem(STORE_KEY, JSON.stringify(validateStore(st))); } catch (e) { } }
 
-    var list = /** @type {LabExperiment[]} */ (([]) as LabExperiment[]), byId = /** @type {Record<string, LabExperiment>} */ (({}) as Record<string, LabExperiment>), active = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>);
+    var list = /** @type {LabExperiment[]} */ (([]) as LabExperiment[]), byId = dict<LabExperiment>(), active = dict<boolean>();
     /** @param {LabExperiment} x @param {'onEnable' | 'onDisable'} fn */
     function call(x: LabExperiment, fn: 'onEnable' | 'onDisable') {
         if (!x[fn]) return;
@@ -100,8 +102,10 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {LabExperiment} x @param {boolean} on */
     function apply(x: LabExperiment, on: boolean) {
-        if (!!active[x.id] === on) return;
-        active[x.id] = on;
+        var cur = hasOwn(active, x.id) && active[x.id] === true;
+        if (cur === on) return;
+        if (on) active[x.id] = true;
+        else delete active[x.id];
         call(x, on ? 'onEnable' : 'onDisable');
     }
 
@@ -113,15 +117,21 @@ declare var module: { exports: unknown } | undefined;
         /* a built-in experiment names its texts by key, so they follow a language change */
         if (x.builtIn && typeof (def as Record<string, unknown>)._key === 'string') x.key = (def as Record<string, unknown>)._key as string;
         x.slot = x.builtIn ? 0 : slotOfCaller();
+        if (x.slot && parked[x.slot]) {
+            var regId = x.id;
+            parked[x.slot] = parked[x.slot].filter(function (p) { return p.id !== regId; });
+            if (!parked[x.slot].length) delete parked[x.slot];
+        }
         byId[x.id] = x;
         list.push(x);
-        if (load().on[x.id]) apply(x, true);
+        var st = load();
+        if (hasOwn(st.on, x.id) && st.on[x.id] === true) apply(x, true);
         notify();
         return true;
     }
     /** @param {string} id @param {unknown} on */
     function set(id: string, on: unknown) {
-        var x = byId[id];
+        var x = hasOwn(byId, id) ? byId[id] : null;
         if (!x) return false;
         var st = load();
         if (on) st.on[id] = true; else delete st.on[id];
@@ -136,7 +146,7 @@ declare var module: { exports: unknown } | undefined;
     /** @param {LabExperiment} x */
     function descOf(x: LabExperiment) { return x.key ? tx(x.key + 'Desc') : x.description; }
     /** @param {string} id */
-    function isEnabled(id: string) { return !!active[id]; }
+    function isEnabled(id: string) { return hasOwn(active, id) && active[id] === true; }
     /** @param {unknown} [skipConfirm] */
     function reset(skipConfirm?: unknown) {
         if (!skipConfirm && !window.confirm(tx2('pkg.lb2.confirmReset'))) return false;
@@ -184,16 +194,27 @@ declare var module: { exports: unknown } | undefined;
     /** @param {number} n @param {'off' | 'on' | 'gone'} state */
     function slotState(n: number, state: 'off' | 'on' | 'gone') {
         if (!Number.isInteger(n) || n < 1 || n > 5) return;
-        if (state === 'off') parked[n] = (parked[n] || []).concat(takeSlot(n));
-        else if (state === 'on') {
-            var back = parked[n] || [], st = load();
+        if (state === 'off') {
+            var taken = takeSlot(n);
+            if (taken.length) {
+                var prev = parked[n] || [], takenIds = dict<true>();
+                taken.forEach(function (x) { takenIds[x.id] = true; });
+                parked[n] = prev.filter(function (x) { return !hasOwn(takenIds, x.id); }).concat(taken);
+            }
+        } else if (state === 'on') {
+            var back = parked[n] || [], st = load(), kept: LabExperiment[] = [];
             delete parked[n];
             back.forEach(function (x) {
-                if (hasOwn(byId, x.id)) return;
+                if (hasOwn(byId, x.id)) {
+                    kept.push(x);
+                    try { console.warn('[LM Lab] skipped parked experiment "' + x.id + '" (already registered)'); } catch (eWarn) { }
+                    return;
+                }
                 byId[x.id] = x;
                 list.push(x);
-                if (st.on[x.id]) apply(x, true);
+                if (hasOwn(st.on, x.id) && st.on[x.id] === true) apply(x, true);
             });
+            if (kept.length) parked[n] = kept;
         } else {
             takeSlot(n);
             delete parked[n];
@@ -213,7 +234,7 @@ declare var module: { exports: unknown } | undefined;
         reset: reset,
         open: open,
         /* slot: the User Scripts slot whose plugin registered it (0: none); builtIn: a Legend Mod one */
-        list: function () { return list.map(function (x) { return { id: x.id, name: nameOf(x), description: descOf(x), enabled: !!active[x.id], slot: x.slot || 0, builtIn: !!x.builtIn }; }); },
+        list: function () { return list.map(function (x) { return { id: x.id, name: nameOf(x), description: descOf(x), enabled: hasOwn(active, x.id) && active[x.id] === true, slot: x.slot || 0, builtIn: !!x.builtIn }; }); },
         /* kept for scripts that called it: the switches are redrawn in the User Scripts window */
         _mount: function () { notify(); return true; },
         /* plugins.js: the plugin of User Scripts slot n was turned off, is back or ended (slotState) */

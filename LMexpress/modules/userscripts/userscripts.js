@@ -55,6 +55,31 @@
     var _usFetchGen = {};
     /** @type {Record<number, AbortController | null>} */
     var _usFetchAbort = {};
+    /** @type {Record<number, number>} */
+    var _usDraftRev = window._lmUsDraftRev = window._lmUsDraftRev || {};
+    /** @type {Record<number, string>} */
+    var _usDraftLast = {};
+    /** @param {number} slot */
+    function _lmUsSyncDraftRev(slot) {
+        var ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('Userscripttexture' + slot));
+        if (ta && typeof ta.value === 'string') {
+            var val = ta.value;
+            if (!Object.prototype.hasOwnProperty.call(_usDraftLast, slot)) {
+                _usDraftLast[slot] = val;
+            }
+            else if (_usDraftLast[slot] !== val) {
+                _usDraftLast[slot] = val;
+                _usDraftRev[slot] = (_usDraftRev[slot] || 0) + 1;
+            }
+        }
+        return _usDraftRev[slot] || 0;
+    }
+    /** @param {number} slot @param {string} code */
+    function _lmUsAcceptFetchedDraft(slot, code) {
+        _usDraftLast[slot] = code;
+    }
+    window._lmUsSyncDraftRev = _lmUsSyncDraftRev;
+    window._lmUsAcceptFetchedDraft = _lmUsAcceptFetchedDraft;
     /** @param {number} n */
     function _lmUsCancelFetch(n) {
         _usFetchGen[n] = (_usFetchGen[n] || 0) + 1;
@@ -200,6 +225,7 @@
         }
         $('#Userscripttexture' + slot).val('');
         _usLsSet('Userscripttexture' + slot, '');
+        _lmUsSyncDraftRev(slot);
         $('#Userscriptpages3>option:nth-child(' + slot + ')').text(_lmUsDefaultName(slot));
         $('#Userscripttext' + letter).val('');
         _usLsSet('Userscripttext1' + slot, '');
@@ -267,9 +293,9 @@
                 _usLsSet(urlKey, newUrl);
                 if (fetchable) {
                     var fetchGen = _usFetchGen[slot] || 0;
-                    /* the code box when the download started: an edit since (saved by its blur or still
-                     * being typed) is newer than the download, which then replaces nothing and runs
-                     * nothing (#146 LM-MED-US-DRAFT) */
+                    /* the code box revision + value when the download started: an edit (including ABA A->B->A)
+                     * since is newer than the download, which then replaces nothing and runs nothing (#146 RA-20-05) */
+                    var draftRevAtStart = _lmUsSyncDraftRev(slot);
                     var draftAtStart = String($('#Userscripttexture' + slot).val() || '');
                     var ac = typeof AbortController === 'function' ? new AbortController() : null;
                     _usFetchAbort[slot] = ac;
@@ -310,7 +336,7 @@
                             return;
                         if (String($('#Userscript' + letter).val() || '').trim() !== newUrl)
                             return;
-                        if (String($('#Userscripttexture' + slot).val() || '') !== draftAtStart) {
+                        if (_lmUsSyncDraftRev(slot) !== draftRevAtStart || String($('#Userscripttexture' + slot).val() || '') !== draftAtStart) {
                             if (typeof window._lmUsSetFetchState === 'function')
                                 window._lmUsSetFetchState(slot, '');
                             return;
@@ -323,6 +349,7 @@
                             return;
                         }
                         $('#Userscripttexture' + slot).val(code);
+                        _lmUsAcceptFetchedDraft(slot, code);
                         _usLsSet(texKey, code);
                         window.lmWinSet(texKey, code);
                         $('#userscriptBtn' + slot).trigger($.Event('click', { _lmFetchGen: fetchGen }));
@@ -345,11 +372,18 @@
             return false;
         }
         $('#Userscript' + letter).blur(onUrl);
+        var taEl = document.getElementById('Userscripttexture' + slot);
+        if (taEl && typeof taEl.addEventListener === 'function') {
+            taEl.addEventListener('input', function () {
+                _lmUsSyncDraftRev(slot);
+            });
+        }
         $('#Userscripttexture' + slot).blur(function () {
             /* Draft edit saves without invalidating running-instance ownership or disabling (#133 J11). */
             var code = String($('#Userscripttexture' + slot).val() || '');
             window.lmWinSet(texKey, code);
             _usLsSet(texKey, code);
+            _lmUsSyncDraftRev(slot);
             if (window.LMPlugins && typeof window.LMPlugins._refresh === 'function')
                 window.LMPlugins._refresh();
         });
@@ -438,13 +472,16 @@
             window.lmWinSet(urlKey, $('#Userscript' + letter).val());
             var storedCodeOff = _usLsGet(texKey);
             /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = storedCodeOff != null ? storedCodeOff : '';
+            _lmUsSyncDraftRev(slot);
         }
         else if ($('#Userscript' + letter).val() !== '') {
+            _lmUsSyncDraftRev(slot);
             $('#Userscript' + letter).blur();
         }
         else {
             var storedCodeOn = _usLsGet(texKey);
             /** @type {HTMLTextAreaElement} */ (document.getElementById('Userscripttexture' + slot)).value = storedCodeOn != null ? storedCodeOn : '';
+            _lmUsSyncDraftRev(slot);
             $('#userscriptBtn' + slot).click();
         }
     }

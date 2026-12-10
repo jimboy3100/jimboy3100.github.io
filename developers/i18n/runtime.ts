@@ -38,6 +38,9 @@
     var current = 'en';
     var wanted: string | null = null;
     var langReqSeq = 0;
+    var appliedSeq = 0;
+    var explicitReqCount = 0;
+    var pendingPublishCode: string | null = null;
     var memoryChosen: string | null = null;
 
     var cs = document.currentScript as HTMLScriptElement | null;
@@ -125,12 +128,11 @@
         }
     }
     /* listeners get (code, prev, from): from is 'peer' when another Legend site passed this language (see echo).
-     * seq: the setLang request that applied code; a listener that asks for another language (a newer request)
-     * ends this delivery: the rest heard the newer change already (#146 LM-B87: they got the newer
-     * language with this change's prev, a second change that did not happen) */
+     * seq: the applied transition sequence; a listener that asks for another language (or forces a repaint)
+     * ends this delivery, while a same-language no-op call lets remaining listeners hear this change (#146 RA-20-08) */
     function fire(code: string, prev: string, seq: number): void {
         var list = listeners.slice(), from = echo && echo.code === code ? 'peer' : '';
-        for (var i = 0; i < list.length && seq === langReqSeq; i++) {
+        for (var i = 0; i < list.length && seq === appliedSeq && wanted === code; i++) {
             try { list[i](code, prev, from); } catch (e) { if (W.console) console.error('[LMi18n] onChange', e); }
         }
     }
@@ -242,10 +244,16 @@
         var maybeCode = toCode(x);
         if (!maybeCode) return false;
         var code: string = maybeCode;
-        /* an explicit choice that is new (none saved, or another one): told to the other Legend windows also
-         * when it is the language shown already (#146 LM-B88: only a change of the shown language was) */
-        var newChoice = (!options || options.save !== false) && chosen() !== String(CODES.indexOf(code) + 1);
-        if (!options || options.save !== false) save(code);
+        if (!options || !options._boot) explicitReqCount++;
+        /* an explicit choice that is new (none saved, or another one): kept pending across duplicate
+         * requests and force repaints so delayed dictionaries still publish once (#146 LM-B88 / RA-20-04) */
+        var isExplicitSave = !options || options.save !== false;
+        if (isExplicitSave) {
+            if (chosen() !== String(CODES.indexOf(code) + 1)) pendingPublishCode = code;
+            save(code);
+        } else if (pendingPublishCode && pendingPublishCode !== code) {
+            pendingPublishCode = null;
+        }
         wanted = code;
         var mySeq = ++langReqSeq;
         var incomplete = bundles.some(function (b) { return !loaded(code!, b) || !loaded('en', b); });
@@ -257,10 +265,17 @@
             setDocLang();
             exportGlobals();
             var ok = bundles.every(function (b) { return loaded(code!, b); });
-            if (prev !== code || (options && options.force) || (incomplete && ok && bundles.every(function (b) { return loaded('en', b); }))) fire(code, prev, mySeq);
-            else if (newChoice) publishChoice(code);
-            /* a listener asked for another language (#146 LM-B87): that request applies and calls back, not this one */
-            if (mySeq !== langReqSeq) return;
+            var shouldFire = prev !== code || !!(options && options.force) || (incomplete && ok && bundles.every(function (b) { return loaded('en', b); }));
+            var fireSeq = shouldFire ? ++appliedSeq : appliedSeq;
+            if (shouldFire) fire(code, prev, fireSeq);
+            /* a listener asked for another language or forced repaint (#146 LM-B87 / RA-20-08): that request applies */
+            if (wanted !== code || fireSeq !== appliedSeq) return;
+            if (pendingPublishCode === code) {
+                pendingPublishCode = null;
+                publishChoice(code);
+            } else if (prev === code && echo && echo.code === code) {
+                echo = null;
+            }
             if (document.body) apply(document);
             if (cb) cb(code, ok);
         });
@@ -490,7 +505,8 @@
         });
         /* a choice made here goes to the other windows (not the start-up language, not a browser fallback) */
         onChange(function (code, prev) {
-            if (code === prev) { echo = null; return; }
+            if (code === prev) return;
+            if (pendingPublishCode === code) pendingPublishCode = null;
             publishChoice(code);
         });
     }
@@ -504,6 +520,7 @@
     }
     crossSite();
     api._peers = PEERS.slice();
+    api._acted = function () { return explicitReqCount; };
 
     if (!SITE) {
         /* the game page: a language passed with the Theme Bridge (#lm= in its address, saved), else the one
@@ -521,7 +538,7 @@
             if (document.readyState === 'loading' && cs && !cs.async && !cs.defer) {
                 document.write('<script src="' + urlFor(current, 'mod') + '" charset="utf-8"><\/script>');
             } else {
-                setLang(current, { save: false, force: true });
+                setLang(current, { save: false, force: true, _boot: true });
             }
         }
         return;
@@ -624,6 +641,7 @@
     interface LmSetLangOpts {
         save?: boolean;
         force?: boolean;
+        _boot?: boolean;
     }
     interface LmI18nQueueSink {
         push(item: [string, string, Record<string, string>]): number;
@@ -656,6 +674,7 @@
         renderPickers?: typeof renderPickers;
         chosen?: typeof chosen;
         _peers?: string[];
+        _acted?: () => number;
         _startSite?: () => void;
     }
     interface LmI18nRuntimeWindow extends Record<string, unknown> {

@@ -5,7 +5,7 @@
 (function () {
     var code = 'pl', base = 'https://www.legendmod.ml/languages/', W = window, cs = document.currentScript;
     var v = (function () { var m = cs && /[?&]v=([^&#]+)/.exec(cs.src || ''); return m ? '?v=' + m[1] : ''; })();
-    var use = function () { if (W.LMi18n) W.LMi18n.setLang(code, { save: false }); };
+    var use = function () { W._lmI18nShim = null; if (W.LMi18n) W.LMi18n.setLang(code, { save: false }); };
     if (W.LMi18n && W.LMi18n.loaded(code, 'mod') && W.LMi18n.loaded('en', 'mod')) { use(); return; }
     var files = (W.LMi18n ? [] : ['lm-i18n.js']).concat(['lm-en.js', 'lm-' + code + '.js']);
     if (document.readyState === 'loading' && cs && !cs.async && !cs.defer) {
@@ -13,12 +13,20 @@
         document.write('<script>window.LMi18n && window.LMi18n.setLang("' + code + '", { save: false });<\/script>');
         return;
     }
-    /* later: the language is asked for now, and the runtime loads its files (a choice made in the menu
-     * while they load is newer and stays; asked after they loaded, this older request undid it) */
+    /* later: coalesce runtime bootstrap and apply the latest shim intent unless a newer choice ran (#146 RA-20-03) */
     if (W.LMi18n) { use(); return; }
+    W._lmI18nShim = code;
+    if (W._lmI18nBoot) return;
+    W._lmI18nBoot = true;
     var s = document.createElement('script');
     s.charset = 'utf-8';
     s.src = base + 'lm-i18n.js' + v;
-    s.onload = s.onerror = function () { s.onload = s.onerror = null; use(); };
+    s.onload = s.onerror = function () {
+        s.onload = s.onerror = null;
+        W._lmI18nBoot = false;
+        var want = W._lmI18nShim;
+        W._lmI18nShim = null;
+        if (want && W.LMi18n && (!W.LMi18n._acted || W.LMi18n._acted() === 0)) W.LMi18n.setLang(want, { save: false });
+    };
     (document.head || document.documentElement).appendChild(s);
 })();

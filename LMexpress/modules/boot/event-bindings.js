@@ -390,22 +390,43 @@
             var checked = $(this).attr('aria-pressed') !== 'true';
             $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
             var hudSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud';
-            /* the shortcuts row comes back only while its own button (SHOSHOBtn) shows it: turned off during
-             * Hide All, it stays off (#146 LM-SOFT-HUD-02) */
+            /* the shortcuts row and HUD elements whose settings were turned off during Hide All stay off (#146 LM-SOFT-HUD-02 / RA-19-05) */
             var noRow = $('#SHOSHOBtn').attr('aria-pressed') !== 'true' ? '#shortcuts-hud' : '';
             if (checked) {
                 window._lmHiddenHuds = $(hudSel).filter(/** @this {HTMLElement} */ function () { return $(this).css('display') !== 'none'; });
                 $(hudSel).hide();
                 $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter48));
             }
-            else if (window._lmHiddenHuds) {
-                (noRow ? window._lmHiddenHuds.not(noRow) : window._lmHiddenHuds).show();
-                window._lmHiddenHuds = null;
-                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
-            }
             else {
-                $((noRow ? '' : '#shortcuts-hud,') + '#exp-bar,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-panel-hud,#target-hud').show();
-                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
+                var hiddenSels = [];
+                if (noRow)
+                    hiddenSels.push(noRow);
+                var ms = typeof window.defaultmapsettings !== 'undefined' ? window.defaultmapsettings : null;
+                if (ms) {
+                    if (ms.showTop5 === false)
+                        hiddenSels.push('#top5-hud');
+                    if (ms.showMiniMap === false)
+                        hiddenSels.push('#minimap-hud');
+                    if (ms.showStats === false)
+                        hiddenSels.push('#stats-hud');
+                    if (ms.showTime === false)
+                        hiddenSels.push('#time-hud');
+                    if (ms.showTargeting === false)
+                        hiddenSels.push('#target-hud', '#target-panel-hud');
+                }
+                var skipSel = hiddenSels.join(',');
+                if (window._lmHiddenHuds) {
+                    (skipSel ? window._lmHiddenHuds.not(skipSel) : window._lmHiddenHuds).show();
+                    window._lmHiddenHuds = null;
+                    $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
+                }
+                else {
+                    var fallback = ['#shortcuts-hud', '#exp-bar', '#leaderboard-hud', '#minimap-hud', '#stats-hud', '#top5-hud', '#target-panel-hud', '#target-hud']
+                        .filter(function (s) { return hiddenSels.indexOf(s) < 0; }).join(',');
+                    if (fallback)
+                        $(fallback).show();
+                    $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
+                }
             }
         });
         $('#OpenuserScripts').click(function () {

@@ -3749,7 +3749,15 @@ function verifyHudToggles(): void {
     /* with the row on, Hide All gives it back */
     click('SHOSHOBtn'); click('HideAllBthn'); click('HideAllBthn');
     const rowBack = el('shortcuts-hud').display === 'block';
-    assert(allHidden && back && rowBack, '#146 LM-SOFT-HUD-02: Hide All gives back only what its row button still shows (' + JSON.stringify({ allHidden, back, rowBack, row: el('shortcuts-hud').display }) + ')');
+    /* #146 RA-19-05: non-shortcut HUDs whose setting is turned off during Hide All stay off on exit */
+    (ctx as Record<string, unknown>).defaultmapsettings = { showTop5: true, showMiniMap: true, showStats: true, showTime: true, showTargeting: false };
+    click('HideAllBthn');
+    ((ctx as Record<string, unknown>).defaultmapsettings as Record<string, boolean>).showTop5 = false;
+    el('top5-hud').display = 'none';
+    click('HideAllBthn');
+    const top5StaysOff = el('top5-hud').display === 'none' && el('minimap-hud').display === 'block';
+    assert(allHidden && back && rowBack && top5StaysOff, '#146 LM-SOFT-HUD-02 / RA-19-05: Hide All keeps disabled shortcut and non-shortcut HUDs off (' +
+        JSON.stringify({ allHidden, back, rowBack, top5StaysOff, row: el('shortcuts-hud').display, top5: el('top5-hud').display }) + ')');
     console.log('ok #146 LM-SOFT-HUD-01/02 shortcuts button and Hide All: a full storage stops no press; a row turned off during Hide All stays off');
 }
 /* the menu background on #legend (init.js triggerLMbtns) goes through the theme's _lmCssUrl (theme-presets.js)
@@ -4022,16 +4030,19 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     LMPlugins.setEnabled(1, false, true);
     LMPlugins.setEnabled(1, false, true);
     assert.equal(disCalls, 1, 'M3: repeated disable calls onDisable once');
-    /* I6: throwing onEnable marks status error and returns false */
+    /* I6: throwing onEnable marks status error, attempts rollback onDisable, and returns false */
     LMPlugins.setEnabled(2, false, true);
+    const disBeforeSlot2Retry = disCalls;
     const enErr = LMPlugins.setEnabled(2, true, true);
     assert.equal(enErr, false, 'I6: throwing onEnable returns false');
+    assert.equal(disCalls, disBeforeSlot2Retry + 1, 'RA-20-06: failed sync reactivation rolls back via onDisable');
     assert.equal(LMPlugins.list()[1].status, 'error', 'I6: throwing onEnable marks slot error');
     /* A5: erasescripter invokes onDisable synchronously before deleting _lmUsRan */
     LMPlugins.setEnabled(1, true, true);
+    const disBeforeErase = disCalls;
     els['Userscriptpages3'] = Object.assign(makeDomEl('select'), { value: '1' });
     (ctx.window.erasescripter as () => void)();
-    assert.equal(disCalls, 3, 'A5: erase triggers onDisable synchronously before clearing runtime');
+    assert.equal(disCalls, disBeforeErase + 1, 'A5: erase triggers onDisable synchronously before clearing runtime');
     assert.equal(executed.length, 0);
 
     /* A2: manual load waits for gate and fails closed when gate absent */
@@ -4182,6 +4193,48 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
         assert.equal(ls.get('Userscripttexture1'), '// newer user draft', 'LM-MED-US-DRAFT: the newer draft stays saved');
         assert.equal(ls.get('win:Userscripttexture1'), '// newer user draft', 'LM-MED-US-DRAFT: the runtime copy keeps the newer draft');
         assert.equal((ctx.window._lmUsRan as Record<number, string>)[1], undefined, 'LM-MED-US-DRAFT: the download runs nothing');
+
+        /* #146 RA-20-05: ABA edit (A -> B -> A) while URL download is pending AND plugin-list runNow fetch still reject stale download */
+        els['Userscripttexture1'].value = '// draft A';
+        (jq('#Userscripttexture1') as { blur(): void }).blur();
+        const abaFetchBefore = fetches.length;
+        els['UserscriptA'].value = 'https://example.com/aba.js';
+        (jq('#UserscriptA') as { blur(): void }).blur();
+        assert.equal(fetches.length, abaFetchBefore + 1, 'RA-20-05 ABA setup: download started');
+        els['Userscripttexture1'].value = '// draft B';
+        (jq('#Userscripttexture1') as { blur(): void }).blur();
+        els['Userscripttexture1'].value = '// draft A';
+        (jq('#Userscripttexture1') as { blur(): void }).blur();
+        delete (ctx.window._lmUsRan as Record<number, string>)[1];
+        fetches[fetches.length - 1]!.resolve({ ok: true, status: 200, text: async () => '// fetched ABA stale' });
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+        assert.equal(els['Userscripttexture1'].value, '// draft A', 'RA-20-05: ABA edit retains editor value');
+        assert.equal((ctx.window._lmUsRan as Record<number, string>)[1], undefined, 'RA-20-05: ABA edit prevents stale execution');
+
+        /* Plugin-list fetch (setEnabled -> runNow) ignored when draft edited during pending fetch */
+        const savedUrl1 = ls.get('Userscript1');
+        const savedEn1 = ls.get('UserscriptEnabled1');
+        const savedValA = els['UserscriptA'].value;
+        const ctxF2 = ctx as unknown as { fetch: unknown };
+        const fetchSaved2 = ctxF2.fetch;
+        let resolvePlFetch!: (r: { ok: boolean; status: number; text: () => Promise<string> }) => void;
+        ctxF2.fetch = () => new Promise((res) => { resolvePlFetch = res; });
+        ls.set('Userscript1', 'https://example.com/pl-draft.js');
+        ls.set('UserscriptEnabled1', '0');
+        els['Userscripttexture1'].value = '// initial A';
+        (jq('#Userscripttexture1') as { blur(): void }).blur();
+        LMPlugins.setEnabled(1, true, true);
+        els['Userscripttexture1'].value = '// plugin draft B';
+        (jq('#Userscripttexture1') as { blur(): void }).blur();
+        resolvePlFetch({ ok: true, status: 200, text: async () => '// fetched C' });
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+        assert.equal(els['Userscripttexture1'].value, '// plugin draft B', 'RA-20-05: plugin-list runNow preserves newer draft');
+        assert.equal((ctx.window._lmUsRan as Record<number, string>)[1], undefined, 'RA-20-05: plugin-list runNow does not execute stale fetch over newer draft');
+        LMPlugins.setEnabled(1, false, true);
+        if (savedUrl1 !== undefined) ls.set('Userscript1', savedUrl1); else ls.delete('Userscript1');
+        if (savedEn1 !== undefined) ls.set('UserscriptEnabled1', savedEn1); else ls.delete('UserscriptEnabled1');
+        els['UserscriptA'].value = savedValA;
+        ctxF2.fetch = fetchSaved2;
     }
     /* S1 & S2 (#133): throwing onDisable OR async Promise onDisable locks slot reloadRequired across retries */
     const s1Code = '// ==LMPlugin==\n// @name S1\n// @id s1-pl\n// ==/LMPlugin==\n';
@@ -4344,6 +4397,76 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
         doc.createElement = mkSaved; ui.el = elSaved; doc.getElementById = byIdSaved; doc.querySelectorAll = qsaSaved;
     }
 
+    /* #146 RA-20-06: sync partial onEnable throw + reloadRequired without onDisable; async onEnable rejection rolls back */
+    {
+        const makeFreshPl = (code: string) => {
+            const fls = new Map<string, string>();
+            const ta = Object.assign(makeDomEl('textarea'), { value: code });
+            const fCtx = {
+                window: {} as Record<string, unknown>,
+                document: {
+                    body: makeDomEl('body'), head: makeDomEl('head'), currentScript: null as Record<string, unknown> | null,
+                    getElementById: (id: string) => (id === 'Userscripttexture1' ? ta : null),
+                    createElement: (tag: string) => makeDomEl(tag), createTextNode: (t: string) => ({ textContent: t }),
+                    querySelectorAll: () => [], addEventListener() { },
+                },
+                localStorage: { getItem: (k: string) => (fls.has(k) ? fls.get(k)! : null), setItem: (k: string, v: string) => { fls.set(k, String(v)); }, removeItem: (k: string) => { fls.delete(k); } },
+                lmUtil: { lsGet: (k: string) => (fls.has(k) ? fls.get(k)! : ''), lsSet: (k: string, v: string) => { fls.set(k, String(v)); return true; } },
+                LM: { ui: { toast() { } } }, $: jq, jQuery: jq, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k: string) => k, OgVer: '4',
+                console: { log() { }, warn() { }, error() { } }, _lmUsRan: {} as Record<number, string>,
+            } as unknown as vm.Context & Record<string, unknown>;
+            fCtx.window = fCtx;
+            vm.createContext(fCtx);
+            vm.runInContext(pluginsSrc, fCtx);
+            fls.set('Userscripttexture1', code); fls.set('UserscriptEnabled1', '1');
+            (fCtx._lmUsRan as Record<number, string>)[1] = code;
+            return { fCtx, fPl: fCtx.LMPlugins as typeof LMPlugins & { instance(): { ready(o: Record<string, unknown>): { id: string | null } } } };
+        };
+
+        /* Part A: async onEnable rejection rolls back via onDisable; failing rollback locks reloadOn */
+        let p1Rb = 0, rej1!: (e: Error) => void, rbThrow = false, enableAsync1 = false;
+        const p1AsyncCode = '// ==LMPlugin==\n// @name P1A\n// @id p1a-pl\n// ==/LMPlugin==\n';
+        const { fCtx: aCtx, fPl: aPl } = makeFreshPl(p1AsyncCode);
+        aCtx.document.currentScript = Object.assign(makeDomEl('script'), { text: p1AsyncCode, getAttribute: (k: string) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '92' : null) });
+        const inst1 = aPl.instance();
+        aCtx.document.currentScript = null;
+        (aCtx._lmUsOnSlotResult as (n: number, ok: boolean, gen?: number) => void)(1, true, 92);
+        inst1.ready({
+            onEnable: () => enableAsync1 ? new Promise<void>((_res, rej) => { rej1 = rej; }) : undefined,
+            onDisable: () => { p1Rb++; if (rbThrow) throw new Error('rb fail'); },
+        });
+        aPl.setEnabled(1, false, true);
+        enableAsync1 = true;
+        aPl.setEnabled(1, true, true);
+        rej1(new Error('async enable fail'));
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+        assert(p1Rb === 2 && aPl.list()[0].status === 'error', 'RA-20-06: async onEnable rejection invokes onDisable rollback cleanly (' + JSON.stringify({ p1Rb, st: aPl.list()[0].status }) + ')');
+        rbThrow = true;
+        aPl.setEnabled(1, true, true);
+        rej1(new Error('async enable fail 2'));
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+        assert.equal(aPl.list()[0].status, 'reloadOn', 'RA-20-06: async onEnable rejection with failing rollback locks reloadOn');
+
+        /* Part B: clean off succeeds (disposed=true), reactivation onEnable throws after side effect and failing rollback locks reloadOn */
+        const p6Code = '// ==LMPlugin==\n// @name P6\n// @id p6-pl\n// ==/LMPlugin==\n';
+        const { fCtx: bCtx, fPl: bPl } = makeFreshPl(p6Code);
+        let p6Fx = 0, bDisFail = false;
+        bCtx.document.currentScript = Object.assign(makeDomEl('script'), { text: p6Code, getAttribute: (k: string) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '1' : null) });
+        bPl.ready({
+            onEnable() { p6Fx++; throw new Error('half enable'); },
+            onDisable() { if (bDisFail) throw new Error('rollback fail'); },
+        });
+        bCtx.document.currentScript = null;
+        (bCtx._lmUsOnSlotResult as (n: number, ok: boolean, gen?: number) => void)(1, true, 1);
+        bPl.setEnabled(1, false, true);
+        bDisFail = true;
+        const failNoDis = bPl.setEnabled(1, true, true);
+        assert.equal(failNoDis, false, 'RA-20-06: failed reactivation returns false');
+        assert.equal(bPl.list()[0].status, 'reloadOn', 'RA-20-06: failed reactivation with failing rollback locks reloadRequired');
+        const retryLocked = bPl.setEnabled(1, true, true);
+        assert(retryLocked === false && p6Fx === 1, 'RA-20-06: locked slot refuses retry so effects do not accumulate (' + JSON.stringify({ retryLocked, p6Fx }) + ')');
+    }
+
     /* R1 & T5 follow-up: statusOf separates verified stRunning from unverified stInjected and keeps enabled error above stopped */
     assert.match(pluginsSrc, /if \(st === 'running'\)[\s\S]*?if \(st === 'injected'\)[\s\S]*?if \(fst === 'error' && s\.enabled\)[\s\S]*?if \(st === 'stopped'\)/, 'R1/T5: statusOf distinguishes running vs injected and keeps enabled fetch error above stopped');
     void confirms; void toasts;
@@ -4369,10 +4492,25 @@ function verifyLabFollowsPlugin(): void {
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/plugins.js'), 'utf8'), ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/lab.js'), 'utf8'), ctx);
     const Pl = ctx.LMPlugins as { ready(o: Record<string, unknown>): { id: string | null }; setEnabled(n: number, on: boolean, skip: boolean): boolean };
-    const Lab = ctx.LMLab as { register(x: Record<string, unknown>): boolean; set(id: string, on: boolean): boolean; isEnabled(id: string): boolean; list(): Array<{ id: string; slot: number }> };
+    const Lab = ctx.LMLab as { register(x: Record<string, unknown>): boolean; set(id: string, on: boolean): boolean; isEnabled(id: string): boolean; list(): Array<{ id: string; slot: number; enabled: boolean }>; _pure: { validateStore(raw: unknown): { v: number; on: Record<string, true> } } };
     const gate = ctx._lmUsGate as (n: number, c: string, a?: boolean) => boolean;
     const onSlotResult = ctx._lmUsOnSlotResult as (n: number, ok: boolean, gen?: number) => void;
     const log: string[] = [];
+
+    /* #146 RA-20-07: Object.prototype keys ('constructor', 'toString', 'hasOwnProperty') never masquerade as active/registered IDs */
+    assert.equal(Lab.isEnabled('constructor'), false, 'RA-20-07: isEnabled("constructor") is false before registration');
+    assert.equal(Lab.set('toString', true), false, 'RA-20-07: set("toString", true) rejects unregistered prototype name');
+    assert.equal(ls.get('lmLab'), undefined, 'RA-20-07: failed set writes nothing to storage');
+    let protoEn = 0, protoDis = 0;
+    assert.equal(Lab.register({ id: 'constructor', name: 'Ctor', onEnable() { protoEn++; }, onDisable() { protoDis++; } }), true, 'RA-20-07: valid id "constructor" can register');
+    assert.equal(Lab.isEnabled('constructor'), false, 'RA-20-07: newly registered "constructor" stays off on clean storage');
+    assert.equal(protoEn, 0, 'RA-20-07: "constructor" did not skip or misfire onEnable');
+    Lab.set('constructor', true);
+    assert.equal(protoEn, 1, 'RA-20-07: enabling "constructor" invokes onEnable cleanly');
+    assert.equal(Lab.isEnabled('constructor'), true, 'RA-20-07: enabled "constructor" reports true');
+    Lab.set('constructor', false);
+    assert(protoDis === 1 && !Lab.isEnabled('constructor'), 'RA-20-07: disabling "constructor" invokes onDisable cleanly');
+    assert.equal(Object.prototype.hasOwnProperty.call(Lab._pure.validateStore(null).on, 'constructor'), false, 'RA-20-07: clean validateStore.on has no constructor property');
     const run = (code: string, gen: number, tag: string): boolean => {
         ls.set('Userscripttexture1', code); ls.set('UserscriptEnabled1', '1');
         if (!gate(1, code, false)) return false;
@@ -4397,10 +4535,63 @@ function verifyLabFollowsPlugin(): void {
     const newCode = log[log.length - 1] === 'v2-';
     Lab.set('labX', true);
     (ctx._lmUsOnSlotErase as (n: number) => void)(1);
-    const erased = log[log.length - 1] === 'v2-' && !Lab.isEnabled('labX') && Lab.list().length === 0;
+    const erased = log[log.length - 1] === 'v2-' && !Lab.isEnabled('labX') && !Lab.list().some((x) => x.id === 'labX');
     assert(ran1 && offEnded && onBack && ran2 && replaced && newCode && erased, 'Lab: a plugin\'s experiment ends when it is turned off, comes back with it, ' +
         'is replaced by a new run and ends with Erase (' + JSON.stringify({ ran1, offEnded, onBack, ran2, replaced, newCode, erased, log }) + ')');
     console.log('ok Lab: a plugin\'s experiments follow its turn-off, turn-on, replacement and erase');
+    /* #146 RA-20-02: parked experiment collides while off -> kept parked -> restored after slot 2 leaves and slot 1 toggles */
+    let s1En = 0, s1Dis = 0, s2En = 0, s2Dis = 0;
+    const runSlot = (slot: number, code: string, gen: number, id: string, onEn: () => void, onDis: () => void) => {
+        ls.set('Userscripttexture' + slot, code); ls.set('UserscriptEnabled' + slot, '1');
+        gate(slot, code, false);
+        (ctx._lmUsRan as Record<number, string>)[slot] = code;
+        doc.currentScript = { text: code, getAttribute: (k: string) => (k === 'data-lm-slot' ? String(slot) : k === 'data-lm-gen' ? String(gen) : null) };
+        Pl.ready({ onEnable() { }, onDisable() { } });
+        Lab.register({ id, name: 'S' + slot, onEnable: onEn, onDisable: onDis });
+        doc.currentScript = null;
+        onSlotResult(slot, true, gen);
+    };
+    runSlot(1, head + '// s1', 10, 'sameId', () => { s1En++; }, () => { s1Dis++; });
+    Lab.set('sameId', true);
+    Pl.setEnabled(1, false, true);
+    runSlot(2, head + '// s2', 11, 'sameId', () => { s2En++; }, () => { s2Dis++; });
+    Pl.setEnabled(1, true, true);
+    assert(s2En === 1 && Lab.isEnabled('sameId'), 'RA-20-02: active slot 2 owns "sameId" while slot 1 is blocked');
+    (ctx._lmUsOnSlotErase as (n: number) => void)(2);
+    Pl.setEnabled(1, false, true);
+    Pl.setEnabled(1, true, true);
+    assert(s1En === 2 && s1Dis === 1 && s2Dis === 1 && Lab.isEnabled('sameId'),
+        'RA-20-02: blocked parked experiment is preserved and restored after collision clears (' + JSON.stringify({ s1En, s1Dis, s2En, s2Dis }) + ')');
+    (ctx._lmUsOnSlotErase as (n: number) => void)(1);
+
+    /* #146 RA-20-01: throwing onDisable AND pre-ready throw both end Lab experiments instead of leaving them active */
+    let throwDisLab = 0;
+    const plThrowDis = '// ==LMPlugin==\n// @name PlTD\n// @id pl-td\n// ==/LMPlugin==\n';
+    ls.set('Userscripttexture2', plThrowDis); ls.set('UserscriptEnabled2', '1');
+    gate(2, plThrowDis, false);
+    (ctx._lmUsRan as Record<number, string>)[2] = plThrowDis;
+    doc.currentScript = { text: plThrowDis, getAttribute: (k: string) => (k === 'data-lm-slot' ? '2' : k === 'data-lm-gen' ? '20' : null) };
+    Pl.ready({ onDisable() { throw new Error('plugin disable fail'); } });
+    Lab.register({ id: 'labThrowDis', name: 'TD', onEnable() { }, onDisable() { throwDisLab++; } });
+    doc.currentScript = null;
+    onSlotResult(2, true, 20);
+    Lab.set('labThrowDis', true);
+    Pl.setEnabled(2, false, true);
+    assert(throwDisLab === 1 && !Lab.isEnabled('labThrowDis'), 'RA-20-01: throwing plugin onDisable still ends owned Lab experiment');
+
+    /* Pre-ready Lab registration followed by script throw */
+    let preReadyDis = 0;
+    const plPreFail = '// ==LMPlugin==\n// @name PreFail\n// @id pl-pf\n// ==/LMPlugin==\n';
+    ls.set('Userscripttexture3', plPreFail); ls.set('UserscriptEnabled3', '1');
+    gate(3, plPreFail, false);
+    (ctx._lmUsRan as Record<number, string>)[3] = plPreFail;
+    doc.currentScript = { text: plPreFail, getAttribute: (k: string) => (k === 'data-lm-slot' ? '3' : k === 'data-lm-gen' ? '30' : null) };
+    Lab.register({ id: 'labPreFail', name: 'PF', onEnable() { }, onDisable() { preReadyDis++; } });
+    doc.currentScript = null;
+    Lab.set('labPreFail', true);
+    delete (ctx._lmUsRan as Record<number, string>)[3];
+    onSlotResult(3, false, 30);
+    assert(preReadyDis === 1 && !Lab.isEnabled('labPreFail'), 'RA-20-01: pre-ready script throw ends owned Lab experiment');
 }
 
 async function verifyLoaderUserscriptSecurity(): Promise<void> {

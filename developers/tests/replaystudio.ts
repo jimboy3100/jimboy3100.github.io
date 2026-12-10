@@ -3884,6 +3884,28 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#146 RA-18-04 committed-world split coverage: ' + name,
             JSON.stringify([saved.spl, saved.splKnown, saved.splLoss]) === JSON.stringify(expected));
     });
+
+    /* #146 RA-18-03: stale playerSize without cells, !play while P2 alive, and NaN viewXTrue never record camera coordinates */
+    const LMcView = LMc as Record<string, unknown>;
+    LMcView.playerX = 400; LMcView.playerY = 400;
+    const prevPlayerPt = an.lmPlayerPoint;
+    an.lmPlayerPoint = () => ({ x: 400, y: 400, mass: 100 });
+    const countTracks = (): number => ((JSON.parse(store.lmAnalyticsTracks || 'null') as { tracks?: unknown[] } | null)?.tracks || []).length;
+    const tracksBefore = countTracks();
+    LMc.playerCells = []; LMc.playerSize = 100; LMc.play = true; LMcView.viewXTrue = 0; LMcView.viewYTrue = 0;
+    handlers.spawn!({ ...live, time: 200000 }); mass(200000, 100);
+    LMc.playerCells = [{}]; LMc.play = false;
+    mass(201000, 100);
+    LMc.play = true; LMcView.viewXTrue = NaN; LMcView.viewYTrue = 0;
+    mass(202000, 100);
+    now = 203000; handlers.death!({ ...live, time: now, mass: 0, msAlive: 3000 });
+    while (timers.length) timers.shift()!();
+    const afterAdvTracks = (JSON.parse(store.lmAnalyticsTracks || 'null') as { tracks: TR[] }).tracks;
+    const latestAdv = afterAdvTracks.length > tracksBefore ? afterAdvTracks[afterAdvTracks.length - 1] : null;
+    check('#146 RA-18-03: no cells with stale size, !play, or NaN viewXTrue never record camera point',
+        !latestAdv || latestAdv.p === '');
+    an.lmPlayerPoint = prevPlayerPt;
+    delete LMcView.viewXTrue; delete LMcView.viewYTrue; LMc.playerCells = [{}]; LMc.play = true;
 }
 /* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
  * the Champion / Hunter badges read its last reply's games, also while a new request waits. */
