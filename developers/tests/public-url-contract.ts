@@ -16,7 +16,7 @@ const read = (p: string): string => fs.readFileSync(path.join(root,p),'utf8');
 type Doc = {title:string;body:string;link:string;context:string;source:string};
 type Answer = {kind:string;intro?:string;docs:Doc[];evidence?:Doc[];actions?:{url:string}[]};
 type Index = {docs:Doc[];facts:Map<string,Doc[]>};
-type API = {nextTopic(q:string,p:string,a:Answer):string;bodyEvidence(i:Index,q:string,p:string):Doc[];editorialExcerpt(t:string,q:string):string;collect(data:unknown,p:string):Doc[];collectText(s:string):Doc[];createIndex(d:Doc[]):Index;planAnswer(i:Index,q:string,p:string):Answer;nativeRetrieve(i:Index,q:string,p:string,a:Answer):Doc[];codeCandidates(r:unknown,q:string,p:string):string[];catalogCandidates(r:unknown,q:string):Array<{path:string}>};
+type API = {semanticQuestion(q:string):string;nextTopic(q:string,p:string,a:Answer):string;bodyEvidence(i:Index,q:string,p:string):Doc[];editorialExcerpt(t:string,q:string):string;collect(data:unknown,p:string):Doc[];collectText(s:string):Doc[];createIndex(d:Doc[]):Index;planAnswer(i:Index,q:string,p:string):Answer;nativeRetrieve(i:Index,q:string,p:string,a:Answer):Doc[];codeCandidates(r:unknown,q:string,p:string):string[];catalogCandidates(r:unknown,q:string):Array<{path:string}>};
 const api = require('../../lib/lm-knowledge-assistant.js') as API;
 const source = read('lib/lm-knowledge-assistant.js');
 const boundary = source.indexOf('const guideGroups =');
@@ -82,7 +82,21 @@ const cases:Case[]=[
     {id:'EL-STRATEGY',q:'Where is the Expanding Land strategy guide?',link:'https://help.expanding.land/guide.html'},
     {id:'SKIN-LINK',q:'Where is the Skin Checker website?',link:'https://www.legendmod.ml/skins/skinchecker.html'},
     {id:'MOBILE-LINK',q:'What is the Legend Mobile website?',link:'https://www.legendmod.ml/LMmobile/'},
-    {id:'EXTENSION-LINK',q:'What is the Legend Express website?',link:'https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja'}
+    {id:'EXTENSION-LINK',q:'What is the Legend Express website?',link:'https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja'},
+    {id:'SEM-HUD',q:'How can I move the interface boxes around?',pattern:/HUD Editor/i},
+    {id:'SEM-HUD-2',q:'How can I rearrange my HUD?',pattern:/HUD Editor/i},
+    {id:'SEM-THEME',q:'Where can I save my visual appearance?',pattern:/Theme Workshop/i},
+    {id:'SEM-THEME-2',q:'What is the tool for comparing themes?',pattern:/Theme Workshop/i},
+    {id:'SEM-REPLAY',q:'Can I watch my recorded match again?',pattern:/Replay Studio/i},
+    {id:'SEM-REPLAY-2',q:'How do I rewatch a recorded game?',pattern:/Replay Studio/i},
+    {id:'SEM-FEED',q:'What is the key for throwing mass?',pattern:/Default key: W/},
+    {id:'SEM-MULTIBOX',q:'How can I control two characters at once?',pattern:/multibox/i},
+    {id:'SEM-DIRECTOR',q:'What is the camera that follows interesting action?',pattern:/Spectator Director/i},
+    {id:'SEM-HORROR',q:'What is the creepy zombie theme?',pattern:/Dying Light/i},
+    {id:'SEM-DPI',q:'How do I make the picture sharper?',pattern:/High DPI/i},
+    {id:'SEM-ARENA',q:'What is the circular arena that changes size?',pattern:/0\.25x|8x/i},
+    {id:'SEM-SKIN',q:'Where can I test my skin image URL?',link:'https://www.legendmod.ml/skins/skinchecker.html'},
+    {id:'SEM-KEYS',q:'How do I change my keyboard shortcuts?',pattern:/Configurable controls and hotkeys/i}
 ];
 type Result={id:string;q:string;prior:string;status:string;kind:string;top:string;source:string;links:string[];nativeHit:boolean;ms:number};
 function evaluate(c:Case,prior=''): {result:Result;next:string} {
@@ -95,6 +109,11 @@ function evaluate(c:Case,prior=''): {result:Result;next:string} {
     return {result:{id:c.id,q:c.q,prior,status,kind:a.kind,top:top?.title||a.intro||'',source:top?.source||'',links:[...a.docs.map(d=>d.link),...(a.actions||[]).map(x=>x.url)].filter(Boolean),nativeHit:!c.unknown&&!c.intro&&native.some(match),ms},next:api.nextTopic(c.q,prior,a)};
 }
 const results=cases.map(c=>evaluate(c).result);
+for(const q of ['How can I control two characters at once in Expanding Land?', 'How do I make the picture sharper without High DPI?', 'How can I rearrange my HUD? What is LC?', 'How can I move interface boxes around in another application?', 'How do I change my keyboard shortcuts in Windows?']){
+    assert.equal(api.semanticQuestion(q),q,'semantic normalization must retain restrictions and explicit context');
+}
+assert.equal(api.semanticQuestion('How do I rewatch a recorded game?'),'What is the Replay Studio?');
+assert.equal(api.semanticQuestion('What is the creepy zombie theme?'),'What is Dying Light?');
 for(const [prefix,first] of [['THREAD-LC','What is LC?'],['THREAD-CLAN','What is Legend Clan?']] as const){
     let prior='';
     for(const c of [
