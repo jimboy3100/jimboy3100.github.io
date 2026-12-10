@@ -3957,6 +3957,106 @@ const p1Lobby = (c) => {
         const clearedOnRealDeath = hadPendBeforeDeath && dr._spawnEffects.getPending(1) === null;
         check('#169 SP-10..SP-12: relay disconnect keeps pending spawn, delayed calibration preserves raw spawn coords, duplicate notify leaves no stale pending, real death clears', sp10Ok && sp12MainOk && sp11Ok && clearedOnRealDeath, JSON.stringify({ sp10Ok, sp12MainOk, sp11Ok, u2Eff, clearedOnRealDeath }));
     }
+    /* SP-11A: real Spect packet-processing order (binary opcode 32 + opcode 16 -> _lmApplyWorldDelta -> _lmAdoptOwn)
+     * with Cell constructor NOT pre-populating _lmRawX/_lmRawY */
+    {
+        const R = (rel) => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), '..', rel), 'utf8').replace(/\r\n/g, '\n');
+        let clock = 40000;
+        const rCtx = {
+            console: { log() { }, warn() { }, error() { } },
+            Math, Number, Object, Array, Map, Set, WeakMap, JSON, String, Boolean, Error, RangeError, TypeError, isFinite,
+            Uint8Array, DataView, ArrayBuffer, Int32Array, Buffer, escape, decodeURIComponent,
+            Date: { now: () => clock },
+            performance: { now: () => clock },
+            setTimeout: () => 1,
+            clearTimeout() { },
+            setInterval: () => 0,
+            clearInterval() { },
+            WebSocket: { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 },
+            createLegendWebSocket: () => ({ readyState: 1, OPEN: 1, close() { }, send() { } }),
+            MessageChannel: function () {
+                this.port1 = { onmessage: null };
+                this.port2 = { postMessage() { } };
+            }
+        };
+        rCtx.window = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(sourcePaths.readStateTable(), rCtx);
+        vm.runInContext([
+            'var spects = window.spects = [];',
+            'var defaultmapsettings = window.defaultmapsettings = { shortMass: false, virMassShots: false, spawnWaveEffect: true, reducedMotion: true };',
+            'var defaultSettings = window.defaultSettings = { foodColor: "#fff" };',
+            'var application = window.application = { teamPlayers: [] }, profiles = window.profiles = [{ color: "" }, { color: "#ff0000" }, { color: "#0088ff" }], toastr = window.toastr = { warning() {} };',
+            'window.master = { clientVersion: 1, protocolVersion: 22 };',
+            'var lmNetTick = window.lmNetTick = { add() {}, remove() {} };',
+            'window.lmCounters = { inc() {} };',
+            'var drawRender = window.drawRender = {};',
+            /* Notice Cell sets ONLY x/y — _lmRawX/_lmRawY are NOT pre-set by the constructor */
+            'function Cell(id, x, y, size, color, isFood, isVirus) { this.id = id; this.x = x; this.y = y; this.size = size; this.color = color; this.isFood = isFood; this.isVirus = isVirus; this.removed = false; }',
+            'Cell.prototype.removeCell = function () { if (this.removed) return; this.removed = true; var L = window.legendmod, i = L.cells.indexOf(this); if (i >= 0) L.cells.splice(i, 1); if (L.indexedCells[this.id] === this) delete L.indexedCells[this.id]; if (typeof lmObsUntrack === "function") lmObsUntrack(this); };',
+            'window.legendmod1 = Cell;',
+            'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, vector: [[0,0]], vnr: 0, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
+            'function _lmFoodFeeds() { return false; } function lmFoodAdd() {} function lmFoodTouch() {} function lmMbWorldPacket() {}',
+            'function lmUnitCellId(id, n) { return id + n * 4294967296; }',
+            'function lmMbLookPut() { return null; } function lmMbApplyLook() {} function lmMbRawNote() {}',
+            'function lmMbCellColor() { return null; } function lmTimeAlive() {} function lmPreloadUnitSkin() {} function loadMultiCellSkin() {} function lmMbPlayerEvent() {}',
+            'function lmIdxOf(a, it, k) { return typeof it[k] === "number" && a[it[k]] === it ? it[k] : a.indexOf(it); }',
+            'function indexedPush(a, it, k) { it[k] = a.length; a.push(it); }',
+            'function lmFoodRefInvalidate() {} function lmFoodSyncSource() {}',
+            'function lmGhostOrientationCounts() { return [0,0,0,0]; } function lmDecideOrientation() { return -1; }',
+            'var LM_WORLD_SIZE = 14142, LM_GHOST_MAX_DT = 4000, LM_GHOST_TOL0 = 350, LM_GHOST_SPEED = 0.5, LM_GHOST_MASS = 0.4, LM_GHOST_VOTE_GAP = 500;',
+            'function lmRawToWorld(x, off, s, d, k) { return s * k * (x + off) + d; }',
+            'function lmWorldToRaw(x, off, s, d, k) { return (x - d) / (s * k) - off; }',
+            'function lmMainCentre() { return 0; } function lmMainScale() { return 1; }',
+            'function _lmMergeDescriptors(t, s) { Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)); }',
+            'function lmSpectIdx() { return { push(a,it,k){it[k]=a.length;a.push(it);}, of(a,it,k){return lmIdxOf(a,it,k);}, remove(a,it,k){var i=a.indexOf(it);if(i>=0){a.splice(i,1);it[k]=-1;}}, filter(a){return a;} }; }',
+            'function lmUnitProfileIdx(sp) { return sp.slotId || sp.number; }'
+        ].join('\n'), rCtx);
+        vm.runInContext(R('LMexpress/engine/core/render/render-el-map.js'), rCtx);
+        for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js',
+            'LMexpress/engine/core/protocols/opcode-readers.js', 'LMexpress/engine/core/multibox/mb-observations.js',
+            'LMexpress/engine/core/multibox/mb-feed-match.js']) {
+            vm.runInContext(R(rel), rCtx, { filename: rel });
+        }
+        vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', rCtx);
+        const awu = R('LMexpress/engine/core/world/agar-world-updates.js');
+        const lay = awu.slice(awu.indexOf('_lmWuLay: {'), awu.indexOf('},', awu.indexOf('sigmally:')) + 1).replace('_lmWuLay:', 'legendmod._lmWuLay =');
+        vm.runInContext(lay + ';\nlegendmod._lmWorldWalk = function (v, o, onRec, lay) { return lmWalkWorldLayout(v, o, onRec, lay || this._lmWuLay.agar); };', rCtx);
+        for (const f of sourcePaths.spectUnitFiles())
+            vm.runInContext(fs.readFileSync(f, 'utf8'), rCtx, { filename: f });
+        const u2 = vm.runInContext('(function(){ var s = new Spect({ tile: null, staticX: 0, staticY: 0, player: true }); s.number = 2; s.slotId = 2; s.slotEpoch = 1; s.connectionGeneration = 1; s.integrity = true; s.mapOffsetFixed = true; s._lmSameFrame = false; s._lmOri = "PROVISIONAL"; s.fixX = 1; s.fixY = 1; s.fix3x = 0; s.fix3y = 0; s._lmKX = 1; s._lmKY = 1; s.mapOffsetX = 0; s.mapOffsetY = 0; s.protocolKey = 0; s._openedAt = Date.now(); s.sendCursor = function(){}; s._lmUnitSync = function(){}; s._lmClearElStartupTimer = function(){}; spects.push(s); return s; })()', rCtx);
+        const dr = rCtx.drawRender;
+        const mkWu16 = (id, rx, ry) => {
+            const b = new ArrayBuffer(24), dv = new DataView(b);
+            dv.setUint8(0, 16);
+            dv.setUint16(1, 0, true);
+            dv.setUint32(3, id, true);
+            dv.setInt32(7, rx, true);
+            dv.setInt32(11, ry, true);
+            dv.setUint16(15, 50, true);
+            dv.setUint8(17, 0); /* flags = 0 */
+            dv.setUint32(18, 0, true); /* end records */
+            dv.setUint16(22, 0, true); /* removals */
+            return { data: b };
+        };
+        const op32 = new ArrayBuffer(5);
+        new DataView(op32).setUint8(0, 32);
+        new DataView(op32).setUint32(1, 2002, true);
+        u2.onmessage({ data: op32 });
+        u2.onmessage(mkWu16(2002, 500, -700)); /* initial spawn packet while PROVISIONAL */
+        const pendAfterSpawn = dr._spawnEffects.getPending(2);
+        const capturedInitialRaw = !!pendAfterSpawn && pendAfterSpawn.rawX === 500 && pendAfterSpawn.rawY === -700;
+        clock += 100;
+        u2.onmessage(mkWu16(2002, 820, -380)); /* unit moves +320 before calibration resolves */
+        u2.fixX = -1;
+        u2.fixY = -1;
+        u2.fix3x = 12;
+        u2.fix3y = -8;
+        u2._lmOriSet('VERIFIED');
+        const fx = dr._spawnEffects.getEffects().find((e) => e.slot === 2);
+        const exactCoords = !!fx && fx.x === -488 && fx.y === 692;
+        check('#169 SP-11A: real Spect.updateCells assigns _lmRawX/_lmRawY before _lmAdoptOwn so delayed calibration places spawn at (-488, 692)', capturedInitialRaw && exactCoords, JSON.stringify({ capturedInitialRaw, pendAfterSpawn, fx }));
+    }
 }
 {
     /* #146 LM-B21, LM-B22, LM-B23, LM-B24: Rotate Map follow-target & food dedup coherence + deterministic Full Map observation & killer handoff */

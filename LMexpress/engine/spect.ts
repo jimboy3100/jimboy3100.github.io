@@ -2353,10 +2353,12 @@ class Spect {
                 else cell = new window.legendmod1(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                 cell.time = this.time;
                 cell.spectator = this.number;
-                /* one observation of this connection: source, socket generation, raw id */
+                /* one observation of this connection: source, socket generation, raw id, raw coordinates (must precede _lmAdoptOwn) */
                 cell._lmSrc = this.number;
                 cell._lmGen = this.connectionGeneration;
                 cell._lmRawId = rawId;
+                cell._lmRawX = rawX;
+                cell._lmRawY = rawY;
                 cell._lmRawColor = rawColor || null;
                 cell._lmServerColor = srvColor;
                 /* Assign final entity classification before _lmAdoptOwn runs so virus/ejected
