@@ -1685,6 +1685,13 @@
       "fix": "edit the LMexpress/modules/boot/inline/*.ts sources or lib/lm-p2p-proxy.ts (the boot texts: developers/i18n/src, then node developers/i18n/build.js) then run node developers/tools/build-typescript.js --write"
     },
     {
+      "id": "developer-source-knowledge",
+      "outputs": ["knowledge/source-index.json"],
+      "inputs": ["developers/typescript.sources.json", "developers/tools/build-typescript.ts", "developers/tools/build-typescript.js", "LMexpress/**/*.ts", "lib/**/*.ts"],
+      "check": ["developers/tools/build-typescript.js", "--check-source-knowledge"],
+      "fix": "run node developers/tools/build-typescript.js --write to regenerate public source knowledge"
+    },
+    {
       "id": "public-versions",
       "outputs": [],
       "edits": [

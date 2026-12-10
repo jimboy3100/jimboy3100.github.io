@@ -363,6 +363,7 @@ function buildSnapshot(rows) {
         path.join(DEV, 'tests/lib/source-ast.js'),
         path.join(DEV, 'tests/fixtures/generated.json'),
         path.join(ROOT, LEDGER),
+        path.join(ROOT, SOURCE_KNOWLEDGE),
         path.join(ROOT, '.gitattributes'),
         path.join(ROOT, 'LMexpress/engine/core/world/profiler.js'),
         path.join(ROOT, 'LMexpress/engine/core/replay/replay-runtime.js'),
@@ -1195,6 +1196,62 @@ function describeCompile(stats) {
 }
 /* Every product of a build (no type check, nothing written but the cache): products are the compiled
  * outputs, allProducts adds the compatibility mirrors, the composed inline pages and the ledger. */
+function publicKnowledgePath(value) {
+    if (typeof value !== 'string' || value.length > 180 || !/^[-a-zA-Z0-9_/]+\.ts$/.test(value))
+        return false;
+    if (/(?:^|[-_/])(?:auth|captcha|credential|secret|token|payment|admin|ban|relay|socket|protocol|packet|cipher|crypto|server|login|account|monitor|cloud|userscripts|inject|bootstrap|exploit)(?:[-_/]|\.|$)/i.test(value))
+        return false;
+    return /^(?:LMexpress\/modules\/(?:ui\/|theme\/|skins\/|replaystudio\/|settings\/settings-ui|director\.ts|hudeditor(?:-ui)?\.ts|hudhelpers\.ts|replaystudio\.ts|practice(?:-sim)?\.ts|analytics\.ts|deathrecap\.ts|accessibility\.ts|notifications\.ts|gamepad-ui\.ts|themeworkshop\.ts)|LMexpress\/engine\/core\/(?:render\/|settings\/(?:settings-theme|theme-presets|map-settings|render-backend-pref)\.ts|multibox\/mb-camera-hud\.ts)|lib\/(?:home\/lm-home-(?:navigation|motion|presentation|replay|theme-body)\.ts|lm-knowledge-assistant\.ts|lm-public-(?:media|site|galleries|utilities)\.ts))/.test(value);
+}
+const SOURCE_KNOWLEDGE = 'knowledge/source-index.json';
+function sourceKnowledgeProduct(ts, rows, sources) {
+    const files = [];
+    for (const row of [...rows].sort((a, b) => a.source.localeCompare(b.source, 'en'))) {
+        if (!publicKnowledgePath(row.source))
+            continue;
+        const text = sources.get(row.source);
+        if (text === undefined)
+            throw Error('Missing source knowledge input: ' + row.source);
+        const normalized = text.replace(/\r\n/g, '\n');
+        const source = ts.createSourceFile(row.source, normalized, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        const symbols = [];
+        const seen = new Set();
+        const safeName = (name) => /^[A-Za-z_$][A-Za-z0-9_$]{1,95}$/.test(name) && !/(?:auth|captcha|credential|secret|token|payment|admin|relay|socket|protocol|packet|cipher|crypto|login|account|exploit|bypass|password)/i.test(name);
+        function add(name, node, kind) {
+            if (!safeName(name))
+                return;
+            const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+            const end = source.getLineAndCharacterOfPosition(Math.max(node.getStart(source), node.end - 1)).line + 1;
+            const key = name + ':' + start;
+            if (seen.has(key))
+                return;
+            seen.add(key);
+            symbols.push({ name, start, end, kind });
+        }
+        function visit(node) {
+            if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) && node.name && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))) {
+                const kind = ts.isClassDeclaration(node) ? 'class' : ts.isInterfaceDeclaration(node) ? 'interface' : ts.isTypeAliasDeclaration(node) ? 'type' : ts.isFunctionDeclaration(node) ? 'function' : 'method';
+                add(node.name.text, node, kind);
+            }
+            else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
+                add(node.name.text, node, 'function');
+            }
+            else if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
+                add(node.name.text, node, 'method');
+            }
+            else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && (ts.isArrowFunction(node.right) || ts.isFunctionExpression(node.right))) {
+                add(node.left.name.text, node, 'method');
+            }
+            ts.forEachChild(node, visit);
+        }
+        visit(source);
+        // Only static declarations, not inferred call graphs or copied comments.
+        files.push({ source: row.source, sha256: lfSha256(normalized), lines: normalized.split('\n').length,
+            symbols: symbols.map(s => [s.name, s.start, s.end, s.kind]) });
+    }
+    const document = { version: 1, scope: 'public presentation and feature TypeScript modules', registeredFiles: rows.length, indexedFiles: files.length, files };
+    return { source: 'developers/typescript.sources.json', output: SOURCE_KNOWLEDGE, bytes: JSON.stringify(document) + '\n' };
+}
 function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     const sources = new Map();
     for (const row of rows)
@@ -1208,11 +1265,20 @@ function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     });
     const products = composeVendorArtifacts(composeCoreLoaderArtifacts(ts, [...rows], rawProducts));
     const built = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
-    const allProducts = [...built, ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, new Map(built.map(p => [p.output, p.bytes]))))];
+    const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, new Map(built.map(p => [p.output, p.bytes]))))];
     return { products, allProducts, stats: compiled.stats };
 }
 function main(argv) {
     const mode = argv[0];
+    if (mode === '--check-source-knowledge') {
+        const ts = loadCompiler(), rows = manifest();
+        const sources = new Map(rows.map(row => [row.source, fs.readFileSync(path.join(ROOT, row.source), 'utf8')]));
+        const product = sourceKnowledgeProduct(ts, rows, sources);
+        if (!fs.existsSync(path.join(ROOT, product.output)) || fs.readFileSync(path.join(ROOT, product.output), 'utf8') !== product.bytes)
+            throw Error('Stale source knowledge; run build-typescript.js --write');
+        console.log('Public source knowledge verified');
+        return;
+    }
     const extra = argv.slice(1);
     const scopeArgs = mode === '--write' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
         (extra.length === 2 && extra[0] === '--changed')) : mode === '--check' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all')) : true;
@@ -1227,7 +1293,7 @@ function main(argv) {
     const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
-    const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER) : withLedger;
+    const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE) : withLedger;
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
         const wanted = argv.slice(2);
@@ -1300,7 +1366,7 @@ function main(argv) {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, assertInlineScriptText, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
-    classicProducts, changedSince,
+    classicProducts, changedSince, sourceKnowledgeProduct, publicKnowledgePath,
     manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED,
     LEDGER, lfSha256, ledgerKey, classicLedgerEntries, hashLedgerEntries, parseLedger, ledgerText, mergeLedger, readLedger, ledgerProduct, ledgerDigest, verifyLedger
 };
