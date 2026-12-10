@@ -226,3 +226,25 @@ standard assistant and can show verified source references for technical
 questions. Source content is evidence, never executed. GitHub master links
 may move after a later deployment; the displayed hash identifies the examined
 published text.
+
+## Public project page knowledge
+
+The public asset generator also writes knowledge/project-pages.json from approved
+public Legend Mod pages, Legend Clan history, roster, policies and articles,
+mobile, skins, themes, nickname tools and tutorials. It indexes static editorial
+text and source URLs, not executable scripts, login forms, private data, live
+rosters or video/audio transcripts. Historical statements are labelled as published
+accounts, not independently verified facts or present-day membership.
+
+Run node developers/website/build-public-versions.cjs to refresh local pages.
+The existing generated-file gate checks the index with --check-project-knowledge.
+The separately versioned official help snapshot is refreshed explicitly from
+a committed checkout of the official legendworld-help repository:
+
+    node developers/website/build-public-versions.cjs --knowledge-help-root <checkout>
+
+Commit the refreshed developers/website/project-external-pages.json together
+with knowledge/project-pages.json. The snapshot records the help repository
+revision; it is not a live cross-repository feed. The normal build requires no
+network access and does not modify the companion checkout. The assistant uses
+the same catalogue for local AI and deterministic retrieval, with source links.

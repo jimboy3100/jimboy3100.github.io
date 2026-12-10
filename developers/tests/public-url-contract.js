@@ -3810,6 +3810,48 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         }
         assert.equal(test.nativeRetrieve(idx, 'What is the capital of Antarctica?', '', { kind: 'retrieval', docs: [] }).length, 0, 'unrelated questions do not acquire arbitrary reference records');
     }
+    // Project-wide public knowledge is available to the non-AI and native-AI planners.
+    {
+        const end = kaJs.indexOf('const guideGroups =');
+        assert(end > 0);
+        const sandbox = {};
+        vm.runInNewContext(kaJs.slice(0, end) + 'globalThis.projectTest={collect,createIndex,planAnswer,nativeRetrieve,validProjectPages};})();', sandbox);
+        const api = sandbox.projectTest;
+        const data = JSON.parse(readRepo('knowledge/project-pages.json'));
+        assert(api.validProjectPages(data));
+        assert(data.localPages.includes('Lc/Lc.html') && data.localPages.includes('Lc/rules.html') && data.externalPages.includes('guide.html'));
+        assert(data.records.every(r => r.body.length <= 850 && r.title.length <= 230));
+        assert(!api.validProjectPages({ ...data, records: [{ ...data.records[0], url: 'https://example.invalid/private.html' }] }));
+        assert(!api.validProjectPages({ ...data, records: [{ ...data.records[0], body: 'x'.repeat(851) }] }));
+        const docs = [...api.collect(data, '/knowledge/project-pages.json'), ...api.collect(JSON.parse(readRepo('knowledge/resources.json')), '/knowledge/resources.json')];
+        const idx = api.createIndex(docs);
+        const queries = [
+            ['When was Legend Clan founded?', '/Lc/Afewthings.html', /12\/11\/2016/],
+            ['What are the rules of Legend Clan?', '/Lc/rules.html', /rules|guidelines/i],
+            ['Who are the published Legend Clan members?', '/Lc/members.html', /member|roster/i],
+            ['How do I use Legend Mobile?', '/LMmobile/index.html', /touch|joystick/i],
+            ['How do I make video skins?', '/developers/videoskins.html', /github|video/i],
+            ['What is the Skin Checker?', '/skins/skinchecker.html', /skin/i],
+            ['Where is the Expanding Land help guide?', 'help.expanding.land/', /game|guide|expanding land/i]
+        ];
+        for (const [q, source, pattern] of queries) {
+            const answer = api.planAnswer(idx, q, '');
+            assert(answer.docs.some(d => d.link.includes(source) && pattern.test(d.body)), q + ' has a sourced answer');
+            assert(api.nativeRetrieve(idx, q, '', answer).some(d => d.link.includes(source)), q + ' supplies native AI evidence');
+        }
+        const history = api.planAnswer(idx, queries[0][0], '');
+        assert(history.docs[0]?.link.endsWith('/Lc/Afewthings.html'));
+        assert(history.docs[0]?.context.includes('historical account'));
+        assert(docs.some(d => d.link.endsWith('/developers/videoskins.html') && /Make a github account/i.test(d.body)));
+        assert.equal(api.planAnswer(idx, 'What is the capital of Antarctica?', '').docs.length, 0);
+        const relation = api.planAnswer(idx, 'What is the relationship between Legend Clan and Legend Mod?', '');
+        assert(relation.docs.some(d => d.link.endsWith('/Lc/Lc.html')) || relation.docs.some(d => d.context.startsWith('Legend Clan')));
+        assert(relation.docs.some(d => d.title === 'Legend Mod'));
+        const generator = require('../website/build-public-versions.cjs');
+        const extracted = generator.extractProjectPage('<title>Public sample</title><body><h1>Clan history</h1><p>Published public text &amp; a name.</p><script>doNotIncludeSecret()</script><form><p>PRIVATE FORM DATA</p></form><p>person@example.invalid</p></body>', 'Legend Clan', 'https://www.legendmod.ml/Lc/Lc.html', true);
+        assert(extracted.some(d => d.body.includes('Published public text & a name.')));
+        assert(extracted.every(d => !/doNotIncludeSecret|PRIVATE FORM DATA|example\.invalid/.test(d.body)));
+    }
     // Public source retrieval remains on demand, bounded, and separate from ordinary help.
     {
         const end = kaJs.indexOf('const guideGroups =');

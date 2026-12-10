@@ -3735,6 +3735,58 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     }
 
 
+
+    // Project-wide public knowledge is available to the non-AI and native-AI planners.
+    {
+        const end=kaJs.indexOf('const guideGroups =');
+        assert(end>0);
+        const sandbox:Record<string,unknown>={};
+        vm.runInNewContext(kaJs.slice(0,end)+'globalThis.projectTest={collect,createIndex,planAnswer,nativeRetrieve,validProjectPages};})();',sandbox);
+        type Doc={title:string;body:string;link:string;context:string;source:string};
+        type Answer={kind:string;docs:Doc[]};
+        const api=sandbox.projectTest as {
+            collect(data:unknown,path:string):Doc[];
+            createIndex(records:Doc[]):unknown;
+            planAnswer(idx:unknown,q:string,prior:string):Answer;
+            nativeRetrieve(idx:unknown,q:string,prior:string,a:Answer):Doc[];
+            validProjectPages(data:unknown):boolean;
+        };
+        const data=JSON.parse(readRepo('knowledge/project-pages.json')) as {version:number;records:Array<{title:string;body:string;scope:string;url:string;archival:boolean}>;localPages:string[];externalPages:string[];externalRevision:string};
+        assert(api.validProjectPages(data));
+        assert(data.localPages.includes('Lc/Lc.html')&&data.localPages.includes('Lc/rules.html')&&data.externalPages.includes('guide.html'));
+        assert(data.records.every(r=>r.body.length<=850&&r.title.length<=230));
+        assert(!api.validProjectPages({...data,records:[{...data.records[0],url:'https://example.invalid/private.html'}]}));
+        assert(!api.validProjectPages({...data,records:[{...data.records[0],body:'x'.repeat(851)}]}));
+        const docs=[...api.collect(data,'/knowledge/project-pages.json'),...api.collect(JSON.parse(readRepo('knowledge/resources.json')),'/knowledge/resources.json')];
+        const idx=api.createIndex(docs);
+        const queries:Array<[string,string,RegExp]>=[
+            ['When was Legend Clan founded?','/Lc/Afewthings.html',/12\/11\/2016/],
+            ['What are the rules of Legend Clan?','/Lc/rules.html',/rules|guidelines/i],
+            ['Who are the published Legend Clan members?','/Lc/members.html',/member|roster/i],
+            ['How do I use Legend Mobile?','/LMmobile/index.html',/touch|joystick/i],
+            ['How do I make video skins?','/developers/videoskins.html',/github|video/i],
+            ['What is the Skin Checker?','/skins/skinchecker.html',/skin/i],
+            ['Where is the Expanding Land help guide?','help.expanding.land/',/game|guide|expanding land/i]
+        ];
+        for(const [q,source,pattern] of queries){
+            const answer=api.planAnswer(idx,q,'');
+            assert(answer.docs.some(d=>d.link.includes(source)&&pattern.test(d.body)),q+' has a sourced answer');
+            assert(api.nativeRetrieve(idx,q,'',answer).some(d=>d.link.includes(source)),q+' supplies native AI evidence');
+        }
+        const history=api.planAnswer(idx,queries[0]![0],'');
+        assert(history.docs[0]?.link.endsWith('/Lc/Afewthings.html'));
+        assert(history.docs[0]?.context.includes('historical account'));
+        assert(docs.some(d=>d.link.endsWith('/developers/videoskins.html')&&/Make a github account/i.test(d.body)));
+        assert.equal(api.planAnswer(idx,'What is the capital of Antarctica?','').docs.length,0);
+        const relation=api.planAnswer(idx,'What is the relationship between Legend Clan and Legend Mod?','');
+        assert(relation.docs.some(d=>d.link.endsWith('/Lc/Lc.html'))||relation.docs.some(d=>d.context.startsWith('Legend Clan')));
+        assert(relation.docs.some(d=>d.title==='Legend Mod'));
+        const generator=require('../website/build-public-versions.cjs') as {extractProjectPage(html:string,scope:string,url:string,archival:boolean):Array<{body:string}>};
+        const extracted=generator.extractProjectPage('<title>Public sample</title><body><h1>Clan history</h1><p>Published public text &amp; a name.</p><script>doNotIncludeSecret()</script><form><p>PRIVATE FORM DATA</p></form><p>person@example.invalid</p></body>','Legend Clan','https://www.legendmod.ml/Lc/Lc.html',true);
+        assert(extracted.some(d=>d.body.includes('Published public text & a name.')));
+        assert(extracted.every(d=>!/doNotIncludeSecret|PRIVATE FORM DATA|example\.invalid/.test(d.body)));
+    }
+
     // Public source retrieval remains on demand, bounded, and separate from ordinary help.
     {
         const end=kaJs.indexOf('const guideGroups =');

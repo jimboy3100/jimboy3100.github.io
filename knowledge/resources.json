@@ -1,6 +1,11 @@
 {
   "updated": "2026-11-25",
   "resources": [
+    {"name":"Legend Clan","description":"Official public clan website with history, rules, roster, announcements and community resources.","url":"https://www.legendmod.ml/Lc/Lc.html"},
+    {"name":"Legend Clan portal","description":"Public portal embedding the official Legend Clan website.","url":"https://www.join.lc/"},
+    {"name":"Legend Clan history","description":"Published historical record of the clan and its birth on 12/11/2016.","url":"https://www.legendmod.ml/Lc/Afewthings.html"},
+    {"name":"Legend Clan rules","description":"Published clan policies and guidelines; consult the original page for current applicability.","url":"https://www.legendmod.ml/Lc/rules.html"},
+    {"name":"Legend Clan published roster","description":"Published roster and player nicknames, not a verified live membership list.","url":"https://www.legendmod.ml/Lc/members.html"},
     {
       "name": "Legend Mod",
       "description": "Browser client and extension for Agar.io-style cell games with custom skins, themes, controls, multiboxing and replays.",
