@@ -309,6 +309,7 @@
     var dirtyMutes = {};
     var pendingAdded = [];
     var pendingClearedId = 0;
+    var pendingReadLocalId = 0;
     function load() {
         if (state)
             return;
@@ -327,6 +328,7 @@
             prefs.readId = state.nextId - 1;
         pendingAdded = [];
         pendingClearedId = 0;
+        pendingReadLocalId = 0;
     }
     /** @param {string} key @param {string} value */
     function writeKey(key, value) {
@@ -360,6 +362,7 @@
             catch (eDisk) { }
             if (diskOk && rawDisk !== null) {
                 var disk = parseStore(rawDisk);
+                var diskCompacted = false;
                 if (disk.nextId > MAX_SAFE_ID || (disk.items.length && disk.items[disk.items.length - 1].id > MAX_SAFE_ID)) {
                     var rawDiskPrefs = null;
                     try {
@@ -368,8 +371,11 @@
                     catch (eDP) { }
                     var diskP = parsePrefs(rawDiskPrefs);
                     compactIds(disk, diskP);
-                    if (prefs && diskP.readId > prefs.readId)
-                        prefs.readId = diskP.readId;
+                    diskCompacted = true;
+                    if (prefs) {
+                        var diskTop = disk.items.length ? disk.items[disk.items.length - 1].id : 0;
+                        prefs.readId = pendingReadLocalId > 0 ? Math.max(diskP.readId, diskTop) : diskP.readId;
+                    }
                 }
                 var cleared = Math.max(disk.clearedId || 0, pendingClearedId);
                 var merged = [];
@@ -377,11 +383,14 @@
                     if (disk.items[di].id > cleared)
                         merged.push(disk.items[di]);
                 }
-                var nextId = Math.max(disk.nextId, state.nextId, merged.length ? merged[merged.length - 1].id + 1 : 1);
+                var baseLocalNext = Math.max(1, state.nextId - pendingAdded.length);
+                var nextId = Math.max(diskCompacted ? 1 : disk.nextId, diskCompacted ? 1 : baseLocalNext, merged.length ? merged[merged.length - 1].id + 1 : 1);
                 for (var pi = 0; pi < pendingAdded.length; pi++) {
                     var src = pendingAdded[pi];
                     var assignedId = nextId++;
                     merged.push({ id: assignedId, t: src.t, ty: src.ty, c: src.c, m: src.m });
+                    if (src.id <= pendingReadLocalId && prefs && assignedId > prefs.readId)
+                        prefs.readId = assignedId;
                 }
                 if (merged.length > MAX_ITEMS)
                     merged = merged.slice(merged.length - MAX_ITEMS);
@@ -403,6 +412,7 @@
         if (wrote) {
             pendingAdded = [];
             pendingClearedId = 0;
+            pendingReadLocalId = 0;
         }
         if (prefsReloadBlocked) {
             if (!tryReloadPrefs())
@@ -1145,7 +1155,12 @@
     }
     function markAllRead() {
         load();
-        ntNeed(prefs).readId = ntNeed(state).nextId - 1;
+        var st = ntNeed(state), p = ntNeed(prefs);
+        var top = Math.max(st.nextId - 1, st.items.length ? st.items[st.items.length - 1].id : 0);
+        if (top > p.readId)
+            p.readId = top;
+        if (top > pendingReadLocalId)
+            pendingReadLocalId = top;
         saveNow();
         ui.changed();
     }
@@ -1155,6 +1170,8 @@
         var clearTop = Math.max(st.nextId - 1, st.items.length ? st.items[st.items.length - 1].id : 0);
         if (clearTop > pendingClearedId)
             pendingClearedId = clearTop;
+        if (clearTop > pendingReadLocalId)
+            pendingReadLocalId = clearTop;
         st.clearedId = Math.max(st.clearedId || 0, pendingClearedId);
         pendingAdded = [];
         st.items = [];

@@ -193,6 +193,7 @@ interface LmApplication {
     _lmRelayJoinReady?(): void;
     _lmCreateTries?: number;
     _lmSpawnTries?: number;
+    _lmColorWaitGen?: number;
     /* one more at each death: a spawn retry of an older life stops */
     _lmSpawnGen?: number;
     /* Date.now() of the last death; the life (_lmLifeStartAt) whose spawn event / record was sent */

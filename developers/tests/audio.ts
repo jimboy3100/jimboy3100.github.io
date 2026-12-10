@@ -845,6 +845,7 @@ function createAudioEnv(opts?: {
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
         return c.LMNotifications as {
             record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; clear(): void;
+            unread(): number; markAllRead(): void;
             _core: { saveNow(): void };
         };
     };
@@ -863,6 +864,34 @@ function createAudioEnv(opts?: {
     check('#146 B56b: concurrent tabs merge notifications with unique IDs and respect clearAll',
         twoKept && reload2.length === 1 && reload2[0]!.text === 'new',
         JSON.stringify({ reload1, reload2 }));
+
+    /* #146 NEW-01: Mark All Read must remain 0 unread even when B56b saveNow() reassigns buffered IDs */
+    delete sharedStore.lmNotifications; delete sharedStore.lmNotificationPrefs;
+    sharedStore.lmNotifications = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'one' }] });
+    const singleTab = mkTab();
+    singleTab.record('info', 'two');
+    const singleUnreadBefore = singleTab.unread();
+    singleTab.markAllRead();
+    const singleUnreadAfter = singleTab.unread();
+    const singleUnreadReload = mkTab().unread();
+    check('#146 NEW-01: Mark All Read stays 0 unread after saveNow() disk merge',
+        singleUnreadBefore === 2 && singleUnreadAfter === 0 && singleUnreadReload === 0,
+        JSON.stringify({ singleUnreadBefore, singleUnreadAfter, singleUnreadReload }));
+
+    delete sharedStore.lmNotifications; delete sharedStore.lmNotificationPrefs;
+    sharedStore.lmNotifications = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'one' }] });
+    const mtA = mkTab(), mtB = mkTab();
+    mtB.record('info', 'two-local');
+    mtA.record('info', 'concurrent-from-a');
+    mtA._core.saveNow();
+    mtB.markAllRead();
+    const mtUnreadAfter = mtB.unread();
+    mtB.record('info', 'later-unread');
+    mtB._core.saveNow();
+    const mtUnreadAfterNew = mkTab().unread();
+    check('#146 NEW-01: concurrent ID reassignment preserves read watermark on Mark All Read while leaving subsequent alerts unread',
+        mtUnreadAfter === 0 && mtUnreadAfterNew === 1,
+        JSON.stringify({ mtUnreadAfter, mtUnreadAfterNew }));
 }
 
 /* 13. #146 group D: the troll effect's sound (modules/ui/effects.js, LM-B79) and the HUD threat arrows

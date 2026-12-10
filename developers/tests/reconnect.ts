@@ -9074,26 +9074,42 @@ pending.push((async () => {
             JSON.stringify({ keptAfterRefusal, entered, specRefused, specAccepted, btnKept, staleBlocked, committedOnFlush, wired, sent }));
     }
 
-    /* LM-B81: the real onPlayerSpawn; the first own cell has no colour yet, the connection is replaced in the 100 ms */
+    /* LM-B81 / RA-02-07a & RA-02-07b: onPlayerSpawn splits authoritative spawn entry from color retries,
+     * and obsolete Game Over dismissal callbacks protect replacement connections & timers. */
     {
         const leSrc = rd('LMexpress/engine/core/app/app-life-events.js');
         const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('onPlayerSpawn');
-        const run = (replace: boolean): { play: boolean; notes: number; held: number; timers: number; tries: number } => {
+        const run = (replace: boolean): { play: boolean; notes: number; held: number; acks: number; spawnSent: number; lb: string | null; timers: number; tries: number } => {
             const timers: Timer[] = [];
-            let notes = 0, held = 0;
-            const conn = { _connectSeq: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x', _lmSpecCell: null, play: false, playerColor: null as string | null };
+            let notes = 0, held = 0, acks = 0, spawnSent = 0;
+            const conn = { _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _lmKiller: null, _lmSpecLb: 'x' as string | null, _lmSpecCell: null, play: false, playerColor: null as string | null };
             const ctx: Record<string, unknown> = {
                 console: silent, Date: { now: () => 1000 }, Math, Number,
-                setTimeout: (fn: () => void) => { timers.push({ fn, ms: 100 }); return timers.length; }, clearTimeout() { },
+                setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() { },
                 document: { getElementById: () => null }, legendmod: conn, ogario: conn,
                 _isExpandingLandClient: () => false, lmTimeAlive() { },
-                lmMbPlayers: { setMainHeld: () => { held++; } }
+                lmMbPlayers: { setMainHeld: () => { held++; } },
+                drawRender: { _lmOnMainSpawnAck: () => { acks++; } },
+                ogarcopythelb: { nick: 'P1', skinURL: 'https://skins.example/a.png' },
+                defaultmapsettings: { ownVanillaSkin: false },
+                profiles: [{ nick: 'P1', skinURL: 'https://skins.example/a.png', color: '#ff0000' }],
+                LMEvents: { _has: () => false, emit() { } },
+                LegendModSpawn: () => { spawnSent++; },
+                lmMbPlayerEvent() { }
             };
             ctx.window = ctx;
             vm.createContext(ctx);
             const app = vm.runInContext('({' + spawn + '})', ctx) as Record<string, unknown> & { onPlayerSpawn(): void };
-            Object.assign(app, { _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0, _lmQuickNotifySpawn: () => { notes++; } });
+            Object.assign(app, {
+                selectedProfile: 0,
+                _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0,
+                _lmQuickNotifySpawn: () => { notes++; },
+                sendPlayerSpawn: () => { spawnSent++; },
+                clearOwnCustomSkin() { },
+                cacheCustomSkin() { }
+            });
             app.onPlayerSpawn();
+            conn._lmSpecLb = 'late-follow';
             if (replace) {
                 /* closeConnection + connect: a new socket and number, play off, no onPlayerDeath */
                 conn._connectSeq = 2;
@@ -9103,13 +9119,53 @@ pending.push((async () => {
             }
             const t = timers.shift();
             if (t) t.fn();
-            return { play: conn.play, notes, held, timers: timers.length, tries: app._lmSpawnTries as number };
+            let lateLb = conn._lmSpecLb;
+            if (!replace) {
+                conn.playerColor = '#ff0000';
+                const t2 = timers.shift();
+                if (t2) t2.fn();
+                lateLb = conn._lmSpecLb;
+                timers.length = 0; /* clear post-spawn 200ms profile skin timer before reading count */
+            }
+            return { play: conn.play, notes, held, acks, spawnSent, lb: lateLb, timers: timers.length, tries: app._lmSpawnTries as number };
         };
         const same = run(false), rep = run(true);
-        check('spawn LM-B81: a colour retry of the old connection does nothing on the new one (no play, no spawn notification, no main-held write, no new retry); on the same connection it retries',
-            same.play === true && same.notes === 2 && same.timers === 1 &&
-            rep.play === false && rep.notes === 1 && rep.held === 1 && rep.timers === 0 && rep.tries === 0,
+        check('spawn LM-B81 / RA-02-07a: color retry runs once per entry (notes=1, acks=1, held=1, late follow kept) and obsolete connection retry does nothing',
+            same.play === true && same.notes === 1 && same.acks === 1 && same.held === 1 && same.lb === 'late-follow' && same.spawnSent === 2 && same.timers === 0 && same.tries === 0 &&
+            rep.play === false && rep.notes === 1 && rep.acks === 1 && rep.held === 1 && rep.lb === 'new target' && rep.spawnSent === 0 && rep.timers === 0 && rep.tries === 0,
             JSON.stringify({ same, rep }));
+
+        /* RA-02-07b: obsolete Game Over dismiss callback must not clear replacement connection's timer */
+        const goTimers: Timer[] = [];
+        const modal = { dataset: { lmInteracted: '0' }, style: { pointerEvents: '', transition: '', opacity: '' }, parentNode: { removeChild() { } } };
+        const goClose = { style: { pointerEvents: '' } };
+        const goConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; _gameOverDismissTimer: number | null; play: boolean; playerColor: string | null } = {
+            _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _gameOverDismissTimer: null, play: false, playerColor: null
+        };
+        const goCtx: Record<string, unknown> = {
+            console: silent, Date: { now: () => 1000 }, Math, Number,
+            setTimeout: (fn: () => void, ms: number) => { goTimers.push({ fn, ms }); return ms === 3000 ? 1 : 2; },
+            clearTimeout() { },
+            document: { getElementById: (id: string) => id === 'lm-gameover-modal' ? modal : id === 'lm-go-close' ? goClose : null },
+            legendmod: goConn, ogario: goConn,
+            _isExpandingLandClient: () => false, lmTimeAlive() { },
+            lmMbPlayers: { setMainHeld() { } }
+        };
+        goCtx.window = goCtx;
+        vm.createContext(goCtx);
+        const goApp = vm.runInContext('({' + spawn + '})', goCtx) as Record<string, unknown> & { onPlayerSpawn(): void };
+        Object.assign(goApp, { _lmSpawnGen: 1, _lmSpawnTries: 0, _lmLifeStartAt: 0 });
+        goApp.onPlayerSpawn();
+        const origTimerSet = goConn._gameOverDismissTimer;
+        const go3s = goTimers.find((t) => t.ms === 3000);
+        goConn._connectSeq = 2;
+        goConn._lmLife = 2;
+        goConn.socket = { id: 2 };
+        goConn._gameOverDismissTimer = 99;
+        if (go3s) go3s.fn();
+        check('spawn RA-02-07b: obsolete Game Over dismiss timer callback leaves replacement timer 99 intact',
+            origTimerSet === 1 && goConn._gameOverDismissTimer === 99,
+            JSON.stringify({ origTimerSet, afterObsolete: goConn._gameOverDismissTimer }));
     }
 })();
 
