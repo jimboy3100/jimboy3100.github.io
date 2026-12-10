@@ -30,10 +30,10 @@
     /* Touch-only devices: Windows touch laptops (mouse + touchscreen) keep the desktop UI.
      * (an old WebView may have no matchMedia: the cast says it can be missing) */
     var _lmmTouchOnly = !!( /** @type {{ matchMedia?: Window['matchMedia'] }} */(window).matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
-    /* A touch laptop with the Touch controls setting on (play.html's mobile-loader sets _lmTouchHybrid):
-     * the controls appear at the first touch and mouse and keyboard play stays as it is; the phone-only
-     * parts (forced fullscreen landscape, the portrait overlay, the phone menu layout, LM_IS_MOBILE)
-     * stay on touch-only devices. */
+    /* A hybrid touchscreen device (play.html's mobile-loader sets _lmTouchHybrid):
+     * the controls appear at the first touch and mouse, keyboard and gamepad play stays active
+     * simultaneously; the phone-only parts (forced fullscreen landscape, the portrait overlay, the
+     * phone menu layout, LM_IS_MOBILE) stay on touch-only devices. */
     if (!_lmmTouchOnly && !window._lmTouchHybrid)
         return;
     /* ── Global flags for other scripts: touch controls on this page, and phone mode ── */
@@ -45,22 +45,40 @@
         window.LM_IS_MOBILE = true;
     /* The browser's emulated (compatibility) mouse events after a tap are trusted like a real mouse.
      * The one test of the mouse listeners (world-cell-updates.js, render-scene-gate.js,
-     * input-handlers.js): a trusted event whose source fires touch events, or, where the browser has
-     * no sourceCapabilities, one within 700 ms of a touch (start, move, end or cancel: a finger held
-     * and dragged keeps the window open). A mouse or trackpad connected later still moves the cell;
-     * the joystick's own (untrusted) mouseAt events always pass. */
+     * input-handlers.js):
+     * 1) Chromium / WebView: e.sourceCapabilities.firesTouchEvents identifies touch-emulated events directly.
+     * 2) Firefox / WebKit (no sourceCapabilities): Pointer Events (pointerdown/pointermove/pointerup) fire
+     *    before compatibility mouse events; genuine mouse or pen input sets _lmLastPtrType immediately,
+     *    so switching from touch to mouse works with zero delay while synthetic mouse events right after a
+     *    touch remain filtered for up to 700 ms.
+     * 3) Legacy fallback (neither sourceCapabilities nor PointerEvent): within 700 ms of a touch. */
     var _lmLastTouchAt = 0;
-    var _lmTouchSeen = function () { _lmLastTouchAt = Date.now(); };
+    var _lmLastPtrType = '';
+    var _lmTouchSeen = function () { _lmLastTouchAt = Date.now(); _lmLastPtrType = 'touch'; };
     window.addEventListener('touchstart', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchmove', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchend', _lmTouchSeen, { capture: true, passive: true });
     window.addEventListener('touchcancel', _lmTouchSeen, { capture: true, passive: true });
+    if (typeof window.PointerEvent === 'function') {
+        var _lmPtrSeen = function (e) {
+            if (e && e.isTrusted && e.pointerType) {
+                _lmLastPtrType = e.pointerType;
+                if (e.pointerType === 'touch')
+                    _lmLastTouchAt = Date.now();
+            }
+        };
+        window.addEventListener('pointerdown', _lmPtrSeen, { capture: true, passive: true });
+        window.addEventListener('pointermove', _lmPtrSeen, { capture: true, passive: true });
+        window.addEventListener('pointerup', _lmPtrSeen, { capture: true, passive: true });
+    }
     window.lmIsEmulatedMouse = function (e) {
         if (!e || !e.isTrusted)
             return false;
         var sc = /** @type {{ sourceCapabilities?: { firesTouchEvents?: boolean } | null }} */ e.sourceCapabilities;
         if (sc && typeof sc.firesTouchEvents === 'boolean')
             return sc.firesTouchEvents;
+        if (_lmLastPtrType === 'mouse' || _lmLastPtrType === 'pen')
+            return false;
         return Date.now() - _lmLastTouchAt < 700;
     };
     /* drawRender.resizeCanvas gives phones their 2x backing store from this flag, but the canvas

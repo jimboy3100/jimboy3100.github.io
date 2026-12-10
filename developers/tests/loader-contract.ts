@@ -437,35 +437,31 @@ function verifyPhoneLoader(): Promise<void> {
                 'play.html: LMmobile.js through _lmLoader, ' + fails + ' failure(s): ' + JSON.stringify([calls, told]));
         }
         console.log('ok play.html: LMmobile.js through the feature loader, one more try, then the player is told');
-        /* Touch controls (touchControls, #137): a mouse and a touchscreen (a touch laptop) loads LMmobile only
-         * with the setting on (read from the stored settings before they load, or switched on later), and
-         * marks it a hybrid (_lmTouchHybrid: phone-only parts stay off); a mouse without a touchscreen never */
+        /* Automatic hybrid detection: every device with a touchscreen (navigator.maxTouchPoints > 0) loads
+         * LMmobile automatically with _lmTouchHybrid (phone-only UI stays off), regardless of any legacy
+         * stored settings; a desktop without a touchscreen (maxTouchPoints === 0) never loads LMmobile. */
         const laptop = (q: string) => ({ matches: q === '(any-pointer: fine)' || q === '(pointer: fine)' });
         for (const c of [
-            { touch: 10, stored: '{"touchControls":"on"}', later: false, want: true },
-            { touch: 10, stored: '{"touchControls":"auto"}', later: false, want: false },
-            { touch: 10, stored: null, later: false, want: false },
-            { touch: 10, stored: '{broken', later: false, want: false },
-            { touch: 0, stored: '{"touchControls":"on"}', later: false, want: false },
-            { touch: 10, stored: null, later: true, want: true },
-            { touch: 0, stored: null, later: true, want: false }
+            { touch: 10, stored: '{"touchControls":"on"}', want: true },
+            { touch: 10, stored: '{"touchControls":"auto"}', want: true },
+            { touch: 10, stored: null, want: true },
+            { touch: 10, stored: '{broken', want: true },
+            { touch: 0, stored: '{"touchControls":"on"}', want: false },
+            { touch: 0, stored: null, want: false }
         ]) {
             const calls: string[] = [];
-            const on: Array<(d: { key: string; value: unknown }) => void> = [];
             const win: Record<string, unknown> = {
                 matchMedia: laptop, toastr: { error() { } },
-                _lmLoader: { load: (id: string) => { calls.push(id); return Promise.resolve(); }, retry: () => Promise.resolve() },
-                _lmHooks: { on: (n: string, fn: (d: { key: string; value: unknown }) => void) => { if (n === 'settingApplied') on.push(fn); } }
+                _lmLoader: { load: (id: string) => { calls.push(id); return Promise.resolve(); }, retry: () => Promise.resolve() }
             };
             vm.runInNewContext(loader.code, {
                 document: doc, window: win, matchMedia: laptop, toastr: win.toastr, lmT: (k: string) => k,
                 navigator: { maxTouchPoints: c.touch }, localStorage: { getItem: (k: string) => (k === 'ogarioSettings' ? c.stored : null) }
             });
-            if (c.later) for (const v2 of ['auto', 'on', 'on']) on.forEach((fn) => fn({ key: 'touchControls', value: v2 }));
             assert(calls.join() === (c.want ? 'mobile' : '') && !!win._lmTouchHybrid === c.want,
                 'play.html: touch laptop ' + JSON.stringify(c) + ': ' + JSON.stringify([calls, win._lmTouchHybrid]));
         }
-        console.log('ok play.html: Touch controls on a touch laptop: LMmobile only with the setting on (stored or switched on, once), never without a touchscreen');
+        console.log('ok play.html: touchscreen laptops automatically load LMmobile in hybrid mode regardless of stored settings, never without a touchscreen');
         verifyTouchLaptopHud();
     })();
 }
@@ -501,7 +497,33 @@ function verifyTouchLaptopHud(): void {
     assert(/if \(_lmmTouchOnly\)\s*\(function compactStats\(/.test(code), 'LMmobile.js: compactStats runs on phones only');
     for (const fn of ['tabletAware', 'fitLeaderboard', 'hudTaps'])
         assert(new RegExp('function ' + fn + '\\(\\) \\{\\s*(/\\*[^*]*\\*/\\s*)?if \\(!_lmmTouchOnly\\)\\s*return;').test(code), 'LMmobile.js: ' + fn + ' does nothing on a touch laptop');
-    console.log('ok LMmobile.js: a touch laptop keeps its desktop HUD (controls\' own styles only; ' + ids.length + ' #lm- selectors), phones keep theirs');
+    /* PointerEvent source discrimination prevents a 700 ms suppression of genuine mouse input right after touch */
+    const emStart = code.indexOf('var _lmLastTouchAt = 0;'), emEnd = code.indexOf('window.lmIsEmulatedMouse =');
+    const emEnd2 = code.indexOf('};', emEnd) + 2;
+    assert(emStart > 0 && emEnd > emStart && emEnd2 > emEnd, 'LMmobile.js: lmIsEmulatedMouse block found');
+    const listeners: Record<string, Array<(e: unknown) => void>> = {};
+    let fakeNow = 1000;
+    const emCtx: Record<string, unknown> = {
+        window: null as unknown,
+        PointerEvent: function PointerEvent() { },
+        Date: { now: () => fakeNow },
+        addEventListener: (t: string, fn: (e: unknown) => void) => { (listeners[t] || (listeners[t] = [])).push(fn); }
+    };
+    emCtx.window = emCtx;
+    vm.runInNewContext(code.slice(emStart, emEnd2), emCtx);
+    const fn = emCtx.lmIsEmulatedMouse as (e: unknown) => boolean;
+    (listeners.touchstart || []).forEach(f => f({ isTrusted: true }));
+    assert(fn({ isTrusted: true }) === true, 'LMmobile.js: synthetic mouse right after touch is blocked when no sourceCapabilities');
+    fakeNow += 5;
+    (listeners.pointermove || []).forEach(f => f({ isTrusted: true, pointerType: 'mouse' }));
+    assert(fn({ isTrusted: true }) === false, 'LMmobile.js: real mouse pointermove clears touch suppression immediately (< 700 ms)');
+    (listeners.pointerdown || []).forEach(f => f({ isTrusted: true, pointerType: 'touch' }));
+    assert(fn({ isTrusted: true }) === true, 'LMmobile.js: subsequent touch pointerdown restores synthetic-mouse suppression');
+    fakeNow += 800;
+    assert(fn({ isTrusted: true }) === false, 'LMmobile.js: expired touch suppression allows mouse');
+    assert(fn({ isTrusted: true, sourceCapabilities: { firesTouchEvents: true } }) === true, 'LMmobile.js: sourceCapabilities true wins');
+    assert(fn({ isTrusted: true, sourceCapabilities: { firesTouchEvents: false } }) === false, 'LMmobile.js: sourceCapabilities false wins');
+    console.log('ok LMmobile.js: a touch laptop keeps its desktop HUD (controls\' own styles only; ' + ids.length + ' #lm- selectors), phones keep theirs, and pointer/touch mouse switching has zero delay');
 }
 
 /* play.html's optional delt.io P2P helper never joins the in-order list (async = false) that the modules

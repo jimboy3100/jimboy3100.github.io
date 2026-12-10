@@ -260,8 +260,8 @@ interface Window {
     /* ---- the mobile app (LMmobile/LMmobile.js) ---- */
     /* a touch-only device in phone mode (LMmobile's phone layout, fullscreen landscape, menu bounds) */
     LM_IS_MOBILE?: boolean;
-    /* LMmobile's touch controls run on this page: a touch-only device, or a touch laptop with
-     * Touch controls on (touchControls; _lmTouchHybrid set by play.html's mobile-loader) */
+    /* LMmobile's touch controls run on this page: a touch-only device, or a hybrid touchscreen device
+     * (_lmTouchHybrid set automatically by play.html's mobile-loader) */
     LM_TOUCH_CONTROLS?: boolean;
     _lmTouchHybrid?: boolean;
     lmIsEmulatedMouse?: (e: MouseEvent) => boolean;

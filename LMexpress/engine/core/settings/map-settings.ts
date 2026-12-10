@@ -138,11 +138,7 @@ var defaultmapsettings: LmSettingsValues = {
     gamepadInvertY: false, /* left stick up/down inverted */
     gamepadInvertZoom: false, /* right stick zoom direction inverted */
     gamepadVibrate: false, /* rumble on split and death where the pad supports it */
-    /* gamepadEnabled (support is always on) is gone: a saved value is skipped on load */
-    /* Touch controls (Hotkeys window; LMmobile): 'auto' only on a touch-only device (phones, tablets),
-     * 'on' also on a device with a mouse and a touchscreen (a touch laptop), shown at its first touch.
-     * play.html's mobile-loader reads the saved value before the settings load (localStorage ogarioSettings). */
-    touchControls: 'auto',
+    /* gamepadEnabled (support is always on) and touchControls (always enabled for touchscreens) are gone: saved values are skipped on load */
     //showPartyBots: false,
     showMiniMap: true,
     showMiniMapGrid: false,
@@ -459,7 +455,6 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     gamepadInvertY: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
     gamepadInvertZoom: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
     gamepadVibrate: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
-    touchControls: { owner: 'touch controls (LMmobile, play.html mobile-loader)', choices: ['auto', 'on'], consumers: ['app-menu-controls', 'mobile-loader'] },
     showMiniMap: { owner: 'minimap', consumers: ['app-visibility', 'app-menu', 'app-menu-build', 'app-skin-upload', 'hotkeysCommand'] },
     showMiniMapGrid: { owner: 'minimap', consumers: ['app-menu', 'app-minimap', 'render-2d-borders-food'] },
     showMiniMapGuides: { owner: 'minimap', consumers: ['app-visibility', 'app-menu-build', 'app-minimap', 'hotkeysCommand'] },

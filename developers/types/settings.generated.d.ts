@@ -94,7 +94,6 @@ interface LmSettingsValues {
     gamepadInvertY: boolean; /* owner gamepad (engine/gamepad, modules/gamepad-ui) */
     gamepadInvertZoom: boolean; /* owner gamepad (engine/gamepad, modules/gamepad-ui) */
     gamepadVibrate: boolean; /* owner gamepad (engine/gamepad, modules/gamepad-ui) */
-    touchControls: 'auto' | 'on'; /* owner touch controls (LMmobile, play.html mobile-loader) */
     showMiniMap: boolean; /* owner minimap */
     showMiniMapGrid: boolean; /* owner minimap */
     showMiniMapGuides: boolean; /* owner minimap */
