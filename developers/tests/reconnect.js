@@ -7898,7 +7898,7 @@ pending.push((async () => {
             appFields: {
                 socket: p.relay, lastSentNick: 'Alice', serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA',
                 teamPlayers: [{ id: 1001, nick: 'Bob' }], playerID: 4242, b64enc: (s) => Buffer.from(s, 'utf8').toString('base64'),
-                sendServerRegion() { }, sendServerGameMode() { }, sendDeltaRoom() { }, sendPlayerData() { },
+                sendServerRegion() { }, sendServerGameMode() { }, sendDeltaRoom() { }, sendPlayerData() { }, sendPlayerUpdate() { },
                 updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPpv7() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { }
             }
         });
@@ -8121,98 +8121,130 @@ pending.push((async () => {
             'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
         ];
+        let handlerErrs15 = 0;
+        let sess15 = 'live';
         const mkApp = (win, extra) => {
             const winArg = Object.assign(win, extra.winFields || {});
-            const inst = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + spfxSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(winArg, extra.lm, extra.ogario, extra.ogar, { splitRangeColor: '#00cc88' }, { on: false }, () => 'live', (k) => k, extra.SpecialEffectPlayers, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra.appRef || {}), extra.appFields || {});
+            const inst = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + spfxSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(winArg, extra.lm, extra.ogario, extra.ogar, { splitRangeColor: '#00cc88' }, { on: false }, () => sess15, (k) => k, extra.SpecialEffectPlayers, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra.appRef || {}), extra.appFields || {});
             if (extra.appRef && typeof extra.appRef === 'object')
                 Object.assign(extra.appRef, inst);
             return inst;
         };
         const p = page(false), s0 = p.made[0];
-        p.open(s0);
-        p.recv(s0, '0092100000');
-        p.relay.send(mkStr16(10, 'Alice'));
-        p.relay.send(mkStr16(16, 'roomA'));
-        const spfxMap = {};
-        const app = mkApp(p.win, {
-            lm: { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800, Waves: [], _lmPings: [], sendWaves() { } },
-            ogario: { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay },
-            ogar: { nick: 'Alice', clanTag: '', customColor: '#ff0000', customSkin: '' },
-            SpecialEffectPlayers: spfxMap,
-            appRef: {},
-            appFields: {
-                socket: p.relay, lastSentNick: 'Alice', serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA',
-                teamPlayers: [{ id: 42, nick: 'DeltaMate' }, { id: 777, nick: 'VerifiedDelta' }],
-                playerID: 4242, b64enc: (s) => Buffer.from(s, 'utf8').toString('base64'),
-                sendServerRegion() { }, sendServerGameMode() { }, sendDeltaRoom() { }, sendPlayerData() { },
-                updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPpv7() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { }
-            }
-        });
-        p.relay.onmessage = (ev) => app.handleMessage(ev);
-        /* SPFX-R03: backpressure retry + open-but-awaiting-op0 / room-flush delivery */
-        p.relay.send(new Uint8Array([43, 2]).buffer); /* lazy open s1 */
-        const s1 = p.made[1];
-        p.open(s1);
-        /* Open s1 before op 0 arrives -> sendSpfxNow returns false; op 0 replayAltExtras flushes it automatically */
-        const sentBeforeOp0 = p.relay.sendSpfxNow(mkSpfxOut('Vip'));
-        p.recv(s1, '00f5010000'); /* altPid 501 */
-        const flushedOnOp0Ok = !sentBeforeOp0 && s1.sent.map(hex).some((h) => h === hex(mkSpfxOut('Vip')));
-        s1.bufferedAmount = 300000;
-        const sentWhileBackpressure = p.relay.sendSpfxNow(mkSpfxOut('King'));
-        const beforeUnblockCount = s1.sent.map(hex).filter((h) => h === hex(mkSpfxOut('King'))).length;
-        s1.bufferedAmount = 0;
-        p.fire(200);
-        app.setLocalSpecialEffect('King');
-        const flushedAfterBackpressureOk = !sentWhileBackpressure && beforeUnblockCount === 0 &&
-            s1.sent.map(hex).some((h) => h === hex(mkSpfxOut('King')));
-        /* Room seq bumped before op 16 flushes on already-open s1 -> sendSpfxNow returns false, sendAll() drains op 16 then flushes Hat */
-        s1.readyState = 0;
-        p.relay.send(mkStr16(16, 'roomB')); /* bumps roomSeq so altRoomReadySeq !== roomSeq */
-        s1.readyState = 1;
-        s1.queue.push(mkStr16(16, 'roomB'));
-        const s1BeforeDrain = s1.sent.length;
-        const sentBeforeRoomDrain = p.relay.sendSpfxNow(mkSpfxOut('Hat'));
-        const beforeDrainCount = s1.sent.length - s1BeforeDrain;
-        p.relay.sendAll();
-        const drainedOps = s1.sent.slice(s1BeforeDrain).map((b) => (typeof b === 'number' ? -1 : new DataView(b).getUint8(0)));
-        const flushedAfterRoomDrainOk = flushedOnOp0Ok && !sentBeforeRoomDrain && beforeDrainCount === 0 &&
-            drainedOps[0] === 16 && s1.sent.slice(s1BeforeDrain).map(hex).some((h) => h === hex(mkSpfxOut('Hat')));
-        /* SPFX-R02: extras-only mode never steals Delta teammate ID 42 when unverified, while verified alias 777 resolves */
-        p.recv(s1, hex(mkSpfxIn(42, 0, 'AgileStranger', 'Hat')));
-        p.recv(s1, hex(mkSpfxIn(43, 42, 'SpoofDeltaId', 'King'))); /* 42 not in masterPeers -> unverified! */
-        const noIdTheftExtrasOk = spfxMap['AgileStranger'] === 'Hat' && spfxMap['SpoofDeltaId'] === 'King' && !('DeltaMate' in spfxMap);
-        p.recv(s0, hex(mkPos30(777))); /* populates masterPeers[777] */
-        p.recv(s1, hex(mkDual16(502, 777))); /* registers alias 502 -> 777 */
-        p.recv(s1, hex(mkSpfxIn(502, 0, 'AltPeerNick', 'Hat')));
-        const verifiedAliasOk = spfxMap['VerifiedDelta'] === 'Hat';
-        /* SPFX-R01: internal Agile close (s1.onclose) while s0 stays open clears remote spfx while keeping local Alice 'King' */
-        s1.readyState = 3;
-        s1.onclose();
-        const clearedOnAgileCloseOk = !('AgileStranger' in spfxMap) && !('SpoofDeltaId' in spfxMap) && !('VerifiedDelta' in spfxMap) &&
-            Object.keys(app._lmRemoteEffects || {}).length === 0 && spfxMap['Alice'] === 'King' && s0.readyState === 1;
-        /* Recovery closes silent altSock (when no extras bufs? wait: test full failover -> s2 gets op 46 with Agile ID -> s0 recovers and closes / returns to extras without stealing Delta ID 42!) */
-        p.fire(5000);
-        const s2 = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
-        p.open(s2);
-        p.recv(s2, '00f6010000');
-        s0.readyState = 3;
-        s0.onclose(); /* now full Agile failover (_lmAltFullMode = true) */
-        app.teamPlayers = [{ id: 901, nick: 'AgileMate' }];
-        p.recv(s2, hex(mkSpfxIn(901, 0, 'OldNick901', 'King')));
-        p.recv(s2, hex(mkSpfxIn(42, 0, 'Agile42', 'Hat')));
-        const fullFailoverIdOk = spfxMap['AgileMate'] === 'King' && spfxMap['Agile42'] === 'Hat';
-        p.fire(5000);
-        const s0b = p.made.filter((m) => m.url.indexOf('chat.delt.io') >= 0).pop();
-        p.open(s0b);
-        app.teamPlayers = [{ id: 42, nick: 'DeltaMate' }];
-        p.recv(s0b, '0093100000'); /* primary recovers -> _lmAltFullMode = false, primaryOpen = true */
-        const noTheftAfterRecoveryOk = !('DeltaMate' in spfxMap) && spfxMap['Agile42'] === 'Hat';
-        const zeroDelta46Ok = !s0.sent.concat(s0b.sent).some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 46);
-        check('SPFX-R01..R03: internal Agile close reset, extras-only Delta ID isolation, and backpressure/room-ready retry flush', flushedAfterBackpressureOk && flushedAfterRoomDrainOk && noIdTheftExtrasOk && verifiedAliasOk &&
-            clearedOnAgileCloseOk && fullFailoverIdOk && noTheftAfterRecoveryOk && zeroDelta46Ok, JSON.stringify({
-            flushedAfterBackpressureOk, flushedAfterRoomDrainOk, noIdTheftExtrasOk, verifiedAliasOk,
-            clearedOnAgileCloseOk, fullFailoverIdOk, noTheftAfterRecoveryOk, zeroDelta46Ok
-        }));
+        const origErr15 = console.error;
+        console.error = (...args) => {
+            if (String(args[0] || '').indexOf('Message handler failed') >= 0)
+                handlerErrs15++;
+        };
+        try {
+            p.open(s0);
+            p.recv(s0, '0092100000');
+            p.relay.send(mkStr16(10, 'Alice'));
+            p.relay.send(mkStr16(16, 'roomA'));
+            const spfxMap = {};
+            const app = mkApp(p.win, {
+                lm: { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800, Waves: [], _lmPings: [], sendWaves() { } },
+                ogario: { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay },
+                ogar: { nick: 'Alice', clanTag: '', customColor: '#ff0000', customSkin: '' },
+                SpecialEffectPlayers: spfxMap,
+                appRef: {},
+                appFields: {
+                    socket: p.relay, lastSentNick: 'Alice', serverIP: 'ws://1.2.3.4:443', serverToken: 'roomA',
+                    teamPlayers: [{ id: 42, nick: 'DeltaMate' }, { id: 777, nick: 'VerifiedDelta' }],
+                    playerID: 4242, b64enc: (s) => Buffer.from(s, 'utf8').toString('base64'),
+                    sendServerRegion() { }, sendServerGameMode() { }, sendDeltaRoom() { }, sendPlayerData() { }, sendPlayerUpdate() { },
+                    updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPpv7() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { }
+                }
+            });
+            p.relay.onmessage = (ev) => app.handleMessage(ev);
+            /* SPFX-R03b: backpressure retry flushes via 200ms timer ALONE with zero manual re-submission + room-flush delivery */
+            p.relay.send(new Uint8Array([43, 2]).buffer); /* lazy open s1 */
+            const s1 = p.made[1];
+            p.open(s1);
+            /* Open s1 before op 0 arrives -> sendSpfxNow returns false; op 0 replayAltExtras flushes it automatically */
+            const sentBeforeOp0 = p.relay.sendSpfxNow(mkSpfxOut('Vip'));
+            p.recv(s1, '00f5010000'); /* altPid 501 */
+            const flushedOnOp0Ok = !sentBeforeOp0 && s1.sent.map(hex).some((h) => h === hex(mkSpfxOut('Vip')));
+            s1.bufferedAmount = 300000;
+            const s1BeforeBp = s1.sent.length;
+            app.setLocalSpecialEffect('King');
+            const beforeUnblockCount = s1.sent.slice(s1BeforeBp).map(hex).filter((h) => h === hex(mkSpfxOut('King'))).length;
+            s1.bufferedAmount = 0;
+            p.fire(200); /* timer ALONE triggers flushAltSpfx without any second setLocalSpecialEffect/sendSpfxNow call */
+            const flushedAfterBackpressureOk = beforeUnblockCount === 0 &&
+                s1.sent.slice(s1BeforeBp).map(hex).some((h) => h === hex(mkSpfxOut('King')));
+            /* Room seq bumped before op 16 flushes on already-open s1 -> sendSpfxNow returns false, sendAll() drains op 16 then flushes Hat */
+            s1.readyState = 0;
+            p.relay.send(mkStr16(16, 'roomB')); /* bumps roomSeq so altRoomReadySeq !== roomSeq */
+            s1.readyState = 1;
+            s1.queue.push(mkStr16(16, 'roomB'));
+            const s1BeforeDrain = s1.sent.length;
+            const sentBeforeRoomDrain = p.relay.sendSpfxNow(mkSpfxOut('Hat'));
+            const beforeDrainCount = s1.sent.length - s1BeforeDrain;
+            p.relay.sendAll();
+            const drainedOps = s1.sent.slice(s1BeforeDrain).map((b) => (typeof b === 'number' ? -1 : new DataView(b).getUint8(0)));
+            const flushedAfterRoomDrainOk = flushedOnOp0Ok && !sentBeforeRoomDrain && beforeDrainCount === 0 &&
+                drainedOps[0] === 16 && s1.sent.slice(s1BeforeDrain).map(hex).some((h) => h === hex(mkSpfxOut('Hat')));
+            /* SPFX-R02 & SPFX-R02b: extras-only mode never steals Delta teammate ID 42 when unverified or alias-contradicted, while verified alias 777 resolves */
+            p.recv(s1, hex(mkSpfxIn(42, 0, 'AgileStranger', 'Hat')));
+            p.recv(s1, hex(mkSpfxIn(43, 42, 'SpoofDeltaId', 'King'))); /* 42 not in masterPeers -> unverified! */
+            const noIdTheftExtrasOk = spfxMap['AgileStranger'] === 'Hat' && spfxMap['SpoofDeltaId'] === 'King' && !('DeltaMate' in spfxMap);
+            p.recv(s0, hex(mkPos30(777))); /* populates masterPeers[777] */
+            p.recv(s0, hex(mkPos30(42))); /* populates masterPeers[42] too */
+            p.recv(s1, hex(mkDual16(502, 777))); /* registers verified dual alias 502 -> 777 */
+            p.recv(s1, hex(mkSpfxIn(502, 42, 'AltPeerNick', 'Hat'))); /* contradicting spfxDeltaPid 42 must NOT override alias 777! */
+            const verifiedAliasOk = spfxMap['VerifiedDelta'] === 'Hat' && !('DeltaMate' in spfxMap);
+            /* SPFX-R01 & SPFX-R01b: internal Agile close clears stale _lmRemoteEffects both in live and during Practice/Replay */
+            s1.readyState = 3;
+            s1.onclose();
+            const clearedOnAgileCloseOk = !('AgileStranger' in spfxMap) && !('SpoofDeltaId' in spfxMap) && !('VerifiedDelta' in spfxMap) &&
+                Object.keys(app._lmRemoteEffects || {}).length === 0 && spfxMap['Alice'] === 'King' && s0.readyState === 1;
+            p.fire(5000);
+            const s1b = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
+            p.open(s1b);
+            p.recv(s1b, '00f4010000');
+            p.recv(s1b, hex(mkSpfxIn(601, 0, 'PracticeClearPeer', 'Hat')));
+            sess15 = 'practice';
+            s1b.readyState = 3;
+            s1b.onclose(); /* close during Practice must still wipe _lmRemoteEffects */
+            sess15 = 'live';
+            app._lmApplySpfxBindings();
+            const clearedDuringPracticeOk = Object.keys(app._lmRemoteEffects || {}).length === 0 && !('PracticeClearPeer' in spfxMap);
+            /* SPFX-R02b full failover & recovery domain isolation:
+             * - In full Agile failover, lookup uses ONLY Agile rec.pid (never rec.deltaPid colliding with another Agile peer 800)
+             * - Even a record received in extras mode (502 -> 777) switches to Agile ID 502 during full failover
+             * - On wasAltFull recovery, stale Delta verifiedDeltaPid 777 from Session 1 is cleared and never binds Session 2 Delta ID 777 */
+            p.fire(5000);
+            const s2 = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
+            p.open(s2);
+            p.recv(s2, '00f6010000');
+            p.recv(s2, hex(mkDual16(502, 777)));
+            p.recv(s2, hex(mkSpfxIn(502, 777, 'PreFailover502', 'Vip')));
+            s0.readyState = 3;
+            s0.onclose(); /* now full Agile failover (_lmAltFullMode = true) */
+            app.teamPlayers = [{ id: 800, nick: 'CollidingAgile800' }, { id: 901, nick: 'AgileMate' }, { id: 502, nick: 'Agile502Name' }];
+            p.recv(s2, hex(mkSpfxIn(901, 800, 'OldNick901', 'King'))); /* deltaPid 800 must NOT touch CollidingAgile800! */
+            p.recv(s2, hex(mkSpfxIn(42, 0, 'Agile42', 'Hat')));
+            const fullFailoverIdOk = spfxMap['AgileMate'] === 'King' && !('CollidingAgile800' in spfxMap) &&
+                spfxMap['Agile502Name'] === 'Vip' && spfxMap['Agile42'] === 'Hat';
+            p.fire(5000);
+            const s0b = p.made.filter((m) => m.url.indexOf('chat.delt.io') >= 0).pop();
+            p.open(s0b);
+            app.teamPlayers = [{ id: 42, nick: 'DeltaMate' }, { id: 777, nick: 'NewSession777' }];
+            p.recv(s0b, '0093100000'); /* primary recovers -> _lmAltFullMode = false, emitSpfxDemote clears old verifiedDeltaPid 777 */
+            const noTheftAfterRecoveryOk = !('DeltaMate' in spfxMap) && !('NewSession777' in spfxMap) &&
+                spfxMap['Agile42'] === 'Hat' && spfxMap['PreFailover502'] === 'Vip';
+            const zeroDelta46Ok = !s0.sent.concat(s0b.sent).some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 46);
+            const zeroHandlerErrsOk = handlerErrs15 === 0;
+            check('SPFX-R01b..R03b & T01: Practice/Replay reset, Agile/Delta domain separation, pure timer retry, and zero handler errors', flushedAfterBackpressureOk && flushedAfterRoomDrainOk && noIdTheftExtrasOk && verifiedAliasOk &&
+                clearedOnAgileCloseOk && clearedDuringPracticeOk && fullFailoverIdOk && noTheftAfterRecoveryOk && zeroDelta46Ok && zeroHandlerErrsOk, JSON.stringify({
+                flushedAfterBackpressureOk, flushedAfterRoomDrainOk, noIdTheftExtrasOk, verifiedAliasOk,
+                clearedOnAgileCloseOk, clearedDuringPracticeOk, fullFailoverIdOk, noTheftAfterRecoveryOk, zeroDelta46Ok, handlerErrs15
+            }));
+        }
+        finally {
+            console.error = origErr15;
+        }
     }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main

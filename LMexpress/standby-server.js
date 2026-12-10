@@ -250,6 +250,23 @@ if (!window.recovery) {
             }
             catch (e) { }
         }
+        function emitSpfxDemote(gen) {
+            if (_lmClosed || self._lmClosed || typeof self.settedOnmsg !== 'function')
+                return;
+            var demoteBuf = new ArrayBuffer(11);
+            var rv = new DataView(demoteBuf);
+            rv.setUint8(0, 46);
+            try {
+                self.settedOnmsg({
+                    data: demoteBuf,
+                    lmRoute: 'agile',
+                    lmSpfxDemote: true,
+                    lmWaveRoomSeq: roomSeq,
+                    lmWaveRelayGen: gen || relayGen
+                });
+            }
+            catch (e) { }
+        }
         function armDrainTimer(so) {
             if (_lmClosed || !altUrl || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined)
                 return;
@@ -932,6 +949,8 @@ if (!window.recovery) {
                                     }
                                     if (altSock.readyState === 1) {
                                         if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf) {
+                                            if (wasAltFull)
+                                                emitSpfxDemote(altSock._lmConnGen || relayGen);
                                             if (altRoomBufs[43])
                                                 try {
                                                     var o43 = altOp43Packet(altRoomBufs[43]);
@@ -1209,14 +1228,14 @@ if (!window.recovery) {
                         var spfxDeltaPid = message.getUint32(5, true);
                         var spfxVerifiedPid = 0;
                         if (masterOpen) {
-                            if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
-                                spfxVerifiedPid = spfxDeltaPid >>> 0;
-                            }
-                            else {
-                                var spfxAliasEntry = altBufferedPeers[spfxPid];
-                                if (spfxAliasEntry && spfxAliasEntry.deltaAlias && masterPeers[spfxAliasEntry.deltaAlias]) {
+                            var spfxAliasEntry = altBufferedPeers[spfxPid];
+                            if (spfxAliasEntry && spfxAliasEntry.deltaAlias) {
+                                if (masterPeers[spfxAliasEntry.deltaAlias]) {
                                     spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
                                 }
+                            }
+                            else if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
+                                spfxVerifiedPid = spfxDeltaPid >>> 0;
                             }
                         }
                         if (typeof self.settedOnmsg === 'function') {

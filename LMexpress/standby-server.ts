@@ -246,6 +246,21 @@ if (!(window as LmStandbyWindow).recovery) {
                 } as LmWaveMessageEvent);
             } catch (e) { }
         }
+        function emitSpfxDemote(gen?: number): void {
+            if (_lmClosed || self._lmClosed || typeof self.settedOnmsg !== 'function') return;
+            var demoteBuf = new ArrayBuffer(11);
+            var rv = new DataView(demoteBuf);
+            rv.setUint8(0, 46);
+            try {
+                self.settedOnmsg({
+                    data: demoteBuf,
+                    lmRoute: 'agile',
+                    lmSpfxDemote: true,
+                    lmWaveRoomSeq: roomSeq,
+                    lmWaveRelayGen: gen || relayGen
+                } as LmWaveMessageEvent);
+            } catch (e) { }
+        }
         function armDrainTimer(so: LmInnerSocket): void {
             if (_lmClosed || !altUrl || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined) return;
             var snapshotBuf = so.bufferedAmount || 0;
@@ -769,6 +784,7 @@ if (!(window as LmStandbyWindow).recovery) {
                                     }
                                     if (altSock.readyState === 1) {
                                         if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf) {
+                                            if (wasAltFull) emitSpfxDemote(altSock._lmConnGen || relayGen);
                                             if (altRoomBufs[43]) try { var o43 = altOp43Packet(altRoomBufs[43]); altSock.send(o43); markAltAliasSent(altSock, o43); } catch (e) { }
                                             if (altRoomBufs[44]) try { var o44 = altOp44Packet(altRoomBufs[44]); altSock.send(o44); markAltAliasSent(altSock, o44); } catch (e) { }
                                             if (altSpfxBuf) flushAltSpfx(altSock);
@@ -987,13 +1003,13 @@ if (!(window as LmStandbyWindow).recovery) {
                         var spfxDeltaPid = message.getUint32(5, true);
                         var spfxVerifiedPid = 0;
                         if (masterOpen) {
-                            if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
-                                spfxVerifiedPid = spfxDeltaPid >>> 0;
-                            } else {
-                                var spfxAliasEntry = altBufferedPeers[spfxPid];
-                                if (spfxAliasEntry && spfxAliasEntry.deltaAlias && masterPeers[spfxAliasEntry.deltaAlias]) {
+                            var spfxAliasEntry = altBufferedPeers[spfxPid];
+                            if (spfxAliasEntry && spfxAliasEntry.deltaAlias) {
+                                if (masterPeers[spfxAliasEntry.deltaAlias]) {
                                     spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
                                 }
+                            } else if (spfxDeltaPid && masterPeers[spfxDeltaPid]) {
+                                spfxVerifiedPid = spfxDeltaPid >>> 0;
                             }
                         }
                         if (typeof self.settedOnmsg === 'function') {
@@ -1482,6 +1498,7 @@ interface LmWaveMessageEvent extends MessageEvent<ArrayBuffer> {
     lmAltColorPid?: number;
     lmAltExtrasOnly?: boolean;
     lmSpfxReset?: boolean;
+    lmSpfxDemote?: boolean;
     lmWaveRoomSeq?: number;
     lmWaveRelayGen?: number;
     lmExtPosOnly?: boolean;

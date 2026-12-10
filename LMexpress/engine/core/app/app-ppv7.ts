@@ -276,9 +276,9 @@
             }
 
             try {
-                var waveEv = message as unknown as { lmRoute?: LmWaveRouteName; lmAltColorPid?: number; lmExtPosOnly?: boolean; lmAltExtrasOnly?: boolean; lmSpfxReset?: boolean; lmWaveRoomSeq?: number; lmWaveRelayGen?: number } | null;
-                this.readMessage(view, waveEv && (waveEv.lmRoute || waveEv.lmAltColorPid || waveEv.lmExtPosOnly || waveEv.lmAltExtrasOnly || waveEv.lmSpfxReset || waveEv.lmWaveRoomSeq || waveEv.lmWaveRelayGen)
-                    ? { route: waveEv.lmRoute, altColorPid: waveEv.lmAltColorPid, extPosOnly: waveEv.lmExtPosOnly, altExtrasOnly: waveEv.lmAltExtrasOnly, spfxReset: waveEv.lmSpfxReset, waveRoomSeq: waveEv.lmWaveRoomSeq, waveRelayGen: waveEv.lmWaveRelayGen } : undefined);
+                var waveEv = message as unknown as { lmRoute?: LmWaveRouteName; lmAltColorPid?: number; lmExtPosOnly?: boolean; lmAltExtrasOnly?: boolean; lmSpfxReset?: boolean; lmSpfxDemote?: boolean; lmWaveRoomSeq?: number; lmWaveRelayGen?: number } | null;
+                this.readMessage(view, waveEv && (waveEv.lmRoute || waveEv.lmAltColorPid || waveEv.lmExtPosOnly || waveEv.lmAltExtrasOnly || waveEv.lmSpfxReset || waveEv.lmSpfxDemote || waveEv.lmWaveRoomSeq || waveEv.lmWaveRelayGen)
+                    ? { route: waveEv.lmRoute, altColorPid: waveEv.lmAltColorPid, extPosOnly: waveEv.lmExtPosOnly, altExtrasOnly: waveEv.lmAltExtrasOnly, spfxReset: waveEv.lmSpfxReset, spfxDemote: waveEv.lmSpfxDemote, waveRoomSeq: waveEv.lmWaveRoomSeq, waveRelayGen: waveEv.lmWaveRelayGen } : undefined);
             } catch (messageError) {
                 if (
                     messageError instanceof RangeError
@@ -1529,15 +1529,21 @@
                     var rec = rem[key];
                     if (!rec || !rec.effect) continue;
                     var resolvedNick = rec.nick;
-                    var primarySock0 = this.socket && this.socket.sockets ? this.socket.sockets[0] : null;
-                    var primaryOpen = !!(this.socket && this.socket._lmAltFullMode === false &&
+                    var sock = this.socket;
+                    var sockFake = !!(sock && (sock as unknown as { isFake?: boolean }).isFake);
+                    var primarySock0 = sock && sock.sockets ? sock.sockets[0] : null;
+                    var primaryOpen = !!(sock && sock._lmAltFullMode === false &&
                         primarySock0 && typeof primarySock0 === 'object' &&
                         typeof primarySock0.isOpened === 'function' && primarySock0.isOpened());
+                    var fullModeActive = !!(sockFake && sock && sock._lmAltFullMode === true);
                     if (typeof this.checkPlayerID === 'function') {
                         var ti: number | null = null;
-                        if (rec.extrasOnly || primaryOpen) {
-                            /* SPFX-R02: never match an unverified Agile peer ID against Delta teamPlayers in extras-only mode */
+                        if (primaryOpen || (rec.extrasOnly && !fullModeActive)) {
+                            /* SPFX-R02 / SPFX-R02b: extras-only mode never matches raw rec.pid or unverified rec.deltaPid against Delta teamPlayers */
                             if (rec.verifiedDeltaPid) ti = this.checkPlayerID(rec.verifiedDeltaPid);
+                        } else if (fullModeActive || rec.agileFull) {
+                            /* SPFX-R02b: full Agile failover holds Agile IDs in teamPlayers — never match Delta rec.deltaPid here */
+                            if (rec.pid) ti = this.checkPlayerID(rec.pid);
                         } else {
                             ti = rec.deltaPid ? this.checkPlayerID(rec.deltaPid) : null;
                             if (ti === null && rec.pid) ti = this.checkPlayerID(rec.pid);
@@ -1606,14 +1612,33 @@
         readSpecialEffect(view, waveMeta) {
             if (waveMeta && waveMeta.route && waveMeta.route !== 'agile') return;
             if (!view || view.byteLength < 11 || view.getUint8(0) !== 46) return;
-            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-            if (_lmSess === 'practice' || _lmSess === 'replay') return;
             var senderPid = view.getUint32(1, true);
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (waveMeta && waveMeta.spfxReset && senderPid === 0) {
+                /* SPFX-R01b: clear remote effects even if currently in Practice/Replay so returning to live is clean */
                 this._lmRemoteEffects = Object.create(null);
-                this._lmApplySpfxBindings();
+                if (_lmSess !== 'practice' && _lmSess !== 'replay') {
+                    this._lmApplySpfxBindings();
+                }
                 return;
             }
+            if (waveMeta && waveMeta.spfxDemote && senderPid === 0) {
+                if (this._lmRemoteEffects) {
+                    for (var dk in this._lmRemoteEffects) {
+                        if (!Object.prototype.hasOwnProperty.call(this._lmRemoteEffects, dk)) continue;
+                        var drec = this._lmRemoteEffects[dk];
+                        if (!drec) continue;
+                        drec.verifiedDeltaPid = 0;
+                        drec.extrasOnly = true;
+                        drec.agileFull = false;
+                    }
+                }
+                if (_lmSess !== 'practice' && _lmSess !== 'replay') {
+                    this._lmApplySpfxBindings();
+                }
+                return;
+            }
+            if (_lmSess === 'practice' || _lmSess === 'replay') return;
             if (!senderPid) return;
             var deltaPid = view.getUint32(5, true);
             var nickLen = view.getUint8(9);
@@ -1642,8 +1667,9 @@
             if (effLen === 0) delete map[senderPid];
             else {
                 var extrasOnly = !!(waveMeta && waveMeta.altExtrasOnly);
-                var verifiedDeltaPid = extrasOnly ? (waveMeta && waveMeta.altColorPid ? (waveMeta.altColorPid >>> 0) : 0) : 0;
-                map[senderPid] = { pid: senderPid, deltaPid: deltaPid, verifiedDeltaPid: verifiedDeltaPid, extrasOnly: extrasOnly, nick: nick, effect: eff };
+                var agileFull = !!(waveMeta && waveMeta.route === 'agile' && !waveMeta.altExtrasOnly);
+                var verifiedDeltaPid = extrasOnly && waveMeta && waveMeta.altColorPid ? (waveMeta.altColorPid >>> 0) : 0;
+                map[senderPid] = { pid: senderPid, deltaPid: deltaPid, verifiedDeltaPid: verifiedDeltaPid, extrasOnly: extrasOnly, agileFull: agileFull, nick: nick, effect: eff };
             }
             this._lmApplySpfxBindings();
         },
