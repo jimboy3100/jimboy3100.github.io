@@ -4113,6 +4113,223 @@ pending.push((async () => {
     await waitClip;
     check('#136 J-09 UI: large clip export completes cooperatively with valid .lm payload', downloads.length === 3 && downloads[2].name === 'clip-large' && L.parseLmText(downloads[2].text).packets.length === 300);
 })());
+/* #136 J-09 Worker: background Web Worker .lm import parsing, cancellation & main-thread fallback */
+pending.push((async () => {
+    var _b;
+    const blobs = new Map();
+    let blobSeq = 0;
+    const workers = [];
+    const revokedUrls = [];
+    let workerThrowOnCtor = false;
+    let deferReplies = false;
+    let queuedWork = [];
+    const wTimers = new Map();
+    let wTimerSeq = 0;
+    const importedReaders = [];
+    const uiTabs = [];
+    const errToasts = [];
+    const rpStore = {};
+    const specsStore = {};
+    const arenasList = [];
+    const libSaved = [];
+    const fetchQueue = [];
+    class FakeBlob {
+        constructor(parts) { this.text = parts.map((p) => String(p)).join(''); }
+    }
+    class FakeWorker {
+        constructor(url) {
+            this.terminated = false;
+            this.messages = [];
+            this.onmessage = null;
+            this.onerror = null;
+            this.onmessageerror = null;
+            if (workerThrowOnCtor)
+                throw new Error('CSP blocked Worker');
+            this.url = url;
+            workers.push(this);
+        }
+        postMessage(data) {
+            if (this.terminated)
+                return;
+            this.messages.push(data);
+            const exec = () => {
+                if (this.terminated)
+                    return;
+                const src = blobs.get(this.url) || '';
+                const selfCtx = {
+                    JSON, Object, Array, Uint8Array, Uint32Array, Error, String, Number, Math,
+                    postMessage: (msg) => {
+                        if (!this.terminated && this.onmessage)
+                            this.onmessage({ data: msg });
+                    }
+                };
+                selfCtx.self = selfCtx;
+                vm.createContext(selfCtx);
+                vm.runInContext(src, selfCtx, { filename: 'replay-parse-worker.js' });
+                const onmsg = selfCtx.onmessage;
+                onmsg({ data });
+            };
+            if (deferReplies)
+                queuedWork.push(exec);
+            else
+                queueMicrotask(exec);
+        }
+        terminate() { this.terminated = true; }
+    }
+    const fakeUrl = Object.assign(function (raw) { return new URL(raw); }, {
+        createObjectURL(b) { const u = 'blob:lm-test/' + (++blobSeq); blobs.set(u, b.text); return u; },
+        revokeObjectURL(u) { revokedUrls.push(u); blobs.delete(u); }
+    });
+    const wCtx = {
+        console, JSON, Object, Array, Math, Date, Number, String, Boolean, RegExp, Error, TypeError, Promise,
+        isFinite, ArrayBuffer, Uint8Array, Uint32Array, DataView,
+        Map, Set, URL: fakeUrl, Blob: FakeBlob, Worker: FakeWorker,
+        performance: { now: () => Date.now() },
+        location: { href: 'https://www.legendmod.ml/play.html' },
+        localStorage: { getItem: () => null, setItem() { } },
+        document: { body: null, createElement() { return {}; }, addEventListener() { }, removeEventListener() { }, getElementById() { return null; } },
+        addEventListener() { }, removeEventListener() { },
+        setTimeout(fn, ms) { const id = ++wTimerSeq; if (ms >= 30000)
+            wTimers.set(id, fn);
+        else
+            queueMicrotask(fn); return id; },
+        clearTimeout(id) { wTimers.delete(id); },
+        setInterval: () => 0, clearInterval() { },
+        navigator: {},
+        FileReader: (_b = class {
+                constructor() {
+                    this.readyState = 0;
+                    importedReaders.push(this);
+                }
+                readAsText() { this.readyState = 1; }
+                abort() { this.aborted = true; this.readyState = 2; }
+            },
+            __setFunctionName(_b, "FileReader"),
+            _b.LOADING = 1,
+            _b),
+        fetch: () => new Promise((resolve, reject) => { fetchQueue.push({ resolve, reject }); }),
+        RecordedProtocol: rpStore,
+        RecordedArenasSpecifications: specsStore,
+        RecordedProtocolArenas: arenasList,
+        LM_REPLAY_PROTOCOLS: ['agario', 'expandingland'],
+        lmT: (k) => k,
+        lmSetReplayPaused() { },
+        lmSetReplayQuiet() { },
+        toastr: { error: (m) => errToasts.push(m), warning: (m) => errToasts.push(m), info() { }, success() { } },
+        confirm: () => true,
+        indexedDB: {
+            open() {
+                const req = {};
+                queueMicrotask(() => { if (typeof req.onerror === 'function')
+                    req.onerror(); });
+                return req;
+            }
+        }
+    };
+    wCtx.window = wCtx;
+    vm.createContext(wCtx);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), wCtx, { filename: '_namespace.js' });
+    vm.runInContext(src, wCtx, { filename: 'replaystudio.js' });
+    const rsObj = wCtx.LMReplayStudio;
+    let uiOpen = true;
+    rsObj.ui = {
+        show() { uiOpen = true; }, hide() { uiOpen = false; }, place() { }, isOpen: () => uiOpen,
+        paint() { }, setTab(t) { uiTabs.push(t); }, refreshLibrary() { }, marksReset() { }
+    };
+    const coreApi = rsObj.core;
+    coreApi.setTab('library');
+    const smallText = JSON.stringify(['\x10\x01\x02', '\x12\x00', [123456, 'ffa', 'EU', 'Tester', '{}']]);
+    const smallRes = await coreApi.parseLmTextAsync(smallText);
+    check('#136 J-09 Worker: small .lm text parses without spawning a Worker', smallRes.packets.length === 2 && workers.length === 0 && smallRes.packets[0].byteLength === 3);
+    const bigPackets = [];
+    for (let i = 0; i < 60; i++)
+        bigPackets.push('\x10' + 'A'.repeat(5000));
+    const sideSpec = [999, 'ffa', 'NA', 'WorkerHero', '{}', { lmrs: 1, s: [0, 100, 10, 0], e: [], c: [], p: 'agario' }];
+    const bigText = JSON.stringify([...bigPackets, sideSpec]);
+    const syncRef = coreApi.parseLmText(bigText);
+    const workerRes = await coreApi.parseLmTextAsync(bigText);
+    const workerSide = workerRes.side;
+    const sameBytes = workerRes.packets.length === syncRef.packets.length &&
+        workerRes.packets.every((dv, idx) => dv.byteLength === syncRef.packets[idx].byteLength && dv.getUint8(0) === syncRef.packets[idx].getUint8(0) && dv.getUint8(10) === syncRef.packets[idx].getUint8(10)) &&
+        workerSide.p === 'agario' && workerSide.s.length === 4;
+    check('#136 J-09 Worker: large .lm text (>=256KiB) parses in Blob Worker identically to sync parser', workers.length === 1 && workers[0].messages.length === 1 && sameBytes && wTimers.size === 1);
+    /* Idle timer terminates Worker cleanly without revoking URL until broken */
+    const idleFn = Array.from(wTimers.values())[0];
+    if (idleFn)
+        idleFn();
+    check('#136 J-09 Worker: idle timeout terminates Worker when queue is empty', workers[0].terminated === true);
+    /* Validation rejection in Worker preserves lmBig without marking Worker broken */
+    let bigErr = null;
+    try {
+        await coreApi.parseLmTextAsync('[]', { minChars: 0 });
+    }
+    catch (e) {
+        bigErr = e;
+    }
+    const bigPacketsOver = JSON.stringify([...bigPackets.slice(0, 5).map(() => 'x'.repeat(rsObj.lib.LIMITS.packetBytes + 1)), []]);
+    let overErr = null;
+    try {
+        await coreApi.parseLmTextAsync(bigPacketsOver, { minChars: 0 });
+    }
+    catch (e) {
+        overErr = e;
+    }
+    const afterInvalidOk = await coreApi.parseLmTextAsync(smallText, { minChars: 0 });
+    check('#136 J-09 Worker: invalid payload errors preserve lmBig and keep Worker reusable', !!bigErr && !bigErr.lmBig && !!overErr && !!overErr.lmBig && afterInvalidOk.packets.length === 2 && workers.length === 2 && !workers[1].terminated);
+    /* File import uses Worker when size >= 256KiB and cancels stale import when superseded or closed */
+    deferReplies = true;
+    uiOpen = true;
+    coreApi.setTab('library');
+    const bigText2 = JSON.stringify([...bigPackets.slice(0, 56), [1000, 'ffa', 'NA', 'NewWorker', '{}']]);
+    coreApi.importFile({ size: bigText.length, name: 'first-big.lm' });
+    const rFirst = importedReaders.at(-1);
+    rFirst.result = bigText;
+    rFirst.onload();
+    const firstJobRun = queuedWork.shift();
+    coreApi.importFile({ size: bigText2.length, name: 'second-big.lm' });
+    const rSecond = importedReaders.at(-1);
+    rSecond.result = bigText2;
+    rSecond.onload();
+    const secondJobRun = queuedWork.shift();
+    firstJobRun();
+    secondJobRun();
+    await new Promise((r) => setTimeout(r, 15));
+    check('#136 J-09 Worker importFile: superseded Worker import is ignored while newest large import opens player', !rpStore['first-big.lm'] && rpStore['second-big.lm'] && rpStore['second-big.lm'].length === 56 &&
+        rsObj.state().key === 'second-big.lm' && coreApi.tab === 'player');
+    /* Close during in-flight Worker parse terminates Worker cleanly and drops stale completion */
+    coreApi.setTab('library');
+    coreApi.importFile({ size: bigText.length, name: 'closed-big.lm' });
+    const rClose = importedReaders.at(-1);
+    rClose.result = bigText;
+    rClose.onload();
+    const activeW = workers.at(-1);
+    rsObj.close();
+    const staleCloseJob = queuedWork.shift();
+    if (staleCloseJob)
+        staleCloseJob();
+    await new Promise((r) => setTimeout(r, 15));
+    check('#136 J-09 Worker importFile: close() terminates active Worker and rejects stale completion', activeW.terminated === true && !rpStore['closed-big.lm']);
+    /* URL import (?replay=...) offloads large download parsing to Worker & respects urlJob.cancel() */
+    deferReplies = false;
+    uiOpen = true;
+    rsObj.run('url', ['https://www.legendmod.ml/extras/huge.lm']);
+    const resp = { ok: true, status: 200, headers: { get: () => String(bigText.length) }, text: () => Promise.resolve(bigText) };
+    fetchQueue.shift().resolve(resp);
+    await new Promise((r) => setTimeout(r, 20));
+    check('#136 J-09 Worker urlJob: large downloaded .lm file parses off main thread and opens', rsObj.state().key === 'huge.lm' && rpStore['huge.lm'] && rpStore['huge.lm'].length === 60);
+    /* Fatal Worker failure falls back cleanly to main-thread parseLmText and revokes Blob URL */
+    errToasts.length = 0;
+    const revBefore = revokedUrls.length;
+    const failW = workers.at(-1);
+    const pFatal = coreApi.parseLmTextAsync(bigText);
+    if (!failW.terminated && failW.onerror)
+        failW.onerror({ message: 'worker crashed' });
+    const resFallback1 = await pFatal;
+    workerThrowOnCtor = true;
+    const resFallback2 = await coreApi.parseLmTextAsync(bigText);
+    check('#136 J-09 Worker: fatal Worker error revokes Blob URL and falls back transparently to main-thread parser', resFallback1.packets.length === 60 && resFallback2.packets.length === 60 && revokedUrls.length > revBefore);
+    void libSaved;
+})());
 testHelpers.finishPromise(Promise.all(pending).catch((e) => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }), () => {
     console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
     process.exit(fail ? 1 : 0);

@@ -660,7 +660,10 @@
             throw e;
         }
     }
-    function parseLmText(text: string) {
+    function buildLmResult(packets: DataView[], spec: RsSpec): RsParsedFile {
+        return { packets: packets, spec: spec, side: readSidecar(findSidecar(spec), packets.length) };
+    }
+    function parseLmText(text: string): RsParsedFile {
         if (text.length > LIMITS.fileBytes) throw limitErr('file');
         var a = JSON.parse(text);
         if (!Array.isArray(a) || a.length < 2) throw new Error('not a replay file');
@@ -675,7 +678,203 @@
         if (total > LIMITS.bytes) throw limitErr('bytes');
         for (i = 0; i < n; i++) packets[i] = strView(a[i]);
         var spec = Array.isArray(a[n]) ? a[n] : [];
-        return { packets: packets, spec: spec, side: readSidecar(findSidecar(spec), n) };
+        return buildLmResult(packets, spec);
+    }
+
+    var PARSE_WORKER_MIN_CHARS = 262144;
+    var PARSE_WORKER_IDLE_MS = 30000;
+    type RsParseErr = RsErr & { _lmFatal?: boolean };
+    type RsParseJob = { resolve: (r: RsParsedFile) => void; reject: (e: unknown) => void; current: () => boolean };
+    type RsParseWorkerReply = { id?: unknown; ok?: unknown; buf?: unknown; lens?: unknown; spec?: unknown; message?: unknown; lmBig?: unknown };
+    var _lmParseWorker: Worker | null = null;
+    var _lmParseWorkerUrl = '';
+    var _lmParseWorkerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+    var _lmParseWorkerSeq = 0;
+    var _lmParseWorkerBroken = false;
+    var _lmParseWorkerPending: Record<string, RsParseJob> = {};
+
+    function canUseParseWorker(): boolean {
+        return !_lmParseWorkerBroken && typeof Worker === 'function' && typeof Blob === 'function' &&
+            typeof URL === 'function' && typeof URL.createObjectURL === 'function';
+    }
+    function terminateParseWorker(revoke?: boolean): void {
+        if (_lmParseWorker) {
+            var worker = _lmParseWorker;
+            _lmParseWorker = null;
+            worker.onmessage = worker.onerror = worker.onmessageerror = null;
+            try { worker.terminate(); } catch (e) { }
+        }
+        if (_lmParseWorkerIdleTimer) {
+            clearTimeout(_lmParseWorkerIdleTimer);
+            _lmParseWorkerIdleTimer = null;
+        }
+        if (revoke && _lmParseWorkerUrl && typeof URL === 'function' && typeof URL.revokeObjectURL === 'function') {
+            try { URL.revokeObjectURL(_lmParseWorkerUrl); } catch (e) { }
+            _lmParseWorkerUrl = '';
+        }
+    }
+    function rejectAllParsePending(err: RsParseErr): void {
+        var ids = Object.keys(_lmParseWorkerPending);
+        if (!ids.length) return;
+        var map = _lmParseWorkerPending;
+        _lmParseWorkerPending = {};
+        if (_lmParseWorkerIdleTimer) {
+            clearTimeout(_lmParseWorkerIdleTimer);
+            _lmParseWorkerIdleTimer = null;
+        }
+        for (var i = 0; i < ids.length; i++) map[ids[i]].reject(err);
+    }
+    function cancelStaleParseWorkers(): void {
+        var ids = Object.keys(_lmParseWorkerPending);
+        if (!ids.length) return;
+        for (var i = 0; i < ids.length; i++) {
+            var id = ids[i], job = _lmParseWorkerPending[id];
+            if (job && !job.current()) {
+                delete _lmParseWorkerPending[id];
+                job.reject(staleErr());
+            }
+        }
+        if (!Object.keys(_lmParseWorkerPending).length && _lmParseWorker) terminateParseWorker();
+    }
+    function scheduleParseWorkerIdle(worker: Worker): void {
+        if (_lmParseWorkerIdleTimer) clearTimeout(_lmParseWorkerIdleTimer);
+        _lmParseWorkerIdleTimer = null;
+        if (Object.keys(_lmParseWorkerPending).length || typeof setTimeout !== 'function') return;
+        var timer = setTimeout(function () {
+            if (_lmParseWorker !== worker || _lmParseWorkerIdleTimer !== timer) return;
+            _lmParseWorkerIdleTimer = null;
+            if (!Object.keys(_lmParseWorkerPending).length) terminateParseWorker();
+        }, PARSE_WORKER_IDLE_MS);
+        _lmParseWorkerIdleTimer = timer;
+    }
+    function getOrCreateParseWorker(): Worker {
+        if (_lmParseWorker) return _lmParseWorker;
+        var workerSource = [
+            'self.onmessage = function (e) {',
+            '  var d = e && e.data ? e.data : {}, id = d.id, text = d.text, lim = d.limits || {};',
+            '  try {',
+            '    if (typeof text !== "string") throw new Error("not a replay file");',
+            '    if (text.length > lim.fileBytes) { var lf = new Error("replay too large: file"); lf.lmBig = true; throw lf; }',
+            '    var a = JSON.parse(text);',
+            '    if (!Array.isArray(a) || a.length < 2) throw new Error("not a replay file");',
+            '    if (a.length - 1 > lim.packets) { var lp = new Error("replay too large: packets"); lp.lmBig = true; throw lp; }',
+            '    var n = a.length - 1, total = 0, i, s, j, c, off = 0;',
+            '    for (i = 0; i < n; i++) {',
+            '      s = a[i];',
+            '      if (typeof s !== "string") throw new Error("packet " + i + " is not a string");',
+            '      if (s.length > lim.packetBytes) { var lk = new Error("replay too large: packet " + i); lk.lmBig = true; throw lk; }',
+            '      total += s.length;',
+            '    }',
+            '    if (total > lim.bytes) { var lb = new Error("replay too large: bytes"); lb.lmBig = true; throw lb; }',
+            '    var bytes = new Uint8Array(total), lens = new Uint32Array(n);',
+            '    for (i = 0; i < n; i++) {',
+            '      s = a[i];',
+            '      lens[i] = s.length;',
+            '      for (j = 0; j < s.length; j++) {',
+            '        c = s.charCodeAt(j);',
+            '        if (c > 255) throw new Error("packet byte " + j + " out of range");',
+            '        bytes[off++] = c;',
+            '      }',
+            '    }',
+            '    var spec = Array.isArray(a[n]) ? a[n] : [];',
+            '    self.postMessage({ id: id, ok: true, buf: bytes.buffer, lens: lens.buffer, spec: spec }, [bytes.buffer, lens.buffer]);',
+            '  } catch (err) {',
+            '    self.postMessage({ id: id, ok: false, message: String((err && err.message) || err), lmBig: !!(err && err.lmBig) });',
+            '  }',
+            '};'
+        ].join('\n');
+        if (!_lmParseWorkerUrl) _lmParseWorkerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
+        var worker = _lmParseWorker = new Worker(_lmParseWorkerUrl);
+        worker.onmessage = function (e: MessageEvent<RsParseWorkerReply>) {
+            if (_lmParseWorker !== worker) return;
+            var d = e && e.data ? e.data : {};
+            var id = typeof d.id === 'string' ? d.id : '';
+            var job = id ? _lmParseWorkerPending[id] : undefined;
+            if (!job) return;
+            delete _lmParseWorkerPending[id];
+            scheduleParseWorkerIdle(worker);
+            if (!job.current()) {
+                job.reject(staleErr());
+                return;
+            }
+            if (!d.ok) {
+                var parseErr: RsErr = new Error(String(d.message || 'not a replay file'));
+                if (d.lmBig) parseErr.lmBig = true;
+                job.reject(parseErr);
+                return;
+            }
+            var packets = unpackPackets(d.buf, d.lens);
+            if (!packets) {
+                job.reject(new Error('not a replay file'));
+                return;
+            }
+            var spec: RsSpec = Array.isArray(d.spec) ? d.spec : [];
+            job.resolve(buildLmResult(packets, spec));
+        };
+        worker.onerror = function (err) {
+            if (_lmParseWorker !== worker) return;
+            terminateParseWorker(true);
+            var fatalErr: RsParseErr = new Error((err && err.message) || 'Replay parse worker error');
+            fatalErr._lmFatal = true;
+            rejectAllParsePending(fatalErr);
+        };
+        worker.onmessageerror = function () {
+            if (_lmParseWorker !== worker) return;
+            terminateParseWorker(true);
+            var fatalErr: RsParseErr = new Error('Replay parse worker reply could not be decoded');
+            fatalErr._lmFatal = true;
+            rejectAllParsePending(fatalErr);
+        };
+        return worker;
+    }
+    function parseLmTextInWorker(text: string, current: () => boolean): Promise<RsParsedFile> {
+        return new Promise(function (resolve, reject) {
+            var id = 'p' + (++_lmParseWorkerSeq), worker: Worker;
+            try {
+                worker = getOrCreateParseWorker();
+            } catch (e) {
+                terminateParseWorker(true);
+                var initErr: RsParseErr = new Error(e instanceof Error && e.message ? e.message : String(e));
+                initErr._lmFatal = true;
+                reject(initErr);
+                return;
+            }
+            if (_lmParseWorkerIdleTimer) {
+                clearTimeout(_lmParseWorkerIdleTimer);
+                _lmParseWorkerIdleTimer = null;
+            }
+            _lmParseWorkerPending[id] = { resolve: resolve, reject: reject, current: current };
+            try {
+                worker.postMessage({ id: id, text: text, limits: LIMITS });
+            } catch (ePost) {
+                delete _lmParseWorkerPending[id];
+                terminateParseWorker(true);
+                var postErr: RsParseErr = new Error(ePost instanceof Error && ePost.message ? ePost.message : String(ePost));
+                postErr._lmFatal = true;
+                reject(postErr);
+            }
+        });
+    }
+    function parseLmTextAsync(text: string, optsOrCurrent?: RsParseAsyncOpts): Promise<RsParsedFile> {
+        var current = typeof optsOrCurrent === 'function' ? optsOrCurrent
+            : (optsOrCurrent && typeof optsOrCurrent.current === 'function' ? optsOrCurrent.current : function () { return true; });
+        var minChars = typeof optsOrCurrent === 'object' && optsOrCurrent && typeof optsOrCurrent.minChars === 'number'
+            ? optsOrCurrent.minChars : PARSE_WORKER_MIN_CHARS;
+        if (!current()) return Promise.reject(staleErr());
+        if (text.length > LIMITS.fileBytes) return Promise.reject(limitErr('file'));
+        if (text.length < minChars || !canUseParseWorker()) {
+            try { return Promise.resolve(parseLmText(text)); }
+            catch (e) { return Promise.reject(e); }
+        }
+        return parseLmTextInWorker(text, current).then(null, function (err) {
+            if (!current()) throw staleErr();
+            if (err && (err as RsParseErr)._lmFatal) {
+                _lmParseWorkerBroken = true;
+                terminateParseWorker(true);
+                return parseLmText(text);
+            }
+            throw err;
+        });
     }
 
     /* ?replay= links: an http(s) address of a .lm file (https from an https page, where the
@@ -2215,12 +2414,24 @@
         toast('error', e && (e as { message?: unknown; lmBig?: unknown }).lmBig ? T('tooBig') : T('badFile'));
     }
     /* a .lm file's text read with its library entry; null: refused (told) */
+    function buildLmEntry(parsed: RsParsedFile, name: string) {
+        var side = sideOut(parsed.side, parsed.packets.length);
+        /* the library copy first: over the budget nothing is kept in memory */
+        return { parsed: parsed, side: side, entry: buildEntry({ packets: parsed.packets, spec: parsed.spec, side: side, key: name, name: name.replace(/\.lm$/i, ''), clip: parsed.side.start > 0 }) };
+    }
     function readLm(text: unknown, name: string) {
         try {
-            var parsed = parseLmText(String(text || '')), side = sideOut(parsed.side, parsed.packets.length);
-            /* the library copy first: over the budget nothing is kept in memory */
-            return { parsed: parsed, side: side, entry: buildEntry({ packets: parsed.packets, spec: parsed.spec, side: side, key: name, name: name.replace(/\.lm$/i, ''), clip: parsed.side.start > 0 }) };
+            return buildLmEntry(parseLmText(String(text || '')), name);
         } catch (e) { importError(e); return null; }
+    }
+    function readLmAsync(text: unknown, name: string, current: () => boolean) {
+        return parseLmTextAsync(String(text || ''), current).then(function (parsed) {
+            if (!current()) return null;
+            return buildLmEntry(parsed, name);
+        }, function (e) {
+            if (current() && !(e && (e as RsErr).lmStale)) importError(e);
+            return null;
+        });
     }
     /* a read .lm file into memory, and into the library unless it is library entry libId already;
      * returns the recording's key or null */
@@ -2256,6 +2467,7 @@
             reader.onload = reader.onerror = reader.onabort = null;
             if (reader.readyState === FileReader.LOADING) reader.abort();
         }
+        if (typeof cancelStaleParseWorkers === 'function') cancelStaleParseWorkers();
     }
     function importFile(file: File | null | undefined) {
         if (!file) return;
@@ -2264,6 +2476,7 @@
         if (file.size > LIMITS.fileBytes) { importError(limitErr('file')); return; }
         var generation = selectionGeneration, fr = activeImportReader = new FileReader();
         var name = file.name;
+        function stillCurrent() { return generation === selectionGeneration && isOpen() && tab === 'library'; }
         function finish() {
             if (activeImportReader !== fr || generation !== selectionGeneration) return false;
             activeImportReader = null;
@@ -2272,10 +2485,22 @@
         }
         fr.onload = function () {
             if (!finish()) return;
-            var key = importText(fr.result, name);
-            if (!key) return;
-            select(key);
-            setTab('player');
+            var rawText = String(fr.result || '');
+            if (typeof canUseParseWorker !== 'function' || typeof PARSE_WORKER_MIN_CHARS !== 'number' || typeof readLmAsync !== 'function' ||
+                rawText.length < PARSE_WORKER_MIN_CHARS || !canUseParseWorker()) {
+                var key = importText(rawText, name);
+                if (!key) return;
+                select(key);
+                setTab('player');
+                return;
+            }
+            readLmAsync(rawText, name, stillCurrent).then(function (r) {
+                if (!r || !stillCurrent()) return;
+                var key = keepLm(name, r, null);
+                if (!key) return;
+                select(key);
+                setTab('player');
+            });
         };
         fr.onerror = function () { if (finish()) toast('error', T('badFile')); };
         fr.onabort = function () { finish(); };
@@ -2289,27 +2514,34 @@
         fetch: function (u, o) { return fetch(u, o); },
         limit: function () { return LIMITS.fileBytes; },
         done: function (text, job, cur) {
-            var name = String(job.name || 'replay.lm'), r = readLm(text, name);
-            if (!r) return;
-            /* the same link opened again (a reload, the link shared once more): its earlier download's
-             * library entry (same name, packets and size) is the one used, no other copy is stored */
-            var got = r, me = validateRecord(r.entry.meta);
-            libList().then(function (list) {
-                /* name, packets and size only find the candidates; the one used has the same packets
-                 * and Studio data, byte for byte (#146 LM-DEEP-REPLAY-01) */
-                var ids: string[] = [];
-                for (var i = 0; me && i < list.length; i++) if (list[i].key === me.key && list[i].packets === me.packets && list[i].bytes === me.bytes) ids.push(list[i].id);
-                var next = function (k: number): Promise<string | null> {
-                    if (k >= ids.length || !cur()) return Promise.resolve(null);
-                    return libGet(ids[k]).then(function (o) { return sameEntryData(o.data, got.entry.data) ? ids[k] : next(k + 1); });
-                };
-                return next(0);
-            }).then(null, function () { return null; }).then(function (id) {
-                /* a newer link, closing the Studio or another replay since: not opened */
-                if (!cur()) return;
-                var key = keepLm(name, got, id);
-                if (key) urlOpen(key, job.start, job.end);
-            });
+            var name = String(job.name || 'replay.lm');
+            var finishRead = function (r: ReturnType<typeof readLm>) {
+                if (!r || !cur()) return;
+                /* the same link opened again (a reload, the link shared once more): its earlier download's
+                 * library entry (same name, packets and size) is the one used, no other copy is stored */
+                var got = r, me = validateRecord(r.entry.meta);
+                libList().then(function (list) {
+                    /* name, packets and size only find the candidates; the one used has the same packets
+                     * and Studio data, byte for byte (#146 LM-DEEP-REPLAY-01) */
+                    var ids: string[] = [];
+                    for (var i = 0; me && i < list.length; i++) if (list[i].key === me.key && list[i].packets === me.packets && list[i].bytes === me.bytes) ids.push(list[i].id);
+                    var next = function (k: number): Promise<string | null> {
+                        if (k >= ids.length || !cur()) return Promise.resolve(null);
+                        return libGet(ids[k]).then(function (o) { return sameEntryData(o.data, got.entry.data) ? ids[k] : next(k + 1); });
+                    };
+                    return next(0);
+                }).then(null, function () { return null; }).then(function (id) {
+                    /* a newer link, closing the Studio or another replay since: not opened */
+                    if (!cur()) return;
+                    var key = keepLm(name, got, id);
+                    if (key) urlOpen(key, job.start, job.end);
+                });
+            };
+            if (typeof canUseParseWorker !== 'function' || typeof PARSE_WORKER_MIN_CHARS !== 'number' || typeof readLmAsync !== 'function' || text.length < PARSE_WORKER_MIN_CHARS || !canUseParseWorker()) {
+                finishRead(readLm(text, name));
+                return;
+            }
+            readLmAsync(text, name, cur).then(finishRead);
         },
         fail: function (e, job) {
             console.warn('[Replay Studio] ' + job.url + ':', e);
@@ -2500,7 +2732,7 @@
         recArr: recArr, liveKey: liveKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
         seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile, memoryFileCooperative: memoryFileCooperative,
         hasPendingProto: hasPendingProto,
-        unpackPackets: unpackPackets, lmFileParts: lmFileParts, lmFilePartsCooperative: lmFilePartsCooperative, fileSpec: fileSpec, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
+        unpackPackets: unpackPackets, lmFileParts: lmFileParts, lmFilePartsCooperative: lmFilePartsCooperative, parseLmText: parseLmText, parseLmTextAsync: parseLmTextAsync, fileSpec: fileSpec, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
         libUpdateMeta: libUpdateMeta, libError: libError, importError: importError, saveMemory: saveMemory, importFile: importFile, materialize: materialize, parseTags: parseTags,
         sortRecords: sortRecords, searchRecords: searchRecords, setProto: setProto, recProto: recProto, applyFx: applyFx, saveOpt: saveOpt, overlayClear: overlayClear,
         overlayOn: overlayOn, cancelPendingSelection: cancelPendingSelection, libId: libId, isSaving: isSaving, forgetLib: forgetLib, backToGame: backToGame,

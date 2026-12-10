@@ -929,6 +929,8 @@ interface RsCineApi {
  * [date, mode, region, nick, skins JSON, ...] from files, links and the page, read with typeof checks and +. */
 type RsFlat = (number | string)[];
 type RsSpec = unknown[];
+type RsParsedFile = { packets: DataView[], spec: RsSpec, side: RsSide };
+type RsParseAsyncOpts = (() => boolean) | { current?: () => boolean, minChars?: number };
 type RsErr = Error & { lmBig?: boolean, lmStale?: boolean };
 type RsExportSlicePolicy = { now: () => number, yieldTask: () => Promise<void>, current: () => boolean, sliceMs: number, maxPackets: number };
 /* a Dying Light point (cleanDl); RsDlLook: the look at a time (dlAt; t and ps added for a clip) */
@@ -1030,6 +1032,8 @@ interface RsCore {
     unpackPackets(buf: unknown, lens: unknown): DataView[] | null;
     lmFileParts(packets: DataView[], spec: unknown, side?: RsStored | null): string[];
     lmFilePartsCooperative(packets: readonly DataView[], frozenSpecJson: string, policy?: RsExportSlicePolicy | (() => boolean)): Promise<string[]>;
+    parseLmText(text: string): RsParsedFile;
+    parseLmTextAsync(text: string, optsOrCurrent?: RsParseAsyncOpts): Promise<RsParsedFile>;
     fileSpec(spec: unknown, side?: RsStored | null): unknown[];
     importError(e: unknown): void;
     buildEntry(o: RsEntryIn): { meta: object, data: RsData };
