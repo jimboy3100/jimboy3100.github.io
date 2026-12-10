@@ -555,30 +555,24 @@ function minimapCell(this: minimapCell, envId: number | string, cb: string, i: s
 }
 
 
+function lmCtxItem(icon: string, key: string, action: () => void) {
+    return {
+        'icon': icon,
+        get name() { return lmT(key); },
+        action: action
+    };
+}
 const menuLeft = new ContextMenu({
     'theme': 'default', // or 'blue'
-    'items': [{
-        'icon': 'download',
-        get name() { return lmT('game2.ctxAttack'); },
-        action: () => {
-            leftClickAttack()
-
-        }
-    },
-    {
-        'icon': 'question',
-        get name() { return lmT('game2.ctxFight'); },
-        action: () => {
-            leftClickFight()
-        }
-    },
-    {
-        'icon': 'exclamation-triangle',
-        get name() { return lmT('game2.ctxRun'); },
-        action: () => {
-            leftClickRun()
-        }
-    },
+    'items': [
+        lmCtxItem('bullseye', 'settings.hk-wave', () => { leftClickWave(); }),
+        lmCtxItem('download', 'game2.ctxAttack', () => { leftClickAttack(); }),
+        lmCtxItem('question', 'game2.ctxFight', () => { leftClickFight(); }),
+        lmCtxItem('exclamation-triangle', 'game2.ctxRun', () => { leftClickRun(); }),
+        lmCtxItem('life-ring', 'game1.ping.help', () => { sendTeamContextCmd(5); }),
+        lmCtxItem('exclamation-circle', 'game1.ping.danger', () => { sendTeamContextCmd(6); }),
+        lmCtxItem('map-marker', 'game1.ping.goHere', () => { sendTeamContextCmd(7); }),
+        lmCtxItem('bomb', 'game1.ping.virusHere', () => { sendTeamContextCmd(8); })
     ]
 });
 const menuLeft4 = new ContextMenu({
@@ -644,10 +638,21 @@ function sendTeamContextCmd(pingType: number) {
     var ownerOk = contextOwnerCurrent(captured);
     _lmCtxOwner = null;
     hideContextMenu();
-    if (ownerOk && captured && typeof application !== 'undefined' && application && typeof application.sendTeamPing === 'function') {
-        /* the exact spot captured when the context menu opened */
+    if (!ownerOk || !captured || typeof application === 'undefined' || !application) return;
+    /* the exact spot captured when the context menu opened */
+    if (pingType === 4) {
+        if (typeof application.sendTeamWave === 'function') {
+            application.sendTeamWave(captured.x, captured.y);
+        }
+        return;
+    }
+    if (typeof application.sendTeamPing === 'function') {
         application.sendTeamPing(pingType, captured.x, captured.y);
     }
+}
+
+function leftClickWave() {
+    sendTeamContextCmd(4);
 }
 
 function leftClickAttack() {

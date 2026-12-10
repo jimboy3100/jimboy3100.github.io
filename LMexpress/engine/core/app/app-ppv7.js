@@ -262,9 +262,15 @@
             return view;
         },
         sendBuffer(value) {
-            if (this.socket && this.socket.readyState === 1) {
-                this.socket.send(value.buffer);
+            if (!value || !this.socket || this.socket.readyState !== 1)
+                return;
+            var r = window.ogarioWS;
+            if (r && this.socket !== r && typeof value.getUint8 === 'function' && value.byteLength > 0) {
+                var op = value.getUint8(0);
+                if (op === 43 || op === 44 || op === 45 || (op === 30 && value.byteLength !== 17))
+                    return;
             }
+            this.socket.send(value.buffer);
         },
         //Sonia4
         sendSLG(_i, _t) { },
@@ -293,8 +299,8 @@
             }
             try {
                 var waveEv = message;
-                this.readMessage(view, waveEv && (waveEv.lmRoute || waveEv.lmAltColorPid)
-                    ? { route: waveEv.lmRoute, altColorPid: waveEv.lmAltColorPid } : undefined);
+                this.readMessage(view, waveEv && (waveEv.lmRoute || waveEv.lmAltColorPid || waveEv.lmExtPosOnly)
+                    ? { route: waveEv.lmRoute, altColorPid: waveEv.lmAltColorPid, extPosOnly: waveEv.lmExtPosOnly } : undefined);
             }
             catch (messageError) {
                 if (messageError instanceof RangeError) {
@@ -336,6 +342,12 @@
                 case 30:
                     if (message.byteLength < 17) {
                         console.warn("[Relay] Truncated player-position packet");
+                        return;
+                    }
+                    if (waveMeta && waveMeta.extPosOnly) {
+                        if (waveMeta.altColorPid && waveMeta.altColorPid > 0) {
+                            this._lmReadExtTeamUnits(message, waveMeta.altColorPid);
+                        }
                         return;
                     }
                     this.updateTeamPlayerPosition(message);
@@ -749,7 +761,7 @@
             var userID = view.getUint16(1, true);
             var playerID = view.getUint16(3, true);
             var type = view.getUint8(5);
-            if (type >= 9 && (!this.lmPingLabel(type) || view.byteLength !== 14)) {
+            if (type < 4 || type > 11 || (type >= 9 && (route !== 'agile' || !this.lmPingLabel(type) || view.byteLength !== 14))) {
                 st.malformed++;
                 return;
             }
@@ -897,16 +909,23 @@
             }
             ctx.restore();
         },
-        /* hk-wave: show a wave at the cursor and send it to teammates (Legend Mod and Delta) */
-        sendTeamWave() {
+        /* hk-wave: show a wave at the cursor or captured world point and send it to teammates via Agile */
+        sendTeamWave(worldX, worldY) {
             var lm = window.legendmod;
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (_lmSess === 'practice' || _lmSess === 'replay')
+                return;
             if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves))
+                return;
+            var explicit = worldX !== undefined || worldY !== undefined;
+            var at = explicit
+                ? (typeof worldX === 'number' && typeof worldY === 'number' && Number.isFinite(worldX) && Number.isFinite(worldY)
+                    ? [worldX, worldY] : null)
+                : this.lmMarkerPoint();
+            if (!at)
                 return;
             var now = Date.now();
             if (this._lmLastWave && now - this._lmLastWave < 300)
-                return;
-            var at = this.lmMarkerPoint();
-            if (!at)
                 return;
             this._lmLastWave = now;
             var x = at[0], y = at[1];
@@ -942,7 +961,7 @@
                 st.notSent++;
                 return false;
             }
-            if (t >= 9 && !this.lmPingLabel(t)) {
+            if (t < 4 || t > 11 || (t >= 9 && !this.lmPingLabel(t))) {
                 st.notSent++;
                 return false;
             }
@@ -958,15 +977,8 @@
             }
             var r = window.ogarioWS;
             var ws = this.lmWaveRoute();
-            if (!ws) {
-                st.notSent++;
-                return false;
-            }
-            if (t >= 9 && (!r || ws !== r || typeof r.sendWaveNow !== 'function')) {
-                st.notSent++;
-                return false;
-            }
-            if (t < 9 && !this.playerID) {
+            /* AG-01: ALL outgoing opcode 45 waves (4..11) travel exclusively on Agile */
+            if (!ws || !r || ws !== r || typeof r.sendWaveNow !== 'function') {
                 st.notSent++;
                 return false;
             }
@@ -980,19 +992,7 @@
             /* wx, wy: our centred coordinates, sent in world units (lmTeamScale) */
             view.setInt32(6, sx, true);
             view.setInt32(10, sy, true);
-            var receipt = null;
-            if (typeof ws.sendWaveNow === 'function') {
-                receipt = ws.sendWaveNow(buffer);
-            }
-            else if (this.playerID) {
-                try {
-                    ws.send(buffer);
-                    receipt = { route: ws === r ? 'primary' : 'direct', senderID: this.playerID >>> 0 };
-                }
-                catch (e) {
-                    receipt = null;
-                }
-            }
+            var receipt = r.sendWaveNow(buffer);
             if (!receipt) {
                 st.notSent++;
                 return false;
@@ -1475,6 +1475,17 @@
                 if (message.byteLength > 17)
                     this._lmTeamUnitsIn(message, n);
             }
+        },
+        _lmReadExtTeamUnits(view, ownerDeltaPid) {
+            if (!ownerDeltaPid || view.byteLength < 20)
+                return;
+            var i = this.checkPlayerID(ownerDeltaPid);
+            if (i === null)
+                return;
+            var owner = this.teamPlayers[i];
+            if (!owner)
+                return;
+            this._lmTeamUnitsIn(view, owner);
         },
         /* #141 item 12: a teammate's other living players from the block behind its second opcode 30
          * (_lmTeamUnitsOut). Kept apart from teamPlayers (they are no relay players: no chat user, no

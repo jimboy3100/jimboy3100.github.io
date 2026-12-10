@@ -7127,11 +7127,11 @@ pending.push((async () => {
         const want0 = ['009101', '009101', '051400'].concat(party, replay, [
             '144d0000004c006500670065006e0064000000680074007400700073003a002f002f0069002e0069006d006700750072002e0063006f006d002f00610062006300640065002e0070006e00670000002300660066003000300030003000000023006600660038003800300030000000',
             '1e4d0000006400000038ffffffdc050000', '64654d000000000000004c006500670065006e0064003a002000680065006c006c006f0020007400650061006d00',
-            '2d4d004d000454f2ffffb0040000', 'n:1']);
+            'n:1']);
         const want1 = ['009101', '051400'].concat(party, replay, ['1e4e0000006400000038ffffffdc050000']);
         const urls = p.made.map((m) => m.url + ' ' + String(m.protocols)).join();
         const t0 = s0.sent.map(hex), t1 = s1.sent.map(hex);
-        check('relayDeltaV7 off: /ws only (URL, subprotocol), every frame byte-identical to the rollback tag\'s relay, received packets as before',
+        check('relayDeltaV7 off: /ws only (URL, subprotocol), legacy frames byte-identical, outgoing waves dropped when Agile absent (AG-01), received packets as before',
             urls === 'wss://chat.delt.io/ws?020 fp-test,wss://chat.delt.io/ws?020 fp-test' && t0.join() === want0.join() && t1.join() === want1.join() &&
             p.got.join() === '004d000000,10780304010000,2d01000200040000000000000000,004e000000' && p.logs.length === 0,
             urls + ' | ' + t0.join() + ' | ' + t1.join() + ' | ' + p.got.join());
@@ -7165,13 +7165,20 @@ pending.push((async () => {
         const chat = sentAfter(n); n = s0.sent.length;
         p.relay.send(lmWave());
         const wave = sentAfter(n); n = s0.sent.length;
+        const ext30 = new ArrayBuffer(20);
+        const ev30 = new DataView(ext30);
+        ev30.setUint8(0, 30); ev30.setInt32(5, 100, true); ev30.setInt32(9, -200, true); ev30.setUint32(13, 1500, true);
+        ev30.setUint8(17, 0x4C); ev30.setUint8(18, 1); ev30.setUint8(19, 0);
+        p.relay.send(ext30);
+        const ext30Sent = sentAfter(n); n = s0.sent.length;
         p.relay.send(lmPos());
         const pos = sentAfter(n); n = s0.sent.length;
         p.relay.send(new Uint8Array([2]).buffer);
         const death = sentAfter(n); n = s0.sent.length;
-        check('relayDeltaV7 on: chat 25, wave 45, position and death 16 exactly as Delta\'s message(), commander() and ppv7.write() write them',
-            chat.join() === '1901341209030000064c006500670065006e0064000a680065006c006c006f0020007400650061006d00' && wave.join() === '2d341209030454f2ffffb0040000' &&
-            pos.join() === '10090302640038ffdc0500000000' && death.join() === '10090304000000', [chat, wave, pos, death].join(' | '));
+        check('relayDeltaV7 on: chat 25, position and death 16 match Delta wire; outgoing waves 45 and extended 0x4C positions never leak onto /delta7 (AG-01/AG-03)',
+            chat.join() === '1901341209030000064c006500670065006e0064000a680065006c006c006f0020007400650061006d00' &&
+            wave.length === 0 && ext30Sent.length === 0 &&
+            pos.join() === '10090302640038ffdc0500000000' && death.join() === '10090304000000', [chat, wave, ext30Sent, pos, death].join(' | '));
         p.got.length = 0;
         p.relay.send(lmChat(102, 0, 'Legend: Need help'));
         p.relay.send(lmChat(101, 5, 'Legend: just you'));
@@ -7216,7 +7223,7 @@ pending.push((async () => {
         /* the socket drops after its registration: the usual reconnect, again to /delta7; the old one is stale */
         s0.readyState = 3; s0.onclose!();
         p.fire(5000);
-        const s1 = p.made[1]!;
+        const s1 = p.made[p.made.length - 1]!;
         p.got.length = 0;
         const before = s0.sent.length;
         p.recv(s0, fr.toString('hex'));
@@ -7314,12 +7321,15 @@ pending.push((async () => {
         const altRetry = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop()!;
         p.open(altRetry);
         const toastAfterOpen = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
+        /* AG-01: wave before opcode 0 is rejected even in full failover; once opcode 0 arrives, registered room sends waves */
+        p.relay.send(lmWave());
+        const preIdWaveBlocked = !altRetry.sent.some((b) => hex(b).indexOf('2d') === 0);
         p.recv(altRetry, '00f9010000'); /* altPid = 505 */
         p.relay.send(lmPos());
         p.relay.send(lmChat(101, 0, 'Legend: alt works'));
         p.relay.send(lmWave());
         const altHex = altRetry.sent.map(hex);
-        const fullOut = altHex.some((h) => h.indexOf('1ef9010000') === 0) && altHex.some((h) => h.indexOf('6465f9010000') === 0) && altHex.some((h) => h.indexOf('2df901f901') === 0);
+        const fullOut = preIdWaveBlocked && altHex.some((h) => h.indexOf('1ef9010000') === 0) && altHex.some((h) => h.indexOf('6465f9010000') === 0) && altHex.some((h) => h.indexOf('2df901f901') === 0);
         p.got.length = 0;
         p.recv(altRetry, '6465780300000000000042006f0062003a00200068006900');
         const fullIn = p.got.length === 1 && p.got[0]!.slice(0, 4) === '6465';
@@ -7677,29 +7687,47 @@ pending.push((async () => {
         const nNoAltBefore = pNoAlt.made[0]!.sent.length;
         const noAltBlocked = sendWave(pNoAlt.relay, w9) === null && pNoAlt.made[0]!.sent.length === nNoAltBefore;
 
-        /* Fresh w9 when ready sends ONLY to Agile s1 with receipt { route: 'agile', senderID: 501 } & zero false primary failover */
+        /* AG-01: Fresh waves 4..11 when ready send ONLY to Agile s1 with receipt { route: 'agile', senderID: 501 } & zero primary traffic */
+        const w4 = mkW(4242, 4, 155, 16);
+        const w5 = mkW(4242, 5, 155, 16);
+        const w8 = mkW(4242, 8, 155, 16);
+        const r4 = sendWave(p.relay, w4);
+        const r5 = sendWave(p.relay, w5);
+        const r8 = sendWave(p.relay, w8);
         const receipt = sendWave(p.relay, w9);
-        const sentFreshOk = !!receipt && receipt.route === 'agile' && receipt.senderID === 501 &&
-            s1.sent.some((b) => hex(b).indexOf('2df501f50109') === 0) && !s0.sent.some((b) => hex(b).indexOf('2d') === 0);
+        const s0HasAnyWave = s0.sent.some((b) => hex(b).indexOf('2d') === 0);
+        const sentFreshOk = !!r4 && r4.route === 'agile' && r4.senderID === 501 &&
+            !!r5 && r5.route === 'agile' && !!r8 && r8.route === 'agile' &&
+            !!receipt && receipt.route === 'agile' && receipt.senderID === 501 &&
+            s1.sent.some((b) => hex(b).indexOf('2df501f50104') === 0) &&
+            s1.sent.some((b) => hex(b).indexOf('2df501f50109') === 0) && !s0HasAnyWave;
+        /* Also test app-less raw p.relay.send(w4) directly never leaks to s0 when altUrl='' */
+        pNoAlt.relay.send(w4);
+        const rawW4Blocked = pNoAlt.made[0]!.sent.length === nNoAltBefore;
         p.fire(6001);
         const noFalseFailover = (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === false && s0.readyState === 1;
 
-        /* TAC-F04: No PID rewriting on wire; primary never delivers Legend tactical 9..11; Agile delivers raw 501/4242 cleanly */
-        const evLog: Array<{ data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number }> = [];
+        /* TAC-F04 + AG-01: Primary only receives 4..8 (drops 9..11); Agile receives 4..11 with raw sender PID */
+        const evLog: Array<{ data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number; lmExtPosOnly?: boolean }> = [];
         const prevOnmsg = p.relay.onmessage;
         (p.relay as unknown as { onmessage: ((ev: { data: ArrayBuffer }) => void) | null }).onmessage = (ev: { data: ArrayBuffer }) => {
-            evLog.push(ev as { data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number });
+            evLog.push(ev as { data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number; lmExtPosOnly?: boolean });
         };
         p.recv(s0, hex(mkW(888, 9, 10, 20))); /* tactical type 9 on primary -> dropped! */
-        p.recv(s1, hex(mkW(601, 4, 50, 60))); /* standard wave on alt while masterOpen -> dropped! */
+        p.recv(s0, hex(mkW(777, 4, 30, 40))); /* legacy receive-only wave 4 on primary -> primary! */
+        p.recv(s1, hex(mkW(601, 4, 50, 60))); /* plain wave 4 on Agile while masterOpen -> agile! */
         p.recv(s1, hex(mkW(501, 9, 155, 16))); /* own Agile echo (501) */
         p.recv(s1, hex(mkW(4242, 9, 155, 16))); /* DIFFERENT Rust peer whose PID 4242 == Delta PID! */
         p.recv(s1, hex(mkW(4242, 9, 155, 16))); /* exact duplicate from 4242 */
         p.relay.onmessage = prevOnmsg;
-        const routesClean = evLog.length === 3 && evLog.every((e) => e.lmRoute === 'agile') &&
-            new DataView(evLog[0]!.data).getUint16(1, true) === 501 && new DataView(evLog[1]!.data).getUint16(1, true) === 4242;
+        const routesClean = evLog.length === 5 &&
+            evLog[0]!.lmRoute === 'primary' && new DataView(evLog[0]!.data).getUint8(5) === 4 &&
+            evLog[1]!.lmRoute === 'agile' && new DataView(evLog[1]!.data).getUint16(1, true) === 601 &&
+            evLog[2]!.lmRoute === 'agile' && new DataView(evLog[2]!.data).getUint16(1, true) === 501 &&
+            evLog[3]!.lmRoute === 'agile' && new DataView(evLog[3]!.data).getUint16(1, true) === 4242 &&
+            evLog[4]!.lmRoute === 'agile' && new DataView(evLog[4]!.data).getUint16(1, true) === 4242;
 
-        /* app-ppv7 with real relay receipt + namespace-safe own-echo suppression + invalid explicit coordinate rejection (TAC-F03/F04/F05) */
+        /* app-ppv7 with real relay receipt + namespace-safe own-echo suppression + sendTeamWave + invalid explicit coordinate rejection (TAC-F03/F04/F05 + AG-01/02) */
         const ppv7Src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
         const ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
         let curSess = 'live';
@@ -7707,31 +7735,131 @@ pending.push((async () => {
             Waves: [] as Array<{ x: number; y: number; color: string }>, _lmPings: [] as Array<{ x: number; y: number; type: number; label: string; color: string }>,
             sendWaves(this: { Waves: Array<{ x: number; y: number; color: string }> }, x: number, y: number, color: string) { this.Waves.push({ x, y, color }); } };
         const appObj = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT',
-            'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+            'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
                 .map((n) => ast.symbol('application/' + n)).join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
             { legendmod: lmFake, LM: lmFake, ogarioWS: p.relay, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } },
             lmFake, lmFake, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess,
             (k: string) => k === 'game2.ctxAttack' ? 'Attack' : k === 'game2.ctxFight' ? 'Fight' : k === 'game2.ctxRun' ? 'Run' : k
         ), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#33aaff' }], _lmWaveSent: [], _lmWaveRecv: [] }) as unknown as {
+            sendTeamWave(x?: number, y?: number): void;
             sendTeamPing(t: number, x?: number, y?: number): void;
             handleMessage(ev: unknown): void;
             lmWaveStats(): { sent: number; notSent: number; ownEcho: number; duplicate: number; shown: number };
         };
+        appObj.sendTeamWave(NaN, 15); /* explicit NaN MUST reject rather than falling back to cursorX/Y */
+        appObj.sendTeamWave(77, 88);  /* valid captured right-click wave 4 -> sends ONLY via Agile s1 */
         appObj.sendTeamPing(9, NaN, 20); /* explicit NaN MUST reject rather than falling back to cursorX/Y */
         appObj.sendTeamPing(9, 55, 66);  /* valid captured right-click -> sends via p.relay.sendWaveNow (agile, senderID=501) */
-        appObj.handleMessage(evLog[0]);   /* own Agile echo (501) -> suppressed! */
-        appObj.handleMessage(evLog[1]);   /* different Rust peer whose PID 4242 == Delta PID -> SHOWN! */
-        appObj.handleMessage(evLog[2]);   /* duplicate from 4242 -> suppressed! */
+        appObj.handleMessage(evLog[1]);   /* plain wave 4 from Agile 601 -> SHOWN! */
+        appObj.handleMessage(evLog[2]);   /* own Agile echo (501) -> suppressed! */
+        appObj.handleMessage(evLog[3]);   /* different Rust peer whose PID 4242 == Delta PID -> SHOWN! */
+        appObj.handleMessage(evLog[4]);   /* duplicate from 4242 -> suppressed! */
         curSess = 'practice';
         appObj.sendTeamPing(11, 77, 88); /* suppressed in practice! */
+        appObj.sendTeamWave(77, 88);     /* suppressed in practice! */
         const wst = appObj.lmWaveStats();
-        const appPingsOk = lmFake.Waves.length === 2 && lmFake._lmPings.length === 2 &&
+        const appPingsOk = lmFake.Waves.length === 4 && lmFake._lmPings.length === 2 &&
+            lmFake.Waves[0]!.x === 77 && lmFake.Waves[0]!.y === 88 &&
             lmFake._lmPings[0]!.label === 'Attack' && lmFake._lmPings[0]!.color === '#ff4d4f' && lmFake._lmPings[0]!.x === 55 && lmFake._lmPings[0]!.y === 66 &&
-            wst.sent === 1 && wst.ownEcho === 1 && wst.duplicate === 1 && wst.shown === 1;
+            wst.sent === 2 && wst.ownEcho === 1 && wst.duplicate === 1 && wst.shown === 2 && !s0.sent.some((b) => hex(b).indexOf('2d') === 0);
 
-        check('#181 TAC-F01..F05: no delayed replay, room gate, no primary/altUrl leak, sendWaveNow receipt, namespace-safe echo vs peer PID collision, invalid point rejection',
-            s0Untouched && altLazyOpened && noDelayedWave && badRejected && noAltBlocked && sentFreshOk && noFalseFailover && routesClean && appPingsOk,
-            JSON.stringify({ s0Untouched, altLazyOpened, noDelayedWave, badRejected, noAltBlocked, sentFreshOk, noFalseFailover, routesClean, appPingsOk, wst, pings: lmFake._lmPings }));
+        check('#181 TAC-F01..F05 + AG-01: all waves 4..11 Agile-only, room gate, zero primary/altUrl leak, sendTeamWave coords, namespace-safe echo vs peer PID collision',
+            s0Untouched && altLazyOpened && noDelayedWave && badRejected && noAltBlocked && rawW4Blocked && sentFreshOk && noFalseFailover && routesClean && appPingsOk,
+            JSON.stringify({ s0Untouched, altLazyOpened, noDelayedWave, badRejected, noAltBlocked, rawW4Blocked, sentFreshOk, noFalseFailover, routesClean, appPingsOk, wst, pings: lmFake._lmPings }));
+    }
+    {
+        /* 12. #181 AG-03 & AG-04: Extended 0x4C op 30 routes ONLY via Agile, reconciles verified Delta owner without ghost teammate, and Delta primary enforces legacy allowlist */
+        const p = page(false), s0 = p.made[0]!;
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* own deltaPid = 4242 */
+        const mkRoom = (s: string): ArrayBuffer => {
+            const b = new ArrayBuffer(1 + s.length * 2), v = new DataView(b);
+            v.setUint8(0, 16);
+            for (let i = 0; i < s.length; i++) v.setUint16(1 + i * 2, s.charCodeAt(i), true);
+            return b;
+        };
+        const mkExt30 = (pid: number, slots: Array<{ slot: number; x: number; y: number; mass: number; nick: string }>): ArrayBuffer => {
+            let extra = 3;
+            for (const sl of slots) extra += 14 + sl.nick.length * 2;
+            const b = new ArrayBuffer(17 + extra), v = new DataView(b);
+            v.setUint8(0, 30); v.setUint32(1, pid, true);
+            v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1200, true);
+            v.setUint8(17, 0x4C); v.setUint8(18, 1); v.setUint8(19, slots.length);
+            let off = 20;
+            for (const sl of slots) {
+                v.setUint8(off, sl.slot); v.setInt32(off + 1, sl.x, true); v.setInt32(off + 5, sl.y, true);
+                v.setUint32(off + 9, sl.mass, true); v.setUint8(off + 13, sl.nick.length); off += 14;
+                for (let ci = 0; ci < sl.nick.length; ci++, off += 2) v.setUint16(off, sl.nick.charCodeAt(ci), true);
+            }
+            return b;
+        };
+        const mkPlain30 = (pid: number, x: number, y: number, mass: number): ArrayBuffer => {
+            const b = new ArrayBuffer(17), v = new DataView(b);
+            v.setUint8(0, 30); v.setUint32(1, pid, true);
+            v.setInt32(5, x, true); v.setInt32(9, y, true); v.setUint32(13, mass, true);
+            return b;
+        };
+
+        p.relay.send(mkRoom('ag03room'));
+        const s0PreExt = s0.sent.length;
+        /* Plain 17-byte 30 still goes via Delta s0 ONLY; extended 0x4C 30 lazily opens Agile and NEVER touches s0 */
+        p.relay.send(mkPlain30(4242, 300, 400, 900));
+        const extNonEmpty = mkExt30(4242, [{ slot: 2, x: 900, y: 1400, mass: 350, nick: 'Unit2' }]);
+        const extEmpty = mkExt30(4242, []);
+        p.relay.send(extNonEmpty);
+        const s1 = p.made[1];
+        const lazyAltOk = p.made.length === 2 && !!s1 && s1.url === 'wss://api.legendmod.ml/team-ws';
+        if (s1) { p.open(s1); p.recv(s1, '00f5010000'); } /* own altPid = 501 */
+        const s0BeforeSend = s0.sent.length;
+        p.relay.send(extNonEmpty);
+        p.relay.send(extEmpty);
+        /* Unrelated / unknown opcode 77 and op 43/44 must NEVER leave onto Delta s0 */
+        p.relay.send(new Uint8Array([77, 1, 2, 3]).buffer);
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        /* Truncated op 30 (19 bytes) dropped everywhere */
+        const trunc30 = new Uint8Array(19); trunc30[0] = 30;
+        p.relay.send(trunc30.buffer);
+        const s0AllPlainOnly = s0.sent.slice(s0PreExt).every((b) => {
+            if (typeof b === 'number' || typeof b === 'string') return true;
+            const dv = new DataView(b as ArrayBuffer);
+            const op = dv.getUint8(0);
+            return op !== 43 && op !== 44 && op !== 45 && !(op === 30 && dv.byteLength !== 17) && op !== 77;
+        }) && s0.sent.length === s0BeforeSend;
+        const s1SentHex = s1 ? s1.sent.map(hex) : [];
+        const altAliasAndExtOk = s1SentHex.some((h) => h.indexOf('2c' + '92100000') === 0) &&
+            s1SentHex.some((h) => h.indexOf('1ef5010000') === 0 && h.length > 34) &&
+            s1SentHex.some((h) => h.indexOf('1ef5010000') === 0 && h.length === 40);
+
+        /* Incoming verification: register peer Delta 777 on s0, receive dual op16 [rust 888, delta 777] on s1,
+         * and collide unverified rust 777 on s1 -> ONLY verified rust 888 resolves to owner 777! */
+        const C = (p.win as { lmPpv7Codec: { v7Players(r: unknown): ArrayBuffer | null } }).lmPpv7Codec;
+        const b777 = C.v7Players({ playerID: 777, clientID: 0, nick: 'Peer', customSkin: '' });
+        if (b777) p.recv(s0, hex(b777));
+        const pair = new Uint8Array([
+            16,
+            0x78, 0x03, 8, 2,
+            0x09, 0x03, 8, 2,
+            0, 0
+        ]);
+        const delivered: Array<{ data: ArrayBuffer; lmRoute?: string; lmAltColorPid?: number; lmExtPosOnly?: boolean }> = [];
+        p.relay.onmessage = (ev: { data: ArrayBuffer }) => { delivered.push(ev as typeof delivered[number]); };
+        /* Malformed op 30 (len 21) on s0 -> blocked; valid plain 17 on s0 -> delivered */
+        const bad21 = new Uint8Array(21); bad21[0] = 30;
+        p.recv(s0, hex(bad21.buffer));
+        p.recv(s0, hex(mkPlain30(777, 111, 222, 500)));
+        if (s1) {
+            p.recv(s1, hex(pair.buffer)); /* maps rustPid 888 -> deltaPid 777 */
+            delivered.length = 1; /* keep the primary plain30, isolate the incoming op30 checks next */
+            p.recv(s1, hex(mkExt30(777, [{ slot: 2, x: 50, y: 60, mass: 120, nick: 'FakeCol' }]))); /* unverified numeric collision 777 -> DROPPED */
+            p.recv(s1, hex(mkExt30(888, [{ slot: 2, x: 777, y: 888, mass: 450, nick: 'RealMb' }]))); /* verified alias 888 -> DELIVERED for owner 777! */
+        }
+        const recvIsolationOk = delivered.length === 2 &&
+            !('lmExtPosOnly' in delivered[0]!) &&
+            delivered[1]!.lmRoute === 'agile' && delivered[1]!.lmAltColorPid === 777 && delivered[1]!.lmExtPosOnly === true;
+
+        check('#181 AG-03 & AG-04: 0x4C multibox Agile-only with verified alias reconciliation, empty clear, no ghost peer/numeric collision, strict Delta allowlist',
+            lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk,
+            JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, deliveredCount: delivered.length, s1SentHex }));
     }
 })();
 
@@ -9023,11 +9151,13 @@ pending.push((async () => {
     const partySent = sent('server change: an agar.io party', '#0');
     check('relay fix 3: a server change sends the new room 9 with its region 17 and mode 18 (not only at the next Play)',
         roomFirst(partySent) && roomFirst(elSent), JSON.stringify({ partySent, elSent }));
-    /* the waves of the inner reopen: the one before the new ID (opcode 0) is not sent with the old 4242, the one after carries 4343 twice */
+    /* Under AG-01, no outgoing waves (opcode 45) ever touch the Delta /ws socket, before OR after opcode 0;
+     * position 30 after the new ID carries 4343 (f710) */
     const dropFrames = framesOf('inner socket drop'), beforeAt = dropFrames.indexOf('-- wave before the ID'), afterAt = dropFrames.indexOf('-- wave after the ID');
-    const wavesBefore = dropFrames.slice(beforeAt, afterAt).filter((f) => f.indexOf('#1 > 2d') === 0), wavesAfter = dropFrames.slice(afterAt).filter((f) => f.indexOf('#1 > 2d') === 0);
-    check('relay fix 6: after an inner reopen a wave 45 sent before the new ID is not sent with the previous connection\'s ID; after the ID it carries the new one (4343) twice',
-        beforeAt >= 0 && afterAt > beforeAt && wavesBefore.length === 0 && wavesAfter.length === 1 && wavesAfter[0]!.slice(5, 15) === '2d' + 'f710' + 'f710', JSON.stringify({ wavesBefore, wavesAfter }));
+    const wavesOnPrimary = dropFrames.filter((f) => f.indexOf('#1 > 2d') === 0);
+    const posAfterOnPrimary = dropFrames.slice(beforeAt).filter((f) => f.indexOf('#1 > 1ef7100000') === 0);
+    check('relay fix 6: neither before nor after an inner reopen do waves 45 touch Delta /ws (AG-01); plain position 30 after the ID carries the new ID (4343)',
+        beforeAt >= 0 && afterAt > beforeAt && wavesOnPrimary.length === 0 && posAfterOnPrimary.length === 1, JSON.stringify({ wavesOnPrimary, posAfterOnPrimary }));
     /* the quadrant answer 42 the same way (the real packetForSocket): our ID at 1 is the socket's, the requester at 3 kept */
     let q42 = '';
     try {
