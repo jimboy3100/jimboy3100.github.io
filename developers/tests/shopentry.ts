@@ -4911,12 +4911,16 @@ async function runRest(): Promise<void> {
         const repeatFreeSwitch = specialEffectPlayers['ShopTester'] === 'SantaHat' && animatedSkins['ShopTester'] === null &&
             !!(animatedSkins['bomb'] as { id?: string })?.id && !!(animatedSkins['legend_clan'] as { id?: string })?.id;
 
-        /* Clan tag entitlement check via app._lmCanUseSpecialEffect */
-        const appRef = shopCtx.application as { _lmCanUseSpecialEffect(id: string): boolean };
+        /* Clan tag entitlement check via app._lmCanUseSpecialEffect + ChristmasHat parity with Hat */
+        const appRef = shopCtx.application as { _lmCanUseSpecialEffect(id: string): boolean; _lmIsSpfxIdValid(id: string): boolean };
         nickVal = 'Shop℄'; clanVal = 'ZZX';
-        const clanAllowed = appRef._lmCanUseSpecialEffect('Hat');
+        const clanAllowed = appRef._lmCanUseSpecialEffect('Hat') && appRef._lmCanUseSpecialEffect('ChristmasHat');
         clanVal = 'WRONG';
-        const wrongClanBlocked = !appRef._lmCanUseSpecialEffect('Hat') && appRef._lmCanUseSpecialEffect('bomb') && appRef._lmCanUseSpecialEffect('Byzantium');
+        const wrongClanBlocked = !appRef._lmCanUseSpecialEffect('Hat') && !appRef._lmCanUseSpecialEffect('ChristmasHat') &&
+            appRef._lmIsSpfxIdValid('ChristmasHat') &&
+            rd('LMexpress/shop/shop.js').indexOf('name="ChristmasHat"') !== -1 &&
+            rd('LMexpress/engine/core/world/cell-model.js').indexOf('iconSpecialSkinEffectsChristmasHat') !== -1 &&
+            appRef._lmCanUseSpecialEffect('bomb') && appRef._lmCanUseSpecialEffect('Byzantium');
 
         check('#182 shopscript + team-panels + app-ppv7 spfc: storage-resilient Use/Stop, immediate local visual without ogarioWS, entitlement checks, animated->static safety, zero chat/Socket3 leaks',
             freeWithStorageErr && stopWithStorageErr && premiumBlocked && premiumWithLic && animUsed && repeatFreeSwitch &&

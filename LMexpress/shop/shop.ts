@@ -169,6 +169,7 @@
 
     '<div id="imgur" class="skins-wrapper">' +
 		'<div class="skin-box"><img class="lazy" name="Hat" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHat3.png"></div>' +
+		'<div class="skin-box"><img class="lazy" name="ChristmasHat" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsChristmasHat.png"></div>' +
         '<div class="skin-box"><img class="lazy" name="JellyFish" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJellyFish.png"></div>' +
         '<div class="skin-box"><img class="lazy" name="King" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsCrown.png"></div>' +
 		'<div class="skin-box"><img class="lazy" name="Smoke" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSmoke.png"></div>' +

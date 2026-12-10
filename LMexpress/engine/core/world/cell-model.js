@@ -326,6 +326,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                     //style.drawImage(iconSpecialSkinEffectsHat3, this.x - 1/2 * y, this.y - y, y, y); //top middle 1/2 size 
                     // the bigger the -y, the upper it draws
                 }
+                else if (first === "ChristmasHat" || second === "ChristmasHat") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChristmasHat", this.x - 0.42 * y, this.y - 1.26 * y, 0.9 * y, 1.265 * y, style, preview);
+                }
                 else if (first === "JellyFish" || second === "JellyFish") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsJellyFish", this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsJellyFish, this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y);

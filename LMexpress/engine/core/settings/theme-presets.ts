@@ -1136,6 +1136,7 @@ var lmSpecialStaticReady: (name: string, img: unknown) => boolean;
     }
     var lmSpecialStaticAssets: Readonly<Partial<Record<LmSpecialIconName, LmSpecialStaticAsset>>> = Object.freeze({
         iconSpecialSkinEffectsHat3: { w: 640, h: 640, blob: 'b94b42c3dea7d309db0c35efb9621ec005966a2c' },
+        iconSpecialSkinEffectsChristmasHat: { w: 513, h: 721, blob: 'a079c97314c8209d80a0cb6f8905e83cf57b2f73' },
         iconSpecialSkinEffectsCrown: { w: 512, h: 512, blob: 'f3e5db647f032dbbca3d9aa4c86ecfd1aca1f9d6' },
         iconSpecialSkinEffectsGladiator: { w: 969, h: 914, blob: 'aa3ef9beb1c64c20f85d66a1e04716327fc44c3b' },
         iconSpecialSkinEffectsBabyBoss: { w: 621, h: 733, blob: '93a9b398ef768312613df315387749941601c5b9' },

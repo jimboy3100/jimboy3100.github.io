@@ -1386,7 +1386,7 @@ interface Window {
 type LmSpecialIconName =
     'iconSpecialSkinEffectsAbsolutVodka' | 'iconSpecialSkinEffectsBabyBoss' | 'iconSpecialSkinEffectsBabyBoss1' |
     'iconSpecialSkinEffectsBird' | 'iconSpecialSkinEffectsBobMarley' | 'iconSpecialSkinEffectsButterfly' |
-    'iconSpecialSkinEffectsByzantium' | 'iconSpecialSkinEffectsChemistry' | 'iconSpecialSkinEffectsChristmasTree' |
+    'iconSpecialSkinEffectsByzantium' | 'iconSpecialSkinEffectsChemistry' | 'iconSpecialSkinEffectsChristmasHat' | 'iconSpecialSkinEffectsChristmasTree' |
     'iconSpecialSkinEffectsClose' | 'iconSpecialSkinEffectsCoffee' | 'iconSpecialSkinEffectsCrown' |
     'iconSpecialSkinEffectsDdev' | 'iconSpecialSkinEffectsDeadTable' | 'iconSpecialSkinEffectsEagle' |
     'iconSpecialSkinEffectsEarth' | 'iconSpecialSkinEffectsEinstein' | 'iconSpecialSkinEffectsFootStep' |

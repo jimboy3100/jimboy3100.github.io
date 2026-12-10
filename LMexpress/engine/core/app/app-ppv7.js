@@ -1417,7 +1417,7 @@
         _lmSpfxCatalogReady() {
             if (!this._lmSpfxCatalog) {
                 var map = Object.create(null);
-                var names = 'AbsolutVodka BabyBoss Bird BobMarley Butterfly Byzantium Chemistry ChristmasTree Close Coffee Ddev DeadTable Eagle Earth Einstein Flag4July FootStep Forever Forever2 Forever3 Forward Gladiator HappyNewYear Hat Heart Hero Hero1 Hero2 Japan Japan2 JellyFish Kebab Key King LegendClan LegendHeroes Mask Meditation MetalOfHonor Moderator Mouse PanicAtDisco PeaceMaker Police Police2 RedArrow SantaHat Shiro Smoke Splash SunGlasses Survivor Sword ThanksGivings Tiger Turtle Unrest USA Vip WhiteArrow Youtube'.split(' ');
+                var names = 'AbsolutVodka BabyBoss Bird BobMarley Butterfly Byzantium Chemistry ChristmasHat ChristmasTree Close Coffee Ddev DeadTable Eagle Earth Einstein Flag4July FootStep Forever Forever2 Forever3 Forward Gladiator HappyNewYear Hat Heart Hero Hero1 Hero2 Japan Japan2 JellyFish Kebab Key King LegendClan LegendHeroes Mask Meditation MetalOfHonor Moderator Mouse PanicAtDisco PeaceMaker Police Police2 RedArrow SantaHat Shiro Smoke Splash SunGlasses Survivor Sword ThanksGivings Tiger Turtle Unrest USA Vip WhiteArrow Youtube'.split(' ');
                 for (var i = 0; i < names.length; i++)
                     map[names[i]] = true;
                 this._lmSpfxCatalog = map;
