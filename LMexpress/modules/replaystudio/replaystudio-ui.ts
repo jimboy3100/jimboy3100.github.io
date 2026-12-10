@@ -17,8 +17,8 @@
         recKeys = C.recKeys, recArr = C.recArr, liveKey = C.liveKey, inReplay = C.inReplay,
         serverLabel = C.serverLabel, fmtTime = C.fmtTime, fmtMass = C.fmtMass, fmtBytes = C.fmtBytes, tAt = C.tAt, shownPos = C.shownPos,
         seekTo = C.seekTo, seekTime = C.seekTime, stepPacket = C.stepPacket, play = C.play, pause = C.pause, setSpeed = C.setSpeed,
-        makeClip = C.makeClip, memoryFile = C.memoryFile, unpackPackets = C.unpackPackets, lmFileParts = C.lmFileParts, buildEntry = C.buildEntry, libPut = C.libPut,
-        libList = C.libList, libGet = C.libGet, libDelete = C.libDelete, libUpdateMeta = C.libUpdateMeta, libError = C.libError,
+        makeClip = C.makeClip, memoryFile = C.memoryFile, memoryFileCooperative = C.memoryFileCooperative, unpackPackets = C.unpackPackets, lmFileParts = C.lmFileParts, lmFilePartsCooperative = C.lmFilePartsCooperative, fileSpec = C.fileSpec, buildEntry = C.buildEntry, libPut = C.libPut,
+        libList = C.libList, libGet = C.libGet, libDelete = C.libDelete, libUpdateMeta = C.libUpdateMeta, libError = C.libError, importError = C.importError,
         saveMemory = C.saveMemory, importFile = C.importFile,
         materialize = C.materialize, parseTags = C.parseTags, sortRecords = C.sortRecords, searchRecords = C.searchRecords,
         setProto = C.setProto, recProto = C.recProto, applyFx = C.applyFx, saveOpt = C.saveOpt, overlayClear = C.overlayClear,
@@ -34,7 +34,23 @@
         var list: readonly string[] | undefined = window.LM_REPLAY_PROTOCOLS;
         return !!(l && list && !inReplay() && typeof l.serverType === 'string' && list.indexOf(l.serverType) === -1);
     }
-    /* Export: a recording in memory, a library entry or a clip as a .lm file */
+    /* Export: a recording in memory, a library entry or a clip as a .lm file.
+     * Large recordings yield cooperatively between slices via lmFilePartsCooperative under one
+     * request generation (exportGeneration) so repeated clicks, window close or leaving to a
+     * live game supersede in-flight work cleanly (#136 J-09). */
+    var exportGeneration = 0;
+    function cancelExportJob() {
+        exportGeneration++;
+    }
+    function shouldCoopExport(packets: readonly DataView[]): boolean {
+        if (packets.length > 256) return true;
+        var bytes = 0;
+        for (var i = 0; i < packets.length; i++) {
+            bytes += packets[i] ? packets[i].byteLength : 0;
+            if (bytes > 262144) return true;
+        }
+        return false;
+    }
     function download(parts: string[], name: string) {
         var blob = new Blob(parts, { type: 'text/plain' }), url = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -51,17 +67,51 @@
             setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
         }
     }
+    function exportPartsFor(packets: DataView[], spec: unknown, side: RsStored | null | undefined, name: string, existingGen?: number) {
+        var gen = existingGen !== undefined ? existingGen : ++exportGeneration;
+        if (!shouldCoopExport(packets)) {
+            if (gen === exportGeneration) download(lmFileParts(packets, spec, side), name);
+            return;
+        }
+        var snapPackets = packets.slice();
+        var frozenSpecJson = JSON.stringify(fileSpec(spec, side));
+        lmFilePartsCooperative(snapPackets, frozenSpecJson, function () { return gen === exportGeneration; }).then(function (parts) {
+            if (gen !== exportGeneration) return;
+            download(parts, name);
+        }, function (e) {
+            if (e && (e as { lmStale?: unknown }).lmStale) return;
+            if (gen === exportGeneration) importError(e);
+        });
+    }
     function exportMemory(key: string) {
-        var parts = memoryFile(key);
-        if (parts) download(parts, String(key).replace(/\.lm$/i, ''));
+        var arr = recArr(key);
+        if (!arr) return;
+        var name = String(key).replace(/\.lm$/i, '');
+        var gen = ++exportGeneration;
+        if (!shouldCoopExport(arr)) {
+            var parts = memoryFile(key);
+            if (parts && gen === exportGeneration) download(parts, name);
+            return;
+        }
+        memoryFileCooperative(key, function () { return gen === exportGeneration; }).then(function (parts) {
+            if (gen !== exportGeneration || !parts) return;
+            download(parts, name);
+        }, function (e) {
+            if (e && (e as { lmStale?: unknown }).lmStale) return;
+            if (gen === exportGeneration) importError(e);
+        });
     }
     function exportLibrary(meta: RsRecord) {
+        var gen = ++exportGeneration;
         libGet(meta.id).then(function (o) {
+            if (gen !== exportGeneration) return;
             var packets = o.data && unpackPackets(o.data.buf, o.data.lens);
             if (!packets) { toast('error', T('badFile')); return; }
             /* packets came from o.data */
-            download(lmFileParts(packets, rsNeed(o.data).spec, rsNeed(o.data).side), meta.name);
-        }, libError);
+            exportPartsFor(packets, rsNeed(o.data).spec, rsNeed(o.data).side, meta.name, gen);
+        }, function (e) {
+            if (gen === exportGeneration) libError(e);
+        });
     }
     /* W: set by build(); code that runs after it (and the window's handlers) reads it with rsNeed */
     var W: RsWin | null = null, uiTimer = 0, libCache: RsRecord[] = [], libState = 'idle';
@@ -446,7 +496,7 @@
         r2.appendChild(btn(function () { return '[ ' + T('inPt'); }, K('inTitle'), function () { P.inMs = tAt(P.pos); if (P.outMs != null && P.outMs <= P.inMs) P.outMs = null; ui(); }));
         r2.appendChild(btn(function () { return T('outPt') + ' ]'; }, K('outTitle'), function () { P.outMs = tAt(P.pos); if (P.inMs != null && P.inMs >= P.outMs) P.inMs = null; ui(); }));
         r2.appendChild(btn('\u2715[]', '', function () { P.inMs = P.outMs = null; ui(); }));
-        r2.appendChild(btn(K('clipX'), '', function () { var c = makeClip(); if (c) download(lmFileParts(c.packets, c.spec, c.side), c.name); }));
+        r2.appendChild(btn(K('clipX'), '', function () { var c = makeClip(); if (c) exportPartsFor(c.packets, c.spec, c.side, c.name); }));
         W.recClipB = btn('\ud83c\udfac', K('recClip'), toggleVideoClip);
         r2.appendChild(W.recClipB);
         r2.appendChild(btn(K('clipL'), '', function () {
@@ -633,6 +683,7 @@
         deactivateView();
         libraryGeneration++;
         clearDeleteArm();
+        if (typeof cancelExportJob === 'function') cancelExportJob();
         if (typeof stopVideoClip === 'function') stopVideoClip(true);
         if (typeof smartRamp !== 'undefined' && smartRamp) { smartRamp = false; if (typeof P !== 'undefined' && P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true); }
         if (W) W.style.display = 'none';
@@ -643,7 +694,10 @@
             smartRamp = false;
             if (P.speed !== rampSavedSpeed) setSpeed(rampSavedSpeed, true);
         }
-        if (reason === 'left') stopVideoClip(true);
+        if (reason === 'left') {
+            if (typeof cancelExportJob === 'function') cancelExportJob();
+            stopVideoClip(true);
+        }
     }
     function isShown() { return !!(W && W.style.display !== 'none'); }
     /* another recording shown: its bookmarks are drawn again */

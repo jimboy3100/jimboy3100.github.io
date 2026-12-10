@@ -14,7 +14,7 @@
         return;
     /* the core's parts (C.REC, C.tab and C.selGen are read live, never copied) */
     var C = core;
-    var T = C.T, K = C.K, toast = C.toast, rsNeed = C.need, isNum = C.isNum, P = C.P, OPT = C.OPT, KIND = C.KIND, VIEWS = C.VIEWS, SPEEDS = C.SPEEDS, FX = C.FX, urlJob = C.urlJob, ui = C.ui, select = C.select, setTab = C.setTab, close = C.close, refreshRec = C.refreshRec, recKeys = C.recKeys, recArr = C.recArr, liveKey = C.liveKey, inReplay = C.inReplay, serverLabel = C.serverLabel, fmtTime = C.fmtTime, fmtMass = C.fmtMass, fmtBytes = C.fmtBytes, tAt = C.tAt, shownPos = C.shownPos, seekTo = C.seekTo, seekTime = C.seekTime, stepPacket = C.stepPacket, play = C.play, pause = C.pause, setSpeed = C.setSpeed, makeClip = C.makeClip, memoryFile = C.memoryFile, unpackPackets = C.unpackPackets, lmFileParts = C.lmFileParts, buildEntry = C.buildEntry, libPut = C.libPut, libList = C.libList, libGet = C.libGet, libDelete = C.libDelete, libUpdateMeta = C.libUpdateMeta, libError = C.libError, saveMemory = C.saveMemory, importFile = C.importFile, materialize = C.materialize, parseTags = C.parseTags, sortRecords = C.sortRecords, searchRecords = C.searchRecords, setProto = C.setProto, recProto = C.recProto, applyFx = C.applyFx, saveOpt = C.saveOpt, overlayClear = C.overlayClear, overlayOn = C.overlayOn, cancelPendingSelection = C.cancelPendingSelection, libId = C.libId, isSaving = C.isSaving, forgetLib = C.forgetLib, backToGame = C.backToGame, paintGames = C.paintGames, analyticsFailed = C.analyticsFailed, analyticsRetry = C.analyticsRetry;
+    var T = C.T, K = C.K, toast = C.toast, rsNeed = C.need, isNum = C.isNum, P = C.P, OPT = C.OPT, KIND = C.KIND, VIEWS = C.VIEWS, SPEEDS = C.SPEEDS, FX = C.FX, urlJob = C.urlJob, ui = C.ui, select = C.select, setTab = C.setTab, close = C.close, refreshRec = C.refreshRec, recKeys = C.recKeys, recArr = C.recArr, liveKey = C.liveKey, inReplay = C.inReplay, serverLabel = C.serverLabel, fmtTime = C.fmtTime, fmtMass = C.fmtMass, fmtBytes = C.fmtBytes, tAt = C.tAt, shownPos = C.shownPos, seekTo = C.seekTo, seekTime = C.seekTime, stepPacket = C.stepPacket, play = C.play, pause = C.pause, setSpeed = C.setSpeed, makeClip = C.makeClip, memoryFile = C.memoryFile, memoryFileCooperative = C.memoryFileCooperative, unpackPackets = C.unpackPackets, lmFileParts = C.lmFileParts, lmFilePartsCooperative = C.lmFilePartsCooperative, fileSpec = C.fileSpec, buildEntry = C.buildEntry, libPut = C.libPut, libList = C.libList, libGet = C.libGet, libDelete = C.libDelete, libUpdateMeta = C.libUpdateMeta, libError = C.libError, importError = C.importError, saveMemory = C.saveMemory, importFile = C.importFile, materialize = C.materialize, parseTags = C.parseTags, sortRecords = C.sortRecords, searchRecords = C.searchRecords, setProto = C.setProto, recProto = C.recProto, applyFx = C.applyFx, saveOpt = C.saveOpt, overlayClear = C.overlayClear, overlayOn = C.overlayOn, cancelPendingSelection = C.cancelPendingSelection, libId = C.libId, isSaving = C.isSaving, forgetLib = C.forgetLib, backToGame = C.backToGame, paintGames = C.paintGames, analyticsFailed = C.analyticsFailed, analyticsRetry = C.analyticsRetry;
     /* a text by its full key (the Match history, Dashboard and Heatmaps view names) */
     function TF(k) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
     /* the live server's games are not recorded (Sigmally, Senpa: not in LM_REPLAY_PROTOCOLS, see
@@ -24,7 +24,25 @@
         var list = window.LM_REPLAY_PROTOCOLS;
         return !!(l && list && !inReplay() && typeof l.serverType === 'string' && list.indexOf(l.serverType) === -1);
     }
-    /* Export: a recording in memory, a library entry or a clip as a .lm file */
+    /* Export: a recording in memory, a library entry or a clip as a .lm file.
+     * Large recordings yield cooperatively between slices via lmFilePartsCooperative under one
+     * request generation (exportGeneration) so repeated clicks, window close or leaving to a
+     * live game supersede in-flight work cleanly (#136 J-09). */
+    var exportGeneration = 0;
+    function cancelExportJob() {
+        exportGeneration++;
+    }
+    function shouldCoopExport(packets) {
+        if (packets.length > 256)
+            return true;
+        var bytes = 0;
+        for (var i = 0; i < packets.length; i++) {
+            bytes += packets[i] ? packets[i].byteLength : 0;
+            if (bytes > 262144)
+                return true;
+        }
+        return false;
+    }
     function download(parts, name) {
         var blob = new Blob(parts, { type: 'text/plain' }), url = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -42,21 +60,65 @@
             setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
         }
     }
+    function exportPartsFor(packets, spec, side, name, existingGen) {
+        var gen = existingGen !== undefined ? existingGen : ++exportGeneration;
+        if (!shouldCoopExport(packets)) {
+            if (gen === exportGeneration)
+                download(lmFileParts(packets, spec, side), name);
+            return;
+        }
+        var snapPackets = packets.slice();
+        var frozenSpecJson = JSON.stringify(fileSpec(spec, side));
+        lmFilePartsCooperative(snapPackets, frozenSpecJson, function () { return gen === exportGeneration; }).then(function (parts) {
+            if (gen !== exportGeneration)
+                return;
+            download(parts, name);
+        }, function (e) {
+            if (e && e.lmStale)
+                return;
+            if (gen === exportGeneration)
+                importError(e);
+        });
+    }
     function exportMemory(key) {
-        var parts = memoryFile(key);
-        if (parts)
-            download(parts, String(key).replace(/\.lm$/i, ''));
+        var arr = recArr(key);
+        if (!arr)
+            return;
+        var name = String(key).replace(/\.lm$/i, '');
+        var gen = ++exportGeneration;
+        if (!shouldCoopExport(arr)) {
+            var parts = memoryFile(key);
+            if (parts && gen === exportGeneration)
+                download(parts, name);
+            return;
+        }
+        memoryFileCooperative(key, function () { return gen === exportGeneration; }).then(function (parts) {
+            if (gen !== exportGeneration || !parts)
+                return;
+            download(parts, name);
+        }, function (e) {
+            if (e && e.lmStale)
+                return;
+            if (gen === exportGeneration)
+                importError(e);
+        });
     }
     function exportLibrary(meta) {
+        var gen = ++exportGeneration;
         libGet(meta.id).then(function (o) {
+            if (gen !== exportGeneration)
+                return;
             var packets = o.data && unpackPackets(o.data.buf, o.data.lens);
             if (!packets) {
                 toast('error', T('badFile'));
                 return;
             }
             /* packets came from o.data */
-            download(lmFileParts(packets, rsNeed(o.data).spec, rsNeed(o.data).side), meta.name);
-        }, libError);
+            exportPartsFor(packets, rsNeed(o.data).spec, rsNeed(o.data).side, meta.name, gen);
+        }, function (e) {
+            if (gen === exportGeneration)
+                libError(e);
+        });
     }
     /* W: set by build(); code that runs after it (and the window's handlers) reads it with rsNeed */
     var W = null, uiTimer = 0, libCache = [], libState = 'idle';
@@ -587,7 +649,7 @@
             P.inMs = null; ui(); }));
         r2.appendChild(btn('\u2715[]', '', function () { P.inMs = P.outMs = null; ui(); }));
         r2.appendChild(btn(K('clipX'), '', function () { var c = makeClip(); if (c)
-            download(lmFileParts(c.packets, c.spec, c.side), c.name); }));
+            exportPartsFor(c.packets, c.spec, c.side, c.name); }));
         W.recClipB = btn('\ud83c\udfac', K('recClip'), toggleVideoClip);
         r2.appendChild(W.recClipB);
         r2.appendChild(btn(K('clipL'), '', function () {
@@ -826,6 +888,8 @@
         deactivateView();
         libraryGeneration++;
         clearDeleteArm();
+        if (typeof cancelExportJob === 'function')
+            cancelExportJob();
         if (typeof stopVideoClip === 'function')
             stopVideoClip(true);
         if (typeof smartRamp !== 'undefined' && smartRamp) {
@@ -846,8 +910,11 @@
             if (P.speed !== rampSavedSpeed)
                 setSpeed(rampSavedSpeed, true);
         }
-        if (reason === 'left')
+        if (reason === 'left') {
+            if (typeof cancelExportJob === 'function')
+                cancelExportJob();
             stopVideoClip(true);
+        }
     }
     function isShown() { return !!(W && W.style.display !== 'none'); }
     /* another recording shown: its bookmarks are drawn again */
