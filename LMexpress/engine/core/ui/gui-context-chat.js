@@ -602,15 +602,46 @@ function leftClickOpen3() {
     window.open(temp12, '_blank');
 }
 var _lmCtxOwner = null;
-function sendTeamContextCmd(pingType) {
+var _lmCtxOpenTimer = null;
+function cancelContextOpen() {
+    if (_lmCtxOpenTimer !== null)
+        clearTimeout(_lmCtxOpenTimer);
+    _lmCtxOpenTimer = null;
+    _lmCtxOwner = null;
+}
+function contextOwnerCurrent(o) {
+    if (!o)
+        return false;
     var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    var ownerOk = curSess !== 'practice' && curSess !== 'replay' && !!legendmod.play &&
-        (!_lmCtxOwner || (_lmCtxOwner.seq === (legendmod._connectSeq || 0) && _lmCtxOwner.sock === (legendmod.socket || null) && _lmCtxOwner.sess === curSess));
-    if (ownerOk && typeof application !== 'undefined' && application && typeof application.sendTeamPing === 'function') {
-        /* the spot that was right-clicked, not where the menu item is */
-        application.sendTeamPing(pingType, window._lmContextMenuX, window._lmContextMenuY);
+    if (curSess === 'practice' || curSess === 'replay' || !legendmod.play)
+        return false;
+    if ((legendmod._connectSeq || 0) !== o.seq || (legendmod.socket || null) !== o.sock || curSess !== o.sess)
+        return false;
+    if ((legendmod._lmLife || 0) !== o.life)
+        return false;
+    var curWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
+    if (curWs !== o.ws)
+        return false;
+    var curQuad = typeof legendmod.vnr === 'number' ? legendmod.vnr : -1;
+    if (curQuad !== o.quad)
+        return false;
+    if (typeof window.lmActiveUnit === 'function') {
+        var curAu = window.lmActiveUnit(true);
+        var curMb = curAu ? String(curAu.slotId || 0) + ':' + String(curAu.gen || 0) + ':' + String(curAu.life || 0) + ':' + String(curAu.lifeGen || 0) : '';
+        if (curMb !== o.mbKey)
+            return false;
     }
+    return true;
+}
+function sendTeamContextCmd(pingType) {
+    var captured = _lmCtxOwner;
+    var ownerOk = contextOwnerCurrent(captured);
+    _lmCtxOwner = null;
     hideContextMenu();
+    if (ownerOk && captured && typeof application !== 'undefined' && application && typeof application.sendTeamPing === 'function') {
+        /* the exact spot captured when the context menu opened */
+        application.sendTeamPing(pingType, captured.x, captured.y);
+    }
 }
 function leftClickAttack() {
     sendTeamContextCmd(9);
@@ -629,25 +660,52 @@ function openContextMenu(evt) {
      * which no teammate's server has (a practice position is never sent to teammates) */
     var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
     if (_lmSess !== 'practice' && _lmSess !== 'replay' && legendmod.play && !$("#overlays:hover").length && !_lmHk['MOUSE LEFT'] && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
+        var cx = legendmod.cursorX, cy = legendmod.cursorY;
+        if (!Number.isFinite(cx) || !Number.isFinite(cy))
+            return;
         evt.preventDefault();
-        window._lmContextMenuX = legendmod.cursorX;
-        window._lmContextMenuY = legendmod.cursorY;
+        window._lmContextMenuX = cx;
+        window._lmContextMenuY = cy;
         var _lmCtxSeq = legendmod._connectSeq || 0;
         var _lmCtxSock = legendmod.socket || null;
+        var _lmCtxWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
+        var _lmCtxLife = legendmod._lmLife || 0;
+        var _lmCtxQuad = typeof legendmod.vnr === 'number' ? legendmod.vnr : -1;
+        var _lmCtxAu = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
+        var _lmCtxMb = _lmCtxAu ? String(_lmCtxAu.slotId || 0) + ':' + String(_lmCtxAu.gen || 0) + ':' + String(_lmCtxAu.life || 0) + ':' + String(_lmCtxAu.lifeGen || 0) : '';
+        var captured = {
+            sess: _lmSess, seq: _lmCtxSeq, sock: _lmCtxSock, ws: _lmCtxWs,
+            life: _lmCtxLife, mbKey: _lmCtxMb, quad: _lmCtxQuad, x: cx, y: cy
+        };
+        if (typeof _lmCtxOpenTimer !== 'undefined' && _lmCtxOpenTimer !== null) {
+            clearTimeout(_lmCtxOpenTimer);
+            _lmCtxOpenTimer = null;
+        }
         if (typeof _lmCtxOwner !== 'undefined')
-            _lmCtxOwner = { sess: _lmSess, seq: _lmCtxSeq, sock: _lmCtxSock };
+            _lmCtxOwner = captured;
         const time = menuLeft.isOpen() ? 100 : 0;
         menuLeft.hide();
-        setTimeout(() => {
+        var tid = setTimeout(() => {
+            if (typeof _lmCtxOpenTimer !== 'undefined' && _lmCtxOpenTimer === tid)
+                _lmCtxOpenTimer = null;
             var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-            if (curSess === 'practice' || curSess === 'replay' || !legendmod.play)
+            var curWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
+            var curQuad = typeof legendmod.vnr === 'number' ? legendmod.vnr : -1;
+            var curAu = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
+            var curMb = curAu ? String(curAu.slotId || 0) + ':' + String(curAu.gen || 0) + ':' + String(curAu.life || 0) + ':' + String(curAu.lifeGen || 0) : '';
+            var curOk = curSess !== 'practice' && curSess !== 'replay' && !!legendmod.play &&
+                (legendmod._connectSeq || 0) === _lmCtxSeq && (legendmod.socket || null) === _lmCtxSock &&
+                curSess === _lmSess && (legendmod._lmLife || 0) === _lmCtxLife &&
+                curWs === _lmCtxWs && curQuad === _lmCtxQuad && curMb === _lmCtxMb;
+            if (!curOk || (typeof _lmCtxOwner !== 'undefined' && _lmCtxOwner !== captured)) {
+                if (typeof _lmCtxOwner !== 'undefined' && _lmCtxOwner === captured)
+                    _lmCtxOwner = null;
                 return;
-            if ((legendmod._connectSeq || 0) !== _lmCtxSeq || (legendmod.socket || null) !== _lmCtxSock)
-                return;
-            if (typeof _lmCtxOwner !== 'undefined' && (!_lmCtxOwner || _lmCtxOwner.seq !== _lmCtxSeq || _lmCtxOwner.sock !== _lmCtxSock || _lmCtxOwner.sess !== curSess))
-                return;
+            }
             menuLeft.show(evt.pageX, evt.pageY);
         }, time);
+        if (typeof _lmCtxOpenTimer !== 'undefined')
+            _lmCtxOpenTimer = tid;
         window.canvasElem.addEventListener('click', hideContextMenu, false);
     }
 }
@@ -665,6 +723,7 @@ function openContextMenu4(evt) {
 }
 /** @param {Event} [_evt] */
 function hideContextMenu(_evt) {
+    cancelContextOpen();
     menuLeft.hide();
     window.canvasElem.removeEventListener('click', hideContextMenu);
 }

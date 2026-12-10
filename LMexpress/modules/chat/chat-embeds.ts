@@ -391,37 +391,38 @@
                 bindAcceptance(tRejoin, '.btn-lm-rejoin', function () { $('#server-join').click(); }, true);
             }
         } else {
-            var tactical = [
-                { tag: 'DosAttack', nickFlag: 'DosAttack', key: 'lmx.ex.cmdAttack' },
-                { tag: 'DosFight',  nickFlag: 'DosFight',  key: 'lmx.ex.cmdFight'  },
-                { tag: 'DosRun',    nickFlag: 'DosRun',    key: 'lmx.ex.cmdRunFrom' }
-            ];
-            for (var ti = 0; ti < tactical.length; ti++) {
-                var item = tactical[ti];
-                if (!MSGCOMMANDS.includes('[' + item.tag + ']')) continue;
+            var tacMatch = /^\[(DosAttack|DosFight|DosRun)\]([^,\[\]]+),([^,\[\]]+)\[\/\1\]$/.exec(String(MSGCOMMANDS || '').trim());
+            if (tacMatch) {
+                var tacTag = tacMatch[1]!;
+                var item = tacTag === 'DosAttack' ? { tag: 'DosAttack', nickFlag: 'DosAttack', key: 'lmx.ex.cmdAttack', pingType: 9 }
+                    : tacTag === 'DosFight' ? { tag: 'DosFight', nickFlag: 'DosFight', key: 'lmx.ex.cmdFight', pingType: 10 }
+                    : { tag: 'DosRun', nickFlag: 'DosRun', key: 'lmx.ex.cmdRunFrom', pingType: 11 };
                 if (($('#nick').val() as string).includes(item.nickFlag) == false) _lmRemoveCmdMsg();
-                /* team mates only (as Hello): a line not from the team (AgarTool, a replay) drew a
-                 * commander target and its toast */
+                /* team mates only (as Hello): a line not from the team (AgarTool, a replay) never draws or notifies */
                 if (trusted !== true) return;
-                var coords = /** @type {string} */ ((MSGCOMMANDS.split('[' + item.tag + ']').pop()) as string).split('[/' + item.tag + ']')[0].split(',');
-                if (!isFinite(parseFloat(coords[0])) || !isFinite(parseFloat(coords[1]))) return;
-                window.targetingLeadclientX = coords[0];
-                window.targetingLeadclientY = coords[1];
-                window.targetingLeadX = parseFloat(window.targetingLeadclientX) - window.legendmod.mapOffsetX;
-                window.targetingLeadY = parseFloat(window.targetingLeadclientY) - window.legendmod.mapOffsetY;
-                window.legendmod.drawCommander2 = true;
-                var pingType = item.tag === 'DosAttack' ? 9 : item.tag === 'DosFight' ? 10 : 11;
+                var sxStr = tacMatch[2]!.trim(), syStr = tacMatch[3]!.trim();
+                var rawCx = sxStr !== '' ? Number(sxStr) : NaN, rawCy = syStr !== '' ? Number(syStr) : NaN;
+                if (!Number.isFinite(rawCx) || !Number.isFinite(rawCy)) return;
+                var curSess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+                if (curSess === 'practice' || curSess === 'replay') return;
+                var lmObj = window.legendmod;
+                if (!lmObj || lmObj.mapOffsetFixed === false || !Number.isFinite(lmObj.mapOffsetX) || !Number.isFinite(lmObj.mapOffsetY)) return;
+                var lx = rawCx - lmObj.mapOffsetX, ly = rawCy - lmObj.mapOffsetY;
+                if (!Number.isFinite(lx) || !Number.isFinite(ly)) return;
+                window.targetingLeadclientX = sxStr;
+                window.targetingLeadclientY = syStr;
+                window.targetingLeadX = lx;
+                window.targetingLeadY = ly;
                 var appObj = window.application;
-                if (appObj && typeof appObj.addLmPing === 'function' && window.legendmod && typeof window.legendmod.sendWaves === 'function' && Array.isArray(window.legendmod.Waves)) {
-                    var pingColor = typeof appObj.lmPingColor === 'function' ? appObj.lmPingColor(pingType) : '#00e6ff';
-                    if (window.legendmod.Waves.length > 30) window.legendmod.Waves.splice(0, window.legendmod.Waves.length - 30);
-                    window.legendmod.sendWaves(window.targetingLeadX, window.targetingLeadY, pingColor, 1000, 'wave:' + String(MSGNICK || item.tag), false);
-                    appObj.addLmPing(window.targetingLeadX, window.targetingLeadY, pingType, pingColor);
+                if (appObj && typeof appObj.addLmPing === 'function' && typeof lmObj.sendWaves === 'function' && Array.isArray(lmObj.Waves)) {
+                    var pingColor = typeof appObj.lmPingColor === 'function' ? appObj.lmPingColor(item.pingType) : '#00e6ff';
+                    if (lmObj.Waves.length > 30) lmObj.Waves.splice(0, lmObj.Waves.length - 30);
+                    lmObj.sendWaves(lx, ly, pingColor, 1000, 'wave:' + String(MSGNICK || item.tag), false);
+                    appObj.addLmPing(lx, ly, item.pingType, pingColor);
                 }
-                var sector = window.application.calculateMapSector(window.targetingLeadX, window.targetingLeadY, true);
+                var sector = appObj && typeof appObj.calculateMapSector === 'function' ? appObj.calculateMapSector(lx, ly, true) : '';
                 /* a function: a nick with $& or $$ was read as a replacement pattern ("$&x" was shown as "amp;x") */
                 toastr.warning(_lmxE(item.key, ['\u0001', String(sector || '')]).replace('\u0001', function () { return '<b>' + esc(MSGNICK) + '</b>'; })).css('width', '210px');
-                break;
             }
         }
     }

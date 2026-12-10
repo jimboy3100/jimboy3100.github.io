@@ -2575,18 +2575,20 @@ unnamedLeaderboard();
      * session type and connection ownership at execution time across mode/socket switches */
     const gcSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'ui', 'gui-context-chat.js'), 'utf8');
     const slice = gcSrc.slice(gcSrc.indexOf('var _lmCtxOwner'), gcSrc.indexOf('/** @param {MouseEvent} evt */\nfunction openContextMenu4'));
-    const timersCtx = [];
+    const timersCtx = new Map();
+    let nextTid = 0;
     const sentCmds = [];
     let curSession = 'live', hiddenCount = 0, shownLate = 0;
     const sock1 = {}, sock2 = {};
-    const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, socket: sock1 };
+    const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, _lmLife: 1, vnr: 0, socket: sock1 };
     const gcCtx = vm.createContext({
         window: { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 },
         legendmod: gcLm,
         application: { sendTeamPing: (type, x, y) => { sentCmds.push([type, x, y]); } },
         $: () => ({ length: 0 }),
         menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
-        setTimeout: (f) => { timersCtx.push(f); return timersCtx.length; },
+        setTimeout: (f) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
+        clearTimeout: (id) => { timersCtx.delete(id); },
         hideContextMenu() { hiddenCount++; },
         lmSessionType: () => curSession
     });
@@ -2595,24 +2597,81 @@ unnamedLeaderboard();
     const runAtk = gcCtx.leftClickAttack;
     const runFight = gcCtx.leftClickFight;
     const runRun = gcCtx.leftClickRun;
+    const runCancel = gcCtx.cancelContextOpen;
+    const flushTimers = () => { const fns = Array.from(timersCtx.values()); timersCtx.clear(); fns.forEach((f) => f()); };
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     curSession = 'practice';
-    timersCtx.splice(0).forEach((f) => f()); // delayed show now in practice -> must NOT show
+    flushTimers(); // delayed show now in practice -> must NOT show
     runAtk(); // already-queued action invoked in practice -> must NOT send, still hides
     const blockedPractice = shownLate === 0 && sentCmds.length === 0 && hiddenCount === 1;
     curSession = 'live';
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
-    timersCtx.splice(0).forEach((f) => f()); // shown while live
+    flushTimers(); // shown while live (shownLate === 1)
     gcLm._connectSeq = 2;
     gcLm.socket = sock2;
     runAtk(); // action invoked on replacement connection -> must NOT send
     const blockedReconnect = shownLate === 1 && sentCmds.length === 0 && hiddenCount === 2;
+    /* TAC-F05: same-socket respawn (_lmLife change) and cancellation block stale show/action */
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
-    timersCtx.splice(0).forEach((f) => f());
-    runAtk(); // valid same-session same-connection Attack -> type 9 at captured cursor
+    flushTimers(); // shown (shownLate === 2)
+    gcLm._lmLife = 2;
+    runAtk(); // same-socket respawned life -> must NOT send
+    const blockedRespawn = shownLate === 2 && sentCmds.length === 0 && hiddenCount === 3;
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    runCancel(); // cancelled before timer fires -> stale show blocked
+    flushTimers();
+    runAtk();
+    const blockedCancelled = shownLate === 2 && sentCmds.length === 0 && hiddenCount === 4;
+    /* Valid open -> Attack -> single-use consumption blocks un-reopened Fight -> reopen for Fight & Run */
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    gcLm.cursorX = 999;
+    gcLm.cursorY = 999; // moved cursor must NOT override captured (10,20)
+    runAtk();
+    runFight(); // second click without reopening -> consumed owner must block
+    gcLm.cursorX = 30;
+    gcLm.cursorY = 40;
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
     runFight();
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
     runRun();
-    check('#146 RA-13-06: team commander context menu rejects delayed show & stale actions after session/connection switch', blockedPractice && blockedReconnect && JSON.stringify(sentCmds) === '[[9,10,20],[10,10,20],[11,10,20]]', JSON.stringify({ blockedPractice, blockedReconnect, sentCmds, shownLate, hiddenCount }));
+    check('#146 RA-13-06 + TAC-F05: team commander context menu enforces single-use owner, captures coords, and rejects delayed/respawn/cancelled actions', blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && JSON.stringify(sentCmds) === '[[9,10,20],[10,30,40],[11,30,40]]', JSON.stringify({ blockedPractice, blockedReconnect, blockedRespawn, blockedCancelled, sentCmds, shownLate, hiddenCount }));
+}
+/* #181 TAC-F06: trusted control-only [DosAttack] suppresses ordinary chat messageSound without silencing normal chat */
+{
+    const cuSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-chat-upload.js'), 'utf8').replace(/\r\n/g, '\n');
+    let soundCount = 0;
+    const cuCtx = vm.createContext({
+        window: { _lmReplayQuiet: 0, _lmRpAt: -1, LMEvents: { _has: () => false }, chatLimit: 50 },
+        document: { getElementById: () => null, head: { appendChild() { } }, createElement: () => ({ id: '', textContent: '' }), hidden: false },
+        LM: {},
+        defaultmapsettings: { coloredNicks: false, showChatBox: false, hideChat: false, chatSounds: true, mentionNotify: false, chatShowId: false },
+        legendmod: { cellcolors: {} },
+        application: { teamPlayers: [] },
+        $: () => ({ val: () => '' }),
+        fancyCount2: (s) => s.length,
+        toastr: { success: () => ({ addClass() { } }) }
+    });
+    const dcmMatch = cuSrc.match(/displayChatMessage\([^\)]*\)\s*\{[\s\S]*?\n\s{8}\},/);
+    if (dcmMatch) {
+        vm.runInContext('var obj = ({ ' + dcmMatch[0] + ' playerID: 42, chatHistory: [], commandHistory: [], escapeHTML: function(s){return String(s);}, parseMessage: function(s){return String(s);}, _lmChatText: function(s){return String(s);}, _lmChatRepeat: function(){return null;}, addChatUser: function(){}, messageSound: {}, playSound: function(){ soundCount++; } });', cuCtx);
+        cuCtx.soundCount = 0;
+        vm.runInContext('obj.playSound = function(){ soundCount++; }; obj.displayChatMessage("12:00", 101, 99, "Mate: [DosAttack]100,200[/DosAttack]", null, null, true);', cuCtx);
+        const silentTrusted = cuCtx.soundCount === 0;
+        vm.runInContext('obj.displayChatMessage("12:00", 101, 99, "Mate: dont send [DosAttack]100,200[/DosAttack]", null, null, true);', cuCtx);
+        const playsNormalMention = cuCtx.soundCount === 1;
+        vm.runInContext('obj.displayChatMessage("12:00", 101, 99, "Mate: [DosAttack] , [/DosAttack]", null, null, true);', cuCtx);
+        const playsWhitespaceBad = cuCtx.soundCount === 2;
+        vm.runInContext('obj.displayChatMessage("12:00", 101, 99, "Mate: [DosAttack]100,200[/DosAttack]", null, null, false);', cuCtx);
+        const playsUntrusted = cuCtx.soundCount === 3;
+        void soundCount;
+        check('#181 TAC-F06: legacy [DosAttack] skips messageSound only for trusted exact control-only lines', silentTrusted && playsNormalMention && playsWhitespaceBad && playsUntrusted, JSON.stringify({ silentTrusted, playsNormalMention, playsWhitespaceBad, playsUntrusted }));
+    }
+    else {
+        check('#181 TAC-F06: displayChatMessage slice found', false, 'missing');
+    }
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
