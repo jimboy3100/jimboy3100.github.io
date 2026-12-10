@@ -752,7 +752,23 @@ function verifyBootBarrier() {
                 }
             }
         }
-        const paintEl = { textContent: '', title: '', dataset: { state: '' }, style: {} };
+        const paintSheet = {
+            rel: '', media: '', href: '', priority: '',
+            parentNode: null,
+            onload: null,
+            onerror: null,
+            setAttribute(key, value) { if (key === 'fetchpriority')
+                this.priority = value; },
+            remove() { this.parentNode = null; }
+        };
+        let paintMarkup = '';
+        const paintEl = {
+            textContent: '', title: '', dataset: { state: '' }, style: {},
+            isConnected: !opts.disconnected,
+            appendChild(el) { el.parentNode = this; },
+            replaceChildren() { paintSheet.parentNode = null; paintMarkup = ''; },
+            insertAdjacentHTML(_position, markup) { paintMarkup += markup; }
+        };
         bootRows.set('#lm-boot-art', paintEl);
         const bootEl = {
             id: 'lm-boot',
@@ -785,7 +801,7 @@ function verifyBootBarrier() {
             document: {
                 scripts: tagList,
                 documentElement: { appendChild() { } },
-                createElement: (t) => (t === 'button' ? { style: {}, onclick: null, textContent: '' } : bootEl),
+                createElement: (t) => (t === 'button' ? { style: {}, onclick: null, textContent: '' } : t === 'link' ? paintSheet : bootEl),
                 addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
                 removeEventListener(t, fn) {
                     if (listeners[t])
@@ -800,7 +816,8 @@ function verifyBootBarrier() {
         for (const script of bootCode)
             vm.runInContext(script.code, bootContext);
         return {
-            pctx, bootEl, textEl, barEl, fileEl, session, bootRows, paintEl,
+            pctx, bootEl, textEl, barEl, fileEl, session, bootRows, paintEl, paintSheet,
+            paintMarkup: () => paintMarkup,
             button: () => button,
             reloads: () => reloads,
             appended: () => appended,
@@ -831,6 +848,29 @@ function verifyBootBarrier() {
             } }); }
         };
     }
+    const decorative = runPlayBoot();
+    assert.equal(decorative.paintSheet.rel, 'stylesheet');
+    assert.equal(decorative.paintSheet.media, 'print', 'CSS paint is initially non-render-blocking');
+    assert.equal(decorative.paintSheet.priority, 'low');
+    assert.match(decorative.paintSheet.href, /\/boot-wall-paint\.css\?v=[0-9a-f]{12}$/);
+    assert.equal(decorative.paintMarkup(), '', 'do not allocate paint DOM until optional CSS arrives');
+    assert.equal(decorative.pctx._lmBootStatus.pending, 0, 'decoration cannot add required pending scripts');
+    assert.equal(decorative.pctx._lmBootStatus.loaded, 0, 'decoration cannot fake script completions');
+    decorative.paintSheet.onload();
+    assert.equal(decorative.paintSheet.media, 'all');
+    assert.equal((decorative.paintMarkup().match(/class="lmwp-cluster /g) || []).length, 12);
+    assert(!/<(?:svg|img|script|video)\b/i.test(decorative.paintMarkup()), 'wall paint uses only HTML/CSS geometry');
+    const decorativeFailure = runPlayBoot({ mainMenu: true });
+    decorativeFailure.paintSheet.onerror();
+    assert.equal(decorativeFailure.paintSheet.parentNode, null, 'CSS error drops decoration only');
+    decorativeFailure.tickTimeout();
+    assert.equal(decorativeFailure.pctx._lmBootStatus.stage, 'ready');
+    const decorativeLate = runPlayBoot({ mainMenu: true });
+    const latePaintLoad = decorativeLate.paintSheet.onload;
+    decorativeLate.tickTimeout();
+    latePaintLoad();
+    assert.equal(decorativeLate.paintMarkup(), '', 'late CSS cannot remount after readiness');
+    assert.equal(decorativeLate.paintSheet.parentNode, null, 'readiness releases the stylesheet');
     const optErr = runPlayBoot({ mainMenu: true });
     optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=3.709', true);
