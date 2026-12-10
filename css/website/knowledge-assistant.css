@@ -97,3 +97,9 @@ body:has(#lm-bridge-reset) .lm-help-assistant{--ha-offset:66px}
 .lm-help-assistant .lm-help-keyboard-row{display:flex;justify-content:center;gap:3px}
 .lm-help-assistant .lm-help-keyboard-row button{font-size:10px;min-width:0;min-height:30px;padding:3px 4px;flex:1;text-align:center;border-radius:5px}
 .lm-help-assistant .lm-help-keyboard-row button[aria-pressed=true]{background:var(--ha-accent);color:var(--ha-bg);border-color:var(--ha-accent)}
+
+.lm-help-assistant .lm-help-setting-deltas{display:grid;gap:6px;max-height:240px;overflow:auto;overscroll-behavior:contain}
+.lm-help-assistant .lm-help-setting-delta{display:flex;align-items:flex-start;gap:7px;line-height:1.35;font-size:12px;padding:4px 2px}
+.lm-help-assistant .lm-help-setting-delta input{flex-shrink:0;margin-top:3px;accent-color:var(--ha-accent)}
+.lm-help-assistant .lm-help-tool-button small{display:block;font-size:10px;font-weight:400;margin-top:3px;opacity:.8}
+.lm-help-assistant .lm-help-tool-button[aria-pressed=true]{outline:1px solid var(--ha-accent);outline-offset:1px}

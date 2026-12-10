@@ -9826,5 +9826,35 @@
   },
   "site.index.assistantToolCompareAudio": {
     "en": "How do sound controls work?"
+  },
+  "site.index.assistantToolCompareImported": {
+    "en": "Compare your settings with each preset"
+  },
+  "site.index.assistantToolCoachGoal": {
+    "en": "Choose a goal, not just the closest match. These are configuration differences, not measured FPS or latency."
+  },
+  "site.index.assistantToolChooseChanges": {
+    "en": "Select the changes you want. Unchecked settings remain unchanged."
+  },
+  "site.index.assistantToolInvalidValue": {
+    "en": "Invalid value"
+  },
+  "site.index.assistantToolSelectedCount": {
+    "en": "{0} changes selected"
+  },
+  "site.index.assistantToolFitStats": {
+    "en": "{0}/{1} match; {2} differ; {3} missing; {4} invalid"
+  },
+  "site.index.assistantToolReviewMissed": {
+    "en": "Review missed controls"
+  },
+  "site.index.assistantToolRetryMissed": {
+    "en": "Retry missed questions"
+  },
+  "site.index.assistantToolAllCorrect": {
+    "en": "All questions correct."
+  },
+  "site.index.assistantToolQuizProgress": {
+    "en": "Quiz progress"
   }
 }

@@ -43,6 +43,31 @@ function legendAiQuality() {
     assert.deepEqual(copy.other, originalConfig.other);
     assert.equal(tools.applyPresetCopy({}, settingSchema, 'battery'), null);
     assert.equal(tools.applyPresetCopy(originalConfig, invalidPreset, 'battery'), null);
+    const coachInput = { ogarioSettings: { fpsLimit: 120, highDPI: false, cellPhysicsMode: 'unapproved-private-text', virMassShots: true, untouched: true }, other: { marker: 'preserved' } };
+    const coachBefore = JSON.stringify(coachInput);
+    const coachRows = tools.presetDelta(coachInput, settingSchema, 'battery');
+    assert.equal(coachRows.find(r => r.key === 'fpsLimit')?.state, 'change');
+    assert.equal(coachRows.find(r => r.key === 'highDPI')?.state, 'match');
+    assert.equal(coachRows.find(r => r.key === 'cellPhysicsMode')?.state, 'invalid');
+    assert.equal(coachRows.find(r => r.key === 'cellPhysicsMode')?.current, undefined);
+    assert(!JSON.stringify(coachRows).includes('unapproved-private-text'));
+    assert.equal(coachRows.find(r => r.key === 'videoSkins')?.state, 'missing');
+    assert.equal(tools.presetDelta(coachInput, settingSchema, 'competitive').find(r => r.key === 'virMassType')?.state, 'match');
+    assert.equal(tools.presetDelta({ ogarioSettings: { virMassShots: true, virMassType: 1 } }, settingSchema, 'competitive').find(r => r.key === 'virMassType')?.state, 'change');
+    const fits = tools.presetFit(coachInput, settingSchema);
+    assert.equal(fits.length, 5);
+    for (const fit of fits)
+        assert.equal(fit.matched + fit.changed + fit.missing + fit.invalid, fit.total);
+    const selectedCopy = tools.applyPresetSelection(coachInput, settingSchema, 'battery', ['fpsLimit']);
+    assert(selectedCopy);
+    assert.equal(JSON.stringify(coachInput), coachBefore);
+    assert.deepEqual(selectedCopy.ogarioSettings, { ...coachInput.ogarioSettings, fpsLimit: 60 });
+    assert.deepEqual(selectedCopy.other, coachInput.other);
+    for (const keys of [[], ['fpsLimit', 'fpsLimit'], ['unknown'], ['constructor'], ['__proto__']])
+        assert.equal(tools.applyPresetSelection(coachInput, settingSchema, 'battery', keys), null);
+    const aliasCopy = tools.applyPresetSelection({ ogarioSettings: { virMassShots: false, virMassType: 1 } }, settingSchema, 'competitive', ['virMassType']);
+    assert.deepEqual(aliasCopy?.ogarioSettings, { virMassShots: true, virMassType: 2 });
+    assert.equal(tools.presetFit({}, settingSchema).length, 0);
     assert.notDeepEqual(tools.themePalette('ocean blue'), tools.themePalette('neon purple'));
     assert(Object.values(tools.themePalette('url(evil)')).every(v => /^#[0-9a-f]{6}$/i.test(v)));
     assert.equal(tools.pageHelp('/Lc/Lc.html')?.label, 'Legend Clan');
@@ -58,6 +83,16 @@ function legendAiQuality() {
     assert(eBindings.some(d => d.fact?.key === 'CTRL+E'));
     assert(eBindings.every(d => d.fact?.key.split('+').pop() === 'E'));
     assert.equal(tools.bindingsForKey(controls, 'arbitrary').length, 0);
+    for (const sample of [0, .5, .999]) {
+        const choices = tools.quizChoices(controls, 'W', () => sample);
+        assert.equal(choices.length, 4);
+        assert.equal(new Set(choices).size, 4);
+        assert(choices.includes('W'));
+        for (const choice of choices)
+            assert(controls.some(d => { const f = d.fact; return f?.kind === 'hotkey' && f.key === choice; }));
+    }
+    assert.deepEqual(tools.quizChoices(controls, 'not-a-key'), []);
+    assert.deepEqual(tools.quizChoices([{ fact: { kind: 'hotkey', key: 'W' } }], 'W'), ['W']);
     assert.equal(tools.paletteContrast('#ffffff', '#000000'), 21);
     assert.equal(tools.paletteContrast('#ffffff', '#ffffff'), 1);
     assert(Number.isNaN(tools.paletteContrast('url(evil)', '#ffffff')));

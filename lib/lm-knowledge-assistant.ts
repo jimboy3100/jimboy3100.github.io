@@ -1822,8 +1822,56 @@
             /\b(?:expanding land|server status)\b/.test(q)?['status','tutorial']:[];
         return interactiveActions.filter(a=>ids.includes(a.id));
     }
-    function presetPreview(schema:KaRawData,id:string):Array<{key:string;label:string;value:boolean|number|string;default:boolean|number|string}>{
-        if(!['battery','competitive','reducedMotion','cleanHud','multibox'].includes(id))return [];
+    const coachPresetIds=['battery','competitive','reducedMotion','cleanHud','multibox'] as const;
+    interface KaPresetRow {key:string;label:string;value:boolean|number|string;default:boolean|number|string}
+    interface KaPresetDelta extends KaPresetRow {state:'match'|'change'|'missing'|'invalid';current?:boolean|number|string}
+    function presetDelta(original:unknown,schema:KaRawData,id:string):KaPresetDelta[]{
+        if(!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original.ogarioSettings))return [];
+        const bag=original.ogarioSettings;
+        return presetPreview(schema,id).map(row=>{
+            const fact=schema.schemaFacts![row.key]!;
+            let present=Object.hasOwn(bag,row.key),value=present?bag[row.key]:undefined;
+            // Match the canonical legacy fold only when the canonical key is absent.
+            if(!present&&row.key==='virMassType'&&Object.hasOwn(bag,'virMassShots')){
+                present=true;value=typeof bag.virMassShots==='boolean'?(bag.virMassShots?2:1):undefined;
+            }
+            if(!present)return {...row,state:'missing'};
+            const valid=typeof value===typeof row.default&&
+                (typeof value!=='number'||Number.isFinite(value))&&
+                (!fact.choices?.length||fact.choices.some(v=>v===value))&&
+                (typeof value!=='string'||!!fact.choices?.includes(value))&&
+                (!fact.range||typeof value==='number'&&value>=fact.range[0]!&&value<=fact.range[1]!&&
+                    (!(typeof fact.range[2]==='number'&&fact.range[2]>0)||Math.abs((value-fact.range[0]!)/fact.range[2]-Math.round((value-fact.range[0]!)/fact.range[2]))<=1e-7));
+            if(!valid)return {...row,state:'invalid'};
+            const current=value as boolean|number|string;
+            return {...row,current,state:current===row.value?'match':'change'};
+        });
+    }
+    function presetFit(original:unknown,schema:KaRawData){
+        return coachPresetIds.flatMap(id=>{
+            const rows=presetDelta(original,schema,id),preset=schema.presetFacts?.[id];
+            if(!rows.length||typeof preset?.label!=='string')return [];
+            return [{id,label:preset.label,total:rows.length,matched:rows.filter(r=>r.state==='match').length,changed:rows.filter(r=>r.state==='change').length,missing:rows.filter(r=>r.state==='missing').length,invalid:rows.filter(r=>r.state==='invalid').length}];
+        });
+    }
+    function applyPresetSelection(original:unknown,schema:KaRawData,id:string,keys:readonly string[]):Record<string,unknown>|null{
+        const rows=presetPreview(schema,id);
+        if(!rows.length||!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original.ogarioSettings)||
+            !keys.length||keys.length>rows.length||new Set(keys).size!==keys.length||keys.some(k=>!rows.some(r=>r.key===k)))return null;
+        const patch=Object.fromEntries(rows.filter(r=>keys.includes(r.key)).map(r=>[r.key,r.value]));
+        if(Object.hasOwn(patch,'virMassType')&&Object.hasOwn(original.ogarioSettings,'virMassShots'))patch.virMassShots=patch.virMassType===2;
+        return {...original,ogarioSettings:{...original.ogarioSettings,...patch}};
+    }
+    // A quiz round always contains the correct declared key and only distinct
+    // alternatives from the chosen lesson. The quiz never handles game input.
+    function quizChoices(items:KaRecord[],correct:string,random= Math.random):string[]{
+        const keys=[...new Set(items.filter(d=>d.fact?.kind==='hotkey'&&d.fact.key).map(d=>d.fact!.key!))];
+        if(!keys.includes(correct))return [];
+        const shuffle=(a:string[])=>{for(let i=a.length-1;i>0;i--){const j=Math.min(i,Math.max(0,Math.floor(random()*(i+1))));[a[i],a[j]]=[a[j]!,a[i]!];}return a;};
+        return shuffle([correct,...shuffle(keys.filter(k=>k!==correct)).slice(0,3)]);
+    }
+    function presetPreview(schema:KaRawData,id:string):KaPresetRow[]{
+        if(!(coachPresetIds as readonly string[]).includes(id))return [];
         const preset=schema.presetFacts?.[id];
         if(!preset||!Array.isArray(preset.values)||preset.values.length>100)return [];
         const rows:Array<{key:string;label:string;value:boolean|number|string;default:boolean|number|string}>=[];
@@ -1845,10 +1893,7 @@
         return rows;
     }
     function applyPresetCopy(original:unknown,schema:KaRawData,id:string):Record<string,unknown>|null{
-        const rows=presetPreview(schema,id);
-        if(!rows.length||!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original.ogarioSettings))return null;
-        // Copy only the canonical settings section. Never mutate the input or live storage.
-        return {...original,ogarioSettings:{...original.ogarioSettings,...Object.fromEntries(rows.map(r=>[r.key,r.value]))}};
+        return applyPresetSelection(original,schema,id,presetPreview(schema,id).map(r=>r.key));
     }
     function themePalette(text:string):{mainColor:string;bgColor:string;gridColor:string;foodColor:string}{
         const q=norm(text);
@@ -1859,7 +1904,7 @@
         if(/\b(?:blue|ocean|cool)\b/.test(q))return {mainColor:'#53aaff',bgColor:'#101d32',gridColor:'#284460',foodColor:'#71e2dd'};
         return {mainColor:'#01d9cc',bgColor:'#000a11',gridColor:'#00243e',foodColor:'#5000ff'};
     }
-    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast};return;}
+    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,presetDelta,presetFit,applyPresetSelection,quizChoices,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast};return;}
     if(window.top!==window.self || !document.body || document.getElementById('lm-help-assistant')) return;
     const t = (key: string): string => window.lmT!('site.index.assistant'+key);
     const toolTextKeys:Readonly<Record<string,string>>={
@@ -1968,7 +2013,17 @@
     "Can I use Multibox and Full Map together?": "site.index.assistantToolCompareMap",
     "What is the difference between Legend Mod and Expanding Land?": "site.index.assistantToolCompareProjects",
     "What does high DPI do?": "site.index.assistantToolCompareDpi",
-    "How do sound controls work?": "site.index.assistantToolCompareAudio"
+    "How do sound controls work?": "site.index.assistantToolCompareAudio",
+    "Compare your settings with each preset": "site.index.assistantToolCompareImported",
+    "Choose a goal, not just the closest match. These are configuration differences, not measured FPS or latency.": "site.index.assistantToolCoachGoal",
+    "Select the changes you want. Unchecked settings remain unchanged.": "site.index.assistantToolChooseChanges",
+    "Invalid value": "site.index.assistantToolInvalidValue",
+    "{0} changes selected": "site.index.assistantToolSelectedCount",
+    "{0}/{1} match; {2} differ; {3} missing; {4} invalid": "site.index.assistantToolFitStats",
+    "Review missed controls": "site.index.assistantToolReviewMissed",
+    "Retry missed questions": "site.index.assistantToolRetryMissed",
+    "All questions correct.": "site.index.assistantToolAllCorrect",
+    "Quiz progress": "site.index.assistantToolQuizProgress"
 };
     function ui(text:string,...args:string[]):string{
         const key=toolTextKeys[text];
@@ -2547,27 +2602,56 @@
         const result=el('div','lm-help-result');parent.append(el('p','',ui('Optional: select an exported settings file to preview changes to a separate copy. The original is never changed or uploaded.')),picker,result);
         let seq=0;
         picker.addEventListener('change',async()=>{
-            const ticket=++seq,opened=revision, file=picker.files?.[0];picker.value='';result.replaceChildren();
+            const ticket=++seq,opened=revision,openGeneration=toolGeneration,file=picker.files?.[0];picker.value='';result.replaceChildren();
             if(!file)return;
             if(file.size>1024*1024){result.textContent=t('SupportSettingsTooLarge');return;}
-            const active=()=>ticket===seq&&opened===revision&&parent.isConnected&&!panel.hidden;
+            const active=()=>ticket===seq&&opened===revision&&openGeneration===toolGeneration&&parent.isConnected&&!panel.hidden;
             try{
                 const original:unknown=JSON.parse(await file.text());
                 if(!active())return;
-                const changed=applyPresetCopy(original,schema,id);
-                if(!changed||!objectRecord(original)||!objectRecord(original.ogarioSettings)){result.textContent=t('SupportSettingsInvalid');return;}
-                for(const row of presetPreview(schema,id)){
-                    const old=original.ogarioSettings[row.key];
-                    const text=(typeof old==='boolean'||typeof old==='number'||typeof old==='string'&&old.length<40)?String(old):'Not set';
-                    result.append(el('p','',row.label+': '+text+' -> '+String(row.value)));
+                const fits=presetFit(original,schema);
+                if(!fits.length||!objectRecord(original)){result.textContent=t('SupportSettingsInvalid');return;}
+                result.append(el('h3','',ui('Compare your settings with each preset')),el('p','',ui('Choose a goal, not just the closest match. These are configuration differences, not measured FPS or latency.')));
+                const comparisons=el('div','lm-help-tool-grid'),detail=el('div','lm-help-result');result.append(comparisons,detail);
+                let selectedId=id,editTicket=0;
+                const render=(chosen:string)=>{
+                    selectedId=chosen;const edit=++editTicket;
+                    const rows=presetDelta(original,schema,chosen);
+                    detail.replaceChildren(el('h3','',schema.presetFacts?.[chosen]?.label||chosen),el('p','',ui('Select the changes you want. Unchecked settings remain unchanged.')));
+                    const selected=new Set(rows.filter(r=>r.state==='change').map(r=>r.key));
+                    const changes=el('div','lm-help-setting-deltas'),summary=el('p','');detail.append(changes,summary);
+                    const validEdit=()=>active()&&edit===editTicket&&detail.isConnected&&selectedId===chosen;
+                    let confirm:HTMLButtonElement;
+                    const refresh=()=>{
+                        summary.textContent=ui('{0} changes selected',String(selected.size));
+                        if(confirm)confirm.disabled=!selected.size;
+                    };
+                    for(const row of rows){
+                        const label=el('label','lm-help-setting-delta'),box=el('input','');box.type='checkbox';box.checked=selected.has(row.key);box.disabled=row.state==='match';
+                        const before=row.state==='missing'?ui('Not set'):row.state==='invalid'?ui('Invalid value'):String(row.current);
+                        const text=el('span','',row.label+': '+before+' -> '+String(row.value));
+                        label.append(box,text);changes.append(label);
+                        box.addEventListener('change',()=>{if(!validEdit())return;if(box.checked)selected.add(row.key);else selected.delete(row.key);refresh();});
+                    }
+                    toolButton(detail,'Download original backup',()=>{if(validEdit())downloadConfigCopy('legend-settings-original.json',original);});
+                    confirm=toolButton(detail,'Confirm and download modified copy',()=>{
+                        if(!validEdit())return;
+                        const changed=applyPresetSelection(original,schema,chosen,[...selected]);
+                        if(!changed)return;
+                        downloadConfigCopy('legend-settings-'+chosen+'.json',changed);
+                        detail.append(el('p','',ui('Modified copy created. No live settings were changed.')));
+                    });
+                    toolButton(detail,'Discard changes',()=>{if(validEdit()){editTicket++;detail.replaceChildren(el('p','',ui('Changes discarded. Original file unchanged.')));}});
+                    detail.append(el('small','',ui('Review these changes before downloading. Import the new file manually in Legend Mod; the unchanged copy can be used to restore your original settings.')));
+                    refresh();
+                };
+                for(const fit of fits){
+                    const b=toolButton(comparisons,fit.label,()=>{if(active()){for(const button of comparisons.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button===b));render(fit.id);}});
+                    b.setAttribute('aria-pressed',String(fit.id===id));
+                    const stat=el('small','',ui('{0}/{1} match; {2} differ; {3} missing; {4} invalid',String(fit.matched),String(fit.total),String(fit.changed),String(fit.missing),String(fit.invalid)));
+                    b.append(stat);
                 }
-                result.append(el('small','',ui('Review these changes before downloading. Import the new file manually in Legend Mod; the unchanged copy can be used to restore your original settings.')));
-                toolButton(result,'Download original backup',()=>downloadConfigCopy('legend-settings-original.json',original));
-                toolButton(result,'Confirm and download modified copy',()=>{
-                    downloadConfigCopy('legend-settings-'+id+'.json',changed);
-                    result.append(el('p','',ui('Modified copy created. No live settings were changed.')));
-                });
-                toolButton(result,'Discard changes',()=>{seq++;result.replaceChildren(el('p','',ui('Changes discarded. Original file unchanged.')));});
+                render(id);
             }catch(_){if(active())result.textContent=t('SupportSettingsInvalid');}
         });
     }
@@ -2609,24 +2693,41 @@
     }
     function renderQuiz(m:Element,idx:KaIndex){
         // Use the canonical shipped hotkey facts. No user actions reach gameplay.
-        const all=(idx.facts.get('hotkey')||[]).filter(d=>d.fact?.key);
+        const all=(idx.facts.get('hotkey')||[]).filter(d=>d.fact?.kind==='hotkey'&&d.fact.key);
         const lessons=[{label:'Core controls',ids:['hk-feed','hk-split','hk-macroFeed','hk-split16','hk-doubleSplit','hk-pause']},{label:'Display controls',ids:['hk-showFood','hk-showGrid','hk-showMass','hk-showMiniMap','hk-showStats','hk-showHUD']},{label:'Camera and Multibox',ids:['hk-multiboxswap','hk-resetZoom','hk-zoom1','hk-zoom2','hk-toggleCells']}];
-        let items=all.filter(d=>lessons[0]!.ids.includes(d.fact?.id||''));
-        if(items.length<2){m.append(el('p','',t('GuideUnavailable')));return;}
-        let position=0,score=0;
-        const view=el('div','lm-help-result'),modes=el('div','lm-help-tool-grid');m.append(el('p','',ui('Practice the default controls. This does not send game input.')),modes,view);
+        let lesson=all.filter(d=>lessons[0]!.ids.includes(d.fact?.id||'')),items=lesson.slice(),missed:KaRecord[]=[];
+        let position=0,score=0,round=0;
+        const view=el('div','lm-help-result'),modes=el('div','lm-help-tool-grid');
+        m.append(el('p','',ui('Practice the default controls. This does not send game input.')),modes,view);
         const render=()=>{
-            if(position>=items.length){view.replaceChildren(el('p','',ui('Score: {0} / {1}',String(score),String(items.length))));toolButton(view,'Try again',()=>{position=score=0;render();});return;}
+            const ticket=++round;
+            if(!items.length){view.replaceChildren(el('p','',t('GuideUnavailable')));return;}
+            if(position>=items.length){
+                view.replaceChildren(el('p','',ui('Score: {0} / {1}',String(score),String(items.length))));
+                const mistakes=missed.slice();
+                if(mistakes.length){
+                    view.append(el('h3','',ui('Review missed controls')));
+                    for(const item of mistakes)view.append(el('p','',item.title+': '+item.fact!.key!));
+                    toolButton(view,'Retry missed questions',()=>{if(ticket===round)start(mistakes);});
+                }else view.append(el('p','',ui('All questions correct.')));
+                toolButton(view,'Try again',()=>{if(ticket===round)start(lesson);});return;
+            }
             const item=items[position]!,correct=item.fact!.key!;
             view.replaceChildren(el('small','',ui('Question {0} of {1}',String(position+1),String(items.length))),el('h3','',ui('Which default key is used for {0}?',item.title)));
+            const progress=el('progress','lm-help-progress');progress.max=items.length;progress.value=position;progress.setAttribute('aria-label',ui('Quiz progress'));view.append(progress);
             const options=el('div','lm-help-tool-grid');view.append(options);
-            const keys=[...new Set(items.map(d=>d.fact!.key!))];
-            for(const key of keys)toolButton(options,key,()=>{
-                if(key===correct)score++;
+            let answered=false;
+            for(const key of quizChoices(lesson,correct))toolButton(options,key,()=>{
+                if(answered||ticket!==round)return;answered=true;
+                if(key===correct)score++;else missed.push(item);
+                progress.value=position+1;
                 options.replaceChildren(el('p','',key===correct?ui('Correct.'):ui('Correct answer: {0}',correct)));
-                toolButton(options,'Next',()=>{position++;render();});
+                toolButton(options,'Next',()=>{if(ticket===round){position++;render();}});
             });
-        };for(const lesson of lessons)toolButton(modes,lesson.label,()=>{items=all.filter(d=>lesson.ids.includes(d.fact?.id||''));position=score=0;render();});render();
+        };
+        function start(next:KaRecord[]){items=next.slice();position=score=0;missed=[];render();}
+        for(const entry of lessons)toolButton(modes,entry.label,()=>{lesson=all.filter(d=>entry.ids.includes(d.fact?.id||''));start(lesson);});
+        start(lesson);
     }
     function renderTheme(m:Element){
         m.append(el('p','',ui('Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only.')));
