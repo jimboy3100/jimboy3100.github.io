@@ -7971,6 +7971,51 @@ pending.push((async () => {
             zeroChatLeakOk, closeClearedOk
         }));
     }
+    {
+        /* 14. Post-1f3a576630 audit regression: full Agile failover activates once per outage without repeating
+         * room/player-state replay or synthetic op 0/1 emissions when subsequent extra commands are sent */
+        const p = page(false), s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000');
+        p.relay.send(new Uint8Array([43, 2]).buffer); /* lazy open Agile s1 in extras mode */
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f9010000'); /* altPid 505 */
+        s0.readyState = 3;
+        s0.onclose(); /* promote s1 -> _lmAltFullMode = true */
+        const sentAfterPromo = s1.sent.length;
+        const gotAfterPromo = p.got.length;
+        const r = p.relay;
+        const w9 = new ArrayBuffer(14), wv = new DataView(w9);
+        wv.setUint8(0, 45);
+        wv.setUint16(1, 505, true);
+        wv.setUint16(3, 505, true);
+        wv.setUint8(5, 9);
+        const ext = new ArrayBuffer(20), ev = new DataView(ext);
+        ev.setUint8(0, 30);
+        ev.setUint8(17, 0x4c);
+        ev.setUint8(18, 1);
+        ev.setUint8(19, 0);
+        const spfx = new Uint8Array([46, 3, 72, 97, 116]).buffer;
+        r.sendWaveNow(w9);
+        r.sendExtPos30Now(ext);
+        r.sendSpfxNow(spfx);
+        p.relay.send(lmChat(101, 0, 'Legend: afterpromo'));
+        const tailOps = s1.sent.slice(sentAfterPromo).map((f) => (typeof f === 'number' ? -1 : new DataView(f).getUint8(0)));
+        const noRepeatReplayOk = JSON.stringify(tailOps) === JSON.stringify([45, 30, 46, 100]) && p.got.length === gotAfterPromo;
+        /* Primary recovers -> clears _lmAltFullActive; second primary outage activates cleanly once */
+        p.fire(5000);
+        const s0b = p.made.filter((m) => m !== s1 && m !== s0).pop();
+        p.open(s0b);
+        p.recv(s0b, '0093100000');
+        const beforeSecondFailover = s1.sent.length;
+        s0b.readyState = 3;
+        s0b.onclose();
+        const secondFailoverOps = s1.sent.slice(beforeSecondFailover).map((f) => (typeof f === 'number' ? -1 : new DataView(f).getUint8(0)));
+        const secondFailoverOk = p.relay._lmAltFullMode === true &&
+            secondFailoverOps.indexOf(16) >= 0 && secondFailoverOps.indexOf(43) >= 0;
+        check('agile full failover does not repeat room/state replay on extra commands and still re-arms on subsequent outage', noRepeatReplayOk && secondFailoverOk, JSON.stringify({ tailOps, gotDelta: p.got.length - gotAfterPromo, secondFailoverOps }));
+    }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through

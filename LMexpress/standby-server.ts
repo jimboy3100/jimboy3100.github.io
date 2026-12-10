@@ -556,7 +556,8 @@ if (!(window as LmStandbyWindow).recovery) {
             altBufferedCount = 0;
         }
         function activateAltFull(so: LmInnerSocket): void {
-            if (_lmClosed || so.readyState !== 1 || !self._lmAltFullMode) return;
+            if (_lmClosed || so.readyState !== 1 || !self._lmAltFullMode || so._lmAltFullActive) return;
+            so._lmAltFullActive = true;
             flushTrackedPeers(masterPeers);
             if (!_lmAltToastShown) {
                 _lmAltToastShown = true;
@@ -590,7 +591,8 @@ if (!(window as LmStandbyWindow).recovery) {
                 var cur = self.sockets[altIdx];
                 if (typeof cur === 'object' && cur !== null) {
                     if (mode === 'full' && cur.readyState === 1 && cur._lmOpened) {
-                        activateAltFull(cur);
+                        if (!cur._lmAltFullActive) activateAltFull(cur);
+                        return cur;
                     } else if (mode === 'full' && cur.readyState === 3 && cur._lmRetryTimer === null) {
                         altIdx = -1;
                     } else {
@@ -702,23 +704,29 @@ if (!(window as LmStandbyWindow).recovery) {
                             }
                             if (altIdx >= 0) {
                                 var altSock = self.sockets[altIdx];
-                                if (typeof altSock === 'object' && altSock !== null && altSock.readyState === 1) {
-                                    if (wasAltFull) altSock._lmAliasSentPid = 0;
-                                    if (altRoomBufs[43] || altRoomBufs[44]) {
-                                        if (altRoomBufs[43]) try { var o43 = altOp43Packet(altRoomBufs[43]); altSock.send(o43); markAltAliasSent(altSock, o43); } catch (e) { }
-                                        if (altRoomBufs[44]) try { var o44 = altOp44Packet(altRoomBufs[44]); altSock.send(o44); markAltAliasSent(altSock, o44); } catch (e) { }
-                                    } else if (wasAltFull && altIdx === self.sockets.length - 1) {
-                                        try {
-                                            if (altSock._lmRetryTimer !== null) clearTimeout(altSock._lmRetryTimer);
-                                            altSock._lmRetryTimer = null;
-                                            if (altSock.imAliveTimer !== null) clearTimeout(altSock.imAliveTimer);
-                                            altSock.imAliveTimer = null;
-                                            altSock.onopen = altSock.onmessage = altSock.onclose = altSock.onerror = null;
-                                            altSock.queue.length = 0;
-                                            altSock.close();
-                                        } catch (e) { }
-                                        self.sockets.pop();
-                                        altIdx = -1;
+                                if (typeof altSock === 'object' && altSock !== null) {
+                                    if (wasAltFull) {
+                                        altSock._lmAltFullActive = false;
+                                        altSock._lmAliasSentPid = 0;
+                                    }
+                                    if (altSock.readyState === 1) {
+                                        if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf) {
+                                            if (altRoomBufs[43]) try { var o43 = altOp43Packet(altRoomBufs[43]); altSock.send(o43); markAltAliasSent(altSock, o43); } catch (e) { }
+                                            if (altRoomBufs[44]) try { var o44 = altOp44Packet(altRoomBufs[44]); altSock.send(o44); markAltAliasSent(altSock, o44); } catch (e) { }
+                                            if (altSpfxBuf) try { altSock.send(altSpfxBuf); } catch (e) { }
+                                        } else if (wasAltFull && altIdx === self.sockets.length - 1) {
+                                            try {
+                                                if (altSock._lmRetryTimer !== null) clearTimeout(altSock._lmRetryTimer);
+                                                altSock._lmRetryTimer = null;
+                                                if (altSock.imAliveTimer !== null) clearTimeout(altSock.imAliveTimer);
+                                                altSock.imAliveTimer = null;
+                                                altSock.onopen = altSock.onmessage = altSock.onclose = altSock.onerror = null;
+                                                altSock.queue.length = 0;
+                                                altSock.close();
+                                            } catch (e) { }
+                                            self.sockets.pop();
+                                            altIdx = -1;
+                                        }
                                     }
                                 }
                             }
@@ -1143,6 +1151,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     relayUrl, weirdoitem ? weirdoitem : undefined
                 ) as unknown as LmInnerSocket);
                 so._lmOpened = false;
+                so._lmAltFullActive = false;
                 so._lmProtoReady = false;
                 so._lmAliasSentPid = 0;
                 so._lmSpfxNickSent = false;
@@ -1258,6 +1267,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     clearPongTimer(so);
                     clearDrainTimer(so);
                     so._lmOpened = false;
+                    so._lmAltFullActive = false;
                     so._lmProtoReady = false;
                     so._lmAliasSentPid = 0;
                     so._lmSpfxNickSent = false;
@@ -1374,6 +1384,7 @@ interface LmInnerSocket {
     _lmPongTimer?: ReturnType<typeof setTimeout> | null;
     _lmDrainTimer?: ReturnType<typeof setTimeout> | null;
     _lmOpened?: boolean;
+    _lmAltFullActive?: boolean;
     _lmProtoReady?: boolean;
     _lmAliasSentPid?: number;
     _lmSpfxNickSent?: boolean;
