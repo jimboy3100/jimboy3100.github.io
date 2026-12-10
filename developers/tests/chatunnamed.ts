@@ -1867,6 +1867,17 @@ const msgText = (html: string): string | null => {
     handle('[DosAttack]100,200[/DosAttack]', '$&x$$', null, true);
     check('reconnect and [DosAttack] toasts: a nick with $& or $$ is shown as it is',
         nToasts.length === 2 && nToasts.every((h) => h.indexOf('<b>$&amp;x$$</b>') !== -1), JSON.stringify(nToasts));
+    nToasts.length = 0;
+    handle('[tag]EVIL[/tag]', 'Stranger', null, false);
+    handle('[url]https://example.com[/url]', 'Stranger', null, false);
+    handle('[yut]https://youtu.be/dQw4w9WgXcQ[/yut]', 'Stranger', null, false);
+    handle('[discord]https://discord.gg/test[/discord]', 'Stranger', null, false);
+    handle('[url]unclosed', 'Teammate', null, true);
+    const blockedUntrusted = nToasts.length === 0;
+    handle('[tag]ALLY[/tag]', 'Teammate', null, true);
+    const allowedTrustedTag = nToasts.length === 1 && nToasts[0].indexOf('ALLY') !== -1;
+    check('#182 chat-embeds trust boundary: untrusted/unclosed [tag]/[url]/[yut]/[discord] blocked, trusted [tag] allowed',
+        blockedUntrusted && allowedTrustedTag, JSON.stringify(nToasts));
 }
 /* #182 opcode 47 command migration: chat-commands (1..5) and admin disconnect2min/disconnectnow (6..7) dispatch exclusively via sendAgileCommand;
  * Hello never mutates #nick or submits Play without consent; lone surrogates/emojis remain bounded UTF-8 without throws. */

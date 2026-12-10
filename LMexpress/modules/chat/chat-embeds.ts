@@ -319,7 +319,8 @@
         var toastOpts = { timeOut: 20000, extendedTimeOut: 20000 };
 
         /* below: split() returns at least one part, so pop() is a string */
-        if (MSGCOMMANDS.includes('[url]')) {
+        if (MSGCOMMANDS.includes('[url]') && MSGCOMMANDS.includes('[/url]')) {
+            if (trusted !== true) return;
             MSGCOMMANDS = /** @type {string} */ ((MSGCOMMANDS.split('[url]').pop()) as string).split('[/url]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
@@ -332,6 +333,7 @@
             ).css('width', '250px');
             bindAcceptance(tUrl, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         } else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
+            if (trusted !== true) { _lmRemoveCmdMsg(); return; }
             if (($('#nick').val() as string).includes('tag') == false) _lmRemoveCmdMsg();
             MSGCOMMANDS = /** @type {string} */ ((MSGCOMMANDS.split('[tag]').pop()) as string).split('[/tag]')[0];
             var tTag = toastr.warning(
@@ -345,7 +347,8 @@
                 $('#clantag').css('background-color', '#ff6347');
                 if (typeof window.newsubmit === 'function') window.newsubmit();
             }, true);
-        } else if (MSGCOMMANDS.includes('[yut]')) {
+        } else if (MSGCOMMANDS.includes('[yut]') && MSGCOMMANDS.includes('[/yut]')) {
+            if (trusted !== true) return;
             MSGCOMMANDS = /** @type {string} */ ((MSGCOMMANDS.split('[yut]').pop()) as string).split('[/yut]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
@@ -362,7 +365,8 @@
                 '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts
             ).css('width', '250px');
             bindAcceptance(tYut, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
-        } else if (MSGCOMMANDS.includes('[discord]')) {
+        } else if (MSGCOMMANDS.includes('[discord]') && MSGCOMMANDS.includes('[/discord]')) {
+            if (trusted !== true) return;
             MSGCOMMANDS = /** @type {string} */ ((MSGCOMMANDS.split('[discord]').pop()) as string).split('[/discord]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
             if (!_lmSafeChatUrl(MSGCOMMANDS)) return;
