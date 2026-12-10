@@ -3720,6 +3720,76 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     assert.match(kaJs, /safeSplitCut/, 'WEB-112: safe block boundary split + authored OL numbering');
     assert.match(kaJs, /Interrupted/, 'WEB-033: language interruption marks retryable question');
     assert.match(kaJs, /manifestDefect/, 'WEB-116: distinguishes intentional TTL/RDF exclusions from malformed/missing manifest entries');
+    // Exercise the shipped native provider in isolation; Chrome is not required for these contract tests.
+    {
+        const begin = kaJs.indexOf('const nativeModel =');
+        const end = kaJs.indexOf('const guideGroups =', begin);
+        assert(begin >= 0 && end > begin, 'native assistant provider boundary');
+        const sandbox = { AbortController, setTimeout, clearTimeout };
+        const run = vm.runInNewContext(kaJs.slice(begin, end) + ';nativeAnswer;', sandbox);
+        const evidence = { docs: [{ title: 'Multibox', body: 'Supports 2 to 6 players.', context: 'Legend Mod', source: '/knowledge/features.json' }] };
+        const ask = (controller = new AbortController()) => run('How many players?', '', evidence, controller);
+        assert.equal(await ask(), null, 'unsupported browser falls back');
+        let created = 0, destroyed = 0;
+        sandbox.LanguageModel = {
+            availability: async () => 'downloadable',
+            create: async () => { created++; throw Error('unexpected download'); }
+        };
+        assert.equal(await ask(), null);
+        assert.equal(created, 0, 'questions never start a model download');
+        // Use the fake clock so a browser availability promise that never settles does not slow this suite.
+        let expire;
+        sandbox.setTimeout = (fn, ms) => {
+            if (ms === 2000)
+                expire = fn;
+            return 1;
+        };
+        sandbox.clearTimeout = () => undefined;
+        sandbox.LanguageModel = {
+            availability: () => new Promise(() => undefined),
+            create: async () => { created++; throw Error('unexpected download'); }
+        };
+        const unavailable = ask();
+        await new Promise(resolve => setImmediate(resolve));
+        assert(expire, 'availability has its own short deadline');
+        expire();
+        assert.equal(await unavailable, null, 'stalled capability probe falls back');
+        assert.equal(created, 0);
+        sandbox.setTimeout = setTimeout;
+        sandbox.clearTimeout = clearTimeout;
+        sandbox.LanguageModel = {
+            availability: async () => 'available',
+            create: async () => ({ prompt: async (input) => {
+                    assert(input.includes(evidence.docs[0].body));
+                    return '2 to 6 players.';
+                }, destroy: () => { destroyed++; } })
+        };
+        assert.equal(await ask(), '2 to 6 players.');
+        assert.equal(destroyed, 1, 'release successful session');
+        for (const response of ['UNKNOWN', '']) {
+            sandbox.LanguageModel = {
+                availability: async () => 'available',
+                create: async () => ({ prompt: async () => response, destroy: () => { destroyed++; } })
+            };
+            assert.equal(await ask(), null, 'unusable answer falls back');
+        }
+        sandbox.LanguageModel = {
+            availability: async () => 'available',
+            create: async () => ({ prompt: async () => { throw Error('inference failed'); }, destroy: () => { destroyed++; } })
+        };
+        assert.equal(await ask(), null);
+        assert.equal(destroyed, 4);
+        let release;
+        sandbox.LanguageModel = { availability: async () => 'available', create: () => new Promise(resolve => { release = resolve; }) };
+        const controller = new AbortController(), pending = ask(controller);
+        await new Promise(resolve => setImmediate(resolve));
+        assert(release, 'session creation pending');
+        controller.abort();
+        assert.equal(await pending, null);
+        release({ prompt: async () => { throw Error('cancelled session must not prompt'); }, destroy: () => { destroyed++; } });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(destroyed, 5, 'destroy late session after cancellation');
+    }
     // 4. Nicknames & Emoji hardening (WEB-046..049, 113, 114)
     const charsHtml = readRepo('nicks/nicknamechars.html');
     assert.match(charsHtml, /id="gamerName"[^>]*role="status"/, 'WEB-047: nicknamechars.html provides live #gamerName failure region');
