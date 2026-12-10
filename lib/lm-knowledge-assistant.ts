@@ -1788,8 +1788,30 @@
         {label:'Knowledge',path:'/knowledge/',query:'What can you do?'},
         {label:'Expanding Land help',path:'https://help.expanding.land/',query:'Where is the Expanding Land help guide?'}
     ] as const;
-    function interactiveAction(question:string){
-        return interactiveActions.find(a=>norm(a.query)===norm(question));
+    type KaInteractiveRequest=(typeof interactiveActions)[number]&{preset?:typeof coachPresetIds[number];palette?:string};
+    function interactiveAction(question:string):KaInteractiveRequest|undefined{
+        const q=norm(question);
+        const exact=interactiveActions.find(a=>norm(a.query)===q);
+        if(exact)return exact;
+        // Only explicit, whole-utterance tool requests are routed. Explanations,
+        // troubleshooting questions, negation and compound requests stay in retrieval.
+        if(question.length>160||technicalQuestion(question))return undefined;
+        const command=q.replace(/^please /,'').replace(/ please$/,'');
+        const action=(id:KaInteractiveRequest['id'])=>interactiveActions.find(a=>a.id===id)!;
+        const configure=/^(?:(?:configure|optimi[sz]e) (?:my |the )?(?:legend mod|settings)(?: for)?|(?:configure|optimi[sz]e) for) (maximum fps|high fps|performance|competitive gameplay|battery life|battery saving|reduced motion|less motion|clean hud|minimal hud|multibox)$/.exec(command);
+        if(configure){
+            const goal=configure[1]!;
+            const preset=goal==='battery life'||goal==='battery saving'?'battery':goal==='reduced motion'||goal==='less motion'?'reducedMotion':goal==='clean hud'||goal==='minimal hud'?'cleanHud':goal==='multibox'?'multibox':'competitive';
+            return {...action('configure'),preset};
+        }
+        const theme=/^(?:design|create|make) (?:me )?(?:a |an )?(ocean|neon|warm|light|dark|blue|purple|orange|gold) theme$/.exec(command);
+        if(theme)return {...action('theme'),palette:theme[1]!};
+        if(/^(?:open|show|start) (?:me )?(?:the )?(?:installation guide|install wizard)$/.test(command))return action('install');
+        if(/^(?:open|show) (?:me )?(?:the )?(?:settings coach|configuration assistant|settings configurator)$/.test(command))return action('configure');
+        if(/^(?:open|show) (?:me )?(?:the )?(?:keyboard|hotkey explorer|keyboard layout)$/.test(command))return action('keys');
+        if(/^(?:start|open) (?:the |a )?(?:controls quiz|gameplay quiz|hotkey quiz)$/.test(command))return action('learn');
+        if(/^(?:open|show) (?:me )?(?:the )?(?:tutorials|tutorial library)$/.test(command))return action('tutorial');
+        return undefined;
     }
     function pageHelp(path:string){
         return interactivePages.find(p=>p.path.split('#')[0]===path);
@@ -2149,7 +2171,7 @@
         }else{
             const add=(key:string,click:()=>Promise<void>|void,back=false)=>{
                 const b=el('button',back?'lm-help-guide-back':'',t(key));b.type='button';b.disabled=busy;
-                const arrow=el('i','fa fa-arrow-right');arrow.setAttribute('aria-hidden','true');b.append(arrow);
+                decorateNavigation(b,back?'back':'next');
                 b.addEventListener('click',()=>{if(!busy&&!panel.hidden&&currentGuide===guideRevision&&!suggestionBar.hidden&&launcherView==='topics')return click();return;});suggestions.append(b);
             };
             if(guideGroup){
@@ -2516,6 +2538,11 @@
         if(owner)try{owner.abort();}catch(_){}
         if(ownedUtterance){try{window.speechSynthesis?.cancel();}catch(_){}ownedUtterance=null;}
     }
+    // Shared directional affordance; icons are decorative, translated labels remain accessible.
+    function decorateNavigation(button:HTMLButtonElement,direction:'back'|'next'|'finish'):void{
+        button.classList.add('lm-help-nav-'+direction);
+        const icon=el('span','lm-help-nav-icon');icon.setAttribute('aria-hidden','true');button.append(icon);
+    }
     function toolButton(parent:Element,label:string,run:()=>void):HTMLButtonElement{
         const b=el('button','lm-help-tool-button',ui(label));b.type='button';
         b.addEventListener('click',()=>{if(!panel.hidden&&b.isConnected)run();});parent.append(b);return b;
@@ -2603,9 +2630,10 @@
             if(step===1)toolLinks(view,[['Permission help','https://www.tampermonkey.net/faq.php?locale=en&q=Q209']]);
             if(step===2)toolLinks(view,[['Install Legend Express','/LMexpress/LMexpress.user.js']]);
             if(step===3)toolLinks(view,[['Open Agar.io','https://agar.io/']]);
-            const nav=el('div','lm-help-tool-grid');view.append(nav);
-            const back=toolButton(nav,'Back',()=>{if(live()){step--;render();}});back.disabled=step===0;
+            const nav=el('div','lm-help-tool-grid lm-help-step-nav');view.append(nav);
+            const back=toolButton(nav,'Back',()=>{if(live()){step--;render();}});back.disabled=step===0;decorateNavigation(back,'back');
             const next=toolButton(nav,step===3?'Finish guide':'Completed - next',()=>{if(!live())return;if(step<3){step++;render();}else {wizardState={browser,step,complete:true};view.replaceChildren(el('p','',ui('Guide completed. If the mod does not appear, use Troubleshoot.')));toolButton(view,'Start again',()=>{step=0;render();});toolQuestion(view,'Troubleshoot','Check my browser capabilities');}});
+            decorateNavigation(next,step===3?'finish':'next');
             next.setAttribute('aria-label',ui(step===3?'Finish guide':'Mark this step completed and show next step'));
         };
         for(const name of Object.keys(stores))toolButton(choices,name==='Chrome'?'Chrome / Brave / Vivaldi':name,()=>{if(live()){browser=name;step=0;render();}});
@@ -2683,12 +2711,12 @@
             }catch(_){if(active())result.textContent=t('SupportSettingsInvalid');}
         });
     }
-    function renderConfigurator(m:Element,schema:KaRawData){
+    function renderConfigurator(m:Element,schema:KaRawData,initial?:typeof coachPresetIds[number]){
         m.append(el('p','',ui('Choose a shipped preset. Preview compares with factory defaults, not your current game. No settings are changed.')));
         const choices=el('div','lm-help-tool-grid'),result=el('div','lm-help-result');m.append(choices,result);
-        for(const id of ['battery','competitive','reducedMotion','cleanHud','multibox']){
-            const preset=schema.presetFacts?.[id];if(!preset||!preset.label)continue;
-            toolButton(choices,preset.label,()=>{
+        const buttons=new Map<string,HTMLButtonElement>();
+        const select=(id:string)=>{
+                for(const [key,button] of buttons)button.setAttribute('aria-pressed',String(key===id));
                 result.replaceChildren();const rows=presetPreview(schema,id);
                 if(!rows.length){result.textContent=t('GuideUnavailable');return;}
                 for(const row of rows)result.append(el('p','',row.label+': '+String(row.default)+' -> '+String(row.value)));
@@ -2696,8 +2724,13 @@
                 toolCopy(result,'Copy validated settings patch',()=>JSON.stringify({ogarioSettings:Object.fromEntries(rows.map(r=>[r.key,r.value]))},null,2));
                 configFilePreview(result,schema,id);
                 toolQuestion(result,'Review my existing settings','Review my settings file');
-            });
+        };
+        for(const id of coachPresetIds){
+            const preset=schema.presetFacts?.[id];if(!preset||!preset.label)continue;
+            const button=toolButton(choices,preset.label,()=>select(id));
+            button.setAttribute('aria-pressed','false');buttons.set(id,button);
         }
+        if(initial&&buttons.has(initial))select(initial);
         toolLinks(m,[['Settings schema','/knowledge/settings.json']]);
     }
     function renderHotkeys(m:Element,idx:KaIndex){
@@ -2750,19 +2783,21 @@
                 if(key===correct)score++;else missed.push(item);
                 progress.value=position+1;
                 options.replaceChildren(el('p','',key===correct?ui('Correct.'):ui('Correct answer: {0}',correct)));
-                toolButton(options,'Next',()=>{if(ticket===round){position++;render();}});
+                const next=toolButton(options,'Next',()=>{if(ticket===round){position++;render();}});
+                next.classList.add('lm-help-quiz-next');decorateNavigation(next,'next');
             });
         };
         function start(next:KaRecord[]){items=next.slice();position=score=0;missed=[];render();}
         for(const entry of lessons)toolButton(modes,entry.label,()=>{lesson=all.filter(d=>entry.ids.includes(d.fact?.id||''));start(lesson);});
         start(lesson);
     }
-    function renderTheme(m:Element){
+    function renderTheme(m:Element,initialPalette=""){
         m.append(el('p','',ui('Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only.')));
         const prompt=el('input','lm-help-tool-input');prompt.type='text';prompt.maxLength=100;prompt.placeholder=ui('Describe colors');prompt.setAttribute('aria-label',ui('Theme description'));
         const preview=el('div','lm-help-theme-preview'),cell=el('span','lm-help-theme-cell','Legend'),edit=el('div','lm-help-tool-grid'),contrast=el('p','');
         preview.append(cell);m.append(prompt,preview,contrast,edit);
-        let colors=themePalette('');
+        prompt.value=initialPalette;
+        let colors=themePalette(initialPalette);
         const paint=()=>{preview.style.backgroundColor=colors.bgColor;preview.style.borderColor=colors.gridColor;cell.style.backgroundColor=colors.mainColor;cell.style.borderColor=colors.foodColor;const white=paletteContrast(colors.mainColor,'#ffffff'),black=paletteContrast(colors.mainColor,'#000000');cell.style.color=white>=black?'#ffffff':'#000000';cell.style.textShadow='none';contrast.textContent=ui('Preview text contrast')+': '+Math.max(white,black).toFixed(2)+':1';};
         const build=()=>{
             edit.replaceChildren();
@@ -2794,7 +2829,7 @@
         if(!action||['status','diagnose','review','report'].includes(action.id))return false;
         const m=message(ui(action.label)),generation=++toolGeneration,opened=revision;
         const active=()=>generation===toolGeneration&&opened===revision&&!panel.hidden&&m.isConnected;
-        if(action.id==='theme'){renderTheme(m);reveal(m);return true;}
+        if(action.id==='theme'){renderTheme(m,action.palette);reveal(m);return true;}
         if(action.id==='history'){
             m.append(el('p','',ui('Recent tool names only, saved locally on this website. No questions or answers are stored.')));
             const group=el('div','lm-help-tool-grid');m.append(group);
@@ -2812,7 +2847,7 @@
         const loading=el('p','',t('Loading'));m.append(loading);
         try{
             if(action.id==='configure'){
-                const schema=await cached('/knowledge/settings.json');if(!active())return true;loading.remove();renderConfigurator(m,schema);
+                const schema=await cached('/knowledge/settings.json');if(!active())return true;loading.remove();renderConfigurator(m,schema,action.preset);
             }else{
                 const idx=await load();if(!active())return true;loading.remove();
                 if(action.id==='install')installationWizard(m,idx);

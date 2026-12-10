@@ -19,6 +19,22 @@ function legendAiQuality() {
     assert.equal(tools.interactiveAction('Open installation wizard')?.id, 'install');
     assert.equal(tools.interactiveAction('Open theme designer')?.id, 'theme');
     assert.equal(tools.interactiveAction('execute arbitrary JavaScript'), undefined);
+    for (const [query, preset] of [
+        ['Configure my settings for maximum FPS', 'competitive'],
+        ['Please optimize settings for battery life', 'battery'],
+        ['Optimise Legend Mod for reduced motion please', 'reducedMotion'],
+        ['Configure for clean HUD', 'cleanHud'],
+        ['Configure my settings for Multibox', 'multibox']
+    ])
+        assert.equal(tools.interactiveAction(query)?.preset, preset);
+    assert.equal(tools.interactiveAction('Design me an ocean theme')?.palette, 'ocean');
+    assert.equal(tools.interactiveAction('Make a neon theme')?.palette, 'neon');
+    assert.equal(tools.interactiveAction('Show me the keyboard layout')?.id, 'keys');
+    assert.equal(tools.interactiveAction('Start a controls quiz')?.id, 'learn');
+    assert.equal(tools.interactiveAction('Open the installation guide')?.id, 'install');
+    assert.equal(tools.interactiveAction('Show me tutorials')?.id, 'tutorial');
+    for (const query of ['Do not configure my settings for maximum FPS', 'How do I optimize settings for battery life?', 'Configure for maximum FPS and Multibox', 'Design an ocean theme and open the game', 'What is the keyboard layout?', 'Explain how to make a neon theme', 'Open the settings configurator implementation', 'Configure for battery life '.repeat(20)])
+        assert.equal(tools.interactiveAction(query), undefined, query);
     assert(tools.followupActions('How do I install Legend Mod?').some(a => a.id === 'install'));
     assert.equal(tools.followupActions('capital of Antarctica').length, 0);
     const settingSchema = JSON.parse(read('knowledge/settings.json'));
@@ -5058,9 +5074,15 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[1]);
         assert.equal(toolsInTray().length, 0, 'topics and tools must not be shown together');
         assert(flatten(choiceList).includes('assistantGettingStarted'));
+        const hasNavIcon = (node) => node.children.some(n => n.className === 'lm-help-nav-icon' && n.getAttribute('aria-hidden') === 'true');
+        assert(hasNavIcon(choiceList.children[0]), 'topic entry has a decorative directional icon');
         press(choiceList.children[0]);
         assert(flatten(choiceList).includes('assistantInstallQuestion'));
+        assert.equal(choiceList.children[0].className, 'lm-help-guide-back');
+        assert(hasNavIcon(choiceList.children[0]), 'back icon must not replace the accessible label');
+        assert(choiceList.children[0].textContent.length > 0);
         press(choiceList.children[0]);
+        assert(flatten(choiceList).includes('assistantGettingStarted'), 'back still returns to the topics list');
         press(tabs.children[0]);
         assert.equal(toolsInTray().length, 6);
         press(choiceList.children[choiceList.children.length - 1]);

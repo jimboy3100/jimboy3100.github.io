@@ -59,8 +59,22 @@ html.lm-themed-root .lm-help-assistant {--ha-bg:var(--lm-pc,#00243e);--ha-soft:v
 .lm-help-panel[data-conversation="false"] .lm-help-log{flex:0 0 auto;overflow:hidden;padding-bottom:4px}
 .lm-help-panel[data-conversation="false"] .lm-help-suggestion-bar{flex:1;max-height:none;border-top:0}
 .lm-help-suggestions button i{color:var(--ha-accent);font-size:10px;flex-shrink:0}
-.lm-help-assistant .lm-help-guide-back{color:var(--ha-accent);border-color:transparent;background:transparent;font-size:11px}
-.lm-help-guide-back i{transform:rotate(180deg)}
+.lm-help-assistant .lm-help-guide-back{color:var(--ha-fg);border-color:var(--ha-border);background:var(--ha-soft);font-weight:650}
+/* Clear, font-independent navigation icons; the text label remains visible. */
+.lm-help-assistant button:is(.lm-help-nav-back,.lm-help-nav-next,.lm-help-nav-finish){display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;white-space:normal;line-height:1.35}
+.lm-help-nav-icon{display:inline-grid;place-items:center;flex:0 0 24px;width:24px;height:24px;border-radius:6px;border:1px solid currentColor}
+.lm-help-nav-icon::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-inline-end:3px}
+.lm-help-nav-back .lm-help-nav-icon{order:-1}
+.lm-help-nav-back .lm-help-nav-icon::before{transform:rotate(-135deg);margin-inline-end:0;margin-inline-start:3px}
+.lm-help-nav-finish .lm-help-nav-icon::before{width:7px;height:12px;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 0 3px}
+.lm-help-nav-next:dir(rtl) .lm-help-nav-icon::before{transform:rotate(-135deg)}
+.lm-help-nav-back:dir(rtl) .lm-help-nav-icon::before{transform:rotate(45deg)}
+.lm-help-assistant button.lm-help-nav-back{justify-content:flex-start}
+.lm-help-assistant button:is(.lm-help-nav-next,.lm-help-nav-finish){justify-content:space-between}
+.lm-help-assistant .lm-help-tool-button:is(.lm-help-nav-next,.lm-help-nav-finish){background:var(--ha-control);color:var(--ha-on);border-color:var(--ha-border);font-weight:650}
+.lm-help-assistant button:is(.lm-help-nav-back,.lm-help-nav-next,.lm-help-nav-finish):focus-visible{outline:2px solid var(--ha-accent);outline-offset:2px}
+.lm-help-assistant .lm-help-tool-grid.lm-help-step-nav{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+.lm-help-assistant .lm-help-quiz-next{grid-column:1/-1}
 .lm-help-status{margin:0;padding:4px 10px;color:var(--ha-muted);font-size:11px}
 .lm-help-status:empty{display:none}
 .lm-help-status[aria-busy="true"]::before{content:"";display:inline-block;width:6px;height:6px;background:var(--ha-accent);border-radius:50%;margin-inline-end:6px;animation:lm-help-pulse 1.2s ease-in-out infinite}
