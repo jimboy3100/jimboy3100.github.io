@@ -1,7 +1,7 @@
 /* window._lmLoader (the "lm-loader bootstrap" block, identical in every public loader and in
  * engine/core/loader/feature-loaders.js; developers/tests/loader-contract.js keeps the copies equal).
  * load / isLoaded / retry are added once by feature-loaders.js (L.load: one load path per feature). */
-type LmFeatureState = 'loading' | 'loaded' | 'failed';
+type LmFeatureState = 'loading' | 'loaded' | 'failed' | 'timedout';
 /* a declared member name of Window (its string and number index left out) */
 type LmWindowKey = keyof { [K in keyof Window as string extends K ? never : number extends K ? never : K]: 0 };
 /* a loaded flag: a declared boolean member of Window that a script sets once it ran (window._lmCore_*,
@@ -15,11 +15,13 @@ interface LmLoader {
     script(src: string, ordered?: boolean, onload?: (() => void) | null, onerror?: (() => void) | null): HTMLScriptElement;
     /* ordered scripts base + path + ver; [path, flag] is skipped while window[flag] is set */
     add(base: string, list: (string | [string, LmLoadFlag?])[], ver: string): Record<string, HTMLScriptElement>;
-    /* adds the script once; a second call while it loads or after it loaded gets the same promise
-     * (lmCounters duplicateLoadRequests), a failed one loads again */
+    /* adds the script once; a second call while it loads, timed out, or after it loaded gets the same
+     * promise (lmCounters duplicateLoadRequests); only a confirmed failure permits reinjection, and
+     * a late load on a timed-out script transitions to loaded for future callers */
     load?(id: string, url?: string): Promise<void>;
     isLoaded?(id: string): boolean;
-    /* loads a failed feature again; rejects for an id never loaded */
+    /* loads a failed feature again; a timed-out feature returns its rejected promise without reinjection;
+     * rejects for an id never loaded */
     retry?(id: string): Promise<void>;
     /* ordered compatibility core batch is still awaiting its script settlements */
     coreBatchPending?: boolean;

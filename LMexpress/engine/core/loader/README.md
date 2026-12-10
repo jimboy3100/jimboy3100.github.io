@@ -18,9 +18,11 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 - `L.add(base, list, ver)`: ordered scripts (`async = false`) for a loader's module list
   (`LMexpress.js` queues `LMexpress/modules/`; `lm_extended_ui.js` likewise).
 - `L.load(id, url)`: one optional feature script. The same id while it loads or after it loaded returns
-  the same promise (counted as `duplicateLoadRequests`); a failed one loads again; `L.isLoaded(id)`,
-  `L.retry(id)`.
-- Lazy features load on first use through one queueing stub, `lazy(load, ready, run, failKey)`:
+  the same promise (counted as `duplicateLoadRequests`), and a 20 s caller timeout settles awaiting
+  callers with `LmFeatureLoadTimeout` (`'timedout'` state) while leaving the pending `<script>` intact
+  so late completion still transitions to `'loaded'` for future callers without duplicate execution or
+  mirror injection; only a confirmed error (`'failed'`) loads again on `L.load` or `L.retry(id)`.
+- Lazy features load on first use through one queueing stub, `lazy(load, ready, run, failKey)` (queue bounded at 128 pending actions):
   `window.lmReplayStudio(action, arg)` loads `modules/replaystudio.js` then its window
   `modules/replaystudio/replaystudio-ui.js` (`replayStudioUI`; a failed window download loads only it
   again), `window.lmPractice(action, arg)`

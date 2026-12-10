@@ -184,6 +184,8 @@ interface LoaderWinCtx extends vm.Context {
     location: { href: string };
     URL: typeof URL;
     Promise: typeof Promise;
+    setTimeout?: (fn: () => void, ms: number) => number;
+    clearTimeout?: (id: number) => void;
     window: LoaderWinCtx;
     me?: { dir: string; ver: string };
     _lmLoader?: LoaderFeatureApi;
@@ -213,6 +215,21 @@ function verifyLoaders(): Promise<void> {
         remove() { added.splice(added.indexOf(this), 1); }
     });
     const win = { OgVer: '9.1', location: { href: 'https://example.test/play.html' }, URL, Promise } as unknown as LoaderWinCtx;
+    let nextTimer = 0;
+    const timers = new Map<number, () => void>();
+    win.setTimeout = (fn: () => void, ms: number) => {
+        assert.equal(ms, 20000, 'feature loader timeout is 20 s');
+        timers.set(++nextTimer, fn);
+        return nextTimer;
+    };
+    win.clearTimeout = (id: number) => { timers.delete(id); };
+    const expire = (): void => {
+        const first = timers.entries().next();
+        assert(!first.done, 'expected a pending timeout timer');
+        const [id, fn] = first.value;
+        timers.delete(id);
+        fn();
+    };
     win.window = win;
     win.document = {
         currentScript: el('https://mirror.test/LMexpress/lm_extended_ui.js'),
@@ -261,11 +278,96 @@ function verifyLoaders(): Promise<void> {
                 return L.load('no-url').then(() => assert.fail('missing URL must reject'), () => {
                     assert.equal(added.length, before, 'missing URL never inserts script');
                     assert.equal(L.isLoaded('no-url'), false);
+                    assert.equal(timers.size, 0, 'missing URL leaves no timer');
                     const recovered = L.load('no-url', 'valid.js');
                     assert.equal(added.length, before + 1);
                     added[added.length - 1].onload!();
                     return recovered;
-                }).then(() => console.log('ok loaders: one bootstrap in ' + files.length + ' files, dedupe, retry, terminal-state ownership and missing URL'));
+                }).then(async () => {
+                    assert.equal(timers.size, 0, 'completed load clears timer');
+                    /* #136 LM-R01: stalled load -> timeout -> no duplicate script -> late success recovers */
+                    const b0 = added.length;
+                    const stalled = L.load('stalled', 'stalled.js');
+                    assert.equal(L.load('stalled', 'stalled.js'), stalled);
+                    assert.equal(added.length, b0 + 1);
+                    const sEl = added[added.length - 1];
+                    expire();
+                    await assert.rejects(stalled, { name: 'LmFeatureLoadTimeout' });
+                    assert.equal(L.isLoaded('stalled'), false);
+                    assert.equal(timers.size, 0);
+                    await assert.rejects(L.retry('stalled'), { name: 'LmFeatureLoadTimeout' });
+                    assert.equal(added.length, b0 + 1, 'timed-out retry does not inject another script');
+                    sEl.onload!();
+                    assert.equal(L.isLoaded('stalled'), true, 'late onload moves timedout to loaded');
+                    await L.load('stalled');
+                    assert.equal(added.length, b0 + 1);
+
+                    /* #136 LM-R01: timed-out -> late error -> explicit retry (one replacement), obsolete callbacks ignored */
+                    const b1 = added.length;
+                    const stalledErr = L.load('stalledErr', 'stalled-err.js');
+                    const errEl = added[added.length - 1];
+                    const lateLoad = errEl.onload!;
+                    expire();
+                    await assert.rejects(stalledErr, { name: 'LmFeatureLoadTimeout' });
+                    errEl.onerror!();
+                    lateLoad();
+                    assert.equal(L.isLoaded('stalledErr'), false);
+                    const retryAfterErr = L.retry('stalledErr');
+                    assert.equal(added.length, b1 + 1, 'confirmed failure after timeout allows one replacement retry');
+                    const replEl = added[added.length - 1];
+                    lateLoad();
+                    assert.equal(L.isLoaded('stalledErr'), false, 'obsolete callback cannot settle replacement');
+                    replEl.onload!();
+                    await retryAfterErr;
+                    assert.equal(L.isLoaded('stalledErr'), true);
+                    assert.equal(timers.size, 0);
+
+                    /* #136 LM-R01: synchronous script completion leaves zero pending timers */
+                    const origAppend = win.document.head.appendChild;
+                    win.document.head.appendChild = (s) => { origAppend(s); s.onload!(); return added.length; };
+                    try {
+                        await L.load('syncOk', 'sync.js');
+                    } finally {
+                        win.document.head.appendChild = origAppend;
+                    }
+                    assert.equal(L.isLoaded('syncOk'), true);
+                    assert.equal(timers.size, 0, 'synchronous completion arms no timer');
+
+                    /* #136 LM-R01: team-panels.ts openhelper suppresses mirror on LmFeatureLoadTimeout, falls back on genuine error */
+                    const tpSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/team-panels.js'), 'utf8');
+                    const tpBlock = /var openhelper = \(function \(\) \{\s*var loading = false;[\s\S]*?\}\)\(\);/.exec(tpSrc);
+                    assert(tpBlock, 'team-panels.js openhelper block found');
+                    for (const kind of ['timeout', 'error'] as const) {
+                        const calls: string[] = [];
+                        const toasts: string[] = [];
+                        const tpCtx: Record<string, unknown> = {
+                            window: null,
+                            $: () => ({ length: 0 }),
+                            lmMenuPanelsHide() { },
+                            lmT: (k: string) => k,
+                            toastr: { error: (m: string) => toasts.push(m) },
+                            _lmLoader: {
+                                load(id: string) {
+                                    calls.push(id);
+                                    if (id === 'legendHelper') {
+                                        const e = new Error('load failed');
+                                        if (kind === 'timeout') e.name = 'LmFeatureLoadTimeout';
+                                        return Promise.reject(e);
+                                    }
+                                    return Promise.reject(new Error('mirror failed'));
+                                }
+                            }
+                        };
+                        tpCtx.window = tpCtx;
+                        vm.runInNewContext(tpBlock[0], tpCtx);
+                        (tpCtx.openhelper as () => void)();
+                        await new Promise<void>((r) => setTimeout(r, 0));
+                        assert.deepEqual(calls, kind === 'timeout' ? ['legendHelper'] : ['legendHelper', 'legendHelperMirror'],
+                            'openhelper mirror behavior on ' + kind);
+                        assert.deepEqual(toasts, ['game2.helperFailed'], 'openhelper clearing loading and notifying once on ' + kind);
+                    }
+                    console.log('ok loaders: one bootstrap in ' + files.length + ' files, dedupe, retry, terminal-state, 20 s timeout settlement and missing URL');
+                });
             });
         });
     });
@@ -527,7 +629,41 @@ function verifyLazy(): Promise<void> {
             assert.equal(toastCalls, 2, 'a failing notice is tried once per failure');
         });
     }).then(() => {
-        console.log('ok lazy features: ordered queue, missing API, synchronous loader failure, action failure, failing notice and retry');
+        /* #136 LM-R01: lazy queue bound (128) and timeout settlement release */
+        const boundRan: string[] = [];
+        let boundRes: (() => void) | null = null;
+        let boundRej: ((e: Error) => void) | null = null;
+        let boundReady = false;
+        let attempts = 0;
+        const boundStub = lazy(
+            () => {
+                attempts++;
+                return new Promise<void>((res, rej) => { boundRes = res; boundRej = rej; });
+            },
+            () => boundReady,
+            (a) => boundRan.push(String(a)),
+            'x.bound'
+        );
+        for (let i = 0; i < 150; i++) boundStub('act-' + i);
+        assert.equal(attempts, 1);
+        const err = new Error('timeout');
+        err.name = 'LmFeatureLoadTimeout';
+        boundRej!(err);
+        return tick().then(() => {
+            assert.equal(boundRan.length, 0, 'timeout drops pending queued actions');
+            assert.equal(errors[errors.length - 1], 'x.bound', 'timeout reports failure notice');
+            for (let i = 0; i < 150; i++) boundStub('b-' + i);
+            assert.equal(attempts, 2, 'subsequent call attempts fresh load after timeout release');
+            boundReady = true;
+            boundRes!();
+            return tick();
+        }).then(() => {
+            assert.equal(boundRan.length, 128, 'lazy queue caps pending actions at 128');
+            assert.equal(boundRan[0], 'b-0');
+            assert.equal(boundRan[127], 'b-127');
+        });
+    }).then(() => {
+        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice and retry');
     });
 }
 

@@ -338,9 +338,11 @@
     /* lm-loader bootstrap (end) */
     /* Feature scripts: one load path for all of them. L.load(id, url) adds the script once and
      * returns its promise (a second call while it loads or after it loaded gets the same one; a
-     * failed one is loaded again), L.isLoaded(id), L.retry(id) loads a failed one again. */
+     * timed-out call rejects callers at 20 s without reinjecting while its script stays in flight,
+     * and only a confirmed failure is loaded again), L.isLoaded(id), L.retry(id). */
     if (!L.load)
         (function () {
+            const LOAD_TIMEOUT_MS = 20000;
             var feats = Object.create(null);
             L.load = function (id, url) {
                 var f = feats[id];
@@ -351,37 +353,74 @@
                         return conflict;
                     }
                     window.lmCounters && window.lmCounters.inc('duplicateLoadRequests');
-                    return (f.promise); /* assigned below on creation */
+                    // A timed-out record still owns the original script until it confirms load or error.
+                    return f.promise;
                 }
                 var prevEl = f && f.el;
                 var settle;
+                var timer;
+                var setT = typeof window !== 'undefined' && typeof window.setTimeout === 'function' ? function (fn, ms) { return window.setTimeout(fn, ms); } :
+                    (typeof setTimeout === 'function' ? setTimeout : undefined);
+                var clearT = typeof window !== 'undefined' && typeof window.clearTimeout === 'function' ? function (tid) { window.clearTimeout(tid); } :
+                    (typeof clearTimeout === 'function' ? clearTimeout : undefined);
                 var n = {
                     url: url || (f && f.url),
                     state: 'loading',
                     promise: new Promise(function (resolve, reject) {
-                        settle = function (ok) {
-                            if (ok)
-                                resolve();
+                        settle = function (error) {
+                            if (error)
+                                reject(error);
                             else
-                                reject(new Error('[LM] ' + id + ' did not load'));
+                                resolve();
                         };
                     })
                 };
                 feats[id] = n;
                 n.promise.catch(function () { });
+                function settleOnce(error) {
+                    var fn = settle;
+                    settle = undefined;
+                    if (fn)
+                        fn(error);
+                }
+                function clearDeadline() {
+                    if (timer !== undefined) {
+                        if (clearT)
+                            clearT(timer);
+                        timer = undefined;
+                    }
+                }
                 function finish(ok) {
-                    if (feats[id] !== n || n.state !== 'loading')
+                    if (feats[id] !== n || (n.state !== 'loading' && n.state !== 'timedout'))
                         return;
+                    var wasTimedOut = n.state === 'timedout';
                     n.state = ok ? 'loaded' : 'failed';
+                    clearDeadline();
                     try {
                         if (n.el)
                             n.el.onload = n.el.onerror = null;
                     }
                     catch (er) { }
                     finally {
-                        if (settle)
-                            settle(ok);
+                        if (wasTimedOut) {
+                            // Original callers already settled on timeout; late success updates future callers only.
+                            if (ok)
+                                n.promise = Promise.resolve();
+                        }
+                        else {
+                            settleOnce(ok ? undefined : new Error('[LM] ' + id + ' did not load'));
+                        }
                     }
+                }
+                function timeout() {
+                    if (feats[id] !== n || n.state !== 'loading')
+                        return;
+                    timer = undefined;
+                    n.state = 'timedout';
+                    var error = new Error('[LM] ' + id + ' load timed out');
+                    error.name = 'LmFeatureLoadTimeout';
+                    // Keep the pending element and callbacks attached: timeout does not authorize duplicate injection.
+                    settleOnce(error);
                 }
                 if (typeof n.url !== 'string' || !n.url.trim()) {
                     finish(false);
@@ -397,8 +436,13 @@
                             prevEl.parentNode.removeChild(prevEl);
                     }
                     n.el = L.script(n.url, false, function () { finish(true); }, function () { finish(false); });
-                    // Also cover a synchronous completion from a compatibility loader.
-                    if ((n.state) !== 'loading' && n.el) {
+                    // Preserve synchronous completion and avoid arming a timer when already settled.
+                    var state = n.state;
+                    if (state === 'loading') {
+                        if (setT)
+                            timer = setT(timeout, LOAD_TIMEOUT_MS);
+                    }
+                    else if (state !== 'timedout' && n.el) {
                         try {
                             n.el.onload = n.el.onerror = null;
                         }
@@ -477,6 +521,7 @@
      * L.load downloads) runs and runs them in order once the feature is there. A failed download
      * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
     function lazy(load, ready, run, failKey) {
+        const MAX_PENDING_ACTIONS = 128;
         var queue = null;
         /* the notice cannot throw into the caller or a second time through .catch(failed) */
         function failed() {
@@ -491,7 +536,8 @@
         }
         return function (action, arg) {
             if (queue) {
-                queue.push([action, arg]);
+                if (queue.length < MAX_PENDING_ACTIONS)
+                    queue.push([action, arg]);
                 return undefined;
             }
             if (ready())

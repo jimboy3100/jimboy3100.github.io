@@ -300,9 +300,17 @@
     /* lm-loader bootstrap (end) */
     /* Feature scripts: one load path for all of them. L.load(id, url) adds the script once and
      * returns its promise (a second call while it loads or after it loaded gets the same one; a
-     * failed one is loaded again), L.isLoaded(id), L.retry(id) loads a failed one again. */
+     * timed-out call rejects callers at 20 s without reinjecting while its script stays in flight,
+     * and only a confirmed failure is loaded again), L.isLoaded(id), L.retry(id). */
     if (!L.load) (function () {
-        var feats: Record<string, { url: string | undefined; state: LmFeatureState; promise?: Promise<void>; el?: HTMLScriptElement } | undefined> = Object.create(null);
+        const LOAD_TIMEOUT_MS = 20000;
+        interface Feature {
+            url: string | undefined;
+            state: LmFeatureState;
+            promise: Promise<void>;
+            el?: HTMLScriptElement;
+        }
+        var feats: Record<string, Feature | undefined> = Object.create(null);
         L.load = function (id, url) {
             var f = feats[id];
             if (f && f.state !== 'failed') {
@@ -312,30 +320,65 @@
                     return conflict;
                 }
                 window.lmCounters && window.lmCounters.inc('duplicateLoadRequests');
-                return ((f.promise) as Promise<void>); /* assigned below on creation */
+                // A timed-out record still owns the original script until it confirms load or error.
+                return f.promise;
             }
             var prevEl = f && f.el;
-            var settle: ((ok: boolean) => void) | undefined;
-            var n: { url: string | undefined; state: LmFeatureState; promise: Promise<void>; el?: HTMLScriptElement } = {
+            var settle: ((error?: Error) => void) | undefined;
+            var timer: ReturnType<typeof setTimeout> | number | undefined;
+            var setT: ((fn: () => void, ms: number) => ReturnType<typeof setTimeout> | number) | undefined =
+                typeof window !== 'undefined' && typeof window.setTimeout === 'function' ? function (fn, ms) { return window.setTimeout(fn, ms); } :
+                (typeof setTimeout === 'function' ? setTimeout : undefined);
+            var clearT: ((id: ReturnType<typeof setTimeout> | number) => void) | undefined =
+                typeof window !== 'undefined' && typeof window.clearTimeout === 'function' ? function (tid) { window.clearTimeout(tid as number); } :
+                (typeof clearTimeout === 'function' ? clearTimeout as (id: ReturnType<typeof setTimeout> | number) => void : undefined);
+            var n: Feature = {
                 url: url || (f && f.url),
                 state: 'loading',
                 promise: new Promise<void>(function (resolve, reject) {
-                    settle = function (ok) {
-                        if (ok) resolve();
-                        else reject(new Error('[LM] ' + id + ' did not load'));
+                    settle = function (error) {
+                        if (error) reject(error);
+                        else resolve();
                     };
                 })
             };
             feats[id] = n;
             n.promise.catch(function () { });
+            function settleOnce(error?: Error): void {
+                var fn = settle;
+                settle = undefined;
+                if (fn) fn(error);
+            }
+            function clearDeadline(): void {
+                if (timer !== undefined) {
+                    if (clearT) clearT(timer);
+                    timer = undefined;
+                }
+            }
             function finish(ok: boolean): void {
-                if (feats[id] !== n || n.state !== 'loading') return;
+                if (feats[id] !== n || (n.state !== 'loading' && n.state !== 'timedout')) return;
+                var wasTimedOut = n.state === 'timedout';
                 n.state = ok ? 'loaded' : 'failed';
+                clearDeadline();
                 try {
                     if (n.el) n.el.onload = n.el.onerror = null;
                 } catch (er) { } finally {
-                    if (settle) settle(ok);
+                    if (wasTimedOut) {
+                        // Original callers already settled on timeout; late success updates future callers only.
+                        if (ok) n.promise = Promise.resolve();
+                    } else {
+                        settleOnce(ok ? undefined : new Error('[LM] ' + id + ' did not load'));
+                    }
                 }
+            }
+            function timeout(): void {
+                if (feats[id] !== n || n.state !== 'loading') return;
+                timer = undefined;
+                n.state = 'timedout';
+                var error = new Error('[LM] ' + id + ' load timed out');
+                error.name = 'LmFeatureLoadTimeout';
+                // Keep the pending element and callbacks attached: timeout does not authorize duplicate injection.
+                settleOnce(error);
             }
             if (typeof n.url !== 'string' || !n.url.trim()) { finish(false); return n.promise; }
             try {
@@ -345,8 +388,11 @@
                     else if (prevEl.parentNode) prevEl.parentNode.removeChild(prevEl);
                 }
                 n.el = L.script(n.url, false, function () { finish(true); }, function () { finish(false); });
-                // Also cover a synchronous completion from a compatibility loader.
-                if (((n.state) as LmFeatureState) !== 'loading' && n.el) {
+                // Preserve synchronous completion and avoid arming a timer when already settled.
+                var state = n.state as LmFeatureState;
+                if (state === 'loading') {
+                    if (setT) timer = setT(timeout, LOAD_TIMEOUT_MS);
+                } else if (state !== 'timedout' && n.el) {
                     try { n.el.onload = n.el.onerror = null; } catch (er) { }
                 }
             } catch (e) { finish(false); }
@@ -402,6 +448,7 @@
      * L.load downloads) runs and runs them in order once the feature is there. A failed download
      * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
     function lazy(load: () => Promise<unknown>, ready: () => boolean, run: (action: string, arg?: unknown) => unknown, failKey: string): (action: string, arg?: unknown) => unknown {
+        const MAX_PENDING_ACTIONS = 128;
         var queue: Array<[string, unknown]> | null = null;
         /* the notice cannot throw into the caller or a second time through .catch(failed) */
         function failed() {
@@ -409,7 +456,10 @@
             try { if (window.toastr) toastr.error(lmT(failKey)); } catch (e) { console.warn('[LM] ' + failKey + ':', e); }
         }
         return function (action, arg) {
-            if (queue) { queue.push([action, arg]); return undefined; }
+            if (queue) {
+                if (queue.length < MAX_PENDING_ACTIONS) queue.push([action, arg]);
+                return undefined;
+            }
             if (ready()) return run(action, arg);
             queue = [[action, arg]];
             try {

@@ -236,7 +236,9 @@ var openhelper = (function () {
             return;
         var load = L.load;
         loading = true;
-        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function () {
+        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function (error) {
+            if (error && typeof error === 'object' && error.name === 'LmFeatureLoadTimeout')
+                throw error;
             return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=' + v);
         }).then(function () {
             loading = false;

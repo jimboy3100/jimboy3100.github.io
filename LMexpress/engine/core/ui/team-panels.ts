@@ -204,7 +204,8 @@ var openhelper = (function () {
         if (!L || !L.load) return;
         var load = L.load;
         loading = true;
-        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function () {
+        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function (error: unknown) {
+            if (error && typeof error === 'object' && (error as { name?: unknown }).name === 'LmFeatureLoadTimeout') throw error;
             return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=' + v);
         }).then(function () {
             loading = false;
