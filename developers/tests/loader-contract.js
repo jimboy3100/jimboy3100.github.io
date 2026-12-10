@@ -752,27 +752,13 @@ function verifyBootBarrier() {
                 }
             }
         }
-        const paintSheet = {
-            rel: '', media: '', href: '', priority: '',
-            parentNode: null,
-            onload: null,
-            onerror: null,
-            setAttribute(key, value) { if (key === 'fetchpriority')
-                this.priority = value; },
-            remove() { this.parentNode = null; }
-        };
-        let paintMarkup = '';
-        const paintEl = {
-            textContent: '', title: '', dataset: { state: '' }, style: {},
-            isConnected: !opts.disconnected,
-            appendChild(el) { el.parentNode = this; },
-            replaceChildren() { paintSheet.parentNode = null; paintMarkup = ''; },
-            insertAdjacentHTML(_position, markup) { paintMarkup += markup; }
-        };
-        bootRows.set('#lm-boot-art', paintEl);
+        const bootStyle = {};
+        const createdTags = [];
         const bootEl = {
             id: 'lm-boot',
-            style: {},
+            innerHTML: '',
+            dir: '',
+            style: Object.assign(bootStyle, { setProperty(key, value) { bootStyle[key] = value; } }),
             isConnected: !opts.disconnected,
             parentNode: { removeChild() { gone = true; } },
             contains: (n) => !opts.notContained && n === fileEl,
@@ -780,7 +766,11 @@ function verifyBootBarrier() {
         };
         const pctx = {
             URL, Math, JSON, String, Number,
-            localStorage: { getItem: (k) => (k === 'languagemod' && savedLang !== undefined ? savedLang : null), setItem() { } },
+            localStorage: { getItem: (k) => {
+                    if (opts.blockedStorage)
+                        throw Error('Storage unavailable');
+                    return k === 'languagemod' ? savedLang ?? null : k === 'ogarioThemeSettings' ? opts.theme ?? null : null;
+                }, setItem() { } },
             navigator: { language: opts.browserLang || 'en-US' },
             location: { href: 'https://www.legendmod.ml/play.html', reload() { reloads++; } },
             sessionStorage: {
@@ -801,7 +791,10 @@ function verifyBootBarrier() {
             document: {
                 scripts: tagList,
                 documentElement: { appendChild() { } },
-                createElement: (t) => (t === 'button' ? { style: {}, onclick: null, textContent: '' } : t === 'link' ? paintSheet : bootEl),
+                createElement: (t) => {
+                    createdTags.push(t);
+                    return t === 'button' ? { style: {}, onclick: null, textContent: '' } : bootEl;
+                },
                 addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
                 removeEventListener(t, fn) {
                     if (listeners[t])
@@ -816,8 +809,7 @@ function verifyBootBarrier() {
         for (const script of bootCode)
             vm.runInContext(script.code, bootContext);
         return {
-            pctx, bootEl, textEl, barEl, fileEl, session, bootRows, paintEl, paintSheet,
-            paintMarkup: () => paintMarkup,
+            pctx, bootEl, textEl, barEl, fileEl, session, bootRows, bootStyle, createdTags,
             button: () => button,
             reloads: () => reloads,
             appended: () => appended,
@@ -848,29 +840,44 @@ function verifyBootBarrier() {
             } }); }
         };
     }
-    const decorative = runPlayBoot();
-    assert.equal(decorative.paintSheet.rel, 'stylesheet');
-    assert.equal(decorative.paintSheet.media, 'print', 'CSS paint is initially non-render-blocking');
-    assert.equal(decorative.paintSheet.priority, 'low');
-    assert.match(decorative.paintSheet.href, /\/boot-wall-paint\.css\?v=[0-9a-f]{12}$/);
-    assert.equal(decorative.paintMarkup(), '', 'do not allocate paint DOM until optional CSS arrives');
-    assert.equal(decorative.pctx._lmBootStatus.pending, 0, 'decoration cannot add required pending scripts');
-    assert.equal(decorative.pctx._lmBootStatus.loaded, 0, 'decoration cannot fake script completions');
-    decorative.paintSheet.onload();
-    assert.equal(decorative.paintSheet.media, 'all');
-    assert.equal((decorative.paintMarkup().match(/class="lmwp-cluster /g) || []).length, 12);
-    assert(!/<(?:svg|img|script|video)\b/i.test(decorative.paintMarkup()), 'wall paint uses only HTML/CSS geometry');
-    const decorativeFailure = runPlayBoot({ mainMenu: true });
-    decorativeFailure.paintSheet.onerror();
-    assert.equal(decorativeFailure.paintSheet.parentNode, null, 'CSS error drops decoration only');
-    decorativeFailure.tickTimeout();
-    assert.equal(decorativeFailure.pctx._lmBootStatus.stage, 'ready');
-    const decorativeLate = runPlayBoot({ mainMenu: true });
-    const latePaintLoad = decorativeLate.paintSheet.onload;
-    decorativeLate.tickTimeout();
-    latePaintLoad();
-    assert.equal(decorativeLate.paintMarkup(), '', 'late CSS cannot remount after readiness');
-    assert.equal(decorativeLate.paintSheet.parentNode, null, 'readiness releases the stylesheet');
+    const themed = runPlayBoot({ lang: '2', theme: JSON.stringify({
+            menuPanelColor: '#f0f0f0', menuPanelColor2: '#ccc', menuMainColor: '#123456',
+            menuTextColor: '#222', menuTextColor2: 'rgb(30, 40, 50)', btn2Color: '#008800',
+            btn3Color: '#bb6600', btn4Color: '#b00020', menuBtnTextColor: '#f5f5f5',
+            menuBg: 'https://www.legendmod.ml/images/a b(1).png', hudRoundedCorners: false,
+            menuOpacity: 0.75, menuBlur: 4
+        }) });
+    assert.equal(themed.bootStyle.backgroundColor, '#f0f0f0');
+    assert.equal(themed.bootStyle.backgroundImage, 'url("https://www.legendmod.ml/images/a b(1).png")');
+    assert.equal(themed.bootStyle.color, '#222');
+    assert.equal(themed.barEl.style.background, '#123456');
+    assert.equal(themed.bootStyle['--lm-boot-secondary'], '#ccc');
+    assert.equal(themed.bootStyle['--lm-boot-muted'], 'rgb(30, 40, 50)');
+    assert.equal(themed.bootStyle['--lm-boot-loaded'], '#008800');
+    assert.equal(themed.bootStyle['--lm-boot-pending'], '#bb6600');
+    assert.equal(themed.bootStyle['--lm-boot-error'], '#b00020');
+    assert.equal(themed.bootStyle['--lm-boot-radius'], '0px');
+    assert.equal(themed.bootStyle['--lm-boot-opacity'], '0.75');
+    assert.equal(themed.bootStyle['--lm-boot-blur'], 'blur(4px)');
+    assert(!/boot-paint-impact|boot-wall-paint|lmwp-|lm-boot-art/.test(themed.bootEl.innerHTML));
+    assert(!themed.createdTags.includes('link'), 'theme boot requests no decorative stylesheet');
+    assert.equal(themed.pctx._lmBootStatus.pending, 0, 'theme styling adds no required scripts');
+    assert.equal(themed.pctx._lmBootStatus.loaded, 0, 'theme styling adds no fake completions');
+    const custom = themed.add('https://www.legendmod.ml/LMexpress/engine/custom.js');
+    themed.tickInterval();
+    assert.equal(themed.bootRows.get('#lm-boot-pending-0-state').textContent, 'Σε αναμονή');
+    themed.fire('load', custom);
+    assert.equal(themed.bootRows.get('#lm-boot-recent-0-state').textContent, 'Φορτώθηκε');
+    const invalidTheme = runPlayBoot({ theme: JSON.stringify({ menuPanelColor: 'red;display:none', menuBg: 'javascript:invalid', menuOpacity: 99, menuBlur: -1 }) });
+    assert.equal(invalidTheme.bootStyle.backgroundColor, '#282a33');
+    assert.equal(invalidTheme.bootStyle.backgroundImage, undefined);
+    assert.equal(invalidTheme.bootStyle['--lm-boot-opacity'], '1');
+    assert.equal(invalidTheme.bootStyle['--lm-boot-blur'], 'blur(0px)');
+    assert.equal(runPlayBoot({ theme: '{"menuBg":""}' }).bootStyle.backgroundImage, undefined);
+    for (const fallback of [runPlayBoot({ theme: '{bad' }), runPlayBoot({ blockedStorage: true })]) {
+        assert.equal(fallback.bootStyle.backgroundColor, '#282a33');
+        assert.equal(fallback.barEl.style.background, '#505a85');
+    }
     const optErr = runPlayBoot({ mainMenu: true });
     optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=3.709', true);
@@ -886,7 +893,7 @@ function verifyBootBarrier() {
     assert.equal(lookalikeErr.fileEl.textContent, 'skinresolver.js', 'lookalike sub-path remains blocking');
     const noMenu = runPlayBoot({ mainMenu: false });
     noMenu.tickTimeout();
-    assert.equal(noMenu.textEl.textContent, 'boot.stalled', 'missing menu with 0 resource failures stays visible with stalled notice');
+    assert.equal(noMenu.textEl.textContent, 'Startup did not finish. Reload the page or check browser extensions.', 'missing menu with 0 resource failures stays visible with stalled notice');
     assert.equal(noMenu.appended(), 1);
     assert.equal(noMenu.button().type, 'button');
     let prevented = 0, stopped = 0;
@@ -934,7 +941,6 @@ function verifyBootBarrier() {
     assert.equal(progress.pctx._lmBootStatus.stage, 'ready');
     assert.equal(progress.barEl.style.width, '100%');
     assert(progress.fileEl.textContent.endsWith('100%'), 'only the ready barrier publishes 100%');
-    assert.equal(progress.paintEl.style.display, 'none', 'stop decorative paint on readiness');
     const monotonic = runPlayBoot({ mainMenu: true });
     monotonic.pctx.LM.boot.initState = 'running';
     const original = monotonic.add('https://www.legendmod.ml/LMexpress/engine/original.js');
@@ -1103,11 +1109,11 @@ function verifyBootBarrier() {
     const slowThenFail = stallToFatal.add('https://www.legendmod.ml/LMexpress/engine/latefail.js?v=1');
     stallToFatal.dcl();
     stallToFatal.tickTimeout();
-    assert.equal(stallToFatal.textEl.textContent, 'boot.stalled');
+    assert.equal(stallToFatal.textEl.textContent, 'Startup did not finish. Reload the page or check browser extensions.');
     stallToFatal.fire('error', slowThenFail);
     stallToFatal.tickInterval();
     assert.equal(stallToFatal.pctx._lmBootStatus.stage, 'failed');
-    assert.equal(stallToFatal.textEl.textContent, 'boot.failed:1', 'WEB-031: stall-to-failed updates visible failure message');
+    assert.equal(stallToFatal.textEl.textContent, '1 files did not load. Check your connection, then reload the page.', 'WEB-031: stall-to-failed updates visible failure message');
     stallToFatal.pctx.document.getElementById = (id) => (id === 'main-menu' ? {} : null);
     stallToFatal.pctx.LM.boot.initState = 'ready';
     stallToFatal.tickInterval();
@@ -1136,11 +1142,25 @@ function verifyBootBarrier() {
     vm.runInContext(bootCode[0].code, textCtx);
     const texts = vm.runInContext('_lmBootLoadingTexts', textCtx);
     assert.equal(texts.length, 16);
+    const messages = vm.runInContext('_lmBootMessages', textCtx);
+    assert.equal(Object.keys(messages).length, 12);
+    for (const row of Object.values(messages))
+        assert(row.length === 16 && row.every(Boolean));
     for (let n = 1; n <= 16; n++) {
         const saved = runPlayBoot({ lang: String(n), browserLang: 'el-GR' });
         assert.equal(saved.textEl.textContent, texts[n - 1], 'saved language ' + n);
         assert.equal(saved.pctx._lmBootLang, n);
         assert.equal(saved.textEl.dir, n === 6 ? 'rtl' : undefined, 'text direction of language ' + n);
+        assert.equal(saved.bootEl.dir, n === 6 ? 'rtl' : 'ltr');
+        assert(saved.bootRows.get('#lm-boot-pending-heading').textContent.startsWith(messages['boot.resourcesWaiting'][n - 1]));
+        const local = saved.add('https://www.legendmod.ml/LMexpress/engine/lang-test.js');
+        saved.tickInterval();
+        assert.equal(saved.bootRows.get('#lm-boot-pending-0-state').textContent, messages['boot.resourcePending'][n - 1]);
+        saved.fire('load', local);
+        assert.equal(saved.bootRows.get('#lm-boot-recent-0-state').textContent, messages['boot.resourceLoaded'][n - 1]);
+        saved.tickTimeout();
+        assert.equal(saved.textEl.textContent, messages['boot.stalled'][n - 1]);
+        assert.equal(saved.button().textContent, messages['boot.reload'][n - 1]);
     }
     const invalid = runPlayBoot({ lang: '17', browserLang: 'el-GR' });
     assert.equal(invalid.pctx._lmBootLang, 2, 'invalid saved language: the browser language');
