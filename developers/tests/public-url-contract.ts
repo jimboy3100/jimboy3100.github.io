@@ -71,7 +71,17 @@ const cases:Case[]=[
     {id:'ES-RAW',q:'¿Cuándo se fundó Legend Clan?',link:history,pattern:/12\/11\/2016/},
     {id:'FR-RAW',q:'Quel est le site officiel de Legend Clan ?',link:clan},
     {id:'UNKNOWN',q:'What is the capital of Antarctica?',unknown:true},
-    {id:'SOCIAL',q:'Who are you?',intro:'Identity'}
+    {id:'SOCIAL',q:'Who are you?',intro:'Identity'},
+    {id:'LC-HISTORY-LINK',q:'Where is the Legend Clan history page?',link:history},
+    {id:'LC-RULES-LINK',q:'Where can I find the Legend Clan rules?',link:'/Lc/rules.html'},
+    {id:'LM-GITHUB',q:'Where is the GitHub repository of Legend Mod?',link:'https://github.com/jimboy3100/jimboy3100.github.io'},
+    {id:'EL-GITHUB',q:'Where is the GitHub repository of Expanding Land?',link:'https://github.com/nicknameisavailable/LegendWorld'},
+    {id:'LM-CHANGELOG',q:'Where can I find the Legend Mod changelog?',link:'https://www.legendmod.ml/changelog.html'},
+    {id:'EL-CHANGELOG',q:'Where can I find the Expanding Land changelog?',link:'https://help.expanding.land/changelog.html'},
+    {id:'EL-STRATEGY',q:'Where is the Expanding Land strategy guide?',link:'https://help.expanding.land/guide.html'},
+    {id:'SKIN-LINK',q:'Where is the Skin Checker website?',link:'https://www.legendmod.ml/skins/skinchecker.html'},
+    {id:'MOBILE-LINK',q:'What is the Legend Mobile website?',link:'https://www.legendmod.ml/LMmobile/'},
+    {id:'EXTENSION-LINK',q:'What is the Legend Express website?',link:'https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja'}
 ];
 type Result={id:string;q:string;prior:string;status:string;kind:string;top:string;source:string;links:string[];nativeHit:boolean;ms:number};
 function evaluate(c:Case,prior=''): {result:Result;next:string} {
@@ -93,6 +103,15 @@ for(const [prefix,first] of [['THREAD-LC','What is LC?'],['THREAD-CLAN','What is
         {id:prefix+'-4',q:'How can I join?',link:clan,pattern:/join|discord|recruit/i}
     ]){const r=evaluate(c,prior);results.push(r.result);prior=r.next;}
 }
+for(const [id,q,prior,link] of [
+    ['FOLLOW-LC-RULES','And the rules?','Legend Clan', '/Lc/rules.html'],
+    ['FOLLOW-EL-DOCS','Where can I find its documentation?','Expanding Land','https://help.expanding.land/'],
+    ['FOLLOW-LM-REPO','And GitHub?','Legend Mod','https://github.com/jimboy3100/jimboy3100.github.io'],
+    ['FOLLOW-SKIN','What is its website?','Skin Checker','https://www.legendmod.ml/skins/skinchecker.html']
+] as const)results.push(evaluate({id,q,link},prior).result);
+const multiple=api.planAnswer(idx,'What is their website?','Legend Clan / Expanding Land');
+assert(multiple.actions?.some(a=>a.url==='https://www.join.lc/'));
+assert(multiple.actions?.some(a=>a.url==='https://expanding.land/'));
 const registry=JSON.parse(read('knowledge/source-index.json')) as {registeredFiles:number;indexedFiles:number;files:{source:string}[]};
 const technical=[
     ['TECH-1','Which file defines lmPlayGate?','LMexpress/engine/core/multibox/mb-camera-hud.ts'],
@@ -3801,7 +3820,8 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         const end = kaJs.indexOf('const guideGroups =', begin);
         assert(begin >= 0 && end > begin, 'native assistant provider boundary');
         const sandbox: Record<string, unknown> = { AbortController, setTimeout, clearTimeout };
-        const run = vm.runInNewContext(kaJs.slice(begin, end) + ';nativeAnswer;', sandbox) as
+        vm.runInNewContext(kaJs.slice(0, end) + 'globalThis.nativeRun=nativeAnswer;})();', sandbox);
+        const run = sandbox.nativeRun as
             (question: string, prior: string, answer: {docs: Array<{title: string; body: string; context: string; source: string}>}, controller: AbortController) => Promise<string | null>;
         const evidence = {docs:[{title:'Multibox',body:'Supports 2 to 6 players.',context:'Legend Mod',source:'/knowledge/features.json'}]};
         const ask = (controller = new AbortController()) => run('How many players?', '', evidence, controller);
@@ -4055,17 +4075,25 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         const compilerRegistry=JSON.parse(readRepo('developers/typescript.sources.json')) as {sources:Array<{source:string}>};
         let stale=false;
         const safePath='LMexpress/modules/director.ts';
+        const editorial='ARCHITECTURE.md';
+        const catalog={version:1,repository:'jimboy3100/jimboy3100.github.io',files:[
+            {paths:[safePath],kind:'source',sha256:registry.files.find(f=>f.source===safePath)!.sha256,bytes:Buffer.byteLength(readRepo(safePath)),lines:registry.files.find(f=>f.source===safePath)!.lines,symbols:registry.files.find(f=>f.source===safePath)!.symbols},
+            {paths:[editorial],kind:'documentation',sha256:crypto.createHash('sha256').update(readRepo(editorial).replace(/\r\n/g,'\n')).digest('hex'),bytes:Buffer.byteLength(readRepo(editorial)),lines:readRepo(editorial).split('\n').length,headings:[['Legend Mod architecture',1]]},
+            {paths:['../private.ts'],kind:'source',sha256:'a'.repeat(64),bytes:10,lines:1}
+        ]};
         const sandbox: Record<string, unknown>={AbortController,TextDecoder,TextEncoder,crypto:crypto.webcrypto,setTimeout,clearTimeout,
             fetch:async(path: string,options: {credentials:string;redirect:string})=>{
                 requests.push(path);
                 assert.equal(options.credentials,'omit');
                 assert.equal(options.redirect,'error');
                 if(path==='/knowledge/source-index.json')return new Response(JSON.stringify(registry));
+                if(path==='/knowledge/repository-index.json')return new Response(JSON.stringify(catalog));
+                if(path==='/'+editorial)return new Response(readRepo(editorial));
                 if(path==='/'+safePath)return new Response(readRepo(safePath)+(stale?'\n// stale':''));
                 return new Response('',{status:404});
             }};
-        vm.runInNewContext(kaJs.slice(0,end)+'globalThis.codeTest={publicCodePath,validCodeIndex,technicalQuestion,codeCandidates,codeExcerpt,readPublicCodeText,nativeCodeEvidence};})();',sandbox);
-        type SourceDoc={title:string;body:string;source:string;link:string};
+        vm.runInNewContext(kaJs.slice(0,end)+'globalThis.codeTest={publicCodePath,validCodeIndex,technicalQuestion,codeCandidates,codeExcerpt,readPublicCodeText,nativeCodeEvidence,repositoryEvidence,catalogRecords,editorialExcerpt};})();',sandbox);
+        type SourceDoc={title:string;body:string;source:string;link:string;context:string};
         const api=sandbox.codeTest as {
             publicCodePath(v:unknown):boolean;
             validCodeIndex(v:unknown):boolean;
@@ -4074,6 +4102,9 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
             codeExcerpt(p:string,s:string,q:string):SourceDoc|null;
             readPublicCodeText(p:string,s:AbortSignal):Promise<string>;
             nativeCodeEvidence(q:string,p:string,s:AbortSignal):Promise<SourceDoc[]>;
+            repositoryEvidence(q:string,p:string,s:AbortSignal):Promise<SourceDoc[]>;
+            catalogRecords(v:unknown):unknown[];
+            editorialExcerpt(text:string,q:string):string;
         };
         assert(api.publicCodePath(safePath));
         assert(api.validCodeIndex(registry));
@@ -4112,8 +4143,24 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert.equal(api.codeExcerpt(safePath,'<!doctype html>not source',q),null);
         assert.equal(api.codeExcerpt(safePath,'x'.repeat(262145),q),null);
         await assert.rejects(api.readPublicCodeText('/LMexpress/modules/auth/auth.ts',ctrl.signal));
+        assert.equal(api.catalogRecords(catalog).length,2,'catalog rejects traversal paths');
+        const discovery=await api.repositoryEvidence(q,'',ctrl.signal);
+        assert(discovery.some(d=>d.source==='/'+safePath),'repository catalog resolves hash-verified code');
+        const catalogReads=requests.filter(p=>p==='/knowledge/repository-index.json').length;
+        const editorialDocs=await api.repositoryEvidence('Where is ARCHITECTURE.md?','',ctrl.signal);
+        assert(editorialDocs.some(d=>d.source==='/'+editorial),'editorial source is read as verified text');
+        assert.equal(requests.filter(p=>p==='/knowledge/repository-index.json').length,catalogReads,'catalog reused across questions');
+        stale=true;
+        const staleCatalog=await api.repositoryEvidence(q,'',ctrl.signal);
+        assert(!staleCatalog.some(d=>d.source==='/'+safePath),'stale source excluded from verified evidence');
+        assert(staleCatalog.some(d=>d.context.includes('discovery only')),'stale source may be identified, never asserted as verified');
+        stale=false;
+        await api.repositoryEvidence(q,'',ctrl.signal);
+        assert.equal(requests.filter(p=>p==='/knowledge/repository-index.json').length,catalogReads+1,'hash mismatch invalidates the cached catalog');
+        assert(api.editorialExcerpt(Array(100).fill('Generic preface content with no query.').join('\n')+'\nThe distinctive calibration evidence is here.','distinctive calibration').includes('distinctive calibration evidence'));
         const count=requests.length;
         ctrl.abort();
+        assert.equal((await api.repositoryEvidence(q,'',ctrl.signal)).length,0);
         assert.equal((await api.nativeCodeEvidence(q,'',ctrl.signal)).length,0);
         assert.equal(requests.length,count,'cancelled requests do not start reads');
     }
