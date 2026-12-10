@@ -1655,6 +1655,8 @@ interface DrawRender {
     /* the flat pellets of LM.food (Tm) and of the other lists (To) */
     _lmFoodTm: LmFoodFlat;
     _lmFoodTo: LmFoodFlat;
+    _lmFoodPrepMeta?: { prevList: unknown; foodOn: boolean; foodGen: number; init: boolean };
+    _lmMapLogoPic?: LmBgPic | null;
     /* ---- render-pixi-label-atlas.js: the label atlas, nick / mass textures, marks (teammate indicator,
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
     /* the atlas GLSL for that many banks (texture arrays) */

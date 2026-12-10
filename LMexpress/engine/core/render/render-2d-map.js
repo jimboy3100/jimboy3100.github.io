@@ -8,8 +8,6 @@
 (function () {
     var LM = window.legendmod;
     var drawRender = window.drawRender;
-    /** @type {LmBgPic | null} */
-    var _lmMapLogoPic = null;
     window._lmMergeDescriptors(drawRender, {
         drawCustomBackgrounds(ctx) {
             /*
@@ -173,19 +171,20 @@
                 }
             }
             if (logoUrl) {
-                if (!_lmMapLogoPic || _lmMapLogoPic._src !== logoUrl) {
-                    _lmMapLogoPic = new Image();
-                    _lmMapLogoPic._src = logoUrl;
-                    _lmMapLogoPic._failed = false;
-                    _lmMapLogoPic.onerror = function () { if (_lmMapLogoPic)
-                        _lmMapLogoPic._failed = true; };
-                    _lmMapLogoPic.src = logoUrl;
+                var logo = this._lmMapLogoPic || null;
+                if (!logo || logo._src !== logoUrl) {
+                    var nextLogo = new Image();
+                    nextLogo._src = logoUrl;
+                    nextLogo._failed = false;
+                    nextLogo.onerror = function () { nextLogo._failed = true; };
+                    nextLogo.src = logoUrl;
+                    logo = this._lmMapLogoPic = nextLogo;
                 }
-                if (_lmMapLogoPic && !_lmMapLogoPic._failed && _lmMapLogoPic.complete && _lmMapLogoPic.naturalWidth > 0) {
+                if (logo && !logo._failed && logo.complete && logo.naturalWidth > 0) {
                     var mw = Math.abs(legendmod.mapMaxX - legendmod.mapMinX) || 14142;
                     var mh = Math.abs(legendmod.mapMaxY - legendmod.mapMinY) || 14142;
                     var maxSpan = Math.min(mw, mh) * 0.35;
-                    var iw = _lmMapLogoPic.naturalWidth, ih = _lmMapLogoPic.naturalHeight;
+                    var iw = logo.naturalWidth, ih = logo.naturalHeight;
                     var scale = Math.min(maxSpan / Math.max(1, iw), maxSpan / Math.max(1, ih));
                     var dw = iw * scale, dh = ih * scale;
                     var cx = (legendmod.mapMinX + legendmod.mapMaxX) * 0.5;
@@ -193,7 +192,7 @@
                     ctx.save();
                     try {
                         ctx.globalAlpha = 0.2;
-                        ctx.drawImage(_lmMapLogoPic, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
+                        ctx.drawImage(logo, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
                     }
                     finally {
                         ctx.restore();

@@ -4,7 +4,6 @@
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var drawRender = window.drawRender;
-    const _lmFoodPrepMeta = new WeakMap<object, { prevList: unknown; foodOn: boolean; foodGen: number }>();
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js) */
@@ -2274,8 +2273,8 @@
             var foodGen = foodRef ? ((foodRef.drawRev !== undefined ? foodRef.drawRev : foodRef.rev) || 0) : 0;
             var main = list === LM.food && rev === rev, rb = !!defaultmapsettings.rainbowFood, fs = defaultSettings.foodSize, fc = defaultSettings.foodColor || "#FF0000";
             var T = main ? (this._lmFoodTm || (this._lmFoodTm = { ver: 0 })) : (this._lmFoodTo || (this._lmFoodTo = { ver: 0 }));
-            var meta = _lmFoodPrepMeta.get(this);
-            var fallbackInvalid = !meta || meta.prevList !== list || meta.foodOn !== foodOn || meta.foodGen !== foodGen;
+            var meta = this._lmFoodPrepMeta || (this._lmFoodPrepMeta = { prevList: undefined, foodOn: false, foodGen: -1, init: false });
+            var fallbackInvalid = !meta.init || meta.prevList !== list || meta.foodOn !== foodOn || meta.foodGen !== foodGen;
             if (!main || fallbackInvalid || T.arr !== list || T.len !== list.length || T.rev !== rev || T.rb !== rb || T.fs !== fs || T.fc !== fc) {
                 T.ver++;
                 T.ok = this._lmFoodFlat(T, list, rb, fs, fc, main ? null : [x0, y0, x1, y1]);
@@ -2288,8 +2287,10 @@
                 T.visibleOnly = !main && T.ok;
                 if (T.visibleOnly) { T.bx0 = x0; T.by0 = y0; T.bx1 = x1; T.by1 = y1; }
             }
-            if (!meta) _lmFoodPrepMeta.set(this, { prevList: list, foodOn: foodOn, foodGen: foodGen });
-            else { meta.prevList = list; meta.foodOn = foodOn; meta.foodGen = foodGen; }
+            meta.init = true;
+            meta.prevList = list;
+            meta.foodOn = foodOn;
+            meta.foodGen = foodGen;
             var B = this._lmFoodBoxV || (this._lmFoodBoxV = [0, 0, 0, 0]);
             B[0] = x0; B[1] = y0; B[2] = x1; B[3] = y1;
             this._lmFoodMain = main;
