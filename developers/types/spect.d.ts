@@ -354,6 +354,9 @@ interface Spect {
     transformReady(): boolean;
     _lmFeedOk(): boolean;
     _lmOriSet(state: 'WAITING_BORDER' | 'PROVISIONAL' | 'VERIFIED' | 'CONFLICTED'): void;
+    _lmFocusWithOwnCells(): void;
+    _lmReadyFocusDue(): boolean;
+    _lmScheduleReadyFocus(): void;
     _lmOriIndex(): number;
     _lmOriVote(c: number, why: string): void;
     _lmOwnCellVote(m: number): void;

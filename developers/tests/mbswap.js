@@ -39,7 +39,7 @@ const check = (name, ok, info) => {
 };
 /* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const spectMethods = ['    terminate(reason) {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
+const spectMethods = ['    terminate(reason) {', '    _lmFocusWithOwnCells() {', '    _lmReadyFocusDue() {', '    _lmScheduleReadyFocus() {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
 const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter((x) => Boolean(x));
 if (a < 0 || b < 0 || spectMethods.some((m) => !m) || appMethods.length < 5) {
     console.log('FAIL code not found');
@@ -5367,6 +5367,275 @@ const p1Lobby = (c) => {
     reg.count = () => 6;
     const fullRefused = appMb._lmMbAskFirst() === false && !!appMb._lmMbPlain;
     check('#146 RA-03-01/02: addBox blocks reentrant call & rolls back even when closeConnection throws; _lmMbAskFirst gates on busy/capacity', rollbackOk && busyRefused && fullRefused, JSON.stringify({ rollbackOk, busyRefused, fullRefused }));
+}
+/* #136 LAT-08: transform readiness settles deferred focus (_lmFocusWait / held first spawn) via real
+ * _lmOwnCellVote / _lmOriSet / setMapOffset / _lmScheduleReadyFocus without waiting for another world packet,
+ * cancels cleanly on every obsolete state, preserves mirrored centre/aim without recomputing metrics or reswapping */
+{
+    const R = (p) => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), '..', p), 'utf8').replace(/\r\n/g, '\n');
+    function lat08Fixture(opts) {
+        opts = opts || {};
+        let now = 50000;
+        const queued = [];
+        const ctx = {
+            console: { log() { }, warn() { }, error() { } },
+            toastr: {},
+            Date: Object.assign(function () { return new Date(now); }, { now: () => now }),
+            performance: { now: () => now },
+            menuShown: 0,
+            menuHidden: 0,
+            queueMicrotask: (fn) => { queued.push(fn); },
+            setTimeout: () => 0,
+            clearTimeout: () => { },
+            LM_WORLD_SIZE: 14142,
+            LM_MB_SPAWN_HOLD_MS: 3000,
+            LM_MB_DEATH_MENU_MS: 8000,
+            LM_ORI: [[1, 1], [-1, 1], [1, -1], [-1, -1]],
+            LM_GHOST_MAX_DT: 4000, LM_GHOST_TOL0: 350, LM_GHOST_SPEED: 0.5, LM_GHOST_MASS: 0.4, LM_GHOST_VOTE_GAP: 500,
+            lmRawToWorld: (x, off, s, d, k) => s * k * (x + off) + d,
+            lmWorldToRaw: (x, off, s, d, k) => (x - d) / (s * k) - off,
+            lmMainCentre: () => 0,
+            lmMainScale: () => 1,
+            lmXfFwd: (raw, axis, t) => {
+                const cx = axis ? t.cy : t.cx, s = axis ? t.sy : t.sx, d = axis ? t.dy : t.dx, k = axis ? t.ky : t.kx, m = axis ? t.my : t.mx, mk = axis ? t.mky : t.mkx;
+                return t.same ? (raw - m) * mk : s * k * (raw - cx) + d;
+            },
+            lmXfInv: (w, axis, t) => {
+                const cx = axis ? t.cy : t.cx, s = axis ? t.sy : t.sx, d = axis ? t.dy : t.dx, k = axis ? t.ky : t.kx, m = axis ? t.my : t.mx, mk = axis ? t.mky : t.mkx;
+                return t.same ? w / mk + m : (w - d) / (s * k) + cx;
+            },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmFoodRefInvalidate() { },
+            lmFoodSyncSource() { },
+            lmSpectIdx: () => ({ push(a, it) { a.push(it); }, of(a, it) { return a.indexOf(it); }, remove(a, it) { const i = a.indexOf(it); if (i >= 0)
+                    a.splice(i, 1); }, filter(a) { return a; } }),
+            lmUnitProfileIdx: (u) => u.slotId || u.number,
+            getActiveSpect: (n) => ctx.spects.find((s) => s.number === n) || null,
+            drawRender: { _lmOnUnitSpawn() { } },
+            document: { activeElement: null }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
+        const uxfAst = sourceAst.symbols(R('LMexpress/engine/spect/unit-transform.js'));
+        const uxfMethods = ['transformReady', '_lmOriSet', '_lmOriIndex', '_lmOriVote', '_lmOwnCellVote', '_lmXf', '_lmApplyTransform', '_lmReproject', '_lmForEachUnitCell', '_lmSetElBorder', 'setMapOffset']
+            .map((fn) => uxfAst.symbol(fn))
+            .filter((x) => Boolean(x));
+        const sendCentre = sourceAst.symbols(R('LMexpress/engine/spect/unit-send.js')).symbol('_lmCentreOk');
+        const spawnHoldMethod = block(sp, '    _lmSpawnHold(now) {');
+        const unitBody = [
+            'window.Spect = class Spect {',
+            '    constructor(n) {',
+            '        this.number = n; this.player = true; this.active = true; this.respawns = 0;',
+            '        this.slotId = n + 1; this.slotEpoch = 1; this.connectionGeneration = 1;',
+            '        this.socket = { readyState: 1, OPEN: 1 }; this.openSecond = false;',
+            '        this.integrity = true; this.mapOffsetFixed = true; this._lmSameFrame = false;',
+            '        this._lmOri = "PROVISIONAL"; this._lmOriStreakC = -1; this._lmOriStreakN = 0; this._lmOriVerifiedC = -1; this._lmOriConflictAt = 0;',
+            '        this.fixX = 1; this.fixY = 1; this.fix3x = 0; this.fix3y = 0; this._lmKX = 1; this._lmKY = 1; this.mapOffsetX = 0; this.mapOffsetY = 0;',
+            '        this._lmLife = 1; this._lmCentreLife = 1; this.playerX = 500; this.playerY = -700;',
+            '        this._lmOwnVoteW = 0; this._lmWorldAt = 100; this._lmSpawnSeenAt = 0; this._lmFocusWait = 0; this._lmWantFocusAt = 0;',
+            '        this._lmReadyFocusToken = null; this._lmCalibSnaps = []; this._lmOwn = []; this.calcCalls = 0; this.cursorCalls = 0;',
+            '    }',
+            '    isSocketOpen() { return !!this.socket && this.socket.readyState === (this.socket.OPEN || 1); }',
+            '    getOwnPlayerCells() { return this._lmOwn; }',
+            '    calculatePlayerMassAndPosition(ownCells) { this.calcCalls++; if (ownCells && ownCells.length) { this._lmCentreLife = this._lmLife; } }',
+            '    sendCursor() { this.cursorCalls++; }',
+            '    respawn() { this.respawns++; }',
+            '    _lmSpawn() { return true; }',
+            '    _lmTryElInitialSpawn() { return true; }',
+            '    detectOrientation() { }',
+            spectMethods.join('\n'),
+            spawnHoldMethod || '',
+            '};',
+            'window._lmMergeDescriptors(window.Spect.prototype, {\n' + uxfMethods.concat(sendCentre ? [sendCentre] : []).join(',\n') + '\n});',
+            'var application = window.application = { _lmAutoRespMenuT: null, hideMenu() { window.menuHidden++; }, showMenu() { window.menuShown++; }, cacheCustomSkin() { }, mbSlots: [0, 1, 2], selectedOldProfile: 0,\n' + appMethods.join(',\n') + ' };',
+            'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true, cells: [], indexedCells: {}, foodMulti: [], playerCellsMulti: [], mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, ws: "wss://x", serverType: "agario", integrity: true }, LM = legendmod;',
+            'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }'
+        ].join('\n');
+        vm.runInContext(unitBody, ctx);
+        ctx.legendmod.play = opts.mainAlive !== false;
+        ctx.spects.length = 0;
+        for (const n of [1, 2]) {
+            const u = new ctx.Spect(n);
+            const r = ctx.lmMbPlayers.reserve();
+            u.slotId = r.slotId;
+            u.slotEpoch = r.slotEpoch;
+            u.connectionOpened = true;
+            u.active = true;
+            ctx.lmMbPlayers.attach(u);
+            LCW.put(ctx.lmMbPlayers, u);
+            if (opts.ownCell !== false) {
+                const c = { id: 2000 + n, spectator: n, removed: false, _lmGen: u.connectionGeneration, _lmRawX: 500, _lmRawY: -700, x: 500, y: -700, targetX: 500, targetY: -700, size: 60, targetSize: 60 };
+                u._lmOwn.push(c);
+                const lm = ctx.legendmod;
+                lm.cells.push(c);
+                lm.indexedCells[String(c.id)] = c;
+            }
+            ctx.spects.push(u);
+        }
+        ctx.multiboxPlayerEnabled = null;
+        const got = [];
+        ctx.LMEvents.on('multiboxSwap', (d) => got.push(d.unit + '<' + d.previous));
+        const u = ctx.spects[0];
+        const flushReady = () => { while (queued.length)
+            queued.shift()(); };
+        return {
+            ctx, got, u,
+            u2: ctx.spects[1],
+            now: () => now,
+            advance(ms) { now += ms; },
+            choose(unit = u) { ctx.lmMbPlayers.selectPlayer(unit, 'switch'); },
+            verifyByVotes(unit = u, mirrorMask = 3) {
+                unit._lmWorldAt += 16;
+                unit._lmOwnCellVote(mirrorMask);
+                unit._lmWorldAt += 16;
+                unit._lmOwnCellVote(mirrorMask);
+            },
+            flushReady
+        };
+    }
+    // 1. Provisional living unit selected via Tab/roster switch settles via two real _lmOwnCellVote calls (no new world packet),
+    // reprojects centre/cells accurately, and never recomputes metrics or reswaps on repeat.
+    {
+        const f = lat08Fixture({ mainAlive: true });
+        f.u.openSecond = true;
+        f.choose();
+        check('#136 LAT-08: provisional living unit preserves P1 focus with _lmFocusWait=1', !f.ctx.multiboxPlayerEnabled && f.u._lmFocusWait === 1, 'focus=' + f.ctx.multiboxPlayerEnabled + ' wait=' + f.u._lmFocusWait);
+        const calcBefore = f.u.calcCalls;
+        const cursorBefore = f.u.cursorCalls;
+        f.verifyByVotes(f.u, 3);
+        check('#136 LAT-08: _lmOwnCellVote verified orientation and armed microtask before flush', f.u._lmOri === 'VERIFIED' && f.u.transformReady() && !f.ctx.multiboxPlayerEnabled, 'ori=' + f.u._lmOri + ' focus=' + f.ctx.multiboxPlayerEnabled);
+        f.flushReady();
+        const reprojectedOk = f.u.playerX === -500 && f.u.playerY === 700 &&
+            f.u._lmOwn[0].x === -500 && f.u._lmOwn[0].y === 700 &&
+            f.u._lmCentreOk();
+        check('#136 LAT-08: readiness microtask settles selected focus without new world packet & preserves reprojected centre/aim', f.ctx.multiboxPlayerEnabled === f.u.number && f.got.join() === '1<0' &&
+            !f.u._lmFocusWait && !f.u._lmWantFocusAt && f.u.respawns === 0 &&
+            f.u.calcCalls === calcBefore && f.u.cursorCalls === cursorBefore && reprojectedOk, JSON.stringify({ focus: f.ctx.multiboxPlayerEnabled, got: f.got, wait: f.u._lmFocusWait, calc: f.u.calcCalls, reprojectedOk, px: f.u.playerX, py: f.u.playerY }));
+        f.u.beforecalculation();
+        f.verifyByVotes(f.u, 0);
+        f.flushReady();
+        check('#136 LAT-08: repeated world packet / readiness does not reswap', f.got.length === 1 && f.u.respawns === 0, f.got.join());
+    }
+    // 2. Held first spawn (openSecond=false, _lmSpawnSeenAt>0): settles on orientation readiness, clears death menu latch,
+    // and when hold expires (3000 ms) beforecalculation -> _lmFocusWait settles on later readiness too.
+    {
+        const f = lat08Fixture({ mainAlive: false });
+        f.ctx.lmMbPlayers.setDeathMenuAt(f.now());
+        f.u.beforecalculation(); /* sets _lmSpawnSeenAt via _lmSpawnHold and computes initial centre */
+        check('#136 LAT-08: held first spawn keeps focus deferred while PROVISIONAL', !f.u.openSecond && f.u._lmSpawnSeenAt > 0 && !f.ctx.multiboxPlayerEnabled && f.got.length === 0, JSON.stringify({ openSecond: f.u.openSecond, seenAt: f.u._lmSpawnSeenAt, got: f.got }));
+        f.verifyByVotes(f.u, 0);
+        f.flushReady();
+        check('#136 LAT-08: held first spawn settles on orientation readiness and hides death menu', f.u.openSecond && f.ctx.multiboxPlayerEnabled === f.u.number && f.got.join() === '1<0' &&
+            f.ctx.menuHidden === 1 && f.ctx.window._lmMbDeathMenuAt === 0, JSON.stringify({ openSecond: f.u.openSecond, focus: f.ctx.multiboxPlayerEnabled, got: f.got, hidden: f.ctx.menuHidden }));
+        const g = lat08Fixture({ mainAlive: true });
+        g.u.beforecalculation();
+        g.advance(3001);
+        g.u.beforecalculation(); /* hold expired -> openSecond=true, _lmFocusWait=1 */
+        check('#136 LAT-08: expired 3 s hold leaves openSecond=true and _lmFocusWait=1', g.u.openSecond && g.u._lmFocusWait === 1 && !g.ctx.multiboxPlayerEnabled, 'wait=' + g.u._lmFocusWait);
+        g.verifyByVotes(g.u, 0);
+        g.flushReady();
+        check('#136 LAT-08: expired hold settles via readiness microtask', g.ctx.multiboxPlayerEnabled === g.u.number && g.got.join() === '1<0' && !g.u._lmFocusWait, g.got.join());
+        const h = lat08Fixture({ mainAlive: true });
+        h.u._lmFocusClaimed = true;
+        h.u.beforecalculation();
+        h.verifyByVotes(h.u, 0);
+        h.flushReady();
+        check('#136 LAT-08: held first spawn with _lmFocusClaimed settles openSecond without stealing focus', h.u.openSecond && !h.ctx.multiboxPlayerEnabled && h.got.length === 0, JSON.stringify({ openSecond: h.u.openSecond, focus: h.ctx.multiboxPlayerEnabled, got: h.got }));
+    }
+    // 3. Expanding Land / same-frame setMapOffset border transition schedules readiness too.
+    {
+        const f = lat08Fixture({ mainAlive: true });
+        f.u.integrity = false;
+        f.u.mapOffsetFixed = false;
+        f.u._lmOri = 'WAITING_BORDER';
+        f.u.openSecond = true;
+        f.choose();
+        check('#136 LAT-08: waiting-border living unit defers focus with _lmFocusWait=1', f.u._lmFocusWait === 1 && !f.ctx.multiboxPlayerEnabled, 'wait=' + f.u._lmFocusWait);
+        f.u.setMapOffset(-7071, -7071, 7071, 7071);
+        f.flushReady();
+        check('#136 LAT-08: setMapOffset transition settles deferred focus in microtask', f.ctx.multiboxPlayerEnabled === f.u.number && f.got.join() === '1<0' && !f.u._lmFocusWait, f.got.join());
+    }
+    // 3b. Expanding Land _lmSetElBorder transition schedules readiness too.
+    {
+        const f = lat08Fixture({ mainAlive: true });
+        f.ctx.legendmod.isLegendWorld = true;
+        f.u.integrity = false;
+        f.u.mapOffsetFixed = false;
+        f.u._lmOri = 'WAITING_BORDER';
+        f.u.openSecond = true;
+        f.choose();
+        f.u.setMapOffset(-7071, -7071, 7071, 7071);
+        f.flushReady();
+        check('#136 LAT-08: Expanding Land _lmSetElBorder transition settles deferred focus in microtask', f.ctx.multiboxPlayerEnabled === f.u.number && f.got.join() === '1<0' && !f.u._lmFocusWait, f.got.join());
+    }
+    // 4. All obsolete continuation guards cancel cleanly without side effects, plus swap listener re-selection safety.
+    for (const cancel of [
+        'select-P1', 'select-other', 'life', 'generation', 'socket', 'epoch',
+        'dead', 'terminate', 'no-own', 'unplaced-again', 'invalid-centre'
+    ]) {
+        const f = lat08Fixture({ mainAlive: true });
+        f.u.openSecond = true;
+        f.choose();
+        f.verifyByVotes(f.u, 0);
+        switch (cancel) {
+            case 'select-P1':
+                f.ctx.lmMbPlayers.selectPlayer(null, 'switch');
+                break;
+            case 'select-other':
+                f.u2._lmOri = 'VERIFIED';
+                f.ctx.lmMbPlayers.selectPlayer(f.u2, 'switch');
+                break;
+            case 'life':
+                f.u._lmLife = (f.u._lmLife || 0) + 1;
+                break;
+            case 'generation':
+                f.u.connectionGeneration++;
+                break;
+            case 'socket':
+                f.u.socket = { readyState: 1, OPEN: 1 };
+                break;
+            case 'epoch':
+                f.u.slotEpoch++;
+                break;
+            case 'dead':
+                f.u.active = false;
+                LCW.put(f.ctx.lmMbPlayers, f.u);
+                break;
+            case 'terminate':
+                f.u.terminate('death');
+                LCW.put(f.ctx.lmMbPlayers, f.u);
+                break;
+            case 'no-own':
+                f.u._lmOwn.length = 0;
+                break;
+            case 'unplaced-again':
+                f.u.mapOffsetFixed = false;
+                break;
+            case 'invalid-centre':
+                f.u._lmCentreLife = 0;
+                break;
+        }
+        const before = f.got.length;
+        const ctl = f.ctx.multiboxPlayerEnabled;
+        f.flushReady();
+        check('#136 LAT-08: obsolete continuation cancels cleanly (' + cancel + ')', f.got.length === before && f.ctx.multiboxPlayerEnabled === ctl && f.u.respawns === 0, 'got=' + f.got.length + ' vs ' + before + ' ctl=' + f.ctx.multiboxPlayerEnabled);
+    }
+    // Swap listener choosing another unit synchronously during readiness settlement keeps the listener's choice.
+    {
+        const f = lat08Fixture({ mainAlive: false });
+        f.ctx.lmMbPlayers.setDeathMenuAt(f.now());
+        f.u2._lmOri = 'VERIFIED';
+        f.u.openSecond = true;
+        f.choose();
+        f.verifyByVotes(f.u, 0);
+        f.ctx.LMEvents.on('multiboxSwap', (d) => {
+            if (d.unit === 1)
+                f.ctx.lmMbPlayers.selectPlayer(f.u2, 'api');
+        });
+        f.flushReady();
+        check('#136 LAT-08: synchronous swap listener choosing P3 preserves listener choice and death menu latch', f.ctx.multiboxPlayerEnabled === 2 && f.got.join() === '1<0,2<1' && f.ctx.menuHidden === 0, JSON.stringify({ focus: f.ctx.multiboxPlayerEnabled, got: f.got, hidden: f.ctx.menuHidden }));
+    }
 }
 {
     const e = LCW.end();

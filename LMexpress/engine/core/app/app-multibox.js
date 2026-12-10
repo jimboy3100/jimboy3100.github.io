@@ -213,13 +213,16 @@
             var /** @type {LmRespawnOrigin | null} */ selOrigin = focusCtx && focusCtx.origin === 'selection' ? 'selection' : null;
             var selSeq = focusCtx ? focusCtx.selectionSeq : 0;
             var others = lmMbUnits(), f = +(window.multiboxPlayerEnabled) || 0;
-            if (sp)
+            if (sp) {
                 sp._lmFocusWait = 0;
+                sp._lmReadyFocusToken = null;
+            }
             for (var i = 0; i < others.length; i++) {
                 if (others[i] === sp)
                     continue;
                 others[i]._lmFocusOnSpawn = false;
                 others[i]._lmFocusWait = 0;
+                others[i]._lmReadyFocusToken = null;
                 if (typeof others[i]._lmCancelSelectionResp === 'function')
                     others[i]._lmCancelSelectionResp();
                 /* the dead unit in focus keeps the grace of its own respawn (Spect.beforecalculation) */

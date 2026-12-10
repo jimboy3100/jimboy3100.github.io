@@ -91,6 +91,10 @@
             else {
                 this._lmOriConflictAt = 0;
             }
+            if (changed && this.player === true && this.active === true && this.transformReady() &&
+                typeof this._lmScheduleReadyFocus === 'function') {
+                this._lmScheduleReadyFocus();
+            }
         },
         /** @returns {number} */
         _lmOriIndex() {
@@ -697,6 +701,7 @@
                 return;
             }
             const wasFixed = this.mapOffsetFixed;
+            const wasReady = typeof this.transformReady === 'function' && this.transformReady();
             const old = this._lmXf();
             const cx = (left + right) / 2;
             const cy = (top + bottom) / 2;
@@ -729,6 +734,10 @@
                 if (typeof lmFoodRefInvalidate === 'function')
                     lmFoodRefInvalidate();
                 this._lmReproject(old);
+            }
+            if (!wasReady && this.player === true && this.active === true && this.transformReady() &&
+                typeof this._lmScheduleReadyFocus === 'function') {
+                this._lmScheduleReadyFocus();
             }
             if (!this.integrity) {
                 if (this.player) {
@@ -798,6 +807,7 @@
                 this.viewY = (bottom + top) / 2;
             }
             var placedBefore = this._lmXf(); /* identity: cells that came before the border */
+            var wasReady = typeof this.transformReady === 'function' && this.transformReady();
             this.mapOffsetFixed = true;
             if (typeof lmFoodRefInvalidate === 'function')
                 lmFoodRefInvalidate();
@@ -811,6 +821,10 @@
             console.log('[SPECT] Unit ' + this.number + ' map centre (x, y):', -this.mapOffsetX, -this.mapOffsetY, '| main:', lmMainCentre(0), lmMainCentre(1));
             /* Ghost cells may already be here. */
             this.detectOrientation();
+            if (!wasReady && this.player === true && this.active === true && this.transformReady() &&
+                typeof this._lmScheduleReadyFocus === 'function') {
+                this._lmScheduleReadyFocus();
+            }
             if (!this.integrity) {
                 if (this.player) {
                     /* the socket's first spawn (as agar.io's hello, 242) */

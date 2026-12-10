@@ -438,6 +438,7 @@
         _lmFocusDrop() {
             this._lmFocusOnSpawn = false;
             this._lmFocusWait = 0;
+            this._lmReadyFocusToken = null;
             this._lmRespAuth = null;
             if (window.multiboxPlayerEnabled !== this.number)
                 this._lmWantFocusAt = 0;

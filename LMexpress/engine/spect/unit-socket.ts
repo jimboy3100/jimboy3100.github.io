@@ -125,6 +125,8 @@
             this._lmGhostSkew = null
             this._lmOwnVoteW = 0
             this._lmSpawnSeenAt = 0
+            this._lmFocusWait = 0
+            this._lmReadyFocusToken = null
             /* the old socket's anchors are no evidence any more (also in the reference grid) */
             if (this._lmAnchors) for (var _a = 0; _a < this._lmAnchors.length; _a++) {
                 if (this._lmAnchors[_a]) { this._lmAnchors[_a].alive = false; this._lmAnchors[_a].cell = null; }
@@ -350,6 +352,7 @@
              * after death" says. The slot, profile and retries stay. */
             this._lmFocusOnSpawn = false;
             this._lmFocusWait = 0;
+            this._lmReadyFocusToken = null;
             if (window.multiboxPlayerEnabled !== this.number) this._lmWantFocusAt = 0;
             /* MB-R40: a throw in terminate (a focus switch, a listener) or in a cleanup step skipped
              * the flush, the state reset and the reconnect timer: the unit stayed dead and offline.

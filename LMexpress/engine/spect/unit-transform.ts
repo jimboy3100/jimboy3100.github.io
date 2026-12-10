@@ -83,6 +83,10 @@
             } else {
                 this._lmOriConflictAt = 0;
             }
+            if (changed && this.player === true && this.active === true && this.transformReady() &&
+                typeof this._lmScheduleReadyFocus === 'function') {
+                this._lmScheduleReadyFocus();
+            }
         },
 
         /** @returns {number} */
@@ -635,6 +639,7 @@
                 return;
             }
             const wasFixed = this.mapOffsetFixed;
+            const wasReady = typeof this.transformReady === 'function' && this.transformReady();
             const old = this._lmXf();
             const cx = (left + right) / 2;
             const cy = (top + bottom) / 2;
@@ -665,6 +670,10 @@
             if (changed) {
                 if (typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
                 this._lmReproject(old);
+            }
+            if (!wasReady && this.player === true && this.active === true && this.transformReady() &&
+                typeof this._lmScheduleReadyFocus === 'function') {
+                this._lmScheduleReadyFocus();
             }
             if (!this.integrity) {
                 if (this.player) {
@@ -733,6 +742,7 @@
                 this.viewY = (bottom + top) / 2;
             }
             var placedBefore = this._lmXf(); /* identity: cells that came before the border */
+            var wasReady = typeof this.transformReady === 'function' && this.transformReady();
             this.mapOffsetFixed = true;
             if (typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
             this._lmOffsetFixedAt = performance.now();
@@ -745,6 +755,10 @@
                 '| main:', lmMainCentre(0), lmMainCentre(1));
             /* Ghost cells may already be here. */
             this.detectOrientation();
+            if (!wasReady && this.player === true && this.active === true && this.transformReady() &&
+                typeof this._lmScheduleReadyFocus === 'function') {
+                this._lmScheduleReadyFocus();
+            }
 
             if (!this.integrity) {
                 if (this.player) {

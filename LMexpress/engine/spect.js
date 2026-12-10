@@ -1915,6 +1915,7 @@ class Spect {
         /* a focus it waited for ends with the life (a choice of it too) */
         this._lmFocusOnSpawn = false;
         this._lmFocusWait = 0;
+        this._lmReadyFocusToken = null;
         if (!wasActive)
             this._lmWantFocusAt = 0;
         /* the next life on this socket is a new spawn for beforecalculation: with the main player
@@ -2979,6 +2980,147 @@ class Spect {
             catch (e) { }
         }
     }
+    _lmFocusWithOwnCells() {
+        /* 1: this spawn takes the focus; 2: it takes it because the player in focus is dead */
+        var _lmFocusNow = 0;
+        var _lmCur = typeof lmMbFocused === 'function' ? lmMbFocused() : (window.multiboxPlayerEnabled ? null : legendmod);
+        var _lmSwitchOn = typeof lmMbSwitchOnDeath !== 'function' || lmMbSwitchOnDeath();
+        /* a focus due because the player in focus is not alive never takes it over a choice
+         * that still waits (another unit chosen, or the dead player in focus chosen and spawning
+         * again: lmMbAutoFocusOk); a background reconnect + spawn took it from that choice */
+        /** @param {Spect} u @returns {boolean} */
+        var _lmAutoOk = function (u) { return typeof lmMbAutoFocusOk !== 'function' || lmMbAutoFocusOk(u); };
+        if (!this.openSecond && !(typeof this._lmSpawnHold === 'function' && this._lmSpawnHold(Date.now()))) {
+            this.openSecond = true;
+            /* first spawn of this unit, a spawn the player asked for (Tab), or the player you
+             * control is not alive (the main cell dead, or the unit you control) with
+             * "Auto-switch focus after death" on: focus it. A background reconnect +
+             * auto-respawn used to take the focus mid-fight and freeze the main cell, or
+             * another living unit's. Not the first spawn either once the player chose another
+             * player after this unit was made (_lmFocusClaimed, application._lmMbFocus; set
+             * from the start for an extra player of mbAddPlayer): that spawn may wait up to 3 s
+             * (_lmSpawnHold) and undid the choice. With the setting off a dead player in focus
+             * keeps it: the player chooses the next one himself. */
+            _lmFocusNow = (!this._lmSpawnedOnce && !this._lmFocusClaimed) || this._lmFocusOnSpawn || _lmCur === this ? 1 :
+                !lmMbAlive(_lmCur) && _lmSwitchOn && _lmAutoOk(this) ? 2 : 0;
+            /* the hold ran out without a verified place on the map: that is no proof of the
+             * orientation, so the focus does not move to it yet (the camera would show it at a
+             * mirrored place); it waits for the place (_lmFocusWait), the player in control
+             * stays so, and so does the death menu's latch. Already the player in focus:
+             * nothing moves. */
+            this._lmFocusWait = 0;
+            if (_lmFocusNow && _lmCur !== this && typeof this.transformReady === 'function' && !this.transformReady()) {
+                this._lmFocusWait = _lmFocusNow;
+                _lmFocusNow = 0;
+            }
+            this._lmSpawnedOnce = true;
+            this._lmFocusClaimed = false;
+            this._lmFocusOnSpawn = false;
+        }
+        else if (this._lmFocusWait && this.openSecond && typeof this.transformReady === 'function' && this.transformReady()) {
+            /* its place is known now: the focus it was due, unless the player chose another
+             * player meanwhile (application._lmMbFocus cleared the wait) or, due because the
+             * player in focus was dead, that one lives again */
+            _lmFocusNow = this._lmFocusWait === 1 || (!lmMbAlive(_lmCur) && _lmSwitchOn && _lmAutoOk(this)) ? 1 : 0;
+            this._lmFocusWait = 0;
+        }
+        if (_lmFocusNow) {
+            /* this object (sp): a late call of a unit gone, its number given to a new one,
+             * takes nothing (lmSetMbUnit, through the selection operation) */
+            this._lmFocusTo(this, 'later');
+            /* the choice it waited for is done */
+            if (window.multiboxPlayerEnabled === this.number)
+                this._lmWantFocusAt = 0;
+            /* The death menu's latch (terminate: the last player died; a dead unit chosen while
+             * nothing lives: the switch keys, lmMbDeathMenuDue) is taken only by the spawn that
+             * resumes the control: this object is the player in focus now. A spawn in the
+             * background (another unit chosen, "Auto-switch focus after death" off), one whose
+             * focus waits for its place (_lmFocusWait) or a call lmSetMbUnit refused (a unit
+             * gone, its number given to a new one) leaves it to the unit that does: taken by
+             * them it was gone when the unit chosen spawned, and the menu stayed over it. Only
+             * the first such spawn after that death, not long after (the player may have gone
+             * on with the menu). */
+            if ((typeof lmMbFocused === 'function' ? lmMbFocused() === this : window.multiboxPlayerEnabled === this.number) && window._lmMbDeathMenuAt) {
+                var _lmDeathMenu = Date.now() - window._lmMbDeathMenuAt < LM_MB_DEATH_MENU_MS;
+                if (window.lmMbPlayers)
+                    window.lmMbPlayers.setDeathMenuAt(0);
+                /* the death menu stayed up over the unit now played; not a menu the player
+                 * opened (Esc clears the latch) or is using (typing a nick, server list) */
+                var _lmAe = typeof document !== 'undefined' && document ? document.activeElement : null;
+                if (!legendmod.play && _lmDeathMenu && !(_lmAe && _lmAe.closest && _lmAe.closest('#overlays, .ogario-menu, #helloContainer')) &&
+                    typeof application !== 'undefined' && application && typeof application.hideMenu === 'function') {
+                    /* and the auto-respawn's delayed showMenu must not bring it back over the unit */
+                    clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (application._lmAutoRespMenuT));
+                    application._lmAutoRespMenuT = null;
+                    application.hideMenu();
+                }
+            }
+        }
+    }
+    _lmReadyFocusDue() {
+        return this.player === true &&
+            this.active === true &&
+            (!!(this.openSecond && this._lmFocusWait) ||
+                !!(!this.openSecond && this._lmSpawnSeenAt));
+    }
+    _lmScheduleReadyFocus() {
+        if (!this._lmReadyFocusDue() || (typeof this.transformReady === 'function' && !this.transformReady()))
+            return;
+        if (this._lmReadyFocusToken)
+            return;
+        const reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
+        const sock = this.socket;
+        if (!reg || !sock || !this.isSocketOpen() || typeof lmMbUnitValid !== 'function' || !lmMbUnitValid(this))
+            return;
+        const token = {};
+        const gen = this.connectionGeneration;
+        const life = this._lmLife;
+        const epoch = this.slotEpoch;
+        const selection = reg.selectCount;
+        const focus = reg.focusSeq;
+        const mode = this.openSecond ? this._lmFocusWait : 0;
+        const heldSpawn = !this.openSecond;
+        const want = this._lmWantFocusAt;
+        const seen = this._lmSpawnSeenAt;
+        this._lmReadyFocusToken = token;
+        queueMicrotask(() => {
+            if (this._lmReadyFocusToken !== token)
+                return;
+            this._lmReadyFocusToken = null;
+            if ((typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null) !== reg ||
+                reg.selectCount !== selection ||
+                reg.focusSeq !== focus ||
+                this.socket !== sock ||
+                this.connectionGeneration !== gen ||
+                this._lmLife !== life ||
+                this.slotEpoch !== epoch ||
+                this._lmWantFocusAt !== want ||
+                !this.isSocketOpen() ||
+                typeof lmMbUnitValid !== 'function' ||
+                !lmMbUnitValid(this) ||
+                !this._lmReadyFocusDue() ||
+                (typeof this.transformReady === 'function' && !this.transformReady()))
+                return;
+            if (heldSpawn) {
+                if (this.openSecond || this._lmSpawnSeenAt !== seen)
+                    return;
+            }
+            else {
+                if (!this.openSecond || this._lmFocusWait !== mode)
+                    return;
+            }
+            if (typeof this._lmCentreOk === 'function' && !this._lmCentreOk())
+                return;
+            const own = this.getOwnPlayerCells();
+            if (!own.some(c => c && !c.removed &&
+                c._lmGen === gen &&
+                Number.isFinite(c.x) && Number.isFinite(c.y) &&
+                Number.isFinite(c.size) && c.size > 0 &&
+                Number.isFinite(c.targetSize) && c.targetSize > 0))
+                return;
+            this._lmFocusWithOwnCells();
+        });
+    }
     beforecalculation() {
         if (!this.player)
             return;
@@ -2987,81 +3129,7 @@ class Spect {
         if (!ownCells.length && !this.openSecond)
             this._lmSpawnSeenAt = 0;
         if (ownCells.length) {
-            /* 1: this spawn takes the focus; 2: it takes it because the player in focus is dead */
-            var _lmFocusNow = 0;
-            var _lmCur = typeof lmMbFocused === 'function' ? lmMbFocused() : (window.multiboxPlayerEnabled ? null : legendmod);
-            var _lmSwitchOn = typeof lmMbSwitchOnDeath !== 'function' || lmMbSwitchOnDeath();
-            /* a focus due because the player in focus is not alive never takes it over a choice
-             * that still waits (another unit chosen, or the dead player in focus chosen and spawning
-             * again: lmMbAutoFocusOk); a background reconnect + spawn took it from that choice */
-            /** @param {Spect} u @returns {boolean} */
-            var _lmAutoOk = function (u) { return typeof lmMbAutoFocusOk !== 'function' || lmMbAutoFocusOk(u); };
-            if (!this.openSecond && !(typeof this._lmSpawnHold === 'function' && this._lmSpawnHold(Date.now()))) {
-                this.openSecond = true;
-                /* first spawn of this unit, a spawn the player asked for (Tab), or the player you
-                 * control is not alive (the main cell dead, or the unit you control) with
-                 * "Auto-switch focus after death" on: focus it. A background reconnect +
-                 * auto-respawn used to take the focus mid-fight and freeze the main cell, or
-                 * another living unit's. Not the first spawn either once the player chose another
-                 * player after this unit was made (_lmFocusClaimed, application._lmMbFocus; set
-                 * from the start for an extra player of mbAddPlayer): that spawn may wait up to 3 s
-                 * (_lmSpawnHold) and undid the choice. With the setting off a dead player in focus
-                 * keeps it: the player chooses the next one himself. */
-                _lmFocusNow = (!this._lmSpawnedOnce && !this._lmFocusClaimed) || this._lmFocusOnSpawn || _lmCur === this ? 1 :
-                    !lmMbAlive(_lmCur) && _lmSwitchOn && _lmAutoOk(this) ? 2 : 0;
-                /* the hold ran out without a verified place on the map: that is no proof of the
-                 * orientation, so the focus does not move to it yet (the camera would show it at a
-                 * mirrored place); it waits for the place (_lmFocusWait), the player in control
-                 * stays so, and so does the death menu's latch. Already the player in focus:
-                 * nothing moves. */
-                this._lmFocusWait = 0;
-                if (_lmFocusNow && _lmCur !== this && typeof this.transformReady === 'function' && !this.transformReady()) {
-                    this._lmFocusWait = _lmFocusNow;
-                    _lmFocusNow = 0;
-                }
-                this._lmSpawnedOnce = true;
-                this._lmFocusClaimed = false;
-                this._lmFocusOnSpawn = false;
-            }
-            else if (this._lmFocusWait && this.openSecond && typeof this.transformReady === 'function' && this.transformReady()) {
-                /* its place is known now: the focus it was due, unless the player chose another
-                 * player meanwhile (application._lmMbFocus cleared the wait) or, due because the
-                 * player in focus was dead, that one lives again */
-                _lmFocusNow = this._lmFocusWait === 1 || (!lmMbAlive(_lmCur) && _lmSwitchOn && _lmAutoOk(this)) ? 1 : 0;
-                this._lmFocusWait = 0;
-            }
-            if (_lmFocusNow) {
-                /* this object (sp): a late call of a unit gone, its number given to a new one,
-                 * takes nothing (lmSetMbUnit, through the selection operation) */
-                this._lmFocusTo(this, 'later');
-                /* the choice it waited for is done */
-                if (window.multiboxPlayerEnabled === this.number)
-                    this._lmWantFocusAt = 0;
-                /* The death menu's latch (terminate: the last player died; a dead unit chosen while
-                 * nothing lives: the switch keys, lmMbDeathMenuDue) is taken only by the spawn that
-                 * resumes the control: this object is the player in focus now. A spawn in the
-                 * background (another unit chosen, "Auto-switch focus after death" off), one whose
-                 * focus waits for its place (_lmFocusWait) or a call lmSetMbUnit refused (a unit
-                 * gone, its number given to a new one) leaves it to the unit that does: taken by
-                 * them it was gone when the unit chosen spawned, and the menu stayed over it. Only
-                 * the first such spawn after that death, not long after (the player may have gone
-                 * on with the menu). */
-                if ((typeof lmMbFocused === 'function' ? lmMbFocused() === this : window.multiboxPlayerEnabled === this.number) && window._lmMbDeathMenuAt) {
-                    var _lmDeathMenu = Date.now() - window._lmMbDeathMenuAt < LM_MB_DEATH_MENU_MS;
-                    if (window.lmMbPlayers)
-                        window.lmMbPlayers.setDeathMenuAt(0);
-                    /* the death menu stayed up over the unit now played; not a menu the player
-                     * opened (Esc clears the latch) or is using (typing a nick, server list) */
-                    var _lmAe = typeof document !== 'undefined' && document ? document.activeElement : null;
-                    if (!legendmod.play && _lmDeathMenu && !(_lmAe && _lmAe.closest && _lmAe.closest('#overlays, .ogario-menu, #helloContainer')) &&
-                        typeof application !== 'undefined' && application && typeof application.hideMenu === 'function') {
-                        /* and the auto-respawn's delayed showMenu must not bring it back over the unit */
-                        clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (application._lmAutoRespMenuT));
-                        application._lmAutoRespMenuT = null;
-                        application.hideMenu();
-                    }
-                }
-            }
+            this._lmFocusWithOwnCells();
         }
         else if (window.multiboxPlayerEnabled === this.number &&
             /* its 25 s grace (none once a wall clock was set back past its start: it lasted the whole jump) */

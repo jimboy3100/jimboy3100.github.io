@@ -121,6 +121,7 @@ interface Spect {
      * player in focus is not alive (2); _lmWantFocusAt: Date.now() of that choice (0: none) */
     _lmFocusOnSpawn?: boolean;
     _lmFocusWait?: number;
+    _lmReadyFocusToken?: object | null;
     _lmWantFocusAt?: number;
     /* lmSetMbUnit: lmMbPlayers.focusSeq when the control last left this unit (undefined: never
      * controlled); the highest is the unit controlled most recently (application.quickResp) */
