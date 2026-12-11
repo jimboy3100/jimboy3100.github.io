@@ -197,6 +197,10 @@
         if (typeof window.languagemodfun === 'function')
             window.languagemodfun();
         if (window.jQuery && typeof $('[data-toggle="tooltip"]').tooltip === 'function') {
+            /* the minimap's button rows (the toolbar and the rows it opens above itself: pictures,
+             * videos, commands, Mini Scripts): a tip beside the button, over the game; above it, it
+             * covered the row that opens there (owner 12-12) */
+            $('#minimap-hud [data-toggle="tooltip"]').tooltip({ placement: 'left' });
             $('[data-toggle="tooltip"]').tooltip();
         }
         if (LM.chat && typeof LM.chat.initEmbedObserver === 'function')
