@@ -8766,10 +8766,193 @@ pending.push((async () => {
         press(mic);
         await new Promise((r) => setTimeout(r, 10));
         const restoredOnMicOn = !!rxTr && rxTr.sender.track !== null;
+
+        /* Recovery offer from offerer on same epoch while answerer still has remoteDescription */
+        pU.recv(s3, mkSigHex({ epoch: 'uplan1', peer: 'p3_2', description: { type: 'offer', sdp: 'v=0\r\na=ice-ufrag:retry2' } }));
+        await new Promise((r) => setTimeout(r, 25));
+        const answerCount = s3.sent.filter((b: Frame) => typeof b !== 'number' && new DataView(b).getUint8(0) === 48 && new DataView(b).getUint8(1) === 4 &&
+            JSON.parse(Buffer.from(new Uint8Array(b).slice(2)).toString('utf8')).description?.type === 'answer').length;
+        const staleRecoveryAccepted = uplanPcs.length === 2 && addTransceiverCalls === 0 && answerCount === 2 &&
+            uplanTrs.length === 2 && !!uplanTrs[1]!.sender.track;
+
         (pU.relay as unknown as { close(): void }).close();
-        check('#192 VR-07 / #194 AGV-03: Unified Plan answerer binds incoming transceiver without extra addTransceiver(), sets sendrecv+replaceTrack before createAnswer(), and swaps track on mic toggle',
-            noUpfrontAddTransceiver && boundBeforeAnswer && clearedOnMicOff && restoredOnMicOn,
-            JSON.stringify({ addTransceiverCalls, uplanEvents, noUpfrontAddTransceiver, boundBeforeAnswer, clearedOnMicOff, restoredOnMicOn }));
+        check('#192 VR-07 / #194 AGV-03: Unified Plan answerer binds incoming transceiver without extra addTransceiver(), sets sendrecv+replaceTrack before createAnswer(), swaps track, and accepts stale-PC recovery offers',
+            noUpfrontAddTransceiver && boundBeforeAnswer && clearedOnMicOff && restoredOnMicOn && staleRecoveryAccepted,
+            JSON.stringify({ addTransceiverCalls, uplanEvents, answerCount, pcs: uplanPcs.length, noUpfrontAddTransceiver, boundBeforeAnswer, clearedOnMicOff, restoredOnMicOn, staleRecoveryAccepted }));
+    })());
+    pending.push((async () => {
+        /* Lazy ensureVoiceSocket() when Delta is healthy, one-click toggleVoice() despite saved foreign lease pref, and op 10 nick sync in extras mode */
+        const createdEls: Array<Record<string, unknown>> = [];
+        const buttonClicks = new Map<Record<string, unknown>, () => void>();
+        const makeEl = (tag: string): Record<string, unknown> => {
+            const el: Record<string, unknown> = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map<string, string>(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
+                    if (kind === 'click') buttonClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
+                }
+            };
+            createdEls.push(el);
+            return el;
+        };
+        const fakeBody = makeEl('body');
+        const fakeTag = { value: '' };
+        const mic = makeEl('button'); mic.id = 'VoiceBtn';
+        const micIcon = makeEl('i'); micIcon.id = 'VoiceMicIcon';
+        const speaker = makeEl('button'); speaker.id = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i'); speakerIcon.id = 'VoiceSpeakerIcon';
+        const prefs = { voiceMicrophone: true, voiceSpeaker: true };
+        const lsStore: Record<string, string> = { lmVoiceMicLease: 'other_tab:' + String(Date.now() + 30000) };
+        const pL = page(false);
+        Object.assign(pL.win, {
+            RTCPeerConnection: class {
+                iceConnectionState = 'new'; connectionState = 'new'; remoteDescription = null; localDescription = null;
+                onicecandidate = null; ontrack = null; onconnectionstatechange = null; oniceconnectionstatechange = null;
+                getTransceivers() { return []; }
+                addTransceiver() { return { direction: 'sendrecv', sender: { track: null, replaceTrack: async () => {} } }; }
+                async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+                async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+                async setLocalDescription() {}
+                async setRemoteDescription() {}
+                async addIceCandidate() {}
+                async getStats() { return new Map(); }
+                close() {}
+            },
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: pL.relay,
+            defaultmapsettings: prefs,
+            lmSettingSet(k: keyof typeof prefs, v: boolean) { prefs[k] = v; return true; },
+            lmUtil: { lsGet: (k: string) => lsStore[k] ?? null, lsSet: (k: string, v: string) => { lsStore[k] = v; } },
+            navigator: {
+                permissions: { query: async () => ({ state: 'granted' }) },
+                mediaDevices: {
+                    async getUserMedia() {
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() {} };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener() {}
+        });
+        Object.assign(pL.win.document as Record<string, unknown>, {
+            readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
+            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            createElement: makeEl,
+            addEventListener() {}
+        });
+        const s0 = pL.made[0]!; pL.open(s0); pL.recv(s0, '0092100000');
+        const mkStr = (op: number, s: string) => {
+            const b = new ArrayBuffer(1 + s.length * 2), dv = new DataView(b);
+            dv.setUint8(0, op);
+            for (let i = 0; i < s.length; i++) dv.setUint16(1 + i * 2, s.charCodeAt(i), true);
+            return b;
+        };
+        const u9 = new ArrayBuffer(12); new DataView(u9).setUint8(0, 9);
+        pL.relay.send(u9);
+        pL.relay.send(mkStr(10, 'Alice'));
+        const idleBeforeClick = pL.made.length === 1;
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pL.win);
+        const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
+        /* 1 click when dimmed despite saved voiceMicrophone:true opens alt socket & marks busy */
+        press(mic);
+        const openedLazyAlt = pL.made.length === 2 && (mic.attrs as Map<string, string>).get('aria-busy') === 'true';
+        const sAlt = pL.made[1]!; pL.open(sAlt);
+        const turnBytes = new TextEncoder().encode(JSON.stringify({
+            urls: ['turns:api.legendmod.ml:5349?transport=tcp'],
+            username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm99',
+            credential: 'testHmacCred=',
+            expiresAt: Date.now() + 3600000
+        }));
+        const turnFrame = new Uint8Array(2 + turnBytes.length);
+        turnFrame[0] = 48; turnFrame[1] = 6; turnFrame.set(turnBytes, 2);
+        pL.recv(sAlt, Buffer.from(turnFrame).toString('hex'));
+        pL.recv(sAlt, '0059000000');
+        await new Promise((r) => setTimeout(r, 25));
+        const LMvL = (pL.win.LM as { voice: { _room: { mesh: { mode: string } } } }).voice;
+        const sentNickOnVoiceReady = sAlt.sent.some((b: Frame) => typeof b !== 'number' && new DataView(b).getUint8(0) === 10 &&
+            Buffer.from(b).includes(Buffer.from('Alice', 'utf16le')));
+        const speakingAfterOneClick = LMvL._room.mesh.mode === 'speak' &&
+            sAlt.sent.some((b: Frame) => typeof b !== 'number' && new DataView(b).getUint8(0) === 48 && new DataView(b).getUint8(1) === 1 && new DataView(b).getUint8(2) === 2);
+        pL.relay.send(mkStr(10, 'Alice2'));
+        const updatedNickForwarded = sAlt.sent.some((b: Frame) => typeof b !== 'number' && new DataView(b).getUint8(0) === 10 &&
+            Buffer.from(b).includes(Buffer.from('Alice2', 'utf16le')));
+        /* Availability [48,3] while pendingTurnAction === 'mic' must not overwrite 'mic' -> 'listen',
+         * and unconfirmed 'speak' must ignore an earlier in-flight 'listen' roster before server confirmation. */
+        const turnExpired = pL.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; applyRoster(r: unknown): void } } } };
+        const pR = page(false);
+        const rEls: Array<Record<string, unknown>> = [];
+        const rClicks = new Map<Record<string, unknown>, () => void>();
+        const mkR = (tag: string): Record<string, unknown> => {
+            const el: Record<string, unknown> = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map<string, string>(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
+                    if (kind === 'click') rClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
+                }
+            };
+            rEls.push(el); return el;
+        };
+        const rMic = mkR('button'); rMic.id = 'VoiceBtn';
+        const rMicIcon = mkR('i'); rMicIcon.id = 'VoiceMicIcon';
+        const rSpk = mkR('button'); rSpk.id = 'VoiceSpeakerBtn';
+        const rSpkIcon = mkR('i'); rSpkIcon.id = 'VoiceSpeakerIcon';
+        const rPrefs = { voiceMicrophone: false, voiceSpeaker: true };
+        Object.assign(pR.win, {
+            RTCPeerConnection: (pL.win as Record<string, unknown>).RTCPeerConnection,
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: pR.relay, defaultmapsettings: rPrefs,
+            lmSettingSet(k: keyof typeof rPrefs, v: boolean) { rPrefs[k] = v; return true; },
+            lmUtil: { lsGet: () => null, lsSet() {} },
+            navigator: (pL.win as Record<string, unknown>).navigator,
+            addEventListener() {}
+        });
+        Object.assign(pR.win.document as Record<string, unknown>, {
+            readyState: 'complete', hidden: false, body: mkR('body'), head: mkR('head'),
+            getElementById: (id: string) => id === 'clantag' ? { value: '' } : rEls.find((e) => e.id === id) || null,
+            createElement: mkR, addEventListener() {}
+        });
+        const rs0 = pR.made[0]!; pR.open(rs0); rs0.readyState = 3; rs0.onclose && rs0.onclose();
+        const rs1 = pR.made[1]!; pR.open(rs1); pR.relay.send(u9.slice(0)); pR.recv(rs1, '0060000000');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pR.win);
+        /* Click VoiceBtn before [48,6] TURN arrives -> pendingTurnAction = 'mic' */
+        rClicks.get(rMic)!();
+        /* Incoming [48,3,1,1,1] availability before [48,6] must NOT overwrite pendingTurnAction to 'listen' */
+        pR.recv(rs1, '3003010101');
+        pR.recv(rs1, Buffer.from(turnFrame).toString('hex'));
+        await new Promise((r) => setTimeout(r, 20));
+        const rMesh = (pR.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: unknown } } } } }).voice._room.mesh;
+        const spokeAfterAvailRace = rMesh.mode === 'speak' && !rMesh.membershipConfirmed && !!rMesh.capture.track;
+        /* In-flight 'listen' roster before 'speak' confirmation must NOT cancel active capture */
+        const mkRosHex = (rev: number, mode: string) => {
+            const pay = new TextEncoder().encode(JSON.stringify({ epoch: 'race1', revision: rev, self: 'r1', active: true, phase: 'active', trusted: false, peers: [{ id: 'r1', mode, nick: 'Me' }] }));
+            const b = new Uint8Array(2 + pay.length); b[0] = 48; b[1] = 2; b.set(pay, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        pR.recv(rs1, mkRosHex(1, 'listen'));
+        const keptUnconfirmedSpeak = rMesh.mode === 'speak' && !rMesh.membershipConfirmed && !!rMesh.capture.track;
+        /* Server confirms 'speak', then a later server downgrade to 'listen' still takes effect */
+        pR.recv(rs1, mkRosHex(2, 'speak'));
+        const confirmedSpeak = rMesh.mode === 'speak' && rMesh.membershipConfirmed;
+        pR.recv(rs1, mkRosHex(3, 'listen'));
+        const downgradedWhenConfirmed = rMesh.mode === 'listen' && !rMesh.capture.track;
+        (pR.relay as unknown as { close(): void }).close();
+        void turnExpired;
+
+        (pL.relay as unknown as { close(): void }).close();
+        check('#192 / #194: single #VoiceBtn click (even with foreign-lease saved pref) lazily opens Agile relay in healthy-Delta mode, syncs op 10 nick, forwards nick updates, and avoids availability/roster speak races',
+            idleBeforeClick && openedLazyAlt && sentNickOnVoiceReady && speakingAfterOneClick && updatedNickForwarded &&
+            spokeAfterAvailRace && keptUnconfirmedSpeak && confirmedSpeak && downgradedWhenConfirmed,
+            JSON.stringify({ idleBeforeClick, openedLazyAlt, sentNickOnVoiceReady, speakingAfterOneClick, updatedNickForwarded, spokeAfterAvailRace, keptUnconfirmedSpeak, confirmedSpeak, downgradedWhenConfirmed, altMade: pL.made.length }));
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),

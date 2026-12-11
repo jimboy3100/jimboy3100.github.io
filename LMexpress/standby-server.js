@@ -664,6 +664,13 @@ if (!window.recovery) {
         function emitVoiceReady(so) {
             if (!isCurrentReadyAlt(so) || (voiceReadySocket === so && voiceReadySeq === roomSeq))
                 return;
+            if (!self._lmAltFullMode && self.cached && self.cached[10] && !so._lmSpfxNickSent) {
+                try {
+                    so.send(self.cached[10].buffer);
+                    so._lmSpfxNickSent = true;
+                }
+                catch (e) { }
+            }
             var v = window.LM && window.LM.voice;
             if (v && v.onRoomReady) {
                 voiceReadySocket = so;
@@ -1555,6 +1562,16 @@ if (!window.recovery) {
         this.canSendVoice = function () {
             return isCurrentReadyAlt(self.sockets[altIdx]);
         };
+        this.ensureVoiceSocket = function () {
+            if (_lmClosed || self._lmClosed || !altUrl)
+                return false;
+            if (altIdx >= 0 && isCurrentReadyAlt(self.sockets[altIdx]))
+                return true;
+            if (!hasRoomRegBuf())
+                return false;
+            var alt = ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras');
+            return !!(alt && (alt.readyState === 0 || alt.readyState === 1));
+        }.bind(this);
         this.canSendChat = function () {
             return chatRouteSockets().length > 0;
         }.bind(this);
@@ -1762,7 +1779,7 @@ if (!window.recovery) {
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && altSpfxBuf !== null))
+                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && (altSpfxBuf !== null || voiceReadySocket !== null)))
                         return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {

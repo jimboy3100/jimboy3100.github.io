@@ -527,7 +527,7 @@
                 this.onUpdateFn();
                 return;
             }
-            if (this.mode === 'speak' && selfPeer.mode === 'listen') {
+            if (this.membershipConfirmed && this.mode === 'speak' && selfPeer.mode === 'listen') {
                 this.capture.close();
                 this.mode = 'listen';
                 this.txState.microphoneEnabled = false;
@@ -581,7 +581,7 @@
             this.onUpdateFn();
         }
 
-        receive(signal: VoiceSignal): void {
+        receive(signal: VoiceSignal, retriedStale?: boolean): void {
             var roster = this.roster;
             if (!roster || !roster.active || signal.epoch !== roster.epoch) return;
             var peerEntry = this.peers.get(signal.peer);
@@ -593,7 +593,21 @@
                 var pc = p.pc;
                 if (signal.description) {
                     var expected = roster!.self < signal.peer ? 'answer' : 'offer';
-                    if (signal.description.type !== expected || pc.remoteDescription) return;
+                    if (signal.description.type !== expected) return;
+                    if (pc.remoteDescription) {
+                        if (expected === 'offer' && !retriedStale && self.roster && self.roster.epoch === roster!.epoch && self.roster.active) {
+                            var latest: VoicePeerInfo | null = null;
+                            for (var ri = 0; ri < self.roster.peers.length; ri++) {
+                                if (self.roster.peers[ri]!.id === signal.peer) { latest = self.roster.peers[ri]!; break; }
+                            }
+                            self.closePeer(signal.peer);
+                            if (latest) {
+                                self.createPeer(latest, self.roster);
+                                self.receive(signal, true);
+                            }
+                        }
+                        return;
+                    }
                     await pc.setRemoteDescription(signal.description);
                     if (!isCurrent() || self.peers.get(signal.peer) !== p) return;
                     var buffered = p.pending.splice(0);
@@ -941,6 +955,8 @@
         var serverTurnCfg: TurnConfig | null = null;
         var pendingTurnAction: 'mic' | 'listen' | null = null;
         var pendingTurnTimer: ReturnType<typeof setTimeout> | null = null;
+        var pendingVoiceConnectAction: 'mic' | null = null;
+        var pendingVoiceConnectTimer: ReturnType<typeof setTimeout> | null = null;
         var pendingOperation = -1;
         var availability = false;
         var listenAttempted = false;
@@ -954,6 +970,13 @@
         var tabId = Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
         var leaseTimer: ReturnType<typeof setInterval> | null = null;
 
+        function clearVoiceConnectWait(): void {
+            pendingVoiceConnectAction = null;
+            if (pendingVoiceConnectTimer !== null) {
+                clearTimeout(pendingVoiceConnectTimer);
+                pendingVoiceConnectTimer = null;
+            }
+        }
         function clearTurnWait(): void {
             pendingTurnAction = null;
             if (pendingTurnTimer !== null) {
@@ -1148,7 +1171,9 @@
         function maybeListen(interactive: boolean): void {
             setOutput();
             if (!speakerWanted() || !availability || mesh.mode !== 'off' ||
-                pendingOperation === mesh.operation || restorePending || listenAttempted || !relayReady()) return;
+                pendingOperation === mesh.operation || restorePending ||
+                pendingVoiceConnectAction === 'mic' || pendingTurnAction === 'mic' ||
+                listenAttempted || !relayReady()) return;
             if (!preflightPrivacy(mesh.passphrase, interactive, 'listen')) return;
             listenAttempted = true;
             mesh.listen();
@@ -1156,6 +1181,7 @@
         }
 
         function stopMicrophone(): void {
+            clearVoiceConnectWait();
             clearTurnWait();
             pendingOperation = -1;
             restorePending = false;
@@ -1170,9 +1196,33 @@
         }
 
         function startMicrophone(interactive: boolean): void {
+            clearVoiceConnectWait();
             clearTurnWait();
             if (mesh.mode === 'speak' || pendingOperation === mesh.operation) return;
-            if (!relayReady()) { if (interactive) warn(tr('lmx.vr.relayUnavailable')); return; }
+            if (!relayReady()) {
+                var ws = window.ogarioWS;
+                if (interactive && ws && typeof ws.ensureVoiceSocket === 'function' && ws.ensureVoiceSocket()) {
+                    pendingVoiceConnectAction = 'mic';
+                    var vt = setTimeout(function () {
+                        if (pendingVoiceConnectTimer !== vt) return;
+                        pendingVoiceConnectTimer = null;
+                        var act = pendingVoiceConnectAction;
+                        pendingVoiceConnectAction = null;
+                        if (act === 'mic') {
+                            renderHud();
+                            warn(tr('lmx.vr.relayUnavailable'));
+                        }
+                    }, 4000);
+                    if (vt && typeof (vt as unknown as { unref?: () => void }).unref === 'function') {
+                        (vt as unknown as { unref: () => void }).unref();
+                    }
+                    pendingVoiceConnectTimer = vt;
+                    renderHud();
+                    return;
+                }
+                if (interactive) warn(tr('lmx.vr.relayUnavailable'));
+                return;
+            }
             if (!preflightPrivacy(mesh.passphrase, interactive, interactive ? 'mic' : undefined)) {
                 if (!interactive) rememberMic(false);
                 return;
@@ -1196,7 +1246,7 @@
         }
 
         function toggleVoice(): void {
-            if (mesh.mode === 'speak' || pendingOperation === mesh.operation || microphoneWanted()) {
+            if (mesh.mode === 'speak' || pendingOperation === mesh.operation || restorePending || pendingVoiceConnectAction === 'mic') {
                 stopMicrophone();
             } else {
                 startMicrophone(true);
@@ -1219,6 +1269,11 @@
             setOutput();
             renderHud();
             if (!relayReady()) return;
+            if (pendingVoiceConnectAction === 'mic') {
+                clearVoiceConnectWait();
+                startMicrophone(true);
+                return;
+            }
             maybeListen(false);
             if (!microphoneWanted() || restoreAttempted ||
                 mesh.mode === 'speak' || pendingOperation === mesh.operation) return;
@@ -1328,6 +1383,7 @@
                 if (kind === 'transport') connGen = pktGen + 1;
             }
             if (kind === 'transport') serverTurnCfg = null;
+            clearVoiceConnectWait();
             clearTurnWait();
             pendingOperation = -1;
             availability = false;
@@ -1358,7 +1414,7 @@
             }
             var on = mesh.mode === 'speak';
             var confirmed = on && mesh.membershipConfirmed;
-            var pending = pendingOperation === mesh.operation || restorePending || (on && !mesh.membershipConfirmed);
+            var pending = pendingOperation === mesh.operation || restorePending || pendingVoiceConnectAction === 'mic' || (on && !mesh.membershipConfirmed);
             renderButton('VoiceBtn', 'VoiceMicIcon', on, confirmed, pending, 'lmx.vr.microphone', on ? 'fa-microphone' : 'fa-microphone-slash');
             renderButton('VoiceSpeakerBtn', 'VoiceSpeakerIcon', speakerWanted(), true, false, 'lmx.vr.speaker', speakerWanted() ? 'fa-volume-up' : 'fa-volume-off');
         }
@@ -1403,6 +1459,7 @@
             document.addEventListener('pointerdown', unlockPlayback);
             document.addEventListener('keydown', unlockPlayback);
             window.addEventListener('pagehide', function () {
+                clearVoiceConnectWait();
                 clearTurnWait();
                 pendingOperation = -1;
                 mesh.leave();

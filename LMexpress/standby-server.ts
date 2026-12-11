@@ -591,6 +591,12 @@ if (!(window as LmStandbyWindow).recovery) {
         // Voice preferences are restored only after the current Agile room registration is ready.
         function emitVoiceReady(so: LmInnerSocket): void {
             if (!isCurrentReadyAlt(so) || (voiceReadySocket === so && voiceReadySeq === roomSeq)) return;
+            if (!self._lmAltFullMode && self.cached && self.cached[10] && !so._lmSpfxNickSent) {
+                try {
+                    so.send(self.cached[10].buffer);
+                    so._lmSpfxNickSent = true;
+                } catch (e) { }
+            }
             var v = window.LM && window.LM.voice;
             if (v && v.onRoomReady) {
                 voiceReadySocket = so;
@@ -1263,6 +1269,14 @@ if (!(window as LmStandbyWindow).recovery) {
             return isCurrentReadyAlt(self.sockets[altIdx]);
         };
 
+        this.ensureVoiceSocket = function (this: LmRelayWrapper): boolean {
+            if (_lmClosed || self._lmClosed || !altUrl) return false;
+            if (altIdx >= 0 && isCurrentReadyAlt(self.sockets[altIdx])) return true;
+            if (!hasRoomRegBuf()) return false;
+            var alt = ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras');
+            return !!(alt && (alt.readyState === 0 || alt.readyState === 1));
+        }.bind(this);
+
         this.canSendChat = function (this: LmRelayWrapper): boolean {
             return chatRouteSockets().length > 0;
         }.bind(this);
@@ -1450,7 +1464,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (!isAltSock && (opcode === 43 || opcode === 44)) return;
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute) return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && altSpfxBuf !== null)) return;
+                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && (altSpfxBuf !== null || voiceReadySocket !== null))) return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
                     /* Drop transient positions and ephemeral chat while disconnected; only bound
@@ -1858,6 +1872,7 @@ interface LmRelayWrapper {
     sendAltCmdNow(data: ArrayBuffer): boolean;
     sendVoiceNow(data: ArrayBuffer): boolean;
     canSendVoice(): boolean;
+    ensureVoiceSocket?(): boolean;
     canSendChat(): boolean;
     getRelayState(): LmRelayReadiness;
     sendChatNow(data: ArrayBuffer): boolean;
