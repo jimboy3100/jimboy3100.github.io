@@ -6239,6 +6239,45 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         JSON.stringify({ retiredPrefixes, mmAt: (wsStopCtx.application as { _lmMmView: { at: number } })._lmMmView.at, left: spectArr.length }));
 }
 
+/* Spect.respawn / unit-socket.connect refusal (unitCan false or _lmNoUnitServer) drops pending focus flags */
+{
+    const spSrc = fs.readFileSync('LMexpress/engine/spect.js', 'utf8');
+    const usktSrc = fs.readFileSync('LMexpress/engine/spect/unit-socket.js', 'utf8');
+    const uspwnSrc = fs.readFileSync('LMexpress/engine/spect/unit-spawn.js', 'utf8');
+    let noSrv = false, allowCan = false;
+    function SpCtor() { }
+    SpCtor.prototype = {};
+    (SpCtor as unknown as { _lmNoUnitServer: () => boolean })._lmNoUnitServer = () => noSrv;
+    const spCtx: Record<string, unknown> = {
+        window: null, Spect: SpCtor, WebSocket: { CONNECTING: 0 }, legendmod: { ws: 'wss://eu.arena' },
+        Date, Math, console: { warn() { }, error() { }, log() { } },
+        lmMbPlayers: { ST: { RESPAWN_REQUESTED: 'respawn', CONNECTING: 'connect' }, isCurrent: () => true, unitCan: () => allowCan },
+        lmSpectNextGen: () => 2,
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    spCtx.window = spCtx;
+    vm.createContext(spCtx);
+    const respawnFn = sourceAst.symbols(spSrc, 'spect.js').members('respawn');
+    const connectFn = sourceAst.symbols(usktSrc, 'unit-socket.js').members('connect');
+    const dropFn = sourceAst.symbols(uspwnSrc, 'unit-spawn.js').members('_lmFocusDrop');
+    vm.runInContext('Object.assign(Spect.prototype, {' + [respawnFn, connectFn, dropFn].join(',\n') + '});', spCtx);
+    const mkUnit = () => Object.assign(new (SpCtor as unknown as { new(): Record<string, unknown> })(), {
+        player: true, active: false, number: 1, slotId: 2, slotEpoch: 1, connectionGeneration: 1, _lmLife: 1,
+        socket: null, _lmFocusOnSpawn: true, _lmWantFocusAt: Date.now(),
+        isSocketOpen: () => false, _lmUnitSync() { }, _lmLoginEnd() { },
+        _lmElInitialPending: () => false, _lmSpawnReady: () => true, _lmLoginWaits: () => false
+    });
+    const uCan = mkUnit();
+    (uCan.respawn as () => void).call(uCan);
+    const canDropOk = uCan._lmFocusOnSpawn === false && uCan._lmWantFocusAt === 0;
+    allowCan = true; noSrv = true;
+    const uSrv = mkUnit();
+    (uSrv.respawn as () => void).call(uSrv);
+    const srvDropOk = uSrv._lmFocusOnSpawn === false && uSrv._lmWantFocusAt === 0;
+    check('respawn/connect refusal (unitCan=false or _lmNoUnitServer) drops _lmFocusOnSpawn and _lmWantFocusAt',
+        canDropOk && srvDropOk, JSON.stringify({ canDropOk, srvDropOk }));
+}
+
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

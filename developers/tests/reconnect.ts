@@ -4741,10 +4741,13 @@ pending.push((async () => {
             tryProto('senpa', () => { (lr as unknown as { socket: unknown }).socket = null; }, () => { lr.socket = { readyState: 1, OPEN: 1, send: sendTo }; }),
             tryProto('imsolo', () => { lr.socket.readyState = 0; }, () => { lr.socket.readyState = 1; })
         ].filter(Boolean);
+        lm.play = false; wire.length = 0; lp.serverType = 'garix'; lp.garixHandshakeDone = true;
+        lr.socket = { readyState: 1, OPEN: 1, send: sendTo };
+        const gSurrOk = lm.sendNick('abc\uD83D') === true && wire.length === 1 && new Uint8Array(wire[0]!).slice(6, 9).join() === '239,191,189';
         ctx.console = loud;
         lp.sendNick2 = mockNick2; lp.serverType = 'official';
-        check('#106 s5 8. ws-client: Garix, Sigmally, Senpa and Imsolo spawns wait for their own readiness (nothing sent, no fallback timer), then send once',
-            bad.length === 0, bad.join(' '));
+        check('#106 s5 8. ws-client: Garix, Sigmally, Senpa and Imsolo spawns wait for their own readiness (nothing sent, no fallback timer), then send once; Garix lone surrogate encodes safely',
+            bad.length === 0 && gSurrOk, bad.join(' ') + ' gSurrOk=' + gSurrOk);
     }
 })();
 
@@ -9464,17 +9467,25 @@ pending.push((async () => {
         pA.app.onPlayerDeath();
         sB.runMs(3100); /* advance spectator clock past 3s stale timeout while A stays dead */
         pE.app.updateTeamPlayers(); /* keep E fresh */
+        const tTarget = sB.app as unknown as { targeting: boolean; targetID: number; targetStatus: number; setTargetStatus(n: number): void };
+        let targetStatusCalls = 0;
+        tTarget.targeting = true; tTarget.targetID = bTop[0]!.id; tTarget.targetStatus = 0;
+        tTarget.setTargetStatus = (n: number) => { targetStatusCalls++; tTarget.targetStatus = n; };
         sB.app.updateTeamPlayers();
         const afterDeathCount = sB.app.top5.length;
+        sB.app.updateTeamPlayers();
+        sB.app.updateTeamPlayers();
+        const deadTargetNoSpam = targetStatusCalls === 1 && tTarget.targetStatus === 2;
+        tTarget.targeting = false;
         pA.og.play = true; pA.og.playerMass = 120; pA.og.playerScore = 120; pA.og.playerColor = '#33aaff';
         pA.app.onPlayerSpawn();
         pA.app.updateTeamPlayers();
         sB.app.updateTeamPlayers();
         const respawnedRow = sB.app.top5.find((r) => r.mass === 120);
 
-        check('#187 two-client Rust relay sync (real standby-server + ppv7 + app-life-events + app-hud): WS 101 != protoReady, spawn-after-connect publishes op20 before op30 without per-tick spam, Spectator sees nick/mass/pos, late snapshot, same-nick distinct IDs, death/respawn, room isolation',
-            silentNoToast && silentClosedOn8s && op20AfterSpawn >= 1 && noRedundant20 && specSeesPlayer && isolated && lateSpecOk && sameNickBothVisible && afterDeathCount === 1 && !!respawnedRow,
-            JSON.stringify({ silentNoToast, silentClosedOn8s, op20AfterSpawn, noRedundant20, specSeesPlayer, isolated, lateSpecOk, sameNickBothVisible, afterDeathCount, respawnedRow, toastsA: pA.toasts, toastsB: sB.toasts }));
+        check('#187 two-client Rust relay sync (real standby-server + ppv7 + app-life-events + app-hud): WS 101 != protoReady, spawn-after-connect publishes op20 before op30 without per-tick spam, Spectator sees nick/mass/pos, late snapshot, same-nick distinct IDs, death/respawn, room isolation, dead target status no repeat reset',
+            silentNoToast && silentClosedOn8s && op20AfterSpawn >= 1 && noRedundant20 && specSeesPlayer && isolated && lateSpecOk && sameNickBothVisible && afterDeathCount === 1 && deadTargetNoSpam && !!respawnedRow,
+            JSON.stringify({ silentNoToast, silentClosedOn8s, op20AfterSpawn, noRedundant20, specSeesPlayer, isolated, lateSpecOk, sameNickBothVisible, afterDeathCount, deadTargetNoSpam, targetStatusCalls, respawnedRow, toastsA: pA.toasts, toastsB: sB.toasts }));
     }
 })();
 

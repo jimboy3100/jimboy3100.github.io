@@ -270,6 +270,8 @@
                     if (!inFlight) {
                         if (selOrigin)
                             lmMbPlayers.noteP1Play();
+                        if (legendmod)
+                            legendmod._lmLastSpawnDispatch = null;
                         this._lmBackgroundPlayDispatch = true;
                         this._lmManualPlayDispatch = true;
                         try {
@@ -278,6 +280,9 @@
                         finally {
                             this._lmManualPlayDispatch = false;
                             this._lmBackgroundPlayDispatch = false;
+                        }
+                        if (legendmod._lmLastSpawnDispatch && legendmod._lmLastSpawnDispatch.kind === 'refused' && legendmod._lmLastSpawnDispatch.reason !== 'alive' && typeof lmMbPlayers.clearP1Focus === 'function') {
+                            lmMbPlayers.clearP1Focus();
                         }
                     }
                     return true;

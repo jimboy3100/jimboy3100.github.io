@@ -1851,13 +1851,24 @@ class Spect {
         const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
             this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
             (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
-        if (!owns()) return;
+        if (!owns()) {
+            if ((this._lmRemoved || this.closedByUser || (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this))) &&
+                typeof this._lmFocusDrop === 'function') this._lmFocusDrop();
+            return;
+        }
         /* the lifecycle gate (lmMbPlayers.unitCan), before any flag changes: a removed unit, or one no
          * longer in its slot, is never revived (no focus mark, no connect); a failed one only through
          * the connect below (its socket not open: that connect is the step) */
         var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers, open = this.isSocketOpen();
-        if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, open ? 'respawn' : 'connect', open ? reg.ST.RESPAWN_REQUESTED : reg.ST.CONNECTING)) return;
-        if (!owns()) return;
+        if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, open ? 'respawn' : 'connect', open ? reg.ST.RESPAWN_REQUESTED : reg.ST.CONNECTING)) {
+            if (typeof this._lmFocusDrop === 'function') this._lmFocusDrop();
+            return;
+        }
+        if (!owns()) {
+            if ((this._lmRemoved || this.closedByUser || (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this))) &&
+                typeof this._lmFocusDrop === 'function') this._lmFocusDrop();
+            return;
+        }
         /* The player switched to this dead unit: keep the focus on it until it
          * spawns (beforecalculation used to hand it back on the next packet). */
         var pendingSel = this._lmPendingSelAuth || null;
@@ -1907,6 +1918,10 @@ class Spect {
             /* a manual respawn gets the full retry budget again */
             this._reconnectAttempts = 0;
             this.connect();
+            if (!this.socket && !this.isSocketOpen() && typeof this._lmFocusDrop === 'function') {
+                this._lmFocusDrop();
+                return;
+            }
             if (this._lmIdleReq) this._lmIdleReq = this.connectionGeneration;
             if (this._lmRespAuth) this._lmRespAuth.connectionGeneration = this.connectionGeneration;
         }

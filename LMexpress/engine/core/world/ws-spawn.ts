@@ -48,14 +48,14 @@
                     this._lmLastSpawnDispatch = { kind: 'waiting-ready' };
                     return false;
                 }
-                var encoded = window.unescape(window.encodeURIComponent(nick));
-                var gv = this.createView(3 + encoded.length + 1); // opcode + tabID + nick + null
+                var gBytes = new TextEncoder().encode(nick);
+                var gv = this.createView(3 + gBytes.length + 1); // opcode + tabID + nick + null
                 gv.setUint8(0, 0); // opcode 0
                 gv.setUint16(1, this.garixTabID1 || 0, true);
-                for (var gi = 0; gi < encoded.length; gi++) {
-                    gv.setUint8(3 + gi, encoded.charCodeAt(gi));
+                for (var gi = 0; gi < gBytes.length; gi++) {
+                    gv.setUint8(3 + gi, gBytes[gi]!);
                 }
-                gv.setUint8(3 + encoded.length, 0); // null terminator
+                gv.setUint8(3 + gBytes.length, 0); // null terminator
                 var gSent = this.sendBuffer(gv);
                 if (!gSent) {
                     this._lmLastSpawnDispatch = { kind: 'refused', reason: 'send-failed' };

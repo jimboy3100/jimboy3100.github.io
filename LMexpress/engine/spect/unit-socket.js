@@ -174,6 +174,8 @@
                 console.warn('[SPECT] Unit ' + this.number + ': not connected (private room, replay, Practice, Sigmally or Senpa)');
                 if (window.MultiPending === this)
                     this._lmLoginEnd(false);
+                if (typeof this._lmFocusDrop === 'function')
+                    this._lmFocusDrop();
                 this._lmUnitSync('connect');
                 return;
             }
