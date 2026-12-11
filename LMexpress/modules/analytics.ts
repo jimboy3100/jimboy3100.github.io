@@ -383,7 +383,7 @@
     }
     /* best modes: highest average peak mass; with any group of 2+ games, single games are left out */
     function groupBest(games: AnGame[], key: 'mode' | 'srv' | 'st') {
-        var m =  (({}) as Record<string, { name: string, n: number, sum: number }>), list =  (([]) as Array<{ name: string, n: number, sum: number }>);
+        var m = ((Object.create(null)) as Record<string, { name: string, n: number, sum: number }>), list = (([] as Array<{ name: string, n: number, sum: number }>));
         games.forEach(function (g) {
             var k = g[key];
             if (!k) return;

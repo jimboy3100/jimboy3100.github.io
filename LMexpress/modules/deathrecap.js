@@ -458,8 +458,9 @@
     /** @param {LmCell} eater @param {LmCell} victim the eat loop's cells (cell-model.js objects, untyped) @param {boolean} eaterMine @param {boolean | undefined} victimMine @param {number} vSize */
     function eat(eater, victim, eaterMine, victimMine, vSize) {
         /* Replay Studio handling packets again to rebuild a seek or a step backwards (ogario.v4.js
-         * lmReplayChatCut): those eats were shown already or are skipped over */
-        if (!eater || !victim || window._lmReplayQuiet)
+         * lmReplayChatCut): those eats were shown already or are skipped over; replay and practice
+         * arena lives are not live gameplay so they must not pollute death recap history */
+        if (!eater || !victim || window._lmReplayQuiet || !liveNow())
             return;
         /* the eat loop's cells are the main player's: a unit's life followed gets none */
         if (trackSlot > 1)

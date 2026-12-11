@@ -85,6 +85,8 @@
     function ffaPromo() {
         if (window.LM_IS_MOBILE)
             return;
+        if (document.getElementById('LMPromoLegendFFA'))
+            return;
         $('#helloContainer').after('<div class="modal fade in" id="LMPromoLegendFFA" aria-hidden="false" style="display: block;">' +
             '<div class="modal-backdrop fade in"></div>' +
             '<div class="modal-dialog" style="top: calc(50vh - 241.5px); width: 922px;">' +

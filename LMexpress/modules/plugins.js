@@ -1156,7 +1156,7 @@
                 window._lmUserscriptSetEnabled(n, true);
             else
                 lsSet('UserscriptEnabled' + n, '1');
-            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && (r.opts || r.id)) {
+            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && ((r.opts && typeof r.opts.onEnable === 'function') || (!r.disposed && (r.opts || r.id)))) {
                 /* ran earlier in this page with identical code and plugin hooks: re-enable live; clear disposed
                  * before calling onEnable so partial effects before throw/rejection are tracked (#146 RA-20-06) */
                 var actGen = r.lifeGen = (r.lifeGen || 0) + 1;
@@ -1193,6 +1193,13 @@
                         r.reloadRequired = true;
                         r.status = 'reloadOn';
                         labSlot(n, 'gone');
+                        if (typeof window._lmUserscriptSetEnabled === 'function')
+                            window._lmUserscriptSetEnabled(n, false);
+                        else
+                            lsSet('UserscriptEnabled' + n, '0');
+                        toast('error', tx('readFail'));
+                        refresh();
+                        return false;
                     }
                     else {
                         r.status = r.opts ? 'running' : 'injected';

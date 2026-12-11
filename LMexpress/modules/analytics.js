@@ -401,7 +401,7 @@
     }
     /* best modes: highest average peak mass; with any group of 2+ games, single games are left out */
     function groupBest(games, key) {
-        var m = ({}), list = ([]);
+        var m = (Object.create(null)), list = [];
         games.forEach(function (g) {
             var k = g[key];
             if (!k)

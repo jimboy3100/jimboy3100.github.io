@@ -4345,6 +4345,31 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
     assert.equal(t2DisCalls, 1, 'T2: disable invokes onDisable once');
     assert.equal((ctx.window._lmUsGate as (n: number, c: string, a?: boolean) => boolean)(4, repCode, false), true, 'T2: replacement after clean disable is allowed');
     assert.equal(t2DisCalls, 1, 'T2: replacement after clean disable does NOT invoke onDisable a 2nd time');
+    /* Re-enabling a cleanly disposed paste-only plugin without onEnable re-executes it rather than locking reloadOn */
+    {
+        const disOnlyCode = '// ==LMPlugin==\n// @name DisOnly\n// @id disonly-pl\n// ==/LMPlugin==\n';
+        els['Userscripttexture4'].value = disOnlyCode;
+        ls.set('Userscripttexture4', disOnlyCode);
+        ls.set('UserscriptEnabled4', '1');
+        (ctx.window._lmUsRan as Record<number, string>)[4] = disOnlyCode;
+        ctx.document.currentScript = Object.assign(makeDomEl('script'), {
+            text: disOnlyCode,
+            getAttribute(k: string) { return k === 'data-lm-slot' ? '4' : k === 'data-lm-gen' ? '82' : null; },
+        });
+        const disOnlyInst = LMPi.instance();
+        ctx.document.currentScript = null;
+        onSlotResult(4, true, 82);
+        let disOnlyCalls = 0;
+        assert.equal(disOnlyInst.ready({ onDisable() { disOnlyCalls++; } }).id, 'disonly-pl', 'disOnly setup: registers slot 4');
+        LMPlugins.setEnabled(4, false, true);
+        assert.equal(disOnlyCalls, 1, 'disOnly: disable cleanly disposes via onDisable');
+        assert.equal(LMPlugins.list()[3].status, 'stopped', 'disOnly: slot 4 enters stopped state');
+        const headChildren = (ctx.document as unknown as { head: { children: unknown[] } }).head.children;
+        const headBefore = headChildren.length;
+        assert.equal(LMPlugins.setEnabled(4, true, true), true, 'disOnly: re-enable succeeds without reloadOn lock');
+        assert.equal(headChildren.length, headBefore + 1, 'disOnly: re-enable re-executes cleanly disposed plugin via runNow');
+        assert.notEqual(LMPlugins.list()[3].status, 'reloadOn', 'disOnly: re-enable does not lock slot into reloadOn');
+    }
 
     /* #146 LM-PLUGIN-03: the plugin list's fetch that times out (15 s) is aborted (its own controller); the retry's is not */
     {

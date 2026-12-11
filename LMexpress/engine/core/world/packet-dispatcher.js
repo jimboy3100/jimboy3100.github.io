@@ -884,7 +884,7 @@
                     _lmAuth85 = _lmAuth85Done;
                 }
                 this._lmCaptchaDone = _lmAuth85;
-                if (window.captchawidget && grecaptcha) {
+                if (window.captchawidget != null && typeof grecaptcha !== 'undefined' && grecaptcha && typeof grecaptcha.reset === 'function') {
                     grecaptcha.reset(window.captchawidget);
                     //window.captchawidget=null;
                 }
@@ -2475,6 +2475,9 @@
                     brSt.timeLeft = ~~((brSt.shrinkTime - _lmBrNow) / 1000);
                     if (brSt.timeLeft < 0)
                         brSt.timeLeft = 0;
+                }
+                else {
+                    brSt.timeLeft = 0;
                 }
             }
             if ((br178.flags & 2) && br178.targetX !== undefined && br178.targetY !== undefined && br178.targetRadius !== undefined) {

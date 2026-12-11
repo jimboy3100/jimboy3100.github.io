@@ -3240,6 +3240,37 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#146 LM-C09: the recap is placed again when the screen crosses 830px with the card open (' + seq.join(' | ') + ')',
         seq.join(' | ') === 'wide modal -142px | narrow card \'\' | wide modal -142px' && /addEventListener\('resize', function \(\) \{[\s\S]{0,400}placeRecap\(modal, el\);\s*renderPanel\(true\);/.test(drSrc2));
 }
+/* Death Recap eat(): Replay Studio playback and Practice Arena must not record eaten events or update killer state */
+{
+    const drSrc3 = _lmReadSource('LMexpress/modules/deathrecap.js').replace(/\r\n/g, '\n');
+    const c: Record<string, unknown> = {
+        Date, Math, Array, Float64Array, Uint16Array, Int32Array, Object, String,
+        lmUtil: { fmtInt: (n: number) => String(n) },
+        _lmEvReplayOn: true,
+        _lmReplayQuiet: false,
+        LMPractice: { on: false },
+        legendmod: { playerSize: 100, playerMass: 100, playerCells: [{}], playerX: 0, playerY: 0, mapSize: 14142 },
+        document: { getElementById: () => null },
+        setInterval: () => 0, clearInterval() { }
+    };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(drSrc3, c);
+    const dr = c.LMDeathRecap as { eat(e: unknown, v: unknown, a: boolean, b: boolean, s: number): void; killer(): { nick: string } | null };
+    const eater = { targetNick: 'ReplayBot', isVirus: false, isPlayerCellMulti: false };
+    const victim = { targetNick: 'Me', isVirus: false, isFood: false, isEjected: false, isPlayerCellMulti: false };
+    dr.eat(eater, victim, false, true, 50);
+    const killerInReplay = dr.killer();
+    c._lmEvReplayOn = false;
+    c.LMPractice = { on: true };
+    dr.eat(eater, victim, false, true, 50);
+    const killerInPractice = dr.killer();
+    c.LMPractice = { on: false };
+    dr.eat(eater, victim, false, true, 50);
+    const killerLive = dr.killer();
+    check('Death Recap eat() ignores Replay Studio and Practice Arena eats while still recording live eats (' + JSON.stringify({ killerInReplay, killerInPractice, killerLive }) + ')',
+        killerInReplay === null && killerInPractice === null && killerLive !== null && killerLive.nick === 'ReplayBot');
+}
 /* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)
  * keeps the selection and the tab, its window (replaystudio/replaystudio-ui.js) the library list */
 {

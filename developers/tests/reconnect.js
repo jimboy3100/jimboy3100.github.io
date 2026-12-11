@@ -5113,6 +5113,49 @@ pending.push((async () => {
     const live = run('open', 'wss://live-arena-x.agar.io:443');
     check('a captcha request (85, 87) played back in a replay asks for no captcha; a live one still asks (v2, v3)', inReplay === '' && live === 'v2,v3', JSON.stringify({ inReplay, live }));
 })();
+/* _lmOp85 resets widget 0 (falsy id) and skips safely when grecaptcha is unavailable; _lmOp178 clears timeLeft when shrinkTime is 0 */
+(() => {
+    const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
+    const resets = [];
+    const ctx1 = {
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '',
+        captchawidget: 0,
+        grecaptcha: { reset(id) { resets.push(id); } },
+        agarCaptcha: { requestCaptcha() { } },
+        lmIsReplayConn: () => false
+    };
+    ctx1.window = ctx1;
+    vm.createContext(ctx1);
+    const ops1 = vm.runInContext('({' + pd.members('_lmOp85') + '})', ctx1);
+    const conn1 = Object.assign(Object.create(ops1), { _lmConnState: 'open', ws: 'wss://live-arena-x.agar.io:443', _connectSeq: 1, socket: {} });
+    conn1._lmOp85(new DataView(new Uint8Array([85]).buffer));
+    const resetZeroOk = resets.length === 1 && resets[0] === 0;
+    const ctx2 = {
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '',
+        captchawidget: 2,
+        agarCaptcha: { requestCaptcha() { } },
+        lmIsReplayConn: () => false,
+        lmNativeServerNow: () => 1000
+    };
+    ctx2.window = ctx2;
+    vm.createContext(ctx2);
+    const ops2 = vm.runInContext('({' + pd.members('_lmOp85') + ',\n' + pd.members('_lmOp178') + '})', ctx2);
+    let noThrow = true;
+    const conn2 = Object.assign(Object.create(ops2), {
+        _lmConnState: 'open', ws: 'wss://live-arena-x.agar.io:443', _connectSeq: 2, socket: {},
+        battleRoyale: { players: 0, state: 1, joined: true, x: 0, y: 0, radius: 100, shrinkTime: 5000, timeLeft: 42, targetX: 0, targetY: 0, targetRadius: 50 },
+        _lmParseBr178: () => ({ players: 5, flags: 1, state: 2, x: 0, y: 0, radius: 100, shrinkTime: 0 }),
+        handleLeaderboard() { }
+    });
+    try {
+        conn2._lmOp85(new DataView(new Uint8Array([85]).buffer));
+    }
+    catch (_e) {
+        noThrow = false;
+    }
+    conn2._lmOp178(new DataView(new Uint8Array([178]).buffer));
+    check('_lmOp85 resets widget 0 & tolerates missing grecaptcha; _lmOp178 clears stale timeLeft when shrinkTime is 0', resetZeroOk && noThrow && conn2.battleRoyale.timeLeft === 0, JSON.stringify({ resets, noThrow, timeLeft: conn2.battleRoyale.timeLeft }));
+})();
 /* #136 (DEP-01/DEP-02, as #146 LM-B51 for v2): the real _lmOp87 keeps this socket's v3 challenge open
  * (_lmV3CaptchaReq, the socket and sequence that asked) until its token or its failure (owner.failed, also
  * without a Quick Respawn) settles it; ws-spawn's 1800 ms retry of an ordinary Play reads it (checked with
