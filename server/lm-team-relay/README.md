@@ -49,25 +49,43 @@ client-supplied account identifiers are not stored or rebroadcast.
 
 ## Lifecycle and delivery
 
-Transport membership and in-game alive state are separate. A player dying does
-not leave the chat room. The relay caches position and metadata, filters
-snapshot positions by alive state, and clears cached position and quadrant on
-death or respawn via existing PPv7 alive/orientation fields (`alive=false`,
-invalid orientation `255` -> `-1`). A game-server change clears world-specific
-position, orientation and special effects; a same-server clan-tag switch
-preserves valid world state. Delta alias retirement clears obsolete alias state
-without emitting an ordinary room-leave notification (`opcode 12`), and
-individual metadata updates rebuild the cached complete record (`opcode 20`).
-Length-prefixed room (`opcode 9`) and native-skin (`opcode 44`) fields support
-255 UTF-16 code units with surrogate-safe truncation, while complete metadata
-(`opcode 20`) retains four zero-terminated fields within the message budget.
+Transport membership and in-game alive state are separate. Death, spectator
+transition and a new life invalidate cached position and orientation and use
+existing opcode 16 fields to clear remote world state without leaving chat.
+A game-server change also clears server-specific effects; a same-server clan
+change retains valid world state. Partial Multibox death preserves other living
+units; a secondary-only team life restores owner metadata and fresh position
+on reconnect. An explicit empty unit list replaces the cached list; later base
+positions preserve the most recent complete Multibox suffix until it changes.
+The complete metadata record is updated when individual fields change.
 
-Room and effect snapshots have a deterministic PID order and independently
-include up to 250 eligible room peers and 250 active server effects. Metadata
-precedes positions where available; extras-only peers are included. Refresh
-uses opcode 4. Room changes queue old canonical departures and old-server
-effect clears before the new snapshot. This ordering is not a wire-level
-room-generation marker or proof of mixed-version client compatibility.
+The client distinguishes the canonical Agile PID from an associated Delta
+identity. Retirement of an association is not a room departure. Use the
+existing opcode 16 records and transport generation handling, not a second
+identity registry. Room registration and native-skin length-prefixed fields
+support up to 255 UTF-16 code units; the current client avoids splitting a
+surrogate pair at that boundary. Complete metadata retains the four
+zero-terminated UTF-16 fields within the existing message budget.
+
+Room snapshots use deterministic PID order. The room membership limit is 251
+connections, including the receiving client, matching the current client's
+250-remote-teammate ceiling. A full destination room refuses admission and
+requests connection recovery rather than silently dropping roster entries.
+The rejected connection retains its previous membership until cleanup. This
+limit applies to intermediate rooms during legacy registration as well;
+capacity is not guaranteed for an older client replaying individual fields.
+Current Agile clients back off after repeated short-lived connections,
+up to 60 seconds, even if a WebSocket handshake succeeded.
+
+Metadata precedes position where available; extras-only peers and alive-only
+positions are included. Server-wide effects are independent of clan membership
+and are not truncated at 250; an over-budget batch requests recovery rather
+than admitting a partial snapshot. A persistently oversized effect snapshot
+cannot converge until the number of records falls within the budget.
+Refresh uses opcode 4. Room changes queue old canonical departures and
+old-server effect clears before the new snapshot. This preserves server-side
+FIFO causality, not a cross-direction room-generation marker: old ephemeral
+messages already in flight cannot be retracted.
 
 The connection has one ordered FIFO with separate live and snapshot budgets.
 Snapshot admission is all-or-nothing within those budgets; an unadmittable
@@ -86,7 +104,7 @@ authoritative state; ephemeral events are not guaranteed replay.
   allocated on demand. The separate snapshot budget accommodates the legacy
   registration/replay sequence; it is not a larger live queue. No socket I/O
   or async wait under the relay-state lock.
-- Registered connection cap 20,000, per-IP cap 16; supervised accepted-task
+- Registered connection cap 20,000, per-IP cap 16, room cap 251; supervised accepted-task
   allowance includes negotiating and closing connections.
 - Aggregate ingress burst 60, refill 35/s; reserve 12 tokens for control
   traffic. Maximum frame/message 4096 bytes; position cap 512 bytes.
@@ -102,7 +120,7 @@ authoritative state; ephemeral events are not guaranteed replay.
 | Field | Meaning |
 | --- | --- |
 | `connections`, `rooms` | Current registered connections and indexed rooms |
-| `rejected_per_ip`, `rejected_capacity`, `rejected_rate` | Cumulative rejection counts since process start |
+| `rejected_per_ip`, `rejected_capacity`, `rejected_rate`, `rejected_room_capacity` | Cumulative rejection counts since process start |
 | `dropped_outbound` | Failed outbound enqueue attempts, not a confirmed count of user-visible missing messages |
 | `uptime_sec` | Seconds since relay state initialization |
 | `timing_sample_every` | Nominal per-worker sampling interval for binary processing (64) |

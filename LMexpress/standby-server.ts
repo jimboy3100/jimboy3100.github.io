@@ -178,7 +178,7 @@ if (!(window as LmStandbyWindow).recovery) {
         var altPingSeq = 0;
         var masterPeers: Record<number, true> = {};
         var altPeers: Record<number, true> = {};
-        var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; quad?: ArrayBuffer; deltaAlias?: number; dead?: boolean }> = {};
+        var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; quad?: ArrayBuffer; deltaAlias?: number }> = {};
         var altBufferedCount = 0;
         var roomSeq = 0;
         var altRoomReadySeq = -1;
@@ -689,9 +689,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (!entry) continue;
                 altPeers[pid] = true;
                 if (entry.meta) emitSynthetic(entry.meta);
-                else if (entry.quad) emitSynthetic(entry.quad);
+                // Preserve rich extras before a newer position restores life.
+                if (entry.quad) emitSynthetic(entry.quad);
                 if (entry.pos) emitSynthetic(entry.pos);
-                if (entry.meta && entry.quad) emitSynthetic(entry.quad);
             }
             altBufferedCount = 0;
         }
@@ -986,22 +986,11 @@ if (!(window as LmStandbyWindow).recovery) {
                                         if (altBufferedPeers[pid32]) {
                                             var buffered = altBufferedPeers[pid32]!;
                                             if (opcode === 20) buffered.meta = event.data.slice(0);
-                                            else if (validExtPos30) {
-                                                buffered.pos = event.data.slice(0);
-                                                if (buffered.dead) {
-                                                    delete buffered.quad;
-                                                    buffered.dead = false;
-                                                }
-                                            } else if (message.byteLength >= 17) {
-                                                // Preserve the last complete Multibox block when a
-                                                // newer base position arrives before promotion.
-                                                if (buffered.pos && buffered.pos.byteLength > 17) {
+                                            else {
+                                                if (validExtPos30) buffered.pos = event.data.slice(0);
+                                                else if (buffered.pos && buffered.pos.byteLength > 17) {
                                                     new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
                                                 } else buffered.pos = event.data.slice(0, 17);
-                                                if (buffered.dead) {
-                                                    delete buffered.quad;
-                                                    buffered.dead = false;
-                                                }
                                             }
                                         }
                                     } else {
@@ -1082,7 +1071,6 @@ if (!(window as LmStandbyWindow).recovery) {
                                     entry.quad = canon.single;
                                     if (canon.rec.alive === false) {
                                         delete entry.pos;
-                                        entry.dead = true;
                                     }
                                     var nextAlias = walked.length === 2 ? walked[1]!.rec.playerID : 0;
                                     var oldAlias = entry.deltaAlias || 0;
@@ -1586,9 +1574,11 @@ if (!(window as LmStandbyWindow).recovery) {
                     }, 25 * 1000);
                 };
 
+                var openedAt = 0;
                 so.onopen = function (): void {
                     if (_lmClosed || self.sockets[i] !== so) return;
-                    _lmRetryDelay = 0;
+                    openedAt = Date.now();
+                    if (!isAlt) _lmRetryDelay = 0;
                     so._lmOpened = true;
                     if (isAlt) {
                         if (self._lmAltFullMode) {
@@ -1676,8 +1666,9 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!isAlt && i === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
-                    /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
-                     * a failed connection every 5 s forever; reset after a successful open */
+                    /* An Agile socket may open and then be rejected during room replay.
+                     * Reset backoff only after a stable connection, not a TCP open. */
+                    if (isAlt && openedAt && Date.now() - openedAt >= 25000) _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);

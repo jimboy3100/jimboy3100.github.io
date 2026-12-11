@@ -25,6 +25,8 @@ const MAX_POS_BYTES: usize = 512;
 const MAX_ROOM_FIELD_UNITS: usize = 255;
 const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
+// The current client supports 250 remote teammates; include the local member.
+const MAX_ROOM_MEMBERS: usize = MAX_ROOM_SNAPSHOT_PEERS + 1;
 const SEND_QUEUE_CAP: usize = 128;
 // Legacy replay may enter server, then clan, then request promotion refresh.
 // Reserve a bounded budget for these three complete snapshots, not a larger
@@ -146,6 +148,7 @@ struct RelayInner {
     active_connections: usize,
     rejected_per_ip: u64,
     rejected_capacity: u64,
+    rejected_room_capacity: u64,
     rejected_rate: u64,
     dropped_outbound: u64,
     termination_counts: [u64; END_NAMES.len()],
@@ -286,6 +289,7 @@ pub struct HealthSnapshot {
     pub rooms: usize,
     pub rejected_per_ip: u64,
     pub rejected_capacity: u64,
+    pub rejected_room_capacity: u64,
     pub rejected_rate: u64,
     pub dropped_outbound: u64,
     pub termination_counts: [u64; END_NAMES.len()],
@@ -323,6 +327,7 @@ impl RelayState {
                 active_connections: 0,
                 rejected_per_ip: 0,
                 rejected_capacity: 0,
+                rejected_room_capacity: 0,
                 rejected_rate: 0,
                 dropped_outbound: 0,
                 termination_counts: [0; END_NAMES.len()],
@@ -342,6 +347,7 @@ impl RelayState {
             rooms: g.rooms.len(),
             rejected_per_ip: g.rejected_per_ip,
             rejected_capacity: g.rejected_capacity,
+            rejected_room_capacity: g.rejected_room_capacity,
             rejected_rate: g.rejected_rate,
             dropped_outbound: g.dropped_outbound,
             termination_counts: g.termination_counts,
@@ -363,7 +369,7 @@ impl RelayState {
         format!(
             concat!(
                 "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},",
-                "\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},",
+                "\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_room_capacity\":{},\"rejected_rate\":{},",
                 "\"dropped_outbound\":{},\"uptime_sec\":{},\"termination\":{{{}}},\"queue\":{},",
                 "\"timing_sample_every\":{},",
                 "\"processing_samples\":{},\"processing_ns_total\":{},\"processing_ns_max\":{},",
@@ -374,6 +380,7 @@ impl RelayState {
             h.rooms,
             h.rejected_per_ip,
             h.rejected_capacity,
+            h.rejected_room_capacity,
             h.rejected_rate,
             h.dropped_outbound,
             h.uptime_sec,
@@ -622,7 +629,7 @@ impl RelayState {
         let mut outgoing: Vec<(OutboundTx, Message)> = Vec::new();
 
         {
-            // Declare before g so the timer records only after the mutex is released.
+            // Declared before the guard: timing is recorded after ordered admission and unlock.
             let mut lock_sample = processing_sample.as_ref().map(ProcessingSample::lock);
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(sample) = lock_sample.as_mut() {
@@ -1246,6 +1253,17 @@ impl RelayState {
         };
 
         if was_joined && old_room == new_room {
+            return;
+        }
+        // Never admit a peer to a roster the existing client cannot represent.
+        // Preserve the old membership for the connection owner's cleanup.
+        if g.rooms.get(&new_room).is_some_and(|members| members.len() >= MAX_ROOM_MEMBERS) {
+            g.rejected_room_capacity += 1;
+            if let Some(c) = g.clients.get_mut(&pid) {
+                c.server_token = old_room.0.clone();
+                c.clan_tag = old_room.1.clone();
+            }
+            self_tx.close();
             return;
         }
 
@@ -1875,12 +1893,12 @@ impl RelayState {
         let Some(set) = g.servers.get(server) else { return; };
         let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
         ids.sort_unstable();
-        let mut included = 0;
+        // Effects span clan rooms. Do not silently truncate them at the team
+        // roster limit; one extra frame signals the existing atomic recovery.
         for id in ids {
+            if frames.len() > MAX_SNAPSHOT_FRAMES { break; }
             let Some(peer) = g.clients.get(&id) else { continue; };
             if peer.spfx.is_empty() { continue; }
-            if included == MAX_ROOM_SNAPSHOT_PEERS { break; }
-            included += 1;
             frames.push(Message::Binary(build_opcode46(peer.pid, peer.delta_pid, &peer.nick, &peer.spfx)));
         }
     }
@@ -3657,5 +3675,53 @@ mod tests {
         assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
         drop(guards);
         assert!(state.inner.lock().unwrap().clients.is_empty());
+    }
+
+    #[test]
+    fn bounded_room_admission_and_server_effect_snapshot() {
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let room = ("srv".to_string(), "FULL".to_string());
+        let other = ("srv".to_string(), "OTHER".to_string());
+        let mut guards = Vec::new();
+        let mut receivers = Vec::new();
+        for i in 0..MAX_ROOM_MEMBERS {
+            let (tx, rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+            let ip = IpAddr::from([127, 0, (i / 16) as u8, 1]);
+            let guard = state.try_register(ip, tx).unwrap();
+            state.handle_binary(guard.pid, &build_write9("srv", "FULL"));
+            guards.push(guard);
+            receivers.push(rx);
+        }
+        let (tx, rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let newcomer = state.try_register("127.0.255.1".parse().unwrap(), tx.clone()).unwrap();
+        state.handle_binary(newcomer.pid, &build_write9("srv", "OTHER"));
+        {
+            let mut g = state.inner.lock().unwrap();
+            for guard in &guards {
+                g.clients.get_mut(&guard.pid).unwrap().spfx = "example".into();
+            }
+            let mut effects = Vec::new();
+            RelayState::append_effect_snapshot(&g, "srv", newcomer.pid, &mut effects);
+            assert_eq!(effects.len(), MAX_ROOM_MEMBERS);
+            assert_eq!(g.rooms[&room].len(), MAX_ROOM_MEMBERS);
+        }
+        state.handle_binary(newcomer.pid, &build_write9("srv", "FULL"));
+        assert_eq!(state.health().rejected_room_capacity, 1);
+        assert!(tx.try_send(Message::Binary(Bytes::from_static(&[1]))).is_err());
+        {
+            let g = state.inner.lock().unwrap();
+            assert!(g.rooms[&other].contains(&newcomer.pid));
+            assert_eq!(g.rooms[&room].len(), MAX_ROOM_MEMBERS);
+            assert_eq!(g.clients[&newcomer.pid].room, other);
+        }
+        drop(newcomer);
+        drop(rx);
+        assert_eq!(state.health().rooms, 1);
+        drop(guards.pop());
+        let (tx, _rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let next = state.try_register("127.0.255.2".parse().unwrap(), tx).unwrap();
+        state.handle_binary(next.pid, &build_write9("srv", "FULL"));
+        assert_eq!(state.inner.lock().unwrap().rooms[&room].len(), MAX_ROOM_MEMBERS);
+        drop(receivers);
     }
 }
