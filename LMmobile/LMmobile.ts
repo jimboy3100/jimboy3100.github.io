@@ -1098,7 +1098,20 @@
             for (var qi = 1; qi <= 4; qi++) {
                 (function (n) {
                     var b = mkd(String(n));
-                    try { if (typeof chatCommand !== 'undefined' && chatCommand['comm' + n]) b.title = String(chatCommand['comm' + n]); } catch (e) { }
+                    try {
+                        var cmd = typeof chatCommand !== 'undefined' ? String(chatCommand['comm' + n] || '') : '';
+                        if (cmd) {
+                            b.title = cmd;
+                            b.setAttribute('aria-label', cmd);
+                            /* Show the actual configured command, not an unexplained number.
+                             * Keep the existing button footprint and expose full text to AT. */
+                            var label = cmd.replace(/%currentSector%/g, '').trim();
+                            b.textContent = Array.from(label).slice(0, 9).join('').trim() || String(n);
+                            b.style.fontSize = '10px';
+                            b.style.whiteSpace = 'normal';
+                            b.style.overflowWrap = 'anywhere';
+                        }
+                    } catch (e) { }
                     b.addEventListener('touchstart', function (e) {
                         e.preventDefault(); e.stopPropagation();
                         debounced(function () {

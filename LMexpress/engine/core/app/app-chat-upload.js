@@ -494,6 +494,67 @@
                      * nickHtml/messageHtml are the escaped versions for HTML insertion. */
                     var rawNick = a;
                     var rawText = msg.replace(a + ': ', '');
+                    /* Only the existing built-in emoticon images may become Unicode
+                     * on-cell reactions. Other HTML, media and hidden attachments remain
+                     * in the chat panel only. No new transport or image loads. */
+                    var cellReaction = '';
+                    if (defaultmapsettings.chatEmoticons && n.includes('class="emoticon"') &&
+                        typeof this._lmChatText === 'function' && n === this._lmChatText(rawText)) {
+                        var reactionTags = /<img src="https:\/\/www\.legendmod\.ml\/LMexpress\/assets\/icons\/emoticons\/[^"]+" alt="([^"]*)" class="emoticon">/g;
+                        var tags = Array.from(n.matchAll(reactionTags));
+                        if (tags.length && !n.replace(reactionTags, '').includes('<')) {
+                            var at = 0, reaction = '', valid = true;
+                            for (var tag of tags) {
+                                var token = tag[1], pos = rawText.indexOf(token, at);
+                                if (pos < 0) {
+                                    valid = false;
+                                    break;
+                                }
+                                var glyph = token;
+                                switch (token) {
+                                    case ':)':
+                                    case '=)':
+                                        glyph = '\u{1F642}';
+                                        break;
+                                    case ':D':
+                                    case '=D':
+                                    case 'X-D':
+                                        glyph = '\u{1F604}';
+                                        break;
+                                    case ';)':
+                                        glyph = '\u{1F609}';
+                                        break;
+                                    case ':(':
+                                    case ';(':
+                                        glyph = '\u{1F641}';
+                                        break;
+                                    case ':P':
+                                    case ';P':
+                                        glyph = '\u{1F61B}';
+                                        break;
+                                    case '<3':
+                                        glyph = '\u2764\uFE0F';
+                                        break;
+                                    case '(clap)':
+                                        glyph = '\u{1F44F}';
+                                        break;
+                                    case '(ok)':
+                                        glyph = '\u{1F44C}';
+                                        break;
+                                    case '(y)':
+                                        glyph = '\u{1F44D}';
+                                        break;
+                                    case '(n)':
+                                        glyph = '\u{1F44E}';
+                                        break;
+                                }
+                                reaction += rawText.slice(at, pos) + glyph;
+                                at = pos + token.length;
+                            }
+                            if (valid)
+                                cellReaction = reaction + rawText.slice(at);
+                        }
+                    }
                     if (_lmChatSource !== 'replay' && (101 === caseof || 102 === caseof) &&
                         window.LM && window.LM.chat && typeof window.LM.chat.isLegacyProtocolMessage === 'function' &&
                         window.LM.chat.isLegacyProtocolMessage(rawText)) {
@@ -507,6 +568,26 @@
                     }
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
+                    }
+                    /* The on-cell text is bounded and wrapped once at receipt. The original
+                     * message and HTML remain unchanged in the chat history. */
+                    var cellText = (cellReaction || rawText).replace(/\s+/g, ' ').trim();
+                    if (cellText.length > 32) {
+                        var chars = Array.from(cellText.slice(0, 256));
+                        if (chars.length > 32) {
+                            var cut = 32;
+                            for (var j = 31; j >= 20; j--) {
+                                if (/\s/.test(chars[j])) {
+                                    cut = j;
+                                    break;
+                                }
+                            }
+                            var second = chars.slice(cut).join('').trim();
+                            var tail = Array.from(second);
+                            if (tail.length > 32)
+                                second = tail.slice(0, 31).join('') + '\u2026';
+                            cellText = chars.slice(0, cut).join('').trim() + '\n' + second;
+                        }
                     }
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
@@ -526,14 +607,15 @@
                         /* pushed first: the chat-box path returns early, so bubbles never appeared */
                         this.chatHistory.push({
                             'nick': rawNick,
-                            'message': _lmNPlain.indexOf('<') !== -1 ? n : rawText,
+                            'message': cellReaction ? rawText : _lmNPlain.indexOf('<') !== -1 ? n : rawText,
+                            'cellText': cellText,
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
                             /* no bubble: the sender's cells are not known, or a chat picture was taken
                              * out with pictures off (its raw text kept the [img] link; a shown picture
                              * has no bubble either) */
-                            'noBubble': _lmUnn || (_lmNPlain.indexOf('<') === -1 && typeof this._lmChatText === 'function' && _lmNPlain !== _lmNoLinks(this._lmChatText(rawText))),
+                            'noBubble': _lmUnn || (!cellReaction && (_lmNPlain.indexOf('<') !== -1 || (typeof this._lmChatText === 'function' && _lmNPlain !== _lmNoLinks(this._lmChatText(rawText))))),
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });
@@ -590,13 +672,18 @@
                             'nick': rawNick,
                             /* a link only: the raw text (the command bubbles draw this text as it is, so
                              * the link markup was shown over the sender's cell) */
-                            'message': _lmCPlain.indexOf('<') !== -1 ? n : rawText,
+                            'message': cellReaction ? rawText : _lmCPlain.indexOf('<') !== -1 ? n : rawText,
+                            'cellText': cellText,
+                            'command': true,
+                            /* Only the team channel and complete command phrases get urgency,
+                             * not arbitrary mentions in regular chat. */
+                            'urgent': _lmChatSource === 'team' && /^(?:Need backup at [A-Za-z0-9]{1,4}!|Enemy spotted at [A-Za-z0-9]{1,4}!|Help!|Run!|Danger!)$/i.test(rawText),
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
                             /* markup (an emoticon picture, a chat picture or video): no bubble, as a chat
                              * line with one has none (the bubble drew the <img> markup as text) */
-                            'noBubble': _lmCPlain.indexOf('<') !== -1,
+                            'noBubble': !cellReaction && _lmCPlain.indexOf('<') !== -1,
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });

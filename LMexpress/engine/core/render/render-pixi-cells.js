@@ -974,6 +974,8 @@
                         var csw = Math.max(0, +c.massStrokeSize || 0);
                         var cw = 1.25 * (fs / 10 * m10 + 2 * csw + 2) / cs;
                         var ch = 1.25 * (fs + 2 * Math.floor(0.2 * fs) + 2) / cs;
+                        if (ce.cellText && ce.cellText.includes('\n'))
+                            ch *= 2;
                         var cdy = Math.max(ch / 2 + 1, 1.25 * 2 * nh + 4);
                         hw = Math.max(hw, cw * 0.55 + 4);
                         hh = Math.max(hh, cdy + 1.2 * ch);

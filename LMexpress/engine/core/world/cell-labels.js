@@ -141,7 +141,9 @@ function irenderfromagario() {
         //
         this.measureWidthCustom = /** @this {irenderfromagario} @param {LmLabelText} customTxt @returns {number} */ function (customTxt) {
             return customTxt && this.remeasure && (this.txtCtx.font = this.fontWeight + ' 10px ' + lmLabelFamily(this.fontFamily),
-                this.measuredWidth = this.txtCtx.measureText(customTxt).width,
+                this.measuredWidth = typeof customTxt === 'string' && customTxt.includes('\n')
+                    ? Math.max(...customTxt.split('\n').map(line => this.txtCtx.measureText(line).width))
+                    : this.txtCtx.measureText(customTxt).width,
                 this.remeasure = false),
                 ~~(this.fontSize / 10 * this.measuredWidth) + 2 * this.strokeWidth;
         },
@@ -179,7 +181,9 @@ function irenderfromagario() {
             var cv = this.txtCanvas, ctx = this.txtCtx;
             var w = custom ? this.measureWidthCustom(customTxt) : this.measureWidth();
             cv.width = w * _dpr;
-            cv.height = (this.fontSize + this.margin * 2) * _dpr;
+            var rows = custom && typeof customTxt === 'string' && value.includes('\n') ? value.split('\n') : null;
+            var rowHeight = this.fontSize + this.margin * 2;
+            cv.height = rowHeight * (rows ? rows.length : 1) * _dpr;
             ctx.scale(_dpr, _dpr);
             ctx.font = this.font;
             ctx.globalAlpha = 1;
@@ -187,9 +191,19 @@ function irenderfromagario() {
             ctx.strokeStyle = this.strokeColor;
             ctx.fillStyle = this.color;
             var y = custom ? ~~(this.fontSize - this.margin * 0.5) : ~~(this.fontSize + this.margin * 0.5);
-            if (this.stroke)
-                ctx.strokeText(value, this.strokeWidth, y);
-            ctx.fillText(value, this.strokeWidth, y);
+            if (rows) {
+                for (var ri = 0; ri < rows.length; ri++) {
+                    var rowText = rows[ri], rx = (w - ctx.measureText(rowText).width) / 2;
+                    if (this.stroke)
+                        ctx.strokeText(rowText, rx, y + ri * rowHeight);
+                    ctx.fillText(rowText, rx, y + ri * rowHeight);
+                }
+            }
+            else {
+                if (this.stroke)
+                    ctx.strokeText(value, this.strokeWidth, y);
+                ctx.fillText(value, this.strokeWidth, y);
+            }
             /* published only after a complete raster: a new picture, so the WebGL copy of a chat
              * bubble is made again (_lmGlMarkQuad) */
             cv._lmDrawn = (cv._lmDrawn || 0) + 1;
@@ -601,10 +615,11 @@ function irenderfromagario() {
             if (_ce) {
                 if (!this.chatCanvas)
                     this.chatCanvas = new irenderfromagario();
-                var customTxt = _ce.message;
+                /* Already prepared at receipt; old histories keep their original text. */
+                var customTxt = _ce.cellText || _ce.message;
                 var temp = LM.time - _ce.time;
                 var chatCanvas = this.chatCanvas;
-                chatCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
+                chatCanvas.setDrawing(_ce.urgent ? '#ffdb78' : defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
                 chatCanvas.setFontSize(this.massSize / 2);
                 chatCanvas.setScale(this.scale);
                 if (this.redrawChat) {
@@ -614,6 +629,15 @@ function irenderfromagario() {
                 var _dpr2 = window.LM_DPR || 1;
                 var width = ~~(data.width / (this.scale * _dpr2));
                 var height = ~~(data.height / (this.scale * _dpr2));
+                /* Keep the original nickname-relative anchor. Cap the displayed width
+                 * proportionally rather than stretching text or covering neighbouring cells. */
+                var maxChatW = Math.max(1, this.size * 2);
+                var maxChatH = this.margin > 0 ? this.margin * 3 : this.size;
+                var chatFit = Math.min(1, maxChatW / Math.max(1, width), maxChatH / Math.max(1, height));
+                if (chatFit < 1) {
+                    height = Math.max(1, Math.floor(height * chatFit));
+                    width = Math.max(1, Math.floor(width * chatFit));
+                }
                 var textureY = this.margin === 0 ? ~~(this.y + height * 1 / 2) : ~~this.y - 4 * this.margin;
                 /* where it went, for canUseWebGLScene (it keeps WebGL only while no later cell covers it) */
                 this._lmChatAt = _ce.time;
@@ -623,8 +647,9 @@ function irenderfromagario() {
                 // Fade relative to the inherited alpha (textAlpha, removed-cell fade),
                 // so the bubble does not jump at 2 s and 13 s.
                 var chatBaseAlpha = context.globalAlpha;
-                if (temp < 2000) {
-                    context.globalAlpha = chatBaseAlpha * (temp / 2000);
+                var fadeIn = _ce.command ? 150 : 2000;
+                if (temp < fadeIn) {
+                    context.globalAlpha = chatBaseAlpha * (temp / fadeIn);
                 }
                 else if (temp > 13000) {
                     temp = 15000 - temp;

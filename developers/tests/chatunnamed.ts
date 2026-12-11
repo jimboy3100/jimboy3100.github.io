@@ -2294,9 +2294,57 @@ const msgText = (html: string): string | null => {
     b.app.displayChatMessage('12:00', 102, 9, 'Cid: help me :)');
     b.app.displayChatMessage('12:00', 102, 10, 'Dan: go left');
     const map = b.bubbles();
-    check('emoticon command: no bubble with the <img> markup over the sender (a plain command keeps its bubble)',
-        (b.box[0] || '').indexOf('class="emoticon"') > 0 && !map.has('Cid') && !!map.get('Dan') && map.get('Dan')!.message === 'go left',
+    check('emoticon command: raw history retained, Unicode on-cell text, no markup; plain command unchanged',
+        (b.box[0] || '').indexOf('class="emoticon"') > 0 && map.get('Cid')?.message === 'help me :)' &&
+        (map.get('Cid') as { cellText?: string } | undefined)?.cellText === 'help me \u{1F642}' &&
+        !!map.get('Dan') && map.get('Dan')!.message === 'go left',
         JSON.stringify({ cid: map.get('Cid'), dan: map.get('Dan'), box: b.box }));
+    b.app.displayChatMessage('12:00', 101, 11, 'Eve: :D');
+    b.app.displayChatMessage('12:00', 102, 12, 'Frank: Need backup at A1!', null, null, true);
+    b.app.displayChatMessage('12:00', 101, 13, 'Gail: ' + 'word '.repeat(30));
+    const updated = b.bubbles();
+    check('on-cell reaction: known token retains raw message and gains Unicode display',
+        updated.get('Eve')?.message === ':D' && (updated.get('Eve') as { cellText?: string } | undefined)?.cellText === '\u{1F604}');
+    const frank = updated.get('Frank') as { command?: boolean; urgent?: boolean } | undefined;
+    check('on-cell tactical command retains command provenance and urgency', frank?.command === true && frank.urgent === true);
+    const gail = updated.get('Gail') as { message?: string; cellText?: string } | undefined;
+    check('on-cell long message: raw chat is preserved, display bounded to two lines',
+        gail?.message === 'word '.repeat(30) && gail.cellText?.split('\n').length === 2 &&
+        gail.cellText.length <= 65);
+}
+
+/* Execute the shared production cell painter with a deterministic label raster.
+ * No browser/GPU required: check anchoring, fade, aspect ratio and alpha restoration. */
+{
+    const labelSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8');
+    const labelFn = fnFrom(labelSrc, 'this.drawChat = function').replace(/^this\.drawChat = /, '');
+    const draws: Array<{ x: number; y: number; w: number; h: number; alpha: number }> = [];
+    let img = { width: 100, height: 14 };
+    const ctx = { globalAlpha: 0.8, drawImage(_img: unknown, x: number, y: number, w: number, h: number) {
+        draws.push({ x, y, w, h, alpha: this.globalAlpha });
+    } };
+    const cell = {
+        x: 50, y: 100, size: 100, margin: 20, scale: 1, massSize: 20, redrawChat: false,
+        chatCanvas: { setDrawing() {}, setFontSize() {}, setScale() {}, drawTxt() { return img; } }
+    };
+    const clock = { time: 1075 };
+    const paint = vm.runInNewContext('(' + labelFn + ')', {
+        LM: clock, window: { LM_DPR: 1 }, defaultSettings: { massColor: '#ffffff' }
+    }) as (this: typeof cell, c: typeof ctx, ce: { time: number; message: string; command?: boolean; cellText?: string }) => void;
+    paint.call(cell, ctx, { time: 1000, message: 'Help!', command: true });
+    const first = draws[0]!;
+    check('cell chat: command at 75 ms is half opaque, original anchor retained, alpha restored',
+        first.x === 0 && first.y === 20 && first.w === 100 && first.h === 14 &&
+        Math.abs(first.alpha - 0.4) < 0.0001 && ctx.globalAlpha === 0.8);
+    paint.call(cell, ctx, { time: 1000, message: 'hello' });
+    check('cell chat: ordinary conversation retains original two-second fade',
+        Math.abs(draws[1]!.alpha - 0.03) < 0.0001 && ctx.globalAlpha === 0.8);
+    img = { width: 500, height: 100 };
+    clock.time = 1500;
+    paint.call(cell, ctx, { time: 1000, message: 'long', cellText: 'long\\nmessage', command: true });
+    const fit = draws[2]!;
+    check('cell chat: long label fits diameter without stretching or changing anchor',
+        fit.w === 200 && fit.h === 40 && fit.x === -50 && fit.y === 20 && ctx.globalAlpha === 0.8);
 }
 
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
