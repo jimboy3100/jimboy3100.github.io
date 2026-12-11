@@ -239,9 +239,14 @@ function boot(lang?: string) {
         b.app.chatHistory[0].ownCellChat === true && b.app.chatHistory[1].ownCellChat === false);
     const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100 };
     const owner = {}, otherOwner = {};
-    const ctx = vm.createContext({ window: { legendmod: lm },
+    const voice = { speakingSince: 1000 };
+    const win = { legendmod: lm, voiceStarted: true, LM: { voice }, multiboxPlayerEnabled: 0, _lmReplayQuiet: 0 };
+    const settings = { showChat: true, showChatMyOwn: true };
+    const ctx = vm.createContext({ window: win, defaultmapsettings: settings,
+        getActiveSpect: () => owner, lmMbUnitValid: () => true,
         _lmMbOwnLive: (c: { live?: boolean } | null) => !!c && c.live === true });
-    const fn = vm.runInContext(mainAst.symbol('lmWorldChatAnchors') + '\nlmWorldChatAnchors', ctx) as
+    const helpers = ['lmWorldChatCellOwner', 'lmWorldChatBetterAnchor'].map(n => mainAst.symbol(n)).join('\n');
+    const fn = vm.runInContext(helpers + '\n' + mainAst.symbol('lmWorldChatAnchors') + '\nlmWorldChatAnchors', ctx) as
         (map: Map<string, { ownCellChat?: boolean }>, anchors: Map<string, unknown>, cells: unknown[]) => void;
     const c = (id: number, size: number, extra: Record<string, unknown> = {}) =>
         ({ id, size, targetNick: 'Me', x: 0, y: 0, isInView: () => true, ...extra });
@@ -266,6 +271,30 @@ function boot(lang?: string) {
     check('own message with no verified live cell does not attach to an enemy', anchors.has('Me') && anchors.get('Me') === null);
     fn(new Map([['Me', { ownCellChat: false }]]), anchors, [a, bigger]);
     check('unverified remote lines are not grouped; old anchors cleared', !anchors.has('Me'));
+    const voiceFn = vm.runInContext(mainAst.symbol('lmWorldVoiceIndicator') + '\nlmWorldVoiceIndicator', ctx) as
+        (map: Map<string, { voiceActivity?: boolean; message?: string }>, anchors: Map<string, unknown>, cells: unknown[], now: number) => void;
+    const voiceMap = new Map<string, { voiceActivity?: boolean; message?: string }>();
+    const frame = (cells: unknown[], now = 1100, chat?: string) => {
+        voiceMap.clear(); anchors.clear();
+        if (chat) voiceMap.set('Me', { message: chat });
+        voiceFn(voiceMap, anchors, cells, now);
+    };
+    frame([a, bigger, enemy, multiOther]);
+    check('voice marker uses the active main owner, not a larger same-name cell',
+        voiceMap.get('Me')?.voiceActivity === true && anchors.get('Me') === bigger);
+    win.multiboxPlayerEnabled = 2;
+    frame([a, bigger, enemy, multi, multiOther, proxy]);
+    check('voice marker follows the selected multibox owner and proxy', anchors.get('Me') === proxy);
+    frame([multi, proxy], 1100, 'real message');
+    check('voice marker never replaces a real chat message', voiceMap.get('Me')?.message === 'real message' && !anchors.size);
+    settings.showChatMyOwn = false; frame([multi]);
+    const hidden = !voiceMap.size;
+    settings.showChatMyOwn = true; win._lmReplayQuiet = 1; frame([multi]);
+    const replay = !voiceMap.size;
+    win._lmReplayQuiet = 0; frame([multi], 61000);
+    const expired = !voiceMap.size;
+    voice.speakingSince = 0; frame([multi]);
+    check('voice marker clears for settings, replay, timeout and stopped speech', hidden && replay && expired && !voiceMap.size);
 }
 
 const label = (lang?: string): string => i18n.t('pkg.z2.unnamedSender', null, lang);
@@ -3104,6 +3133,30 @@ unnamedLeaderboard();
     r2.fireInst(1, 'result', { results: { item: () => ({ item: () => ({ transcript: 'fresh speech' }) }) } });
     const stopRestartOk = r2.instances.length === 2 && r2.instances[0]!.aborted === 1 && r2.instances[1]!.started === 1 &&
         r2.sent.join() === '🎤 fresh speech' && r2.c.voiceStarted === true && r2.css['.voice-start background-color'] === 'green';
+    const speaking = (v: ReturnType<typeof makePerInstanceVoice>) =>
+        (v.c.LM as { voice: { speakingSince: number } }).voice.speakingSince;
+    const actual = makePerInstanceVoice();
+    actual.click();
+    const listeningOnly = speaking(actual) === 0;
+    actual.fireInst(0, 'speechstart');
+    const started = speaking(actual) > 0;
+    actual.fireInst(0, 'speechend');
+    const ended = speaking(actual) === 0;
+    actual.fireInst(0, 'speechstart');
+    actual.fireInst(0, 'audioend');
+    const audioEnded = speaking(actual) === 0;
+    actual.fireInst(0, 'speechstart');
+    actual.fireInst(0, 'error', { error: 'network' });
+    const errorEnded = speaking(actual) === 0;
+    actual.click(); actual.click();
+    actual.fireInst(0, 'speechstart');
+    const staleIgnored = speaking(actual) === 0;
+    actual.fireInst(1, 'speechstart');
+    actual.fireInst(0, 'speechend');
+    const currentUnaffected = speaking(actual) > 0;
+    actual.click();
+    check('voice activity is actual speech, cleared on terminal events, and scoped to current recognizer',
+        listeningOnly && started && ended && audioEnded && errorEnded && staleIgnored && currentUnaffected && speaking(actual) === 0 && !actual.sent.length);
     const rPerm = makePerInstanceVoice();
     rPerm.click();
     rPerm.fireInst(0, 'error', { error: 'not-allowed' });

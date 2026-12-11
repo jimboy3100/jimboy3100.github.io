@@ -11,6 +11,8 @@
 
     /** @type {LmModules} */ var LM: LmModules = window.LM = window.LM || {};
     LM.voice = LM.voice || {};
+    var voice = LM.voice;
+    voice.speakingSince = 0;
 
     /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmvoT(k: string, v?: LmShopI18nVars) {
@@ -81,9 +83,9 @@
 
         window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         /** the browser's SpeechRecognition (not in lib.dom); its events are untyped too
-         * @typedef {{ lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void }} LmSpeechRecognition */
+         * @typedef {{ lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end" | "speechstart" | "speechend" | "audioend", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void }} LmSpeechRecognition */
         /** @type {LmSpeechRecognition | undefined} */
-        type LmSpeechRecognition = { lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void };
+        type LmSpeechRecognition = { lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end" | "speechstart" | "speechend" | "audioend", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void };
         var recognition: LmSpeechRecognition | undefined;
         /* failures in a row (network, audio-capture...; not no-speech or a stop): after
          * MAX_FAILS the automatic restart ends with a message instead of retrying forever (#146 B57) */
@@ -109,6 +111,7 @@
             recognition = undefined;
             activeAttempt = 0;
             window.voiceStarted = null;
+            voice.speakingSince = 0;
             indicator(false);
             if (old) {
                 try { old.abort(); } catch (err) { console.warn('[voice] recognition abort failed', err); }
@@ -120,8 +123,18 @@
             if (cfg.lang && cfg.lang !== 'default') {
                 rec.lang = cfg.lang;
             }
+            // Listening alone is not evidence that the player is speaking.
+            rec.addEventListener('speechstart', function () {
+                if (ownsRun(attempt, rec)) voice.speakingSince = Date.now();
+            }, false);
+            var speechIdle = function () {
+                if (ownsRun(attempt, rec)) voice.speakingSince = 0;
+            };
+            rec.addEventListener('speechend', speechIdle, false);
+            rec.addEventListener('audioend', speechIdle, false);
             rec.addEventListener('result', function (event) {
                 if (!ownsRun(attempt, rec)) return;
+                voice.speakingSince = 0;
                 failsInRow = 0;
                 var textTo = event.results.item(0).item(0).transcript;
                 if (window.application && typeof window.application.sendChatMessage === 'function') {
@@ -131,6 +144,7 @@
             rec.addEventListener('end', function () {
                 if (!ownsRun(attempt, rec)) return;
                 recognition = undefined;
+                voice.speakingSince = 0;
                 indicator(false);
                 var scheduled = setTimeout(function () {
                     if (attempt !== activeAttempt || attemptTimer !== scheduled || !window.voiceStarted) return;
@@ -141,6 +155,7 @@
             }, false);
             rec.addEventListener('error', function (event) {
                 if (!ownsRun(attempt, rec)) return;
+                voice.speakingSince = 0;
                 if (event && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
                     voiceIdle();
                     if (window.toastr) toastr.warning(_lmvoE('lmx.vo.micBlocked'));

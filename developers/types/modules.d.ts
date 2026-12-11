@@ -599,6 +599,8 @@ interface LmUserscripts {
 /* window.LM.voice (voice/voice-chat.js) */
 interface LmVoice {
     init?: () => void;
+    /** Local speech recognition only; zero when no current speech is detected. */
+    speakingSince?: number;
 }
 /* window.LM.chat (n: a media slot, 1-6) */
 interface LmChatModule {

@@ -684,7 +684,7 @@ interface irenderfromagario {
             var ce = map.get(this.targetNick);
             if (!lmBubbleLine(ce)) return null;
             var age = LM.time - ce.time;
-            return age >= 0 && age < 15000 ? ce : null;
+            return age >= 0 && (ce.voiceActivity === true || age < 15000) ? ce : null;
         };
         /* Draws the bubble of chat line ce, last of the cell's text (as before). Placed from the
          * nick layout whether or not the nick is shown, so hiding names does not move it.
@@ -713,7 +713,7 @@ interface irenderfromagario {
                 var customTxt = _ce.cellText || _ce.message;
                 var temp = LM.time - _ce.time;
                 var chatCanvas = this.chatCanvas;
-                chatCanvas.setDrawing(_ce.urgent ? '#ffdb78' : defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
+                chatCanvas.setDrawing(_ce.voiceActivity ? '#8ee6a5' : _ce.urgent ? '#ffdb78' : defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
                 chatCanvas.setFontSize(this.massSize / 2);
                 chatCanvas.setScale(this.scale);
                 if (this.redrawChat) {
@@ -742,9 +742,9 @@ interface irenderfromagario {
                 // so the bubble does not jump at 2 s and 13 s.
                 var chatBaseAlpha = context.globalAlpha;
                 var fadeIn = _ce.command ? 150 : 2000;
-                if (temp < fadeIn) {
+                if (!_ce.voiceActivity && temp < fadeIn) {
                     context.globalAlpha = chatBaseAlpha * (temp / fadeIn);
-                } else if (temp > 13000) {
+                } else if (!_ce.voiceActivity && temp > 13000) {
                     temp = 15000 - temp;
                     context.globalAlpha = chatBaseAlpha * (temp / 2000);
                 }
