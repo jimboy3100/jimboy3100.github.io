@@ -645,13 +645,31 @@ if (!window.recovery) {
                 return false;
             }
         }
+        var voiceReadySocket = null;
+        var voiceReadySeq = -1;
         function emitVoiceReset(kind, connGen) {
+            voiceReadySocket = null;
+            voiceReadySeq = -1;
             var v = window.LM?.voice;
             if (v && typeof v.onTransportReset === 'function') {
                 try {
                     v.onTransportReset(kind, connGen);
                 }
                 catch (e) { }
+            }
+        }
+        // Voice preferences are restored only after the current Agile room registration is ready.
+        function emitVoiceReady(so) {
+            if (!isCurrentReadyAlt(so) || (voiceReadySocket === so && voiceReadySeq === roomSeq))
+                return;
+            var v = window.LM && window.LM.voice;
+            if (v && v.onRoomReady) {
+                voiceReadySocket = so;
+                voiceReadySeq = roomSeq;
+                try {
+                    v.onRoomReady();
+                }
+                catch (_) { }
             }
         }
         function sendAltVoice48(data) {
@@ -707,6 +725,7 @@ if (!window.recovery) {
                 altRoomReadySeq = seqSnap;
                 if (altSpfxBuf)
                     flushAltSpfx(so);
+                emitVoiceReady(so);
             }
         }
         function replayAltFull(so) {
@@ -781,6 +800,7 @@ if (!window.recovery) {
                 so.send(new Uint8Array([4]).buffer);
             }
             catch (e) { }
+            emitVoiceReady(so);
         }
         function replayMasterRecovery(so) {
             if (_lmClosed || so.readyState !== 1)
@@ -1149,6 +1169,8 @@ if (!window.recovery) {
                         if (isAltSock && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(this)) {
                             flushAltSpfx(this);
                         }
+                        if (isAltSock)
+                            emitVoiceReady(this);
                         return;
                     case 1:
                         if (isAltSock && masterOpen)
@@ -1527,6 +1549,9 @@ if (!window.recovery) {
         this.sendVoiceNow = function (data) {
             return sendAltVoice48(data);
         }.bind(this);
+        this.canSendVoice = function () {
+            return isCurrentReadyAlt(self.sockets[altIdx]);
+        };
         this.canSendChat = function () {
             return chatRouteSockets().length > 0;
         }.bind(this);
@@ -1813,6 +1838,8 @@ if (!window.recovery) {
                 if (altIdx >= 0 && s === self.sockets[altIdx] && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(s)) {
                     flushAltSpfx(s);
                 }
+                if (altIdx >= 0 && s === self.sockets[altIdx])
+                    emitVoiceReady(s);
             });
         }.bind(this);
         var display = function (p, m) {

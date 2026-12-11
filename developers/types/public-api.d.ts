@@ -228,6 +228,7 @@ interface LmOgarioWs {
     sendSpfxNow?(data: ArrayBuffer): boolean;
     sendAltCmdNow?(data: ArrayBuffer): boolean;
     sendVoiceNow?(data: ArrayBuffer): boolean;
+    canSendVoice?(): boolean;
     canSendChat?(): boolean;
     sendChatNow?(data: ArrayBuffer): boolean;
     hasLegacyDeltaPeers?(): boolean;

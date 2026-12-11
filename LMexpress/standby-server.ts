@@ -576,10 +576,24 @@ if (!(window as LmStandbyWindow).recovery) {
                 return false;
             }
         }
+        var voiceReadySocket: LmInnerSocket | null = null;
+        var voiceReadySeq = -1;
         function emitVoiceReset(kind: 'transport' | 'room', connGen?: number): void {
+            voiceReadySocket = null;
+            voiceReadySeq = -1;
             var v = (window as { LM?: { voice?: { onTransportReset?: (kind: 'transport' | 'room', connGen?: number) => void } } }).LM?.voice;
             if (v && typeof v.onTransportReset === 'function') {
                 try { v.onTransportReset(kind, connGen); } catch (e) { }
+            }
+        }
+        // Voice preferences are restored only after the current Agile room registration is ready.
+        function emitVoiceReady(so: LmInnerSocket): void {
+            if (!isCurrentReadyAlt(so) || (voiceReadySocket === so && voiceReadySeq === roomSeq)) return;
+            var v = window.LM && window.LM.voice;
+            if (v && v.onRoomReady) {
+                voiceReadySocket = so;
+                voiceReadySeq = roomSeq;
+                try { v.onRoomReady(); } catch (_) { }
             }
         }
         function sendAltVoice48(data: ArrayBuffer): boolean {
@@ -619,6 +633,7 @@ if (!(window as LmStandbyWindow).recovery) {
             if (sentAll && seqSnap > 0 && seqSnap === roomSeq && hasRoomRegBuf()) {
                 altRoomReadySeq = seqSnap;
                 if (altSpfxBuf) flushAltSpfx(so);
+                emitVoiceReady(so);
             }
         }
         function replayAltFull(so: LmInnerSocket): void {
@@ -656,6 +671,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 flushAltSpfx(so);
             }
             try { so.send(new Uint8Array([4]).buffer); } catch (e) { }
+            emitVoiceReady(so);
         }
         function replayMasterRecovery(so: LmInnerSocket): void {
             if (_lmClosed || so.readyState !== 1) return;
@@ -921,6 +937,7 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (isAltSock && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(this)) {
                             flushAltSpfx(this);
                         }
+                        if (isAltSock) emitVoiceReady(this);
                         return;
                     case 1:
                         if (isAltSock && masterOpen) return;
@@ -1239,6 +1256,10 @@ if (!(window as LmStandbyWindow).recovery) {
             return sendAltVoice48(data);
         }.bind(this);
 
+        this.canSendVoice = function (): boolean {
+            return isCurrentReadyAlt(self.sockets[altIdx]);
+        };
+
         this.canSendChat = function (this: LmRelayWrapper): boolean {
             return chatRouteSockets().length > 0;
         }.bind(this);
@@ -1496,6 +1517,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (altIdx >= 0 && s === self.sockets[altIdx] && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(s)) {
                         flushAltSpfx(s);
                     }
+                    if (altIdx >= 0 && s === self.sockets[altIdx]) emitVoiceReady(s);
                 }
             );
         }.bind(this);
@@ -1831,6 +1853,7 @@ interface LmRelayWrapper {
     sendSpfxNow(data: ArrayBuffer): boolean;
     sendAltCmdNow(data: ArrayBuffer): boolean;
     sendVoiceNow(data: ArrayBuffer): boolean;
+    canSendVoice(): boolean;
     canSendChat(): boolean;
     getRelayState(): LmRelayReadiness;
     sendChatNow(data: ArrayBuffer): boolean;

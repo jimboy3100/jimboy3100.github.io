@@ -35,6 +35,7 @@
         '#copySIPandPass',
         '#copySIPPassLB',
         '#reconnectBtn',
+        '#VoiceSpeakerBtn',
         '#VoiceBtn',
         '#MiniScripts',
         '#SendCommands',

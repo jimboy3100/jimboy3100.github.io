@@ -8128,6 +8128,7 @@ pending.push((async () => {
         const docListeners = {};
         const winListeners = {};
         const createdEls = [];
+        const buttonClicks = new Map();
         const makeEl = (tag) => {
             const el = {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
@@ -8137,7 +8138,10 @@ pending.push((async () => {
                 getAttribute(k) { return this.attrs.get(k) ?? null; },
                 append(...nodes) { this.children.push(...nodes); },
                 appendChild(n) { this.children.push(n); return n; },
-                pause() { }, remove() { }, play: async () => { }, addEventListener() { }
+                pause() { }, remove() { }, play: async () => { }, addEventListener(kind, fn) {
+                    if (kind === 'click')
+                        buttonClicks.set(this, () => fn({ preventDefault() { }, stopPropagation() { } }));
+                }
             };
             createdEls.push(el);
             return el;
@@ -8146,6 +8150,16 @@ pending.push((async () => {
         const fakeTop5 = makeEl('div');
         fakeTop5.id = 'top5-hud';
         const fakeTag = { value: 'TAG1' };
+        const mic = makeEl('button');
+        mic.id = 'VoiceBtn';
+        const micIcon = makeEl('i');
+        micIcon.id = 'VoiceMicIcon';
+        const speaker = makeEl('button');
+        speaker.id = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i');
+        speakerIcon.id = 'VoiceSpeakerIcon';
+        const prefs = { voiceMicrophone: false, voiceSpeaker: true };
+        const press = (b) => buttonClicks.get(b)();
         let storageReadsAtLoad = 0;
         class FakePc {
             constructor(cfg) {
@@ -8185,12 +8199,15 @@ pending.push((async () => {
             RTCPeerConnection: FakePc,
             TextEncoder, TextDecoder, Promise, RangeError,
             ogarioWS: p.relay,
+            defaultmapsettings: prefs,
+            lmSettingSet(k, v) { prefs[k] = v; return true; },
             lmUtil: {
                 lsGet(k) { storageReadsAtLoad++; if (k === 'lmVoiceDirectConsent')
                     return '1'; return null; },
                 lsSet() { }
             },
             navigator: {
+                permissions: { query: async () => ({ state: 'granted' }) },
                 mediaDevices: {
                     async getUserMedia() {
                         gumCalls++;
@@ -8284,14 +8301,35 @@ pending.push((async () => {
         const r3 = q.enqueue(async () => { }, () => { });
         const meshEst = LMv.estimateVoiceMesh(50, 20);
         check('#190 V6: VoiceWorkQueue rejects above bound and estimateVoiceMesh computes 50x20 bounds', r1 && r2 && !r3 && meshEst.peerPairs === 9500 && meshEst.aggregateUploadMbps === 760);
+        const m = LMv._room.mesh;
+        const defaultsCorrect = micIcon.className === 'fa fa-microphone-slash' && speakerIcon.className === 'fa fa-volume-up' &&
+            !createdEls.some((e) => e.id === 'lm-voice-hud' || e.id === 'lm-voice-pill' || e.id === 'lm-voice-panel');
+        const gumBeforeListen = gumCalls;
+        p.recv(s2, '3003010101');
+        check('#190 V7a: default speaker joins active private voice without opening the microphone', defaultsCorrect && m.mode === 'listen' && gumCalls === gumBeforeListen);
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        check('#190 V7b: microphone toggle captures and saves On while preserving speaker On', m.mode === 'speak' && prefs.voiceMicrophone && prefs.voiceSpeaker && micIcon.className === 'fa fa-microphone');
+        press(speaker);
+        check('#190 V7c: speaker Off is independent of transmitting and is saved', m.mode === 'speak' && m.deafened && prefs.voiceMicrophone && !prefs.voiceSpeaker && speakerIcon.className === 'fa fa-volume-off');
+        press(speaker);
+        press(mic);
+        check('#190 V7d: microphone Off releases capture and retains listener mode with speaker On', m.mode === 'listen' && !m.capture.track && !prefs.voiceMicrophone && prefs.voiceSpeaker);
+        press(speaker);
+        check('#190 V7e: both toggles Off leave voice entirely', m.mode === 'off' && !prefs.voiceSpeaker && !prefs.voiceMicrophone);
+        prefs.voiceMicrophone = true;
+        LMv.onRoomReady();
+        await new Promise((r) => setTimeout(r, 10));
+        check('#190 V7f: saved microphone On resumes only after a ready relay and granted permission', m.mode === 'speak' && prefs.voiceMicrophone && !prefs.voiceSpeaker && m.deafened);
+        press(mic);
         fakeTag.value = '';
-        LMv._room.mesh.passphrase = '';
+        m.passphrase = '';
         const gumBeforePub = gumCalls;
+        press(mic);
         p.recv(s0, mkRosterHex('v9', 1, true, 'p9_1', [{ id: 'p9_1', mode: 'speak', nick: 'Spoof' }]));
         const deltaBlockedOp48 = LMv._room.mesh.peers.size === 0;
-        const voiceBtn = createdEls.some((e) => e.id === 'lm-voice-pill');
         p.relay.close();
-        check('#190 V7: HUD mounts voice pill, rejects inbound opcode 48 from Delta, and refuses public direct mic without TURN', voiceBtn && deltaBlockedOp48 && gumCalls === gumBeforePub);
+        check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied', defaultsCorrect && deltaBlockedOp48 && gumCalls === gumBeforePub);
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
