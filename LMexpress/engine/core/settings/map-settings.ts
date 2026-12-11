@@ -555,7 +555,8 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     blockPopups: { owner: 'extras', consumers: ['app-visual-controls', 'app-menu', 'app-ui-bindings'] },
     gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-respawn', 'app-menu', 'core-init', 'proto-arena', 'deathrecap', 'discovery'] },
     coachToast: { owner: 'coach (modules/analytics)', consumers: ['analytics', 'discovery'] },
-    streamMode: { owner: 'stream mode', consumers: ['app-menu', 'app-ui-bindings', 'app-menu-panels', 'snez-relay', 'utils/dyinglight'] },
+    /* the one Streamer Mode's state (#195, owner decision 2026-12-12): LM.ui.streamer saves and shows it */
+    streamMode: { owner: 'Streamer Mode (modules/ui/mini-scripts)', consumers: ['mini-scripts', 'app-menu', 'app-menu-build', 'snez-relay', 'utils/dyinglight'] },
     hideSkinUrl: { owner: 'stream mode', consumers: ['app-menu', 'app-ui-bindings', 'app-menu-panels', 'snez-relay'] },
     showQuickMenu: { owner: 'menu', consumers: ['app-menu', 'app-menu-panels'] },
     showQuickBots: { owner: 'menu', consumers: ['app-menu', 'app-menu-panels', 'gui-context-chat'] },

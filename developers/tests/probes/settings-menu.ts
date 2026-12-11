@@ -160,7 +160,7 @@
       if ($('#' + k).length) fail.push('Game Over card part #' + k + ' has its own switch');
     });
   }
-  // the Streamer preset and the Stream mode button say what they do (language packs)
+  // the Streamer preset and the Streamer Mode button say what they do (language packs)
   const stTip = $('.lm-preset-btn[data-preset="streamer"]').attr('title') || '';
   if (!stTip || stTip !== lmT('pkg.pt.streamerTip')) fail.push('Streamer preset has no tip from the language pack');
   // one list of starter setups: the row's buttons are the published presets
@@ -172,6 +172,8 @@
     const b = this.getBoundingClientRect(), row = (this.parentNode as HTMLElement).getBoundingClientRect();
     if (b.width && (b.right > row.right + 1 || b.left < row.left - 1)) fail.push('preset button outside its row: ' + $(this).attr('data-preset'));
   });
-  if (($('#stream-mode').attr('title') || '') !== lmT('pkg.i.streamModeTip')) fail.push('Stream mode button has no tip from the language pack');
+  // the eye is the one Streamer Mode's button (#195): the Mini Scripts button's label for its state
+  const smTip = lmT($('#stream-mode').attr('aria-pressed') === 'true' ? 'lmx.mini.streamer.onTip' : 'lmx.mini.streamer.offTip');
+  if (($('#stream-mode').attr('title') || '') !== smTip) fail.push('Streamer Mode button (the eye) has no tip from the language pack');
   return { fail, info };
 })()

@@ -716,18 +716,20 @@
                     if (!(lpuType >= 1 && lpuType <= 4))
                         lpuType = 0;
                     /** @param {string} key @param {string} en @param {string} name */
+                    /* a friend's account name: held while Streamer Mode is on (notifications.js) */
+                    var LPU_PRIVATE = { lmPrivate: 'account' };
                     var lpuSay = function (key, en, name) { return _lmTH(key + lpuType, en).replace('{name}', function () { return name; }); };
                     if (isMe(passedBy) && passedWho && passedWho.displayName) {
                         if (lpuType)
-                            this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))), '', LPU_PRIVATE);
                         else
-                            this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]), '', LPU_PRIVATE);
                     }
                     else if (passedBy && passedBy.displayName && !isMe(passedBy)) {
                         if (lpuType)
-                            this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))), '', LPU_PRIVATE);
                         else
-                            this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]));
+                            this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]), '', LPU_PRIVATE);
                     }
                     /* Our rank, when the server filled it in on our entry. */
                     var myEntry = isMe(passedBy) ? passedBy : (isMe(passedWho) ? passedWho : null);
@@ -759,6 +761,8 @@
                         this._lmUiNotice('info', _lmG2Tag('party') + lmT('game2.partyInvite', [application.escapeHTML(pmuName)]), '', {
                             timeOut: 15000,
                             extendedTimeOut: 5000,
+                            /* held while Streamer Mode is on (notifications.js) */
+                            lmPrivate: 'invite',
                             /* bind this invite's code: pmuCode is reused by the next 145 */
                             onclick: (function (code) { return function () { window.joinAgarPartyToken(code); }; })(pmuCode)
                         });

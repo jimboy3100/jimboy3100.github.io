@@ -14710,7 +14710,7 @@
     "it": ""
   },
   "lmx.mini.streamer.offTip": {
-    "en": "Streamer Mode: hide private information on screen until you turn it off or reload (server and party codes, room passwords, account, chat, notifications). The address bar, voice and your name in the game are not hidden.",
+    "en": "Streamer Mode: hides private information on screen (server and party codes, room passwords, your nick, clan tag and skin URL, account, chat and private notices). It stays on after a reload until you turn it off. The address bar, voice and your name in the game are not hidden.",
     "el": "",
     "es": "",
     "bg": "",

@@ -253,6 +253,8 @@
     }
 
     var CMD_TOAST_OPTS = { timeOut: 20000, extendedTimeOut: 20000 };
+    /* an invite (a link, a clan tag, a server or party with its password): held while Streamer Mode is on (notifications.js) */
+    var INVITE_TOAST_OPTS: LmToastrOptions = { timeOut: 20000, extendedTimeOut: 20000, lmPrivate: 'invite' };
     var HELLO_GREETING = 'Hello Team';
 
     function runTeam5Banner() {
@@ -281,7 +283,7 @@
     function runHelloNotice(senderNick: string) {
         if (!window.toastr) return;
         /* #182: Never mutate #nick or call newsubmit() from a remote Hello command. */
-        toastr.info(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ': ' + esc(HELLO_GREETING));
+        toastr.info(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ': ' + esc(HELLO_GREETING), '', { lmPrivate: 'chat' });
     }
 
     function runHideAllPrompt(senderNick: string) {
@@ -496,7 +498,7 @@
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '250px', CMD_TOAST_OPTS
+            '250px', INVITE_TOAST_OPTS
         );
         bindAcceptance(tUrl, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
@@ -509,7 +511,7 @@
             ': <i id="visiturl"><font color="blue">' + esc(tag) + '</font></i></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '250px', CMD_TOAST_OPTS
+            '250px', INVITE_TOAST_OPTS
         );
         bindAcceptance(tTag, '#acceptURL', function () {
             $('#clantag').val(tag!);
@@ -526,7 +528,7 @@
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '250px', CMD_TOAST_OPTS
+            '250px', INVITE_TOAST_OPTS
         );
         bindAcceptance(tYut, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
@@ -540,7 +542,7 @@
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
-            '300px', CMD_TOAST_OPTS
+            '300px', INVITE_TOAST_OPTS
         );
         bindAcceptance(tDc, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
@@ -562,7 +564,7 @@
                 '<br>' + _lmxE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
                 '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
                 '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>',
-                '300px', { timeOut: 10000, extendedTimeOut: 10000 }
+                '300px', { timeOut: 10000, extendedTimeOut: 10000, lmPrivate: 'invite' }
             );
             _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
             return;
@@ -589,7 +591,7 @@
             '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
             '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>';
 
-        var tServer = _lmWarnToast(detailsHtml, '300px', { timeOut: 10000, extendedTimeOut: 10000 });
+        var tServer = _lmWarnToast(detailsHtml, '300px', { timeOut: 10000, extendedTimeOut: 10000, lmPrivate: 'invite' });
         _lmAcceptServer(tServer, null, displayServer, serverPass);
     }
 
@@ -768,7 +770,7 @@
             (pass ? '<br>' + _lmxE('roomPass') + ': ' + esc(pass) : '') +
             '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
             '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>',
-            '300px', { timeOut: 15000, extendedTimeOut: 15000 }
+            '300px', { timeOut: 15000, extendedTimeOut: 15000, lmPrivate: t.kind === 'party' ? 'party' : 'server' }
         );
         if (!toast) return false;
         joinAsk = toast;

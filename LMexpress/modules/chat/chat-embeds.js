@@ -271,6 +271,8 @@
         return t || null;
     }
     var CMD_TOAST_OPTS = { timeOut: 20000, extendedTimeOut: 20000 };
+    /* an invite (a link, a clan tag, a server or party with its password): held while Streamer Mode is on (notifications.js) */
+    var INVITE_TOAST_OPTS = { timeOut: 20000, extendedTimeOut: 20000, lmPrivate: 'invite' };
     var HELLO_GREETING = 'Hello Team';
     function runTeam5Banner() {
         /* Coalesce overlapping banners; only restore a background we still own.
@@ -303,7 +305,7 @@
         if (!window.toastr)
             return;
         /* #182: Never mutate #nick or call newsubmit() from a remote Hello command. */
-        toastr.info(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ': ' + esc(HELLO_GREETING));
+        toastr.info(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ': ' + esc(HELLO_GREETING), '', { lmPrivate: 'chat' });
     }
     function runHideAllPrompt(senderNick) {
         var tHide = _lmWarnToast(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter23) +
@@ -534,7 +536,7 @@
         var tUrl = _lmWarnToast(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '250px', CMD_TOAST_OPTS);
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '250px', INVITE_TOAST_OPTS);
         bindAcceptance(tUrl, '#acceptURL', function () { window.open(url, '_blank', 'noopener'); });
     }
     function runTagInvite(senderNick, rawTag) {
@@ -544,7 +546,7 @@
         var tTag = _lmWarnToast(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + (tag != '' ? _lmxE('pack.wantsYouToUse') : _lmxE('pack.wantsYouToRemove')) +
             ': <i id="visiturl"><font color="blue">' + esc(tag) + '</font></i></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '250px', CMD_TOAST_OPTS);
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '250px', INVITE_TOAST_OPTS);
         bindAcceptance(tTag, '#acceptURL', function () {
             $('#clantag').val(tag);
             $('#clantag').css('background-color', '#ff6347');
@@ -559,7 +561,7 @@
         var tYut = _lmWarnToast(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '250px', CMD_TOAST_OPTS);
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '250px', INVITE_TOAST_OPTS);
         bindAcceptance(tYut, '#acceptURL', function () { window.open(url, '_blank', 'noopener'); });
     }
     function runDiscordInvite(senderNick, rawUrl) {
@@ -570,7 +572,7 @@
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter66) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '300px', CMD_TOAST_OPTS);
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '300px', INVITE_TOAST_OPTS);
         bindAcceptance(tDc, '#acceptURL', function () { window.open(url, '_blank', 'noopener'); });
     }
     function runServerInvite(senderNick, rawSrv) {
@@ -588,7 +590,7 @@
                 esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter67) +
                 '<br>' + _lmxE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
                 '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
-                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '300px', { timeOut: 10000, extendedTimeOut: 10000 });
+                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '300px', { timeOut: 10000, extendedTimeOut: 10000, lmPrivate: 'invite' });
             _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
             return;
         }
@@ -609,7 +611,7 @@
             '<br>' + _lmxE('roomPass') + ': ' + esc(String(displayPass)) +
                 '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
                 '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>';
-        var tServer = _lmWarnToast(detailsHtml, '300px', { timeOut: 10000, extendedTimeOut: 10000 });
+        var tServer = _lmWarnToast(detailsHtml, '300px', { timeOut: 10000, extendedTimeOut: 10000, lmPrivate: 'invite' });
         _lmAcceptServer(tServer, null, displayServer, serverPass);
     }
     function runMediaCommand(cmdType, senderNick, payload, senderPid) {
@@ -841,7 +843,7 @@
             '<br><b style="word-break:break-all;">' + esc(t.token) + '</b>' +
             (pass ? '<br>' + _lmxE('roomPass') + ': ' + esc(pass) : '') +
             '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
-            '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '300px', { timeOut: 15000, extendedTimeOut: 15000 });
+            '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '300px', { timeOut: 15000, extendedTimeOut: 15000, lmPrivate: t.kind === 'party' ? 'party' : 'server' });
         if (!toast)
             return false;
         joinAsk = toast;

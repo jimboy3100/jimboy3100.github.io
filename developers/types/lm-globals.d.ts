@@ -391,9 +391,14 @@ type LmToastr = {
     _lmHushed?: boolean;
 };
 /* toastr's options (toastr.options, and the third argument of a call): the ones the mod sets, the rest by name */
+/* a toast that can carry private details (modules/notifications.js STREAMER_PRIVATE): held while
+ * Streamer Mode is on (#195, owner decision 2026-12-12) */
+type LmToastPrivate = 'chat' | 'mention' | 'invite' | 'server' | 'account' | 'party';
 interface LmToastrOptions {
     positionClass?: string; timeOut?: number; extendedTimeOut?: number; newestOnTop?: boolean;
     closeButton?: boolean; preventDuplicates?: boolean; onclick?: (() => void) | null;
+    /* Legend Mod's, toastr ignores it: the toast is private (held while Streamer Mode is on) */
+    lmPrivate?: LmToastPrivate;
     [opt: string]: unknown;
 }
 /* a toastr call (message, title, options): the toast's jQuery element (the vendor, lib-guard's stand-in

@@ -176,21 +176,15 @@
                 window.drawRender.resizeCanvas();
             }
         },
+        /* The one Streamer Mode (#195, owner decision 2026-12-12): the saved streamMode is its state and
+         * LM.ui.streamer (modules/ui/mini-scripts.js) its one owner, which shows it: the eye's
+         * ogicon-eye-blocked, the Mini Scripts button, the status chip, the private layer and the old
+         * blur of the nick, clan tag and skin URL. Every writer of streamMode other than its two buttons
+         * calls this afterwards (the start, an import, a preset and its Undo). */
         setStreamMode() {
-            if (defaultmapsettings.streamMode) {
-                /** @type {LmSettingsByName} a flag of setStreamMode on the settings object, no setting */ (defaultmapsettings).streamModeFlag = true;
-                $("#stream-mode").addClass("ogicon-eye-blocked");
-                //$("#clantag, #nick, #party-token").addClass("stream-mode");
-                $("#clantag, #nick, #skin").foggy();
-            }
-            else {
-                $("#stream-mode").removeClass("ogicon-eye-blocked");
-                if ( /** @type {LmSettingsByName} */(defaultmapsettings).streamModeFlag) {
-                    /** @type {LmSettingsByName} */ (defaultmapsettings).streamModeFlag = null;
-                    //$("#clantag, #nick, #party-token").removeClass("stream-mode");
-                    $("#clantag, #nick, #skin").foggy(false);
-                }
-            }
+            var s = window.LM && window.LM.ui && window.LM.ui.streamer;
+            if (s && typeof s.sync === 'function')
+                s.sync();
         },
         setHideSkinUrl() {
             /* the eye button is shown while the address is hidden: the Streamer preset

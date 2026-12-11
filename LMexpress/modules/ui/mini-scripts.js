@@ -14,11 +14,13 @@
  *    leaderboard helpers (LMDirector._pure.boardChanges): one comparison, two views. A name is a
  *    name on the board, not a player; nothing is said about joins, leaves or deaths. At most 256
  *    changes and 15 minutes, this connection only, nothing stored.
- *  - Streamer Mode (LM.ui.streamer): a layer for this page only that hides private information on
- *    screen (server and party fields, room codes and passwords, account details, chat, notifications)
- *    with one class on <html> (css/ogario.v3.css), and blocks the chat box and the share buttons. It
- *    changes no setting and no element's own style: turned off, everything shows as its owner left
- *    it. The saved Stream Mode (the eye by the nick) is apart and unchanged.
+ *  - Streamer Mode (LM.ui.streamer): the one Streamer Mode (owner decision 2026-12-12), saved as the
+ *    setting streamMode (on after a reload, turned on by the Streamer preset), switched by the eye by
+ *    the nick and by this row's button. It hides private information on screen (server and party
+ *    fields, room codes and passwords, account details, chat, private notices) with one class on
+ *    <html> (css/ogario.v3.css), blurs the nick, clan tag and skin URL as the old Stream mode did, and
+ *    blocks the chat box and the share buttons. It changes no other setting: turned off, everything
+ *    shows as its owner left it.
  *
  * Idle, none of them has a timer or a listener; the row's buttons are bound in boot/event-bindings.js.
  * Depends on: i18n/i18n-bridge.js (_lmxT), utils/clipboard.js (LM.utils.copyText); the Director
@@ -543,12 +545,24 @@
         };
         return api;
     }
-    /* ═══ Streamer Mode ═══ */
+    /* ═══ Streamer Mode ═══
+     * One mode (owner decision 2026-12-12, #195): the saved setting streamMode is its state, this is
+     * its one owner. setActive / toggle save streamMode (lmSettingSet) and show it; sync shows what
+     * streamMode holds now (application.setStreamMode calls it after every other writer: the start,
+     * an import, a preset and its Undo). Two controls, one state: the eye #stream-mode by the nick and
+     * the Mini Scripts button #lm-mini-streamer; the status chip turns it off. Shown means the class on
+     * <html>, the old blur of the nick, clan tag and skin URL fields (foggy.js), the eye's
+     * ogicon-eye-blocked and both buttons' aria-pressed and label. Off restores what on changed. */
     var STREAMER_CLASS = 'lm-streamer-active';
     /* the private fields whose focus is taken away when the layer comes on (the chat input above all) */
     var PRIVATE_FOCUS = '#message-box, #message, #chat-box, #server-ws, #server-token, #party-token, .party-token, #searchInput, #clantag, #nick, #skin, #lm-room-name, #lm-room-code, #lm-room-cpass, #lm-room-jpass';
+    /* the fields the old Stream mode blurred, and the inline style properties its blur writes */
+    var FOG_IDS = ['clantag', 'nick', 'skin'];
+    var FOG_PROPS = ['-webkit-filter', 'filter', 'opacity'];
     var streamerOn = false;
     var noticeKey = '';
+    /* the blurred fields and their own inline values of FOG_PROPS before the blur (null: not blurred) */
+    var fogged = null;
     function syncStreamerControls() {
         var label = T(streamerOn ? 'lmx.mini.streamer.onTip' : 'lmx.mini.streamer.offTip');
         var b = document.getElementById('lm-mini-streamer');
@@ -557,6 +571,14 @@
             b.setAttribute('aria-label', label);
             b.setAttribute('data-original-title', label);
             b.classList.toggle('active', streamerOn);
+        }
+        /* the eye by the nick: the same state and label (its own look for on: ogicon-eye-blocked) */
+        var eye = document.getElementById('stream-mode');
+        if (eye) {
+            eye.classList.toggle('ogicon-eye-blocked', streamerOn);
+            eye.setAttribute('aria-pressed', String(streamerOn));
+            eye.setAttribute('aria-label', label);
+            eye.setAttribute('title', label);
         }
         var chip = document.getElementById('lm-streamer-status');
         if (chip) {
@@ -598,7 +620,8 @@
         chip.addEventListener('mousedown', function (e) { e.stopPropagation(); });
         document.body.appendChild(chip);
     }
-    /* what was on screen before: the focus in a private field, embedded chat media, the toasts */
+    /* what was on screen before: the focus in a private field, embedded chat media, the private toasts
+     * (notifications.js marks them lm-private-toast; game and system toasts stay) */
     function retireVisible() {
         var ae = document.activeElement;
         if (ae instanceof HTMLElement && ae.closest && ae.closest(PRIVATE_FOCUS)) {
@@ -608,45 +631,111 @@
             catch (e) { }
         }
         var app = window.application;
-        if (app && typeof app._lmDisposeChatMedia === 'function') {
-            ['chat-box', 'messages', 'toast-container'].forEach(function (id) {
-                var node = document.getElementById(id);
-                if (node) {
-                    try {
-                        app._lmDisposeChatMedia(node);
-                    }
-                    catch (e) { }
+        var dispose = app && typeof app._lmDisposeChatMedia === 'function' ? app._lmDisposeChatMedia.bind(app) : null;
+        ['chat-box', 'messages'].forEach(function (id) {
+            var node = document.getElementById(id);
+            if (node && dispose) {
+                try {
+                    dispose(node);
                 }
-            });
-        }
+                catch (e) { }
+            }
+        });
+        var held = document.querySelectorAll('#toast-container .lm-private-toast');
         var t = window.toastr;
-        if (t && typeof t.remove === 'function') {
+        for (var i = 0; i < held.length; i++) {
+            var node = held[i];
+            if (dispose) {
+                try {
+                    dispose(node);
+                }
+                catch (e) { }
+            }
             try {
-                t.remove();
+                if (t && typeof t.remove === 'function' && typeof $ === 'function')
+                    t.remove($(node));
+                else if (node.parentNode)
+                    node.parentNode.removeChild(node);
             }
             catch (e) { }
         }
     }
+    /* the old Stream mode's blur of the nick, clan tag and skin URL (foggy.js, inline styles): on keeps
+     * each field's own values of those properties, off puts exactly them back */
+    function fogFields(on) {
+        if (on) {
+            if (fogged || typeof $ !== 'function')
+                return;
+            var list = [];
+            FOG_IDS.forEach(function (id) {
+                var f = document.getElementById(id);
+                if (!f)
+                    return;
+                list.push({ el: f, props: FOG_PROPS.map(function (p) { return [p, f.style.getPropertyValue(p), f.style.getPropertyPriority(p)]; }) });
+            });
+            if (!list.length)
+                return;
+            var q = $('#' + FOG_IDS.join(', #'));
+            if (typeof q.foggy !== 'function')
+                return;
+            fogged = list;
+            try {
+                q.foggy();
+            }
+            catch (e) { }
+            return;
+        }
+        if (!fogged)
+            return;
+        fogged.forEach(function (f) {
+            f.props.forEach(function (p) {
+                if (p[1])
+                    f.el.style.setProperty(p[0], p[1], p[2]);
+                else
+                    f.el.style.removeProperty(p[0]);
+            });
+        });
+        fogged = null;
+    }
+    /* show on or off (the one place that changes what the mode shows); repeated: only the controls,
+     * the chip and the blur, for fields or a body that came since */
+    function applyStreamer(on) {
+        var changed = on !== streamerOn;
+        streamerOn = on;
+        if (changed) {
+            noticeKey = '';
+            document.documentElement.classList.toggle(STREAMER_CLASS, on);
+        }
+        if (on)
+            ensureChip();
+        fogFields(on);
+        if (changed && on)
+            retireVisible();
+        syncStreamerControls();
+        if (changed && view === 'history')
+            paintSoon();
+    }
+    function savedOn() {
+        return typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings && defaultmapsettings.streamMode === true;
+    }
+    /* the eye, the Mini Scripts button and the chip: save streamMode, then show it (shown also when the
+     * save is refused: a player who asked for privacy gets it now) */
     function setStreamer(on) {
         on = !!on;
-        if (on === streamerOn)
-            return streamerOn;
-        streamerOn = on;
-        noticeKey = '';
-        document.documentElement.classList.toggle(STREAMER_CLASS, on);
-        if (on) {
-            ensureChip();
-            retireVisible();
+        if (savedOn() !== on && typeof lmSettingSet === 'function') {
+            try {
+                lmSettingSet('streamMode', on, 'button');
+            }
+            catch (e) { }
         }
-        syncStreamerControls();
-        if (view === 'history')
-            paintSoon();
+        applyStreamer(on);
         return streamerOn;
     }
     var streamer = {
         isActive: function () { return streamerOn; },
         setActive: setStreamer,
         toggle: function () { return setStreamer(!streamerOn); },
+        sync: function () { applyStreamer(savedOn()); },
         notice: function (key) {
             if (!streamerOn)
                 return;
@@ -1223,4 +1312,8 @@
         sync: syncRowButtons,
         _core: { createDiagRecorder: createDiagRecorder, createHistory: createHistory, stats: stats, displayName: displayName }
     };
+    /* a saved Streamer Mode hides from the first paint (the start's application.setStreamMode then
+     * adds the chip and the blur once the menu and the body are there) */
+    if (savedOn())
+        applyStreamer(true);
 })();

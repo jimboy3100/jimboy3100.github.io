@@ -1295,7 +1295,7 @@
         }
         console.log('[Servers] Joining ' + entry.alias + ' (' + entry.endpoint + ')');
         if (window.toastr)
-            toastr.info(_lmG2Tag('servers') + lmT('game2.sbJoining', [sbEscHtml(entry.alias)]));
+            toastr.info(_lmG2Tag('servers') + lmT('game2.sbJoining', [sbEscHtml(entry.alias)]), '', { lmPrivate: 'server' });
         return true;
     }
     /** @param {LmSbContext} ctx */

@@ -390,7 +390,7 @@
             if ($.trim(searchIP) !== '') {
                 window.searching = true;
                 var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
-                toastr.success(esc(window.Premadeletter21) + " 'wss://" + esc(searchIP) + "'...").css('width', '210px');
+                toastr.success(esc(window.Premadeletter21) + " 'wss://" + esc(searchIP) + "'...", '', { lmPrivate: 'server' }).css('width', '210px');
                 numTries++;
                 if (window.currentIP === searchIP) {
                     $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
@@ -509,7 +509,7 @@
             if ($.trim(searchString) !== '') {
                 window.searching = true;
                 var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
-                toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...").css('width', '210px');
+                toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...", '', { lmPrivate: 'server' }).css('width', '210px');
                 var leaderboard = boardRows();
                 var found = false;
                 numTries++;

@@ -548,10 +548,37 @@
         return it;
     }
     /* ── toastr wrapper ── */
-    /* Streamer Mode (#195, ui/mini-scripts.js) is on: no toast is shown */
+    /* Streamer Mode (#195, ui/mini-scripts.js; owner decision 2026-12-12: hold only private notices).
+     * A toast is private when its caller names it so in the toastr options, lmPrivate: one of
+     * STREAMER_PRIVATE (chat lines and the chat's user lists, mentions, invites, server or room names
+     * and codes, account names and e-mails, party tokens). While the mode is on a private toast is
+     * held: kept in the Notification centre as any toast, not shown. Every other toast shows: game and
+     * system notices ("Brewing started", respawn and connection warnings, the Multibox login notice
+     * game2.mbAcc.*, errors). This list and the callers' lmPrivate decide, nothing reads the toast's
+     * text. A private toast that is shown carries the class lm-private-toast, so the mode coming on
+     * takes it off the screen (mini-scripts retireVisible; css/ogario.v3.css hides it meanwhile). */
+    var STREAMER_PRIVATE = ['chat', 'mention', 'invite', 'server', 'account', 'party'];
+    var PRIVATE_TOAST_CLASS = 'lm-private-toast';
     function streamerOn() {
         var s = root.LM && root.LM.ui && root.LM.ui.streamer;
         return !!(s && s.isActive());
+    }
+    /** @param {unknown} options a toastr call's third argument */
+    function isPrivate(options) {
+        if (!options || typeof options !== 'object')
+            return false;
+        var k = options.lmPrivate;
+        return typeof k === 'string' && STREAMER_PRIVATE.indexOf(k) >= 0;
+    }
+    /** @param {unknown} toast toastr's jQuery result @param {unknown} options */
+    function markPrivate(toast, options) {
+        if (toast && isPrivate(options) && typeof toast.addClass === 'function') {
+            try {
+                toast.addClass(PRIVATE_TOAST_CLASS);
+            }
+            catch (e) { }
+        }
+        return toast;
     }
     /** @param {(Record<string, unknown> & { _lmNotifWrapped?: boolean }) | null | undefined} t the toastr object */
     function wrapToastr(t) {
@@ -561,7 +588,7 @@
             var orig = t[type];
             if (typeof orig !== 'function')
                 return;
-            var wrapped = /** @this {unknown} @param {unknown} message @param {unknown} [title] */ function (message, title) {
+            var wrapped = /** @this {unknown} @param {unknown} message @param {unknown} [title] @param {unknown} [options] */ function (message, title, options) {
                 var it = null;
                 if (enabled()) {
                     try {
@@ -575,10 +602,10 @@
                     if (it && ntNeed(prefs).muted[it.c])
                         return root.jQuery ? root.jQuery() : undefined;
                 }
-                /* Streamer Mode (#195): recorded as above, not shown (a toast can carry chat, a name or a room) */
-                if (streamerOn())
+                /* Streamer Mode (#195): a private toast is recorded as above, not shown */
+                if (isPrivate(options) && streamerOn())
                     return root.jQuery ? root.jQuery() : undefined;
-                return orig.apply(this, arguments);
+                return markPrivate(orig.apply(this, arguments), options);
             };
             wrapped._lmOriginal = orig;
             t[type] = wrapped;
@@ -595,8 +622,8 @@
      * mute he just set with its Unmute button): kept in the list like any other, but shown also
      * when its category is muted. With Other muted the Muted users list never showed, so nobody
      * could be unmuted. */
-    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [_options] */
-    function showAlways(type, message, title, _options) {
+    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [options] */
+    function showAlways(type, message, title, options) {
         var t = root.toastr;
         if (!t || TYPES.indexOf(type) < 0)
             return undefined;
@@ -610,9 +637,9 @@
             }
             catch (e) { }
         }
-        if (streamerOn())
+        if (isPrivate(options) && streamerOn())
             return root.jQuery ? root.jQuery() : undefined;
-        return fn.apply(t, Array.prototype.slice.call(arguments, 1));
+        return markPrivate(fn.apply(t, Array.prototype.slice.call(arguments, 1)), options);
     }
     /* ── mixer ── */
     var duckUntil = 0;
@@ -1342,7 +1369,8 @@
             sanitizeItems: sanitizeItems, parseStore: parseStore, serializeStore: serializeStore, parsePrefs: parsePrefs,
             unreadCount: unreadCount, filterItems: filterItems, mixVolume: mixVolume, vol: vol, candidateSpots: candidateSpots, pickSpot: pickSpot,
             wrapToastr: wrapToastr, saveNow: saveNow, catLabel: catLabel, typeLabel: typeLabel, MAX_ITEMS: MAX_ITEMS, MAX_TEXT: MAX_TEXT, MAX_BYTES: MAX_BYTES,
-            DUCK_LEVEL: DUCK_LEVEL, DUCK_MS: DUCK_MS, DUCK_MAX_MS: DUCK_MAX_MS, gainOf: gainOf
+            DUCK_LEVEL: DUCK_LEVEL, DUCK_MS: DUCK_MS, DUCK_MAX_MS: DUCK_MAX_MS, gainOf: gainOf,
+            STREAMER_PRIVATE: STREAMER_PRIVATE.slice(), isPrivate: isPrivate
         }
     };
     root.LMNotifications = api;

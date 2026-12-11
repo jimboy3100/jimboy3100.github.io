@@ -190,7 +190,7 @@ interface LmSettingsValues {
     blockPopups: boolean; /* owner extras */
     gameOverStats: boolean; /* owner death recap (modules/deathrecap) */
     coachToast: boolean; /* owner coach (modules/analytics) */
-    streamMode: boolean; /* owner stream mode */
+    streamMode: boolean; /* owner Streamer Mode (modules/ui/mini-scripts) */
     hideSkinUrl: boolean; /* owner stream mode */
     showQuickMenu: boolean; /* owner menu */
     showQuickBots: boolean; /* owner menu */

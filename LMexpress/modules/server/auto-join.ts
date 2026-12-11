@@ -230,7 +230,7 @@
                     toastr.info(xT('lmx.ex.playerFoundConnected', [
                         "<font color='yellow'>" + esc(record.nickname) + '</font>',
                         "<font color='yellow'>" + esc(player) + '</font>'
-                    ]));
+                    ]), '', { lmPrivate: 'server' });
                     var want = _lmServerKey(record.token);
                     var joining = true;
                     var earlyReady: string | null = null;

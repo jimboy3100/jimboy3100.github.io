@@ -268,7 +268,7 @@
                 if (window._lmHooks) window._lmHooks.emit('chatMuteChanged', { id: id, nick: String(User || ''), muted: true });
                 /* the nick through a function: a nick with $& or $' is no replace pattern */
                 var who = '<strong>' + this.escapeHTML(User) + '</strong>';
-                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', function () { return who; }) + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>');
+                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', function () { return who; }) + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>', '', { lmPrivate: 'chat' });
             }
         },
         unmuteChatUser(id) {
@@ -293,7 +293,7 @@
                         this._lmMutedSrvIds.delete(nick);
                     }
                     if (window._lmHooks) window._lmHooks.emit('chatMuteChanged', { id: id, nick: String(nick || ''), muted: false });
-                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }));
+                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }), '', { lmPrivate: 'chat' });
                 }
             }
         },
@@ -676,7 +676,7 @@
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r) : null),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
                             defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
@@ -731,7 +731,7 @@
                                 'scrollTop': $('#chat-box').prop('scrollHeight')
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r) : null),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
                             defaultmapsettings.chatSounds && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     } else {
@@ -806,7 +806,9 @@
             } else text += textLanguage.none;
             this._lmAskedToast(o, text, activeUser, {
                 'closeButton': true,
-                'tapToDismiss': false
+                'tapToDismiss': false,
+                /* player names: held while Streamer Mode is on (notifications.js) */
+                'lmPrivate': 'chat'
             });
         },
         displayChatActiveUsers() {

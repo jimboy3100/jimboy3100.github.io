@@ -260,9 +260,11 @@
             $(document).on("click", "#next-profile", function () {
                 app.nextProfile();
             });
+            /* the one Streamer Mode (#195): its owner (LM.ui.streamer, modules/ui/mini-scripts.js) saves
+             * streamMode and shows it; the Mini Scripts button calls the same toggle */
             $(document).on("click", "#stream-mode", function () {
-                lmSettingSet('streamMode', !defaultmapsettings.streamMode, 'button');
-                app.setStreamMode();
+                var s = window.LM && window.LM.ui && window.LM.ui.streamer;
+                if (s) s.toggle();
             });
             $(document).on("click", "#hide-url", function () {
                 lmSettingSet('hideSkinUrl', !defaultmapsettings.hideSkinUrl, 'button');

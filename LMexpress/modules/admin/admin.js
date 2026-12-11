@@ -43,7 +43,7 @@
         var nickEl = document.getElementById('nick');
         var nickVal = nickEl ? String(nickEl.value || '') : '';
         if (window.toastr && typeof window.toastr.warning === 'function') {
-            toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(nickVal).html() + '</font>']) + '</b>');
+            toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(nickVal).html() + '</font>']) + '</b>', '', { lmPrivate: 'account' });
         }
         $('#main-menu').show();
         $('#skins-panel').show();

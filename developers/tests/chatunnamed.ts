@@ -4446,7 +4446,16 @@ interface MiniHistory {
 interface MiniHistoryEnv { now(): number; live(): boolean; generation(): number; helpers(): MiniDirectorPure | null; attach(): () => void; changed(): void }
 interface MiniUi {
     miniScripts?: { _core: { createDiagRecorder(env: MiniDiagEnv): MiniDiag; createHistory(env: MiniHistoryEnv): MiniHistory } };
-    streamer?: { isActive(): boolean; setActive(on: boolean): boolean; toggle(): boolean };
+    streamer?: { isActive(): boolean; setActive(on: boolean): boolean; toggle(): boolean; sync(): void };
+}
+/* #195 (owner decision 2026-12-12): an element's inline style as the page has it (values and priorities
+ * kept as own fields, so a JSON copy shows them) */
+class MiniStyle {
+    [prop: string]: unknown;
+    getPropertyValue(p: string): string { return typeof this[p] === 'string' ? this[p] as string : ''; }
+    getPropertyPriority(p: string): string { return typeof this[p + '!'] === 'string' ? this[p + '!'] as string : ''; }
+    setProperty(p: string, v: string, prio?: string): void { this[p] = v; if (prio) this[p + '!'] = prio; else delete this[p + '!']; }
+    removeProperty(p: string): void { delete this[p]; delete this[p + '!']; }
 }
 
 /* #195 Mini Scripts (modules/ui/mini-scripts.js): bounded recording and history, reset on a new
@@ -4457,9 +4466,34 @@ function miniScriptsChecks(): void {
     /* --- the module in a small page --- */
     const rootCls = new Set<string>();
     const created: Array<{ id: string; listeners: number }> = [];
-    const els: Record<string, { id: string; style: Record<string, string>; attrs: Record<string, string>; cls: Set<string>; textContent: string }> = {};
-    const fakeEl = (id: string) => els[id] || (els[id] = { id, style: { display: 'block' }, attrs: {}, cls: new Set(), textContent: '' });
+    interface MiniEl {
+        id: string; style: MiniStyle; attrs: Record<string, string>; classes: string[]; textContent: string;
+        classList: { toggle(c: string, on?: boolean): void; add(c: string): void; remove(c: string): void; contains(c: string): boolean };
+        setAttribute(k: string, v: string): void; getAttribute(k: string): string | null;
+    }
+    const els: Record<string, MiniEl> = {};
+    const fakeEl = (id: string, classes: string[] = []): MiniEl => {
+        if (els[id]) return els[id]!;
+        const style = new MiniStyle();
+        style.setProperty('display', 'block');
+        const e: MiniEl = {
+            id, style, attrs: {}, classes: classes.slice(), textContent: '',
+            classList: {
+                toggle(c, on) { const has = e.classes.indexOf(c) >= 0; if (on === undefined ? !has : on) { if (!has) e.classes.push(c); } else if (has) e.classes.splice(e.classes.indexOf(c), 1); },
+                add(c) { this.toggle(c, true); }, remove(c) { this.toggle(c, false); }, contains: (c) => e.classes.indexOf(c) >= 0
+            },
+            setAttribute(k, v) { e.attrs[k] = String(v); }, getAttribute: (k) => (k in e.attrs ? e.attrs[k]! : null)
+        };
+        return (els[id] = e);
+    };
     fakeEl('chat-box'); fakeEl('server-token');
+    /* the eye by the nick, the Mini Scripts button, the fields the old Stream mode blurred (the nick with
+     * an inline opacity of its own, which must come back exactly) */
+    const eye = fakeEl('stream-mode', ['btn', 'active', 'ogicon-eye']), miniBtn = fakeEl('lm-mini-streamer', ['btn-link']);
+    fakeEl('clantag'); fakeEl('nick').style.setProperty('opacity', '0.9'); fakeEl('skin');
+    let fogCalls = 0, settingWrites: string[] = [], docListeners = 0;
+    /* a private toast on screen (notifications.js marks it lm-private-toast) */
+    const privateToast = { id: 'private-toast' };
     let toastRemoved = 0, blurred = 0;
     /* the page's HTMLElement: the focused chat input is one */
     class FakeHtml { }
@@ -4483,13 +4517,27 @@ function miniScriptsChecks(): void {
         body: { appendChild(n: { id?: string; listeners: number }) { created.push({ id: String(n.id || ''), listeners: n.listeners }); return n; } },
         createElement: () => mkNode(),
         getElementById: (id: string) => created.some((c) => c.id === id) ? mkNode() : (els[id] || null),
-        addEventListener() { }, removeEventListener() { }
+        querySelectorAll: (sel: string) => (sel.indexOf('.lm-private-toast') >= 0 ? [privateToast] : []),
+        addEventListener() { docListeners++; }, removeEventListener() { docListeners--; }
     };
     const mctx: Record<string, unknown> = {
         LM: {}, document: doc, performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() { },
         HTMLElement: FakeHtml, Element: FakeHtml,
-        toastr: { remove() { toastRemoved++; } },
-        defaultmapsettings: { showChat: true, streamMode: false }
+        toastr: { remove(t: unknown) { if (t && (t as { node?: unknown }).node === privateToast) toastRemoved++; } },
+        defaultmapsettings: { showChat: true, streamMode: false },
+        /* setting-writer.js: the one writer of a setting */
+        lmSettingSet(k: string, v: unknown) { (mctx.defaultmapsettings as Record<string, unknown>)[k] = v; settingWrites.push(k + '=' + String(v)); return true; },
+        /* jQuery: foggy.js (the old blur: inline filter and opacity) and the toast handed to toastr.remove */
+        $(sel: unknown) {
+            return {
+                node: sel,
+                foggy() {
+                    fogCalls++;
+                    String(sel).split(',').forEach((s) => { const e = els[s.trim().replace(/^#/, '')]; if (e) { e.style.setProperty('-webkit-filter', 'blur(2px)'); e.style.setProperty('opacity', '0.8'); } });
+                    return this;
+                }
+            };
+        }
     };
     mctx.window = mctx;
     vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(mctx));
@@ -4614,19 +4662,154 @@ function miniScriptsChecks(): void {
             JSON.stringify({ baselineQuiet, capped, expired, resetOnNewConn, restartNewGen, histNoLeak, noReplayStart }));
     }
 
-    /* --- Streamer Mode: one class on <html>, nothing else changed --- */
+    /* --- the one Streamer Mode (owner decision 2026-12-12): the saved streamMode is its state --- */
     const s = mui.streamer!;
-    const before = JSON.stringify(els) + JSON.stringify(mctx.defaultmapsettings);
-    for (let i = 0; i < 100; i++) { s.setActive(true); s.setActive(true); s.toggle(); }
+    const settings = mctx.defaultmapsettings as Record<string, unknown>;
+    const jsOf = (rel: string) => fs.readFileSync(path.join(_root, rel), 'utf8');
+    /* the real handlers and setter, cut from their built files */
+    const cut = (rel: string, re: RegExp, what: string): string => { const m = re.exec(jsOf(rel)); if (!m) throw new Error(what + ' not found in ' + rel); return m[1]!; };
+    const hctx = vm.createContext({ window: { LM: mctx.LM }, LM: mctx.LM });
+    const eyeClick = vm.runInContext('(' + cut('LMexpress/engine/core/app/app-ui-bindings.js', /on\("click", "#stream-mode", (function \(\) \{[\s\S]*?\n\s*\})\);/, 'the eye handler') + ')', hctx) as () => void;
+    const miniClick = vm.runInContext('(' + cut('LMexpress/modules/boot/event-bindings.js', /\$\('#lm-mini-diagnostics, #lm-mini-history, #lm-mini-streamer'\)\.click\(\/\*\*[^*]*\*\/ (function \(e\) \{[\s\S]*?\n\s*\})\);/, 'the Mini Scripts handler') + ')', hctx) as (this: { id: string; blur(): void }, e: { detail: number }) => void;
+    const setStreamMode = vm.runInContext('(function () {' + cut('LMexpress/engine/core/app/app-menu-panels.js', /setStreamMode\(\) \{([\s\S]*?)\n\s*\},/, 'setStreamMode') + '})', hctx) as () => void;
+    const pressMini = () => miniClick.call({ id: 'lm-mini-streamer', blur() { } }, { detail: 0 });
+    const label = (e: MiniEl) => [e.attrs['aria-pressed'], e.attrs['aria-label']].join('|');
+    const same = () => label(eye) === label(miniBtn) && eye.attrs['title'] === miniBtn.attrs['data-original-title'];
+    s.sync();
+    const listenersBefore = docListeners;
+    const before = JSON.stringify(els) + JSON.stringify(settings);
+
+    /* the eye and the Mini Scripts button: one state, saved */
+    eyeClick();
+    const eyeOn = s.isActive() && settings.streamMode === true && rootCls.has('lm-streamer-active') && eye.classList.contains('ogicon-eye-blocked') &&
+        miniBtn.classList.contains('active') && eye.attrs['aria-pressed'] === 'true' && same() && settingWrites.join() === 'streamMode=true';
+    pressMini();
+    const miniOff = !s.isActive() && settings.streamMode === false && !rootCls.has('lm-streamer-active') && !eye.classList.contains('ogicon-eye-blocked') &&
+        !miniBtn.classList.contains('active') && miniBtn.attrs['aria-pressed'] === 'false' && same() && settingWrites.join() === 'streamMode=true,streamMode=false';
+    pressMini();
+    const miniOn = s.isActive() && settings.streamMode === true && eye.classList.contains('ogicon-eye-blocked') && same();
+    eyeClick();
+    const eyeOff = !s.isActive() && settings.streamMode === false && same();
+    check('#195 one Streamer Mode: the eye by the nick and the Mini Scripts button switch the same state, saved as streamMode (only that setting is written); both show it (ogicon-eye-blocked / active, aria-pressed, the same label)',
+        eyeOn && miniOff && miniOn && eyeOff, JSON.stringify({ eyeOn, miniOff, miniOn, eyeOff, settingWrites, eye: eye.classes, mini: miniBtn.classes, eyeAttrs: eye.attrs, miniAttrs: miniBtn.attrs }));
+
+    /* the old blur of the nick, clan tag and skin URL: on with the mode, off puts each field's own style back */
+    settingWrites = [];
+    fogCalls = 0;
+    s.setActive(true);
+    s.sync();
+    const fogOn = fogCalls === 1 && ['clantag', 'nick', 'skin'].every((id) => els[id]!.style.getPropertyValue('-webkit-filter') === 'blur(2px)' && els[id]!.style.getPropertyValue('opacity') === '0.8');
+    s.setActive(false);
+    const fogOff = els['nick']!.style.getPropertyValue('opacity') === '0.9' && !els['nick']!.style.getPropertyValue('-webkit-filter') &&
+        !els['clantag']!.style.getPropertyValue('opacity') && !els['skin']!.style.getPropertyValue('-webkit-filter');
+    check('#195 one Streamer Mode: the old Stream mode blur (foggy) of the nick, clan tag and skin URL comes with the mode, and off restores each field\'s own inline style exactly',
+        fogOn && fogOff, JSON.stringify({ fogOn, fogOff, fogCalls, nick: els['nick']!.style }));
+
+    /* the saved streamMode: application.setStreamMode (the start, an import) shows it without writing it */
+    settingWrites = [];
+    settings.streamMode = true;
+    setStreamMode();
+    const restoredOn = s.isActive() && rootCls.has('lm-streamer-active') && eye.classList.contains('ogicon-eye-blocked') && settingWrites.length === 0;
+    settings.streamMode = false;
+    setStreamMode();
+    const restoredOff = !s.isActive() && !rootCls.has('lm-streamer-active') && settingWrites.length === 0;
+    /* a page that starts with streamMode saved on hides from the moment mini-scripts.js loads */
+    const lctx: Record<string, unknown> = {
+        LM: {}, performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() { }, HTMLElement: FakeHtml, Element: FakeHtml,
+        defaultmapsettings: { streamMode: true },
+        document: {
+            documentElement: { classList: { toggle(c: string, on: boolean) { if (on) loadCls.add(c); else loadCls.delete(c); } } },
+            activeElement: null, body: null, getElementById: () => null, querySelectorAll: () => [], addEventListener() { }, removeEventListener() { }
+        }
+    };
+    const loadCls = new Set<string>();
+    lctx.window = lctx;
+    vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(lctx));
+    const onAtLoad = loadCls.has('lm-streamer-active') && (lctx.LM as { ui: MiniUi }).ui.streamer!.isActive();
+    check('#195 one Streamer Mode: a saved streamMode is the mode after a reload (on from the load of mini-scripts.js; application.setStreamMode shows the saved value both ways without writing it)',
+        restoredOn && restoredOff && onAtLoad, JSON.stringify({ restoredOn, restoredOff, onAtLoad, settingWrites }));
+
+    /* the Streamer preset: its values through the preset's own setOpt (setSettings, then setStreamMode) */
+    const buildJs = jsOf('LMexpress/engine/core/app/app-menu-build.js');
+    const presetSet = vm.runInContext('(' + (/streamer: \{ key: 'lmPresetStreamer'[^\n]*?set: (\{[^}]*\})/.exec(buildJs) || ['', 'null'])[1] + ')', vm.createContext({})) as Record<string, unknown> | null;
+    const pctx = vm.createContext({
+        defaultmapsettings: settings,
+        application: { setSettings(k: string, v: unknown) { settings[k] = v; }, setStreamMode, setHideSkinUrl() { } }
+    });
+    const setOpt = vm.runInContext('(' + cut('LMexpress/engine/core/app/app-menu-build.js', /var setOpt = (function \(k, v\) \{[\s\S]*?\n\s*\});/, 'the preset setOpt') + ')', pctx) as (k: string, v: unknown) => void;
+    const savedSettings = JSON.stringify(settings);
+    if (presetSet) Object.keys(presetSet).forEach((k) => setOpt(k, presetSet[k]));
+    const presetOn = !!presetSet && presetSet.streamMode === true && s.isActive() && settings.streamMode === true && eye.classList.contains('ogicon-eye-blocked');
+    /* back as it was (Undo writes the old values the same way) */
+    const old = JSON.parse(savedSettings) as Record<string, unknown>;
+    Object.keys(presetSet || {}).forEach((k) => setOpt(k, old[k]));
+    const presetUndo = !s.isActive() && settings.streamMode === false;
+    check('#195 one Streamer Mode: the Streamer preset turns it on (streamMode through setSettings and setStreamMode), its Undo turns it off',
+        presetOn && presetUndo, JSON.stringify({ presetSet, presetOn, presetUndo }));
+
+    /* 100 toggles: one chip, its listeners once, no page listener, every element and the setting as before */
+    settingWrites = [];
+    for (let i = 0; i < 100; i++) { s.setActive(true); s.setActive(true); s.toggle(); eyeClick(); pressMini(); }
     const offAfterToggles = !s.isActive() && !rootCls.has('lm-streamer-active');
     s.setActive(true);
     const onState = s.isActive() && rootCls.has('lm-streamer-active');
     s.setActive(false);
-    const restored = JSON.stringify(els) + JSON.stringify(mctx.defaultmapsettings) === before && !rootCls.has('lm-streamer-active');
+    const restored = JSON.stringify(els) + JSON.stringify(settings) === before && !rootCls.has('lm-streamer-active');
     const chips = created.filter((c) => c.id === 'lm-streamer-status');
-    check('#195 Streamer Mode: on adds only the <html> class (the elements, their styles and the settings are untouched), off removes it so everything shows as before; 100 toggles make one status chip (its listeners bound once); the chat focus and the toasts on screen are retired',
-        offAfterToggles && onState && restored && chips.length === 1 && blurred > 0 && toastRemoved > 0,
-        JSON.stringify({ offAfterToggles, onState, restored, chips, blurred, toastRemoved }));
+    check('#195 Streamer Mode: 100 toggles (setActive, toggle, the eye, the Mini Scripts button) end where they started: every element, its style and attributes and the settings as before (streamMode the only setting written), one status chip (its listeners bound once), no page listener left; the chat focus and the private toasts on screen are retired',
+        offAfterToggles && onState && restored && chips.length === 1 && docListeners === listenersBefore && settingWrites.every((w) => /^streamMode=/.test(w)) && blurred > 0 && toastRemoved > 0,
+        JSON.stringify({ offAfterToggles, onState, restored, chips, docListeners, listenersBefore, blurred, toastRemoved, writes: settingWrites.length }));
+
+    /* --- toasts: only the private ones are held (notifications.js, the one toastr wrapper) --- */
+    let streamerActive = false;
+    const shown: string[] = [];
+    const marked: string[] = [];
+    const mkShow = (type: string) => (msg: string) => { shown.push(type + ':' + msg); return { addClass(c: string) { marked.push(msg + '>' + c); } }; };
+    const nctx: Record<string, unknown> = {
+        console, Date, defaultmapsettings: { notificationCentre: false }, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { },
+        lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
+        jQuery: () => ({ held: true }),
+        LM: { ui: { streamer: { isActive: () => streamerActive } } },
+        toastr: { success: mkShow('success'), info: mkShow('info'), warning: mkShow('warning'), error: mkShow('error') }
+    };
+    nctx.window = nctx;
+    vm.runInContext(fs.readFileSync(path.join(modDir, 'notifications.js'), 'utf8'), vm.createContext(nctx), { filename: 'notifications.js' });
+    const NT = nctx.toastr as Record<string, (m: string, t?: string, o?: object) => unknown>;
+    const NA = nctx.LMNotifications as { showAlways(type: string, m: string, t?: string, o?: object): unknown; _core: { STREAMER_PRIVATE: string[] } };
+    const kinds = NA._core.STREAMER_PRIVATE;
+    streamerActive = true;
+    /* game and system notices: no lmPrivate, shown (also an unknown lmPrivate: the list decides) */
+    NT.info!('Brewing started');
+    NT.warning!('<b>[Multibox]:</b> game2.mbAcc.loginHold');
+    NT.error!('Connection lost');
+    NT.info!('respawn', '', { timeOut: 1000 });
+    NT.info!('unlisted', '', { lmPrivate: 'other' });
+    const gameShown = shown.join('|') === 'info:Brewing started|warning:<b>[Multibox]:</b> game2.mbAcc.loginHold|error:Connection lost|info:respawn|info:unlisted';
+    shown.length = 0;
+    kinds.forEach((k) => { NT.success!('private ' + k, '', { lmPrivate: k }); NT.warning!('private ' + k, '', { lmPrivate: k }); });
+    NA.showAlways('info', 'muted users', '', { lmPrivate: 'chat' });
+    const privateHeld = shown.length === 0;
+    streamerActive = false;
+    NT.info!('chat line', '', { lmPrivate: 'chat' });
+    NT.info!('plain');
+    const offShown = shown.join('|') === 'info:chat line|info:plain' && marked.join('|') === 'chat line>lm-private-toast';
+    /* every lmPrivate the page's scripts pass is one of the held kinds */
+    const used = new Set<string>();
+    const walk = (dir: string) => fs.readdirSync(dir, { withFileTypes: true }).forEach((d) => {
+        const f = path.join(dir, d.name);
+        if (d.isDirectory()) { if (d.name !== 'vendor' && d.name !== 'addons') walk(f); return; }
+        if (!/\.js$/.test(d.name)) return;
+        const src = fs.readFileSync(f, 'utf8');
+        const re = /['"]?lmPrivate['"]?\s*:\s*([^,}\n]+)/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(src))) (m[1]!.match(/'([^']*)'/g) || []).forEach((q) => used.add(q.slice(1, -1)));
+    });
+    walk(path.join(_root, 'LMexpress'));
+    const unknownKinds = [...used].filter((k) => kinds.indexOf(k) < 0);
+    const allKinds = ['chat', 'mention', 'invite', 'server', 'account', 'party'].every((k) => used.has(k));
+    check('#195 Streamer Mode toasts: while on, only the toasts their callers name private (lmPrivate: chat, mention, invite, server, account, party) are held; game and system notices (Brewing, respawn, connection, the Multibox login notice, errors) still show; off, a private toast shows marked lm-private-toast; every lmPrivate in the page scripts is a held kind',
+        gameShown && privateHeld && offShown && unknownKinds.length === 0 && allKinds,
+        JSON.stringify({ gameShown, privateHeld, offShown, unknownKinds, used: [...used], shown, marked }));
 
     /* --- panel-toggles closes the Mini Scripts panel with its row; Copy Names is gone --- */
     let closed = 0;

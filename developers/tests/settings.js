@@ -2361,7 +2361,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('ownership: every consumer is one runtime file', badFile.length === 0 || (console.log('   no such file: ' + badFile.join(', ')), false));
     check('ownership: every listed consumer still uses the setting', stale.length === 0 || (console.log('   no longer uses it: ' + stale.join(', ')), false));
     const READ = /\b(?:defaultmapsettings|legendmod5)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([\w$]+)['"]\s*\])/g;
-    const NOT_SETTINGS = ['debug', 'streamModeFlag'];
+    const NOT_SETTINGS = ['debug'];
     const METHODS = ['hasOwnProperty'];
     const unlisted = [], missing = [];
     const ALIAS = /(?:\b(?:var|let|const)\s+|,\s*)([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:window\s*\.\s*)?(?:defaultmapsettings|legendmod5)\b(?=\s*(?:\)|\|\||&&|[;,\n]|$))/g;

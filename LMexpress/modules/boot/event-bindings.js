@@ -266,7 +266,7 @@
                 }
             }
             if (window.clickedname === 'YES' && typeof window.fancyCount2 === 'function' && window.fancyCount2($('#nick').val()) >= 16) {
-                toastr.warning('<b>[' + esc(window.Premadeletter123) + ']:</b> ' + esc(window.Premadeletter2) + ':<br>' + esc($('#nick').val()));
+                toastr.warning('<b>[' + esc(window.Premadeletter123) + ']:</b> ' + esc(window.Premadeletter2) + ':<br>' + esc($('#nick').val()), '', { lmPrivate: 'account' });
             }
             if ($('#nick').val() === 'EasterEgg1') {
                 toastr.info(window.Premadeletter3).css('width', '210px');
@@ -316,6 +316,9 @@
             if (e && e.detail)
                 this.blur();
         });
+        /* the row is built now: its Streamer Mode button shows the saved state (the one mode, as the eye) */
+        if (LM.ui && LM.ui.streamer)
+            LM.ui.streamer.sync();
         $('#clantag').css('width', '95.5px');
         $('#nick').css('width', '171px');
         $('.btn.btn-block.btn-success.btn-export').click(function () {

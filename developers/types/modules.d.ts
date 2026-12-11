@@ -358,7 +358,7 @@ interface LmUi {
     StartEditGameNames?: () => void;
     ContinueEditGameNames?: () => void;
     StopEditGameNames?: () => void;
-    /* ui/mini-scripts.js (#195): the Mini Scripts row's actions and the Streamer Mode layer */
+    /* ui/mini-scripts.js (#195): the Mini Scripts row's actions and the one Streamer Mode (setting streamMode) */
     miniDiag?: LmMiniDiagRecorder;
     miniHistory?: LmMiniHistory;
     streamer?: LmMiniStreamer;
@@ -507,10 +507,14 @@ interface LmMiniHistory {
     _counts(): { items: number; attached: boolean; baseline: boolean };
 }
 type LmMiniStreamerNotice = 'chat' | 'share';
+/* the one Streamer Mode (#195, owner decision 2026-12-12): its state is the saved setting streamMode */
 interface LmMiniStreamer {
     isActive(): boolean;
+    /* save streamMode and show it (the eye, the Mini Scripts button, the status chip) */
     setActive(on: boolean): boolean;
     toggle(): boolean;
+    /* show what streamMode holds now (application.setStreamMode, after the start, an import or a preset) */
+    sync(): void;
     /* a short reason on the status chip (the chat box or a share button was blocked) */
     notice(key: LmMiniStreamerNotice): void;
 }

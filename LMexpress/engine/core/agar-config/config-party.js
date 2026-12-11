@@ -229,7 +229,9 @@ window.joinAgarPartyToken =
                 function (reason) {
                     console.warn('[LM PARTY] Join rejected:', reason);
                     if (window.toastr) {
-                        toastr.warning((reason ? _lmG1tag('game1.tag.party', 'game1.party.joinFailedWhy', [_lmG1e(String(reason))]) : _lmG1tag('game1.tag.party', 'game1.party.joinFailed')));
+                        toastr.warning((reason ? _lmG1tag('game1.tag.party', 'game1.party.joinFailedWhy', [_lmG1e(String(reason))]) : _lmG1tag('game1.tag.party', 'game1.party.joinFailed')), 
+                        /* the reason can name the party: held while Streamer Mode is on (notifications.js) */
+                        '', reason ? { lmPrivate: 'party' } : undefined);
                     }
                     if (typeof onError === 'function')
                         onError(reason);

@@ -236,7 +236,7 @@
         }
 
         if (window.toastr) {
-            toastr.info('<b>[' + _lmUE('friends') + ']:</b> ' + _lmUE('lmx.ui.joiningFriendServer', [realmId.substring(0, 12)]));
+            toastr.info('<b>[' + _lmUE('friends') + ']:</b> ' + _lmUE('lmx.ui.joiningFriendServer', [realmId.substring(0, 12)]), '', { lmPrivate: 'server' });
         }
     }
 

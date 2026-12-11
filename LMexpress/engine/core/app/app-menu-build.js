@@ -31,7 +31,9 @@
             $("#main-panel div[role=form] .form-group:first").remove();
             $("#nick").before('<input id="clantag" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.clanTagPh') + ' maxlength="10"><div class="input-group nick"></div>');
             $("#nick").appendTo($(".nick"));
-            $(".nick").append('<span class="input-group-btn"><button id="stream-mode" class="btn active ogicon-eye"' + _lmG1a('title', 'pkg.i.streamModeTip') + '></button></span>');
+            /* the eye: the one Streamer Mode (#195), its label and state set by its owner (LM.ui.streamer,
+             * the same as the Mini Scripts button's), so no data-i18n-title that a language change would reset */
+            $(".nick").append('<span class="input-group-btn"><button id="stream-mode" type="button" class="btn active ogicon-eye" aria-pressed="false" title="' + _lmG1e(lmT('lmx.mini.streamer.offTip')) + '"></button></span>');
             $(".nick").after('<div class="input-group skin"><input id="skin" class="form-control" ' + _lmG1a('placeholder', 'game1.menu.skinUrlPh') + ' maxlength="150"><input type="hidden" id="color" maxlength="7" /><span class="input-group-addon"><i></i></span><span class="input-group-btn"><button id="hide-url" class="btn active ogicon-eye"' + _lmG1a('title', 'pkg.pt.hideSkinUrl') + ' style="display: none"></button></span></div>');
             /* the profile colour set as a value, not written into the HTML (a stored or imported one ran as markup) */
             $('#color').val(ogarcopythelb.color);
