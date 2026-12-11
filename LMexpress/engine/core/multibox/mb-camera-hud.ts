@@ -246,6 +246,7 @@ function lmSessionType(): 'practice' | 'replay' | 'live' | 'worldSpectate' | 'sp
     if (u && u.transport === 'spect') own = typeof /** @type {LmMbUnit} */ ((u.target) as LmMbUnit).getOwnPlayerCells === 'function' ? /** @type {LmMbUnit} */ ((u.target) as LmMbUnit).getOwnPlayerCells() : null;
     else if (u && LM.play) own = LM.playerCells;
     for (i = 0; own && i < own.length; i++) if (own[i] && !own[i].removed) return 'live';
+    if (typeof lmMbLiving === 'function' && lmMbLiving() > 0) return 'live';
     if (LM._isWorldSpectating) return 'worldSpectate';
     if (LM.isSpectateEnabled || LM.isFreeSpectate) return 'spectate';
     return 'menu';

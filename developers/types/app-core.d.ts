@@ -121,6 +121,8 @@ interface Window {
     /* the main player died while multibox units play on; written only by lmMbPlayers.setMainHeld
      * (STATE-13; app-life-events.js sets it, app-play-entry.js, cell-identity-scan.js, ws-client.js and practice.js clear it) */
     mainPlayerDeadMbActive?: boolean;
+    /* #186 MB-R05: clears the Expanding Land death cinematic, shake, overlay pixels and UI lock */
+    lmClearElDeathEffects?: () => void;
 }
 /* boot/core-init.js thelegendmodproject: the mass graph of the life, one point per stride seconds
  * (the highest mass of the stride; Acc / AccN: the stride being summed). app-menu.js resets it at a
@@ -519,10 +521,6 @@ interface Window {
     _lmBoostTicker: number | null;
     _lmActiveQuests: LmActiveQuest[];
     _lmQuestTicker: number | null;
-    /* quests.js: the in-game quest box (_lmQuestHudSync); _lmQuestHudOn: it runs (the counters
-     * of agar-world-updates.js and leaderboard.js check it) */
-    _lmQuestHud?: LmQuestHud | undefined;
-    _lmQuestHudOn?: boolean | undefined;
     autobrewTimer: number | null;
     /* challenges/core/live-game.js (#140): the live daily trophy collector, set only while a published
      * day is tracked (undefined otherwise: the world update and leaderboard sites check it once) */

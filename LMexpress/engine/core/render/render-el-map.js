@@ -8,7 +8,15 @@
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         resetDeathScreen() {
-            _elDeathVisual = null;
+            if (typeof window !== 'undefined' && typeof window.lmClearElDeathEffects === 'function') {
+                window.lmClearElDeathEffects();
+            }
+            else {
+                _elDeathVisual = null;
+                _screenShakeStart = 0;
+                if (typeof window !== 'undefined')
+                    window._elDeathUiLockedUntil = 0;
+            }
         },
         canvas: null,
         ctx: null,

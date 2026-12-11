@@ -101,7 +101,8 @@
          * the wait (respawn: _lmRespAuth of this slot), Background auto-respawn off */
         _lmGuestHolds() {
             var /** @type {Partial<LmSettingsValues>} */ ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
-            if (ms.mbAutoRespawn === true || this._lmHasSpawned || this.active)
+            var autoOk = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (ms.autoResp === true && ms.mbAutoRespawn === true);
+            if (autoOk || this._lmHasSpawned || this.active)
                 return false;
             return !(this._lmRespAuth && this._lmRespAuth.slotEpoch === this.slotEpoch);
         },
@@ -161,8 +162,10 @@
                 !this.mapOffsetFixed || !this._lmSpawnReady() ||
                 this._lmSpawnGen === this.connectionGeneration)
                 return false;
+            var autoOk = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
+                (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true);
             if (this._lmDeadIdle && this._lmHasSpawned &&
-                (typeof defaultmapsettings === 'undefined' || defaultmapsettings.mbAutoRespawn !== true) &&
+                !autoOk &&
                 this._lmIdleReq !== this.connectionGeneration)
                 return false;
             return this._lmSpawn('hello');
@@ -231,8 +234,10 @@
                 if (kind === 'auto' && !(this._lmLife > 0))
                     return false;
             }
-            var now = Date.now(), /** @type {Partial<LmSettingsValues>} */ ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
-            if (kind === 'auto' && ms.mbAutoRespawn !== true)
+            var now = Date.now();
+            var /** @type {Partial<LmSettingsValues>} */ ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
+            var autoAllowed = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (ms.autoResp === true && ms.mbAutoRespawn === true);
+            if (kind === 'auto' && !autoAllowed)
                 return false;
             /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
             var why = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
@@ -255,12 +260,19 @@
                 if (!owns())
                     return false;
             }
-            if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn !== true)
+            /* Un-acked spawn on a prior socket cleared _lmDeadIdle before own cells arrived: once a unit has
+             * lived before (_lmHasSpawned), any later socket's hello/login without manual auth must fail closed. */
+            if ((kind === 'hello' || kind === 'login') && this._lmHasSpawned && !this.active && !autoAllowed && this._lmIdleReq !== this.connectionGeneration) {
+                this._lmDeadIdle = true;
+                this._lmUnitSync(why);
+                return false;
+            }
+            if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && !autoAllowed)
                 return false;
             /* a unit that never lived, held after its login wait ran out (_lmLoginEnd): a later hello
              * or login answer (a reconnect) spawns it only for the connection attempt the player's
              * respawn asked for (_lmIdleReq) */
-            if ((kind === 'hello' || kind === 'login') && this._lmHoldGuest && ms.mbAutoRespawn !== true && this._lmIdleReq !== this.connectionGeneration)
+            if ((kind === 'hello' || kind === 'login') && this._lmHoldGuest && !autoAllowed && this._lmIdleReq !== this.connectionGeneration)
                 return false;
             if (!this._lmSpawnOk(kind))
                 return false;
@@ -337,9 +349,10 @@
                 return true;
             this._lmCancelAutoResp();
             var /** @type {Partial<LmSettingsValues>} */ ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
+            var autoAllowed = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (ms.autoResp === true && ms.mbAutoRespawn === true);
             /* the lifecycle event: the player's respawn or the death's automatic one (lmMbPlayers.unitTable) */
             var why = manual ? 'respawn' : 'auto-respawn';
-            if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn !== true)) {
+            if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && !autoAllowed)) {
                 this._lmUnitSync(why);
                 return false;
             }
@@ -367,6 +380,12 @@
                     return;
                 if (this.slotId && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this))
                     return;
+                if (!manual) {
+                    var curMs = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
+                    var curAuto = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (curMs.autoResp === true && curMs.mbAutoRespawn === true);
+                    if (!curAuto)
+                        return;
+                }
                 if (manual && this._lmSelectionObsolete())
                     return;
                 if (!owns() || !this._lmSpawnOk(kind) || !owns())

@@ -88,6 +88,9 @@
                      * moves it (LMmobile.js lmIsEmulatedMouse) */
                     if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted))
                         return;
+                    /* #186 NO FOCUS: do not steer toward mouse movement while window lacks focus */
+                    if (window.application && window.application._lmWindowBlur)
+                        return;
                     /* the role timing of an accepted move (profiler-net.js: dispatch, handler, the
                      * committed aim; off: this one check) */
                     var _lmNi = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmTi = _lmNi ? performance.now() : 0;
@@ -103,6 +106,14 @@
                         _lmNi.input(e, _lmTi);
                 }, true);
                 window.addEventListener('mousedown', function (e) {
+                    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+                        app._lmPointerOut = false;
+                        app.clientX = e.clientX;
+                        app.clientY = e.clientY;
+                        app.getCursorPosition();
+                    }
+                    if (window.application && window.application._lmWindowBlur)
+                        return;
                     if (e.button ===
                         0) {
                         app.setScanTrickLMB(true);
@@ -157,7 +168,12 @@
                     var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
                     if (net)
                         net.tick(app, !window.multiboxPlayerEnabled);
-                    app.sendPosition(undefined, undefined, undefined, true);
+                    /* #186 NO FOCUS: suspend active P1 periodic mouse transmission while unfocused (Pause, Autoplay, and inactive Multibox modes remain active) */
+                    var _lmBlurHold = !!(window.application && window.application._lmWindowBlur) &&
+                        !!app.play && !app.pause && !window.autoPlay &&
+                        (!window.multiboxPlayerEnabled || (typeof lmMbFocused === 'function' && lmMbFocused() === app) || !!window.multiboxFollowMouse);
+                    if (!_lmBlurHold)
+                        app.sendPosition(undefined, undefined, undefined, true);
                     if (net && !window.multiboxPlayerEnabled)
                         net.sent(app._lmLastCursorAt !== at);
                 }, 40, lmNetTick.RANK_MAIN);

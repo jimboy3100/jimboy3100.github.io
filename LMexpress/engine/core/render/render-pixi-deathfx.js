@@ -254,6 +254,7 @@ function _startExpandingLandDeathVisual(client, reason) {
     if (
     /* none for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
     window._lmReplayQuiet ||
+        (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') ||
         !client ||
         !_isExpandingLandClient(client) ||
         !window.drawRender) {
@@ -602,4 +603,24 @@ function _spawnDeathBurst(wx, wy, victimSize, victimColor, keepColour) {
         _deathParticles.splice(0, _deathParticles.length - 300);
     }
 }
+/** Cancels any active Expanding Land death cinematic, screen shake, overlay frame and UI lock (#186 MB-R05). */
+function lmClearElDeathEffects() {
+    var hadVisual = !!(_elDeathVisual && _elDeathVisual.active);
+    if (_elDeathVisual)
+        _elDeathVisual.active = false;
+    _elDeathVisual = null;
+    _screenShakeStart = 0;
+    if (typeof window !== 'undefined') {
+        window._elDeathVisual = null;
+        window._elDeathUiLockedUntil = 0;
+    }
+    if (hadVisual && typeof drawRender !== 'undefined' && drawRender && drawRender.overlayCtx && drawRender.overlayCanvas) {
+        try {
+            drawRender.overlayCtx.clearRect(0, 0, drawRender.overlayCanvas.width, drawRender.overlayCanvas.height);
+        }
+        catch (e) { }
+    }
+}
+if (typeof window !== 'undefined')
+    window.lmClearElDeathEffects = lmClearElDeathEffects;
 window._lmCore_render_pixi_deathfx = true;

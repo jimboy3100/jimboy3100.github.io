@@ -24,7 +24,11 @@
                         (typeof window === 'undefined' || !window.legendmod || window.legendmod === conn) &&
                         conn._connectSeq === seq && conn.socket === sock;
                 };
-                var canBuild = function () { return sameSession() && conn._lmLife === creationLife; };
+                var canBuild = function () {
+                    var partial = conn._lmPartialDeathLife !== undefined && conn._lmPartialDeathLife === (+conn._lmLife || 0);
+                    return sameSession() && conn._lmLife === creationLife && !partial &&
+                        (typeof lmDeathScope !== 'function' || lmDeathScope(0) === 'all');
+                };
                 var isCurrent = function () {
                     return sameSession() && !!card && !!card.parentNode &&
                         document.getElementById('lm-gameover-modal') === card;
@@ -134,11 +138,16 @@
                 previous.retire();
             var goControl = lmMakeGameOverCard(goSelf);
             goSelf._lmGameOverCard = goControl;
-            if (window.LMEvents._has('gameStats')) {
-                window.LMEvents.emit('gameStats', {
-                    time: Date.now(), playersEaten: ~~(u.playersEaten), topPosition: ~~(u.topPosition), highestMass: ~~(u.highestMass),
-                    finalMass: ~~(u.finalMass), secondsAlive: ~~(u.timeTotal || u.longestTimeAlive)
-                });
+            var _lmStSeq = +(goSelf._connectSeq || 0) || 0, _lmStLife = +goSelf._lmLife || 0;
+            var _lmStSeen = goSelf._lmGameStatsSeen && goSelf._lmGameStatsSeen.seq === _lmStSeq && goSelf._lmGameStatsSeen.life === _lmStLife;
+            if (!_lmStSeen) {
+                goSelf._lmGameStatsSeen = { seq: _lmStSeq, life: _lmStLife };
+                if (window.LMEvents._has('gameStats')) {
+                    window.LMEvents.emit('gameStats', {
+                        time: Date.now(), playersEaten: ~~(u.playersEaten), topPosition: ~~(u.topPosition), highestMass: ~~(u.highestMass),
+                        finalMass: ~~(u.finalMass), secondsAlive: ~~(u.timeTotal || u.longestTimeAlive)
+                    });
+                }
             }
             if (!goControl.canBuild()) {
                 goControl.retire();

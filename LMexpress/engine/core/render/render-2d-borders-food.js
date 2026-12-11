@@ -470,7 +470,7 @@
              * sends keep their jelly). With the camera on a unit far from the main player, the
              * box of both took in every cell between them (Canvas2D pass, jelly isInView). */
             var g0 = c0, g1 = c1, g2 = c2, g3 = c3;
-            if (minX < c2 && maxX > c0 && minY < c3 && maxY > c1) {
+            if ((!LM.multiBoxPlayerExists || LM.play) && minX < c2 && maxX > c0 && minY < c3 && maxY > c1) {
                 g0 = Math.min(g0, minX);
                 g1 = Math.min(g1, minY);
                 g2 = Math.max(g2, maxX);

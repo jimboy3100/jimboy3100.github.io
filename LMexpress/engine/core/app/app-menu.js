@@ -1025,7 +1025,23 @@
                             LMDeathRecap.sync();
                         break;
                     case 'autoResp':
-                        this.setAutoResp();
+                    case 'mbAutoRespawn':
+                        if (id === 'autoResp')
+                            this.setAutoResp();
+                        if (!(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
+                            (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true))) {
+                            var _lmAuUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
+                            for (var _lmAuI = 0; _lmAuUnits && _lmAuI < _lmAuUnits.length; _lmAuI++) {
+                                var _lmAuU = _lmAuUnits[_lmAuI];
+                                if (_lmAuU && _lmAuU._lmRespKind === 'auto' && typeof _lmAuU._lmCancelAutoResp === 'function') {
+                                    _lmAuU._lmCancelAutoResp();
+                                    if ((_lmAuU._lmLife > 0 || _lmAuU._lmHasSpawned) && !_lmAuU.active)
+                                        _lmAuU._lmDeadIdle = true;
+                                    if (typeof _lmAuU._lmUnitSync === 'function')
+                                        _lmAuU._lmUnitSync('request refused');
+                                }
+                            }
+                        }
                         break;
                     /* the sound URL boxes (addInputBox): an import, a profile or a script loads the
                      * new sound as typing in the box does (_lmOptionUi shows the URL) */
@@ -1127,11 +1143,6 @@
                         break;
                     case 'showTargeting':
                         this.setTargetingHUD();
-                        break;
-                    case 'showQuestHud':
-                        /* the in-game quest box starts or stops at once (economy/quests.js) */
-                        if (window.legendmod && typeof window.legendmod._lmQuestHudSync === 'function')
-                            window.legendmod._lmQuestHudSync();
                         break;
                     case 'showTime':
                         /* Show once when enabled from the settings checkbox (not on every

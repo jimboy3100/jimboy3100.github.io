@@ -230,6 +230,29 @@
                 const value = (message.val() as string).trim();
                 if (value.length) {
 
+                    var finishSent = () => {
+                        /* Up/Down in an empty chat box recalls these; the last 100 are kept across reloads
+                         * (_lmSentHistory / _lmSentHistSave) */
+                        var _lmSh = typeof this._lmSentHistory === 'function' ? this._lmSentHistory() : (this._lmSentHist || (this._lmSentHist = []));
+                        if (_lmSh[_lmSh.length - 1] !== value) _lmSh.push(value);
+                        if (_lmSh.length > 100) _lmSh.splice(0, _lmSh.length - 100);
+                        if (typeof this._lmSentHistSave === 'function') this._lmSentHistSave();
+                        this._lmSentIdx = null;
+                        message.blur();
+                        messageBox.hide();
+                        message.val('');
+                    };
+
+                    /* Structured invites ([tag], [url], [yut], [discord], [srv]) route via Agile op 47
+                     * instead of public chat 99 / AgarTool / relay normal-chat fan-out */
+                    var _lmInv = window.LM && window.LM.chat && typeof window.LM.chat.parseInvite === 'function'
+                        ? window.LM.chat.parseInvite(value) : null;
+                    if (_lmInv && window.LM.chat && typeof window.LM.chat.sendInvite === 'function') {
+                        if (!window.LM.chat.sendInvite(_lmInv.tag, _lmInv.payload)) return;
+                        finishSent();
+                        return;
+                    }
+
                     /* Expanding Land drops chat (99/202) sent within 2 s of the previous
                      * attempt and restarts its window even for dropped messages. Keep the
                      * text and tell the user instead of sending a message that is lost. */
@@ -287,20 +310,12 @@
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                         return;
                     }
-                    /* Up/Down in an empty chat box recalls these; the last 100 are kept across reloads
-                     * (_lmSentHistory / _lmSentHistSave) */
-                    var _lmSh = typeof this._lmSentHistory === 'function' ? this._lmSentHistory() : (this._lmSentHist || (this._lmSentHist = []));
-                    if (_lmSh[_lmSh.length - 1] !== value) _lmSh.push(value);
-                    if (_lmSh.length > 100) _lmSh.splice(0, _lmSh.length - 100);
-                    if (typeof this._lmSentHistSave === 'function') this._lmSentHistSave();
-                    this._lmSentIdx = null;
-                    message.blur();
-                    messageBox.hide();
+                    finishSent();
                 } else {
                     message.blur();
                     messageBox.hide();
+                    message.val('');
                 }
-                message.val('');
             } else {
                 messageBox.show();
                 message.focus();

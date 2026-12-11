@@ -50,6 +50,8 @@
                 ? window._lmRelayWrapperCtor : null;
             var Relay = relayAdapter && relayAdapter.url === _lmTarget ? relayAdapter.ctor : (winWrapper || WebSocket);
             this.socket = new Relay(this.publicIP);
+            this._lmRelaySockGen = (this._lmRelaySockGen || 0) + 1;
+            this._lmMetaSentKey = null;
             if (typeof window !== 'undefined' && this.socket === window.ogarioWS) {
                 /* the relay wrapper's own constructor: window.WebSocket can be runtime-globals.js's bot
                  * guard over it, which forwards to the native constructor once the wrapper gave it back */
@@ -151,6 +153,8 @@
         closeConnection(keepRecovery?: boolean) {
             if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
             this._lmRelayRetryTimer = null;
+            this._lmMetaSentKey = null;
+            this._lmRelaySockGen = (this._lmRelaySockGen || 0) + 1;
             if (!keepRecovery) {
                 if (this._lmRelaySlowPoll) clearInterval(this._lmRelaySlowPoll);
                 this._lmRelaySlowPoll = null;
@@ -191,11 +195,22 @@
          * of its sockets is open; any other socket when it is open (lmWaveRoute, sendChatMessage) */
         _lmRelayOpen(r) {
             if (!r || r.readyState !== 1) return false;
-            if (!r.isFake || !Array.isArray(r.sockets)) return true;
+            if (!r.isFake) return true;
+            if (typeof r.canSendChat === 'function') return !!r.canSendChat();
+            if (!Array.isArray(r.sockets)) return true;
             for (var i = 0; i < r.sockets.length; i++) {
                 /* Array.isArray narrows the readonly sockets list to any[]: the element type is named here */
-                var s: NonNullable<LmOgarioWs['sockets']>[number] = r.sockets[i];
-                if (s && typeof s === 'object' && s.readyState === 1) return true;
+                var s = r.sockets[i] as {
+                    readyState?: number;
+                    queue?: unknown[];
+                    bufferedAmount?: number;
+                    isOpened?: () => boolean;
+                } | null | undefined;
+                if (!s || typeof s !== 'object' || s.readyState !== 1) continue;
+                if (typeof s.isOpened === 'function' && !s.isOpened()) continue;
+                if (Array.isArray(s.queue) && s.queue.length >= 512) continue;
+                if (typeof s.bufferedAmount === 'number' && s.bufferedAmount > 262144) continue;
+                return true;
             }
             return false;
         },
@@ -221,7 +236,7 @@
             return view;
         },
         sendBuffer(value) {
-            if (!value || !this.socket || this.socket.readyState !== 1) return;
+            if (!value || !this.socket || this.socket.readyState !== 1) return false;
             var s = this.socket as { isFake?: boolean; url?: unknown };
             var r = window.ogarioWS;
             var isRelayWrapper = (r && this.socket === r) || s.isFake === true;
@@ -231,9 +246,18 @@
                 /* AG-R05: strict legacy allowlist even on direct external WebSockets */
                 var allowedLegacy = (op >= 0 && op <= 3) || op === 5 || (op >= 9 && op <= 18) ||
                     op === 20 || op === 41 || op === 42 || op === 100 || (op === 30 && value.byteLength === 17);
-                if (!allowedLegacy) return;
+                if (!allowedLegacy) return false;
             }
-            this.socket.send(value.buffer);
+            if (isRelayWrapper && typeof value.getUint8 === 'function' && value.byteLength >= 10 && value.getUint8(0) === 100 &&
+                r && this.socket === r && typeof r.sendChatNow === 'function') {
+                return !!r.sendChatNow(value.buffer);
+            }
+            try {
+                this.socket.send(value.buffer);
+                return true;
+            } catch (e) {
+                return false;
+            }
         },
         /* ─── §4.14 Message Handling ─── */
         handleMessage(message) {
@@ -323,9 +347,12 @@
                             1,
                             true
                         );
+                    this._lmRelaySockGen = (this._lmRelaySockGen || 0) + 1;
+                    this._lmMetaSentKey = null;
                     break;
 
                 case 1:
+                    this._lmMetaSentKey = null;
                     this.sendPlayerUpdate();
                     break;
 
@@ -1144,6 +1171,7 @@
             this.sendPlayerState(1);
         },
         sendPlayerDeath() {
+            this._lmMetaSentKey = null;
             this.sendPlayerState(2);
         },
         sendPlayerJoin() {
@@ -1291,18 +1319,29 @@
             }
             //
         },
+        _lmMetaSyncKey(nick?: string, skinURL?: string, customColor?: string, playerColor?: string): string {
+            var n = nick !== undefined ? nick : String(ogarcopythelb.nick || "");
+            var s = skinURL !== undefined ? skinURL : String(ogarcopythelb.skinURL || "");
+            var c = customColor !== undefined ? customColor : String(ogarcopythelb.color || "");
+            var p = playerColor !== undefined ? playerColor : String(ogario.playerColor || "");
+            return String(this.playerID || 0) + '\0' + String(this._lmRelaySockGen || 0) + '\0' +
+                String(this._lmSpawnGen || 0) + '\0' + n + '\0' + s + '\0' + c + '\0' + p;
+        },
         sendPlayerUpdate() {
-            if (window.LMPractice && window.LMPractice.on) return; /* practice arena: nothing for the team relay */
+            if (window.LMPractice && window.LMPractice.on) return false; /* practice arena: nothing for the team relay */
+            var sock = this.socket;
+            var relayReady = !(typeof this._lmRelayOpen === 'function' && sock && (sock as { isFake?: boolean }).isFake === true && !this._lmRelayOpen(sock));
             if (
                 !(
                     this.isSocketOpen() ||
                     window.ogarioWS
                 ) ||
+                !relayReady ||
                 !ogario.play ||
                 !this.playerID ||
                 !ogario.playerColor
             ) {
-                return;
+                return false;
             }
 
             var nick =
@@ -1325,8 +1364,12 @@
                     ogario.playerColor || ""
                 );
 
-            this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor));
+            var sent = this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor));
+            if (sent && typeof this._lmMetaSyncKey === 'function') {
+                this._lmMetaSentKey = this._lmMetaSyncKey(nick, skinURL, customColor, playerColor);
+            }
             if (typeof this._lmSendTeamExtras === 'function') this._lmSendTeamExtras();
+            return sent;
         },
         _lmSendTeamExtras() {
             if (window.LMPractice && window.LMPractice.on) return;
@@ -1351,6 +1394,11 @@
             /* a practice arena position is not on any server: teammates must not see it */
             if (window.LMPractice && window.LMPractice.on) return;
             if (this.isSocketOpen() && (ogario.play || LM.playerCellsMulti.length) && this.playerID) {
+                var _isAltActive = !!(this.socket && (this.socket as { _lmAltFullMode?: boolean })._lmAltFullMode === true);
+                if (_isAltActive && ogario.play && ogario.playerColor &&
+                    (!this._lmMetaSentKey || (typeof this._lmMetaSyncKey === 'function' && this._lmMetaSentKey !== this._lmMetaSyncKey()))) {
+                    this.sendPlayerUpdate();
+                }
                 const view = this.createView(17);
                 view.setUint8(0, 30);
                 view.setUint32(1, this.playerID, true);
@@ -1690,7 +1738,7 @@
         sendAgileCommand(cmdType, payload) {
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on)) return false;
-            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 7) return false;
+            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 12) return false;
             var rawPayload = typeof payload === 'string' ? payload.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
                 return m.length === 2 ? m : '\uFFFD';
             }) : '';
@@ -1707,7 +1755,7 @@
                 }
                 pBytes = new Uint8Array(arr);
             }
-            var maxBytes = cmdType === 6 || cmdType === 7 ? 255 : 64;
+            var maxBytes = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 12) ? 255 : 64;
             var plen = pBytes.length;
             if (plen > maxBytes) {
                 plen = maxBytes;
@@ -1731,9 +1779,10 @@
             var senderPid = view.getUint32(1, true);
             var cmdType = view.getUint8(9);
             var nickLen = view.getUint8(10);
-            if (!senderPid || cmdType < 1 || cmdType > 7 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength) return;
+            if (!senderPid || cmdType < 1 || cmdType > 12 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength) return;
             var payloadLen = view.getUint8(11 + nickLen);
-            if (payloadLen > 64 || 11 + nickLen + 1 + payloadLen !== view.byteLength) return;
+            var maxPayload = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 12) ? 255 : 64;
+            if (payloadLen > maxPayload || 11 + nickLen + 1 + payloadLen !== view.byteLength) return;
             var nickBytes = new Uint8Array(view.buffer, view.byteOffset + 11, nickLen);
             var payloadBytes = new Uint8Array(view.buffer, view.byteOffset + 12 + nickLen, payloadLen);
             var decodeUtf8 = function (bytes: Uint8Array) {

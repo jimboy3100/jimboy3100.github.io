@@ -122,7 +122,7 @@
                     view.setUint32(6, 0, true);
                     for (var length = 0; length < fullMessage.length; length++) view.setUint16(10 + 2 * length, fullMessage.charCodeAt(length), true);
 
-                    this.sendBuffer(view);
+                    if (this.sendBuffer(view) === false) return false;
                     this.lastMessageSentTime = Date.now();
                     return true;
                 }
@@ -460,6 +460,14 @@
                      * nickHtml/messageHtml are the escaped versions for HTML insertion. */
                     var rawNick = a;
                     var rawText = msg.replace(a + ': ', '');
+                    if (_lmChatSource !== 'replay' && (101 === caseof || 102 === caseof) &&
+                        window.LM && window.LM.chat && typeof window.LM.chat.isLegacyProtocolMessage === 'function' &&
+                        window.LM.chat.isLegacyProtocolMessage(rawText)) {
+                        if (typeof window.LM.chat.handleCommand === 'function') {
+                            try { window.LM.chat.handleCommand(rawText, rawNick, null, _lmChatSource === 'team'); } catch (eLc) { }
+                        }
+                        return;
+                    }
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
                     }

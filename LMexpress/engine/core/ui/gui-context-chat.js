@@ -604,21 +604,44 @@ function cancelContextOpen() {
     _lmCtxOpenTimer = null;
     _lmCtxOwner = null;
 }
+function captureContextOwner(sess, x, y) {
+    var au = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
+    return {
+        sess: sess,
+        seq: legendmod._connectSeq || 0,
+        sock: legendmod.socket || null,
+        ws: (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '',
+        life: legendmod._lmLife || 0,
+        mbKey: au ? String(au.slotId || 0) + ':' + String(au.gen || 0) + ':' + String(au.life || 0) + ':' + String(au.lifeGen || 0) : '',
+        quad: typeof legendmod.vnr === 'number' ? legendmod.vnr : -1,
+        clan: String((typeof application !== 'undefined' && application && application.lastSentClanTag) || ''),
+        mode: String(legendmod.gameMode || ''),
+        x: x,
+        y: y
+    };
+}
 function contextOwnerCurrent(o) {
     if (!o)
         return false;
     var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    if (curSess === 'practice' || curSess === 'replay' || !legendmod.play)
+    var canControl = typeof window.lmActiveUnit === 'function' ? !!window.lmActiveUnit(true) :
+        !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
+    if (curSess === 'practice' || curSess === 'replay' || !canControl)
         return false;
     if ((legendmod._connectSeq || 0) !== o.seq || (legendmod.socket || null) !== o.sock || curSess !== o.sess)
         return false;
-    if ((legendmod._lmLife || 0) !== o.life)
+    if ((!o.mbKey || o.mbKey.indexOf('1:') === 0) && (legendmod._lmLife || 0) !== o.life)
         return false;
     var curWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
     if (curWs !== o.ws)
         return false;
     var curQuad = typeof legendmod.vnr === 'number' ? legendmod.vnr : -1;
     if (curQuad !== o.quad)
+        return false;
+    var curClan = String((typeof application !== 'undefined' && application && application.lastSentClanTag) || '');
+    if (curClan !== o.clan)
+        return false;
+    if (String(legendmod.gameMode || '') !== o.mode)
         return false;
     if (typeof window.lmActiveUnit === 'function') {
         var curAu = window.lmActiveUnit(true);
@@ -660,29 +683,21 @@ function leftClickRun() {
 }
 /** @param {MouseEvent} evt */
 function openContextMenu(evt) {
-    /* not while the left or right button runs a hotkey (they were the mouse split / feed switches) */
+    /* not while the right button runs a hotkey (mouse feed/menu conflict) */
     var _lmHk = window.hotkeys || {};
     /* not in Practice or a replay: Attack, Fight and Run sent that world's point to the team relay,
      * which no teammate's server has (a practice position is never sent to teammates) */
     var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    if (_lmSess !== 'practice' && _lmSess !== 'replay' && legendmod.play && !$("#overlays:hover").length && !_lmHk['MOUSE LEFT'] && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
+    var _lmCtxCanControl = typeof window.lmActiveUnit === 'function' ? !!window.lmActiveUnit(true) :
+        !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
+    if (_lmSess !== 'practice' && _lmSess !== 'replay' && _lmCtxCanControl && !$("#overlays:hover").length && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
         var cx = legendmod.cursorX, cy = legendmod.cursorY;
         if (!Number.isFinite(cx) || !Number.isFinite(cy))
             return;
         evt.preventDefault();
         window._lmContextMenuX = cx;
         window._lmContextMenuY = cy;
-        var _lmCtxSeq = legendmod._connectSeq || 0;
-        var _lmCtxSock = legendmod.socket || null;
-        var _lmCtxWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
-        var _lmCtxLife = legendmod._lmLife || 0;
-        var _lmCtxQuad = typeof legendmod.vnr === 'number' ? legendmod.vnr : -1;
-        var _lmCtxAu = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
-        var _lmCtxMb = _lmCtxAu ? String(_lmCtxAu.slotId || 0) + ':' + String(_lmCtxAu.gen || 0) + ':' + String(_lmCtxAu.life || 0) + ':' + String(_lmCtxAu.lifeGen || 0) : '';
-        var captured = {
-            sess: _lmSess, seq: _lmCtxSeq, sock: _lmCtxSock, ws: _lmCtxWs,
-            life: _lmCtxLife, mbKey: _lmCtxMb, quad: _lmCtxQuad, x: cx, y: cy
-        };
+        var captured = captureContextOwner(_lmSess, cx, cy);
         if (typeof _lmCtxOpenTimer !== 'undefined' && _lmCtxOpenTimer !== null) {
             clearTimeout(_lmCtxOpenTimer);
             _lmCtxOpenTimer = null;
@@ -694,16 +709,7 @@ function openContextMenu(evt) {
         var tid = setTimeout(() => {
             if (typeof _lmCtxOpenTimer !== 'undefined' && _lmCtxOpenTimer === tid)
                 _lmCtxOpenTimer = null;
-            var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-            var curWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
-            var curQuad = typeof legendmod.vnr === 'number' ? legendmod.vnr : -1;
-            var curAu = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
-            var curMb = curAu ? String(curAu.slotId || 0) + ':' + String(curAu.gen || 0) + ':' + String(curAu.life || 0) + ':' + String(curAu.lifeGen || 0) : '';
-            var curOk = curSess !== 'practice' && curSess !== 'replay' && !!legendmod.play &&
-                (legendmod._connectSeq || 0) === _lmCtxSeq && (legendmod.socket || null) === _lmCtxSock &&
-                curSess === _lmSess && (legendmod._lmLife || 0) === _lmCtxLife &&
-                curWs === _lmCtxWs && curQuad === _lmCtxQuad && curMb === _lmCtxMb;
-            if (!curOk || (typeof _lmCtxOwner !== 'undefined' && _lmCtxOwner !== captured)) {
+            if (!contextOwnerCurrent(captured) || (typeof _lmCtxOwner !== 'undefined' && _lmCtxOwner !== captured)) {
                 if (typeof _lmCtxOwner !== 'undefined' && _lmCtxOwner === captured)
                     _lmCtxOwner = null;
                 return;

@@ -76,6 +76,7 @@
     "tools/hooks.ts",
     "tools/release.ts",
     "physics-lab/measure-replay.ts",
-    "physics-lab/test.ts"
+    "physics-lab/test.ts",
+    "tools/app-extension.ts"
   ]
 }

@@ -55,6 +55,8 @@ interface SwapUnit {
     connectionGeneration?: number | undefined;
     _lmHeld?: boolean;
     _lmSpawnHold?: (now?: number) => boolean;
+    _lmRespKind?: string;
+    _lmCancelAutoResp?: () => void;
     _lmAimPt?: { x: number; y: number; life: number; gen: number } | null;
     _lmLife?: number | undefined;
     _lmCentreLife?: number | undefined;
@@ -63,7 +65,7 @@ interface SwapUnit {
     _lmReadyFocusToken?: object | null;
     _lmWantFocusAt?: number;
     _lmFocusOnSpawn?: boolean;
-    _lmAutoRespTimer?: number;
+    _lmAutoRespTimer?: number | null;
     _lmLastSpawnReq?: number;
     _lmSpawnedOnce?: boolean;
     _lmHasSpawned?: boolean;
@@ -170,6 +172,12 @@ interface SwapCtx extends vm.Context {
         selectPlayer?(target: unknown, why?: string): boolean;
         setDeathMenuAt?(at: number): void;
         selectWhy?: string;
+        p1Pending(now?: number): boolean;
+        settleP1Focus(force?: boolean): boolean;
+        clearP1Focus(): void;
+        unitTo?(u: SwapUnit, next: number, why: string): boolean;
+        stateName?(p: unknown): string;
+        ST?: Record<string, number>;
     } & Parameters<typeof LCW.put>[0];
     LMEvents: { on(ev: string, fn: (d: SwapEvent) => void): void };
     Unit: new (n: number | { number: number; player: boolean }) => SwapUnit;
@@ -827,18 +835,25 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     const plays = p1Lobby(e.ctx);
     e.got.length = 0;
     const swP1 = e.ctx.application.multiboxback();
-    check('#118 two players, P1 dead in its lobby on an open socket, P2 alive: the switch key chooses P1 and presses Play once',
-        swP1 === true && !e.ctx.multiboxPlayerEnabled && plays.n === 1 && e.got.join() === '0<1' && u.respawns === 1, swP1 + ' ' + plays.n + ' ' + e.got.join());
+    check('#118 / #186 MB-R01 two players, P1 dead in its lobby on an open socket, P2 alive: Tab presses Play once and keeps controlling P2 until P1 spawns',
+        swP1 === true && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.lmMbPlayers.p1Pending() === true && plays.n === 1 && e.got.length === 0 && u.respawns === 1,
+        swP1 + ' focus=' + e.ctx.multiboxPlayerEnabled + ' pend=' + e.ctx.lmMbPlayers.p1Pending() + ' plays=' + plays.n + ' ' + e.got.join());
     const swBack = e.ctx.application.multiboxchange(), swAgain = e.ctx.application.multiboxchange();
-    check('    ... before its spawn: the key goes back to the living P2, then not to P1 again (its Play on the way: no second Play)',
-        swBack === true && swAgain === false && e.ctx.multiboxPlayerEnabled === 1 && plays.n === 1, swBack + ' ' + swAgain + ' ' + plays.n);
+    check('    ... before its spawn: P2 stays controlled with no other player to switch to, and no second Play is sent',
+        swBack === false && swAgain === false && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.lmMbPlayers.p1Pending() === true && plays.n === 1,
+        swBack + ' ' + swAgain + ' ' + plays.n);
     e.ctx.lmMbPlayers._lmP1Play!.at -= 15000;
     const swLate = e.ctx.application.multiboxchange();
-    check('    ... 15 s later, still dead on the same socket: the key may press Play again', swLate === true && !e.ctx.multiboxPlayerEnabled && plays.n === 2, swLate + ' ' + plays.n);
-    e.ctx.legendmod._lmLife = 2; e.ctx.multiboxPlayerEnabled = 1;
+    const pendBeforeSpawn = e.ctx.lmMbPlayers.p1Pending() === true && e.ctx.multiboxPlayerEnabled === 1;
+    e.ctx.legendmod.play = true;
+    const settled = e.ctx.lmMbPlayers.settleP1Focus();
+    check('    ... 15 s later, still dead on the same socket: Play pressed again while P2 stays active, then P1 takes focus once it actually spawns',
+        swLate === true && plays.n === 2 && pendBeforeSpawn && settled === true && !e.ctx.multiboxPlayerEnabled && e.got.join() === '0<1',
+        swLate + ' ' + plays.n + ' pend=' + pendBeforeSpawn + ' settled=' + settled + ' focus=' + e.ctx.multiboxPlayerEnabled);
+    e.ctx.legendmod.play = false; e.ctx.legendmod._lmLife = 2; e.ctx.multiboxPlayerEnabled = 1; e.got.length = 0;
     e.ctx.lmMbPlayers._lmP1Play!.at = Date.now();
     const swLife = e.ctx.application.multiboxchange();
-    check('    ... a new life since (spawned and died again): the Play of the old life holds nothing back', swLife === true && plays.n === 3, swLife + ' ' + plays.n);
+    check('    ... a new life since (spawned and died again): the Play of the old life holds nothing back', swLife === true && plays.n === 3 && e.ctx.multiboxPlayerEnabled === 1, swLife + ' ' + plays.n);
     /* bh17: the wall clock set back a minute after that Play (its stamp now in the future): the negative age
      * held every further Play back until the clock caught up; it now holds nothing back */
     e.ctx.multiboxPlayerEnabled = 1;
@@ -870,9 +885,12 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 afterAuto + ' ' + sw + ' ' + plays.n + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + e.got.join());
             e.ctx.lmMbPlayers._lmP1Play!.at -= 15000;
             const swLate = e.ctx.application.multiboxchange();
-            check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once', swLate === true && plays.n === 2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
+            const keptLate = e.ctx.multiboxPlayerEnabled === 1 && e.ctx.lmMbPlayers.p1Pending();
+            e.ctx.legendmod.play = true;
+            const settledLate2 = e.ctx.lmMbPlayers.settleP1Focus();
+            check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once (keeping P2 until P1 spawns)', swLate === true && plays.n === 2 && keptLate && settledLate2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
         } else {
-            check('    ... an auto-respawn that pressed no Play: the switch key chooses P1 and presses Play once', afterAuto === 0 && sw === true && plays.n === 1 && !e.ctx.multiboxPlayerEnabled, afterAuto + ' ' + sw + ' ' + plays.n);
+            check('    ... an auto-respawn that pressed no Play: the switch key chooses P1 and presses Play once (keeping P2 until P1 spawns)', afterAuto === 0 && sw === true && plays.n === 1 && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.lmMbPlayers.p1Pending(), afterAuto + ' ' + sw + ' ' + plays.n);
         }
     }
 }
@@ -899,7 +917,11 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         afterPlay + ' ' + sw1 + ' ' + f1 + ' ' + sw2 + ' ' + plays.n + ' ' + e.ctx.multiboxPlayerEnabled);
     if (e.ctx.lmMbPlayers._lmP1Play) e.ctx.lmMbPlayers._lmP1Play.at -= 15000;
     const swLate = e.ctx.application.multiboxchange();
-    check('    ... 15 s later, still dead on the same socket: the key chooses P1 and presses Play once', swLate === true && plays.n === 2 && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
+    const stillOnP2 = e.ctx.multiboxPlayerEnabled === 1 && e.ctx.lmMbPlayers.p1Pending() === true;
+    e.ctx.legendmod.play = true;
+    const settledLate = e.ctx.lmMbPlayers.settleP1Focus();
+    check('    ... 15 s later, still dead on the same socket: the key presses Play once, keeps P2 until P1 spawns, then moves focus to P1',
+        swLate === true && plays.n === 2 && stillOnP2 && settledLate && !e.ctx.multiboxPlayerEnabled, swLate + ' ' + plays.n);
     const a = env({ focus: null, mainAlive: true, units: 1, slots: true });
     a.ctx.defaultmapsettings = {};
     load(a.ctx);
@@ -1008,57 +1030,75 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     e.ctx.lmMbRemoveUnit(e.unit(1), 'removed');
     check('switch key to a dead unit while the main player lives: the menu goes; its removal shows none', hidden === 1 && e.ctx.menuShown === shown, hidden + ' / ' + (e.ctx.menuShown - shown));
 }
-/* #118 switch matrix: 2 to 6 players (P1 and 1-5 units in their slots), every alive / dead mix, every
- * player in focus, both directions (multiboxchange / multiboxback): the key goes to the next living
- * player in that direction ('switch', no spawn); only with no other one alive (the other of two dead,
- * only the focused one alive, nobody alive) it chooses the first dead one in that direction and asks
- * exactly one spawn (a unit's respawn, P1's Play); it waits (focus kept) while the focused player
- * lives, else takes the focus at once. One context per player count, the flags set again per case. */
+/* #118 + #186 MB-AR02 switch matrix: 2 to 6 players (P1 and 1-5 units in their slots), every alive / dead
+ * mix, every player in focus, both directions (multiboxchange / multiboxback), tested under both policies:
+ * (A) effective auto-respawn OFF (default): deliberate Tab chooses the first eligible dead slot in dir
+ *     ('switch-respawn', 1 spawn) and switches to a living slot only when no other dead slot is recoverable;
+ * (B) effective auto-respawn ON: switches to next living slot first, falling back to dead only when alone. */
 {
-    let cases = 0, recoveries = 0, live = 0;
+    let cases = 0, recoveries = 0, live = 0, casesAuto = 0, recoveriesAuto = 0, liveAuto = 0;
     const bad: string[] = [];
-    for (let n = 2; n <= 6; n++) {
-        const e = env({ focus: null, mainAlive: true, units: n - 1, slots: true });
-        const c = e.ctx, R = c.lmMbPlayers, us = c.spects.slice();
-        let plays = 0;
-        c.play = () => { plays++; };
-        for (let mask = 0; mask < (1 << n); mask++) {
-            for (let cur = 0; cur < n; cur++) {
-                for (const dir of [1, -1]) {
-                    const alive = (i: number): boolean => !!(mask & (1 << i));
-                    c.legendmod.play = alive(0); c.legendmod.socket = { readyState: 1 }; c.legendmod._lmLife = 1;
-                    us.forEach((u, j) => {
-                        u.active = alive(j + 1); u.cells = alive(j + 1) ? 1 : 0; u.socket = { readyState: 1 }; u.connectionOpened = true;
-                        u._lmLife = 1; u._lmDeadIdle = !alive(j + 1); u.respawns = 0; u._lmWantFocusAt = 0; u._lmFocusOnSpawn = false; u._lmFocusWait = 0;
-                        LCW.put(R, u);
-                    });
-                    R._lmP1Play = null; plays = 0;
-                    c.multiboxPlayerEnabled = cur ? us[cur - 1].number : null;
-                    let want = -1, wantLive = false;
-                    for (let k = 1; k < n && want < 0; k++) { const i = (cur + dir * k + n * k) % n; if (alive(i)) { want = i; wantLive = true; } }
-                    for (let k = 1; k < n && want < 0; k++) want = (cur + dir * k + n * k) % n;
-                    const ret = dir > 0 ? c.application.multiboxchange() : c.application.multiboxback();
-                    const focus = c.multiboxPlayerEnabled || 0, sends = us.map((u) => u.respawns);
-                    const totalResp = sends.reduce((a, b) => a + b, 0);
-                    let ok: boolean;
-                    if (wantLive) ok = ret === true && focus === (want ? us[want - 1].number : 0) && totalResp === 0 && plays === 0;
-                    else if (want === 0) ok = ret === true && focus === 0 && plays === 1 && totalResp === 0;
-                    else {
-                        const t = us[want - 1], keep = alive(cur);
-                        ok = ret === true && t.respawns === 1 && totalResp === 1 && plays === 0 &&
-                            (keep ? focus === (cur ? us[cur - 1].number : 0) && pendOf(c) === t : focus === t.number);
+    for (const autoPolicy of [false, true]) {
+        for (let n = 2; n <= 6; n++) {
+            const e = env({ focus: null, mainAlive: true, units: n - 1, slots: true });
+            const c = e.ctx, R = c.lmMbPlayers, us = c.spects.slice();
+            const dms = c.defaultmapsettings || (c.defaultmapsettings = {});
+            dms.autoResp = autoPolicy;
+            dms.mbAutoRespawn = autoPolicy;
+            let plays = 0;
+            c.play = () => { plays++; };
+            for (let mask = 0; mask < (1 << n); mask++) {
+                for (let cur = 0; cur < n; cur++) {
+                    for (const dir of [1, -1]) {
+                        const alive = (i: number): boolean => !!(mask & (1 << i));
+                        c.legendmod.play = alive(0); c.legendmod.socket = { readyState: 1 }; c.legendmod._lmLife = 1;
+                        us.forEach((u, j) => {
+                            u.active = alive(j + 1); u.cells = alive(j + 1) ? 1 : 0; u.socket = { readyState: 1 }; u.connectionOpened = true;
+                            u._lmLife = 1; u._lmDeadIdle = !alive(j + 1); u.respawns = 0; u._lmWantFocusAt = 0; u._lmFocusOnSpawn = false; u._lmFocusWait = 0;
+                            LCW.put(R, u);
+                        });
+                        R._lmP1Play = null; plays = 0;
+                        c.multiboxPlayerEnabled = cur ? us[cur - 1].number : null;
+                        let want = -1, wantLive = false;
+                        if (!autoPolicy) {
+                            for (let k = 1; k < n && want < 0; k++) { const i = (cur + dir * k + n * k) % n; if (!alive(i)) want = i; }
+                            for (let k = 1; k < n && want < 0; k++) { const i = (cur + dir * k + n * k) % n; if (alive(i)) { want = i; wantLive = true; } }
+                        } else {
+                            for (let k = 1; k < n && want < 0; k++) { const i = (cur + dir * k + n * k) % n; if (alive(i)) { want = i; wantLive = true; } }
+                            for (let k = 1; k < n && want < 0; k++) want = (cur + dir * k + n * k) % n;
+                        }
+                        const ret = dir > 0 ? c.application.multiboxchange() : c.application.multiboxback();
+                        const focus = c.multiboxPlayerEnabled || 0, sends = us.map((u) => u.respawns);
+                        const totalResp = sends.reduce((a, b) => a + b, 0);
+                        let ok: boolean;
+                        if (wantLive) ok = ret === true && focus === (want ? us[want - 1].number : 0) && totalResp === 0 && plays === 0;
+                        else if (want === 0) {
+                            const keep = alive(cur);
+                            ok = ret === true && plays === 1 && totalResp === 0 &&
+                                (keep ? focus === (cur ? us[cur - 1].number : 0) && c.lmMbPlayers.p1Pending() : focus === 0);
+                        }
+                        else {
+                            const t = us[want - 1], keep = alive(cur);
+                            ok = ret === true && t.respawns === 1 && totalResp === 1 && plays === 0 &&
+                                (keep ? focus === (cur ? us[cur - 1].number : 0) && pendOf(c) === t : focus === t.number);
+                        }
+                        if (!autoPolicy) {
+                            cases++;
+                            if (wantLive) live++; else recoveries++;
+                        } else {
+                            casesAuto++;
+                            if (wantLive) liveAuto++; else recoveriesAuto++;
+                        }
+                        if (!ok && bad.length < 5) bad.push('auto=' + autoPolicy + ' ' + n + 'p mask ' + mask.toString(2) + ' focus P' + (cur + 1) + ' dir ' + dir + ': want P' + (want + 1) + (wantLive ? ' live' : ' dead') +
+                            ', got ' + ret + ' focus ' + focus + ' resp ' + sends.join('') + ' plays ' + plays);
                     }
-                    cases++;
-                    if (wantLive) live++; else recoveries++;
-                    if (!ok && bad.length < 5) bad.push(n + 'p mask ' + mask.toString(2) + ' focus P' + (cur + 1) + ' dir ' + dir + ': want P' + (want + 1) + (wantLive ? ' live' : ' dead') +
-                        ', got ' + ret + ' focus ' + focus + ' resp ' + sends.join('') + ' plays ' + plays);
                 }
             }
+            us.forEach((u) => LCW.put(R, u));
         }
-        us.forEach((u) => LCW.put(R, u));
     }
-    check('#118 switch matrix 2-6 players (' + cases + ' cases: ' + live + ' to a living player without a spawn, ' + recoveries + ' recoveries with exactly one spawn request)',
-        !bad.length && cases === 1280 && recoveries === 80, bad.join(' | '));
+    check('#118 + #186 MB-AR02 switch matrix 2-6 players: dead-first when auto-respawn OFF (' + cases + ' cases, ' + recoveries + ' recoveries/' + live + ' live) & live-first when ON (' + casesAuto + ' cases, ' + recoveriesAuto + ' recoveries/' + liveAuto + ' live)',
+        !bad.length && cases === 1280 && recoveries > 80 && casesAuto === 1280 && recoveriesAuto === 80, bad.join(' | '));
 }
 /* #118 not recoverable by the key: a unit connecting, in its handshake or login, before its first life,
  * its first spawn or a respawn already asked for (manual or Background auto-respawn: joined, not sent
@@ -1120,6 +1160,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
 {
     const e = env({ focus: null, mainAlive: true, units: 1 });
     const c = e.ctx, R = c.lmMbPlayers;
+    c.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
     c.spects.length = 0;
     const tile = new c.Unit(1); tile.player = false; tile.tile = 0;
     c.spects.push(tile);
@@ -2014,7 +2055,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             const c = e.ctx as WaitCtx, p2 = e.unit(1);
             /* quiet: onclose logs 'closed' */
             (c as unknown as { console: unknown }).console = { log() { }, warn() { }, error: console.error };
-            vm.runInContext(gap + '\nvar defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: ' + String(o.auto) + ', mbSwitchAfterDeath: true };\n' +
+            vm.runInContext(gap + '\nvar defaultmapsettings = window.defaultmapsettings = { autoResp: ' + String(o.auto) + ', mbAutoRespawn: ' + String(o.auto) + ', mbSwitchAfterDeath: true };\n' +
                 'var Spect = { _lmNoUnitServer() { return false; }, _lmOffline() { return false; } }, WebSocket = { CONNECTING: 0, OPEN: 1 }, __gen = 1, __t = 0;\n' +
                 'var setTimeout = function () { return ++__t; }, clearTimeout = function () { };\n' +
                 'var _lmR = (class { ' + real.concat(holdReal).join('\n') + ' }).prototype;\n' +
@@ -2084,6 +2125,29 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         check('    ... its reconnect\'s hello spawns nothing; the switch key spawns it (switch-respawn, one request) and it lives',
             !holdHello && tabH === true && tabHWhy === 'switch-respawn' && sentOnTab === 1 && hp._lmHoldGuest === false && hp.active === true,
             [holdHello, tabH, tabHWhy, sentOnTab, hp._lmHoldGuest, hp.active].join(' / '));
+
+        /* #186 MB-AR01: all 4 (autoResp, mbAutoRespawn) pairs enforce global autoResp veto, abort pending auto timers,
+         * and block hello/login on un-acked prior spawns (_lmHasSpawned && !active) */
+        const comboResults: string[] = [];
+        for (const [ar, mbar] of [[false, false], [false, true], [true, false], [true, true]] as const) {
+            const sc = scene({ auto: false, lived: true });
+            const scDms = sc.c.defaultmapsettings || (sc.c.defaultmapsettings = {});
+            scDms.autoResp = ar;
+            scDms.mbAutoRespawn = mbar;
+            const u = sc.p2 as HoldUnit & { _lmSpawn(k: string): boolean; _lmDeadIdle?: boolean; _lmHasSpawned?: boolean; _lmLastSpawnReq?: number; _lmAutoRespFor?: unknown };
+            u.active = false;
+            u._lmDeadIdle = false; /* simulate prior un-acked spawn where _lmDeadIdle was cleared */
+            u._lmHasSpawned = true;
+            u._lmAutoRespFor = undefined;
+            sc.drop(); sc.connect();
+            const hSent = sc.hello();
+            const wantAuto = ar && mbar;
+            u._lmDeadIdle = true; u._lmLastSpawnReq = Date.now() - 60000;
+            const aSent = u._lmSpawn('auto');
+            comboResults.push([ar ? 1 : 0, mbar ? 1 : 0, hSent ? 1 : 0, aSent ? 1 : 0, wantAuto ? 1 : 0].join(':'));
+        }
+        check('#186 MB-AR01: all 4 autoResp/mbAutoRespawn combinations enforce global autoResp veto on hello & auto paths (even un-acked prior spawns)',
+            comboResults.join() === '0:0:0:0:0,0:1:0:0:0,1:0:0:0:0,1:1:1:1:1', comboResults.join());
     }
 }
 
@@ -2931,8 +2995,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         wfire('blur', { target: {} }); out();
         wfire('blur', { target: vm.runInContext('window', wc) }); out();
         wfire('mousemove', move); out();
-        const panSrc = block(rfSrc, 'if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play) {');
-        const pan = panSrc ? vm.runInNewContext('(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0; ' + panSrc + ' return LM._worldSpecPanX; })', {}) as (this: object, l: object, w: object, f: number) => number : null;
+        const panSrc = block(rfSrc, 'var _mbAlive = typeof lmMbLiving ===');
+        const pan = panSrc ? vm.runInNewContext('(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) as (this: object, l: object, w: object, f: number) => number : null;
         const panX = (pointerOut: boolean) => pan ? pan.call({ canvasWidth: 1920, canvasHeight: 1080 }, { _isWorldSpectating: true, isLegendWorld: true, play: false,
             clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: pointerOut }, { innerWidth: 1920, innerHeight: 1080 }, 1) : NaN;
         check('World Spectate: the pointer off the page or the window unfocused stops the cursor pan; another element\'s mouseout or a field\'s blur do not, the next mousemove pans again',
@@ -3026,8 +3090,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
 /* #137 gap 2, follow views: the real LM._lmFollowSync / _lmFollowWhere of spectator/spect-controller.js
  * with the real lmFollowPlan of spect/viewport-plan.js. Where Full Map is refused (Teams; a crowded
  * FFA by this connection's leaderboard) each own living player gets 1 or 4 free spectators centred on
- * it, at most LM_FOLLOW_MAX together in slot order; they follow it, stay 5 s after its death, close at
- * once when its socket goes, and close all where Full Map runs (FFA, few players) or with the option
+ * it, at most LM_FOLLOW_MAX together in slot order; they follow it, close on the next round after death or
+ * when its socket goes, and close all where Full Map runs (FFA, few players) or with the option
  * off. Spectator mode changes (a multibox start turns the in-game spectator off) never close them,
  * and they are no in-game spectator or Full Map tile. */
 {
@@ -3089,7 +3153,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     spects.push(p2);
     /* Teams, 4 per player: P1 and P2 get 4 each, centred on them, inside the map */
     let made = lmo._lmFollowSync(t);
-    const v1 = views('p1'), v2 = views('u2:5');
+    const v1 = views('p1:0'), v2 = views('u2:5:0');
     const cx = (vs: FView[]) => vs.reduce((a, v) => a + (v.staticX as number), 0) / vs.length;
     const cy = (vs: FView[]) => vs.reduce((a, v) => a + (v.staticY as number), 0) / vs.length;
     want('teams: 4 + 4 views opened', made === 8 && v1.length === 4 && v2.length === 4, { made, p1: v1.length, p2: v2.length });
@@ -3101,13 +3165,13 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* budget: a third player alive gets none (LM_FOLLOW_MAX 8, slot order); 1 per player: 3 views */
     spects.push(p3);
     made = lmo._lmFollowSync(t += 250);
-    want('budget: P3 gets no view over LM_FOLLOW_MAX', made === 0 && views().length === 8 && views('u3:1').length === 0, { made, n: views().length });
+    want('budget: P3 gets no view over LM_FOLLOW_MAX', made === 0 && views().length === 8 && views('u3:1:0').length === 0, { made, n: views().length });
     settings.spectFollowViews = 1;
     lmo._lmFollowSync(t += 250);
-    want('1 per player: one view each, centred on the player', views().length === 3 && views('p1').length === 1 && views('u3:1').length === 1 &&
-        views('u3:1')[0].staticX === -3000 && views('u3:1')[0].staticY === 2000, views().map((v) => [v._lmFollow!.key, v.staticX, v.staticY]));
+    want('1 per player: one view each, centred on the player', views().length === 3 && views('p1:0').length === 1 && views('u3:1:0').length === 1 &&
+        views('u3:1:0')[0].staticX === -3000 && views('u3:1:0')[0].staticY === 2000, views().map((v) => [v._lmFollow!.key, v.staticX, v.staticY]));
     /* follows its player past LM_FOLLOW_STEP only; clamped inside the map at its edge */
-    const one = views('p1')[0];
+    const one = views('p1:0')[0];
     lmo.viewXTrue = 20; lmo._lmFollowSync(t += 250);
     const still = one.staticX === 0;
     lmo.viewXTrue = 1500; lmo._lmFollowSync(t += 250);
@@ -3115,21 +3179,38 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     lmo.viewXTrue = 7000; lmo.viewYTrue = -7000; lmo._lmFollowSync(t += 250);
     want('clamped: the view stays inside the map at its corner', Math.abs((one.staticX as number) - (half - viewW / 2)) < 1e-6 && Math.abs((one.staticY as number) + (half - viewH / 2)) < 1e-6, [one.staticX, one.staticY]);
     lmo.viewXTrue = 0; lmo.viewYTrue = 0;
-    /* death: the views stay 5 s where the player was, then close; a lost socket closes them at once */
+    /* death: close on the first round, without waiting 5 s; surviving views stay. */
     p2.active = false;
-    const p2v = views('u2:5')[0];
-    lmo._lmFollowSync(t += 4000);
-    const kept = views('u2:5').length === 1 && !p2v.closed;
-    lmo._lmFollowSync(t += 1100);
-    want('death: views kept 5 s, then closed', kept && views('u2:5').length === 0 && p2v.closed, { kept });
+    const p2v = views('u2:5:0')[0];
+    lmo._lmFollowSync(t += 250);
+    want('death: views close on first round, survivors stay', views('u2:5:0').length === 0 && p2v.closed && views('p1:0').length === 1 && views('u3:1:0').length === 1);
     p2.active = true;
     lmo._lmFollowSync(t += 250);
-    const reopened = views('u2:5').length === 1;
-    const p3v = views('u3:1')[0];
+    const reopened = views('u2:5:0').length === 1;
+    const p3v = views('u3:1:0')[0];
     p3.open = false;
     lmo._lmFollowSync(t += 250);
-    want('respawn reopens; a disconnect closes at once', reopened && p3v.closed && views('u3:1').length === 0, { reopened });
+    want('respawn reopens; a disconnect closes at once', reopened && p3v.closed && views('u3:1:0').length === 0, { reopened });
     p3.open = true;
+    lmo._lmFollowSync(t += 250);
+    /* #186 MB-R06: immediate life-aware retirement on confirmed death before next 250 ms round,
+     * preserving Full Map tiles, in-game spectator and surviving players' follow views */
+    const p2Life1 = p2 as FUnit & { _lmLife?: number };
+    p2Life1._lmLife = 1;
+    lmo._lmFollowSync(t += 250);
+    const fmTile: FView & { closed?: boolean } = { staticX: 0, staticY: 0, player: false, tile: 0, closed: false, closeConnection() { this.closed = true; } };
+    const igKeep: FView & { ingame?: boolean; closed?: boolean } = { staticX: 0, staticY: 0, player: false, tile: null, ingame: true, closed: false, closeConnection() { this.closed = true; } };
+    spects.push(fmTile, igKeep);
+    const retired = (lmo as unknown as { _lmFollowRetire(k: string): number })._lmFollowRetire('u2:5:1');
+    p2Life1._lmLife = 2; p2.active = true;
+    lmo._lmFollowSync(t += 250);
+    want('MB-R06: immediate retirement closes only dead life before tick and fresh life gets its own key',
+        retired === 1 && views('u2:5:1').length === 0 && views('u2:5:2').length === 1 &&
+        views('p1:0').length === 1 && views('u3:1:0').length === 1 && !fmTile.closed && !igKeep.closed,
+        { retired, v21: views('u2:5:1').length, v22: views('u2:5:2').length });
+    spects.splice(spects.indexOf(fmTile), 1);
+    spects.splice(spects.indexOf(igKeep), 1);
+    p2Life1._lmLife = 0;
     lmo._lmFollowSync(t += 250);
     /* spectator modes keep them (the in-game spectator off at a multibox start, Full Map tries) */
     lmo._lmSpecSetMode('ingame');
@@ -3156,7 +3237,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const before = views();
     lmo._lmFollowSync(t += 250);
     want('off: all closed, the round stopped', before.length === 3 && before.every((v) => v.closed) && views().length === 0 && ticks.join() === 'remove' && !lmo._lmFollowTick, { n: before.length, ticks });
-    check('#137 gap 2 follow views (real _lmFollowSync, lmFollowPlan): 1 or 4 per own player where Full Map is refused, budget, re-target, death linger, disconnect, modes, FFA, off',
+    check('#137 gap 2 follow views (real _lmFollowSync, lmFollowPlan): 1 or 4 per own player where Full Map is refused, budget, re-target, death cleanup, disconnect, modes, FFA, off',
         bad.length === 0, bad.join('; '));
 }
 
@@ -5574,6 +5655,378 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             f.ctx.multiboxPlayerEnabled === 2 && f.got.join() === '1<0,2<1' && f.ctx.menuHidden === 0,
             JSON.stringify({ focus: f.ctx.multiboxPlayerEnabled, got: f.got, hidden: f.ctx.menuHidden }));
     }
+}
+
+/* #186 NO FOCUS: window blur displays NO FOCUS and suspends P1/Multibox mouse control without triggering
+ * Pause or blocking internal HUD clicks, Pause, Autoplay, inactive Multibox modes, or Full Map / Spectate. */
+{
+    /* 1. app-spectator-controls.js: ignores child element blur, toggles _lmWindowBlur on window blur/focus without pausing, refreshes cursor on focus */
+    const scSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-spectator-controls.js'), 'utf8');
+    const scOn: Record<string, Array<(e?: unknown) => void>> = {};
+    const scState = { hudVisible: false, hudText: '', cursorRefreshed: 0, pauseCalled: 0 };
+    const scApp: Record<string, unknown> = { pause: false, setPause() { scState.pauseCalled++; } };
+    const scCtx: Record<string, unknown> = {
+        console,
+        application: scApp,
+        ogario: { pause: false },
+        legendmod: { play: true, multiBoxPlayerExists: false, getCursorPosition() { scState.cursorRefreshed++; } },
+        $: (s: string) => s === '#pause-hud' ? { length: 1, text: (t: string) => { scState.hudText = t; }, show: () => { scState.hudVisible = true; }, hide: () => { scState.hudVisible = false; } } : { length: 0 },
+        lmT: (k: string) => k,
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        addEventListener: (t: string, fn: (e?: unknown) => void) => { (scOn[t] = scOn[t] || []).push(fn); }
+    };
+    scCtx.window = scCtx;
+    vm.createContext(scCtx);
+    vm.runInContext(scSrc, scCtx);
+    const scWin = vm.runInContext('window', scCtx);
+    (scOn['blur'] || []).forEach((f) => f({ target: { id: 'chat-input' } })); /* internal element blur must NOT show NO FOCUS */
+    const ignoreInnerBlur = !scApp._lmWindowBlur && !scState.hudVisible;
+    (scOn['blur'] || []).forEach((f) => f({ target: scWin }));
+    const winBlurOk = scApp._lmWindowBlur === true && scState.hudVisible === true && scState.hudText === 'settings.noFocus' && scApp.pause === false && scState.pauseCalled === 0;
+    (scOn['focus'] || []).forEach((f) => f({ target: scWin }));
+    const winFocusOk = scApp._lmWindowBlur === false && scState.hudVisible === false && scState.cursorRefreshed === 1;
+
+    /* 2. world-init.js: mousemove ignored while blurred, 40ms P1 tick suspended while blurred (Pause/Autoplay/Spectate keep ticking), focus mousedown updates coords without LMB scanTrick */
+    const wiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'world-init.js'), 'utf8');
+    const wiOn: Record<string, Array<(e: Record<string, unknown>) => void>> = {};
+    let wiTickFn: () => void = () => { };
+    let wiCursorUpdates = 0, wiLmbCalls: boolean[] = [], wiSentPos = 0;
+    const wiApp: Record<string, unknown> = { _lmWindowBlur: false, play: true, pause: false, _lmLastCursorAt: 0, sendPosition() { wiSentPos++; } };
+    const wiLm: Record<string, unknown> = {
+        clientX: 100, clientY: 100, play: true, pause: false, _lmLastCursorAt: 0,
+        getCursorPosition() { wiCursorUpdates++; },
+        setScanTrickLMB(v: boolean) { wiLmbCalls.push(v); },
+        releaseScanTrickInput() { }, stopLineSplit() { },
+        sendPosition() { wiSentPos++; }
+    };
+    const wiCtx: Record<string, unknown> = {
+        console, navigator: { userAgent: 'Chrome' }, performance: { now: () => 1 },
+        document: { body: {}, addEventListener() { } },
+        legendmod: wiLm, application: wiApp, autoPlay: false, multiboxPlayerEnabled: 0, multiboxFollowMouse: false,
+        lmMbFocused: () => wiLm,
+        lmNetTick: { RANK_MAIN: 0, add: (fn: () => void) => { wiTickFn = fn; return 1; }, remove() { } },
+        addEventListener: (t: string, fn: (e: Record<string, unknown>) => void) => { (wiOn[t] = wiOn[t] || []).push(fn); },
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    wiCtx.window = wiCtx;
+    vm.createContext(wiCtx);
+    vm.runInContext(wiSrc2, wiCtx);
+    (wiLm.init as () => void).call(wiLm);
+    wiApp._lmWindowBlur = true; wiLm.play = true; wiLm.pause = false;
+    (wiOn['mousemove'] || []).forEach((f) => f({ clientX: 999, clientY: 888, isTrusted: true }));
+    const moveBlockedWhileBlur = wiLm.clientX === 100 && wiLm.clientY === 100 && wiCursorUpdates === 0;
+    wiTickFn();
+    const tickBlockedWhileBlur = wiSentPos === 0;
+    wiLm.pause = true; wiTickFn(); wiLm.pause = false;
+    wiCtx.autoPlay = true; wiTickFn(); wiCtx.autoPlay = false;
+    wiLm.play = false; wiTickFn(); wiLm.play = true;
+    const exceptionsRunWhileBlur = wiSentPos === 3;
+    (wiOn['mousedown'] || []).forEach((f) => f({ button: 0, clientX: 320, clientY: 240 })); /* focus click records coords without LMB scan trick */
+    const focusClickOk = wiLm.clientX === 320 && wiLm.clientY === 240 && wiCursorUpdates === 1 && wiLmbCalls.length === 0;
+    wiApp._lmWindowBlur = false;
+    (wiOn['mousemove'] || []).forEach((f) => f({ clientX: 400, clientY: 300, isTrusted: true }));
+    wiTickFn();
+    const restoredOnFocus = wiLm.clientX === 400 && wiCursorUpdates === 2 && wiSentPos === 4;
+
+    /* 3. ws-aim-auth.js: P1 sends nothing on blurred periodic, returns heldAim on blurred action, keeps Pause/Autoplay/Spectate/Inactive P1 intact */
+    const waSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-aim-auth.js'), 'utf8');
+    let waSent: Array<[number, number]> = [];
+    const waApp: Record<string, unknown> = { _lmWindowBlur: false };
+    const waLm: Record<string, unknown> = {
+        play: true, pause: false, socket: {}, _connectSeq: 1, _lmLife: 1, protocolKey: 9,
+        cursorX: 250, cursorY: 350, viewXTrue: 100, viewYTrue: 200, targetX: 111, targetY: 222,
+        vector: [[false, false]], vnr: 0, serverType: 'agario', integrity: false,
+        isSocketOpen: () => true, _lmConnIs: () => true, translateX: (x: number) => x, translateY: (y: number) => y,
+        createView: (n: number) => new DataView(new ArrayBuffer(n)),
+        sendMessage: (v: DataView) => { waSent.push([v.getInt32(1, true), v.getInt32(5, true)]); return true; }
+    };
+    const waCtx: Record<string, unknown> = {
+        console, DataView, ArrayBuffer, Date, Number, Math,
+        legendmod: waLm, application: waApp, autoPlay: false, multiboxPlayerEnabled: 0, multiboxFollowMouse: false,
+        lockPosition: false, followStraight: false,
+        userBots: { startedBots: false, isAlive: false },
+        lmAimBackpressure: () => false,
+        lmMbInactiveMode: () => 'stay',
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    waCtx.window = waCtx;
+    vm.createContext(waCtx);
+    vm.runInContext(waSrc, waCtx);
+    const sendPos = waLm.sendPosition as (c?: unknown, t?: unknown, sc?: unknown, p?: boolean, fa?: boolean) => unknown;
+    sendPos.call(waLm, undefined, undefined, undefined, false, false); /* seed held aim while focused */
+    waApp._lmWindowBlur = true;
+    waLm.cursorX = 9999; waLm.cursorY = 8888;
+    const p1PerRet = sendPos.call(waLm, undefined, undefined, undefined, true, false);
+    const p1ActRet = sendPos.call(waLm, undefined, undefined, undefined, false, true);
+    const p1BlockedBlur = waSent.length === 1 && p1PerRet === false && p1ActRet === 'held';
+    waLm.pause = true; sendPos.call(waLm, undefined, undefined, undefined, false, false); waLm.pause = false;
+    waCtx.autoPlay = true; sendPos.call(waLm, { x: 55, y: 66 }, null, false, false, false); waCtx.autoPlay = false;
+    waCtx.multiboxPlayerEnabled = 1; sendPos.call(waLm, undefined, undefined, undefined, false, false); waCtx.multiboxPlayerEnabled = 0;
+    const waNonMouseIntact = waSent.length === 4;
+    waApp._lmWindowBlur = false;
+    waLm.cursorX = 500; waLm.cursorY = 600;
+    sendPos.call(waLm, undefined, undefined, undefined, false, false);
+    const waResumed = waSent.length === 5 && waSent[4]![0] === 500 && waSent[4]![1] === 600;
+
+    /* 4. spect/unit-send.js: _lmAimSend suspends active Multibox unit mouse steering while blurred, resumes on focus, leaves inactive/paused/spectator intact */
+    const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-send.js'), 'utf8');
+    function UsCtor() { }
+    UsCtor.prototype = {};
+    const usSent: Array<[number, number]> = [];
+    const usApp: Record<string, unknown> = { _lmWindowBlur: false };
+    const usLm: Record<string, unknown> = { cursorX: 777, cursorY: 888, pause: false, dance: false, lineSplitActive: false };
+    const usCtx: Record<string, unknown> = {
+        console, Number, Math, Date,
+        Spect: UsCtor, legendmod: usLm, application: usApp,
+        followStraight: false, lockPosition: false, multiboxPlayerEnabled: 1, multiboxFollowMouse: false,
+        lmNetTick: { add: () => 1, remove() { }, RANK_SPECT: 1 },
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    usCtx.window = usCtx;
+    vm.createContext(usCtx);
+    vm.runInContext(usSrc, usCtx);
+    const uUnit = Object.assign(new (UsCtor as unknown as { new(): Record<string, unknown> })(), {
+        player: true, active: true, number: 1, playerX: 100, playerY: 200, _lmLife: 1, _lmCentreLife: 1,
+        transformReady: () => true, _lmCentreOk: () => true,
+        convertX: (x: number) => x, convertY: (y: number) => y,
+        rawToWorldX: (x: number) => x, rawToWorldY: (y: number) => y,
+        sendPosition: (x: number, y: number) => { usSent.push([x, y]); return true; }
+    });
+    const aimSendFn = uUnit._lmAimSend as () => boolean;
+    usApp._lmWindowBlur = true;
+    const mbBlockedBlur = aimSendFn.call(uUnit) === false && usSent.length === 0;
+    usLm.pause = true; const mbPausedOk = aimSendFn.call(uUnit) === true && usSent.length === 1; usLm.pause = false;
+    uUnit.player = false; const mbSpecOk = aimSendFn.call(uUnit) === true && usSent.length === 2; uUnit.player = true;
+    usApp._lmWindowBlur = false;
+    const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 3 && usSent[2]![0] === 777 && usSent[2]![1] === 888;
+
+    check('#186 NO FOCUS: blur suspends P1/Multibox mouse control without false inner-HUD blur, LMB focus click leak, Pause activation, or stopping Pause/Autoplay/Inactive/Spectate',
+        ignoreInnerBlur && winBlurOk && winFocusOk &&
+        moveBlockedWhileBlur && tickBlockedWhileBlur && exceptionsRunWhileBlur && focusClickOk && restoredOnFocus &&
+        p1BlockedBlur && waNonMouseIntact && waResumed &&
+        mbBlockedBlur && mbPausedOk && mbSpecOk && mbResumed,
+        JSON.stringify({
+            ignoreInnerBlur, winBlurOk, winFocusOk,
+            moveBlockedWhileBlur, tickBlockedWhileBlur, exceptionsRunWhileBlur, focusClickOk, restoredOnFocus,
+            p1BlockedBlur, waNonMouseIntact, waResumed,
+            mbBlockedBlur, mbPausedOk, mbSpecOk, mbResumed
+        }));
+}
+
+/* #186 MB-VP01/02 & MB-GO02: dead P1/unit excluded from viewports & stale P1 World Spectate pan suppressed while P2 lives; P2 spawn holds dead P1 */
+{
+    const r2Src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-2d-map.js'), 'utf8');
+    const eachViewSym = sourceAst.symbols(r2Src, 'render-2d-map.js').members('_lmEachView');
+    const emitted: string[] = [];
+    const r2Lm = {
+        multiBoxPlayerExists: true, play: false,
+        srvViewMinX: 0, srvViewMinY: 0, srvViewMaxX: 100, srvViewMaxY: 100,
+        srvViewTime: Date.now(), _lmBorderKX: 1, _lmBorderKY: 1
+    };
+    const r2Ctx: Record<string, unknown> = {
+        console, Number, Date, Object,
+        defaultSettings: { bordersColor: '#fff' },
+        LM: r2Lm,
+        legendmod: r2Lm,
+        spects: [
+            { number: 1, player: true, active: false, playerCellIDs: [5], playerX: 10, playerY: 10, playerSize: 100 },
+            { number: 2, player: true, active: true, playerCellIDs: [6], playerX: 200, playerY: 200, playerSize: 100 }
+        ],
+        lmMbSlotOf: (sp: { number: number }) => sp.number + 1,
+        lmMbSlotColor: () => '#0f0',
+        lmMbMainHeld: () => false,
+        lmServerViewSize: () => [500, 500],
+        lmPlayerViewScale: () => 1
+    };
+    r2Ctx.window = r2Ctx;
+    vm.createContext(r2Ctx);
+    vm.runInContext('var obj = ({ ' + eachViewSym + ', _lmConnFoodBoxes: function() { return {}; } });', r2Ctx);
+    (r2Ctx.obj as { _lmEachView(fn: (n: string) => void): void })._lmEachView((n) => emitted.push(n));
+    const vpOk = emitted.length === 1 && emitted[0] === 'P3 est.';
+
+    /* Dead P1 with _isWorldSpectating does NOT pan/override camera while lmMbLiving() > 0 */
+    const rfPan = block(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8').replace(/\r\n/g, '\n'),
+        'var _mbAlive = typeof lmMbLiving ===');
+    let panAlive = NaN, panAllDead = NaN;
+    if (rfPan) {
+        const panTest = vm.runInNewContext('(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {}) as
+            (this: object, l: object, w: object, liv: () => number, f: number) => number;
+        const makeLm = () => ({ _isWorldSpectating: true, isLegendWorld: true, play: false, clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: false });
+        panAlive = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 1, 1);
+        panAllDead = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 0, 1);
+    }
+
+    /* P1 dying before P2 spawns: unit-own holds dead P1 cleanly on P2's own-cell activation */
+    const uoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-own.js'), 'utf8');
+    const uoState = { resets: 0, held: false, retired: 0 };
+    const uoCtx: Record<string, unknown> = {
+        console: { log() { }, warn() { } }, Date, Number,
+        Spect: { prototype: {} },
+        mainPlayerDeadMbActive: false,
+        profiles: [],
+        lmUnitProfileIdx: () => 0,
+        lmSpectIdx: () => ({ push() { } }),
+        legendmod: {
+            gameMode: ':ffa',
+            play: false, playerCellsMulti: [],
+            _lmGameOverCard: { retire() { uoState.retired++; } },
+            _lmWorldReset: (scope: string) => { if (scope === 'main-only') uoState.resets++; }
+        },
+        application: { _lmMmView: { at: 999 } },
+        lmMbPlayers: {
+            ST: { ALIVE: 'alive' },
+            unitCan: () => true,
+            setMainHeld: (v: boolean) => { uoState.held = v; uoCtx.mainPlayerDeadMbActive = v; }
+        },
+        lmCellIndex: { push() { } },
+        loadMultiCellSkin() { },
+        lmTimeAlive() { },
+        lmMbPlayerEvent() { },
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    uoCtx.window = uoCtx;
+    vm.createContext(uoCtx);
+    vm.runInContext(uoSrc, uoCtx);
+    const uoFn = (uoCtx.Spect as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn;
+    const uoInst: Record<string, unknown> = {
+        number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
+        _lmOwnsId: () => true,
+        getOwnPlayerCells: () => [],
+        _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
+    };
+    uoFn.call(uoInst, { id: 101, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
+    const uoMmAt = (uoCtx.application as { _lmMmView: { at: number } })._lmMmView.at;
+    const lateSpawnHoldsOk = uoInst.active === true && uoState.resets === 1 && uoState.held === true && uoState.retired === 1 && uoMmAt === 0;
+
+    check('#186 MB-VP01/02 + render-frame + unit-own: dead P1 & inactive unit excluded from _lmEachView, stale world-spectate pan skipped while unit lives, P2 spawn holds dead P1',
+        vpOk && panAlive === 0 && panAllDead > 0 && lateSpawnHoldsOk,
+        JSON.stringify({ emitted, vpOk, panAlive, panAllDead, lateSpawnHoldsOk }));
+}
+
+/* #186 MB-R01..R05 focused lifecycle regression coverage */
+{
+    /* MB-R01 superseding P1 pending focus when user chooses P3, and immediate switch when no survivor lives */
+    const e3 = env({ focus: 1, mainAlive: true, units: 2, slots: true });
+    p1Lobby(e3.ctx);
+    e3.unit(1).active = true;
+    const u3 = e3.unit(2);
+    u3.active = false; u3.socket = { readyState: 1 }; u3.connectionGeneration = 1; u3.connectionOpened = true; u3.player = true;
+    e3.ctx.defaultmapsettings = { autoResp: false, mbAutoRespawn: false };
+    e3.ctx.application.mbSelectPlayer(1); /* Tab/roster asks dead P1 to spawn while P2 lives */
+    const p2Kept = e3.ctx.multiboxPlayerEnabled === 1 && e3.ctx.lmMbPlayers.p1Pending() === true;
+    e3.ctx.application.mbSelectPlayer(3); /* user supersedes with P3 before P1 spawns */
+    e3.ctx.legendmod.play = true;
+    const settledAfterSupersede = e3.ctx.lmMbPlayers.settleP1Focus();
+    const eNoSurv = env({ focus: 1, mainAlive: false, units: 1, slots: true });
+    p1Lobby(eNoSurv.ctx);
+    eNoSurv.unit(1).active = false;
+    eNoSurv.ctx.application.mbSelectPlayer(1);
+    check('#186 MB-R01: living survivor keeps control while P1 spawns, supersede cancels P1 focus claim, dead-only switches immediately',
+        p2Kept && !settledAfterSupersede && eNoSurv.ctx.multiboxPlayerEnabled === null,
+        JSON.stringify({ p2Kept, settledAfterSupersede, noSurvFocus: eNoSurv.ctx.multiboxPlayerEnabled }));
+
+    /* MB-R02: disabling autoResp or mbAutoRespawn cancels pending auto-respawn timers and immediately syncs DEAD_IDLE (0 stateDrift) */
+    const e02 = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    const u02 = e02.unit(1);
+    const ST02 = e02.ctx.lmMbPlayers.ST!;
+    u02.socket = { readyState: 1 }; u02.connectionOpened = true; u02.connectionGeneration = 1; u02.reconnectTimer = null;
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.CONNECTING, 'add');
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.LOBBY, 'socket open');
+    u02.active = true; u02._lmHasSpawned = true; u02._lmLife = 1;
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.ALIVE, 'own cell');
+    u02.active = false; u02._lmDeadIdle = false; u02._lmRespKind = 'auto'; u02._lmAutoRespTimer = 999;
+    u02._lmCancelAutoResp = () => { u02._lmAutoRespTimer = null; u02._lmRespKind = ''; };
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.RESPAWN_REQUESTED, 'death');
+    e02.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
+    const menuSrc = fs.readFileSync('LMexpress/engine/core/app/app-menu.js', 'utf8');
+    const setSettingsBody = sourceAst.symbols(menuSrc, 'app-menu.js').symbol('setSettings');
+    const menuRec = e02.ctx as unknown as Record<string, unknown>;
+    menuRec.lmEffectiveAutoRespawn = () => (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).autoResp && (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).mbAutoRespawn;
+    menuRec.LM_SETTINGS_DEFAULTS = { autoResp: false, mbAutoRespawn: false };
+    menuRec.lmSettingValue = (_k: string, v: unknown) => v;
+    menuRec.ogario = {};
+    menuRec.lmT = (k: string) => k;
+    vm.runInContext('var appMenuTest = { setAutoResp() {}, _lmOptionUi() {}, _lmSettingsSaveSoon() {}, saveSettings() {},\n' + setSettingsBody + ' };', e02.ctx);
+    (menuRec.appMenuTest as { setSettings(id: string, val: boolean): void }).setSettings('autoResp', false);
+    const driftAfterCancel = e02.ctx.lmMbPlayers.stateDrift();
+    const stateAfterCancel = e02.ctx.lmMbPlayers.stateName!(u02);
+    check('#186 MB-R02: disabling Auto-respawn cancels pending auto-respawn timer and syncs unit back to DEAD_IDLE with 0 drift',
+        u02._lmAutoRespTimer === null && u02._lmRespKind === '' && stateAfterCancel === 'DEAD_IDLE' && driftAfterCancel === 0,
+        JSON.stringify({ timer: u02._lmAutoRespTimer, stateAfterCancel, driftAfterCancel }));
+
+    /* MB-R03: partial multibox death still emits gameStats once while suppressing modal, even if P2 dies afterward */
+    const mrSrc = fs.readFileSync('LMexpress/engine/core/ui/match-results.js', 'utf8');
+    const emittedStats: Array<Record<string, unknown>> = [];
+    let modalCreated = 0, scopeMode: 'unit' | 'all' = 'unit';
+    const mrLm: Record<string, unknown> = {
+        _connectSeq: 7, socket: {}, _lmLife: 3, _lmPartialDeathLife: 3, play: false
+    };
+    const mrCtx: Record<string, unknown> = {
+        window: null, legendmod: mrLm,
+        defaultmapsettings: { gameOverStats: true, autoResp: false },
+        lmDeathScope: () => scopeMode,
+        LMEvents: { _has: () => true, emit: (_ev: string, d: Record<string, unknown>) => emittedStats.push(d) },
+        lmT: (k: string) => k,
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        document: { createElement: () => { modalCreated++; return { innerHTML: '', firstChild: {} }; }, getElementById: () => null, body: { appendChild() { } } },
+        setTimeout, clearTimeout
+    };
+    mrCtx.window = mrCtx;
+    vm.createContext(mrCtx);
+    vm.runInContext(mrSrc, mrCtx);
+    const statsPayload = { playersEaten: 2, topPosition: 4, highestMass: 1200, finalMass: 900, timeTotal: 45 };
+    (mrLm as { showSessionStats(u: unknown): void }).showSessionStats(statsPayload);
+    scopeMode = 'all'; /* P2 died before delayed retry or duplicate packet */
+    (mrLm as { showSessionStats(u: unknown): void }).showSessionStats(statsPayload);
+    check('#186 MB-R03: partial multibox death still emits gameStats once per life without opening Game Over modal, even after last survivor dies',
+        emittedStats.length === 1 && (emittedStats[0].highestMass === 1200) && modalCreated === 0,
+        JSON.stringify({ emitted: emittedStats.length, modalCreated }));
+
+    /* MB-R05: running EL death cinematic is immediately cancelled when P2 first own cell activates in _lmAdoptOwn */
+    const fxSrc = fs.readFileSync('LMexpress/engine/core/render/render-pixi-deathfx.js', 'utf8');
+    let clearedRects = 0;
+    const fxCtx: Record<string, unknown> = {
+        window: null, document: { createElement: () => ({ getContext: () => ({}) }) },
+        defaultmapsettings: {}, legendmod: { expandingLandSprites: {} },
+        drawRender: { overlayCanvas: { width: 100, height: 100 }, overlayCtx: { clearRect: () => { clearedRects++; } } },
+        requestAnimationFrame: () => 0, Date, Math, Array, Object, Number, String, Boolean
+    };
+    fxCtx.window = fxCtx;
+    vm.createContext(fxCtx);
+    vm.runInContext(fxSrc, fxCtx);
+    fxCtx._elDeathVisual = { active: true, startTime: 100, duration: 1500 };
+    fxCtx._screenShakeStart = 100;
+    fxCtx._elDeathUiLockedUntil = Date.now() + 2000;
+    const uo05Ctx: Record<string, unknown> = {
+        window: null, Spect: function () { }, spects: [],
+        legendmod: { play: false, _lmWorldReset() { } },
+        lmMbPlayers: { setMainHeld() { } },
+        drawRender: fxCtx.drawRender,
+        lmClearElDeathEffects: fxCtx.lmClearElDeathEffects,
+        lmSpectIdx: () => ({ push() { } }),
+        lmCellIndex: { push() { } },
+        loadMultiCellSkin() { },
+        lmTimeAlive() { },
+        lmMbPlayerEvent() { },
+        profiles: [],
+        lmUnitProfileIdx: () => 0,
+        lmSetMbUnit() { }, _elGameOverStatsTimer: 123, clearTimeout() { },
+        application: { _lmMmView: { at: 50 }, showMenu() { } },
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        Date, Math, Array, Object, Number
+    };
+    uo05Ctx.window = uo05Ctx;
+    vm.createContext(uo05Ctx);
+    vm.runInContext(fs.readFileSync('LMexpress/engine/spect/unit-own.js', 'utf8'), uo05Ctx);
+    const uo05Inst: Record<string, unknown> = {
+        number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
+        _lmOwnsId: () => true, getOwnPlayerCells: () => [],
+        _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
+    };
+    (uo05Ctx.Spect as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn.call(uo05Inst, { id: 202, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
+    check('#186 MB-R05: P2 activation immediately cancels running Expanding Land death visual, screen shake, overlay canvas and UI lock',
+        fxCtx._elDeathVisual === null && fxCtx._screenShakeStart === 0 && fxCtx._elDeathUiLockedUntil === 0 && clearedRects === 1,
+        JSON.stringify({ vis: fxCtx._elDeathVisual, shake: fxCtx._screenShakeStart, lock: fxCtx._elDeathUiLockedUntil, clearedRects }));
 }
 
 {

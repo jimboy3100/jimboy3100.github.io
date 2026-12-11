@@ -66,6 +66,7 @@ const pages: Record<string, string[]> = {
     'knowledge/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
     '404.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
     'LMmobile/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
+    'LMexpress/mobileApp/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
     'developers/videoskins.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-public-media.js'],
     'Lc/rules.html': ['css/website/clan-book-fonts.css'],
     'Lc/members.html': ['css/website/help-normalize.css', 'css/website/public-legacy-fonts.css'],
@@ -128,6 +129,7 @@ const { CODES } = i18nLib;
 const translationPages = [
     '404.html',
     'LMexpress/addons/expanding-land-description.html',
+    'LMexpress/mobileApp/index.html',
     'LMexpress/olddeals.html',
     'LMexpress/utils/LcHistory/LcHistory.html',
     'LMmobile/index.html',

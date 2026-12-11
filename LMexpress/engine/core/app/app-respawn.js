@@ -544,7 +544,7 @@
              * auto-respawn" decides for it as for the units (the Multibox preset leaves auto-respawn
              * on: P1 respawned by itself after every death). Selecting it still spawns it (_lmMbFocus). */
             var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
-            if (mbUnits && mbUnits.length && defaultmapsettings.mbAutoRespawn !== true) {
+            if (mbUnits && mbUnits.length && !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true))) {
                 return;
             }
             this.setAutoResp();

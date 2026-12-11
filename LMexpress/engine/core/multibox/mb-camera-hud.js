@@ -247,6 +247,8 @@ function lmSessionType() {
     for (i = 0; own && i < own.length; i++)
         if (own[i] && !own[i].removed)
             return 'live';
+    if (typeof lmMbLiving === 'function' && lmMbLiving() > 0)
+        return 'live';
     if (LM._isWorldSpectating)
         return 'worldSpectate';
     if (LM.isSpectateEnabled || LM.isFreeSpectate)

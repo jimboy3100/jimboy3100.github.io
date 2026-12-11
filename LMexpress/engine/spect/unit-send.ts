@@ -150,6 +150,10 @@
                 if (this.player === true && !this._lmCentreOk()) return false;
                 return this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
             }
+            /* #186 NO FOCUS: suspend active Multibox mouse steering while window is unfocused */
+            if (this.player === true && !lined && window.application && window.application._lmWindowBlur) {
+                return false;
+            }
             /* orientation not verified: the cursor would go out through a guessed (maybe mirrored)
              * transform and steer the unit away from it; it holds on its own centre (exact: that
              * centre comes from its own raw positions through the same transform) */

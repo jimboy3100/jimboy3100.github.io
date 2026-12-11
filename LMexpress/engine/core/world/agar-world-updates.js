@@ -637,12 +637,6 @@
                 if (!this._lmWuSame(_txSock, _txSeq, _txWorld))
                     return;
             }
-            /* the quest box's counts of this game (economy/quests.js): an eat of the main player's
-             * own cell; one flag check while the box does not run */
-            if (window._lmQuestHudOn && eaterID && !_victimWasPlayer && this === window.legendmod && !victimID.isEjected &&
-                (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
-                this._lmQuestHudEat(victimID.isFood ? 'f' : victimID.isVirus ? 'v' : 'c');
-            }
             /* LMEvents 'merge': one of my cells ate another of mine (counted only while a script
              * listens or splitMergeSound is enabled; reported by calculatePlayerMassAndPosition) */
             if (_victimWasPlayer && eaterID && (window.LMEvents._has('merge') || defaultmapsettings.splitMergeSound) && (eaterID.isPlayerCell ||

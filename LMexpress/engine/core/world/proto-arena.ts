@@ -295,6 +295,13 @@
                  * a leftover flag showed the card on a later death with the setting off */
                 window._forceGameOverStats = false;
 
+                /* A partial Multibox death must never queue the session-ending card, while still emitting gameStats (#186 MB-R03). */
+                var _lmPartialScope = (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') ||
+                    (typeof legendmod !== 'undefined' && legendmod && legendmod._lmPartialDeathLife !== undefined && legendmod._lmPartialDeathLife === (+legendmod._lmLife || 0));
+                if (_lmPartialScope) {
+                    if (!legendmod || !legendmod.play) this.showSessionStats(_gameOverStatsData);
+                    return;
+                }
 
                 var _isElGameOver =
                     typeof legendmod !==
@@ -413,7 +420,12 @@
                         window._elPendingGameSessionStatsForced = false;
                         window._forceGameOverStats = false;
 
-                        if (conn.play || (!defaultmapsettings.gameOverStats && !forced)) return;
+                        var _lmDelayedPartial = (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') ||
+                            (conn._lmPartialDeathLife !== undefined && conn._lmPartialDeathLife === (+conn._lmLife || 0));
+                        if (conn.play || _lmDelayedPartial || (!defaultmapsettings.gameOverStats && !forced)) {
+                            if (!conn.play && _lmDelayedPartial) conn.showSessionStats(data);
+                            return;
+                        }
                         if (!defaultmapsettings.autoResp && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
                             if (!owns()) return;
                             $('#overlays').stop(true, true).show();

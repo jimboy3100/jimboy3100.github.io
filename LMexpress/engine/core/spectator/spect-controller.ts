@@ -290,7 +290,8 @@
          * not fit any more gets 1, then none (slot order, not the player in control: a Tab never moves
          * views between players). A living player's views follow its centre: a view is moved once its
          * place is LM_FOLLOW_STEP off (its tile tick sends the new target at once, _lmTileTick); a dead
-         * player's stay where it died for LM_FOLLOW_LINGER_MS (5 s) and close then; a unit whose
+         * player's views close on the next round; the last valid centre of a living player may be held
+         * for LM_FOLLOW_LINGER_MS. A unit whose
          * socket is not open (lost, reconnecting, removed) or a player gone closes its views at once.
          * Off, or Full Map not refused here (_lmFollowWhere): every follow view closes. Its state is
          * its own (the views' _lmFollow, _lmFollowSeen of this connection, _lmFollowRetryAt): no Full
@@ -312,12 +313,12 @@
                 var left = typeof LM_FOLLOW_MAX === 'number' ? LM_FOLLOW_MAX : 8;
                 /* P1's own centre (viewXTrue / viewYTrue, as lmPlayerPoint's main player): playerX / playerY is
                  * the camera, which follows the player you control or the middle of the players */
-                left -= _lmFollowNote(want, seen, 'p1', this.play && this.playerCells && this.playerCells.length > 0, this.viewXTrue, this.viewYTrue, per, left, now);
+                if (this.play) left -= _lmFollowNote(want, seen, 'p1:' + (+this._lmLife || 0), !!(this.playerCells && this.playerCells.length > 0), this.viewXTrue, this.viewYTrue, per, left, now);
                 for (var slot = 2; slot <= 6; slot++) {
                     for (i = 0; i < list.length; i++) {
                         var u = list[i];
-                        if (!u || u.player !== true || u.slotId !== slot || u._lmRemoved || !u.isSocketOpen()) continue;
-                        left -= _lmFollowNote(want, seen, 'u' + slot + ':' + u.slotEpoch, u.active === true && u._lmCentreOk(), u.playerX, u.playerY, per, left, now);
+                        if (!u || u.player !== true || u.slotId !== slot || u._lmRemoved || !u.isSocketOpen() || u.active !== true) continue;
+                        left -= _lmFollowNote(want, seen, 'u' + slot + ':' + u.slotEpoch + ':' + (+u._lmLife || 0), u._lmCentreOk(), u.playerX, u.playerY, per, left, now);
                         break;
                     }
                 }
@@ -377,6 +378,30 @@
         _lmFollowKick() {
             if (this._lmFollowTick || !_lmFollowPer() || typeof lmNetTick === 'undefined' || typeof addFollowSpectator !== 'function') return;
             this._lmFollowTick = lmNetTick.add(() => { this._lmFollowSync(); }, LM_FOLLOW_TICK_MS, lmNetTick.RANK_TILE);
+        },
+        /* #186 MB-R06: immediately close follow views bound to a dead or disconnected player's life.
+         * Full Map tiles (tile != null) and in-game spectator (_lmFollow === undefined) are never touched. */
+        _lmFollowRetire(keyPrefix?: string): number {
+            if (!keyPrefix) return 0;
+            var closed = 0, seen = this._lmFollowSeen;
+            var matches = function (k: string): boolean {
+                return k === keyPrefix || k.indexOf(keyPrefix + ':') === 0;
+            };
+            if (seen) {
+                var followSeen = seen;
+                followSeen.forEach(function (_v, k) {
+                    if (matches(k)) followSeen.delete(k);
+                });
+            }
+            lmSpects.retain(function (s) {
+                var f = s && s._lmFollow;
+                if (f === undefined) return true;
+                if (!matches(f.key)) return true;
+                _lmSpecClose(s);
+                closed++;
+                return false;
+            }, 'follow retire');
+            return closed;
         }
     });
     /* the follow views' round (ms), how far a view's place moves before it is sent again (world
@@ -388,7 +413,7 @@
         return v === 4 ? 4 : v === 1 ? 1 : 0;
     }
     /* One player's round: alive with a centre, its views follow it (seen: its world centre, now);
-     * not alive, they stay where it was for LM_FOLLOW_LINGER_MS; then, or never seen alive on this
+     * a living player with a temporarily unavailable centre stays at its last place for LM_FOLLOW_LINGER_MS; then, or never seen alive on this
      * connection, it has none. Its count: per while left allows, else 1, else 0. Returns it. */
     function _lmFollowNote(want: Map<string, number>, seen: Map<string, LmFollowSeen>, key: string, alive: boolean,
         px: number, py: number, per: number, left: number, now: number): number {

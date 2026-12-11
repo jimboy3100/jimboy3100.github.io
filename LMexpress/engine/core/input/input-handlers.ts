@@ -700,9 +700,9 @@
         /* HUD icons are <a> links (fullscreen, targeting, rotate...): with a mouse button bound,
          * clicking them also split or fed */
         if (_lmMT.closest && _lmMT.closest('a, label, .switchery')) return;
-        /* the chat box (its text, nicks, scrollbar rail), the chat input box and the chat popups: a click
-         * there to read or select split or fed with the left button bound (the game around them keeps it) */
-        if (_lmMT.closest && _lmMT.closest('#chat-box, #message-box, #toast-container > .toast')) return;
+        /* the chat box (its text, nicks, scrollbar rail), the chat input box, chat popups, and the
+         * right-click tactical context menu: clicking there must not trigger MOUSE LEFT hotkeys */
+        if (_lmMT.closest && _lmMT.closest('#chat-box, #message-box, #toast-container > .toast, .context-menu-default, .context-menu-blue')) return;
         /* while spectating a left click on a player cell follows it (from the follow camera or World
          * Spectate it switches to free spectate first) and a click on empty space stops; nothing
          * happens while playing (a phone tap goes the same way, LMmobile) */

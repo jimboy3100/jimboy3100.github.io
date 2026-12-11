@@ -25,6 +25,9 @@ function legendAiQuality() {
     assert.equal(tools.interactiveAction("Open translation tool")?.id, "translate");
     assert.equal(tools.interactiveAction("Open sharing tools")?.id, "share");
     assert.equal(tools.interactiveAction("Open visual settings lab")?.id, "visual");
+    assert.equal(tools.interactiveAction("Review my hotkey bindings")?.id, "hotkeyReview");
+    assert.equal(tools.interactiveAction("Open release notes")?.id, "releases");
+    assert.equal(tools.interactiveAction("Open screenshot help")?.id, "screenshot");
     assert.equal(tools.interactiveAction("Open practice coach")?.id, "practice");
     assert.equal(tools.interactiveAction("Open guided troubleshooting")?.id, "support");
     assert.equal(tools.interactiveAction('execute arbitrary JavaScript'), undefined);
@@ -47,6 +50,25 @@ function legendAiQuality() {
     assert(tools.followupActions('How do I install Legend Mod?').some(a => a.id === 'install'));
     assert.equal(tools.followupActions('capital of Antarctica').length, 0);
     const settingSchema = JSON.parse(read('knowledge/settings.json'));
+    const controlsSchema = JSON.parse(read('knowledge/controls.json'));
+    const hotkeyExport = { ogarioHotkeys: { SPACE: 'hk-split', Q: 'hk-doubleSplit', 'MOUSE LEFT': 'hk-split', ENTER: 'hk-chatMessage', 'spec-messageKey': 'ENTER', 'spec-freeSpectate': 'Q', private: 'private-value' }, ogarioSettings: { stickyCell: true }, legendSettings: { note1: 'private-note' } };
+    const reviewed = tools.reviewHotkeyMap(hotkeyExport, controlsSchema);
+    assert.equal(reviewed.bound, 3);
+    assert.equal(reviewed.ignored, 1);
+    assert.equal(reviewed.chatMismatch, false);
+    assert.equal(reviewed.stickyMouse, true);
+    assert.deepEqual(reviewed.rows.find(r => r.id === 'hk-split')?.keys, ['SPACE', 'MOUSE LEFT']);
+    assert.equal(reviewed.rows.find(r => r.id === 'hk-doubleSplit')?.state, 'same');
+    assert(!JSON.stringify(reviewed).includes('private-'));
+    assert.equal(tools.reviewHotkeyMap({ ogarioHotkeys: { ENTER: 'hk-split', 'spec-messageKey': 'ENTER' } }, controlsSchema)?.chatMismatch, true);
+    assert.equal(tools.reviewHotkeyMap({ ogarioHotkeys: { W: 'hk-split' } }, controlsSchema)?.rows.find(r => r.id === 'hk-feed')?.state, 'occupied');
+    assert.equal(tools.reviewHotkeyMap({ ogarioHotkeys: [] }, controlsSchema), null);
+    assert.equal(tools.releaseVersion('3.709'), 3709);
+    assert.equal(tools.releaseVersion('3.709x'), null);
+    assert.equal(tools.releaseVersion(null), null);
+    assert(tools.screenshotFileAllowed('image/png', 1024));
+    assert(!tools.screenshotFileAllowed('image/svg+xml', 1024));
+    assert(!tools.screenshotFileAllowed('image/jpeg', 2097153));
     assert.equal(Object.keys(tools.visualDefaults(settingSchema)).length, 9);
     assert.deepEqual(tools.visualPatch(settingSchema, { showMass: false, showGrid: true, noNames: true, unrelated: true, rainbowFood: 'bad' }), { noNames: true, showMass: false });
     assert.deepEqual(tools.visualPatch({}, { showMass: false }), {});
@@ -3471,7 +3493,7 @@ check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity
     assert.match(histHtml, /youtube-nocookie\.com\/embed\/t1aCrp0vyZc/, 'WEB-063: privacy-friendly deferred YouTube embeds');
     assert(!/<a><br>/.test(histHtml), 'WEB-063: malformed closing anchors fixed');
     const indexHtml = readRepo('index.html');
-    assert.match(indexHtml, /View iOS App source/, 'WEB-019: accurate iOS source label');
+    assert.match(indexHtml, /href="\/LMexpress\/mobileApp\/"[^>]*>.*Install iOS App/, 'WEB-019: easy iOS install page link');
     assert.match(indexHtml, /build-typescript\.js --write/, 'WEB-018: modern TS build step in Quick start');
 });
 check('#132 batch 2a: Themes download (WEB-042..045) & Skin Rotator hardening (WEB-005..015)', () => {
@@ -5099,7 +5121,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[0]);
         assert.equal(toolsInTray().length, 6);
         press(choiceList.children[choiceList.children.length - 1]);
-        assert.equal(toolsInTray().length, 21);
+        assert.equal(toolsInTray().length, 24);
         press(choiceList.children[choiceList.children.length - 1]);
         assert.equal(toolsInTray().length, 6);
         for (let i = 0; i < 4; i++) {

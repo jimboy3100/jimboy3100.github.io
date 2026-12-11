@@ -3330,11 +3330,11 @@ let fmInflateProbe = () => Promise.resolve();
         reset(L, 'agario');
     }
 }
-/* #146 Tab 01: a listener can replace the session within one eat event, before quest and
- * recording bookkeeping. Preserve the normal notification and suppress only obsolete effects. */
+/* #146 Tab 01: a listener can replace the session within one eat event, before recording
+ * bookkeeping. Preserve the normal notification and suppress only obsolete effects. */
 {
-    const oldEvents = L.g.LMEvents, oldLive = L.g._lmRecLive, oldRec = L.g._lmRecEv, oldHud = L.g._lmQuestHudOn;
-    const oldFollow = L._lmSpecCellEaten, oldSpec = L._lmSpecCell, oldQuest = L._lmQuestHudEat;
+    const oldEvents = L.g.LMEvents, oldLive = L.g._lmRecLive, oldRec = L.g._lmRecEv;
+    const oldFollow = L._lmSpecCellEaten, oldSpec = L._lmSpecCell;
     const eatEvents = L._lmWuEatEvents;
     try {
         for (const mode of ['normal', 'follow', 'kill']) {
@@ -3342,32 +3342,28 @@ let fmInflateProbe = () => Promise.resolve();
             L.socket = {};
             L._connectSeq = 1;
             L._lmSpecCell = {};
-            let kills = 0, quests = 0, recs = 0;
+            let kills = 0, recs = 0;
             const swap = () => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
             L._lmSpecCellEaten = () => { if (mode === 'follow')
                 swap(); };
-            L._lmQuestHudEat = () => { quests++; };
             L.g.LMEvents = { _has: (n) => n === 'kill', emit(n) { if (n === 'kill') {
                     kills++;
                     if (mode === 'kill')
                         swap();
                 } } };
-            L.g._lmQuestHudOn = true;
             L.g._lmRecLive = true;
             L.g._lmRecEv = () => { recs++; };
             eatEvents.call(L, 1, { isPlayerCell: true, size: 100 }, 2, { size: 80, targetNick: 'Victim' }, false, 80);
-            check('#146 re-audit: eat effects belong to the original session (' + mode + ')', mode === 'normal' ? kills === 1 && quests === 1 && recs === 1 :
-                kills === (mode === 'kill' ? 1 : 0) && quests === 0 && recs === 0);
+            check('#146 re-audit: eat effects belong to the original session (' + mode + ')', mode === 'normal' ? kills === 1 && recs === 1 :
+                kills === (mode === 'kill' ? 1 : 0) && recs === 0);
         }
     }
     finally {
         L.g.LMEvents = oldEvents;
         L.g._lmRecLive = oldLive;
         L.g._lmRecEv = oldRec;
-        L.g._lmQuestHudOn = oldHud;
         L._lmSpecCellEaten = oldFollow;
         L._lmSpecCell = oldSpec;
-        L._lmQuestHudEat = oldQuest;
         delete L.socket;
         delete L._connectSeq;
         reset(L, 'agario');

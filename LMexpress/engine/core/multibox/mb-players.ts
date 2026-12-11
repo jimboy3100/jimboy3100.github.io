@@ -194,6 +194,25 @@ function lmDeathScope(unit: number): 'unit' | 'all' {
     return 'all';
 }
 window.lmDeathScope = lmDeathScope;
+/** Single owner of the effective automatic respawn policy (#186 MB-R04): global autoResp must be true,
+ * and whenever any multibox slot is attached, mbAutoRespawn must also be true.
+ * @returns {boolean} */
+function lmEffectiveAutoRespawn(): boolean {
+    var ms: Partial<LmSettingsValues> = (typeof defaultmapsettings !== 'undefined' && defaultmapsettings) || {};
+    if (ms.autoResp !== true) return false;
+    var hasMb = false;
+    if (typeof spects !== 'undefined' && spects && spects.length) {
+        for (var i = 0; i < spects.length; i++) {
+            var s = spects[i];
+            if (s && s.player === true && !s._lmRemoved) { hasMb = true; break; }
+        }
+    }
+    if (!hasMb && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.count === 'function') {
+        hasMb = lmMbPlayers.count() > 1;
+    }
+    return hasMb ? ms.mbAutoRespawn === true : true;
+}
+window.lmEffectiveAutoRespawn = lmEffectiveAutoRespawn;
 /** A player of ours alive: the main client while it plays (LM.play); a spect.js connection only
  * as a playing unit (player) with a life (active). A Full Map or in-game spectator never is,
  * whatever its active flag.
@@ -914,6 +933,34 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         var lm = window.legendmod;
         if (lm) reg._lmP1Play = { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
     }
+    /** Pending focus choice for dead P1 while a living multibox survivor keeps control (#186 MB-R01). */
+    function noteP1Focus(): void {
+        var lm = window.legendmod;
+        if (lm) reg._lmP1Focus = { gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
+    }
+    function clearP1Focus(): void {
+        reg._lmP1Focus = null;
+    }
+    function p1Pending(now?: number): boolean {
+        var f = reg._lmP1Focus, lm = window.legendmod;
+        if (!f || !lm || lm.play) return false;
+        now = now || Date.now();
+        var age = now - f.at;
+        if (age < 0 || age >= 25000 || f.gen !== (+(lm._connectSeq || 0) || 0) || f.life !== (+lm._lmLife || 0)) {
+            reg._lmP1Focus = null;
+            return false;
+        }
+        return true;
+    }
+    function settleP1Focus(force?: boolean): boolean {
+        var f = reg._lmP1Focus, lm = window.legendmod;
+        if (!f) return false;
+        reg._lmP1Focus = null;
+        if (!lm || (!lm.play && !force)) return false;
+        var age = Date.now() - f.at;
+        if (age < 0 || age >= 25000 || f.gen !== (+(lm._connectSeq || 0) || 0)) return false;
+        return selectPlayer(null, 'chosen');
+    }
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
      * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'
      * (Tab, middle click, the pad: mbSelectAdjacent, to a living player: never a spawn),
@@ -1012,6 +1059,10 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.selectPlayer = selectPlayer;
     reg.switchRecoverable = switchRecoverable;
     reg.noteP1Play = noteP1Play;
+    reg.noteP1Focus = noteP1Focus;
+    reg.clearP1Focus = clearP1Focus;
+    reg.p1Pending = p1Pending;
+    reg.settleP1Focus = settleP1Focus;
     reg.setMainHeld = setMainHeld;
     reg.mainHeldWhy = reg.mainHeldWhy || '';
     reg.setDeathMenuAt = setDeathMenuAt;

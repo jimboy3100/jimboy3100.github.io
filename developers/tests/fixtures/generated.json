@@ -100,6 +100,29 @@
       "fix": "run: node developers/skins/build-registry.js"
     },
     {
+      "id": "app-extension",
+      "outputs": [
+        "apps/android/legendmod-android/app/src/main/assets/extension/content.js",
+        "apps/android/legendmod-android/app/src/main/assets/extension/texts.js",
+        "apps/android/legendmod-android/app/src/main/assets/extension/writer.js",
+        "apps/ios/LegendMod/Resources/extension/content.js",
+        "apps/ios/LegendMod/Resources/extension/texts.js",
+        "apps/ios/LegendMod/Resources/extension/writer.js"
+      ],
+      "inputs": [
+        "LMexpress/extension/content.js",
+        "LMexpress/extension/texts.js",
+        "LMexpress/extension/writer.js",
+        "developers/tools/app-extension.ts",
+        "developers/tools/app-extension.js"
+      ],
+      "check": [
+        "developers/tools/app-extension.js",
+        "--check"
+      ],
+      "fix": "run: node developers/tools/packaging/app-extension.js to sync apps/android and apps/ios bundled extension scripts from LMexpress/extension"
+    },
+    {
       "id": "extension-zip",
       "outputs": [
         "LMexpress/LegendExpressExtension.zip",
@@ -1152,7 +1175,8 @@
         "developers/bench/perf-budget.js",
         "developers/tools/release.js",
         "developers/physics-lab/measure-replay.js",
-        "developers/physics-lab/test.js"
+        "developers/physics-lab/test.js",
+        "developers/tools/app-extension.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1208,7 +1232,8 @@
         "developers/bench/perf-budget.ts",
         "developers/tools/release.ts",
         "developers/physics-lab/measure-replay.ts",
-        "developers/physics-lab/test.ts"
+        "developers/physics-lab/test.ts",
+        "developers/tools/app-extension.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1711,6 +1736,7 @@
       "edits": [
         "404.html",
         "LMexpress/addons/expanding-land-description.html",
+        "LMexpress/mobileApp/index.html",
         "LMexpress/olddeals.html",
         "LMexpress/utils/LcHistory/LcHistory.html",
         "LMmobile/index.html",

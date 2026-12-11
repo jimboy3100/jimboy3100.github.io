@@ -1,0 +1,105 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/build-ios.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    name: Build Unsigned LegendMod IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest available Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release iphoneos app
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project LegendMod.xcodeproj \
+            -scheme LegendMod \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA
+        working-directory: apps/ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/LegendMod.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/extension/chrome_shim_ios.js"
+          test -f "$APP_PATH/extension/content.js"
+          rm -rf build/ipa-stage
+          mkdir -p build/ipa-stage/Payload
+          cp -R "$APP_PATH" build/ipa-stage/Payload/LegendMod.app
+          cd build/ipa-stage
+          zip -qry ../LegendMod-iOS.ipa Payload
+          ls -lh ../LegendMod-iOS.ipa
+
+      - name: Upload LegendMod-iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegendMod-iOS
+          path: apps/ios/build/LegendMod-iOS.ipa
+          retention-days: 30
+
+      - name: Publish IPA to LMexpress/mobileApp and update AltStore feed
+        run: |
+          cp apps/ios/build/LegendMod-iOS.ipa LMexpress/mobileApp/LegendMod-iOS.ipa
+          node -e '
+            const fs = require("fs");
+            const ipaPath = "LMexpress/mobileApp/LegendMod-iOS.ipa";
+            const feedPath = "LMexpress/mobileApp/altstore.json";
+            const size = fs.statSync(ipaPath).size;
+            const feed = JSON.parse(fs.readFileSync(feedPath, "utf8"));
+            if (Array.isArray(feed.apps) && feed.apps[0] && Array.isArray(feed.apps[0].versions) && feed.apps[0].versions[0]) {
+              feed.apps[0].versions[0].size = size;
+              feed.apps[0].versions[0].date = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+              feed.apps[0].versions[0].downloadURL = "https://github.com/jimboy3100/jimboy3100.github.io/" + "raw/refs/heads/master/" + ipaPath;
+            }
+            fs.writeFileSync(feedPath, JSON.stringify(feed, null, 2) + "\n");
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add LMexpress/mobileApp/LegendMod-iOS.ipa LMexpress/mobileApp/altstore.json
+          if ! git diff --cached --quiet; then
+            git commit -m "mobileApp: publish LegendMod-iOS.ipa"
+            git push
+          fi
+
+      - name: Publish rolling ios-latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-latest
+          name: LegendMod iOS (v3.3.0)
+          body: Unsigned LegendMod iOS IPA (`ml.legendmod.ios` v3.3.0). Install with AltStore, SideStore, or Sideloadly.
+          prerelease: true
+          make_latest: true
+          files: apps/ios/build/LegendMod-iOS.ipa

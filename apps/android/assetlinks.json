@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "land.expanding.twa",
+        "sha256_cert_fingerprints": ["9D:C3:5E:2A:47:8F:70:80:41:D7:29:30:76:AE:49:F7:6A:F8:EB:8A:86:14:2C:C4:5C:62:70:89:4B:E4:73:58"]
+      }
+    }]
