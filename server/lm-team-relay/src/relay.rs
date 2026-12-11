@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -95,10 +96,115 @@ struct RelayInner {
     servers: HashMap<String, HashSet<u32>>,
 }
 
+const TIMING_SAMPLE_EVERY: u8 = 64;
+
+thread_local! {
+    static TIMING_TICK: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Default)]
+struct TimingTotals {
+    count: AtomicU64,
+    total_ns: AtomicU64,
+    max_ns: AtomicU64,
+}
+
+#[derive(Clone, Copy)]
+pub struct TimingSnapshot {
+    pub count: u64,
+    pub total_ns: u64,
+    pub max_ns: u64,
+}
+
+impl TimingTotals {
+    fn record(&self, elapsed: Duration) {
+        let ns = elapsed.as_nanos().min(u128::from(u64::MAX)) as u64;
+        self.total_ns.fetch_add(ns, Ordering::Relaxed);
+        self.max_ns.fetch_max(ns, Ordering::Relaxed);
+        self.count.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn snapshot(&self) -> TimingSnapshot {
+        TimingSnapshot {
+            count: self.count.load(Ordering::Relaxed),
+            total_ns: self.total_ns.load(Ordering::Relaxed),
+            max_ns: self.max_ns.load(Ordering::Relaxed),
+        }
+    }
+}
+
+#[derive(Default)]
+struct ProcessingDiagnostics {
+    processing: TimingTotals,
+    lock_wait: TimingTotals,
+    lock_hold: TimingTotals,
+}
+
+impl ProcessingDiagnostics {
+    fn sample(&self) -> Option<ProcessingSample<'_>> {
+        // Per-worker sampling avoids an additional contended counter on every packet.
+        let selected = TIMING_TICK.with(|tick| {
+            let previous = tick.get();
+            tick.set(previous.wrapping_add(1));
+            previous % TIMING_SAMPLE_EVERY == 0
+        });
+        selected.then(|| ProcessingSample {
+            diagnostics: self,
+            started: Instant::now(),
+        })
+    }
+}
+
+struct ProcessingSample<'a> {
+    diagnostics: &'a ProcessingDiagnostics,
+    started: Instant,
+}
+
+impl<'a> ProcessingSample<'a> {
+    fn lock(&self) -> LockSample<'a> {
+        LockSample {
+            diagnostics: self.diagnostics,
+            waiting_since: Instant::now(),
+            acquired_at: None,
+        }
+    }
+}
+
+impl Drop for ProcessingSample<'_> {
+    fn drop(&mut self) {
+        self.diagnostics.processing.record(self.started.elapsed());
+    }
+}
+
+struct LockSample<'a> {
+    diagnostics: &'a ProcessingDiagnostics,
+    waiting_since: Instant,
+    acquired_at: Option<Instant>,
+}
+
+impl LockSample<'_> {
+    fn acquired(&mut self) {
+        self.acquired_at = Some(Instant::now());
+    }
+}
+
+impl Drop for LockSample<'_> {
+    fn drop(&mut self) {
+        if let Some(acquired) = self.acquired_at {
+            let released = Instant::now();
+            // The caller declares this timer before the mutex guard, so the guard
+            // has already been released here, including on early returns.
+            self.diagnostics.lock_wait.record(acquired.duration_since(self.waiting_since));
+            self.diagnostics.lock_hold.record(released.duration_since(acquired));
+        }
+    }
+}
+
 pub struct RelayState {
     started_at: Instant,
     admin_key_hash: Option<[u8; 32]>,
     inner: Mutex<RelayInner>,
+    processing_diagnostics: ProcessingDiagnostics,
 }
 
 struct ClientGuard {
@@ -121,6 +227,9 @@ pub struct HealthSnapshot {
     pub rejected_rate: u64,
     pub dropped_outbound: u64,
     pub uptime_sec: u64,
+    pub processing: TimingSnapshot,
+    pub lock_wait: TimingSnapshot,
+    pub lock_hold: TimingSnapshot,
 }
 
 impl RelayState {
@@ -137,6 +246,7 @@ impl RelayState {
         Self {
             started_at: Instant::now(),
             admin_key_hash,
+            processing_diagnostics: ProcessingDiagnostics::default(),
             inner: Mutex::new(RelayInner {
                 next_pid: 1,
                 active_connections: 0,
@@ -162,20 +272,40 @@ impl RelayState {
             rejected_rate: g.rejected_rate,
             dropped_outbound: g.dropped_outbound,
             uptime_sec: self.started_at.elapsed().as_secs(),
+            processing: self.processing_diagnostics.processing.snapshot(),
+            lock_wait: self.processing_diagnostics.lock_wait.snapshot(),
+            lock_hold: self.processing_diagnostics.lock_hold.snapshot(),
         }
     }
 
     pub fn health_json(&self) -> String {
         let h = self.health();
         format!(
-            "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},\"dropped_outbound\":{},\"uptime_sec\":{}}}",
+            concat!(
+                "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},",
+                "\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},",
+                "\"dropped_outbound\":{},\"uptime_sec\":{},\"timing_sample_every\":{},",
+                "\"processing_samples\":{},\"processing_ns_total\":{},\"processing_ns_max\":{},",
+                "\"lock_wait_samples\":{},\"lock_wait_ns_total\":{},\"lock_wait_ns_max\":{},",
+                "\"lock_hold_samples\":{},\"lock_hold_ns_total\":{},\"lock_hold_ns_max\":{}}}"
+            ),
             h.connections,
             h.rooms,
             h.rejected_per_ip,
             h.rejected_capacity,
             h.rejected_rate,
             h.dropped_outbound,
-            h.uptime_sec
+            h.uptime_sec,
+            TIMING_SAMPLE_EVERY,
+            h.processing.count,
+            h.processing.total_ns,
+            h.processing.max_ns,
+            h.lock_wait.count,
+            h.lock_wait.total_ns,
+            h.lock_wait.max_ns,
+            h.lock_hold.count,
+            h.lock_hold.total_ns,
+            h.lock_hold.max_ns,
         )
     }
 
@@ -378,11 +508,17 @@ impl RelayState {
             return;
         }
 
+        let processing_sample = self.processing_diagnostics.sample();
         let now = Instant::now();
         let mut outgoing: Vec<(mpsc::Sender<Message>, Message)> = Vec::new();
 
         {
+            // Declare before g so the timer records only after the mutex is released.
+            let mut lock_sample = processing_sample.as_ref().map(ProcessingSample::lock);
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(sample) = lock_sample.as_mut() {
+                sample.acquired();
+            }
             let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now)) else {
                 return;
             };
@@ -1462,83 +1598,13 @@ fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
 }
 
 fn const_time_eq32(a: &[u8; 32], b: &[u8; 32]) -> bool {
-    let mut diff = 0u8;
-    for i in 0..32 {
-        diff |= a[i] ^ b[i];
-    }
-    diff == 0
+    use subtle::ConstantTimeEq;
+    bool::from(a.as_slice().ct_eq(b.as_slice()))
 }
 
 fn sha256_bytes(input: &[u8]) -> [u8; 32] {
-    const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-        0xc67178f2,
-    ];
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    let bit_len = (input.len() as u64).wrapping_mul(8);
-    let mut msg = Vec::with_capacity(((input.len() + 9 + 63) / 64) * 64);
-    msg.extend_from_slice(input);
-    msg.push(0x80);
-    while (msg.len() + 8) % 64 != 0 {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bit_len.to_be_bytes());
-    for chunk in msg.chunks_exact(64) {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            let j = i * 4;
-            w[i] = u32::from_be_bytes([chunk[j], chunk[j + 1], chunk[j + 2], chunk[j + 3]]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = hh
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            hh = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-        let vals = [a, b, c, d, e, f, g, hh];
-        for i in 0..8 {
-            h[i] = h[i].wrapping_add(vals[i]);
-        }
-    }
-    let mut out = [0u8; 32];
-    for i in 0..8 {
-        out[i * 4..i * 4 + 4].copy_from_slice(&h[i].to_be_bytes());
-    }
-    out
+    use sha2::{Digest, Sha256};
+    Sha256::digest(input).into()
 }
 
 #[cfg(test)]
@@ -2229,5 +2295,37 @@ mod tests {
 
         player.send(Message::Binary(vec![1u8].into())).await.unwrap();
         assert_eq!(read_bin(&mut player).await, vec![1u8]);
+    }
+
+    #[test]
+    fn sampled_timing_is_recorded_on_early_returns() {
+        let state = RelayState::with_admin_key(None);
+        let (tx, _rx) = mpsc::channel(SEND_QUEUE_CAP);
+        let pid = state.try_register("127.0.0.1".parse().unwrap(), tx).unwrap();
+        // Exercise both the normal handler and its existing rate-rejection return.
+        // No real sockets or external service are involved.
+        for _ in 0..(usize::from(TIMING_SAMPLE_EVERY) * 2) {
+            state.handle_binary(pid, &[1]);
+        }
+        let h = state.health();
+        assert_eq!(h.processing.count, 2);
+        assert_eq!(h.processing.count, h.lock_wait.count);
+        assert_eq!(h.processing.count, h.lock_hold.count);
+        assert!(h.processing.total_ns >= h.processing.max_ns);
+        assert!(h.lock_wait.total_ns >= h.lock_wait.max_ns);
+        assert!(h.lock_hold.total_ns >= h.lock_hold.max_ns);
+        assert!(state.health_json().contains("\"timing_sample_every\":64"));
+    }
+
+    #[test]
+    fn moderation_digest_known_answer() {
+        let expected = [
+            0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
+            0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
+            0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
+            0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad,
+        ];
+        assert!(const_time_eq32(&sha256_bytes(b"abc"), &expected));
+        assert!(!const_time_eq32(&sha256_bytes(b"abcd"), &expected));
     }
 }
