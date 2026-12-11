@@ -4462,7 +4462,7 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
 
     // WEB-065: Monitor request + body timeout, AbortController signal cancellation
     {
-        const box = monitorSandbox();
+        const box = monitorSandbox({ now: Date.UTC(2026, 5, 1, 12, 0, 0) });
         const api = monitorCommon(box);
         const fetcher = (_url: string, init: RequestInit): Promise<FakeResponse> => new Promise((_resolve, reject) => {
             init.signal?.addEventListener('abort', () => reject(Error('aborted')), { once: true });
