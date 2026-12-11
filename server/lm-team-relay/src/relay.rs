@@ -2815,13 +2815,13 @@ mod tests {
 
     #[test]
     fn sampled_timing_is_recorded_on_early_returns() {
-        let state = RelayState::with_admin_key(None);
-        let (tx, _rx) = mpsc::channel(SEND_QUEUE_CAP);
-        let pid = state.try_register("127.0.0.1".parse().unwrap(), tx).unwrap();
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let (tx, _rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let guard = state.try_register("127.0.0.1".parse().unwrap(), tx).unwrap();
         // Exercise both the normal handler and its existing rate-rejection return.
         // No real sockets or external service are involved.
         for _ in 0..(usize::from(TIMING_SAMPLE_EVERY) * 2) {
-            state.handle_binary(pid, &[1]);
+            state.handle_binary(guard.pid, &[1]);
         }
         let h = state.health();
         assert_eq!(h.processing.count, 2);
