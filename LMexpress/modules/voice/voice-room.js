@@ -345,6 +345,10 @@
             }
             this.onUpdateFn();
         }
+        syncBlockedPeers() {
+            var self = this;
+            this.peers.forEach(function (p) { self.syncAudioOutput(p); });
+        }
         retryPlayback() {
             this.playbackBlocked = false;
             var self = this;
@@ -1096,7 +1100,7 @@
             },
             isBlockedNick: function (nick) {
                 var app = window.application;
-                return !!(app && typeof app.isChatNickMuted === 'function' && nick && app.isChatNickMuted(0, nick));
+                return !!(app && typeof app.isChatNickMuted === 'function' && nick && app.isChatNickMuted(-1, nick));
             },
             onUpdate: function () {
                 syncMicLease();
@@ -1552,6 +1556,9 @@
                                 renderHud();
                             }
                         });
+                    }
+                    if (window._lmHooks && typeof window._lmHooks.on === 'function') {
+                        window._lmHooks.on('chatMuteChanged', function () { mesh.syncBlockedPeers(); });
                     }
                 }
                 mountHud();

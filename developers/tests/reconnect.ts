@@ -8954,6 +8954,100 @@ pending.push((async () => {
             spokeAfterAvailRace && keptUnconfirmedSpeak && confirmedSpeak && downgradedWhenConfirmed,
             JSON.stringify({ idleBeforeClick, openedLazyAlt, sentNickOnVoiceReady, speakingAfterOneClick, updatedNickForwarded, spokeAfterAvailRace, keptUnconfirmedSpeak, confirmedSpeak, downgradedWhenConfirmed, altMade: pL.made.length }));
     })());
+    pending.push((async () => {
+        /* Chat muteChatUser / unmuteChatUser emits chatMuteChanged via _lmHooks so active voice peers sync audio.muted immediately */
+        const chatSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-chat-upload.js'), 'utf8').replace(/\r\n/g, '\n');
+        const chatAst = sourceAst.symbols(chatSrc, 'app-chat-upload.js');
+        const mEls: Array<Record<string, unknown>> = [];
+        const mkM = (tag: string): Record<string, unknown> => {
+            const el: Record<string, unknown> = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map<string, string>(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                pause() {}, remove() {}, play: async () => {}, addEventListener() {}
+            };
+            mEls.push(el); return el;
+        };
+        const hookListeners: Record<string, Array<(d: unknown) => void>> = {};
+        const fakeHooks = {
+            on(n: string, fn: (d: unknown) => void) { (hookListeners[n] ||= []).push(fn); },
+            has(n: string) { return !!(hookListeners[n] && hookListeners[n]!.length); },
+            emit(n: string, d: unknown) { (hookListeners[n] || []).forEach((fn) => fn(d)); }
+        };
+        const mSpk = mkM('button'); mSpk.id = 'VoiceSpeakerBtn';
+        const mSpkI = mkM('i'); mSpkI.id = 'VoiceSpeakerIcon';
+        const mMic = mkM('button'); mMic.id = 'VoiceBtn';
+        const mMicI = mkM('i'); mMicI.id = 'VoiceMicIcon';
+        const pM = page(false);
+        const appChat = (new Function(
+            'window', 'textLanguage', 'toastr',
+            'return ({' + ['muteChatUser', 'unmuteChatUser', 'isChatUserMuted', 'isChatNickMuted', '_lmAskedToast'].map((n) => chatAst.symbol('application/' + n)).join(',\n') + '});'
+        ) as (...a: unknown[]) => Record<string, unknown>)(
+            pM.win, { userMuted: 'Muted %user%', userUnmuted: 'Unmuted %user%', unmute: 'Unmute' },
+            { error() { return {}; }, info() { return {}; }, warning() { return {}; } }
+        );
+        Object.assign(appChat, {
+            playerID: 0,
+            chatMutedUsers: {},
+            chatMutedUserIDs: [],
+            getChatUserNick: (id: number) => id === 55 ? 'NoisyMate' : '',
+            escapeHTML: (s: string) => s
+        });
+        Object.assign(pM.win, {
+            RTCPeerConnection: class {
+                iceConnectionState = 'new'; connectionState = 'new'; remoteDescription = null; localDescription = null;
+                onicecandidate = null; ontrack = null; onconnectionstatechange = null; oniceconnectionstatechange = null;
+                getTransceivers() { return []; }
+                addTransceiver() { return { direction: 'sendrecv', sender: { track: null, replaceTrack: async () => {} } }; }
+                async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+                async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+                async setLocalDescription() {}
+                async setRemoteDescription() {}
+                async addIceCandidate() {}
+                async getStats() { return new Map(); }
+                close() {}
+            },
+            TextEncoder, TextDecoder, Promise, RangeError,
+            _lmHooks: fakeHooks,
+            application: appChat,
+            ogarioWS: pM.relay,
+            defaultmapsettings: { voiceMicrophone: false, voiceSpeaker: true },
+            lmSettingSet() { return true; },
+            lmUtil: { lsGet: (k: string) => k === 'lmVoiceDirectConsent' ? '1' : null, lsSet() {} },
+            navigator: { permissions: { query: async () => ({ state: 'granted' }) }, mediaDevices: { async getUserMedia() { return { getTracks: () => [], getAudioTracks: () => [] }; } } },
+            addEventListener() {}
+        });
+        Object.assign(pM.win.document as Record<string, unknown>, {
+            readyState: 'complete', hidden: false, body: mkM('body'), head: mkM('head'),
+            getElementById: (id: string) => id === 'clantag' ? { value: 'CLAN' } : mEls.find((e) => e.id === id) || null,
+            createElement: mkM, addEventListener() {}
+        });
+        const ms0 = pM.made[0]!; pM.open(ms0); ms0.readyState = 3; ms0.onclose && ms0.onclose();
+        const ms1 = pM.made[1]!; pM.open(ms1);
+        const u9m = new ArrayBuffer(12); new DataView(u9m).setUint8(0, 9);
+        pM.relay.send(u9m); pM.recv(ms1, '0061000000');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pM.win);
+        pM.recv(ms1, '3003010101');
+        const payM = new TextEncoder().encode(JSON.stringify({ epoch: 'mute1', revision: 1, self: 'p_a', active: true, phase: 'active', trusted: true, peers: [{ id: 'p_a', mode: 'listen', nick: 'Me' }, { id: 'p_b', mode: 'speak', nick: 'NoisyMate' }] }));
+        const rosM = new Uint8Array(2 + payM.length); rosM[0] = 48; rosM[1] = 2; rosM.set(payM, 2);
+        pM.recv(ms1, Buffer.from(rosM).toString('hex'));
+        await new Promise((r) => setTimeout(r, 15));
+        const mMesh = (pM.win.LM as { voice: { _room: { mesh: { peers: Map<string, { audio: { muted: boolean } }> } } } }).voice._room.mesh;
+        const peerAudio = mMesh.peers.get('p_b')!.audio;
+        const initiallyUnmuted = peerAudio.muted === false;
+        (appChat.muteChatUser as (id: number) => void)(55);
+        const mutedImmediately = peerAudio.muted === true;
+        (appChat.unmuteChatUser as (id: number) => void)(55);
+        const unmutedImmediately = peerAudio.muted === false;
+        (pM.relay as unknown as { close(): void }).close();
+        check('#192 / #194: muteChatUser / unmuteChatUser immediately syncs active voice peer audio.muted via chatMuteChanged hook',
+            initiallyUnmuted && mutedImmediately && unmutedImmediately,
+            JSON.stringify({ initiallyUnmuted, mutedImmediately, unmutedImmediately }));
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,

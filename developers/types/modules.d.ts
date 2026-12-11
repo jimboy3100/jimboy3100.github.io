@@ -245,6 +245,8 @@ interface LmHookMap {
      * frame (once per changed orientation, after the sent points and the units' held boxes (5b) were reflected,
      * before legendmod.vnr is committed; synchronous); x / y: the axis was reflected. Listener: modules/director.js */
     mapFlip: { readonly conn: LmConnection; readonly x: boolean; readonly y: boolean };
+    /* app-chat-upload.js muteChatUser / unmuteChatUser: muted or unmuted a user in chat so active voice peers sync audio output immediately */
+    chatMuteChanged: { readonly id: string | number; readonly nick: string; readonly muted: boolean };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */

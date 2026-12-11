@@ -289,6 +289,8 @@
                 /* relay players get a new id when they reconnect: remember the nick too */
                 if (User)
                     (this._lmMutedNicks || (this._lmMutedNicks = new Set())).add(User);
+                if (window._lmHooks)
+                    window._lmHooks.emit('chatMuteChanged', { id: id, nick: String(User || ''), muted: true });
                 /* the nick through a function: a nick with $& or $' is no replace pattern */
                 var who = '<strong>' + this.escapeHTML(User) + '</strong>';
                 this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', function () { return who; }) + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>');
@@ -316,6 +318,8 @@
                     if (this._lmMutedSrvIds && nick && this._lmMutedSrvIds.get(nick) === id) {
                         this._lmMutedSrvIds.delete(nick);
                     }
+                    if (window._lmHooks)
+                        window._lmHooks.emit('chatMuteChanged', { id: id, nick: String(nick || ''), muted: false });
                     this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }));
                 }
             }
