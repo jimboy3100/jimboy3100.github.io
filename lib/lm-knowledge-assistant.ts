@@ -2513,6 +2513,7 @@
     let activeAskSeq = 0;
     let toolGeneration=0;
     let activeTool:{host:HTMLElement;body:HTMLFieldSetElement;query:string}|null=null;
+    let skinCatalogueCache:{raw:string;vanillaskins:Array<KaSkin&{search:string}>;lowres:Array<KaSkin&{search:string}>}|null=null;
     let controllerToolStop:(()=>void)|null=null;
     let translationToolRequest:AbortController|null=null;
     let frameToolStop:(()=>void)|null=null;
@@ -2927,7 +2928,7 @@
                 result.append(el('small','',t('SupportSettingsLimit')));
                 link(result,'/knowledge/settings.json',t('SourceDocument'));
             }catch(_){if(active())result.textContent=t('SupportSettingsInvalid');}
-            finally{if(current===seq)picker.disabled=false;}
+            finally{if(current===seq&&active())picker.disabled=false;}
         });
     }
     function offerTranslation(parent:Element,lang:string):void{
@@ -3592,7 +3593,7 @@
                 result.append(list,el('small','',ui('This review is not the live Hotkeys window. It does not simulate legacy migration, gamepad bindings or browser shortcuts.')));paint();
                 link(result,'/knowledge/controls.json',t('SourceDocument'));
             }catch(_){if(ticket===seq&&active())result.textContent=ui('This file does not contain a valid Legend Mod hotkey map.');}
-            finally{if(ticket===seq)picker.disabled=false;}
+            finally{if(ticket===seq&&active())picker.disabled=false;}
         });
         toolQuestion(m,'Hotkeys','Open hotkey explorer');
     }
@@ -3775,7 +3776,7 @@
         const controls=el('div','lm-help-tool-grid'),view=el('div','lm-help-result'),nav=el('div','lm-help-tool-grid lm-help-step-nav'),searchBox=el('input','lm-help-tool-input');
         searchBox.type='search';searchBox.maxLength=100;searchBox.placeholder=ui('Search skin names');searchBox.setAttribute('aria-label',ui('Search skin names'));m.append(searchBox,controls,view,nav);
         let category:'vanillaskins'|'lowres'='vanillaskins',page=0;const pageSize=8,buttons=new Map<string,HTMLButtonElement>();
-        const catalogue={vanillaskins:catalogueSkins(raw,'vanillaskins','').map(s=>({...s,search:norm(s.name)})),lowres:catalogueSkins(raw,'lowres','').map(s=>({...s,search:norm(s.name)}))};
+        const catalogue=(skinCatalogueCache&&skinCatalogueCache.raw===raw)?skinCatalogueCache:(skinCatalogueCache={raw,vanillaskins:catalogueSkins(raw,'vanillaskins','').map(s=>({...s,search:norm(s.name)})),lowres:catalogueSkins(raw,'lowres','').map(s=>({...s,search:norm(s.name)}))});
         const paint=()=>{
             const q=norm(searchBox.value).slice(0,100),rows=catalogue[category].filter(s=>!q||s.search.includes(q)),pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(page,pages-1);
             for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===category));
@@ -3828,7 +3829,7 @@
                 toolButton(result,'Download palette-adjusted settings copy',()=>{if(valid()){downloadConfigCopy('legend-settings-palette.json',changed);result.append(el('p','',ui("Settings copy downloaded. Import manually using Legend Mod's existing settings importer.")));}});
                 toolButton(result,'Discard changes',()=>{if(valid()){seq++;result.replaceChildren();}});
             }catch(_){if(valid())result.textContent=ui('A valid settings export with an ogarioThemeSettings object is required.');}
-            finally{if(ticket===seq)picker.disabled=false;}
+            finally{if(ticket===seq&&active())picker.disabled=false;}
         });
     }
 

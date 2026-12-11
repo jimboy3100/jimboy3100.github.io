@@ -5077,22 +5077,64 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
                 this.textContent = '';
                 this.scrollTop = 0;
                 this.scrollHeight = 0;
+                this.rows = 0;
+                this.accept = '';
+                this.alt = '';
+                this.loading = '';
+                this.decoding = '';
+                this.referrerPolicy = '';
+                this.src = '';
+                this.files = [];
+                this.style = {};
+                this.parentElement = null;
                 this.attrs = new Map();
                 this.children = [];
                 this.listeners = {};
                 this.classList = { toggle() { }, add() { }, remove() { } };
                 this.tagName = t.toUpperCase();
             }
+            get isConnected() { let cur = this; while (cur) {
+                if (cur.tagName === 'BODY')
+                    return true;
+                cur = cur.parentElement;
+            } return false; }
             get firstElementChild() { return this.children[0] ?? null; }
             setAttribute(k, v) { this.attrs.set(k, String(v)); }
             getAttribute(k) { return this.attrs.get(k) ?? null; }
             removeAttribute(k) { this.attrs.delete(k); }
             append(...nodes) { for (const n of nodes)
-                if (n && typeof n === 'object')
-                    this.children.push(n); }
-            replaceChildren(...nodes) { this.children = nodes.filter(n => n && typeof n === 'object'); }
-            remove() { }
+                if (n && typeof n === 'object') {
+                    n.parentElement = this;
+                    this.children.push(n);
+                } }
+            prepend(...nodes) { for (const n of nodes.reverse())
+                if (n && typeof n === 'object') {
+                    n.parentElement = this;
+                    this.children.unshift(n);
+                } }
+            replaceChildren(...nodes) { this.children = nodes.filter(n => n && typeof n === 'object'); for (const n of this.children)
+                n.parentElement = this; }
+            closest(sel) {
+                if (sel === 'fieldset[disabled]') {
+                    let cur = this;
+                    while (cur) {
+                        if (cur.tagName === 'FIELDSET' && cur.disabled)
+                            return cur;
+                        cur = cur.parentElement;
+                    }
+                }
+                return null;
+            }
+            remove() {
+                if (this.parentElement) {
+                    const idx = this.parentElement.children.indexOf(this);
+                    if (idx >= 0)
+                        this.parentElement.children.splice(idx, 1);
+                    this.parentElement = null;
+                }
+            }
             focus() { }
+            select() { }
             addEventListener(t, fn) { var _a; ((_a = this.listeners)[t] || (_a[t] = [])).push(fn); }
             getBoundingClientRect() { return { top: 0, left: 0, width: 100, height: 20 }; }
         }
@@ -5122,7 +5164,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         };
         kaCtx.window = kaCtx;
         const assistantSource = readRepo('lib/lm-knowledge-assistant.js');
-        const assistantTestSource = assistantSource.replace(/\}\)\(\);\s*$/, 'globalThis.answerTest={ask,seed(records){index=records?createIndex(records):null;nativeReady=!!records;panel.hidden=!records;previous="Legend Clan: Who We Are";},renderNativeSources};})();');
+        const assistantTestSource = assistantSource.replace(/\}\)\(\);\s*$/, 'globalThis.answerTest={ask,seed(records){index=records?createIndex(records):null;nativeReady=!!records;panel.hidden=!records;previous="Legend Clan: Who We Are";},renderNativeSources,renderSkinBrowser,getSkinCache(){return skinCatalogueCache;}};})();');
         assert.notEqual(assistantTestSource, assistantSource);
         vm.runInNewContext(assistantTestSource, kaCtx);
         const assistant = kaCtx.answerTest;
@@ -5208,8 +5250,47 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         kaCtx.LanguageModel = { availability: async () => 'available', create: async () => ({ prompt: async () => 'UNKNOWN', destroy() { } }) };
         await assistant.ask('When was Legend Clan founded?');
         assert(flatten(log.children[log.children.length - 1]).includes('DOCUMENT BODY MUST NOT REPEAT'), 'documentation remains the fallback if AI cannot answer');
-        assistant.seed(null);
         delete kaCtx.LanguageModel;
+        // PR #188 lifecycle, theme backup reopen, clipboard manual fallback, and skin cache tests
+        await assistant.ask('Open theme designer');
+        const fsList1 = tree(log).filter(n => n.tagName === 'FIELDSET');
+        assert.equal(fsList1.length, 1, 'PR #188: opening theme designer renders active fieldset');
+        const fs1 = fsList1[0];
+        const copyBtn = tree(fs1).find(n => n.tagName === 'BUTTON' && n.textContent.includes('Copy palette values'));
+        press(copyBtn);
+        await flush();
+        assert(tree(fs1).some(n => n.tagName === 'TEXTAREA' && n.className === 'lm-help-manual-copy' && n.value.includes('mainColor')), 'PR #188: copyWithFallback renders manual textarea when clipboard API is absent');
+        const picker1 = tree(fs1).find(n => n.tagName === 'INPUT' && n.type === 'file');
+        let resolveBackup1;
+        picker1.files = [{ size: 128, text: () => new Promise(r => { resolveBackup1 = r; }) }];
+        (picker1.listeners.change || []).forEach(fn => fn());
+        assert.equal(picker1.disabled, true, 'PR #188: picker disabled while reading backup');
+        await assistant.ask('who are you?');
+        assert.equal(fs1.disabled, true, 'PR #188: asking another question disables retired theme fieldset');
+        assert.equal(fs1.getAttribute('data-retired'), 'true', 'PR #188: retired session marked data-retired');
+        resolveBackup1(JSON.stringify({ ogarioThemeSettings: { mainColor: '#112233' } }));
+        await flush();
+        assert.equal(picker1.disabled, true, 'PR #188: late backup resolution cannot re-enable retired picker');
+        const reopenBtn = tree(fs1.parentElement).find(n => n.tagName === 'BUTTON' && n.textContent.includes('Open again'));
+        press(reopenBtn);
+        await flush();
+        const fsList2 = tree(log).filter(n => n.tagName === 'FIELDSET');
+        assert.equal(fsList2.length, 2, 'PR #188: Open again creates a fresh theme designer session');
+        const fs2 = fsList2[1];
+        assert.equal(fs2.disabled, false);
+        const picker2 = tree(fs2).find(n => n.tagName === 'INPUT' && n.type === 'file');
+        picker2.files = [{ size: 128, text: async () => JSON.stringify({ ogarioThemeSettings: { mainColor: '#445566' } }) }];
+        (picker2.listeners.change || []).forEach(fn => fn());
+        await flush();
+        assert(flatten(fs2).includes('#445566'), 'PR #188: reopened theme designer processes second backup file cleanly');
+        const skinHtml = readRepo('skins/index.html');
+        const skinHost1 = new FakeKaEl('div'), skinHost2 = new FakeKaEl('div');
+        assistant.renderSkinBrowser(skinHost1, skinHtml);
+        const cache1 = assistant.getSkinCache();
+        assistant.renderSkinBrowser(skinHost2, skinHtml);
+        const cache2 = assistant.getSkinCache();
+        assert(cache1 !== null && cache1 === cache2, 'PR #188: renderSkinBrowser caches parsed catalogue across repeated opens');
+        assistant.seed(null);
         const kaForm = kaCreated.find(e => e.tagName === 'FORM');
         const kaInput = kaCreated.find(e => e.tagName === 'INPUT');
         kaInput.value = 'how do presets work';
