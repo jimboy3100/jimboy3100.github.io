@@ -13806,7 +13806,7 @@
     "it": ""
   },
   "modules.director.expSphere": {
-    "en": "Experimental: spherical cells (2.5D)",
+    "en": "Experimental: spherical cells (2.5D, lowers FPS)",
     "el": "",
     "es": "",
     "bg": "",
@@ -13824,7 +13824,7 @@
     "it": ""
   },
   "modules.director.expSphereNote": {
-    "en": "Developer test, not saved. Spectator view on PixiJS WebGL2 only; turns off on spawn, server change or leaving the spectator view.",
+    "en": "Not saved. FPS will drop, a lot in big fights, and the first switch-on can freeze the game for a moment. Spectator view on PixiJS WebGL2 only; turns off on spawn, server change or leaving the spectator view.",
     "el": "",
     "es": "",
     "bg": "",
