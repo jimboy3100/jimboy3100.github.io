@@ -125,6 +125,7 @@
     var smartRamp = false, rampSavedSpeed = 1;
     /** @type {{ rec: MediaRecorder, stream: MediaStream, timer: number, tickTimer: number, deadline: number, mime: string } | null} */
     var clipCap = null;
+    var clipStopping = [];
     var HIGHLIGHT_KINDS = { kill: true, virus: true, split: true, top1: true };
     var CLIP_MAX_MS = 15000;
     /** @param {RsMark[]} marks @param {number} curMs */
@@ -170,45 +171,68 @@
     }
     function stopVideoClip(discard) {
         var cap = clipCap;
-        if (!cap)
-            return;
-        clipCap = null;
-        if (cap.timer)
-            clearTimeout(cap.timer);
-        if (cap.tickTimer)
-            clearInterval(cap.tickTimer);
-        if (discard || cap.rec.state === 'inactive') {
-            if (discard) {
+        if (cap) {
+            clipCap = null;
+            if (cap.timer)
+                clearTimeout(cap.timer);
+            if (cap.tickTimer)
+                clearInterval(cap.tickTimer);
+            if (discard || cap.rec.state === 'inactive') {
+                if (discard) {
+                    try {
+                        cap.rec.ondataavailable = null;
+                        cap.rec.onstop = null;
+                        cap.rec.onerror = null;
+                    }
+                    catch (e) { }
+                }
+                cap.stream.getTracks().forEach(function (tr) { try {
+                    tr.stop();
+                }
+                catch (e) { } });
+            }
+            else {
+                clipStopping.push({ rec: cap.rec, stream: cap.stream });
+            }
+            try {
+                if (cap.rec.state !== 'inactive')
+                    cap.rec.stop();
+            }
+            catch (e) {
+                /* no stop event will come: release this recorder's tracks and handlers here (#146 LM-MED-CLIP-END) */
                 try {
                     cap.rec.ondataavailable = null;
                     cap.rec.onstop = null;
+                    cap.rec.onerror = null;
                 }
-                catch (e) { }
+                catch (er) { }
+                cap.stream.getTracks().forEach(function (tr) { try {
+                    tr.stop();
+                }
+                catch (er) { } });
+                for (var si = clipStopping.length - 1; si >= 0; si--) {
+                    if (clipStopping[si].rec === cap.rec)
+                        clipStopping.splice(si, 1);
+                }
             }
-            cap.stream.getTracks().forEach(function (tr) { try {
-                tr.stop();
-            }
-            catch (e) { } });
+            if (W && W.recClipB)
+                ui();
         }
-        try {
-            if (cap.rec.state !== 'inactive')
-                cap.rec.stop();
-        }
-        catch (e) {
-            /* no stop event will come: release this recorder's tracks and handlers here (#146 LM-MED-CLIP-END) */
-            try {
-                cap.rec.ondataavailable = null;
-                cap.rec.onstop = null;
-                cap.rec.onerror = null;
+        if (discard && clipStopping.length) {
+            var stale = clipStopping.splice(0, clipStopping.length);
+            for (var sj = 0; sj < stale.length; sj++) {
+                try {
+                    stale[sj].rec.ondataavailable = null;
+                    stale[sj].rec.onstop = null;
+                    stale[sj].rec.onerror = null;
+                }
+                catch (er2) { }
+                stale[sj].stream.getTracks().forEach(function (tr) { try {
+                    tr.stop();
+                }
+                catch (er3) { } });
             }
-            catch (er) { }
-            cap.stream.getTracks().forEach(function (tr) { try {
-                tr.stop();
-            }
-            catch (er) { } });
         }
-        if (W && W.recClipB)
-            ui();
     }
     function presentedClipCanvas() {
         var c = document.getElementById('canvas'), dr = window.drawRender, px = dr && dr._lmPixi;
@@ -269,6 +293,10 @@
          * recording alone (#146 LM-MED-CLIP-OWNER) */
         var owns = function () { return !!clipCap && clipCap.rec === rec; };
         rec.onerror = function () {
+            for (var si = clipStopping.length - 1; si >= 0; si--) {
+                if (clipStopping[si].rec === rec)
+                    clipStopping.splice(si, 1);
+            }
             if (owns()) {
                 stopVideoClip(true);
                 toast('warning', T('recNoSup'));
@@ -287,6 +315,10 @@
         rec.onstop = function () {
             /* stopped by the browser (its tracks ended), not by stopVideoClip: release the clip (timers,
              * busy flag, button) as a normal stop does (#146 LM-MED-CLIP-END) */
+            for (var si = clipStopping.length - 1; si >= 0; si--) {
+                if (clipStopping[si].rec === rec)
+                    clipStopping.splice(si, 1);
+            }
             if (owns())
                 stopVideoClip(false);
             stream.getTracks().forEach(function (tr) { try {

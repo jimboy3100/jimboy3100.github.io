@@ -90,7 +90,7 @@
                 if (!me && this._lmAimHeld()) {
                     /* switched away during its own crazy double split: its aim stays held (nothing goes
                      * out, as the inactive main player's) until that split ends */
-                } else if (legendmod.pause && !me) {
+                } else if (this.player === true && legendmod.pause && !me) {
                     /* true: an unchanged hold goes again only as a 1 s keepalive (sendPosition) */
                     this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY), true);
                 } else if (!me && typeof lmApUnitTick === 'function' && lmApUnitTick(this)) {
@@ -146,8 +146,8 @@
             if (!lined && this._lmAimHeld()) return false;
             /* Pause or NO FOCUS holds the controlled unit on its own centre without mutating keep-moving/target aim;
              * Dance and Follow Straight stay exempt via !lined (#186 C, D). */
-            if (!lined && (legendmod.pause || (this.player === true && window.application && window.application._lmWindowBlur))) {
-                if (this.player === true && !this._lmCentreOk()) return false;
+            if (!lined && this.player === true && (legendmod.pause || (window.application && window.application._lmWindowBlur))) {
+                if (!this._lmCentreOk()) return false;
                 return this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
             }
             /* orientation not verified: the cursor would go out through a guessed (maybe mirrored)

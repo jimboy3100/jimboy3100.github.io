@@ -5827,11 +5827,13 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const usSent: Array<[number, number]> = [];
     const usApp: Record<string, unknown> = { _lmWindowBlur: false };
     const usLm: Record<string, unknown> = { cursorX: 777, cursorY: 888, pause: false, dance: false, lineSplitActive: false };
+    let capTick: (() => void) | null = null;
     const usCtx: Record<string, unknown> = {
         console, Number, Math, Date,
         Spect: UsCtor, legendmod: usLm, application: usApp,
         followStraight: false, lockPosition: false, multiboxPlayerEnabled: 1, multiboxFollowMouse: false,
-        lmNetTick: { add: () => 1, remove() { }, RANK_SPECT: 1 },
+        lmAimBackpressure: () => false,
+        lmNetTick: { add: (fn: () => void) => { capTick = fn; return 1; }, remove() { }, RANK_SPECT: 1 },
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
     usCtx.window = usCtx;
@@ -5854,21 +5856,28 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     usCtx.followStraight = false; usLm.cursorX = 777; usLm.cursorY = 888;
     const mbLinedOk = mbDanceRes && mbStraightRes;
     usLm.pause = true; const mbPausedOk = aimSendFn.call(uUnit) === true && usSent.length === 4; usLm.pause = false;
-    uUnit.player = false; const mbSpecOk = aimSendFn.call(uUnit) === true && usSent.length === 5; uUnit.player = true;
+    uUnit.player = false; uUnit.isFreeSpectate = true; uUnit.number = 2;
+    const mbSpecOk = aimSendFn.call(uUnit) === true && usSent.length === 5;
+    usLm.pause = true;
+    const mbSpecPauseOk = aimSendFn.call(uUnit) === true && usSent.length === 6 && usSent[5]![0] === 777 && usSent[5]![1] === 888;
+    (uUnit.sendCursor as () => void).call(uUnit);
+    if (capTick) (capTick as () => void)();
+    const mbSpecCursorPauseOk = usSent.length === 7 && usSent[6]![0] === 777 && usSent[6]![1] === 888;
+    usLm.pause = false; uUnit.isFreeSpectate = false; uUnit.player = true; uUnit.number = 1;
     usApp._lmWindowBlur = false;
-    const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 6 && usSent[5]![0] === 777 && usSent[5]![1] === 888;
+    const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 8 && usSent[7]![0] === 777 && usSent[7]![1] === 888;
 
     check('#186 NO FOCUS: blur holds P1/Multibox at stationary centre across global & canvas listeners, preserves Dance/Follow Straight, Pause/Autoplay/Inactive/Spectate & mobile emulated touch guards',
         ignoreInnerBlur && winBlurOk && winFocusOk &&
         moveBlockedWhileBlur && tickDelegatesWhileBlur && exceptionsRunWhileBlur && focusClickOk && restoredOnFocus &&
         p1HoldOk && waNonMouseIntact && waResumed &&
-        mbHoldBlur && mbLinedOk && mbPausedOk && mbSpecOk && mbResumed,
+        mbHoldBlur && mbLinedOk && mbPausedOk && mbSpecOk && mbSpecPauseOk && mbSpecCursorPauseOk && mbResumed,
         JSON.stringify({
             ignoreInnerBlur, winBlurOk, winFocusOk,
             canvasBlurIgnored, canvasFocusResumed, mobileTapIgnored,
             moveBlockedWhileBlur, tickDelegatesWhileBlur, exceptionsRunWhileBlur, focusClickOk, restoredOnFocus,
             p1HoldOk, p1LinedOk, waNonMouseIntact, waResumed,
-            mbHoldBlur, mbLinedOk, mbPausedOk, mbSpecOk, mbResumed
+            mbHoldBlur, mbLinedOk, mbPausedOk, mbSpecOk, mbSpecPauseOk, mbSpecCursorPauseOk, mbResumed
         }));
 }
 

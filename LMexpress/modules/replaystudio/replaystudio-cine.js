@@ -1300,8 +1300,8 @@
             applyCameraOverrideForTime(proj, cur);
             if (previewCv)
                 renderCompositeFrame(previewCv, proj, cur, true);
-            var previewPending = !!(core.P.ff || (typeof core.hasPendingProto === 'function' && core.hasPendingProto()));
-            if (!previewPending && cur >= proj.outMs) {
+            var previewPending = !!(core.P.pending || core.P.ff || (typeof core.hasPendingProto === 'function' && core.hasPendingProto()));
+            if (!previewPending && (cur >= proj.outMs || !core.P.playing)) {
                 stopPreview(true);
                 paint();
                 return;
@@ -2973,6 +2973,10 @@
         }
     }
     function onHide() {
+        if (dragCleanup) {
+            dragCleanup();
+            dragCleanup = null;
+        }
         stopPreview(true);
         if (activeExport)
             cancelExport();

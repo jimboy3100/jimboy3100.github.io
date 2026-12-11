@@ -26,6 +26,7 @@ function loadCineVm(withDom) {
         shownPos: () => 0,
         seekTime: () => { },
         setSpeed: (v) => { coreObj.P.speed = v; },
+        play: () => { coreObj.P.playing = true; },
         pause: () => { coreObj.P.playing = false; },
         fmtTime: (ms) => Math.round(ms) + 'ms'
     };
@@ -1428,6 +1429,28 @@ void (async function () {
         const zoomBack1x = spans18.some((s) => s.textContent === '1x');
         const c37Ok = zoomTag2x && draggedMoved && zoomBack1x;
         check('#145 C35..C37: recorded viewport bounds warning, marker pool focus preservation, zoom & direct marker drag edit', c35Ok && c36ReuseOk && c37Ok, JSON.stringify({ c35Ok, c36ReuseOk, c37Ok, zoomTag2x, draggedMoved, zoomBack1x, winMoves: (winListeners['mousemove'] || []).length, movedTo: key18?.cameraTrack?.[0]?.sourceMs }));
+        /* onHide() during active marker drag removes window mousemove/mouseup listeners */
+        const beforeHideMs = key18.cameraTrack[0].sourceMs;
+        firstMarker._cbs['mousedown'].forEach((f) => f({ type: 'mousedown', clientX: 100, preventDefault() { }, stopPropagation() { } }));
+        env18.cine.onHide();
+        (winListeners['mousemove'] || []).forEach((f) => f({ clientX: 180 }));
+        const dragCleanedOnHide = (winListeners['mousemove'] || []).length === 0 &&
+            (winListeners['mouseup'] || []).length === 0 &&
+            key18.cameraTrack[0].sourceMs === beforeHideMs;
+        check('cine.onHide(): active timeline marker drag listeners removed cleanly without leaking window mousemove', dragCleanedOnHide, JSON.stringify({ moves: (winListeners['mousemove'] || []).length, ups: (winListeners['mouseup'] || []).length }));
+        /* startPreview() stops rAF loop & clears overrides when short (<1000ms) playback ends or pauses */
+        env18.coreObj.REC = { key: 'wss://short', n: 1, endT: 560, side: 14000, marks: [] };
+        playheadMs = 0;
+        env18.coreObj.P.playing = true;
+        btns18.find((b) => b.textContent === 'cinePreview').click();
+        const pvStarted = env18.cine.isBusy() && env18.rafQueue.size === 1;
+        playheadMs = 560;
+        env18.coreObj.P.playing = false;
+        const pvFrame = Array.from(env18.rafQueue.values())[0];
+        env18.rafQueue.clear();
+        pvFrame();
+        const pvStoppedAtEnd = !env18.cine.isBusy() && env18.rafQueue.size === 0 && !env18.ctx._lmReplayCineCam;
+        check('cine preview: short recording end / pause stops requestAnimationFrame loop and clears camera/privacy overrides', pvStarted && pvStoppedAtEnd, JSON.stringify({ pvStarted, busy: env18.cine.isBusy(), raf: env18.rafQueue.size }));
     }
     /* 16. #179 A04-02: pending decodeAudioData cannot publish into replacement JSON project, Undo state, or replaced REC object */
     {

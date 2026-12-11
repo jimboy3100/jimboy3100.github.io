@@ -1036,11 +1036,14 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
         terminate(): void { if (this.readyState === 3) return; this.readyState = 3; wss.clients.delete(this); this.emit('close'); }
         close(): void { this.terminate(); }
     }
+    let httpHandler: ((req: unknown, res: unknown) => void) | null = null;
+    const prevMonKey = process.env.MONITOR_KEY;
+    process.env.MONITOR_KEY = 'test-mon-key';
     const fakes: Record<string, unknown> = {
         ws: { WebSocketServer: function () { return wss; }, WebSocket: { OPEN: 1 } },
         'better-sqlite3': betterSqlite,
         'geoip-lite': { lookup: () => null },
-        http: { createServer: () => ({ listen(): void {}, close(): void {} }) }
+        http: { createServer: (fn: (req: unknown, res: unknown) => void) => { httpHandler = fn; return { listen(): void {}, close(): void {} }; } }
     };
     const load = (m: string): unknown => m in fakes ? fakes[m] : require(m === './moderation' ? path.join(dir, 'moderation.js') : m);
     const src = fs.readFileSync(path.join(dir, 'server.js'), 'utf8');
@@ -1048,7 +1051,13 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
         src + '\n;return { tagKnown, clients, liveOwners, TAG_KNOWN_MAX: typeof TAG_KNOWN_MAX === "number" ? TAG_KNOWN_MAX : 20000 };') as
         (...a: unknown[]) => RelayInternals;
     const mod = { exports: {} };
-    const relay = quiet(() => factory(mod.exports, load, mod, path.join(dir, 'server.js'), dir, () => ({ unref(): void {} }), () => {}));
+    let relay!: RelayInternals;
+    try {
+        relay = quiet(() => factory(mod.exports, load, mod, path.join(dir, 'server.js'), dir, () => ({ unref(): void {} }), () => {}));
+    } finally {
+        if (prevMonKey === undefined) delete process.env.MONITOR_KEY;
+        else process.env.MONITOR_KEY = prevMonKey;
+    }
     process.removeAllListeners('SIGTERM');
     process.removeAllListeners('SIGINT');
     const connect = (): Sock => {
@@ -1086,6 +1095,32 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
         relay.tagKnown.size + ' > ' + cap);
     b.terminate();
     c.terminate();
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    raw!.prepare('INSERT INTO player_events (player_id, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-play', 'PlayNick', '', '', 'srv1', 'EU', ':ffa', 1, 10, 'US', nowSec);
+    raw!.prepare('INSERT INTO player_events (player_id, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-spec', 'SpecNick', '', '', 'srv1', 'EU', ':ffa', 0, 5, 'US', nowSec);
+    const callTimeline = (query: string): { status: number; rows: Array<{ player_id: string }> } => {
+        let status = 0, body = '[]';
+        const res = {
+            setHeader() {},
+            writeHead(code: number) { status = code; },
+            end(chunk?: string) { if (chunk) body = chunk; }
+        };
+        httpHandler!({ method: 'GET', url: '/history/timeline?region=EU&' + query.replace(/^\?/, ''), headers: { 'x-monitor-key': 'test-mon-key' }, socket: { remoteAddress: '198.51.100.8' } }, res);
+        return { status, rows: JSON.parse(body) as Array<{ player_id: string }> };
+    };
+    const tlInvalid = callTimeline('?playing=abc');
+    const tlEmpty = callTimeline('?playing=');
+    const tlOne = callTimeline('?playing=1');
+    const tlZero = callTimeline('?playing=0');
+    check('    ... /history/timeline handles empty/invalid playing filter safely as -1 instead of NaN/NULL while keeping 0 and 1 exact',
+        tlInvalid.status === 200 && tlInvalid.rows.length === 2 &&
+        tlEmpty.status === 200 && tlEmpty.rows.length === 2 &&
+        tlOne.status === 200 && tlOne.rows.length === 1 && tlOne.rows[0]!.player_id === 'p-play' &&
+        tlZero.status === 200 && tlZero.rows.length === 1 && tlZero.rows[0]!.player_id === 'p-spec',
+        JSON.stringify({ tlInvalid, tlEmpty, tlOne, tlZero }));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all passed');

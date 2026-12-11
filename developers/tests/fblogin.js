@@ -983,17 +983,29 @@ function banPage(stored, uid) {
             return; this.readyState = 3; wss.clients.delete(this); this.emit('close'); }
         close() { this.terminate(); }
     }
+    let httpHandler = null;
+    const prevMonKey = process.env.MONITOR_KEY;
+    process.env.MONITOR_KEY = 'test-mon-key';
     const fakes = {
         ws: { WebSocketServer: function () { return wss; }, WebSocket: { OPEN: 1 } },
         'better-sqlite3': betterSqlite,
         'geoip-lite': { lookup: () => null },
-        http: { createServer: () => ({ listen() { }, close() { } }) }
+        http: { createServer: (fn) => { httpHandler = fn; return { listen() { }, close() { } }; } }
     };
     const load = (m) => m in fakes ? fakes[m] : require(m === './moderation' ? path.join(dir, 'moderation.js') : m);
     const src = fs.readFileSync(path.join(dir, 'server.js'), 'utf8');
     const factory = new Function('exports', 'require', 'module', '__filename', '__dirname', 'setInterval', 'clearInterval', src + '\n;return { tagKnown, clients, liveOwners, TAG_KNOWN_MAX: typeof TAG_KNOWN_MAX === "number" ? TAG_KNOWN_MAX : 20000 };');
     const mod = { exports: {} };
-    const relay = quiet(() => factory(mod.exports, load, mod, path.join(dir, 'server.js'), dir, () => ({ unref() { } }), () => { }));
+    let relay;
+    try {
+        relay = quiet(() => factory(mod.exports, load, mod, path.join(dir, 'server.js'), dir, () => ({ unref() { } }), () => { }));
+    }
+    finally {
+        if (prevMonKey === undefined)
+            delete process.env.MONITOR_KEY;
+        else
+            process.env.MONITOR_KEY = prevMonKey;
+    }
     process.removeAllListeners('SIGTERM');
     process.removeAllListeners('SIGINT');
     const connect = () => {
@@ -1033,6 +1045,30 @@ function banPage(stored, uid) {
     check('    ... the learned clan tags stay capped (oldest forgotten first) however many made-up tags clients send; a hash-only client still gets the newest tag filled in', relay.tagKnown.size <= cap && !relay.tagKnown.has('h:old0') && learned?.tag_plain === 'clan29' && row('sid-c')?.tag_plain === 'clan29', relay.tagKnown.size + ' > ' + cap);
     b.terminate();
     c.terminate();
+    const nowSec = Math.floor(Date.now() / 1000);
+    raw.prepare('INSERT INTO player_events (player_id, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-play', 'PlayNick', '', '', 'srv1', 'EU', ':ffa', 1, 10, 'US', nowSec);
+    raw.prepare('INSERT INTO player_events (player_id, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-spec', 'SpecNick', '', '', 'srv1', 'EU', ':ffa', 0, 5, 'US', nowSec);
+    const callTimeline = (query) => {
+        let status = 0, body = '[]';
+        const res = {
+            setHeader() { },
+            writeHead(code) { status = code; },
+            end(chunk) { if (chunk)
+                body = chunk; }
+        };
+        httpHandler({ method: 'GET', url: '/history/timeline?region=EU&' + query.replace(/^\?/, ''), headers: { 'x-monitor-key': 'test-mon-key' }, socket: { remoteAddress: '198.51.100.8' } }, res);
+        return { status, rows: JSON.parse(body) };
+    };
+    const tlInvalid = callTimeline('?playing=abc');
+    const tlEmpty = callTimeline('?playing=');
+    const tlOne = callTimeline('?playing=1');
+    const tlZero = callTimeline('?playing=0');
+    check('    ... /history/timeline handles empty/invalid playing filter safely as -1 instead of NaN/NULL while keeping 0 and 1 exact', tlInvalid.status === 200 && tlInvalid.rows.length === 2 &&
+        tlEmpty.status === 200 && tlEmpty.rows.length === 2 &&
+        tlOne.status === 200 && tlOne.rows.length === 1 && tlOne.rows[0].player_id === 'p-play' &&
+        tlZero.status === 200 && tlZero.rows.length === 1 && tlZero.rows[0].player_id === 'p-spec', JSON.stringify({ tlInvalid, tlEmpty, tlOne, tlZero }));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

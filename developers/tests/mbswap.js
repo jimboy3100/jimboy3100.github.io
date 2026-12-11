@@ -5909,11 +5909,13 @@ const p1Lobby = (c) => {
     const usSent = [];
     const usApp = { _lmWindowBlur: false };
     const usLm = { cursorX: 777, cursorY: 888, pause: false, dance: false, lineSplitActive: false };
+    let capTick = null;
     const usCtx = {
         console, Number, Math, Date,
         Spect: UsCtor, legendmod: usLm, application: usApp,
         followStraight: false, lockPosition: false, multiboxPlayerEnabled: 1, multiboxFollowMouse: false,
-        lmNetTick: { add: () => 1, remove() { }, RANK_SPECT: 1 },
+        lmAimBackpressure: () => false,
+        lmNetTick: { add: (fn) => { capTick = fn; return 1; }, remove() { }, RANK_SPECT: 1 },
         _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
     usCtx.window = usCtx;
@@ -5945,19 +5947,30 @@ const p1Lobby = (c) => {
     const mbPausedOk = aimSendFn.call(uUnit) === true && usSent.length === 4;
     usLm.pause = false;
     uUnit.player = false;
+    uUnit.isFreeSpectate = true;
+    uUnit.number = 2;
     const mbSpecOk = aimSendFn.call(uUnit) === true && usSent.length === 5;
+    usLm.pause = true;
+    const mbSpecPauseOk = aimSendFn.call(uUnit) === true && usSent.length === 6 && usSent[5][0] === 777 && usSent[5][1] === 888;
+    uUnit.sendCursor.call(uUnit);
+    if (capTick)
+        capTick();
+    const mbSpecCursorPauseOk = usSent.length === 7 && usSent[6][0] === 777 && usSent[6][1] === 888;
+    usLm.pause = false;
+    uUnit.isFreeSpectate = false;
     uUnit.player = true;
+    uUnit.number = 1;
     usApp._lmWindowBlur = false;
-    const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 6 && usSent[5][0] === 777 && usSent[5][1] === 888;
+    const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 8 && usSent[7][0] === 777 && usSent[7][1] === 888;
     check('#186 NO FOCUS: blur holds P1/Multibox at stationary centre across global & canvas listeners, preserves Dance/Follow Straight, Pause/Autoplay/Inactive/Spectate & mobile emulated touch guards', ignoreInnerBlur && winBlurOk && winFocusOk &&
         moveBlockedWhileBlur && tickDelegatesWhileBlur && exceptionsRunWhileBlur && focusClickOk && restoredOnFocus &&
         p1HoldOk && waNonMouseIntact && waResumed &&
-        mbHoldBlur && mbLinedOk && mbPausedOk && mbSpecOk && mbResumed, JSON.stringify({
+        mbHoldBlur && mbLinedOk && mbPausedOk && mbSpecOk && mbSpecPauseOk && mbSpecCursorPauseOk && mbResumed, JSON.stringify({
         ignoreInnerBlur, winBlurOk, winFocusOk,
         canvasBlurIgnored, canvasFocusResumed, mobileTapIgnored,
         moveBlockedWhileBlur, tickDelegatesWhileBlur, exceptionsRunWhileBlur, focusClickOk, restoredOnFocus,
         p1HoldOk, p1LinedOk, waNonMouseIntact, waResumed,
-        mbHoldBlur, mbLinedOk, mbPausedOk, mbSpecOk, mbResumed
+        mbHoldBlur, mbLinedOk, mbPausedOk, mbSpecOk, mbSpecPauseOk, mbSpecCursorPauseOk, mbResumed
     }));
 }
 /* #186 MB-VP01/02 & MB-GO02: dead P1/unit excluded from viewports & stale P1 World Spectate pan suppressed while P2 lives; P2 spawn holds dead P1 */

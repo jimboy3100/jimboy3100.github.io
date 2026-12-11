@@ -3973,9 +3973,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     };
     cx.window = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
     vm.createContext(cx);
-    vm.runInContext('var W = null, clipCap = null, CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
+    vm.runInContext('var W = null, clipCap = null, clipStopping = [], CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
         uiAst.symbol('presentedClipCanvas') + '\n' + uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
-    const toggle = cx.toggleVideoClip as () => void, busy = cx.busy as () => boolean;
+    const toggle = cx.toggleVideoClip as () => void, stopClip = cx.stopVideoClip as (d?: boolean) => void, busy = cx.busy as () => boolean;
     toggle();                                             /* A records */
     const A = recs[0]!;
     toggle();                                             /* A stopped normally; its stop event not delivered yet */
@@ -3990,6 +3990,18 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const restartOk = recs.length === 3 && busy();
     check('#146 LM-MED-CLIP-OWNER/END: a late error of stopped clip A leaves clip B recording; a browser stop of B saves it, frees the busy state and its timers; the next click records again',
         ownerOk && endOk && restartOk);
+
+    /* A pending normal stop (waiting for async rec.onstop) discarded later via hide/leave must not download or toast */
+    const dPrevDl = downloads, dPrevToasts = toasts;
+    toggle();                                             /* stop recs[2] normally (async onstop pending) */
+    const C = recs[2]!;
+    if (C.ondataavailable) C.ondataavailable({ data: { size: 9 } });
+    stopClip(true);                                       /* hide() / onDispose('left') discards pending stop */
+    C.state = 'inactive'; if (C.onstop) C.onstop();
+    const discardPendingOk = !busy() && C.tracks[0]!.stopped >= 1 && downloads === dPrevDl && toasts === dPrevToasts && !C.onstop;
+    check('stopVideoClip(true): pending normal stop is cancelled cleanly on hide/dispose without saving or toasting ' +
+        JSON.stringify({ busy: busy(), stopped: C.tracks[0]!.stopped, dl: downloads - dPrevDl, toasts: toasts - dPrevToasts, hasOnstop: !!C.onstop }),
+        discardPendingOk);
 
     /* #146 RA-11-02/R1: presentedClipCanvas picks Pixi canvas only when bridge has opacity(0) and ready/non-lost, and stops clip cleanly when presented canvas switches or tracks end */
     let usePixi = true, pxLost = false;

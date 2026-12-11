@@ -592,6 +592,7 @@
                                 showFoundServerToast();
                             }
                             else if (numTries >= maxTries) {
+                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
                                 clearInterval(window.timerId);
                                 window.searching = false;
                                 toastr.error(window.Premadeletter31).css('width', '210px');
@@ -608,6 +609,7 @@
             }
         }
         else {
+            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
             clearInterval(window.timerId);
             window.searching = false;
             toastr.error(window.Premadeletter32).css('width', '210px');

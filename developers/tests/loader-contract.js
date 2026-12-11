@@ -2920,6 +2920,7 @@ function verifyServerSearch() {
     const handlers = {};
     const values = {};
     const texts = {};
+    const classes = { '#searchSpan>i': new Set(['fa', 'fa-search']) };
     const clicks = [];
     const toasts = [];
     const copied = [];
@@ -2969,6 +2970,10 @@ function verifyServerSearch() {
                     } return values[sel] ?? ''; };
                 if (k === 'text')
                     return () => texts[sel] ?? '';
+                if (k === 'addClass')
+                    return (c) => { const s = (classes[sel] = classes[sel] || new Set()); c.split(/\s+/).filter(Boolean).forEach((x) => s.add(x)); return self; };
+                if (k === 'removeClass')
+                    return (c) => { const s = (classes[sel] = classes[sel] || new Set()); c.split(/\s+/).filter(Boolean).forEach((x) => s.delete(x)); return self; };
                 if (k === 'click' || k === 'bind' || k === 'on' || k === 'keyup' || k === 'mouseenter' || k === 'mouseleave' || k === 'blur') {
                     return (...a) => {
                         const fn = a.find((x) => typeof x === 'function');
@@ -3190,6 +3195,20 @@ function verifyServerSearch() {
     fire(1800);
     fire(1800);
     assert(!ctx.searching, 'RA-14-01: retry accepts distinct matching rows');
+    /* searchPlayer timeout and manual cancel restore the search icon */
+    reset();
+    lbConn.leaderboard = [{ nick: 'Other' }];
+    classes['#searchSpan>i'] = new Set(['fa', 'fa-times']);
+    ctx.searchPlayer('MissingPlayer');
+    for (let k = 0; k < 25 && ctx.searching; k++)
+        fire(1800);
+    assert(!ctx.searching && !classes['#searchSpan>i'].has('fa-times') && classes['#searchSpan>i'].has('fa-search'), 'searchPlayer timeout restores search icon');
+    reset();
+    classes['#searchSpan>i'] = new Set(['fa', 'fa-times']);
+    ctx.searchPlayer('MissingPlayer2');
+    assert(ctx.searching);
+    ctx.searchPlayer('MissingPlayer2');
+    assert(!ctx.searching && !classes['#searchSpan>i'].has('fa-times') && classes['#searchSpan>i'].has('fa-search'), 'searchPlayer cancel restores search icon');
     delete lbConn.leaderboard;
     timers.clear();
     /* LM-SEARCH-14: the join notice reads the session's server, not the token box; only the newest join

@@ -1317,7 +1317,8 @@ const httpServer = http.createServer((req, res) => {
         const from = parseInt(params.get('from') as string) || (Math.floor(Date.now()/1000) - 86400);
         const to = parseInt(params.get('to') as string) || Math.floor(Date.now()/1000);
         const region = params.get('region') || '';
-        const playing = params.has('playing') ? parseInt(params.get('playing') as string) : -1;
+        const pRaw = params.get('playing');
+        const playing = pRaw === '0' ? 0 : pRaw === '1' ? 1 : -1;
         result = stmtTimelineQuery.all({
           from, to,
           region: region ? '%' + region + '%' : '',
