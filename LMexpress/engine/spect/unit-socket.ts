@@ -73,6 +73,7 @@
             this.clientKey = null
             this.clientVersion = null
             this.connectionOpened = false
+            this._openedAt = 0
             this.mapOffsetX = 0
             this.mapOffsetY = 0
             this.mapOffsetFixed = false

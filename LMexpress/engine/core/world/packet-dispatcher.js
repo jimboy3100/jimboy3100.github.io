@@ -1498,7 +1498,7 @@
                 var _lmUnnamed = _lmElChatSender(name, server || admin || mod, this.isLegendWorld);
                 /* Expanding Land: the name comes from the packet (an account name can be over 15 characters) */
                 if (!application.isChatUserMuted(_lmSrvChatId))
-                    application.displayChatMessage(time, caseof, _lmSrvChatId, _lmElChatRelabel(_lmTeamNoTag ? message : name + ": " + message, _lmUnnamed), _lmUnnamed, this.isLegendWorld && !_lmUnnamed ? name : null); //this.displayChatMessage(time, caseof, plId, msg);	
+                    application.displayChatMessage(time, caseof, _lmSrvChatId, _lmElChatRelabel(_lmTeamNoTag ? message : name + ": " + message, _lmUnnamed), _lmUnnamed, this.isLegendWorld && !_lmUnnamed ? name : null, false, !!_lmOwnEcho); //this.displayChatMessage(time, caseof, plId, msg);	
             }
             /* Expanding Land team chat (sent as opcode 202) comes back as a plain opcode 99 with
              * no server/admin/mod flag, only to same-tag players; the text already has "nick: ". */
