@@ -3547,11 +3547,11 @@ unnamedLeaderboard();
  * opens in a live game, never in Practice or a replay: their points are on no teammate's server. */
 {
     const openMenuSyms = mainAst.symbol('captureContextOwner') + '\n' + mainAst.symbol('contextOwnerCurrent') + '\n' + mainAst.symbol('openContextMenu');
-    const opened = (session: string, hotkeys: Record<string, unknown> = {}): number => {
+    const opened = (session: string, hotkeys: Record<string, unknown> = {}, gameMode = ':ffa', integrity = false): number => {
         let shown = 0;
         const ctx = vm.createContext({
             window: { hotkeys, canvasElem: { addEventListener() { } } },
-            legendmod: { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20 },
+            legendmod: { play: true, gameMode, integrity, cursorX: 10, cursorY: 20 },
             $: () => ({ length: 0 }),
             menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
             setTimeout: (f: () => void) => { f(); return 0; },
@@ -3601,6 +3601,16 @@ unnamedLeaderboard();
     check('R04 team command menu (Attack, Fight, Run): opens in a live game even when MOUSE LEFT is bound, blocks Practice/Replay, and menu clicks isolate MOUSE LEFT hotkeys',
         live === 1 && leftBound === 1 && practice === 0 && replay === 0 && menuBlocked && menuHotkeyFired === 1,
         JSON.stringify({ live, leftBound, practice, replay, menuBlocked, menuHotkeyFired }));
+    /* every agar.io mode (integrity: an official server), not party only: Rotate Map aligns Legend Mod teammates
+     * (opcode 43, application.updatevnr) and the point goes out in world units of that shared frame */
+    const agarModes = [':ffa', ':experimental', ':teams', ':party', ':battleroyale'].map((m) => opened('live', {}, m, true));
+    const spectating = (() => { let shown = 0; const ctx = vm.createContext({
+        window: { hotkeys: {}, canvasElem: { addEventListener() { } } }, legendmod: { play: false, gameMode: ':ffa', integrity: true, cursorX: 10, cursorY: 20 },
+        $: () => ({ length: 0 }), menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f: () => void) => { f(); return 0; },
+        hideContextMenu() { }, lmSessionType: () => 'live' });
+        vm.runInContext(openMenuSyms + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx); return shown; })();
+    check('Rotate Map: the team command menu opens in every agar.io mode (FFA, Experimental, Teams, Party, Battle Royale), still not while only spectating',
+        agarModes.every((n) => n === 1) && spectating === 0, JSON.stringify({ agarModes, spectating }));
     /* #146 RA-13-06: delayed show and menu item actions (leftClickAttack/Fight/Run) revalidate live
      * session type and connection ownership at execution time across mode/socket switches */
     const gcSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'ui', 'gui-context-chat.js'), 'utf8');

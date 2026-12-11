@@ -909,7 +909,9 @@
             }
             return typeof fallback === 'string' && /^#[0-9a-fA-F]{6}$/.test(fallback) ? fallback : '#00e6ff';
         },
-        addLmPing(x, y, type, color) {
+        /* own: a ping we placed (our frame: it turns with the map, _retranslateAllOnFlip); a teammate's
+         * stays in the team's frame, as its position (application.teamPlayers) */
+        addLmPing(x, y, type, color, own) {
             var lm = window.legendmod;
             var label = this.lmPingLabel(type);
             if (!lm || !label || !Number.isFinite(x) || !Number.isFinite(y))
@@ -917,7 +919,7 @@
             if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color))
                 color = '#00e6ff';
             var list = lm._lmPings || (lm._lmPings = []);
-            list.push({ x: x, y: y, type: type, label: label, color: color, time: Date.now() });
+            list.push({ x: x, y: y, type: type, label: label, color: color, time: Date.now(), own: own === true });
             if (list.length > 20)
                 list.splice(0, list.length - 20);
         },
@@ -963,7 +965,7 @@
             if (lm.Waves.length > 30)
                 lm.Waves.splice(0, lm.Waves.length - 30);
             lm.sendWaves(x, y, color, 1000, 'wave:self', false);
-            this.addLmPing(x, y, type, color);
+            this.addLmPing(x, y, type, color, true);
             try {
                 this.sendWavePing(x + this.lmWaveOffsetX(), y + this.lmWaveOffsetY(), type);
             }
@@ -1354,6 +1356,7 @@
             /* a practice arena position is not on any server: teammates must not see it */
             if (window.LMPractice && window.LMPractice.on)
                 return;
+            this._lmOwnTeamMass = 0;
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && this.socket._lmAltFullMode === true);
@@ -1370,6 +1373,8 @@
                 var me = this.lmTeamWorldOut(view);
                 if (me && !(me.mass > 0))
                     return; // no fresh living position yet
+                /* the mass teammates see for us: updatevnr follows only a bigger teammate */
+                this._lmOwnTeamMass = me ? me.mass : 0;
                 if (me && typeof me.mass === 'number') {
                     view.setUint32(13, me.mass, true);
                 }
@@ -1383,7 +1388,8 @@
                 this._lmTeamUnitsOut(view);
                 if (typeof this._lmSendTeamExtras === 'function')
                     this._lmSendTeamExtras();
-                var ownBgpi = LM.bgpi;
+                /* the quadrant in the frame we draw and send positions in (vnr applied), not the raw one */
+                var ownBgpi = this._lmShownBgpi(LM.bgpi, LM.vnr);
                 if (!LM.isLegendWorld) {
                     // 255 encodes an explicit invalid orientation (read16 decodes it as -1).
                     var qOut = Number.isInteger(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3 ? ownBgpi : 255;
@@ -2290,6 +2296,26 @@
             return true;
         },
         /*
+         * Our orientation as teammates must read it (opcode 43): the raw
+         * fingerprint (bgpi) moved into the frame we draw and send every
+         * position, wave and ping in (vnr applied). A teammate's setvnr()
+         * turns its own frame into this one. The raw bgpi was sent before:
+         * a sender that was itself rotated (a manual rotation, or two
+         * players who turned to each other at their first exchange: both
+         * then drew the other's raw frame and stayed mirrored for good)
+         * aligned its teammates to a frame it did not send in.
+         * -1: not known (bgpi 4 while the top player crosses a centre line).
+         */
+        _lmShownBgpi(raw, vnr) {
+            var q = Number(raw), v = Number(vnr);
+            if (!Number.isInteger(q) || q < 0 || q > 3)
+                return -1;
+            var mat = this._getRotationMatrix(Number.isInteger(v) && v >= 0 && v <= 3 ? v : 0);
+            var left = (q === 1 || q === 2) !== mat[0];
+            var bottom = (q === 2 || q === 3) !== mat[1];
+            return left ? (bottom ? 2 : 1) : (bottom ? 3 : 0);
+        },
+        /*
          * Re-translate all LOCAL world coordinate stores when one or both
          * orientation axes change.
          *
@@ -2739,6 +2765,29 @@
             for (var tj = 2; mbTrails && tj < mbTrails.length; tj++)
                 if (mbTrails[tj])
                     flipTrail(/** @type {LmMbTrail} checked just before */ (mbTrails[tj]).pts);
+            /* 5d. our own pings and waves (sendTeamPing / sendTeamWave: our frame, at most 20 and 30) turn
+             * with the map; a teammate's (readWavePing, a team chat command) stays in the team's frame,
+             * as application.teamPlayers: it is where the teammate marked it, the frame we turn into */
+            var pings = legendmod._lmPings;
+            for (var pk = 0; pings && pk < pings.length; pk++) {
+                var pg = pings[pk];
+                if (!pg || pg.own !== true)
+                    continue;
+                if (xFlipped && Number.isFinite(pg.x))
+                    pg.x = legendmod.translateX(pg.x);
+                if (yFlipped && Number.isFinite(pg.y))
+                    pg.y = legendmod.translateY(pg.y);
+            }
+            var waves = legendmod.Waves;
+            for (var wk = 0; waves && wk < waves.length; wk++) {
+                var wv = waves[wk];
+                if (!wv || wv.sender !== 'wave:self')
+                    continue;
+                if (xFlipped && Number.isFinite(wv.x))
+                    wv.x = legendmod.translateX(wv.x);
+                if (yFlipped && Number.isFinite(wv.y))
+                    wv.y = legendmod.translateY(wv.y);
+            }
             /* 6. the reconciled food list: its pellets are placed again where they are now */
             if (typeof lmFoodReplaceAll === 'function')
                 lmFoodReplaceAll();
@@ -2857,11 +2906,21 @@
              * Preserve the old "strongest reference player" rule:
              * while alive, only let a larger teammate become the automatic
              * orientation authority.  While spectating, any valid teammate
-             * can establish it.
+             * can establish it. Alive is what teammates see of us: the mass
+             * of our last position (sendPlayerPosition, also a multibox unit
+             * while P1 is dead or spectating). With P1's life alone, two
+             * players who both played only multibox units followed each
+             * other's sent frame every second.
              */
-            if (window.legendmod.play &&
+            var ownMass = Number(this._lmOwnTeamMass) || 0;
+            if (!(ownMass > 0) &&
+                window.legendmod.play) {
+                ownMass =
+                    Number(window.legendmod.playerMass) || 0;
+            }
+            if (ownMass > 0 &&
                 bestMass <=
-                    (Number(window.legendmod.playerMass) || 0) &&
+                    ownMass &&
                 window.legendmod.setrot) {
                 return;
             }

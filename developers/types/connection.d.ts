@@ -421,7 +421,8 @@ interface LmFbArrow {
 /* an Imsolo ghost cell (its opcode 69 list): the player id, place, mass, colour and name */
 interface LmImsoloGhost { id: number; x: number; y: number; mass: number; color: string; name: string; }
 /* a map ping (app-ppv7.js addLmPing): world place, type, label, colour and time (Date.now()) */
-interface LmMapPing { x: number; y: number; type: number; label: string; color: string; time: number; }
+/* own: placed by us (our frame, turned with the map); else a teammate's (the team's frame) */
+interface LmMapPing { x: number; y: number; type: number; label: string; color: string; time: number; own?: boolean; }
 /* the threat ring caches of calculatePlayerMassAndPosition (player-metrics.js): pooled records */
 type LmThreatCache = (LmThreatRec & { targetX: number; targetY: number })[] & { _pool?: (LmThreatRec & { targetX: number; targetY: number })[] };
 /* a server or full-map border (map-bounds.js), on the connection generation that set it */

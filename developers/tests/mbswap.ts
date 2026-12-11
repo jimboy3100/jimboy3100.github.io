@@ -4521,6 +4521,30 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             JSON.stringify({ sharedEnt, eatenA: !!pelA._lmFoodEaten, entA: !!pelA._lmFoodEnt, inList: list.includes(pelA), ax: pelA.x }));
         fApp._applyAbsoluteVnr(0);
     }
+    /* Rotate Map with a Full Map tile open: our own ping and wave (sendTeamPing / sendTeamWave, our frame) turn with
+     * the map and the tile's placed cells; a teammate's ping, wave and position (the team's frame, the one we turn
+     * into) stay where the teammate marked them; turning back restores ours */
+    {
+        const tApp = rCtxObj.application as { teamPlayers?: { x: number; y: number }[] };
+        const tLm = rLM as { _lmPings?: { x: number; y: number; own?: boolean }[]; Waves?: { x: number; y: number; sender: string }[] };
+        tApp.teamPlayers = [{ x: 1500, y: -800 }];
+        tLm._lmPings = [{ x: 2000, y: 300, own: true }, { x: 2000, y: 300 }];
+        tLm.Waves = [{ x: -900, y: 50, sender: 'wave:self' }, { x: -900, y: 50, sender: 'wave:a:7' }];
+        (rCtxObj.spects as unknown[]).push({ number: 2, connectionGeneration: 1, mapOffsetFixed: true, playerX: 3000, playerY: 100 });
+        const tileCell = mkCell({ id: 50, x: 3000, y: 100, size: 50, spectator: 2, _lmGen: 1 });
+        flm.cells = [tileCell]; flm.indexedCells = { 50: tileCell };
+        fApp._applyAbsoluteVnr(1);
+        const ownPing = tLm._lmPings[0]!.x, matePing = tLm._lmPings[1]!.x, ownWave = tLm.Waves[0]!.x, mateWave = tLm.Waves[1]!.x;
+        const mate = tApp.teamPlayers[0]!.x, tile = tileCell.x;
+        fApp._applyAbsoluteVnr(0);
+        const back = tLm._lmPings[0]!.x === 2000 && tLm.Waves[0]!.x === -900 && tLm._lmPings[1]!.x === 2000 && tileCell.x === 3000;
+        tLm._lmPings = []; tLm.Waves = []; tApp.teamPlayers = [];
+        (rCtxObj.spects as unknown[]).pop();
+        flm.cells = []; flm.indexedCells = {};
+        check('Rotate Map with Full Map: own ping and wave turn with the map and the tile cells, a teammate\'s ping, wave and position stay in the team frame',
+            ownPing === -2000 && matePing === 2000 && ownWave === 900 && mateWave === -900 && mate === 1500 && tile === -3000 && back,
+            JSON.stringify({ ownPing, matePing, ownWave, mateWave, mate, tile, back }));
+    }
     /* RA-06-01: actual food store, feed eligibility and orientation state, without a render
      * between demotion and eat. Positive controls preserve valid local/duplicate eats. */
     {

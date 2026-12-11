@@ -424,6 +424,45 @@ also compared with the flags at that moment (`lmMbStatus(u, true)`; the entry of
 | P1 (`_lmConnState`, `LM.play`) | its own machine, as before | - |
 | Full Map tiles / in-game spectator (`_lmTileState`, `lmFullMapHealth`) | their own machine; written where its inputs change (AUTH-3, above), not only when read | AUTH-3 (writes) |
 
+## Rotate Map between teammates, spectating and Full Map
+
+One transform owner: `application.updatevnr` / `setvnr` / `_applyAbsoluteVnr` (app-ppv7.js) turns the main
+frame; `_retranslateAllOnFlip` moves what was drawn; each multibox unit and Full Map tile keeps its own raw ->
+world transform under it (`spect.js` `getX` / `convertX` read `vnr`). Nothing else mirrors coordinates.
+
+- Frame: positions (opcode 30 and its unit block), waves and pings (opcode 45) go out in world units of the
+  frame we draw (`lmTeamWorldXY`, `lmWaveOffsetX/Y`, `lmTeamScale`), and are drawn as they come. Opcode 43
+  (Agile only, never the Delta socket) carries our quadrant in that frame: `_lmShownBgpi(bgpi, vnr)`, the raw
+  fingerprint with `vnr` applied. A teammate's `setvnr` turns its frame into ours. It carried the raw
+  quadrant before: two players who turned to each other at their first exchange stayed mirrored for good,
+  and a teammate of a manually rotated player was aligned to a frame that player did not draw in.
+- Who follows: the biggest living teammate with an orientation. While we are alive (the mass of our last
+  team position, `_lmOwnTeamMass`, also a multibox unit while P1 is dead or spectating) only a bigger one,
+  once a first orientation is set; so two players converge after one exchange and never turn back and
+  forth. A manual rotation (`rotateminimapsectors`) locks ours until the next connection
+  (`_lmConnResetOrientation`) and is sent like any other: smaller teammates follow it.
+- Not known: a teammate without opcode 43 (Delta, an older build) gives nothing to follow; its points are
+  drawn in our frame as they come (Rotate Map by hand aligns them). Commands are still sent: the point is
+  in world units of our frame, which every Legend Mod teammate aligns to within a team tick (1 s); a ping
+  lives 4 s. Blocking them would leave teams with Delta players without commands.
+- Commands in every mode: the right-click menu (Attack, Fight, Run, Help, Danger, Go here, Virus here, wave)
+  and the phone's tactical wheel were party only on agar.io (an orientation concern); they open in every
+  mode now. Kept: not in Practice or a replay, not while only spectating (the menu needs a living player),
+  `MOUSE RIGHT` bound to a hotkey, the menu's captured owner (connection, life, unit, clan, mode and `vnr`:
+  a rotation between opening and choosing drops the choice), and the send limits (500 ms ping, 300 ms wave).
+- Rotating: our own pings and waves (`_lmPings` with `own`, `Waves` of `'wave:self'`) turn with the map as
+  everything else we drew; a teammate's ping, wave and position stay in the team's frame (the frame we turn
+  into), as `application.teamPlayers` always did.
+- Spectating, Director, follow views: the spectated view is the main frame, so it follows the team as when
+  playing (a spectator follows any living teammate). A wave key or phone ping while spectating goes out at
+  the cursor in that frame: correct. The Director's own points turn through the `mapFlip` hook.
+- Full Map and multibox units: the minimap and the main view draw the main frame; tiles and units are
+  converted into it, so teammate dots, pings and waves land on both alike. A command sent with Full Map on
+  uses the main frame's offset and scale, never a tile's. Rotating with tiles or units open moves their
+  placed cells (`_retranslateAllOnFlip`); an unplaced tile keeps its raw cells until its border places them.
+- Tests: `reconnect.js` "Rotate Map between Legend Mod players", `chatunnamed.js` "the team command menu
+  opens in every agar.io mode", `mbswap.js` "Rotate Map with Full Map".
+
 ## Entry points
 
 - `lmMbPlayers.selectPlayer(target, why)` (the selection), `application.mbSelectPlayer(slot)` /

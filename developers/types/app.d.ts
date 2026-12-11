@@ -287,7 +287,7 @@ interface LmApplication {
     _targetRequestedSkin?: string;
     _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
-    _lmSentBgpi?: number | undefined;
+    _lmSentBgpi?: number | undefined; _lmOwnTeamMass?: number;
     _lmSentExtras?: string | undefined;
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
@@ -545,7 +545,7 @@ interface LmApplication {
     lmPingLabel(type: number): string | null;
     lmPingColor(type: number, fallback?: string | null): string;
     /* color: anything but a #rrggbb text is replaced */
-    addLmPing(x: number, y: number, type: number, color: string | null | undefined): void;
+    addLmPing(x: number, y: number, type: number, color: string | null | undefined, own?: boolean): void;
     /* [x, y]; null: no cursor position */
     lmMarkerPoint(): [number, number] | null;
     sendTeamPing(type: number, worldX?: number, worldY?: number): void;
@@ -613,6 +613,8 @@ interface LmApplication {
     _applyAbsoluteVnr(newVnr: number): boolean;
     /* b: a teammate's map fingerprint 0..3; false: not usable */
     setvnr(b: number): boolean;
+    /* raw bgpi 0..3 in the frame of vnr (what opcode 43 carries); -1: not known */
+    _lmShownBgpi(raw: unknown, vnr: unknown): number;
     _retranslateAllOnFlip(oldFlipX: boolean, oldFlipY: boolean, newMat: [boolean, boolean]): void;
     /* b: an absolute vnr 0..3 (window.manualRotation); false: not one */
     settechvnr(b: number): boolean;

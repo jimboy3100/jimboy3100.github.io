@@ -4701,6 +4701,124 @@ pending.push((async () => {
     const live = run('live'), practice = run('practice'), replay = run('replay');
     check('team relay orientation: a teammate\'s lbgpi turns the live arena, not Practice or a replay', live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
 })();
+/* Rotate Map between Legend Mod players (app-ppv7.js sendPlayerPosition's opcode 43, updatevnr, setvnr, _lmShownBgpi,
+ * sendTeamPing and readWavePing, the real code). Two players whose agar.io views are mirrored on x (the top player
+ * in A's raw quadrant 0 is in B's raw quadrant 1) must end in one frame, and a ping one places must land on the same
+ * map spot for the other: after both turned to each other at their first exchange, after a manual rotation of the
+ * bigger one, while one spectates, and while both play only multibox units (no turning back and forth). Opcode 43
+ * carried the raw quadrant before: a rotated sender aligned teammates to a frame it did not send in (rawWouldMismatch). */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+        'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
+        'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+    /* x and y mirrored by a vnr (centred coordinates: a mirror is a sign change; self-inverse) */
+    const flip = (p, vnr) => { const m = [[0, 0], [1, 0], [1, 1], [0, 1]][vnr]; return [m[0] ? -p[0] : p[0], m[1] ? -p[1] : p[1]]; };
+    const mk = (id, rawQ, mass, rawSender) => {
+        const lm = {
+            ws: 'wss://live-arena-1.agar.io:443', bgpi: rawQ, vnr: 0, play: true, playerMass: mass, setrot: false, rotcnt: 0, vector: [],
+            mapOffsetX: 0, mapOffsetY: 0, mapOffsetFixed: true, isLegendWorld: false, playerCellsMulti: [],
+            Waves: [], _lmPings: [], sendWaves(x, y) { this.Waves.push({ x, y }); }
+        };
+        const win = { legendmod: lm, manualRotationLocked: false };
+        const out = [];
+        const pinged = [];
+        const app = Object.assign(new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultSettings', 'defaultmapsettings', 'ogarcopythelb', 'return ({' + body + '});')(win, lm, lm, () => 'live', (k) => k, { splitRangeColor: '#00e6ff' }, {}, { color: '#ff0000' }), {
+            playerID: id, socket: {}, teamPlayers: [],
+            isSocketOpen: () => true, createView: (n) => new DataView(new ArrayBuffer(n)),
+            sendBuffer: (v) => { out.push(v); return true; },
+            lmTeamWorldOut: () => ({ x: 0, y: 0, mass: lm.play ? lm.playerMass : (lm.playerCellsMulti.length ? mass : 0) }),
+            _lmTeamUnitsOut() { }, _lmSendTeamExtras() { }, _retranslateAllOnFlip() { },
+            sendWavePing(wx, wy, type) { pinged.push([wx, wy, type]); return true; }
+        });
+        if (rawSender)
+            app._lmShownBgpi = (raw) => Number(raw);
+        return { lm, win, app, out, pinged, mass };
+    };
+    /* one team tick each (updateTeamPlayers: the position with opcode 43, then updatevnr) after the relay crossed them */
+    const tick = (a, b) => {
+        for (const [src, dst] of [[a, b], [b, a]]) {
+            src.out.length = 0;
+            src.app.sendPlayerPosition();
+            const tm = dst.app.teamPlayers[0] || (dst.app.teamPlayers[0] = { id: src.app.playerID, alive: false, mass: 0, lbgpi: -1, color: '#123456' });
+            const pos = src.out.find((v) => v.getUint8(0) === 30), q43 = src.out.find((v) => v.getUint8(0) === 43);
+            tm.alive = !!pos;
+            tm.mass = pos ? pos.getUint32(13, true) : 0;
+            if (!pos)
+                tm.lbgpi = -1;
+            if (q43) {
+                const q = q43.getUint8(1);
+                tm.lbgpi = q <= 3 ? q : -1;
+            }
+        }
+        a.app.updatevnr();
+        b.app.updatevnr();
+    };
+    /* A's ping at its drawn point p arrives at B: the real spot is A's raw (p unflipped), B's raw is that mirrored on x */
+    const pingLands = (a, b, p, aToB) => {
+        a.pinged.length = 0;
+        b.lm._lmPings.length = 0;
+        a.app._lmLastPing = 0;
+        a.app.sendTeamPing(9, p[0], p[1]);
+        const s = a.pinged[0];
+        if (!s)
+            return false;
+        const v = new DataView(new ArrayBuffer(14));
+        v.setUint8(0, 45);
+        v.setUint16(1, a.app.playerID, true);
+        v.setUint16(3, a.app.playerID, true);
+        v.setUint8(5, s[2]);
+        v.setInt32(6, Math.round(s[0]), true);
+        v.setInt32(10, Math.round(s[1]), true);
+        b.app.readWavePing(v, 'agile');
+        const got = b.lm._lmPings[0];
+        const want = flip(aToB(flip(p, a.lm.vnr)), b.lm.vnr);
+        return !!got && got.type === 9 && got.x === want[0] && got.y === want[1];
+    };
+    const mirrorX = (q) => [-q[0], q[1]];
+    const shownSame = (a, b) => a.app._lmShownBgpi(a.lm.bgpi, a.lm.vnr) === b.app._lmShownBgpi(b.lm.bgpi, b.lm.vnr);
+    const run = (rawSender) => {
+        /* 1. both turn to each other at the first exchange (setrot false on a new connection), then converge */
+        const A = mk(11, 0, 5000, rawSender), B = mk(22, 1, 3000, rawSender);
+        for (let i = 0; i < 4; i++)
+            tick(A, B);
+        const auto = shownSame(A, B) && pingLands(A, B, [2500, 1500], mirrorX) && pingLands(B, A, [-1200, -300], mirrorX);
+        /* 2. the bigger one rotates by hand (rotateminimapsectors: lock, new vnr): the smaller follows it */
+        A.win.manualRotationLocked = true;
+        A.app._applyAbsoluteVnr((A.lm.vnr + 3) % 4);
+        for (let i = 0; i < 3; i++)
+            tick(A, B);
+        const manual = shownSame(A, B) && pingLands(A, B, [700, -2100], mirrorX);
+        /* 3. B spectates (no position, no opcode 43): it follows A, and its own ping lands right for A */
+        B.lm.play = false;
+        A.win.manualRotationLocked = false;
+        A.app._applyAbsoluteVnr((A.lm.vnr + 2) % 4);
+        for (let i = 0; i < 3; i++)
+            tick(A, B);
+        const spectating = shownSame(A, B) && pingLands(A, B, [-3000, 400], mirrorX) && pingLands(B, A, [3100, 2900], mirrorX);
+        /* 4. both play only multibox units (P1 not playing, a unit alive): one frame, and it stays */
+        const C = mk(33, 0, 4000, rawSender), D = mk(44, 1, 2000, rawSender);
+        C.lm.play = D.lm.play = false;
+        C.lm.playerCellsMulti = [1];
+        D.lm.playerCellsMulti = [1];
+        const seen = [];
+        for (let i = 0; i < 6; i++) {
+            tick(C, D);
+            seen.push(C.lm.vnr + '/' + D.lm.vnr);
+        }
+        const unitsOnly = shownSame(C, D) && seen[3] === seen[5] && seen[4] === seen[5] && pingLands(D, C, [900, 900], mirrorX);
+        /* 5. a teammate without opcode 43 (a Delta player): no orientation to follow, nothing turns */
+        const E = mk(55, 2, 1000, rawSender);
+        E.app.teamPlayers = [{ id: 66, alive: true, mass: 9000, lbgpi: -1, color: '#123456' }];
+        E.app.updatevnr();
+        const delta = E.lm.vnr === 0;
+        return { auto, manual, spectating, unitsOnly, delta, seen: seen.join(' ') };
+    };
+    const now = run(false), old = run(true);
+    const rawWouldMismatch = !old.auto && !old.manual;
+    check('Rotate Map between Legend Mod players: opcode 43 carries the drawn quadrant; mirrored teammates end in one frame (first exchange, manual rotation, spectating, multibox units only) and a tactical ping lands on the same map spot both ways; a teammate without opcode 43 turns nothing', now.auto && now.manual && now.spectating && now.unitsOnly && now.delta && rawWouldMismatch, JSON.stringify({ now, old }));
+})();
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
  * is drawn in the live arena, not into the Practice arena or a replay. */
 (() => {

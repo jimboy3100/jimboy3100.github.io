@@ -1709,7 +1709,8 @@
             if (mbDeferredBlocked() || typeof captureContextOwner !== 'function' || typeof contextOwnerCurrent !== 'function')
                 return null;
             var lm = window.legendmod, app = window.application;
-            if (!lm || !app || !(lm.gameMode === ':party' || !lm.integrity) || typeof app.lmMarkerPoint !== 'function')
+            /* every game mode, as the desktop context menu (openContextMenu) */
+            if (!lm || !app || typeof app.lmMarkerPoint !== 'function')
                 return null;
             var at = app.lmMarkerPoint();
             if (!at)

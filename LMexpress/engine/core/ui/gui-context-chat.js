@@ -726,7 +726,10 @@ function openContextMenu(evt) {
     var _lmCtxUnit = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
     var _lmCtxCanControl = _lmCtxUnit ? !!_lmCtxUnit.alive :
         !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
-    if (_lmSess !== 'practice' && _lmSess !== 'replay' && _lmCtxCanControl && !$("#overlays:hover").length && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
+    /* every game mode: it was party only on agar.io (a teammate there could draw the map mirrored);
+     * Rotate Map aligns Legend Mod teammates (opcode 43, application.updatevnr) and the point goes
+     * out in world units of the frame they align to */
+    if (_lmSess !== 'practice' && _lmSess !== 'replay' && _lmCtxCanControl && !$("#overlays:hover").length && !_lmHk['MOUSE RIGHT']) {
         var cx = legendmod.cursorX, cy = legendmod.cursorY;
         if (!Number.isFinite(cx) || !Number.isFinite(cy))
             return;
