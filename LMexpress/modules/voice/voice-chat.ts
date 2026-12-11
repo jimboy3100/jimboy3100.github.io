@@ -170,25 +170,11 @@
                     return;
                 }
                 var line = (cfg.prefix ? cfg.prefix + ' ' : '🎤 ') + textTo;
+                /* the typed chat's own sender (application.lmSendChatLine, app-chat-state.js): stored clan
+                 * tag, Expanding Land's window and echo, relay/team chat and AgarTool; it warns itself */
                 var app = window.application;
-                var conn = window.legendmod;
-                var sent99 = false;
-                var tagEl = typeof document.getElementById === 'function' ? document.getElementById('clantag') as HTMLInputElement | null : null;
-                var clantagEmpty = !tagEl || !String(tagEl.value || '').trim();
-                var gm = String((conn && conn.gameMode) || '');
-                var elTeam = !!(conn && conn.isLegendWorld && (!clantagEmpty || gm === ':teams' || gm === ':teams2'));
-                if (conn && !conn.integrity && conn.serverType !== 'sigmally' && conn.serverType !== 'senpa' &&
-                    clantagEmpty && !elTeam && typeof conn.isSocketOpen === 'function' &&
-                    conn.isSocketOpen() && app && typeof app.buildChat99View === 'function' &&
-                    typeof conn.sendMessage === 'function') {
-                    var v99 = app.buildChat99View(line);
-                    sent99 = conn.sendMessage(v99) !== false;
-                }
-                var sentRelay = !!(app && typeof app.sendChatMessage === 'function' && app.sendChatMessage(101, line) !== false);
-                var sentAt = !!(window.LMAgarTool && typeof window.LMAgarTool.sendChat === 'function' && window.LMAgarTool.sendChat(line, sentRelay || sent99));
-                if (!sentRelay && !sent99 && !sentAt && (app || conn) && window.toastr) {
-                    toastr.warning(_lmvoE('game1.chat.notConnected'));
-                }
+                if (app && typeof app.lmSendChatLine === 'function') app.lmSendChatLine(line);
+                else if (window.toastr) toastr.warning(_lmvoE('game1.chat.notConnected'));
             }, false);
             rec.addEventListener('end', function () {
                 if (!ownsRun(attempt, rec)) return;

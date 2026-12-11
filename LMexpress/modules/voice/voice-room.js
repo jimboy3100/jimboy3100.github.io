@@ -21,8 +21,18 @@
     var MEMBERSHIP_CONFIRM_MS = 5000;
     var MAX_OFF_RETRIES = 3;
     var OFF_RETRY_BASE_MS = 1000;
+    // A peer with no remote description after this long failed its negotiation (a lost offer or
+    // answer, or an offerer still holding the connection this side rebuilt). The answerer waits
+    // twice as long: the offer it needs comes from the other side's own timeout or ICE failure.
+    var NEGOTIATION_TIMEOUT_MS = 15000;
     var MIC_LEASE_KEY = 'lmVoiceMicLease';
-    var MIC_LEASE_TTL_MS = 12000;
+    // The lease only stops another tab from auto-restoring its microphone. Hidden tabs may run
+    // timers once a minute (Chrome intensive throttling), so it outlives several missed renewals;
+    // a tab that ends without pagehide blocks other tabs' auto-restore for at most this long.
+    var MIC_LEASE_TTL_MS = 180000;
+    var MIC_LEASE_RENEW_MS = 30000;
+    // Server TURN credentials are renewed this long before they expire while voice is active.
+    var TURN_RENEW_BEFORE_MS = 600000;
     var DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302';
     var TURN_CFG_KEY = 'lmVoiceTurnCfg';
     var PRIVACY_CONSENT_KEY = 'lmVoiceDirectConsent';
@@ -454,7 +464,8 @@
         }
         applyRoster(next) {
             if (next.phase === 'off' || !next.self || next.peers.length > MAX_VOICE_PARTICIPANTS) {
-                this.stalePreOffEpoch = null;
+                // The old room's OFF does not end a room switch: its epoch stays rejected until a
+                // roster of another epoch is accepted or a full reset ends the transition.
                 if (this.mode !== 'off' && (this.membershipConfirmed || this.roster !== null))
                     this.reset();
                 this.onUpdateFn();
@@ -554,6 +565,21 @@
             if (!roster || !roster.active || signal.epoch !== roster.epoch)
                 return;
             var peerEntry = this.peers.get(signal.peer);
+            var pendingRetry = this.peerRetryTimers.get(signal.peer);
+            if (!peerEntry && pendingRetry !== undefined && signal.description &&
+                signal.description.type === 'offer' && roster.self > signal.peer) {
+                // The offerer re-offered while this answerer's rebuild waits out its backoff: build it
+                // now (same retry count), or the offer the rebuild is waiting for would be lost.
+                for (var pi = 0; pi < roster.peers.length; pi++) {
+                    if (roster.peers[pi].id === signal.peer) {
+                        clearTimeout(pendingRetry);
+                        this.peerRetryTimers.delete(signal.peer);
+                        this.createPeer(roster.peers[pi], roster);
+                        peerEntry = this.peers.get(signal.peer);
+                        break;
+                    }
+                }
+            }
             if (!peerEntry)
                 return;
             var p = peerEntry;
@@ -701,7 +727,8 @@
                 nick: info.nick,
                 mode: info.mode,
                 route: null,
-                playbackBlocked: false
+                playbackBlocked: false,
+                negotiationTimer: null
             };
             this.syncAudioOutput(p);
             this.peers.set(info.id, p);
@@ -709,6 +736,18 @@
             var handlePeerFailure = function () {
                 self.recoverPeer(info.id, p);
             };
+            var nTimer = setTimeout(function () {
+                if (p.negotiationTimer !== nTimer)
+                    return;
+                p.negotiationTimer = null;
+                if (self.peers.get(info.id) !== p || pc.remoteDescription)
+                    return;
+                handlePeerFailure();
+            }, isOfferer ? NEGOTIATION_TIMEOUT_MS : NEGOTIATION_TIMEOUT_MS * 2);
+            if (nTimer && typeof nTimer.unref === 'function') {
+                nTimer.unref();
+            }
+            p.negotiationTimer = nTimer;
             pc.ontrack = function (ev) {
                 if (self.peers.get(info.id) !== p)
                     return;
@@ -865,6 +904,10 @@
             if (!p)
                 return;
             this.peers.delete(id);
+            if (p.negotiationTimer !== null) {
+                clearTimeout(p.negotiationTimer);
+                p.negotiationTimer = null;
+            }
             p.queue.invalidate();
             p.pc.ontrack = null;
             p.pc.onicecandidate = null;
@@ -980,7 +1023,9 @@
         var turnCfg = null;
         var serverTurnCfg = null;
         var pendingTurnAction = null;
+        var pendingTurnInteractive = false;
         var pendingTurnTimer = null;
+        var turnRenewTimer = null;
         var pendingVoiceConnectAction = null;
         var pendingVoiceConnectTimer = null;
         var pendingOperation = -1;
@@ -1006,6 +1051,7 @@
         }
         function clearTurnWait() {
             pendingTurnAction = null;
+            pendingTurnInteractive = false;
             if (pendingTurnTimer !== null) {
                 clearTimeout(pendingTurnTimer);
                 pendingTurnTimer = null;
@@ -1044,7 +1090,7 @@
                             clearInterval(leaseTimer);
                             leaseTimer = null;
                         }
-                    }, 4000);
+                    }, MIC_LEASE_RENEW_MS);
                     if (leaseTimer && typeof leaseTimer.unref === 'function') {
                         leaseTimer.unref();
                     }
@@ -1174,6 +1220,32 @@
             if (window.toastr && msg)
                 window.toastr.warning(esc(msg));
         }
+        // Renews server TURN credentials before they expire while voice is active, so peers created
+        // later (a new member, a rebuilt peer) get valid ones. One timer; each reply re-arms it.
+        function armTurnRenewal() {
+            if (turnRenewTimer !== null) {
+                clearTimeout(turnRenewTimer);
+                turnRenewTimer = null;
+            }
+            var exp = serverTurnCfg ? serverTurnCfg.expiresAt : undefined;
+            if (typeof exp !== 'number')
+                return;
+            var left = exp - Date.now();
+            var delay = Math.max(60000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2)));
+            var rt = setTimeout(function () {
+                if (turnRenewTimer !== rt)
+                    return;
+                turnRenewTimer = null;
+                if (mesh.mode !== 'off')
+                    requestServerTurnCfg();
+            }, delay);
+            if (rt && typeof rt.unref === 'function') {
+                rt.unref();
+            }
+            turnRenewTimer = rt;
+        }
+        // 'turn': relay-only without a usable TURN server (a request may be pending); 'denied': no
+        // consent for a direct route. A non-interactive restore keeps the saved preference on 'turn'.
         function preflightPrivacy(pass, interactive, waitKind) {
             var cfg = ensureTurnCfg();
             var trusted = currentTagAndTrusted(pass);
@@ -1182,14 +1254,17 @@
                 if (waitKind && relayReady() && requestServerTurnCfg()) {
                     clearTurnWait();
                     pendingTurnAction = waitKind;
+                    pendingTurnInteractive = interactive;
                     var t = setTimeout(function () {
                         if (pendingTurnTimer !== t)
                             return;
                         pendingTurnTimer = null;
                         var kind = pendingTurnAction;
                         pendingTurnAction = null;
-                        if (kind === 'mic')
+                        if (kind === 'mic') {
+                            renderHud();
                             warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                        }
                     }, 1500);
                     if (t && typeof t.unref === 'function') {
                         t.unref();
@@ -1199,10 +1274,10 @@
                 else if (interactive) {
                     warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
                 }
-                return false;
+                return 'turn';
             }
             if (relayOnly && serverTurnCfg && isActiveServerTurn(serverTurnCfg) &&
-                typeof serverTurnCfg.expiresAt === 'number' && Date.now() >= serverTurnCfg.expiresAt - 600000) {
+                typeof serverTurnCfg.expiresAt === 'number' && Date.now() >= serverTurnCfg.expiresAt - TURN_RENEW_BEFORE_MS) {
                 requestServerTurnCfg();
             }
             if (!relayOnly) {
@@ -1214,10 +1289,10 @@
                 catch (_) { }
                 if (!consented) {
                     if (!interactive || typeof window.confirm !== 'function')
-                        return false;
+                        return 'denied';
                     var ok = window.confirm(tr('lmx.vr.directConsent'));
                     if (!ok)
-                        return false;
+                        return 'denied';
                     sessionDirectConsent = true;
                     try {
                         window.lmUtil && window.lmUtil.lsSet(PRIVACY_CONSENT_KEY, '1');
@@ -1225,7 +1300,7 @@
                     catch (_) { }
                 }
             }
-            return true;
+            return 'ok';
         }
         function setOutput() {
             if (mesh.deafened === speakerWanted())
@@ -1238,7 +1313,7 @@
                 pendingVoiceConnectAction === 'mic' || pendingTurnAction === 'mic' ||
                 listenAttempted || !relayReady())
                 return;
-            if (!preflightPrivacy(mesh.passphrase, interactive, 'listen'))
+            if (preflightPrivacy(mesh.passphrase, interactive, 'listen') !== 'ok')
                 return;
             listenAttempted = true;
             mesh.listen();
@@ -1293,9 +1368,13 @@
                     warn(tr('lmx.vr.relayUnavailable'));
                 return;
             }
-            if (!preflightPrivacy(mesh.passphrase, interactive, interactive ? 'mic' : undefined)) {
-                if (!interactive)
+            // A restore waits for server TURN like a press does (the reply resumes it); missing TURN
+            // keeps the saved preference, only a real denial clears it.
+            var privacy = preflightPrivacy(mesh.passphrase, interactive, 'mic');
+            if (privacy !== 'ok') {
+                if (!interactive && privacy === 'denied')
                     rememberMic(false);
+                renderHud();
                 return;
             }
             mesh.setMuted(false);
@@ -1470,10 +1549,16 @@
                                 policy: 'direct',
                                 expiresAt: typeof parsedTurn.expiresAt === 'number' && isFinite(parsedTurn.expiresAt) ? parsedTurn.expiresAt : undefined
                             };
+                            armTurnRenewal();
                             var resumeKind = pendingTurnAction;
+                            var resumeInteractive = pendingTurnInteractive;
                             clearTurnWait();
-                            if (resumeKind === 'mic')
-                                startMicrophone(true);
+                            if (resumeKind === 'mic') {
+                                if (resumeInteractive || microphoneWanted())
+                                    startMicrophone(resumeInteractive);
+                                else
+                                    renderHud();
+                            }
                             else if (resumeKind === 'listen') {
                                 listenAttempted = false;
                                 maybeListen(false);
@@ -1491,8 +1576,13 @@
                 if (kind === 'transport')
                     connGen = pktGen + 1;
             }
-            if (kind === 'transport')
+            if (kind === 'transport') {
                 serverTurnCfg = null;
+                if (turnRenewTimer !== null) {
+                    clearTimeout(turnRenewTimer);
+                    turnRenewTimer = null;
+                }
+            }
             clearVoiceConnectWait();
             clearTurnWait();
             pendingOperation = -1;
@@ -1619,6 +1709,11 @@
                 if (!initialized) {
                     initialized = true;
                     bindSuppression();
+                    // Renew the microphone lease when the tab is hidden or shown again: a hidden
+                    // tab's renewal timer may be throttled. pagehide and OFF release it.
+                    if (typeof document.addEventListener === 'function') {
+                        document.addEventListener('visibilitychange', syncMicLease);
+                    }
                     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
                         window.LMEvents.on('settingsChange', function (d) {
                             if (!d)
@@ -1640,6 +1735,8 @@
                                         restorePending = false;
                                         ++restoreGeneration;
                                     }
+                                    if (pendingTurnAction === 'mic')
+                                        clearTurnWait();
                                 }
                                 if (!microphoneWanted() && (mesh.mode === 'speak' || pendingOperation === mesh.operation)) {
                                     pendingOperation = -1;

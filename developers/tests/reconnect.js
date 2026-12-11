@@ -9209,6 +9209,208 @@ pending.push((async () => {
             sentModes[sentModes.length - 1] === 'off' && tm.offRetryTimer === null;
         check('#194 AGV-R01/R03: stale rosters are ignored before any state change; failed OFF retries and a roster still listing self re-sends OFF', confirmedListen && staleIgnored && offFailedRetryArmed && reconciledOff, JSON.stringify({ confirmedListen, staleIgnored, offFailedRetryArmed, reconciledOff, sentModes }));
     })());
+    pending.push((async () => {
+        /* #192 follow-up review of 3384d3e (VR-N02/N04/N07/N08/N09) on a public room (no clan tag) */
+        const nEls = [];
+        const nClicks = new Map();
+        const mkN = (tag) => {
+            const el = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k, v) { this.attrs.set(k, v); },
+                getAttribute(k) { return this.attrs.get(k) ?? null; },
+                append(...nodes) { this.children.push(...nodes); },
+                appendChild(n) { this.children.push(n); return n; },
+                pause() { }, remove() { }, play: async () => { }, addEventListener(kind, fn) {
+                    if (kind === 'click')
+                        nClicks.set(this, () => fn({ preventDefault() { }, stopPropagation() { } }));
+                }
+            };
+            nEls.push(el);
+            return el;
+        };
+        const nMic = mkN('button');
+        nMic.id = 'VoiceBtn';
+        const nMicI = mkN('i');
+        nMicI.id = 'VoiceMicIcon';
+        const nSpk = mkN('button');
+        nSpk.id = 'VoiceSpeakerBtn';
+        const nSpkI = mkN('i');
+        nSpkI.id = 'VoiceSpeakerIcon';
+        const nPrefs = { voiceMicrophone: true, voiceSpeaker: true };
+        const store = new Map();
+        const docL = {};
+        let gum = 0;
+        const pcs = [];
+        class NPc {
+            constructor() {
+                this.iceConnectionState = 'new';
+                this.connectionState = 'new';
+                this.remoteDescription = null;
+                this.localDescription = null;
+                this.onicecandidate = null;
+                this.ontrack = null;
+                this.onconnectionstatechange = null;
+                this.oniceconnectionstatechange = null;
+                this.rec = { closed: false };
+                pcs.push(this.rec);
+            }
+            getTransceivers() { return []; }
+            addTransceiver() { return { direction: 'sendrecv', sender: { track: null, replaceTrack: async () => { } } }; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d) { this.localDescription = d; }
+            async setRemoteDescription(d) { this.remoteDescription = d; }
+            async addIceCandidate() { }
+            async getStats() { return new Map(); }
+            close() { this.rec.closed = true; }
+        }
+        const pN = page(false);
+        Object.assign(pN.win, {
+            RTCPeerConnection: NPc,
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: pN.relay,
+            defaultmapsettings: nPrefs,
+            lmSettingSet(k, v) { nPrefs[k] = v; return true; },
+            lmUtil: { lsGet: (k) => store.get(k) ?? null, lsSet: (k, v) => { store.set(k, v); } },
+            navigator: {
+                permissions: { query: async () => ({ state: 'granted' }) },
+                mediaDevices: {
+                    async getUserMedia() {
+                        gum++;
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() { } };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener() { }
+        });
+        Object.assign(pN.win.document, {
+            readyState: 'complete', hidden: false, body: mkN('body'), head: mkN('head'),
+            getElementById: (id) => id === 'clantag' ? { value: '' } : nEls.find((e) => e.id === id) || null,
+            createElement: mkN,
+            addEventListener(ev, fn) { (docL[ev] || (docL[ev] = [])).push(fn); }
+        });
+        const n0 = pN.made[0];
+        pN.open(n0);
+        pN.recv(n0, '0092100000');
+        pN.relay.send(new Uint8Array([43, 2]).buffer);
+        const nA = pN.made[1];
+        pN.open(nA);
+        pN.recv(nA, '0058000000');
+        pN.recv(nA, '01');
+        const turnReqs = () => nA.sent.filter((b) => typeof b !== 'number' && b.byteLength === 2 &&
+            new DataView(b).getUint8(0) === 48 && new DataView(b).getUint8(1) === 6).length;
+        const turnHex = (expiresAt) => {
+            const tb = new TextEncoder().encode(JSON.stringify({
+                urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: String(Math.floor(expiresAt / 1000)) + ':lm1',
+                credential: 'renewCred=', expiresAt
+            }));
+            const f = new Uint8Array(2 + tb.length);
+            f[0] = 48;
+            f[1] = 6;
+            f.set(tb, 2);
+            return Buffer.from(f).toString('hex');
+        };
+        const tick = () => new Promise((r) => setTimeout(r, 10));
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pN.win);
+        const NV = pN.win.LM.voice;
+        const nMesh = NV._room.mesh;
+        await tick();
+        /* VR-N04: a remembered ON with granted permission asks for server TURN and keeps the preference
+         * while waiting; a TURN timeout keeps it too (no capture); the next restore resumes on the reply. */
+        const waitingKept = nPrefs.voiceMicrophone && turnReqs() === 1 && gum === 0 && nMesh.mode === 'off' &&
+            nMic.attrs.get('aria-busy') === 'true';
+        pN.fire(1500);
+        const timeoutKept = nPrefs.voiceMicrophone && gum === 0 && pN.toasts.indexOf('lmx.vr.publicNeedsTurn') !== -1;
+        NV.onTransportReset('room');
+        NV.onRoomReady();
+        await tick();
+        const secondRequest = turnReqs() === 2 && gum === 0 && nPrefs.voiceMicrophone;
+        pN.recv(nA, turnHex(Date.now() + 3600000));
+        await tick();
+        const restored = gum === 1 && nMesh.mode === 'speak' && nPrefs.voiceMicrophone && turnReqs() === 2;
+        check('#192 VR-N04: remembered public-room microphone waits for server TURN, keeps the preference on a TURN timeout, and resumes on the reply', waitingKept && timeoutKept && secondRequest && restored, JSON.stringify({ waitingKept, timeoutKept, secondRequest, restored, reqs: turnReqs(), gum, pref: nPrefs.voiceMicrophone }));
+        /* VR-N09: credentials close to expiry are renewed on one bounded timer while voice is active */
+        pN.recv(nA, turnHex(Date.now() + 100000));
+        const beforeRenew = turnReqs();
+        pN.fire(60000);
+        const renewed = turnReqs() === beforeRenew + 1;
+        /* VR-N08: the lease outlives throttled renewals, is rewritten when the tab is hidden or shown,
+         * and is released on OFF */
+        const leaseOf = () => String(store.get('lmVoiceMicLease') || '');
+        const lease0 = leaseOf();
+        const owner = lease0.slice(0, lease0.indexOf(':'));
+        const longLease = !!owner && Number(lease0.slice(lease0.indexOf(':') + 1)) - Date.now() > 170000;
+        store.set('lmVoiceMicLease', 'otherTab:1');
+        (docL.visibilitychange || []).forEach((fn) => fn());
+        const refreshed = leaseOf().indexOf(owner + ':') === 0;
+        nClicks.get(nMic)();
+        const released = leaseOf() === '' && !nPrefs.voiceMicrophone;
+        check('#192 VR-N08/N09: microphone lease is long-lived, refreshed on visibility change and released on OFF; near-expiry TURN is renewed while active', longLease && refreshed && released && renewed, JSON.stringify({ lease0, longLease, refreshed, released, renewed }));
+        /* VR-N02: the old room's OFF roster keeps the stale epoch rejected until a new epoch is accepted */
+        const mkMesh = (signals, errors) => new NV._room.LegendVoiceMesh({
+            getConfig: () => ({ iceServers: [] }),
+            sendMembership: () => true,
+            sendSignal: (s) => { signals.push(s); return true; },
+            isRelayOnly: () => false, isBlockedNick: () => false,
+            onUpdate() { }, onError(m) { errors.push(m); }
+        });
+        const sm = mkMesh([], []);
+        const susp = (epoch, rev) => ({ epoch, revision: rev, self: 't1', active: false, phase: 'suspended', trusted: true,
+            peers: [{ id: 't1', mode: 'listen', nick: 't1' }] });
+        sm.listen();
+        sm.stalePreOffEpoch = 'v_old';
+        sm.applyRoster({ epoch: '', revision: 0, self: '', active: false, phase: 'off', trusted: false, peers: [] });
+        sm.applyRoster(susp('v_old', 7));
+        const oldRejected = sm.mode === 'listen' && sm.roster === null && !sm.membershipConfirmed && sm.stalePreOffEpoch === 'v_old';
+        sm.applyRoster(susp('v_new', 1));
+        const newAccepted = sm.roster?.epoch === 'v_new' && sm.membershipConfirmed && sm.stalePreOffEpoch === null;
+        sm.leave();
+        check('#192 VR-N02: after the old room OFF roster, old-epoch rosters stay rejected until the new room epoch is accepted', oldRejected && newAccepted, JSON.stringify({ oldRejected, newAccepted }));
+        /* VR-N07: a peer whose offer or answer never arrives fails its negotiation under the bounded
+         * recoverPeer policy; an offer that arrives during the answerer's rebuild backoff is answered. */
+        const ros = (self, other) => ({ epoch: 'e7', revision: 1, self, active: true, phase: 'active', trusted: true,
+            peers: [{ id: self, mode: 'listen', nick: 'Me' }, { id: other, mode: 'speak', nick: 'Mate' }] });
+        const aSig = [];
+        const am = mkMesh(aSig, []);
+        const pc0 = pcs.length;
+        am.listen();
+        am.applyRoster(ros('z9', 'a1'));
+        await tick();
+        pN.fire(30000);
+        const firstRebuildArmed = pcs[pc0].closed && am.peers.size === 0;
+        pN.fire(800);
+        await tick();
+        pN.fire(30000);
+        am.receive({ epoch: 'e7', peer: 'a1', description: { type: 'offer', sdp: 'v=0' } });
+        await tick();
+        pN.fire(1600);
+        pN.fire(30000);
+        await tick();
+        const answers = aSig.filter((s) => s.description && s.description.type === 'answer').length;
+        const answererRecovered = firstRebuildArmed && pcs.length === pc0 + 3 && pcs[pc0 + 1].closed && !pcs[pc0 + 2].closed &&
+            am.peers.size === 1 && answers === 1;
+        am.leave();
+        const oSig = [];
+        const oErr = [];
+        const om = mkMesh(oSig, oErr);
+        const pc1 = pcs.length;
+        om.listen();
+        om.applyRoster(ros('a1', 'z9'));
+        await tick();
+        for (const backoff of [800, 1600, 2400]) {
+            pN.fire(15000);
+            pN.fire(backoff);
+            await tick();
+        }
+        const offers = oSig.filter((s) => s.description && s.description.type === 'offer').length;
+        const offererBounded = offers === 3 && pcs.length === pc1 + 3 && om.peers.size === 0 && oErr.indexOf('lmx.vr.peerFailed') !== -1;
+        om.leave();
+        pN.relay.close();
+        check('#192 VR-N07: missing offer/answer is a bounded negotiation failure (offerer re-offers at most twice); an offer during the answerer rebuild backoff is answered at once', answererRecovered && offererBounded, JSON.stringify({ answererRecovered, firstRebuildArmed, answers, offererBounded, offers, pcs: pcs.length - pc1, oErr }));
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,

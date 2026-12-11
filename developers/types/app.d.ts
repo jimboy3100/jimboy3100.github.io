@@ -343,6 +343,9 @@ interface LmApplication {
     setSettings(id: string, checked: unknown): void;
     /* opens the chat box, or sends what it holds */
     enterChatMessage(): void;
+    /* the one sender of a chat line (typed into the chat box or dictated, voice-chat.js): warns and
+     * returns false when it was not sent */
+    lmSendChatLine(value: string): boolean;
     /* bound: the unit / run the split is for (_lmSplitRun's id), passed on to core.split */
     split(bound?: LmCoreBound | null): boolean;
     doubleSplit(): void;

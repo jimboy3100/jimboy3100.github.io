@@ -65,6 +65,8 @@ const nickMuted = mainAst.members('isChatNickMuted');
 const scm = mainAst.members('sendChatMessage');
 /* the "/fr text" sender every chat sender (enterChatMessage, sendChatMessage, LMEvents sendChat) goes through */
 const sendTr = 'application._lmSendTranslated = function ' + mainAst.members('_lmSendTranslated').replace(/^_lmSendTranslated/, '') + ';\n';
+/* the one sender of a chat line enterChatMessage and the dictation (voice-chat.js) go through */
+const sendLineSrc = 'application.lmSendChatLine = function ' + mainAst.members('lmSendChatLine').replace(/^lmSendChatLine/, '') + ';\n';
 /* the relay socket can send (the standby-server wrapper only while one of its sockets is open) */
 const relayOpenSrc = mainAst.members('_lmRelayOpen');
 /* the application's relay socket as open (readyState 1) or closed (3) while open() says so */
@@ -896,7 +898,7 @@ const msgText = (html: string): string | null => {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
+    vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
     const key = (kc: number) => {
         const ev = { keyCode: kc, target: box, preventDefault() { } };
         capture.forEach((f) => f(ev));
@@ -1384,7 +1386,7 @@ const msgText = (html: string): string | null => {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
     appObj.enterChatMessage!();
     check('chat 99 not sent: text kept, "not connected" shown, no 2 s window, no echo kept',
@@ -1436,7 +1438,7 @@ const msgText = (html: string): string | null => {
     };
     mctx.window = mctx;
     const mvm = vm.createContext(mctx);
-    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         fnFrom(mob, 'function mmAsType(') + '\n' + mob.slice(from, to), mvm);
     const run = (ms: number) => { now += ms; for (const t of timers) if (t.at <= now) { const f = t.fn; t.fn = () => { }; f(); } };
     const tap = () => chatBtn!({ preventDefault() { }, stopPropagation() { } });
@@ -2398,7 +2400,7 @@ const msgText = (html: string): string | null => {
     };
     invStateCtx.window = invStateCtx;
     vm.createContext(invStateCtx);
-    vm.runInContext('(application.enterChatMessage = function ' + ecmSrc.replace(/^enterChatMessage/, '') + '); application.enterChatMessage();', invStateCtx);
+    vm.runInContext(sendLineSrc + '(application.enterChatMessage = function ' + ecmSrc.replace(/^enterChatMessage/, '') + '); application.enterChatMessage();', invStateCtx);
     const invClearedOk = invBoxVal === '' && invRouted.length === 1 && invRouted[0]![0] === 'tag' && invRouted[0]![1] === 'ALLY' && inv99Calls === 0 && invAtCalls === 0;
     invBoxVal = '[url]https://example.com/z[/url]';
     sendInvRet = false;
@@ -2826,7 +2828,7 @@ async function translatedTypedLine(): Promise<void> {
     };
     eCtxObj.window = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
-    vm.runInContext(sendTr + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
     box.value = '/fr hello';
     appObj.enterChatMessage!();
@@ -3299,7 +3301,7 @@ unnamedLeaderboard();
         const c: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, $: jq, LM: {},
             SpeechRecognition: Rec,
-            application: { sendChatMessage: (_t: number, msg: string) => { sent.push(msg); } },
+            application: { lmSendChatLine: (msg: string) => { sent.push(msg); return true; } },
             document: { getElementById: (id: string) => (id === 'message-box' ? {} : null) },
             localStorage: { getItem: () => null, setItem() { } },
             setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
@@ -3439,7 +3441,7 @@ unnamedLeaderboard();
                 };
                 return o;
             },
-            LM: {}, SpeechRecognition: RecN, application: { sendChatMessage: (_t: number, msg: string) => { sentN.push(msg); } },
+            LM: {}, SpeechRecognition: RecN, application: { lmSendChatLine: (msg: string) => { sentN.push(msg); return true; } },
             document: { getElementById: (id: string) => (id === 'message-box' ? {} : null) },
             localStorage: { getItem: () => null, setItem() { } },
             setTimeout: (f: () => void) => { rawTimers.push(f); return rawTimers.length; },
@@ -3461,9 +3463,12 @@ unnamedLeaderboard();
             ctorCaughtOk && instN.length === 2 && sentN.join() === '🎤 live',
             JSON.stringify({ ctorCaughtOk, instCount: instN.length, sentN }));
 
-        /* #192 VR-03/06: solo FFA opcode 99 fallback when relay cannot send, empty transcript ignored,
-         * continuous end does not clear green indicator, and VoiceBtn/VoiceMicIcon remain untouched */
+        /* #192 VR-03/06 + VR-N06: dictation goes through the typed chat's own sender (the real
+         * application.lmSendChatLine): solo FFA opcode 99 when the relay cannot send, empty transcript
+         * ignored, continuous end does not clear the green indicator, VoiceBtn/VoiceMicIcon untouched */
         const sent99Views: DataView[] = [];
+        const sharedLines: string[] = [];
+        let relayCalls = 0;
         const voiceBtnMock: Record<string, string> = { untouched: 'yes' };
         let preventCalled = false;
         const cssSolo: Record<string, string> = {};
@@ -3497,8 +3502,10 @@ unnamedLeaderboard();
                 isSocketOpen: () => true,
                 sendMessage: (v: DataView) => { sent99Views.push(v); return true; }
             },
+            _lmG1tag: (_a: unknown, t: string) => t, _lmElTeamChat: () => false,
             application: {
-                sendChatMessage: () => false,
+                lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, _lmRelayOpen: () => false, socket: null,
+                sendChatMessage: () => { relayCalls++; return false; },
                 buildChat99View: (line: string) => {
                     const b = new ArrayBuffer(2 + line.length * 2);
                     new DataView(b).setUint8(0, 99);
@@ -3515,16 +3522,24 @@ unnamedLeaderboard();
         };
         cSolo.window = cSolo;
         vm.createContext(cSolo);
-        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), cSolo, { filename: 'voice-chat.js' });
+        vm.runInContext(sendTr + sendLineSrc, cSolo);
+        const soloApp = cSolo.application as { lmSendChatLine(v: string): boolean };
+        const realSend = soloApp.lmSendChatLine;
+        soloApp.lmSendChatLine = function (this: unknown, v: string) { sharedLines.push(v); return realSend.call(this, v); };
+        const voiceChatJs = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8');
+        vm.runInContext(voiceChatJs, cSolo, { filename: 'voice-chat.js' });
         clicksSolo['.voice-start']!({ preventDefault: () => { preventCalled = true; } });
         (instSolo[0]!.on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: '   ' }) }) } }));
-        const emptyIgnored = sent99Views.length === 0;
+        const emptyIgnored = sent99Views.length === 0 && sharedLines.length === 0;
         (instSolo[0]!.on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: 'go left' }) }) } }));
         (instSolo[0]!.on['end'] || []).forEach((f) => f());
         const greenKeptOnEnd = cssSolo['.voice-start background-color'] === 'green';
-        check('#192 VR-03/06: .voice-start prevents anchor navigation, sends FFA op99 when relay is down, ignores blank transcripts, and leaves VoiceBtn untouched',
-            preventCalled && emptyIgnored && sent99Views.length === 1 && sent99Views[0]!.getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock.untouched === 'yes' && !('#VoiceBtn1 background-color' in cssSolo),
-            JSON.stringify({ preventCalled, emptyIgnored, sent99: sent99Views.length, greenKeptOnEnd, cssSolo }));
+        /* no second chat sender: the dictation builds no chat packet and calls no chat socket itself */
+        const noOwnSender = !/buildChat99View|sendChatMessage|\.sendMessage\(|LMAgarTool/.test(voiceChatJs);
+        check('#192 VR-03/06 + VR-N06: .voice-start prevents anchor navigation; dictation uses the typed chat sender (lmSendChatLine) only, which sends FFA op99 when the relay is down; blank transcripts ignored; VoiceBtn untouched',
+            preventCalled && emptyIgnored && sharedLines.join() === '🎤 go left' && relayCalls === 1 && noOwnSender &&
+            sent99Views.length === 1 && sent99Views[0]!.getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock.untouched === 'yes' && !('#VoiceBtn1 background-color' in cssSolo),
+            JSON.stringify({ preventCalled, emptyIgnored, sharedLines, relayCalls, noOwnSender, sent99: sent99Views.length, greenKeptOnEnd, cssSolo }));
     }
 }
 
