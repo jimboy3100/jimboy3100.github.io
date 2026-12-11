@@ -16,5 +16,23 @@
     "id": "Kembalikan semua hotkey, tombol mouse, dan tombol gamepad ke default? Ini tidak bisa dibatalkan.",
     "ja": "すべてのショートカットキー、マウスボタン、ゲームパッドのボタンを初期設定に戻しますか？元に戻せません。",
     "it": "Ripristinare tutti i tasti rapidi, i pulsanti del mouse e quelli del gamepad ai valori predefiniti? L'operazione non si può annullare."
+  },
+  "pkg.hksave.restore": {
+    "en": "Restore default hotkeys",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

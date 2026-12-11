@@ -3930,7 +3930,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     hs.setHotkeysMenu(); hs.setHotkeysMenu();
     const html = appended.join('\n');
     const builtOnce = appended.filter((h) => h.indexOf('id="hotkeys-cfg"') >= 0).length === 1 && ons.length === 3 && pagehides === 1 && i18nSubs === 1 && scrollbars === 1;
-    const noWindowParts = !/hotkeys-inst|close-hotkeys|lm-hk-title|hotkeys-menu/.test(html) && /^<div class="submenu-panel"><div id="hotkeys-cfg"><\/div><\/div><div class="restore-settings"><a href="#" id="reset-hotkeys" data-i18n="settings.restoreSettings">/.test(appended[0] || '');
+    const noWindowParts = !/hotkeys-inst|close-hotkeys|lm-hk-title|hotkeys-menu/.test(html) && /^<div class="submenu-panel"><div id="hotkeys-cfg"><\/div><\/div><div class="restore-settings"><a href="#" id="reset-hotkeys" data-i18n="pkg.hksave.restore">/.test(appended[0] || '');
     const exactClass = (html.match(/class="custom-key-in form-control input-sm"/g) || []).length === 4 && html.indexOf('value="Hi &quot;there&quot;"') > 0 && hs.inputClassName === 'custom-key-in form-control input-sm';
     const help = attrs.some((a) => /lmHkKeyboard/.test(a[0]) && J(a[1]).indexOf('"id":"hotkeys-help"') >= 0 && J(a[1]).indexOf('T:pkg.mb.hkInstMouse') >= 0) &&
         attrs.some((a) => /lmHkGamepad/.test(a[0]) && J(a[1]).indexOf('T:pkg.rm3w.hkInstPad') >= 0);

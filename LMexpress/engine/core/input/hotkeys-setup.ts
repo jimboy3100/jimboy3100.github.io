@@ -345,7 +345,7 @@
             var panel = $('#hotkeys');
             /* once: a second call made no second list or listeners */
             if (!panel.length || document.getElementById('hotkeys-cfg')) return;
-            panel.append('<div class=\"submenu-panel\"><div id=\"hotkeys-cfg\"></div></div><div class=\"restore-settings\"><a href=\"#\" id=\"reset-hotkeys\" data-i18n=\"settings.restoreSettings\">' + _lmTH('settings.restoreSettings', '') + '</a></div>');
+            panel.append('<div class=\"submenu-panel\"><div id=\"hotkeys-cfg\"></div></div><div class=\"restore-settings\"><a href=\"#\" id=\"reset-hotkeys\" data-i18n=\"pkg.hksave.restore\">' + _lmTH('pkg.hksave.restore', '') + '</a></div>');
             for (var command in hotkeysCommand)
                 if (hotkeysCommand.hasOwnProperty(command)) {
                     var currentCommand = hotkeysCommand[command],
