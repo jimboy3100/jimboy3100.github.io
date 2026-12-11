@@ -11284,7 +11284,7 @@ pending.push((async () => {
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
         MiniCell = new Function('defaultSettings', 'defaultmapsettings', 'window', cellSrc + '\nreturn minimapCell;')({ miniMapTeammatesColor: '#ffffff' }, {}, {});
-        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', '_lmTeamUnitsOut',
+        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', '_lmShownBgpi', '_getRotationMatrix', '_lmTeamUnitsOut',
             'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
         const build = (playerID) => {
             const sent = [];
