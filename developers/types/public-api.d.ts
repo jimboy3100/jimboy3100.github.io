@@ -234,7 +234,7 @@ interface LmOgarioWs {
     sendChatNow?(data: ArrayBuffer): boolean;
     hasLegacyDeltaPeers?(): boolean;
     /* the relay wrapper's readiness (standby-server.js LmRelayReadiness): its route and room revision */
-    getRelayState?(): { mode: 'primary' | 'alt' | 'none'; roomRev: number };
+    getRelayState?(): { mode: 'primary' | 'alt' | 'none'; roomRev: number; transportOpen?: boolean; protoReady?: boolean; roomRegistered?: boolean };
 }
 
 interface Window {

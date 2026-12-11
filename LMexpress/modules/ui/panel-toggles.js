@@ -56,6 +56,9 @@
         $(p.sel).hide();
         $(p.btn).removeClass('active').attr('aria-expanded', 'false');
         window[p.flag] = 'YES';
+        /* the Mini Scripts panel (#195) closes with its row; a recording in it goes on */
+        if (name === 'scripting' && LM.ui && LM.ui.miniScripts)
+            LM.ui.miniScripts.closeView();
     }
     /**
      * Toggle a panel: hide all OTHER panels first, then toggle this one.

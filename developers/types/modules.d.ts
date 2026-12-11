@@ -353,11 +353,16 @@ interface LmUi {
     openRotatingMod?: () => void;
     setTrolling?: () => void;
     preventCanvasImageCrash?: () => void;
-    /* ui/copy-tools.js (tcm2: also window.tcm2) */
+    /* ui/copy-tools.js (tcm2: also window.tcm2); the Copy Names entry points are retired no-ops (#195) */
     tcm2?: LmUiTextHooks;
     StartEditGameNames?: () => void;
     ContinueEditGameNames?: () => void;
     StopEditGameNames?: () => void;
+    /* ui/mini-scripts.js (#195): the Mini Scripts row's actions and the Streamer Mode layer */
+    miniDiag?: LmMiniDiagRecorder;
+    miniHistory?: LmMiniHistory;
+    streamer?: LmMiniStreamer;
+    miniScripts?: LmMiniScriptsUi;
     /* ui/button-hover.js: BUTTON_SELECTORS, the buttons bluebtns() binds */
     bluebtns?: () => void;
     BUTTON_SELECTORS?: string[];
@@ -413,6 +418,112 @@ interface LmUi {
     skinChanger?: LmUiSkinChanger;
     /* ui/visual-config.js: false while the agar.io settings reader (getAgarMinimapSetting) is not there */
     applyAgarVisualConfiguration?: () => boolean;
+}
+/* ui/mini-scripts.js (#195) Connection Diagnostics: the recorder (pure, its clock, timer and readings
+ * injected: LmMiniDiagEnv), the samples and events it keeps and the report it copies */
+type LmMiniRelay = 'off' | 'connecting' | 'open' | 'ready' | 'room';
+type LmMiniDiagKind = 'gameDown' | 'gameReady' | 'worldGap' | 'worldOk' | 'fpsDrop' | 'fpsOk' | 'pingHigh' | 'pingOk' | 'relayDown' | 'relayOk' | 'hidden' | 'mark';
+type LmMiniDiagStop = 'manual' | 'deadline' | 'context' | 'pagehide';
+type LmMiniDiagState = 'idle' | 'recording' | 'stopped';
+type LmMiniDiagWhy = 'none' | 'game' | 'both' | 'world' | 'frames' | 'relay';
+interface LmMiniStats { n: number; min: number | null; median: number | null; mean: number | null; max: number | null }
+interface LmMiniDiagSample { t: number; fps: number | null; ping: number | null; pps: number | null; worldAge: number | null; relay: LmMiniRelay }
+interface LmMiniDiagEvent { t: number; kind: LmMiniDiagKind; value: number | null }
+interface LmMiniDiagSummary {
+    fps: LmMiniStats; ping: LmMiniStats; pingApprox: number; pps: LmMiniStats; worldMax: number | null;
+    counts: Partial<Record<LmMiniDiagKind, number>>; overflow: number; why: LmMiniDiagWhy;
+}
+interface LmMiniDiagReport {
+    schema: 1; durationMs: number | null; state: LmMiniDiagState; stopReason: LmMiniDiagStop | null;
+    summary: { fps: LmMiniStats; ping: LmMiniStats; pingApprox: number; pps: LmMiniStats; worldAgeMaxMs: number | null; events: number; eventsNotKept: number; conclusion: LmMiniDiagWhy };
+    samples: LmMiniDiagSample[];
+    events: LmMiniDiagEvent[];
+}
+/* the readings of one sample: what the page has (drawRender, window.legendmod, the relay wrapper's flags) */
+interface LmMiniDiagReading { fps: unknown; ping: unknown; pingApprox: boolean; pps: unknown; worldAge: unknown; gameOpen: boolean; relay: LmMiniRelay }
+/* when each reading was last made (a new window / pong / packet window when it moved on) */
+interface LmMiniDiagStamps { fpsAt: number; pingAt: number; ppsAt: number; ppsWall: number }
+interface LmMiniDiagEnv {
+    now(): number;
+    hidden(): boolean;
+    live(): boolean;
+    wallStart(): number;
+    stamps(): LmMiniDiagStamps;
+    read(): LmMiniDiagReading;
+    setTimer(fn: () => void, ms: number): unknown;
+    clearTimer(id: unknown): void;
+    /* binds the recording's listeners; returns the function that removes them all */
+    attach(r: LmMiniDiagRecorder): () => void;
+    changed(): void;
+}
+interface LmMiniDiagRecorder {
+    readonly recording: boolean;
+    state(): LmMiniDiagState;
+    start(seconds?: number): boolean;
+    stop(): void;
+    reset(): void;
+    mark(): boolean;
+    elapsed(): number;
+    duration(): number;
+    latest(): { fps: number | null; ping: number | null; pingApprox: boolean; pps: number | null; worldAge: number | null; relay: LmMiniRelay };
+    events(): LmMiniDiagEvent[];
+    summary(): LmMiniDiagSummary;
+    report(): LmMiniDiagReport;
+    onDisconnect(): void;
+    onReady(): void;
+    onContextChange(): void;
+    onPagehide(): void;
+    onVisibility(): void;
+    _counts(): { samples: number; events: number; overflow: number; fps: number; ping: number; pps: number; timer: boolean; attached: boolean };
+}
+/* modules/director.js boardChanges (#195): one top-10 change between two boards (ranks 1-based, 0 not in the top;
+ * group: a repeated or empty nick, from / to are how many of its rows were in the top) */
+interface LmBoardChange { kind: 'entry' | 'exit' | 'rank' | 'group'; nick: string; from: number; to: number }
+interface LmMiniBoardHelpers { boardChanges(prev: readonly string[], next: readonly string[], depth?: number): LmBoardChange[] }
+/* ui/mini-scripts.js Leaderboard History: the timeline (pure, env injected) */
+type LmMiniHistoryState = 'idle' | 'waiting' | 'recording' | 'stopped';
+interface LmMiniHistoryEvent extends LmBoardChange { at: number; seq: number }
+interface LmMiniHistoryEnv {
+    now(): number;
+    live(): boolean;
+    generation(): number;
+    helpers(): LmMiniBoardHelpers | null;
+    attach(h: LmMiniHistory): () => void;
+    changed(): void;
+}
+interface LmMiniHistory {
+    readonly recording: boolean;
+    state(): LmMiniHistoryState;
+    start(): boolean;
+    stop(): void;
+    clear(): void;
+    reset(): void;
+    gap(): void;
+    accept(names: readonly string[] | null, generation: number): void;
+    read(): LmMiniHistoryEvent[];
+    elapsed(at?: number): number;
+    _counts(): { items: number; attached: boolean; baseline: boolean };
+}
+type LmMiniStreamerNotice = 'chat' | 'share';
+interface LmMiniStreamer {
+    isActive(): boolean;
+    setActive(on: boolean): boolean;
+    toggle(): boolean;
+    /* a short reason on the status chip (the chat box or a share button was blocked) */
+    notice(key: LmMiniStreamerNotice): void;
+}
+type LmMiniView = 'diagnostics' | 'history';
+interface LmMiniScriptsUi {
+    select(v: LmMiniView): boolean;
+    closeView(): void;
+    current(): LmMiniView | null;
+    sync(): void;
+    _core: {
+        createDiagRecorder(env: LmMiniDiagEnv): LmMiniDiagRecorder;
+        createHistory(env: LmMiniHistoryEnv): LmMiniHistory;
+        stats(values: readonly number[]): LmMiniStats;
+        displayName(n: string): string;
+    };
 }
 /* ui/copy-tools.js tcm2: the animated canvas text hooks (a patch of CanvasRenderingContext2D.prototype) */
 type LmUiProtoMethods = Record<string, (this: CanvasRenderingContext2D, ...args: unknown[]) => unknown>;
@@ -1689,6 +1800,8 @@ interface Window {
     /* modules/ui/button-hover.js */
     _lmBlueBtnsLoaded?: boolean;
     bluebtns?: () => void;
+    /* modules/ui/mini-scripts.js */
+    _lmMiniScriptsLoaded?: boolean;
     /* modules/ui/copy-tools.js */
     _lmCopyToolsLoaded?: boolean;
     ContinueEditGameNames?: () => void;

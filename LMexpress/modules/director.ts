@@ -675,8 +675,51 @@
         for (var i = 0; i < hist.length; i++) {
             if (since && hist[i].t < since && i + 1 < hist.length && hist[i + 1].t <= since) continue;
             var r = hist[i].r.indexOf(nick);
+            /* a nick twice on that board: which row is his is unknown, so not listed (it took the first one) */
+            if (r >= 0 && hist[i].r.indexOf(nick, r + 1) >= 0) r = -1;
             out.push([hist[i].t, r + 1]);
         }
+        return out;
+    }
+    /* #195: the top-depth changes between two whole boards (their raw nicks), for the Mini Scripts'
+     * Leaderboard History: a nick that is not empty and is on each whole board once is followed
+     * (entry, exit, rank: 1-based, 0 not in the top); a repeated or empty nick is only counted, as rankMap
+     * leaves it out of "X passed Y" (group: how many of its rows were in the top, from -> to). A name is
+     * a name on the board, not a player: two boards say nothing of who joined, left or died. */
+    /** @param {readonly string[]} prev @param {readonly string[]} next @param {number} [depth] @returns {LmBoardChange[]} */
+    function boardChanges(prev: readonly string[], next: readonly string[], depth?: number): LmBoardChange[] {
+        var d = depth || LB_DEPTH;
+        var key = function (n: unknown): string { return typeof n === 'string' && n.trim() ? n : ''; };
+        var counts = function (list: readonly string[]): Map<string, number> {
+            var m = new Map<string, number>();
+            for (var i = 0; i < list.length; i++) { var k = key(list[i]); m.set(k, (m.get(k) || 0) + 1); }
+            return m;
+        };
+        var tops = function (list: readonly string[]): Map<string, number[]> {
+            var m = new Map<string, number[]>();
+            for (var i = 0; i < list.length && i < d; i++) {
+                var k = key(list[i]), rs = m.get(k);
+                if (rs) rs.push(i + 1); else m.set(k, [i + 1]);
+            }
+            return m;
+        };
+        var ca = counts(prev), cb = counts(next), ta = tops(prev), tb = tops(next);
+        /** @type {LmBoardChange[]} */
+        var out: LmBoardChange[] = [];
+        var seen = new Set<string>();
+        var visit = function (n: string) {
+            if (seen.has(n)) return;
+            seen.add(n);
+            var a = ta.get(n) || [], b = tb.get(n) || [];
+            if (a.length === b.length && a.every(function (r, i) { return r === b[i]; })) return;
+            if (!n || (ca.get(n) || 0) > 1 || (cb.get(n) || 0) > 1) {
+                if (a.length !== b.length) out.push({ kind: 'group', nick: n, from: a.length, to: b.length });
+                return;
+            }
+            out.push({ kind: !a.length ? 'entry' : !b.length ? 'exit' : 'rank', nick: n, from: a.length ? a[0]! : 0, to: b.length ? b[0]! : 0 });
+        };
+        tb.forEach(function (_r, n) { visit(n); });
+        ta.forEach(function (_r, n) { visit(n); });
         return out;
     }
 
@@ -708,7 +751,7 @@
         updateTracks: updateTracks, scoreGroups: scoreGroups, pickFocus: pickFocus, followStep: followStep,
         transitionPoint: transitionPoint, flipPt: flipPt, validBookmark: validBookmark, markPoint: markPoint, parseBookmarks: parseBookmarks,
         validNick: validNick, nickKey: nickKey, parseWatch: parseWatch, parseConfig: parseConfig, lbSnapshot: lbSnapshot,
-        diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, pickSpot: pickSpot,
+        diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, boardChanges: boardChanges, pickSpot: pickSpot,
         LIMITS: { MAX_BOOKMARKS: MAX_BOOKMARKS, MAX_WATCH: MAX_WATCH, MAX_HISTORY: MAX_HISTORY, COORD_MAX: COORD_MAX }
     };
 

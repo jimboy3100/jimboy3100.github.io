@@ -471,6 +471,12 @@
 
     /* ── toastr wrapper ── */
 
+    /* Streamer Mode (#195, ui/mini-scripts.js) is on: no toast is shown */
+    function streamerOn(): boolean {
+        var s = root.LM && root.LM.ui && root.LM.ui.streamer;
+        return !!(s && s.isActive());
+    }
+
     /** @param {(Record<string, unknown> & { _lmNotifWrapped?: boolean }) | null | undefined} t the toastr object */
     function wrapToastr(t: (Record<string, unknown> & { _lmNotifWrapped?: boolean }) | null | undefined) {
         if (!t || t._lmNotifWrapped) return false;
@@ -485,6 +491,8 @@
                      * in for the toast so callers that chain on it (.css(...)) keep working. */
                     if (it && ntNeed(prefs).muted[it.c]) return root.jQuery ? root.jQuery() : undefined;
                 }
+                /* Streamer Mode (#195): recorded as above, not shown (a toast can carry chat, a name or a room) */
+                if (streamerOn()) return root.jQuery ? root.jQuery() : undefined;
                 return (orig as (this: unknown, ...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
             };
             (wrapped as typeof wrapped & { _lmOriginal?: unknown })._lmOriginal = orig;
@@ -506,6 +514,7 @@
         if (typeof show !== 'function') return undefined;
         var fn = show._lmOriginal || show;
         if (fn !== show && enabled()) { try { record(type, message, title); } catch (e) { } }
+        if (streamerOn()) return root.jQuery ? root.jQuery() : undefined;
         return fn.apply(t, Array.prototype.slice.call(arguments, 1) as Parameters<LmToastrShow>);
     }
 

@@ -618,6 +618,10 @@
       "output": "LMexpress/modules/ui/copy-tools.js"
     },
     {
+      "source": "LMexpress/modules/ui/mini-scripts.ts",
+      "output": "LMexpress/modules/ui/mini-scripts.js"
+    },
+    {
       "source": "LMexpress/modules/shop/shop-modal.ts",
       "output": "LMexpress/modules/shop/shop-modal.js"
     },

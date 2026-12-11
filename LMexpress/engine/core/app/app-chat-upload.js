@@ -727,8 +727,10 @@
                          * text stays escaped as before) */
                         var _lmOwnNick = String($('#nick').val() || '').trim().toLowerCase();
                         var _lmMention = _lmOwnNick.length >= 3 && plId != this.playerID && String(rawText).toLowerCase().indexOf(_lmOwnNick) !== -1;
+                        /* Streamer Mode (#195): no desktop notification and no video started from a line while it hides the chat */
+                        var _lmStreamerUi = window.LM && window.LM.ui && window.LM.ui.streamer, _lmStreamerOn = !!(_lmStreamerUi && _lmStreamerUi.isActive());
                         /* optional desktop notification while the tab is in the background */
-                        if (_lmMention && defaultmapsettings.mentionNotify && document.hidden && typeof Notification !== 'undefined' && !window._lmReplayQuiet &&
+                        if (_lmMention && !_lmStreamerOn && defaultmapsettings.mentionNotify && document.hidden && typeof Notification !== 'undefined' && !window._lmReplayQuiet &&
                             Notification.permission === 'granted' && Date.now() - (this._lmMentionNotifAt || 0) > 5000) {
                             this._lmMentionNotifAt = Date.now();
                             try {
@@ -747,7 +749,7 @@
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n */
-                        var _lmNLive = _lmChatSource !== 'replay' && !window._lmReplayQuiet && (defaultmapsettings.showChatBox || !defaultmapsettings.hideChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
+                        var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && (defaultmapsettings.showChatBox || !defaultmapsettings.hideChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
                         var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
                         if (defaultmapsettings.showChatBox)
                             return $('#chat-box').append(_lmMsgRowHtml),

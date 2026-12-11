@@ -548,6 +548,11 @@
         return it;
     }
     /* ── toastr wrapper ── */
+    /* Streamer Mode (#195, ui/mini-scripts.js) is on: no toast is shown */
+    function streamerOn() {
+        var s = root.LM && root.LM.ui && root.LM.ui.streamer;
+        return !!(s && s.isActive());
+    }
     /** @param {(Record<string, unknown> & { _lmNotifWrapped?: boolean }) | null | undefined} t the toastr object */
     function wrapToastr(t) {
         if (!t || t._lmNotifWrapped)
@@ -570,6 +575,9 @@
                     if (it && ntNeed(prefs).muted[it.c])
                         return root.jQuery ? root.jQuery() : undefined;
                 }
+                /* Streamer Mode (#195): recorded as above, not shown (a toast can carry chat, a name or a room) */
+                if (streamerOn())
+                    return root.jQuery ? root.jQuery() : undefined;
                 return orig.apply(this, arguments);
             };
             wrapped._lmOriginal = orig;
@@ -602,6 +610,8 @@
             }
             catch (e) { }
         }
+        if (streamerOn())
+            return root.jQuery ? root.jQuery() : undefined;
         return fn.apply(t, Array.prototype.slice.call(arguments, 1));
     }
     /* ── mixer ── */

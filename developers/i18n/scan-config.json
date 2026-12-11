@@ -66,6 +66,7 @@
     "LMexpress/modules/ui/skin-changer.js",
     "LMexpress/modules/ui/effects.js",
     "LMexpress/modules/ui/copy-tools.js",
+    "LMexpress/modules/ui/mini-scripts.js",
     "LMexpress/modules/ui/hud-logs.js",
     "LMexpress/modules/chat/chat-media.js",
     "LMexpress/modules/chat/chat-emphasis.js",

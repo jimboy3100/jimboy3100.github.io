@@ -237,6 +237,9 @@
             return true;
         },
         enterChatMessage() {
+            /* Streamer Mode (#195) hides the chat box: Enter neither opens it nor sends what is typed in it */
+            var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
+            if (streamer && streamer.isActive()) { streamer.notice('chat'); return; }
             var messageBox = $('#message-box');
             var message = $('#message');
             if (messageBox.is(':visible')) {

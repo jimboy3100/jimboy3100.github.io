@@ -1859,9 +1859,37 @@ input.hide-url::selection,input.stream-mode::selection{
 .lm-chat-yt-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .lm-shortcut-row{width:78%;height:30px;padding:0;pointer-events:auto;position:absolute;right:0;top:-32px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.12);border-radius:4px;box-sizing:border-box}
 #images-hud.lm-shortcut-row,#yt-hud.lm-shortcut-row,#msgcommands-hud.lm-shortcut-row,#scripting-hud.lm-shortcut-row{top:-64px}
-#scripting-hud.lm-shortcut-row{width:34px}
+#scripting-hud.lm-shortcut-row{width:102px}
 .lm-shortcut-row[style*="display: block"],.lm-shortcut-row[style*="display:block"],.lm-shortcut-row[style*="display: flex"]{display:flex !important;align-items:stretch;justify-content:space-between}
 .lm-shortcut-row>.btn-link{flex:1 1 0 !important;width:auto !important;min-width:0;height:100%;padding:0;color:#d6d3d3;display:inline-flex;align-items:center;justify-content:center;opacity:.85;text-decoration:none;border-radius:3px;transition:background-color 120ms ease,opacity 120ms ease,color 120ms ease;touch-action:manipulation}
 .lm-shortcut-row>.btn-link:hover,.lm-shortcut-row>.btn-link:focus-visible{opacity:1;color:#fff;outline:none}
 .lm-shortcut-row>.btn-link.active{opacity:1;color:#fff;background-color:rgba(255,255,255,.16);box-shadow:inset 0 -2px 0 rgba(1,217,204,.85)}
-@media (max-width:768px){.lm-shortcut-row{height:34px;top:-36px}#images-hud.lm-shortcut-row,#yt-hud.lm-shortcut-row,#msgcommands-hud.lm-shortcut-row,#scripting-hud.lm-shortcut-row{top:-72px}}
+@media (max-width:768px){.lm-shortcut-row{height:34px;top:-36px}#images-hud.lm-shortcut-row,#yt-hud.lm-shortcut-row,#msgcommands-hud.lm-shortcut-row,#scripting-hud.lm-shortcut-row{top:-72px}#scripting-hud.lm-shortcut-row{width:120px}}
+/* #195 Mini Scripts: its row, its one panel (modules/ui/mini-scripts.js) and the Streamer Mode layer */
+#scripting-hud>.btn-link>i,#MiniScripts>i{pointer-events:none}
+#MiniScripts{position:relative}
+#MiniScripts.lm-mini-working::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:#e74c3c;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.lm-mini-panel{display:none;position:fixed;z-index:2000;width:290px;max-width:calc(100vw - 16px);overflow-x:hidden;overflow-y:auto;box-sizing:border-box;padding:8px 10px;color:#eee;font-size:12px;line-height:1.35;background:rgba(0,0,0,.86);border:1px solid rgba(255,255,255,.16);border-radius:6px;pointer-events:auto;text-align:left}
+.lm-mini-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-weight:700;font-size:13px}
+.lm-mini-x{background:none;border:0;color:#ddd;font-size:18px;line-height:1;padding:0 4px;cursor:pointer;min-width:28px;min-height:28px}
+.lm-mini-note{margin:0 0 6px;opacity:.75}
+.lm-mini-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px}
+.lm-mini-btn{min-height:26px;padding:2px 8px;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2)}
+.lm-mini-btn[disabled]{opacity:.4}
+.lm-mini-select{min-height:26px;color:#000;max-width:80px}
+.lm-mini-status{margin:0 0 6px;font-weight:700}
+.lm-mini-values{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin-bottom:6px}
+.lm-mini-kv{display:flex;justify-content:space-between;gap:6px}
+.lm-mini-summary>div{margin-bottom:2px}
+.lm-mini-list{list-style:none;margin:0 0 6px;padding:0;max-height:180px;overflow-y:auto}
+.lm-mini-list>li{padding:1px 0;border-bottom:1px solid rgba(255,255,255,.06);word-break:break-word}
+.lm-mini-time{opacity:.6;font-variant-numeric:tabular-nums}
+.lm-mini-report{width:100%;box-sizing:border-box;font:11px monospace;color:#ddd;background:#111;border:1px solid #333;resize:vertical}
+@media (pointer:coarse){.lm-mini-btn,.lm-mini-select,.lm-mini-x{min-height:40px;min-width:40px}}
+#lm-streamer-status{display:none}
+html.lm-streamer-active #lm-streamer-status{display:inline-flex;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2001;align-items:center;gap:6px;max-width:calc(100vw - 16px);padding:3px 10px;font-size:12px;font-weight:700;color:#fff;background:rgba(170,30,30,.88);border:1px solid rgba(255,255,255,.35);border-radius:12px;cursor:pointer;pointer-events:auto}
+#lm-streamer-status:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.lm-streamer-notice:not(:empty){font-weight:400}
+.lm-streamer-notice:not(:empty)::before{content:"\2014 "}
+html.lm-streamer-active #server-ws,html.lm-streamer-active #server-token,html.lm-streamer-active #party-token,html.lm-streamer-active .party-token,html.lm-streamer-active #searchInput,html.lm-streamer-active #searchLog,html.lm-streamer-active #searchLog *,html.lm-streamer-active #clantag,html.lm-streamer-active #nick,html.lm-streamer-active #skin,html.lm-streamer-active #UserProfileName1,html.lm-streamer-active #UserProfileUID1,html.lm-streamer-active #UserProfileUUID1,html.lm-streamer-active #UserProfileID2a,html.lm-streamer-active .agario-profile-name,html.lm-streamer-active .agario-profile-picture,html.lm-streamer-active #lm-room-name,html.lm-streamer-active #lm-room-code,html.lm-streamer-active #lm-room-cpass,html.lm-streamer-active #lm-room-jpass{visibility:hidden!important;pointer-events:none!important}
+html.lm-streamer-active #chat-box,html.lm-streamer-active #chat-box *,html.lm-streamer-active #message-box,html.lm-streamer-active #message-box *,html.lm-streamer-active #messages,html.lm-streamer-active #messages *,html.lm-streamer-active #toast-container,html.lm-streamer-active #toast-container *,html.lm-streamer-active #lm-notif-panel,html.lm-streamer-active #lm-notif-panel *{visibility:hidden!important;pointer-events:none!important}

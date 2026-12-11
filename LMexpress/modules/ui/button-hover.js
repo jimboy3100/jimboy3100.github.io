@@ -42,7 +42,7 @@
         '#shortcuts-hud>#Images',
         '#yout',
         '#fullscreenBtn',
-        '#Cutnames',
+        '#lm-mini-diagnostics', '#lm-mini-history', '#lm-mini-streamer',
         '#msgcommand1',
         '#msgcommand2',
         '#msgcommand3',

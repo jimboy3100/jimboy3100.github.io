@@ -910,10 +910,10 @@ compressedLimits('');
             layers === 'main' && refusedAtOnce === 'second:busy' && got.join() === 'second:busy,first:err');
     }
 
-    /* LM-B76 / LM-B77 / LM-B78: Copy Tools' name collector and the rainbow text on one fillText */
+    /* LM-B76 / LM-B77 / LM-B78: the rainbow text on one fillText; the name collector (Copy Names) is retired by #195 */
     {
-        const native: Array<[string, unknown]> = [], rects: unknown[] = [], names: string[] = [];
-        let bodyInserts = 0, styles = 0, mounted = false;
+        const native: Array<[string, unknown]> = [], rects: unknown[] = [];
+        let bodyInserts = 0, styles = 0;
         class CanvasRenderingContext2D {
             canvas = { id: 'canvas', width: 100 };
             fillStyle: unknown = 'original';
@@ -922,13 +922,11 @@ compressedLimits('');
         const proto = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
         proto.fillText = function (this: CanvasRenderingContext2D, s: string) { native.push([s, this.fillStyle]); };
         proto.fillRect = function (this: CanvasRenderingContext2D) { rects.push(this.fillStyle); };
-        const panel = { style: { display: 'block' }, addEventListener() { } };
-        const list = { children: { length: 0 }, insertAdjacentHTML: (_p: string, h: string) => { names.push(h); } };
         const ctc = ui('ui/copy-tools.js', {
             CanvasRenderingContext2D, LM: { utils: { escapeHtml: String, escapeBasic: String } }, inject: () => { styles++; },
             document: {
-                getElementsByTagName: (t: string) => [{ insertAdjacentHTML: () => { if (t === 'body') { bodyInserts++; mounted = true; } } }],
-                getElementById: (id: string) => !mounted ? null : id === 'tcm' ? panel : (id === 'tcm-names' || id === 'tcm-leaderboard') ? list : null
+                getElementsByTagName: () => [{ insertAdjacentHTML: () => { bodyInserts++; } }],
+                getElementById: () => null
             }
         });
         const cui = ctc.LM.ui as { tcm2: { f: { override(): void; restore(): void } }; StartEditGameNames(): void };
@@ -942,10 +940,10 @@ compressedLimits('');
         cui.tcm2.f.restore();
         native.length = 0;
         ctx.fillText('Bob');
-        const collected = names.some((h) => h.includes('Bob')), once = native.length === 1 && native[0][1] === 'original';
-        check('Copy Tools LM-B76..B78: rainbow text gets the gradient and the fill style comes back after it (' + rainbowText + ', ' + styleBack + '); a second start makes no second panel (' +
-            bodyInserts + ' panel, ' + styles + ' style); the collector still collects after the rainbow is off (' + collected + '), the text drawn once (' + once + ')',
-            rainbowText && styleBack && bodyInserts === 1 && styles === 1 && collected && once);
+        const once = native.length === 1 && native[0][1] === 'original';
+        check('Copy Tools LM-B76..B78: rainbow text gets the gradient and the fill style comes back after it (' + rainbowText + ', ' + styleBack + '); the retired Copy Names start adds no panel or style (' +
+            bodyInserts + ' panel, ' + styles + ' style); after the rainbow is off the text is drawn once (' + once + ')',
+            rainbowText && styleBack && bodyInserts === 0 && styles === 0 && once);
     }
 
     /* LM-B80: the HUD button hover of button-hover.js, bound twice */

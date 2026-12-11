@@ -95,11 +95,21 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
     if (prof) t = prof.recordPhase('dl', t);
     LM.compareCells();
     if (prof) t = prof.recordPhase('compare', t);
-    lmWorldChatLookup(view._chatLookup || (view._chatLookup = new Map()), now, myNick);
-    lmWorldChatAnchors(view._chatLookup, view._chatAnchors || (view._chatAnchors = new Map()), cells);
-    lmWorldVoiceIndicator(view._chatLookup, view._chatAnchors, cells, now);
-    lmWorldTypingIndicator(view._chatLookup, view._chatAnchors, cells, now, typingAt || 0);
-    lmWorldRemoteVoiceIndicator(view._chatLookup, view._chatAnchors, cells, now);
+    var chatMap = view._chatLookup || (view._chatLookup = new Map());
+    var chatAnchors = view._chatAnchors || (view._chatAnchors = new Map());
+    /* Streamer Mode (#195, ui/mini-scripts.js): no chat line, typing or voice mark over the cells on
+     * screen (both renderers read these maps); the chat itself and its history are unchanged */
+    var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
+    if (streamer && streamer.isActive()) {
+        chatMap.clear();
+        chatAnchors.clear();
+    } else {
+        lmWorldChatLookup(chatMap, now, myNick);
+        lmWorldChatAnchors(chatMap, chatAnchors, cells);
+        lmWorldVoiceIndicator(chatMap, chatAnchors, cells, now);
+        lmWorldTypingIndicator(chatMap, chatAnchors, cells, now, typingAt || 0);
+        lmWorldRemoteVoiceIndicator(chatMap, chatAnchors, cells, now);
+    }
     if (prof) prof.recordStep(prof.recordPhase('chat', t) - t0);
 }
 /* The chat lookup of the frame at now: nick -> its newest chat or command line of the last 15 s,

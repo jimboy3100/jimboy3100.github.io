@@ -14,10 +14,10 @@
     LM.boot = LM.boot || {};
 
     var xT = window._lmxT || String;
-    /* the menu, search HUD, easter egg and copy tool owners of modules/ui, called through LM.ui (their
+    /* the menu, search HUD and easter egg owners of modules/ui, called through LM.ui (their
      * window aliases, window.hideMenu, showMenu2 ..., stay for scripts) */
     function callUi(name: 'showMenu' | 'hideMenu' | 'showSearchHud' | 'hideSearchHud' | 'showBotNameHud' | 'openBleedMod' |
-        'openRotatingMod' | 'StartEditGameNames' | 'ContinueEditGameNames' | 'StopEditGameNames') {
+        'openRotatingMod') {
         var fn = LM.ui && LM.ui[name];
         if (typeof fn === 'function') fn();
     }
@@ -86,17 +86,27 @@
             return 'https://agar.io/?sip=' + token + passPart;
         }
 
+        /* Streamer Mode (#195): no token, password or room link goes to the clipboard while it hides them */
+        function streamerBlocksShare(): boolean {
+            var s = LM.ui && LM.ui.streamer;
+            if (!s || !s.isActive()) return false;
+            s.notice('share');
+            return true;
+        }
         $('#copySIPBtn').click(function () {
+            if (streamerBlocksShare()) return;
             if (typeof window._lmRoomCopyLink === 'function' && window._lmRoomCopyLink()) return;
             window.CopyTkPwLb2 = buildSipUrl(false);
             if (typeof window.copy === 'function') window.copy(window.CopyTkPwLb2);
         });
         $('#copySIPandPass').click(function () {
+            if (streamerBlocksShare()) return;
             if (typeof window._lmRoomCopyLink === 'function' && window._lmRoomCopyLink()) return;
             window.CopyTkPwLb2 = buildSipUrl(true);
             if (typeof window.copy === 'function') window.copy(window.CopyTkPwLb2);
         });
         $('#copySIPPassLB').click(function () {
+            if (streamerBlocksShare()) return;
             var roomUrl = typeof window._lmRoomShareFor === 'function' ? window._lmRoomShareFor() : '';
             if (roomUrl) {
                 window.CopyTkPwLb2 = roomUrl;
@@ -273,18 +283,13 @@
             }
         });
 
-        $('#Cutnames').click(/** @returns {number | void} jQuery handler: the value is ignored */ function (): number | void {
-            if (typeof window.CutNameConflictwithMessageFunction === 'function') window.CutNameConflictwithMessageFunction();
-            if (window.checkedGameNames === 0) {
-                callUi('StartEditGameNames');
-                return (window.checkedGameNames = 2);
-            } else if (window.checkedGameNames === 1) {
-                callUi('ContinueEditGameNames');
-                return (window.checkedGameNames = 2);
-            } else if (window.checkedGameNames === 2) {
-                callUi('StopEditGameNames');
-                return (window.checkedGameNames = 1);
-            }
+        /* the Mini Scripts row (#195, ui/mini-scripts.js); a mouse click gives the focus back to the game,
+         * so Space does not press the button again */
+        $('#lm-mini-diagnostics, #lm-mini-history, #lm-mini-streamer').click(/** @this {HTMLElement} */ function (this: HTMLElement, e: { detail?: number }) {
+            var ui = LM.ui || {};
+            if (this.id === 'lm-mini-streamer') { if (ui.streamer) ui.streamer.toggle(); }
+            else if (ui.miniScripts) ui.miniScripts.select(this.id === 'lm-mini-diagnostics' ? 'diagnostics' : 'history');
+            if (e && e.detail) this.blur();
         });
 
         $('#clantag').css('width', '95.5px');
@@ -337,6 +342,8 @@
             /* the shortcuts row and HUD elements whose settings were turned off during Hide All stay off (#146 LM-SOFT-HUD-02 / RA-19-05) */
             var noRow = $('#SHOSHOBtn').attr('aria-pressed') !== 'true' ? '#shortcuts-hud' : '';
             if (checked) {
+                /* the Mini Scripts row and its panel close with the HUD (a recording goes on) */
+                if (LM.ui && LM.ui.hidePanel) LM.ui.hidePanel('scripting');
                 window._lmHiddenHuds = $(hudSel).filter(/** @this {HTMLElement} */ function (this: HTMLElement) { return $(this).css('display') !== 'none'; });
                 $(hudSel).hide();
                 $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter48));

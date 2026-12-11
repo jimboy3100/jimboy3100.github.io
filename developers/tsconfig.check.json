@@ -349,6 +349,7 @@
     "../LMexpress/modules/obs-stats.ts",
     "../LMexpress/modules/ui/button-hover.ts",
     "../LMexpress/modules/ui/copy-tools.ts",
+    "../LMexpress/modules/ui/mini-scripts.ts",
     "../LMexpress/modules/ui/effects.ts",
     "../LMexpress/modules/ui/hud-fixes.ts",
     "../LMexpress/modules/ui/hud-logs.ts",

@@ -4327,8 +4327,236 @@ async function subsystemBugAuditChecks() {
     }
 }
 
+/* #195: the part of ui/mini-scripts.js these checks use (the page types are not in the node project) */
+interface MiniReading { fps: unknown; ping: unknown; pingApprox: boolean; pps: unknown; worldAge: unknown; gameOpen: boolean; relay: string }
+interface MiniStamps { fpsAt: number; pingAt: number; ppsAt: number; ppsWall: number }
+interface MiniDiagEnv {
+    now(): number; hidden(): boolean; live(): boolean; wallStart(): number; stamps(): MiniStamps; read(): MiniReading;
+    setTimer(fn: () => void, ms: number): unknown; clearTimer(id: unknown): void; attach(): () => void; changed(): void;
+}
+interface MiniDiag {
+    state(): string; start(seconds?: number): boolean; stop(): void; reset(): void; mark(): boolean;
+    report(): { stopReason: string | null };
+    _counts(): { samples: number; events: number; overflow: number; fps: number; ping: number; pps: number; timer: boolean; attached: boolean };
+}
+interface MiniBoardChange { kind: string; nick: string; from: number; to: number }
+interface MiniDirectorPure {
+    boardChanges(prev: readonly string[], next: readonly string[], depth?: number): MiniBoardChange[];
+    rankSeries(hist: Array<{ t: number; r: string[] }>, nick: string): Array<[number, number]>;
+}
+interface MiniHistory {
+    state(): string; start(): boolean; stop(): void; accept(names: readonly string[] | null, generation: number): void;
+    read(): MiniBoardChange[]; _counts(): { items: number; attached: boolean; baseline: boolean };
+}
+interface MiniHistoryEnv { now(): number; live(): boolean; generation(): number; helpers(): MiniDirectorPure | null; attach(): () => void; changed(): void }
+interface MiniUi {
+    miniScripts?: { _core: { createDiagRecorder(env: MiniDiagEnv): MiniDiag; createHistory(env: MiniHistoryEnv): MiniHistory } };
+    streamer?: { isActive(): boolean; setActive(on: boolean): boolean; toggle(): boolean };
+}
+
+/* #195 Mini Scripts (modules/ui/mini-scripts.js): bounded recording and history, reset on a new
+ * connection, Streamer Mode leaving every element as it found it, repeated toggles without leaked
+ * timers or listeners, a report without secrets; Director's boardChanges; Copy Names retired */
+function miniScriptsChecks(): void {
+    const modDir = path.join(_root, 'LMexpress', 'modules');
+    /* --- the module in a small page --- */
+    const rootCls = new Set<string>();
+    const created: Array<{ id: string; listeners: number }> = [];
+    const els: Record<string, { id: string; style: Record<string, string>; attrs: Record<string, string>; cls: Set<string>; textContent: string }> = {};
+    const fakeEl = (id: string) => els[id] || (els[id] = { id, style: { display: 'block' }, attrs: {}, cls: new Set(), textContent: '' });
+    fakeEl('chat-box'); fakeEl('server-token');
+    let toastRemoved = 0, blurred = 0;
+    /* the page's HTMLElement: the focused chat input is one */
+    class FakeHtml { }
+    const chatInput = Object.assign(Object.create(FakeHtml.prototype) as Record<string, unknown>, {
+        closest: (sel: string) => sel.indexOf('#message') >= 0 ? {} : null, blur() { blurred++; }
+    });
+    const mkNode = () => {
+        const n: Record<string, unknown> & { listeners: number; children: unknown[] } = {
+            listeners: 0, children: [], style: {}, attrs: {} as Record<string, string>,
+            classList: { toggle() { }, add() { }, remove() { } },
+            setAttribute(k: string, v: string) { (n.attrs as Record<string, string>)[k] = v; },
+            addEventListener() { n.listeners++; }, appendChild(c: unknown) { n.children.push(c); return c; },
+            querySelector: () => null
+        };
+        return n;
+    };
+    const doc = {
+        hidden: false,
+        documentElement: { classList: { toggle(c: string, on: boolean) { if (on) rootCls.add(c); else rootCls.delete(c); }, contains: (c: string) => rootCls.has(c) } },
+        activeElement: chatInput,
+        body: { appendChild(n: { id?: string; listeners: number }) { created.push({ id: String(n.id || ''), listeners: n.listeners }); return n; } },
+        createElement: () => mkNode(),
+        getElementById: (id: string) => created.some((c) => c.id === id) ? mkNode() : (els[id] || null),
+        addEventListener() { }, removeEventListener() { }
+    };
+    const mctx: Record<string, unknown> = {
+        LM: {}, document: doc, performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() { },
+        HTMLElement: FakeHtml, Element: FakeHtml,
+        toastr: { remove() { toastRemoved++; } },
+        defaultmapsettings: { showChat: true, streamMode: false }
+    };
+    mctx.window = mctx;
+    vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(mctx));
+    const mui = (mctx.LM as { ui: MiniUi }).ui;
+    const core = mui.miniScripts!._core;
+
+    /* --- Connection Diagnostics: a fake clock, timer and readings --- */
+    let now = 0, live = true, hidden = false;
+    const timers = new Map<number, () => void>();
+    let timerSeq = 0, attached = 0, detached = 0;
+    let st = { fpsAt: 0, pingAt: 0, ppsAt: 0, ppsWall: 0 };
+    const reading: MiniReading & Record<string, unknown> = {
+        fps: 60, ping: 40, pingApprox: false, pps: 25, worldAge: 30, gameOpen: true, relay: 'room',
+        /* what a careless report would pick up: none of it may leave */
+        server: 'wss://SECRET-HOST.example:443', token: 'PARTYSECRET', roomPass: 'ROOMPASS', playerID: 424242, nick: 'SecretNick'
+    };
+    const env: MiniDiagEnv = {
+        now: () => now, hidden: () => hidden, live: () => live, wallStart: () => 0,
+        stamps: () => st, read: () => reading,
+        setTimer: (fn, _ms) => { const id = ++timerSeq; timers.set(id, fn); return id; },
+        clearTimer: (id) => { timers.delete(id as number); },
+        attach: () => { attached++; return () => { detached++; }; },
+        changed: () => { }
+    };
+    const runTimers = () => { const fns = [...timers.values()]; timers.clear(); fns.forEach((f) => f()); };
+    const rec = core.createDiagRecorder(env);
+    const idleOk = rec.state() === 'idle' && timers.size === 0 && attached === 0;
+    rec.start(120);
+    /* 200 seconds of play: a window, a pong (each kept once) and a mark every second */
+    let pongRepeats = 0;
+    for (let s = 1; s <= 200; s++) {
+        now = s * 1000;
+        st = { fpsAt: now - 10, pingAt: s % 3 === 0 ? now - 5 : st.pingAt, ppsAt: now, ppsWall: now };
+        if (s % 3 !== 0) pongRepeats++;
+        rec.mark();
+        runTimers();
+    }
+    const c1 = rec._counts();
+    const bounded = rec.state() === 'stopped' && c1.samples <= 121 && c1.fps <= 121 && c1.events <= 64 && c1.overflow > 0 &&
+        c1.ping <= 41 && !c1.timer && timers.size === 0 && attached === 1 && detached === 1;
+    const report = JSON.stringify(rec.report());
+    const noSecret = !/SECRET|PARTYSECRET|ROOMPASS|424242|SecretNick|wss:/.test(report) && report.length < 64 * 1024;
+    check('#195 Connection Diagnostics: idle has no timer or listener; 120 s is at most 121 samples, 121 windows and 64 events (the rest counted), one pong kept once, stopped at the deadline with its timer and listeners gone',
+        idleOk && bounded, JSON.stringify({ idleOk, c1, timers: timers.size, attached, detached, pongRepeats }));
+    check('#195 Connection Diagnostics: the report has fixed fields only (no host, token, password, id or nick from the readings) and stays small',
+        noSecret, report.slice(0, 300));
+    /* repeated start / stop / reset: one timer and one listener set at most, all released */
+    attached = detached = 0;
+    for (let i = 0; i < 100; i++) { rec.start(30); rec.start(30); rec.stop(); rec.reset(); }
+    const noLeak = attached === 100 && detached === 100 && timers.size === 0 && !rec._counts().attached;
+    /* a context change (Replay, Practice, another server) ends the recording */
+    rec.start(60); live = false; now += 1000; runTimers();
+    const ctxStop = rec.state() === 'stopped' && rec.report().stopReason === 'context' && timers.size === 0;
+    live = true; rec.reset();
+    hidden = true;
+    const noHiddenStart = !rec.start(60) && rec.state() === 'idle';
+    hidden = false;
+    check('#195 Connection Diagnostics: 100 start / stop / reset cycles leave no timer or listener; leaving the live game stops it; a hidden tab cannot start it',
+        noLeak && ctxStop && noHiddenStart, JSON.stringify({ attached, detached, timers: timers.size, ctxStop, noHiddenStart }));
+
+    /* --- Leaderboard History with the Director's boardChanges --- */
+    const dctx: Record<string, unknown> = {
+        addEventListener() { }, removeEventListener() { }, requestAnimationFrame: () => 0, setTimeout: () => 0, clearTimeout() { },
+        document: { addEventListener() { }, createElement: () => ({ style: {}, appendChild() { }, setAttribute() { } }), getElementById: () => null, body: { appendChild() { } } },
+        localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, LMEvents: { on() { }, off() { } }, performance: { now: () => 0 },
+        lmT: (k: string) => k
+    };
+    dctx.window = dctx;
+    let dPure: MiniDirectorPure | null = null;
+    try {
+        /* utils/_namespace.js (window.lmUtil) loads before the master files on every page */
+        const dvm = vm.createContext(dctx);
+        vm.runInContext(fs.readFileSync(path.join(modDir, 'utils', '_namespace.js'), 'utf8'), dvm);
+        vm.runInContext(fs.readFileSync(path.join(modDir, 'director.js'), 'utf8'), dvm);
+        dPure = (dctx.LMDirector as { _pure: MiniDirectorPure })._pure;
+    } catch (e) { check('#195 director.js loads in a small page', false, String(e)); }
+    if (dPure) {
+        const bc = dPure.boardChanges;
+        const kinds = (a: string[], b: string[]) => bc(a, b).map((c) => c.kind + ':' + c.nick + ':' + c.from + '>' + c.to).join(',');
+        const swap = kinds(['A', 'B', 'C'], ['B', 'A', 'C']);
+        const enterExit = kinds(['A', 'B'], ['B', 'C']);
+        /* X twice on the whole board (the second outside the top): never one X moving */
+        const dupOutside = kinds(['X', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'X'], ['B', 'X', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'X']);
+        const groupCount = kinds(['X', 'X'], ['X', 'X', 'X']);
+        const blank = kinds(['', ' '], ['']);
+        const proto = kinds(['__proto__'], ['a', '__proto__']);
+        const series = dPure.rankSeries([{ t: 1, r: ['A', 'B', 'A'] }, { t: 2, r: ['B', 'A'] }], 'A');
+        const pureOk = swap === 'rank:B:2>1,rank:A:1>2' && enterExit === 'rank:B:2>1,entry:C:0>2,exit:A:1>0' &&
+            dupOutside === 'rank:B:2>1' && groupCount === 'group:X:2>3' && blank === 'group::2>1' && proto === 'entry:a:0>1,rank:__proto__:1>2' &&
+            JSON.stringify(series) === '[[1,0],[2,2]]';
+        check('#195 Director boardChanges: unique names move, enter and leave; a repeated or empty name is only counted (also when repeated outside the top 10); rankSeries leaves a repeated name out',
+            pureOk, JSON.stringify({ swap, enterExit, dupOutside, groupCount, blank, proto, series }));
+
+        let hNow = 0, hLive = true, gen = 1, hAttached = 0, hDetached = 0;
+        const hist = core.createHistory({
+            now: () => hNow, live: () => hLive, generation: () => gen, helpers: () => dPure,
+            attach: () => { hAttached++; return () => { hDetached++; }; }, changed: () => { }
+        });
+        hist.start();
+        hist.accept(['A', 'B'], 1);
+        const baselineQuiet = hist.read().length === 0 && hist.state() === 'recording';
+        /* churn: 600 boards, each two changes; at most 256 kept */
+        for (let i = 0; i < 600; i++) { hNow = i * 100; hist.accept(i % 2 ? ['A', 'B'] : ['B', 'A'], 1); }
+        const capped = hist.read().length === 256;
+        hNow += 15 * 60 * 1000 + 1;
+        const expired = hist.read().length === 0;
+        hist.accept(['A'], 1);
+        hist.accept(['B', 'A'], 2); /* a board of a new connection */
+        const resetOnNewConn = hist.state() === 'idle' && hist.read().length === 0 && hDetached === 1 && !hist._counts().attached;
+        hist.start(); hist.accept(['A'], 1); /* gen() is still 1 here: started on 1 */
+        gen = 2;
+        hist.stop(); hist.start();
+        const restartNewGen = hist.read().length === 0 && hist.state() === 'waiting';
+        hist.stop();
+        hAttached = hDetached = 0;
+        for (let i = 0; i < 100; i++) { hist.start(); hist.start(); hist.stop(); }
+        const histNoLeak = hAttached === 100 && hDetached === 100 && !hist._counts().attached;
+        hLive = false;
+        const noReplayStart = !hist.start();
+        check('#195 Leaderboard History: the first board is a baseline; 256 changes and 15 minutes at most; a board of a new connection clears and disarms it; 100 start / stop cycles release every listener; no start outside a live game',
+            baselineQuiet && capped && expired && resetOnNewConn && restartNewGen && histNoLeak && noReplayStart,
+            JSON.stringify({ baselineQuiet, capped, expired, resetOnNewConn, restartNewGen, histNoLeak, noReplayStart }));
+    }
+
+    /* --- Streamer Mode: one class on <html>, nothing else changed --- */
+    const s = mui.streamer!;
+    const before = JSON.stringify(els) + JSON.stringify(mctx.defaultmapsettings);
+    for (let i = 0; i < 100; i++) { s.setActive(true); s.setActive(true); s.toggle(); }
+    const offAfterToggles = !s.isActive() && !rootCls.has('lm-streamer-active');
+    s.setActive(true);
+    const onState = s.isActive() && rootCls.has('lm-streamer-active');
+    s.setActive(false);
+    const restored = JSON.stringify(els) + JSON.stringify(mctx.defaultmapsettings) === before && !rootCls.has('lm-streamer-active');
+    const chips = created.filter((c) => c.id === 'lm-streamer-status');
+    check('#195 Streamer Mode: on adds only the <html> class (the elements, their styles and the settings are untouched), off removes it so everything shows as before; 100 toggles make one status chip (its listeners bound once); the chat focus and the toasts on screen are retired',
+        offAfterToggles && onState && restored && chips.length === 1 && blurred > 0 && toastRemoved > 0,
+        JSON.stringify({ offAfterToggles, onState, restored, chips, blurred, toastRemoved }));
+
+    /* --- panel-toggles closes the Mini Scripts panel with its row; Copy Names is gone --- */
+    let closed = 0;
+    const ptStates2: Record<string, boolean> = {};
+    const pt: Record<string, unknown> = {
+        LM: { ui: { miniScripts: { closeView() { closed++; } } } }, seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES',
+        $: (sel: string) => ({ show() { ptStates2[sel] = true; return this; }, hide() { ptStates2[sel] = false; return this; }, addClass() { return this; }, removeClass() { return this; }, attr() { return this; } })
+    };
+    pt.window = pt;
+    vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(pt));
+    (pt.setscriptingfunction as () => void)();
+    const openNoClose = ptStates2['#scripting-hud'] === true && closed === 0;
+    (pt.setytfunction as () => void)();
+    const closedWithRow = ptStates2['#scripting-hud'] === false && closed === 1;
+    const domSrc = fs.readFileSync(path.join(modDir, 'boot', 'dom-setup.js'), 'utf8');
+    const bindSrc = fs.readFileSync(path.join(modDir, 'boot', 'event-bindings.js'), 'utf8');
+    const copySrc = fs.readFileSync(path.join(modDir, 'ui', 'copy-tools.js'), 'utf8');
+    const retired = domSrc.indexOf('Cutnames') < 0 && bindSrc.indexOf('Cutnames') < 0 && copySrc.indexOf('tcm-names') < 0 &&
+        copySrc.indexOf('fonts.googleapis') < 0 && /lm-mini-diagnostics[\s\S]*lm-mini-history[\s\S]*lm-mini-streamer/.test(domSrc);
+    check('#195 Mini Scripts row: hiding the row closes its panel (opening does not); the Copy Names button, its binding, collector and web font are gone, the three actions are in the row',
+        openNoClose && closedWithRow && retired, JSON.stringify({ openNoClose, closedWithRow, retired, closed }));
+}
+
 testHelpers.finishPromise(
-    outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks),
+    outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks),
     () => {
         console.log(failed ? failed + ' FAILED' : 'all ok');
         process.exit(failed ? 1 : 0);

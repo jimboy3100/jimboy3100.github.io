@@ -41,6 +41,7 @@
         'ui/promo.js',
         'ui/effects.js',
         'ui/copy-tools.js',
+        'ui/mini-scripts.js',
         'chat/chat-media.js',
         'chat/chat-panel-toggles.js',
         'chat/chat-commands.js',
