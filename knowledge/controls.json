@@ -742,18 +742,6 @@
       "type": "special",
       "release": false
     },
-    "hk-voicePtt": {
-      "label": "Voice room Push-to-Talk",
-      "key": "",
-      "type": "normal",
-      "release": true
-    },
-    "hk-voiceMute": {
-      "label": "Voice room mute microphone",
-      "key": "",
-      "type": "special",
-      "release": false
-    },
     "hk-GhostCellsInfo": {
       "label": "Ghost cells on / off",
       "key": "K",

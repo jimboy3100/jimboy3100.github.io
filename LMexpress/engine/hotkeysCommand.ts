@@ -598,26 +598,6 @@
                 keyUp: null,
                 type: 'special'
             },
-            'hk-voicePtt': {
-                get label() { return lmT('settings.hk-voicePtt'); },
-                defaultKey: '',
-                keyDown() {
-                    window.LM && window.LM.voice && typeof window.LM.voice.setPttHeld === 'function' && window.LM.voice.setPttHeld(true);
-                },
-                keyUp() {
-                    window.LM && window.LM.voice && typeof window.LM.voice.setPttHeld === 'function' && window.LM.voice.setPttHeld(false);
-                },
-                type: 'normal'
-            },
-            'hk-voiceMute': {
-                get label() { return lmT('settings.hk-voiceMute'); },
-                defaultKey: '',
-                keyDown() {
-                    window.LM && window.LM.voice && typeof window.LM.voice.toggleMute === 'function' && window.LM.voice.toggleMute();
-                },
-                keyUp: null,
-                type: 'special'
-            },
             'hk-GhostCellsInfo': {
                 get label() { return lmT('settings.hk-GhostCellsInfo'); },
                 defaultKey: 'K',
