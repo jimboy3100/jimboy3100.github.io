@@ -352,28 +352,6 @@
             }
             else {
                 messageBox.show();
-                /* Discover the four main quick commands without learning another menu.
-                 * Rebuild only when opening chat, from the player's actual bindings.
-                 * The reference is non-interactive: it never takes aim or keyboard focus. */
-                var inputEl = document.getElementById('message');
-                if (inputEl && inputEl.parentElement && typeof hotkeys !== 'undefined' && typeof chatCommand !== 'undefined') {
-                    var guide = document.getElementById('lm-chat-shortcuts');
-                    if (!guide) {
-                        guide = document.createElement('div');
-                        guide.id = 'lm-chat-shortcuts';
-                        guide.style.cssText = 'font-size:10px;line-height:1.35;opacity:.8;pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-                        inputEl.parentElement.insertBefore(guide, inputEl);
-                    }
-                    var keys = Object.keys(hotkeys), parts = [];
-                    for (var ci = 1; ci <= 4; ci++) {
-                        var binding = keys.find(k => hotkeys[k] === 'hk-comm' + ci);
-                        var commandText = chatCommand['comm' + ci];
-                        if (binding && commandText)
-                            parts.push(binding + ': ' + commandText.replace(/%currentSector%/g, this.currentSector || ''));
-                    }
-                    guide.textContent = parts.join('  |  ');
-                    guide.title = guide.textContent;
-                }
                 message.focus();
                 message.val('');
             }
