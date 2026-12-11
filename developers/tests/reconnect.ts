@@ -7511,6 +7511,30 @@ pending.push((async () => {
             JSON.stringify({ promotedId, staleDeltaGone, rustPeerDelivered, stateAndSnapshotReq, singlePromoToast, deltaGotNewRoom, rustFlushedOnRecovery, secondToast, toasts: p.toasts, promoHex }));
     }
     {
+        /* AG-R03: batched old-room departures retire every tracked identity;
+         * a subsequent full Agile disconnect clears only the remaining generation. */
+        const p = page(false), primary = p.made[0]!;
+        p.open(primary);
+        p.recv(primary, '0092100000');
+        primary.readyState = 3;
+        primary.onclose!();
+        const agile = p.made[1]!;
+        p.open(agile);
+        p.recv(agile, '00f9010000');
+        for (const id of [601, 602, 603]) {
+            p.recv(agile, hex(p.C.write20(id, 'Peer' + id, '', '', '').buffer as ArrayBuffer));
+        }
+        p.got.length = 0;
+        p.recv(agile, '0c59025a020000');
+        const batchDelivered = p.got.includes('0c59025a020000');
+        p.got.length = 0;
+        agile.readyState = 3;
+        agile.onclose!();
+        check('AG-R03: old-room batch removes every tracked peer; Agile close flushes remaining generation',
+            batchDelivered && p.got.includes('0c5b020000') && !p.got.includes('0c59020000') && !p.got.includes('0c5a020000'),
+            JSON.stringify(p.got));
+    }
+    {
         /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);

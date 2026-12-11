@@ -1918,8 +1918,16 @@ if (!window.recovery) {
                             altSpfxDirty = true;
                         altSpfxRetries = 0;
                         altRoomReadySeq = -1;
+                        // Recovery cannot keep the full Agile roster from a
+                        // disconnected generation. Extras mode must not flush Delta.
+                        if (self._lmAltFullMode)
+                            flushTrackedPeers(altPeers);
+                        else
+                            altPeers = {};
                         altBufferedPeers = {};
                         altBufferedCount = 0;
+                        pendingMasterExtras = {};
+                        pendingMasterExtrasCount = 0;
                         if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
                             self.sockets[altIdx]._lmAliasSentPid = 0;
                         }
