@@ -7324,6 +7324,12 @@ pending.push((async () => {
             p.recv(s1, '1e55000000');
             p.recv(s1, '646555000000000000004100');
             p.recv(s1, '10780308020000');
+            // A canonical Agile record alone must not update an unrelated Delta identity.
+            const canonicalOnlyIgnored = p.got.length === 0;
+            p.recv(s0, Buffer.from(p.C.write20(888, 'Mate', '', '', '').buffer).toString('hex'));
+            p.got.length = 0;
+            p.recv(s1, '1009030802780308020000');
+            check('AG-R06: unassociated Agile canonical record is not a Delta identity', canonicalOnlyIgnored);
         }
         check('agile alt relay extras-only: opens lazily on opcode 43 to /team-ws, sends only room+43 (with deltaPid), ignores duplicate incoming 0/1/20/30/100, delivers opcode 16', openedOnDemand && onlyRoomAnd43 && noDupOut && p.got.join() === '10780308020000' && p.toasts.length === 0, JSON.stringify({ openedOnDemand, altSentHex, noDupOut, got: p.got, toasts: p.toasts }));
     }
@@ -7474,9 +7480,12 @@ pending.push((async () => {
         const nBeforePing = s1.sent.length;
         p.recv(s1, 'f678563412');
         const pongHex = hex(s1.sent[nBeforePing]);
+        p.recv(s0, Buffer.from(p.C.write20(501, 'Mate', '', '', '').buffer).toString('hex'));
+        p.got.length = 0;
         /* Incoming rich opcode 16 (pSkin="%doge", accountId=998877, quadrant=3, clientID=77) passes through to app in extras-only mode */
         const rich16 = Buffer.from(rich16Fixture({ playerID: 501, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 }));
-        p.recv(s1, rich16.toString('hex'));
+        const canonical = Buffer.from(rich16Fixture({ playerID: 502, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 }));
+        p.recv(s1, Buffer.concat([canonical.subarray(0, -2), rich16.subarray(1)]).toString('hex'));
         const dec16 = p.got.length === 1 ? p.C.read16(new DataView(bytes(p.got[0]))) : null;
         const rec16 = dec16 && dec16.records.length === 1 ? dec16.records[0] : null;
         check('agile alt relay v7 extras: opcode 44 sends deltaPid+tabId+accountId+pSkin to /team-ws only, 246 replies 247, and rich opcode 16 delivers pSkin+clientID+quadrant', stampedCorrectly && s0HasNo44 && pongHex === 'f778563412' && !!rec16 && rec16.playerID === 501 && rec16.clientID === 77 && rec16.pSkin === '%doge' && rec16.quadrant === 3, JSON.stringify({ stampedCorrectly, s0HasNo44, pongHex, rec16, op44Sent }));
@@ -7596,6 +7605,15 @@ pending.push((async () => {
         A._lmSentBgpi = 2;
         A.sendPlayerSpawn();
         const respawnResetsQ = A._lmSentBgpi === -1;
+        Object.assign(tp[0], { alive: true, mass: 100, lbgpi: 2, positionInitialized: true, _lmGameSkin: "%doge" });
+        const ownedUnits = [{ _lmTeamOwner: 4242, lbgpi: 2 }, { _lmTeamOwner: 3333, lbgpi: 1 }];
+        Object.assign(A, { _lmTeamUnits: ownedUnits });
+        A.readPpv7(new DataView(rich16Fixture({ playerID: 4242, clientID: 77, quadrant: -1 })));
+        const invalidated = tp[0].lbgpi === -1 && ownedUnits[0].lbgpi === -1;
+        A.readPpv7(new DataView(Uint8Array.from([16, 146, 16, 12, 0, 255, 0, 0]).buffer));
+        check("AG-R04/R07: death and invalid orientation clear world state, retain identity, skin and other owner", invalidated && tp.length === 1 && tp[0].alive === false && tp[0].mass === 0 && tp[0]._lmGameSkin === "%doge" && ownedUnits.length === 1 && ownedUnits[0]._lmTeamOwner === 3333);
+        const unicode = codec.write9("srv", "a".repeat(254) + String.fromCodePoint(0x1f600), "EU", "FFA", "");
+        check("AG-R08: room field truncation does not split a Unicode code point", unicode.getUint8(8) === 254);
         check('REL-09 + REL-10 + restore: native pSkin removal sends empty opcode 44 and clears _lmGameSkin, accountId stays 0, sendPlayerSpawn resets _lmSentBgpi', setOk && appliedSkin && clearSentOk && clearedOnPeer && respawnResetsQ, JSON.stringify({ setOk, appliedSkin, clearSentOk, clearedOnPeer, respawnResetsQ }));
     }
     {
