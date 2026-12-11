@@ -1789,7 +1789,9 @@
         {id:"screenshot",label:"Screenshot help",query:"Open screenshot help"},
         {id:"discover",label:"Discover features",query:"Open feature discovery"},
         {id:"frameTest",label:"Browser frame test",query:"Open browser frame test"},
-        {id:"replayCoach",label:"Replay review coach",query:"Open replay review coach"}
+        {id:"replayCoach",label:"Replay review coach",query:"Open replay review coach"},
+        {id:"skins",label:"Browse skins",query:"Open skin browser"},
+        {id:"media",label:"Tutorials and streams",query:"Open media hub"}
     ] as const;
     const interactivePages=[
         {label:'Installation',path:'/#lm-install-steps',query:'How do I install Legend Mod?'},
@@ -1924,6 +1926,39 @@
         return {count:n,duration:round(duration),median:round(n%2?sorted[Math.floor(n/2)]!:(sorted[n/2-1]!+sorted[n/2]!)/2),p95:round(sorted[Math.ceil(.95*n)-1]!),slow:sorted.filter(v=>v>50).length,rate:round(1000*n/duration)};
     }
 
+
+    // The existing public gallery owns the catalogue. Never execute its HTML or
+    // load third-party image URLs into the assistant.
+    type KaSkin={name:string;path:string;url:string};
+    function catalogueSkins(raw:string,category:string,query:string):KaSkin[]{
+        if(typeof raw!=='string'||raw.length>512*1024||!['lowres','vanillaskins'].includes(category))return [];
+        const match=/<script type="application\/json" id="lm-skin-catalogue-data">([\s\S]*?)<\/script>/i.exec(raw);
+        if(!match)return [];
+        let data:unknown;try{data=JSON.parse(match[1]!);}catch(_){return [];}
+        if(!objectRecord(data)||!Array.isArray(data[category]))return [];
+        const folder=category==='lowres'?'lowres':'vanilla',prefix='https://www.legendmod.ml/LMexpress/skins/'+folder+'/';
+        const seen=new Set<string>(),out:KaSkin[]=[],q=norm(query).slice(0,100);
+        for(const candidate of data[category].slice(0,1000)){
+            if(typeof candidate!=='string'||!candidate.startsWith(prefix)||candidate.length>240||seen.has(candidate))continue;
+            const name=candidate.slice(prefix.length);
+            if(!/^[a-z0-9][a-z0-9._-]{0,170}\.(?:png|jpe?g|gif|webp)$/i.test(name))continue;
+            const display=name.replace(/-custom-skin\.[^.]+$/i,'').replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ');
+            if(q&&!norm(display).includes(q))continue;
+            seen.add(candidate);out.push({name:display,path:'/LMexpress/skins/'+folder+'/'+name,url:candidate});
+        }
+        return out;
+    }
+    const paletteKeys=['mainColor','bgColor','gridColor','foodColor'] as const;
+    function applyPaletteCopy(original:unknown,palette:unknown):Record<string,unknown>|null{
+        if(!objectRecord(original)||!Object.hasOwn(original,'ogarioThemeSettings')||!objectRecord(original.ogarioThemeSettings)||!objectRecord(palette))return null;
+        const patch:Record<string,string>={};
+        // These four documented theme keys accept plain six-digit RGB colors
+        // in lmThemeValue. This intentionally supports a narrower subset, not
+        // a second theme schema or importer.
+        for(const key of paletteKeys){const value=palette[key];if(!Object.hasOwn(palette,key)||typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))return null;patch[key]=value;}
+        return {...original,ogarioThemeSettings:{...original.ogarioThemeSettings,...patch}};
+    }
+
     function paletteContrast(a:string,b:string):number{
         const luminance=(value:string)=>{
             if(!/^#[0-9a-f]{6}$/i.test(value))return NaN;
@@ -2025,7 +2060,7 @@
         if(/\b(?:blue|ocean|cool)\b/.test(q))return {mainColor:'#53aaff',bgColor:'#101d32',gridColor:'#284460',foodColor:'#71e2dd'};
         return {mainColor:'#01d9cc',bgColor:'#000a11',gridColor:'#00243e',foodColor:'#5000ff'};
     }
-    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,presetDelta,presetFit,applyPresetSelection,quizChoices,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast,visualDefaults,visualPatch,reviewHotkeyMap,releaseVersion,screenshotFileAllowed,discoverFeatures,dailyFeatureId,frameSummary};return;}
+    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,presetDelta,presetFit,applyPresetSelection,quizChoices,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast,visualDefaults,visualPatch,reviewHotkeyMap,releaseVersion,screenshotFileAllowed,discoverFeatures,dailyFeatureId,frameSummary,catalogueSkins,applyPaletteCopy};return;}
     if(window.top!==window.self || !document.body || document.getElementById('lm-help-assistant')) return;
     const t = (key: string): string => window.lmT!('site.index.assistant'+key);
     const toolTextKeys:Readonly<Record<string,string>>={
@@ -2343,7 +2378,42 @@
     "Escape": "site.index.assistantToolReplayDrillEscape",
     "Split": "site.index.assistantToolReplayDrillSplit",
     "Feed": "site.index.assistantToolReplayDrillFeed",
-    "Merge": "site.index.assistantToolReplayDrillMerge"
+    "Merge": "site.index.assistantToolReplayDrillMerge",
+    "Browse skins": "site.index.assistantToolSkinBrowser",
+    "Tutorials and streams": "site.index.assistantToolMediaHub",
+    "Search named skins from Legend Mod's existing low-resolution and vanilla collections. Only first-party images are previewed here.": "site.index.assistantToolSkinIntro",
+    "Low-resolution skins": "site.index.assistantToolSkinLowRes",
+    "Vanilla skins": "site.index.assistantToolSkinVanilla",
+    "Search skin names": "site.index.assistantToolSkinSearch",
+    "{0} matching skins": "site.index.assistantToolSkinCount",
+    "Page {0} of {1}": "site.index.assistantToolSkinPage",
+    "Next skins": "site.index.assistantToolSkinNext",
+    "Previous skins": "site.index.assistantToolSkinBack",
+    "Copy skin URL": "site.index.assistantToolSkinCopy",
+    "Preview unavailable": "site.index.assistantToolSkinMissing",
+    "No matching skins.": "site.index.assistantToolSkinEmpty",
+    "Full skin gallery": "site.index.assistantToolSkinGallery",
+    "External-host and video collections remain in the full gallery. Previews do not unlock official skins or change your game.": "site.index.assistantToolSkinExternal",
+    "Choose your existing settings backup to create a separate copy with only the four displayed palette values changed.": "site.index.assistantToolThemeBackupIntro",
+    "The preview below captures the palette at the time you select the file. Re-select the file after changing colors. No live settings are modified.": "site.index.assistantToolThemeBackupNotice",
+    "Your backup may contain private profiles, notes or scripts. Keep the downloaded settings files private; share the four-color reference instead.": "site.index.assistantToolThemeBackupWarning",
+    "A valid settings export with an ogarioThemeSettings object is required.": "site.index.assistantToolThemeInvalid",
+    "Review the four color changes before downloading.": "site.index.assistantToolThemeBackupReady",
+    "Download palette-adjusted settings copy": "site.index.assistantToolThemeDownload",
+    "Download unchanged backup": "site.index.assistantToolThemeBackupOriginal",
+    "Settings copy downloaded. Import manually using Legend Mod's existing settings importer.": "site.index.assistantToolThemeCopyReady",
+    "Open the project's published tutorials or search public video platforms. Searches open only when you choose a link; results and live status are not verified here.": "site.index.assistantToolMediaIntro",
+    "Legend Mod YouTube playlist": "site.index.assistantToolMediaPlaylist",
+    "Installation tutorial": "site.index.assistantToolMediaInstall",
+    "Expanding Land video": "site.index.assistantToolMediaEL",
+    "Find public videos about": "site.index.assistantToolMediaFind",
+    "Controls and hotkeys": "site.index.assistantToolMediaTopicKeys",
+    "Practice Arena": "site.index.assistantToolMediaTopicPractice",
+    "Replay Studio": "site.index.assistantToolMediaTopicReplay",
+    "Theme Workshop": "site.index.assistantToolMediaTopicTheme",
+    "Search YouTube": "site.index.assistantToolMediaYouTube",
+    "Search Twitch": "site.index.assistantToolMediaTwitch",
+    "Community videos may be outdated or unrelated. Check the official guide before following instructions.": "site.index.assistantToolMediaDisclaimer"
 };
     function ui(text:string,...args:string[]):string{
         const key=toolTextKeys[text];
@@ -3091,7 +3161,7 @@
         toolQuestion(m,'Practice coach','Open practice coach');
         start(lesson);
     }
-    function renderTheme(m:Element,initialPalette=""){
+    function renderTheme(m:Element,initialPalette="",active=()=>!panel.hidden&&m.isConnected){
         m.append(el('p','',ui('Describe a palette (ocean, neon, warm, light or dark), or adjust its colors. This is a local visual preview only.')));
         const prompt=el('input','lm-help-tool-input');prompt.type='text';prompt.maxLength=100;prompt.placeholder=ui('Describe colors');prompt.setAttribute('aria-label',ui('Theme description'));
         const preview=el('div','lm-help-theme-preview'),cell=el('span','lm-help-theme-cell','Legend'),edit=el('div','lm-help-tool-grid'),contrast=el('p','');
@@ -3111,6 +3181,7 @@
         toolButton(m,'Reset preview',()=>{colors=themePalette('');build();});
         toolCopy(m,'Copy palette values',()=>JSON.stringify(colors,null,2));
         shareText(m,'Share palette reference',()=>JSON.stringify(colors,null,2));
+        paletteFilePreview(m,()=>colors,active);
         toolQuestion(m,'How to use Theme Workshop','What is the Theme Workshop?');build();
     }
     function renderComparison(m:Element,idx:KaIndex){
@@ -3189,6 +3260,7 @@
         toolQuestion(choices,'Bug report','Prepare a bug report');
         toolQuestion(choices,'Tutorials','Open tutorial library');
         toolQuestion(choices,'Discover features','Open feature discovery');
+        toolQuestion(choices,'Tutorials and streams','Open media hub');
         toolLinks(m,[['Discord community','https://discord.com/invite/JUfpR9k'],['Legend Clan','/Lc/Lc.html'],['Game guide','https://help.expanding.land/guide.html']]);
     }
     function renderController(m:Element,active:()=>boolean):void{
@@ -3571,6 +3643,68 @@
         toolQuestion(m,'Replay Studio guide','What is Replay Studio?');toolQuestion(m,'Practice Arena guide','What is the Practice Arena?');toolLinks(m,[['Open Legend Mod','/play.html']]);
     }
 
+
+    function renderSkinBrowser(m:Element,raw:string):void{
+        m.append(el('p','',ui("Search named skins from Legend Mod's existing low-resolution and vanilla collections. Only first-party images are previewed here.")));
+        const controls=el('div','lm-help-tool-grid'),view=el('div','lm-help-result'),nav=el('div','lm-help-tool-grid lm-help-step-nav'),searchBox=el('input','lm-help-tool-input');
+        searchBox.type='search';searchBox.maxLength=100;searchBox.placeholder=ui('Search skin names');searchBox.setAttribute('aria-label',ui('Search skin names'));m.append(searchBox,controls,view,nav);
+        let category='vanillaskins',page=0;const pageSize=8,buttons=new Map<string,HTMLButtonElement>();
+        const paint=()=>{
+            const rows=catalogueSkins(raw,category,searchBox.value),pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(page,pages-1);
+            for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===category));
+            view.replaceChildren(el('p','',ui('{0} matching skins',String(rows.length))));
+            const grid=el('div','lm-help-tool-grid lm-help-skin-grid');view.append(grid);
+            if(!rows.length)grid.append(el('p','',ui('No matching skins.')));
+            for(const skin of rows.slice(page*pageSize,(page+1)*pageSize)){
+                const tile=el('div','lm-help-skin-tile'),img=el('img','');img.alt=skin.name;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+                img.addEventListener('error',()=>{img.remove();tile.prepend(el('small','',ui('Preview unavailable')));},{once:true});
+                img.src=skin.path;tile.append(img,el('small','',skin.name));toolCopy(tile,'Copy skin URL',()=>skin.url);grid.append(tile);
+            }
+            nav.replaceChildren();const back=toolButton(nav,'Previous skins',()=>{page--;paint();});decorateNavigation(back,'back');back.disabled=page===0;
+            const next=toolButton(nav,'Next skins',()=>{page++;paint();});decorateNavigation(next,'next');next.disabled=page+1>=pages;
+            view.append(el('small','',ui('Page {0} of {1}',String(page+1),String(pages))));
+        };
+        for(const [id,label] of [['vanillaskins','Vanilla skins'],['lowres','Low-resolution skins']] as const)buttons.set(id,toolButton(controls,label,()=>{category=id;page=0;paint();}));
+        searchBox.addEventListener('input',()=>{page=0;paint();});paint();
+        m.append(el('small','',ui('External-host and video collections remain in the full gallery. Previews do not unlock official skins or change your game.')));
+        toolLinks(m,[['Full skin gallery','/skins/'],['Skin Checker','/skins/skinchecker.html'],['Skin Rotator','/skinrotator.html']]);
+    }
+    function renderMediaHub(m:Element):void{
+        m.append(el('p','',ui("Open the project's published tutorials or search public video platforms. Searches open only when you choose a link; results and live status are not verified here.")));
+        toolLinks(m,[['Legend Mod YouTube playlist','https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y'],['Installation tutorial','https://www.youtube.com/watch?v=vuRK1qUnSKY'],['Expanding Land video','https://www.youtube.com/watch?v=fWlrAHVtZHc'],['Video skin tutorial','/developers/videoskins.html']]);
+        m.append(el('h3','',ui('Find public videos about')));
+        const topics=el('div','lm-help-tool-grid'),out=el('div','lm-help-result');m.append(topics,out);
+        for(const [label,query] of [['Controls and hotkeys','Legend Mod hotkeys'],['Multibox','Legend Mod multibox'],['Practice Arena','Legend Mod Practice Arena'],['Replay Studio','Legend Mod Replay Studio'],['Theme Workshop','Legend Mod Theme Workshop']] as const)toolButton(topics,label,()=>{
+            out.replaceChildren(el('h3','',ui(label)));
+            toolLinks(out,[['Search YouTube','https://www.youtube.com/results?search_query='+encodeURIComponent(query)],['Search Twitch','https://www.twitch.tv/search?term='+encodeURIComponent(query)]]);
+        });
+        m.append(el('small','',ui('Community videos may be outdated or unrelated. Check the official guide before following instructions.')));
+        toolQuestion(m,'Tutorials','Open tutorial library');toolQuestion(m,'Community & updates','Open community updates');
+    }
+    function paletteFilePreview(m:Element,colors:()=>Record<string,string>,active:()=>boolean):void{
+        m.append(el('p','',ui('Choose your existing settings backup to create a separate copy with only the four displayed palette values changed.')),el('small','',ui('Your backup may contain private profiles, notes or scripts. Keep the downloaded settings files private; share the four-color reference instead.')));
+        const picker=el('input','lm-help-settings-file');picker.type='file';picker.accept='.json,application/json';picker.setAttribute('aria-label',ui('Choose existing settings backup'));m.append(picker);
+        const result=el('div','lm-help-result');result.setAttribute('role','status');m.append(result);let seq=0;
+        picker.addEventListener('change',async()=>{
+            const ticket=++seq,file=picker.files?.[0],snapshot={...colors()};picker.value='';result.replaceChildren();
+            if(!file||!active())return;
+            if(file.size>1024*1024){result.textContent=t('SupportSettingsTooLarge');return;}
+            picker.disabled=true;result.textContent=t('Loading');
+            const valid=()=>ticket===seq&&active();
+            try{
+                const original:unknown=JSON.parse(await file.text());if(!valid())return;
+                const changed=applyPaletteCopy(original,snapshot);
+                if(!changed||!objectRecord(original)||!objectRecord(original.ogarioThemeSettings)){result.textContent=ui('A valid settings export with an ogarioThemeSettings object is required.');return;}
+                result.replaceChildren(el('h3','',ui('Review the four color changes before downloading.')),el('small','',ui('The preview below captures the palette at the time you select the file. Re-select the file after changing colors. No live settings are modified.')));
+                for(const key of paletteKeys){const old=original.ogarioThemeSettings[key],before=typeof old==='string'&&/^#[0-9a-f]{3,8}$/i.test(old)?old:ui('Not set');result.append(el('p','',key+': '+before+' ? '+snapshot[key]));}
+                toolButton(result,'Download unchanged backup',()=>{if(valid())downloadConfigCopy('legend-settings-original.json',original);});
+                toolButton(result,'Download palette-adjusted settings copy',()=>{if(valid()){downloadConfigCopy('legend-settings-palette.json',changed);result.append(el('p','',ui("Settings copy downloaded. Import manually using Legend Mod's existing settings importer.")));}});
+                toolButton(result,'Discard changes',()=>{if(valid()){seq++;result.replaceChildren();}});
+            }catch(_){if(valid())result.textContent=ui('A valid settings export with an ogarioThemeSettings object is required.');}
+            finally{if(ticket===seq)picker.disabled=false;}
+        });
+    }
+
     async function renderInteractiveTool(question:string):Promise<boolean>{
         const action=interactiveAction(question);
         if(!action||['status','diagnose','review','report'].includes(action.id))return false;
@@ -3590,7 +3724,8 @@
         if(action.id==='frameTest'){renderFrameTest(m,active);reveal(m);return true;}
         if(action.id==='replayCoach'){renderReplayGuide(m);reveal(m);return true;}
         if(action.id==='releases'){await renderReleaseNotes(m,active);if(active())reveal(m);return true;}
-        if(action.id==='theme'){renderTheme(m,action.palette);reveal(m);return true;}
+        if(action.id==='theme'){renderTheme(m,action.palette,active);reveal(m);return true;}
+        if(action.id==='media'){renderMediaHub(m);reveal(m);return true;}
         if(action.id==='history'){
             m.append(el('p','',ui('Recent tool names only, saved locally on this website. No questions or answers are stored.')));
             const group=el('div','lm-help-tool-grid');m.append(group);
@@ -3601,13 +3736,16 @@
         }
         if(action.id==='tutorial'){
             toolLinks(m,[['Installation guide','/#lm-install-steps'],['Installation video','https://www.youtube.com/watch?v=vuRK1qUnSKY'],['Video skin tutorial','/developers/videoskins.html'],['Game guide','https://help.expanding.land/guide.html']]);
+            toolQuestion(m,'Tutorials and streams','Open media hub');toolQuestion(m,'Browse skins','Open skin browser');
             for(const p of interactivePages){toolQuestion(m,p.label,p.query);}
             toolLinks(m,interactivePages.filter(p=>p.path!=='/index.html'&&p.path!=='/knowledge/index.html'&&p.path!=='/LMmobile/').map(p=>[p.label,p.path] as const));
             reveal(m);return true;
         }
         const loading=el('p','',t('Loading'));m.append(loading);
         try{
-            if(action.id==='discover'){
+            if(action.id==='skins'){
+                const raw=await cached('/skins/index.html',false,v=>typeof v==='string'&&v.length<=512*1024&&v.includes('id="lm-skin-catalogue-data"'));if(!active())return true;loading.remove();renderSkinBrowser(m,raw);
+            }else if(action.id==='discover'){
                 const schema=await cached('/knowledge/features.json');if(!active())return true;loading.remove();renderDiscovery(m,schema);
             }else if(action.id==='configure'||action.id==='visual'){
                 const schema=await cached('/knowledge/settings.json');if(!active())return true;loading.remove();

@@ -31,6 +31,8 @@ function legendAiQuality() {
     assert.equal(tools.interactiveAction("Open feature discovery")?.id, "discover");
     assert.equal(tools.interactiveAction("Open browser frame test")?.id, "frameTest");
     assert.equal(tools.interactiveAction("Open replay review coach")?.id, "replayCoach");
+    assert.equal(tools.interactiveAction("Open skin browser")?.id, "skins");
+    assert.equal(tools.interactiveAction("Open media hub")?.id, "media");
     assert.equal(tools.interactiveAction("Open practice coach")?.id, "practice");
     assert.equal(tools.interactiveAction("Open guided troubleshooting")?.id, "support");
     assert.equal(tools.interactiveAction('execute arbitrary JavaScript'), undefined);
@@ -53,6 +55,18 @@ function legendAiQuality() {
     assert(tools.followupActions('How do I install Legend Mod?').some(a => a.id === 'install'));
     assert.equal(tools.followupActions('capital of Antarctica').length, 0);
     const settingSchema = JSON.parse(read('knowledge/settings.json'));
+    const gallery = read('skins/index.html');
+    assert(tools.catalogueSkins(gallery, 'vanillaskins', '').length > 200);
+    assert(tools.catalogueSkins(gallery, 'lowres', '').length > 300);
+    assert(tools.catalogueSkins(gallery, 'lowres', 'mario').some(s => s.name.toLowerCase().includes('mario')));
+    assert.deepEqual(tools.catalogueSkins(gallery, 'imgur', ''), []);
+    const palette = tools.themePalette('ocean');
+    const originalTheme = { ogarioThemeSettings: { mainColor: '#ffffff', hudScale: 1.2 }, ogarioSettings: { showMass: true }, legendSettings: { note1: 'local' } };
+    const changedTheme = tools.applyPaletteCopy(originalTheme, { ...palette, unrelated: 'ignored' });
+    assert.deepEqual(changedTheme, { ...originalTheme, ogarioThemeSettings: { ...originalTheme.ogarioThemeSettings, ...palette } });
+    assert.equal(originalTheme.ogarioThemeSettings.mainColor, '#ffffff');
+    assert.equal(tools.applyPaletteCopy(originalTheme, { ...palette, mainColor: 'url(example)' }), null);
+    assert.equal(tools.applyPaletteCopy({}, palette), null);
     const featureSchema = JSON.parse(read('knowledge/features.json'));
     assert(tools.discoverFeatures(featureSchema, 'all', 'multibox').some(r => r.id === 'multibox'));
     assert(tools.discoverFeatures(featureSchema, 'appearance', '').some(r => r.id === 'themeworkshop'));
@@ -5133,7 +5147,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[0]);
         assert.equal(toolsInTray().length, 6);
         press(choiceList.children[choiceList.children.length - 1]);
-        assert.equal(toolsInTray().length, 27);
+        assert.equal(toolsInTray().length, 29);
         press(choiceList.children[choiceList.children.length - 1]);
         assert.equal(toolsInTray().length, 6);
         for (let i = 0; i < 4; i++) {

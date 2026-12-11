@@ -156,3 +156,9 @@ body:has(#lm-bridge-reset) .lm-help-assistant{--ha-offset:66px}
 .lm-help-practice-marker{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:29px;height:29px;border-radius:50%;color:#fff;font-size:10px;font-weight:650}
 .lm-help-practice-active{outline:2px solid #fff;outline-offset:3px}
 @media(max-width:350px){.lm-help-assistant .lm-help-preview-pair{grid-template-columns:1fr}}
+
+/* Assistant previews reuse the public gallery's first-party URLs. */
+.lm-help-assistant .lm-help-skin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lm-help-skin-tile{min-width:0;border:1px solid var(--ha-border);border-radius:8px;padding:7px;display:grid;justify-items:center;gap:5px;text-align:center;overflow-wrap:anywhere}
+.lm-help-skin-tile img{width:72px;height:72px;border-radius:50%;object-fit:contain;background:var(--ha-surface)}
+.lm-help-assistant .lm-help-skin-tile button{width:100%;font-size:11px;min-height:32px}
