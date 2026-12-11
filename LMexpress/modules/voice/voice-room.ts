@@ -19,6 +19,8 @@
     var MAX_PEER_RECOVERY = 2;
     var PEER_RECOVERY_BASE_MS = 800;
     var MEMBERSHIP_CONFIRM_MS = 5000;
+    var MAX_OFF_RETRIES = 3;
+    var OFF_RETRY_BASE_MS = 1000;
     var MIC_LEASE_KEY = 'lmVoiceMicLease';
     var MIC_LEASE_TTL_MS = 12000;
     var DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302';
@@ -301,8 +303,9 @@
         peerRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
         playbackBlocked = false;
         private confirmTimer: ReturnType<typeof setTimeout> | null = null;
+        private offRetryTimer: ReturnType<typeof setTimeout> | null = null;
         private configFn: () => RTCConfiguration;
-        private sendMembershipFn: (mode: VoiceMode, relayOnly: boolean, passphrase: string) => void;
+        private sendMembershipFn: (mode: VoiceMode, relayOnly: boolean, passphrase: string) => boolean;
         private sendSignalFn: (sig: VoiceSignal) => boolean;
         private isRelayOnlyFn: () => boolean;
         private isBlockedNickFn: (nick: string) => boolean;
@@ -312,7 +315,7 @@
 
         constructor(opts: {
             getConfig: () => RTCConfiguration;
-            sendMembership: (mode: VoiceMode, relayOnly: boolean, passphrase: string) => void;
+            sendMembership: (mode: VoiceMode, relayOnly: boolean, passphrase: string) => boolean;
             sendSignal: (sig: VoiceSignal) => boolean;
             isRelayOnly: () => boolean;
             isBlockedNick: (nick: string) => boolean;
@@ -469,8 +472,37 @@
 
         leave(): void {
             this.reset();
-            try { this.sendMembershipFn('off', false, ''); } catch (_) { }
+            this.requestOff(0);
             this.onUpdateFn();
+        }
+
+        // Local OFF is immediate; the server is told reliably but boundedly. A send that fails while
+        // the Agile socket stays open (full buffer, registration not ready) is retried a few times
+        // unless a newer voice operation (join, listen, transport or room reset) supersedes it.
+        private requestOff(attempt: number): void {
+            this.clearOffRetry();
+            var sent = false;
+            try { sent = this.sendMembershipFn('off', false, ''); } catch (_) { sent = false; }
+            if (sent || attempt >= MAX_OFF_RETRIES) return;
+            var self = this;
+            var op = this.operation;
+            var timer = setTimeout(function () {
+                if (self.offRetryTimer !== timer) return;
+                self.offRetryTimer = null;
+                if (self.mode !== 'off' || self.operation !== op) return;
+                self.requestOff(attempt + 1);
+            }, OFF_RETRY_BASE_MS * (attempt + 1));
+            if (timer && typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
+                (timer as unknown as { unref: () => void }).unref();
+            }
+            this.offRetryTimer = timer;
+        }
+
+        private clearOffRetry(): void {
+            if (this.offRetryTimer !== null) {
+                clearTimeout(this.offRetryTimer);
+                this.offRetryTimer = null;
+            }
         }
 
         reset(keepStaleEpoch?: boolean): void {
@@ -505,6 +537,8 @@
                 if (self.operation !== op || self.mode === 'off' || self.membershipConfirmed) return;
                 var wasSpeaking = self.mode === 'speak';
                 self.reset();
+                // The server may have accepted the join without its roster reaching us: retire it.
+                self.requestOff(0);
                 self.onUpdateFn();
                 if (wasSpeaking) self.onErrorFn(tr('lmx.vr.signalFailed'));
             }, MEMBERSHIP_CONFIRM_MS);
@@ -521,14 +555,27 @@
                 this.onUpdateFn();
                 return;
             }
-            if (this.mode === 'off') return;
+            var selfPeer: VoicePeerInfo | null = null;
+            for (var si = 0; si < next.peers.length; si++) {
+                if (next.peers[si]!.id === next.self) { selfPeer = next.peers[si]!; break; }
+            }
+            if (this.mode === 'off') {
+                // Rosters go only to voice members: the server still holds a membership this client
+                // gave up (a lost OFF or a join accepted after its confirmation timed out).
+                if (selfPeer && selfPeer.mode !== 'off') this.requestOff(0);
+                return;
+            }
             if (this.stalePreOffEpoch) {
                 if (next.epoch === this.stalePreOffEpoch && !this.membershipConfirmed && this.roster === null) return;
                 this.stalePreOffEpoch = null;
             }
-            var selfPeer: VoicePeerInfo | null = null;
-            for (var si = 0; si < next.peers.length; si++) {
-                if (next.peers[si]!.id === next.self) { selfPeer = next.peers[si]!; break; }
+            var old = this.roster;
+            // Freshness first: an older or repeated revision of the current epoch must not change
+            // the microphone, the membership confirmation or the peers. The server raises the
+            // revision on every membership change, so a real confirmation is always newer.
+            if (old && old.epoch === next.epoch && next.revision <= old.revision) {
+                this.onUpdateFn();
+                return;
             }
             if (!selfPeer) {
                 this.leave();
@@ -547,12 +594,7 @@
             }
             this.membershipConfirmed = selfPeer.mode === this.mode;
             if (this.membershipConfirmed) this.clearConfirmTimer();
-            var old = this.roster;
-            if (old && old.epoch === next.epoch && next.revision <= old.revision) {
-                this.onUpdateFn();
-                return;
-            }
-            if (old && (old.epoch !== next.epoch || old.self !== next.self)) this.closeAll();
+            if (old &&(old.epoch !== next.epoch || old.self !== next.self)) this.closeAll();
             this.roster = next;
             // Suspended phase (listeners only, zero speakers): tear down active media connections
             // while retaining lightweight listen membership until someone activates Capture again.
@@ -661,13 +703,9 @@
                     else if (p.pending.length < MAX_SIGNAL_QUEUE) p.pending.push(signal.candidate);
                 }
             }, function () {
-                self.closePeer(signal.peer);
-                self.onErrorFn(tr('lmx.vr.signalFailed'));
+                self.recoverPeer(signal.peer, p);
             });
-            if (!ok) {
-                this.closePeer(signal.peer);
-                this.onErrorFn(tr('lmx.vr.signalOverflow'));
-            }
+            if (!ok) this.recoverPeer(signal.peer, p);
         }
 
         async refreshRoutes(): Promise<void> {
@@ -692,9 +730,9 @@
                     if (!isCurrent() || self.peers.get(id) !== p) return;
                     if (p.sender) await p.sender.replaceTrack(track);
                 }, function () {
-                    self.closePeer(id);
+                    self.recoverPeer(id, p);
                 })) {
-                    self.closePeer(id);
+                    self.recoverPeer(id, p);
                 }
             });
         }
@@ -730,39 +768,7 @@
             var self = this;
 
             var handlePeerFailure = function () {
-                if (self.peers.get(info.id) !== p) return;
-                var retries = self.peerRetries.get(info.id) || 0;
-                self.closePeer(info.id, true);
-                var currentRoster = self.roster;
-                var peerStillPresent: VoicePeerInfo | null = null;
-                if (currentRoster && currentRoster.active && self.mode !== 'off') {
-                    for (var pi = 0; pi < currentRoster.peers.length; pi++) {
-                        if (currentRoster.peers[pi]!.id === info.id) { peerStillPresent = currentRoster.peers[pi]!; break; }
-                    }
-                }
-                if (peerStillPresent && retries < MAX_PEER_RECOVERY) {
-                    self.peerRetries.set(info.id, retries + 1);
-                    var delay = PEER_RECOVERY_BASE_MS * (retries + 1);
-                    var rTimer = setTimeout(function () {
-                        if (self.peerRetryTimers.get(info.id) !== rTimer) return;
-                        self.peerRetryTimers.delete(info.id);
-                        var rNow = self.roster;
-                        if (self.mode === 'off' || !rNow || !rNow.active || self.peers.has(info.id)) return;
-                        var latest: VoicePeerInfo | null = null;
-                        for (var li = 0; li < rNow.peers.length; li++) {
-                            if (rNow.peers[li]!.id === info.id) { latest = rNow.peers[li]!; break; }
-                        }
-                        if (latest) self.createPeer(latest, rNow);
-                    }, delay);
-                    if (rTimer && typeof (rTimer as unknown as { unref?: () => void }).unref === 'function') {
-                        (rTimer as unknown as { unref: () => void }).unref();
-                    }
-                    self.peerRetryTimers.set(info.id, rTimer);
-                    self.onUpdateFn();
-                    return;
-                }
-                self.peerRetries.delete(info.id);
-                self.onErrorFn(tr('lmx.vr.peerFailed'));
+                self.recoverPeer(info.id, p);
             };
 
             pc.ontrack = function (ev) {
@@ -844,9 +850,48 @@
                     }
                 }
             }, function () {
-                self.closePeer(info.id);
-                self.onErrorFn(tr('lmx.vr.signalFailed'));
+                self.recoverPeer(info.id, p);
             });
+        }
+
+        // One bounded recovery policy for every recoverable peer failure: ICE/connection failure,
+        // failed offer/answer negotiation, failed track replacement and signal queue overflow.
+        // Only the failed peer is rebuilt; healthy peers stay untouched.
+        private recoverPeer(id: string, p: MeshPeer): void {
+            if (this.peers.get(id) !== p) return;
+            var self = this;
+            var retries = this.peerRetries.get(id) || 0;
+            this.closePeer(id, true);
+            var currentRoster = this.roster;
+            var peerStillPresent: VoicePeerInfo | null = null;
+            if (currentRoster && currentRoster.active && this.mode !== 'off') {
+                for (var pi = 0; pi < currentRoster.peers.length; pi++) {
+                    if (currentRoster.peers[pi]!.id === id) { peerStillPresent = currentRoster.peers[pi]!; break; }
+                }
+            }
+            if (peerStillPresent && retries < MAX_PEER_RECOVERY) {
+                this.peerRetries.set(id, retries + 1);
+                var delay = PEER_RECOVERY_BASE_MS * (retries + 1);
+                var rTimer = setTimeout(function () {
+                    if (self.peerRetryTimers.get(id) !== rTimer) return;
+                    self.peerRetryTimers.delete(id);
+                    var rNow = self.roster;
+                    if (self.mode === 'off' || !rNow || !rNow.active || self.peers.has(id)) return;
+                    var latest: VoicePeerInfo | null = null;
+                    for (var li = 0; li < rNow.peers.length; li++) {
+                        if (rNow.peers[li]!.id === id) { latest = rNow.peers[li]!; break; }
+                    }
+                    if (latest) self.createPeer(latest, rNow);
+                }, delay);
+                if (rTimer && typeof (rTimer as unknown as { unref?: () => void }).unref === 'function') {
+                    (rTimer as unknown as { unref: () => void }).unref();
+                }
+                this.peerRetryTimers.set(id, rTimer);
+                this.onUpdateFn();
+                return;
+            }
+            this.peerRetries.delete(id);
+            this.onErrorFn(tr('lmx.vr.peerFailed'));
         }
 
         private closePeer(id: string, keepRetry?: boolean): void {
@@ -1101,14 +1146,12 @@
                     ? { iceServers: iceServers, iceTransportPolicy: 'relay' }
                     : { iceServers: iceServers };
             },
-            sendMembership: function (mode, relayOnly, pass) {
-                if (mode === 'off') {
-                    sendVoiceFrame(encodeMembershipFrame('off', false, ''));
-                    return;
-                }
+            sendMembership: function (mode, relayOnly, pass): boolean {
+                if (mode === 'off') return sendVoiceFrame(encodeMembershipFrame('off', false, ''));
                 if (!sendVoiceFrame(encodeMembershipFrame(mode, relayOnly, pass))) {
                     throw new Error(tr('lmx.vr.relayUnavailable'));
                 }
+                return true;
             },
             sendSignal: function (sig): boolean {
                 if (sig.epoch !== (mesh.roster ? mesh.roster.epoch : '')) return false;
@@ -1262,8 +1305,15 @@
             });
         }
 
+        function micActivationPending(): boolean {
+            return pendingOperation === mesh.operation || restorePending ||
+                pendingVoiceConnectAction === 'mic' || pendingTurnAction === 'mic';
+        }
+
         function toggleVoice(): void {
-            if (mesh.mode === 'speak' || pendingOperation === mesh.operation || restorePending || pendingVoiceConnectAction === 'mic') {
+            // A second press cancels any pending activation (permission, relay connect or TURN
+            // request); a late answer then finds no pending action and cannot reopen the mic.
+            if (mesh.mode === 'speak' || micActivationPending()) {
                 stopMicrophone();
             } else {
                 startMicrophone(true);
@@ -1437,7 +1487,7 @@
             }
             var on = mesh.mode === 'speak';
             var confirmed = on && mesh.membershipConfirmed;
-            var pending = pendingOperation === mesh.operation || restorePending || pendingVoiceConnectAction === 'mic' || (on && !mesh.membershipConfirmed);
+            var pending = micActivationPending() || (on && !mesh.membershipConfirmed);
             renderButton('VoiceBtn', 'VoiceMicIcon', on, confirmed, pending, 'lmx.vr.microphone', on ? 'fa-microphone' : 'fa-microphone-slash');
             renderButton('VoiceSpeakerBtn', 'VoiceSpeakerIcon', speakerWanted(), true, false, 'lmx.vr.speaker', speakerWanted() ? 'fa-volume-up' : 'fa-volume-off');
         }
@@ -1485,8 +1535,22 @@
                 clearVoiceConnectWait();
                 clearTurnWait();
                 pendingOperation = -1;
+                restorePending = false;
+                ++restoreGeneration;
+                // A page restored from the back-forward cache is a new session for the microphone:
+                // it is reopened only through the permission and lease checks of a cold restore.
+                inTabMicSession = false;
                 mesh.leave();
                 syncMicLease();
+                renderHud();
+            });
+            window.addEventListener('pageshow', function (ev) {
+                if (!ev.persisted) return;
+                listenAttempted = false;
+                restoreAttempted = false;
+                // If the relay socket did not survive, its reconnect reports room readiness itself.
+                if (relayReady()) onRoomReady();
+                else renderHud();
             });
         }
 

@@ -580,6 +580,60 @@ if (!(window as LmStandbyWindow).recovery) {
         }
         var voiceReadySocket: LmInnerSocket | null = null;
         var voiceReadySeq = -1;
+        // Last registered voice-room key fields (server token, clan tag, party token); null is unknown.
+        var voiceKeyServer: string | null = null;
+        var voiceKeyClan: string | null = null;
+        var voiceKeyParty: string | null = null;
+        function utf16Field(m: DataView, start: number, end: number): string {
+            var s = '';
+            for (var i = start; i + 1 < end; i += 2) s += String.fromCharCode(m.getUint16(i, true));
+            return s;
+        }
+        // Mirrors the relay: a registration changes the voice room only when the server token, clan
+        // tag or party token changes (relay.rs opcode 9 and 11/15/16). Resending identical values keeps
+        // the server's voice membership, so the client must keep its voice session too. A payload
+        // that cannot be read counts as a change, which keeps the previous, conservative reset.
+        function voiceRoomKeyChanged(opcode: number, m: DataView): boolean {
+            var server: string | null = voiceKeyServer;
+            var clan: string | null = voiceKeyClan;
+            var party: string | null = voiceKeyParty;
+            var len = m.byteLength;
+            if (opcode === 9) {
+                var fields: string[] = [];
+                var off = 1;
+                for (var f = 0; f < 5; f++) {
+                    if (off >= len) break;
+                    var units = m.getUint8(off);
+                    off++;
+                    if (off + units * 2 > len) break;
+                    fields.push(utf16Field(m, off, off + units * 2));
+                    off += units * 2;
+                }
+                if (fields.length !== 5 || off !== len) {
+                    voiceKeyServer = voiceKeyClan = voiceKeyParty = null;
+                    return true;
+                }
+                server = fields[0]!;
+                clan = fields[1]!;
+                party = fields[4]!;
+            } else {
+                if (len < 1 || (len - 1) % 2 !== 0) {
+                    voiceKeyServer = voiceKeyClan = voiceKeyParty = null;
+                    return true;
+                }
+                var end = len >= 3 && m.getUint16(len - 2, true) === 0 ? len - 2 : len;
+                var value = utf16Field(m, 1, end);
+                if (opcode === 11) clan = value;
+                else if (opcode === 15) party = value;
+                else server = value;
+            }
+            var changed = server === null || clan === null || party === null ||
+                server !== voiceKeyServer || clan !== voiceKeyClan || party !== voiceKeyParty;
+            voiceKeyServer = server;
+            voiceKeyClan = clan;
+            voiceKeyParty = party;
+            return changed;
+        }
         function emitVoiceReset(kind: 'transport' | 'room', connGen?: number): void {
             voiceReadySocket = null;
             voiceReadySeq = -1;
@@ -1443,7 +1497,8 @@ if (!(window as LmStandbyWindow).recovery) {
                 altBufferedCount = 0;
                 pendingMasterExtras = {};
                 pendingMasterExtrasCount = 0;
-                if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) {
+                if ((opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) &&
+                    voiceRoomKeyChanged(opcode, message)) {
                     emitVoiceReset('room', relayGen);
                 }
             }

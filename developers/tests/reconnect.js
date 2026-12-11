@@ -8379,6 +8379,9 @@ pending.push((async () => {
         const deltaBlockedOp48 = LMv._room.mesh.peers.size === 0;
         const pubMicDenied = gumCalls === gumBeforePub;
         fakeTag.value = 'CLAN';
+        /* #194 AGV-R02: the press while the public TURN request is pending cancels it; the next press starts again. */
+        press(mic);
+        const turnWaitCancelled = LMv._room.mesh.mode !== 'speak' && gumCalls === gumBeforePub;
         press(mic);
         await new Promise((r) => setTimeout(r, 10));
         p.recv(s2, mkRosterHex('v10', 1, true, 'p2_1', [{ id: 'p2_1', mode: 'speak', nick: 'Me' }, { id: 'p2_2', mode: 'speak', nick: 'Mate' }]));
@@ -8386,7 +8389,7 @@ pending.push((async () => {
         const activeBeforeClose = LMv._room.mesh.mode === 'speak' && LMv._room.mesh.peers.size === 1;
         p.relay.close();
         const resetOnClose = LMv._room.mesh.mode === 'off' && LMv._room.mesh.peers.size === 0 && !m.capture.track;
-        check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied, and relay.close() resets active voice', defaultsCorrect && deltaBlockedOp48 && pubMicDenied && activeBeforeClose && resetOnClose);
+        check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied, and relay.close() resets active voice', defaultsCorrect && deltaBlockedOp48 && pubMicDenied && turnWaitCancelled && activeBeforeClose && resetOnClose);
     })());
     pending.push((async () => {
         /* #192 VR-01..VR-06: continuous mic survives tab blur/hidden, auto-TURN [48,6] unlocks public relay-only,
@@ -9113,8 +9116,19 @@ pending.push((async () => {
         ss0.onclose && ss0.onclose();
         const ss1 = pS.made[1];
         pS.open(ss1);
-        const u9s = new ArrayBuffer(12);
-        new DataView(u9s).setUint8(0, 9);
+        /* Opcode 9 as app-ppv7 write9 encodes it: five u8-unit-count prefixed UTF-16LE fields. */
+        const mk9 = (fields) => {
+            const parts = [9];
+            for (const f of fields) {
+                parts.push(f.length);
+                for (let i = 0; i < f.length; i++) {
+                    const c = f.charCodeAt(i);
+                    parts.push(c & 0xff, c >> 8);
+                }
+            }
+            return new Uint8Array(parts).buffer;
+        };
+        const u9s = mk9(['srv', 'CLAN1', 'EU', 'ffa', '']);
         pS.relay.send(u9s);
         pS.recv(ss1, '0062000000');
         vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pS.win);
@@ -9133,8 +9147,7 @@ pending.push((async () => {
         const sMesh = pS.win.LM.voice._room.mesh;
         const spokeBeforeSwitch = sMesh.mode === 'speak' && sMesh.membershipConfirmed && confirmCalls === 1 && sPrefs.voiceMicrophone;
         /* Switch room (op 9) -> triggers onTransportReset('room') + onRoomReady() */
-        const u9s2 = new ArrayBuffer(12);
-        new DataView(u9s2).setUint8(0, 9);
+        const u9s2 = mk9(['srv', 'CLAN2', 'EU', 'ffa', '']);
         pS.relay.send(u9s2);
         await new Promise((r) => setTimeout(r, 15));
         /* Trailing old-epoch revision & old-room phase:'off' leave must not cancel the new room's pending speak join */
@@ -9146,12 +9159,55 @@ pending.push((async () => {
         await new Promise((r) => setTimeout(r, 15));
         const keptSpeakAfterSwitch = ignoredStaleEpoch && survivedPhaseOff && sMesh.mode === 'speak' && sMesh.membershipConfirmed &&
             sMesh.roster?.epoch === 'v_new' && !!sMesh.capture.track && confirmCalls === 1 && sPrefs.voiceMicrophone;
+        /* #194 AGV-R06: the relay keeps voice membership when server token, clan tag and party token are
+         * unchanged, so an identical re-registration or a region/mode-only change keeps the client's voice
+         * session too (no local reset, no stale-epoch confirmation timeout). */
+        const sCapture = sMesh.capture.track;
+        pS.relay.send(mk9(['srv', 'CLAN2', 'EU', 'ffa', '']));
+        pS.relay.send(mk9(['srv', 'CLAN2', 'US', 'teams', '']));
+        const clanBytes = new Uint8Array(1 + 2 * 'CLAN2'.length);
+        clanBytes[0] = 11;
+        for (let i = 0; i < 5; i++)
+            clanBytes[1 + 2 * i] = 'CLAN2'.charCodeAt(i);
+        pS.relay.send(clanBytes.buffer);
+        await new Promise((r) => setTimeout(r, 10));
+        const keptOnIdenticalRegistration = sMesh.mode === 'speak' && sMesh.membershipConfirmed &&
+            sMesh.roster?.epoch === 'v_new' && sMesh.capture.track === sCapture;
         /* Stopping clears in-tab session so next room join stays off */
         sClicks.get(sMic)();
         await new Promise((r) => setTimeout(r, 10));
         const stoppedCleanly = sMesh.mode !== 'speak' && !sPrefs.voiceMicrophone;
         pS.relay.close();
         check('#192 / #194: active in-tab voice session survives room switch across prompt mic permission and blocked consent storage', spokeBeforeSwitch && keptSpeakAfterSwitch && stoppedCleanly, JSON.stringify({ spokeBeforeSwitch, keptSpeakAfterSwitch, stoppedCleanly, confirmCalls, mode: sMesh.mode }));
+        check('#194 AGV-R06: identical re-registration and region/mode-only changes keep the active voice session', keptOnIdenticalRegistration);
+        const RoomApi = pS.win.LM.voice._room;
+        const sentModes = [];
+        let offDelivers = false;
+        const tm = new RoomApi.LegendVoiceMesh({
+            getConfig: () => ({ iceServers: [] }),
+            sendMembership: (mode) => { sentModes.push(mode); return mode !== 'off' || offDelivers; },
+            sendSignal: () => true, isRelayOnly: () => false, isBlockedNick: () => false,
+            onUpdate() { }, onError() { }
+        });
+        const ros = (rev, peers) => ({
+            epoch: 'v30', revision: rev, self: 't1', active: false, phase: 'suspended', trusted: true,
+            peers: peers.map((x) => ({ id: x.id, mode: x.mode, nick: x.id }))
+        });
+        tm.listen();
+        tm.applyRoster(ros(3, [{ id: 't1', mode: 'listen' }]));
+        const confirmedListen = tm.mode === 'listen' && tm.membershipConfirmed && tm.roster?.revision === 3;
+        tm.applyRoster(ros(2, []));
+        tm.applyRoster(ros(3, [{ id: 't1', mode: 'off' }]));
+        const staleIgnored = tm.mode === 'listen' && tm.membershipConfirmed && tm.roster?.revision === 3;
+        tm.leave();
+        const offFailedRetryArmed = tm.mode === 'off' && sentModes[sentModes.length - 1] === 'off' &&
+            tm.offRetryTimer !== null;
+        offDelivers = true;
+        const beforeReconcile = sentModes.length;
+        tm.applyRoster(ros(4, [{ id: 't1', mode: 'listen' }]));
+        const reconciledOff = tm.mode === 'off' && sentModes.length === beforeReconcile + 1 &&
+            sentModes[sentModes.length - 1] === 'off' && tm.offRetryTimer === null;
+        check('#194 AGV-R01/R03: stale rosters are ignored before any state change; failed OFF retries and a roster still listing self re-sends OFF', confirmedListen && staleIgnored && offFailedRetryArmed && reconciledOff, JSON.stringify({ confirmedListen, staleIgnored, offFailedRetryArmed, reconciledOff, sentModes }));
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
