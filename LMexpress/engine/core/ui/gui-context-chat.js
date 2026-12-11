@@ -110,10 +110,25 @@ function setGUIEvents() {
         if (typeof window._lmBotsForget === 'function')
             window._lmBotsForget();
         window.userBots.sessionAmount = _lmBotsN;
-        cb.send(window.buffers.startBots(legendmod.ws, window.gameBots.protocolVersion, window.gameBots.clientVersion, window.userBots.isAlive, window.unescape(window.encodeURIComponent(window.bots.nameLM)), _lmBotsN));
+        cb.send(window.buffers.startBots(legendmod.ws, window.gameBots.protocolVersion, window.gameBots.clientVersion, window.userBots.isAlive, _lmBotsUtf8Raw(window.bots.nameLM), _lmBotsN));
         if (legendmod.gameMode != ":party")
-            cb.send(window.buffers.sendMode(window.unescape(window.encodeURIComponent(ogarcopythelb.nick))));
+            cb.send(window.buffers.sendMode(_lmBotsUtf8Raw(ogarcopythelb && ogarcopythelb.nick)));
         _lmPublishBotsPresence();
+    }
+    function _lmBotsUtf8Raw(s) {
+        var str = String(s == null ? '' : s);
+        try {
+            return window.unescape(window.encodeURIComponent(str));
+        }
+        catch (_e) {
+            if (typeof TextEncoder === 'function') {
+                var bytes = new TextEncoder().encode(str), out = '';
+                for (var bi = 0; bi < bytes.length; bi++)
+                    out += String.fromCharCode(bytes[bi]);
+                return out;
+            }
+            return str;
+        }
     }
     window._lmBotsStart = botsStart;
     document.getElementById('startBots').addEventListener('click', () => botsStart());
@@ -327,12 +342,16 @@ function setGUIEvents() {
             window._lmBotsForget();
         window.userBots.sessionAmount = needed;
         cb.buttons(true);
-        cb.send(window.buffers.startBots(legendmod.ws, window.gameBots.protocolVersion, window.gameBots.clientVersion, window.userBots.isAlive, window.unescape(window.encodeURIComponent(window.bots.nameLM)), needed));
-        cb.send(window.buffers.sendMode(window.unescape(window.encodeURIComponent(ogarcopythelb.nick))));
+        cb.send(window.buffers.startBots(legendmod.ws, window.gameBots.protocolVersion, window.gameBots.clientVersion, window.userBots.isAlive, _lmBotsUtf8Raw(window.bots.nameLM), needed));
+        cb.send(window.buffers.sendMode(_lmBotsUtf8Raw(ogarcopythelb && ogarcopythelb.nick)));
         window._brFilling = true;
         _lmPublishBotsPresence();
-        document.getElementById('brFillLobby').style.display = 'none';
-        document.getElementById('brStopFill').style.display = '';
+        var brFillBtn = document.getElementById('brFillLobby');
+        var brStopBtn = document.getElementById('brStopFill');
+        if (brFillBtn)
+            brFillBtn.style.display = 'none';
+        if (brStopBtn)
+            brStopBtn.style.display = '';
         toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmMhT('game2.brFilling', 'Filling BR lobby with {0} bots…')).replace('{0}', _lmG1e(String(needed))));
         /* No watcher timer: the fill stops when the battle begins or the mode changes (brUpdateSection,
            run by the lobby packets and the server switch) and when the bot connection closes (onclose). */
@@ -590,11 +609,26 @@ const menuLeft4 = new ContextMenu({
         }]
 });
 function leftClickOpen3() {
-    var temp11 = /** @type {HTMLInputElement} */ (document.getElementById("skin")).value;
-    var templ3 = temp11.replace("https://", "").split(".github.io")[0];
-    var templ4 = temp11.replace("https://", "").split(".github.io")[1];
-    var temp12 = "https://github.com/" + templ3 + "/" + templ3 + ".github.io/blob/master" + templ4;
-    window.open(temp12, '_blank');
+    var skinEl = document.getElementById("skin");
+    if (!skinEl || !skinEl.value)
+        return;
+    var parsed;
+    try {
+        parsed = new URL(skinEl.value);
+    }
+    catch (_e) {
+        return;
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+        return;
+    var host = parsed.hostname.toLowerCase();
+    if (!host.endsWith('.github.io'))
+        return;
+    var ghUser = host.slice(0, -'.github.io'.length);
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(ghUser))
+        return;
+    var temp12 = "https://github.com/" + encodeURIComponent(ghUser) + "/" + encodeURIComponent(ghUser) + ".github.io/blob/master" + parsed.pathname;
+    window.open(temp12, '_blank', 'noopener,noreferrer');
 }
 var _lmCtxOwner = null;
 var _lmCtxOpenTimer = null;
@@ -878,6 +912,8 @@ function lmAnimSkinsShow(j, k) {
  * @param {string} id
  */
 function animateCustomSkin(nick, id) {
+    if (typeof animatedskins === 'undefined' || !animatedskins)
+        return;
     /* Optimised: build a by-id index on first call so we avoid scanning
      * every key in animatedskins (O(n)) every 10 seconds.  The index is
      * invalidated if animatedskins is reassigned. */
@@ -895,8 +931,8 @@ function animateCustomSkin(nick, id) {
         /** @type {LmAnimateCustomSkinFn} */ (animateCustomSkin)._idx = idx;
     }
     var match = /** @type {Record<string, LmAnimatedSkin>} set just above */ ( /** @type {LmAnimateCustomSkinFn} */(animateCustomSkin)._idx)[id];
-    /* a nick "__proto__" would replace the prototype of the list instead of adding a skin */
-    if (match && nick !== '__proto__')
+    /* a nick matching "__proto__" or Object.prototype keys would replace/shadow Object prototype properties instead of adding a skin */
+    if (match && nick !== '__proto__' && nick !== 'constructor' && nick !== 'prototype' && !Object.prototype.hasOwnProperty.call(Object.prototype, nick))
         animatedskins[nick] = match;
 }
 function PreLcCelebration() {

@@ -73,7 +73,7 @@ SOFTWARE.
             if (r >= 0) return toLong([r].concat(m[2].split('-').map(function (n) { return parseInt(n, 10); }))).toString(36).padStart(7, '0');
             return 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + m[1] + '/' + m[2];
         }
-        if (ws.indexOf('agario.miniclippt.com') > -1) return ws.split('/')[3];
+        if (ws.indexOf('agario.miniclippt.com') > -1) return ws.split('/')[3] || '';
         m = ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
         if (m) return m[1];
         m = ws.match(/livec-arena-([\w\d]+(\.tech)?)\.agar\.io\:[\w\d]+/);

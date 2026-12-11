@@ -73,7 +73,7 @@ SOFTWARE.
             return 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + m[1] + '/' + m[2];
         }
         if (ws.indexOf('agario.miniclippt.com') > -1)
-            return ws.split('/')[3];
+            return ws.split('/')[3] || '';
         m = ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
         if (m)
             return m[1];

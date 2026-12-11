@@ -68,7 +68,7 @@ setTimeout(function() {
         var ads = document.getElementById("mainui-ads");
         var coreApi = (t as unknown as { core?: LmAddonCoreApi }).core;
         if (document.getElementById("tcm-videoskin")) return;
-        if ("undefined" != typeof t.MC && "undefined" != typeof coreApi && ads) {
+        if (t.MC != null && (typeof t.MC === "object" || typeof t.MC === "function") && "undefined" != typeof coreApi && ads) {
             var loadGen = 0;
             var urlApi = t.URL || t.webkitURL!;
             var o: VideoSkinState = {
@@ -169,6 +169,7 @@ setTimeout(function() {
                                     var wMap = o.l.prototypes.wrapped[typeKey] || (o.l.prototypes.wrapped[typeKey] = {});
                                     var oMap = o.l.prototypes.old[typeKey] || (o.l.prototypes.old[typeKey] = {});
                                     var pMap = o.l.prototypes[typeKey];
+                                    if (!pMap || typeof pMap[name] !== 'function') return;
                                     if (!wMap[name]) {
                                         oMap[name] = pMap[name];
                                         var origFn = oMap[name]!;

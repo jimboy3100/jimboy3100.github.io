@@ -40,6 +40,11 @@
                 clearTimeout(this._lmLoginTimer);
                 this._lmLoginTimer = null;
             }
+            if (this._accountDomainSwitchTimer) {
+                clearTimeout(this._accountDomainSwitchTimer);
+                this._accountDomainSwitchTimer = null;
+            }
+            this._resumeAccountDomainSwitchTarget = '';
             this._lmProtoTail = null;
             this._lmProtoTailLen = 0;
             this._lmProtoTailKey = '';

@@ -41,6 +41,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+(function (): void {
+  'use strict';
   var tampTries: number = 0;
   var tamp: ReturnType<typeof setInterval> | null = setInterval(function(): void {
       tampTries++;
@@ -60,3 +62,4 @@ SOFTWARE.
   window.addEventListener('pagehide', function(ev: PageTransitionEvent): void {
       if (!ev.persisted && tamp) { clearInterval(tamp); tamp = null; }
   });
+})();

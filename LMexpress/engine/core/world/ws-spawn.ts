@@ -20,6 +20,7 @@
             return true;
         },
         sendNick(nick) {
+            nick = String(nick == null ? '' : nick);
             var _lmBg = !!(this._lmPlayBackground || (typeof window !== 'undefined' && window.application && window.application._lmBackgroundPlayDispatch)) &&
                 !!(typeof window !== 'undefined' && window.multiboxPlayerEnabled && typeof lmMbAlive === 'function' &&
                     lmMbAlive(typeof lmMbFocused === 'function' ? lmMbFocused() : null));

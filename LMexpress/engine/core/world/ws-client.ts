@@ -655,11 +655,11 @@
             this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio' || this.serverType === 'raga');
             if (_lmReplaySock) this._lmConnTo('replay', 'replay url');
             // Imsolo/Agar2 heartbeat: send 0xFE every 2 seconds to keep connection alive
-            if (this.imsoloHeartbeatInterval) clearInterval(this.imsoloHeartbeatInterval);
+            if (this.imsoloHeartbeatInterval) { clearInterval(this.imsoloHeartbeatInterval); this.imsoloHeartbeatInterval = null; }
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
                 var self = this;
                 var hbSocket = _lmSock;
-                this.imsoloHeartbeatInterval = setInterval(function () {
+                var imsoloTimer = setInterval(function () {
                     if (self.socket === hbSocket && hbSocket.readyState === WebSocket.CONNECTING) {
                         return; // slow handshake: wait instead of stopping the heartbeat for good
                     }
@@ -668,9 +668,11 @@
                         hb.setUint8(0, 254); // 0xFE
                         self.sendMessage(hb);
                     } else {
-                        clearInterval(self.imsoloHeartbeatInterval);
+                        clearInterval(imsoloTimer);
+                        if (self.imsoloHeartbeatInterval === imsoloTimer) self.imsoloHeartbeatInterval = null;
                     }
                 }, 2000);
+                this.imsoloHeartbeatInterval = imsoloTimer;
             }
             // delt.io heartbeat: send 0xFE every 3 seconds to keep connection alive
             if (this._deltioHeartbeatInterval) clearInterval(this._deltioHeartbeatInterval);

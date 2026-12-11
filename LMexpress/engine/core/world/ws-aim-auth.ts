@@ -484,6 +484,14 @@
                 }
                 v2.settled = true;
             }
+            if (typeof token !== 'string' || !token) {
+                var emptyAuthDone = this._lmCaptchaDone;
+                if (emptyAuthDone) {
+                    this._lmCaptchaDone = null;
+                    emptyAuthDone(false);
+                }
+                return;
+            }
             var view = this.createView(2 + token.length);
             view.setUint8(0, 86);
             for (var length = 0; length < token.length; length++) view.setUint8(1 + length, token.charCodeAt(length));
