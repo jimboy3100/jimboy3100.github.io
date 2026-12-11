@@ -4834,8 +4834,9 @@ pending.push((async () => {
     const run = (session: string): number => {
         const lm = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, Waves: [] as unknown[], _lmPings: [] as unknown[],
             sendWaves(this: { Waves: unknown[] }) { this.Waves.push({}); } };
-        const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'return ({' + body + '});') as
-            (w: unknown, l: unknown, o: unknown, s: () => string, t: (k: string) => string) => object)({ legendmod: lm }, lm, lm, () => session, (k: string) => k), {
+        /* readWavePing reads defaultmapsettings.teammatePingSound (7d17449): off, its default */
+        const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultmapsettings', 'return ({' + body + '});') as
+            (w: unknown, l: unknown, o: unknown, s: () => string, t: (k: string) => string, d: unknown) => object)({ legendmod: lm }, lm, lm, () => session, (k: string) => k, { teammatePingSound: false }), {
             teamPlayers: [] as unknown[]
         }) as unknown as WaveApp;
         const v = new DataView(new ArrayBuffer(14));
