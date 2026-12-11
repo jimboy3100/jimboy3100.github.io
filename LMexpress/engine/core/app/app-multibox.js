@@ -66,8 +66,8 @@
          *   mbRemovePlayer(slot)  that unit closes; the others keep their slots and the slot is
          *                         free for the next Add (with a new slotEpoch)
          *   mbSelectPlayer(slot)  the focus to that player; a dead one spawns again
-         *   mbSelectAdjacent(dir) the next (1) or previous (-1) living player in slot order (the
-         *                         switch keys); a dead one respawns only when no other lives (#118)
+         *   mbSelectAdjacent(dir) the next (1) or previous (-1) player in slot order (the switch
+         *                         keys), dead ones included: a dead one respawns as its chip does
          * Nothing here opens a connection unless asked: enable and Add Player only. */
         mbEnable() {
             var u = lmMbUnits();
@@ -142,20 +142,24 @@
         mbSelectPlayer(slot) {
             return lmMbPlayers.selectPlayer(+slot || 1, 'roster');
         },
-        /* The switch keys (#118, owner 2026-12-07): the next living player in slot order in the
-         * direction asked ('switch', never a spawn); only when no other player lives (with two
-         * players: the other one is dead), the first dead one in that direction confirmed dead on
-         * a socket that takes a spawn (lmMbPlayers.switchRecoverable) is chosen and respawns
-         * ('switch-respawn'). Connecting, logging in, already asked to spawn, reconnecting,
-         * offline, removed players and spectators (Full Map tiles: no units) are passed; the
-         * roster chip still chooses any of them. They go on from the player chosen last: the one
-         * waiting to take the focus (lmMbPendingUnit) while there is one, so P1 -> P2 (spawning)
-         * -> P1 ends that choice. false: nothing to switch to (focus, menu untouched), or the
-         * choice refused. */
+        /* The switch keys (Tab and the switch-back key, middle click, the pad, the phone; owner 2026-12-11,
+         * replacing #118's "next living player"): the next player in slot order in the direction asked,
+         * P1 -> P2 -> P3 -> P1, dead ones included (lmMbPlayers.switchKind): a living one is chosen
+         * ('switch', never a spawn); a dead one the key may spawn (switchRecoverable) is chosen and
+         * respawns ('switch-respawn', as its roster chip; the living player in control keeps it until that
+         * spawn); the dead P1 with a Play on the way is chosen with that Play (no second one); a unit
+         * still connecting, logging in or with its spawn on the way is chosen without a spawn of the key's
+         * own. Passed: removed, failed or offline units, spectators (Full Map tiles: no units), P1
+         * without an open socket ready for a spawn or spectating. The policy is the same with automatic
+         * respawn on or off (#186 MB-AR02: a dead slot is never skipped for a living one; with automatic
+         * respawn on, its own respawn on the way is joined, not sent again). They go on from the player
+         * chosen last: the one waiting to take the focus (lmMbPendingUnit, P1's pending choice) while
+         * there is one, so P1 -> P2 (spawning) -> P3 goes on from P2. false: nothing to switch to (focus,
+         * menu untouched), or the choice refused. */
         mbSelectAdjacent(dir) {
             dir = dir < 0 ? -1 : 1;
             var reg = lmMbPlayers, units = lmMbUnits().filter(function (u) { return lmMbUnitValid(u); });
-            var n = 1 + units.length, cur = 0, i, k, p, pend = lmMbPendingUnit(), dead = -1, alive = -1;
+            var n = 1 + units.length, cur = 0, i, k, p, how, pend = lmMbPendingUnit();
             var p1Pend = !pend && typeof reg.p1Pending === 'function' && reg.p1Pending();
             var at = pend ? +pend.number : p1Pend ? 0 : +(window.multiboxPlayerEnabled) || 0;
             if (n < 2)
@@ -168,33 +172,14 @@
                     }
                 }
             }
-            /* #186 MB-AR02: with effective auto-respawn off, recover the next eligible dead slot first instead of skipping over dead slots. */
-            var deadFirst = !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
-                (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true));
             for (k = 1; k < n; k++) {
                 i = (cur + dir * k + n * k) % n;
                 p = i ? units[i - 1] : window.legendmod;
-                if (deadFirst) {
-                    if (!lmMbAlive(p)) {
-                        if (reg.switchRecoverable(p))
-                            return reg.selectPlayer(i ? p : null, 'switch-respawn');
-                    }
-                    else if (alive < 0) {
-                        alive = i;
-                    }
-                }
-                else {
-                    if (lmMbAlive(p))
-                        return reg.selectPlayer(i ? p : null, 'switch');
-                    if (dead < 0 && reg.switchRecoverable(p))
-                        dead = i;
-                }
+                how = reg.switchKind(p);
+                if (how && reg.selectPlayer(i ? p : null, how))
+                    return true;
             }
-            if (deadFirst)
-                return alive >= 0 ? reg.selectPlayer(alive ? units[alive - 1] : null, 'switch') : false;
-            if (dead < 0)
-                return false;
-            return reg.selectPlayer(dead ? units[dead - 1] : null, 'switch-respawn');
+            return false;
         },
         /* The user's choice of lmMbPlayers.selectPlayer (its 'roster' / 'switch' / 'api' branch: call
          * that, not this): the focus to a unit (sp) or to the main player (null); the one chosen spawns when dead.

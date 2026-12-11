@@ -932,6 +932,25 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             !!p._lmLastSpawnReq && !(reqAge >= 0 && reqAge < 15000)) return true;
         return false;
     }
+    /** The switch keys' choice of a player (application.mbSelectAdjacent; owner 2026-12-11: "p1,p2,p3
+     * means it should change player with tab"): every player in slot order, the dead ones too.
+     * 'switch': a living one, or a unit not alive that is still ours (connecting, in its handshake or
+     * login, its spawn or respawn on the way, reconnecting): chosen without a spawn of the key's own
+     * (the select-only choice of application._lmMbFocus). 'switch-respawn': a dead one the key may spawn
+     * (switchRecoverable), or the dead P1 with a Play already on the way (p1PlayInFlight: chosen, that
+     * Play joined, no second one). '': passed, nothing to control: a unit removed, failed or offline
+     * (no socket and no reconnect), not in its slot, a spectator (Full Map tile); P1 without an open
+     * socket ready for a spawn, or spectating. Reads only; cold path (a switch key press).
+     * @param {LmConnection | LmMbUnit | null | undefined} p @returns {'' | 'switch' | 'switch-respawn'} */
+    function switchKind(p: LmConnection | LmMbUnit | null | undefined): '' | 'switch' | 'switch-respawn' {
+        if (!p) return '';
+        if (lmMbAlive(p)) return 'switch';
+        if (switchRecoverable(p)) return 'switch-respawn';
+        if (p === window.legendmod) return p1PlayInFlight() ? 'switch-respawn' : '';
+        if (p.player !== true || !lmMbUnitValid(p)) return '';
+        var st = unitState(p);
+        return st === ST.FAILED || st === ST.REMOVED ? '' : 'switch';
+    }
     /** The one writer of _lmP1Play: a Play of the dead P1 was pressed now (a user's choice of P1,
      * application._lmMbFocus; the menu's Play, application.onPlay; its auto-respawn, application.autoResp), on its socket, connection
      * generation and life. switchRecoverable presses no second one for it within 15 s (#118, #120:
@@ -1015,9 +1034,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     }
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
      * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'
-     * (Tab, middle click, the pad: mbSelectAdjacent, to a living player: never a spawn),
-     * 'switch-respawn' (the switch keys to a dead player when no other one lives, or the other of
-     * two: refused unless switchRecoverable), 'api' / 'user' (scripts): the user's choice,
+     * (Tab, middle click, the pad: mbSelectAdjacent, the next player in slot order: never a spawn),
+     * 'switch-respawn' (the switch keys to a dead player: refused unless switchRecoverable, or P1 with
+     * a Play on the way, joined), 'api' / 'user' (scripts): the user's choice,
      * application._lmMbFocus (a dead unit chosen respawns; the choice may wait for its spawn or its
      * place on the map). Any other why is automatic and never spawns: 'death' / 'lost' (the switch
      * after a death), 'disconnect' / 'removed' (the camera fallback of a lost or removed unit),
@@ -1036,8 +1055,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (typeof target === 'number') {
             if (target !== 1) { p = /** @type {LmMbUnit | null} slots 2-6 hold units */ ((reg.get(target)) as LmMbUnit | null); if (!p) return false; }
         } else if (target && target !== lm) p = /** @type {LmMbUnit} a player other than window.legendmod: a unit */ ((target) as LmMbUnit);
-        /* #118: the switch keys spawn only a player confirmed dead on a socket that takes it (nothing counted) */
-        if (why === 'switch-respawn' && !switchRecoverable(p || lm)) return false;
+        /* #118: the switch keys spawn only a player confirmed dead on a socket that takes it (nothing counted);
+         * the dead P1 with a Play on the way is chosen too: _lmMbFocus joins that Play (no second one) */
+        if (why === 'switch-respawn' && !switchRecoverable(p || lm) && !(!p && p1PlayInFlight())) return false;
         if (why !== 'chosen') {
             reg.selectWhy = why;
             reg.selectCount++;
@@ -1114,6 +1134,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.selectPlayer = selectPlayer;
     reg.p1PlayInFlight = p1PlayInFlight;
     reg.switchRecoverable = switchRecoverable;
+    reg.switchKind = switchKind;
     reg.noteP1Play = noteP1Play;
     reg.noteP1Focus = noteP1Focus;
     reg.clearP1Focus = clearP1Focus;

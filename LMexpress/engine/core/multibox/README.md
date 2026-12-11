@@ -103,11 +103,14 @@ centred on it. Design:
 - One selection operation, `lmMbPlayers.selectPlayer(target, why)` (target: slot id 1-6, a player
   object, or null for P1), with two explicit kinds by `why`:
   - the user's choice, `'roster'` (roster chip: `application.mbSelectPlayer`), `'switch'` (Tab,
-    middle click, the pad, the phone: `application.mbSelectAdjacent`, to the next living player,
-    never a spawn), `'switch-respawn'` (the same keys when no other player lives, or the other of
-    two is dead: the first dead player in that direction that `lmMbPlayers.switchRecoverable`
+    middle click, the pad, the phone: `application.mbSelectAdjacent`, to the next player in slot
+    order, P1 -> P2 -> P3 -> P1, owner 2026-12-11; `lmMbPlayers.switchKind` says how: a living one,
+    or a unit still connecting, logging in or with its spawn on the way, never a spawn of the key's
+    own), `'switch-respawn'` (the same keys to a dead player that `lmMbPlayers.switchRecoverable`
     accepts, a unit DEAD_IDLE after a life on its open socket or P1 in its lobby on an open socket
-    with no Play on the way; refused otherwise, #118), `'api'` / `'user'` (scripts): goes to
+    with no Play on the way, or P1 whose Play is on the way, joined; refused otherwise, #118). The
+    keys pass only removed, failed or offline units, spectators and P1 without an open socket ready
+    for a spawn or spectating; `'api'` / `'user'` (scripts): goes to
     `application._lmMbFocus`, which may ask a dead unit's respawn (P1: Play) and lets the choice wait
     for its spawn or its place on the map; `'select'` never spawns;
   - automatic, never a spawn: `'death'` (a unit's or P1's death, the switch after it), `'lost'`

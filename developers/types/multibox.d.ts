@@ -235,6 +235,10 @@ interface LmMbPlayers extends LmMbPlayersCore {
     /* #118: may the switch keys respawn this dead player ('switch-respawn'): a unit confirmed dead on its
      * open socket after a life, or P1 in its lobby on an open socket ready for a spawn with no Play on the way */
     switchRecoverable(p: LmConnection | LmMbUnit | null | undefined): boolean;
+    /* the switch keys' choice of a player in slot order: 'switch' (living, or a unit still connecting, logging in or
+     * spawning: no spawn of the key's own), 'switch-respawn' (dead and switchRecoverable, or P1 with a Play on the way),
+     * '' (passed: removed, failed, offline, a spectator; P1 without an open socket ready for a spawn, or spectating) */
+    switchKind(p: LmConnection | LmMbUnit | null | undefined): '' | 'switch' | 'switch-respawn';
     /* the one writer of _lmP1Play: a Play of the dead P1 was pressed now (a user's choice, the menu's Play, its auto-respawn) */
     noteP1Play(): void;
     p1PlayInFlight(now?: number): boolean;
