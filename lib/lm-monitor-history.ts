@@ -196,7 +196,7 @@
  * the hash, marked. */
 const LM_MON_TAG_KEY = 'lmMonTagHashes';
 let _lmMonTags:Record<string,string>=(function(){
-    const out:Record<string,string>={};
+    const out:Record<string,string>=Object.create(null);
     try {
         const parsed=record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
         if(parsed)for(const [key,value] of Object.entries(parsed)){
@@ -208,12 +208,12 @@ let _lmMonTags:Record<string,string>=(function(){
 function lmMonLearnTags(rows:readonly TagRow[]):void {
     let changed = false;
     (rows || []).forEach(function (p) {
-        if (p && p.tagPlain && /^h:[0-9a-f]{8}$/.test(p.tag || '') && _lmMonTags[p.tag] !== p.tagPlain) { _lmMonTags[p.tag] = p.tagPlain; changed = true; }
+        if (p && p.tagPlain && /^h:[0-9a-f]{8}$/.test(p.tag || '') && (!Object.prototype.hasOwnProperty.call(_lmMonTags, p.tag) || _lmMonTags[p.tag] !== p.tagPlain)) { _lmMonTags[p.tag] = p.tagPlain; changed = true; }
     });
     if (changed) { try { localStorage.setItem(LM_MON_TAG_KEY, JSON.stringify(_lmMonTags)); } catch (e) { } }
 }
 function lmMonTagCell(p:TagRow):string {
-    const learned = !p.tagPlain && p.tag ? _lmMonTags[p.tag] : '';
+    const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(_lmMonTags, p.tag) ? _lmMonTags[p.tag] : '';
     const text = p.tagPlain || learned || p.tag || '';
     if (!text) return '';
     const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
@@ -363,7 +363,7 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeIpPop(); });
 
-const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', experimental: '#6c5ce7', party: '#e17055', battleroyale: '#d63031' };
+const modeColors:Record<string,string> = Object.assign(Object.create(null), { ffa: '#00b894', teams: '#0984e3', experimental: '#6c5ce7', party: '#e17055', battleroyale: '#d63031' });
 
 // --- Fetch Stats ---
     interface PopulationHour { start:number; seconds:number; peak:number|null; }
@@ -1422,7 +1422,7 @@ function renderResultsPage() {
             const srv = parseServer(s.server);
             /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
             const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
-            const mc = modeColors[mode] || '#636e72';
+            const mc = Object.prototype.hasOwnProperty.call(modeColors, mode) ? modeColors[mode] : '#636e72';
             const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
                 ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
                 : formatDuration(s.duration_secs);
@@ -1550,7 +1550,7 @@ function renderDetailPage() {
         const srv = parseServer(s.server);
         /* the server string's own reading (a private server: its host, "Private"), else the stored columns */
         const region = srv.region || s.region || '', mode = srv.mode || s.mode || '';
-        const mc = modeColors[mode] || '#636e72';
+        const mc = Object.prototype.hasOwnProperty.call(modeColors, mode) ? modeColors[mode] : '#636e72';
         const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
             ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
             : formatDuration(s.duration_secs);

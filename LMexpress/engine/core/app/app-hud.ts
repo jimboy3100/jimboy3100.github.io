@@ -392,16 +392,33 @@
             window.addEventListener('resize', queue);
         },
         displayParties() {
-            let text = '';
-            for (let length = 0; length < this.parties.length; length++) {
-                text += '<li><a href=\"https://agar.io/#' + this.parties[length] + '\" onclick=\"$(\'#party-token\').val(\'' + this.parties[length] + '\'); $(\'#join-party-btn-2\').click();\">https://agar.io/#' + this.parties[length] + '</a></li>';
+            if (!this.activeParties) return;
+            var parties = Array.isArray(this.parties) ? this.parties : [];
+            this.activeParties.textContent = '';
+            var doc = this.activeParties.ownerDocument || document;
+            var frag = doc.createDocumentFragment();
+            for (let i = 0; i < parties.length; i++) {
+                const token = String(parties[i] == null ? '' : parties[i]);
+                if (!token) continue;
+                const li = doc.createElement('li');
+                const link = doc.createElement('a');
+                const safeHref = 'https://agar.io/#' + encodeURIComponent(token);
+                link.href = safeHref;
+                link.textContent = safeHref;
+                link.addEventListener('click', function (ev) {
+                    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+                    $('#party-token').val(token);
+                    $('#join-party-btn-2').click();
+                });
+                li.appendChild(link);
+                frag.appendChild(li);
             }
-            if (text === '') {
+            if (!frag.childNodes.length) {
                 this.activeParties.className = 'no-parties';
-            } else {
-                this.activeParties.className = '';
+                return;
             }
-            this.activeParties.innerHTML = text;
+            this.activeParties.className = '';
+            this.activeParties.appendChild(frag);
         },
         /* The sector cell of a teamboard row (both list styles of displayTop5). The ghost named so by its
          * list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank,
