@@ -176,7 +176,8 @@
 
         $('#minimap-hud').prepend(
             '<div id="shortcuts-hud" class="hud" style="width: 70%; height: 30px; padding: 0px; pointer-events: auto; position: absolute; right: 0px; top: -30px; display: block;">' +
-            '<button id="VoiceBtn" class="btn-link" style="display: none !important; padding: 0px; color: #d6d3d3; width: 16%; height: 100%;" data-toggle="tooltip" data-original-title="' + _lmxE('pack.voiceCameraChat') + '"><i id="VoiceBtn1" class="fa fa-microphone" style="padding-left: 0px;"></i></button>' +
+            '<button type="button" id="VoiceSpeakerBtn" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%;" aria-pressed="true"><i id="VoiceSpeakerIcon" class="fa fa-volume-up" aria-hidden="true"></i></button>' +
+            '<button type="button" id="VoiceBtn" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%; opacity: .45;" aria-pressed="false"><i id="VoiceMicIcon" class="fa fa-microphone-slash" aria-hidden="true"></i></button>' +
             '<button id="MiniScripts" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%;" onclick="setscriptingfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.miniScripts') + '"><i id="MiniScripts1" class="fa fa-linode" style="padding-left: 0px;"></i></button>' +
             '<button id="SendCommands" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%;" onclick="setmessagecomfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageScriptCommands') + '"><i id="SendCommands1" class="fa fa-sitemap" style="padding-left: 0px;"></i></button>' +
             '<button id="Images" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%;" onclick="seticonfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageImgurIcons') + '"><i id="Images1" class="fa fa-picture-o" style="padding-left: 0px;"></i></button>' +
@@ -297,6 +298,7 @@
         buildOverlaysAndNotes();
         buildToolsTab();
         buildHudShortcutsAndLeaderboardMenu();
+        if (LM.voice && LM.voice.roomInit) LM.voice.roomInit();
         buildFooterAndCloudButtons(modVersion);
     };
 })();

@@ -296,6 +296,7 @@
         private isBlockedNickFn: (nick: string) => boolean;
         private onUpdateFn: () => void;
         private onErrorFn: (msg: string) => void;
+        private onMicEndedFn: (() => void) | undefined;
 
         constructor(opts: {
             getConfig: () => RTCConfiguration;
@@ -305,6 +306,7 @@
             isBlockedNick: (nick: string) => boolean;
             onUpdate: () => void;
             onError: (msg: string) => void;
+            onMicEnded?: () => void;
         }) {
             this.configFn = opts.getConfig;
             this.sendMembershipFn = opts.sendMembership;
@@ -313,6 +315,7 @@
             this.isBlockedNickFn = opts.isBlockedNick;
             this.onUpdateFn = opts.onUpdate;
             this.onErrorFn = opts.onError;
+            this.onMicEndedFn = opts.onMicEnded;
         }
 
         async enableMicrophone(): Promise<void> {
@@ -320,7 +323,10 @@
             var track: MediaStreamTrack | null = null;
             try {
                 track = await this.capture.open(function (this: LegendVoiceMesh) {
-                    if (this.mode === 'speak') this.leave();
+                    if (this.mode === 'speak') {
+                        if (this.onMicEndedFn) this.onMicEndedFn();
+                        else this.leave();
+                    }
                 }.bind(this));
             } catch (err) {
                 if (op === this.operation) {
@@ -741,6 +747,33 @@
         var connGen = 0;
         var turnCfg: TurnConfig | null = null;
         var pendingOperation = -1;
+        var availability = false;
+        var listenAttempted = false;
+        var restoreAttempted = false;
+        var restorePending = false;
+        var restoreGeneration = 0;
+        var initialized = false;
+        var boundButtons = new WeakSet<HTMLElement>();
+        var prefMicFallback = false;
+        var prefSpeakerFallback = true;
+        function microphoneWanted(): boolean {
+            return window.defaultmapsettings ? window.defaultmapsettings.voiceMicrophone === true : prefMicFallback;
+        }
+        function speakerWanted(): boolean {
+            return window.defaultmapsettings ? window.defaultmapsettings.voiceSpeaker !== false : prefSpeakerFallback;
+        }
+        function rememberMic(on: boolean): void {
+            prefMicFallback = on;
+            if (typeof lmSettingSet === 'function') lmSettingSet('voiceMicrophone', on, 'voice microphone');
+        }
+        function rememberSpeaker(on: boolean): void {
+            prefSpeakerFallback = on;
+            if (typeof lmSettingSet === 'function') lmSettingSet('voiceSpeaker', on, 'voice speaker');
+        }
+        function relayReady(): boolean {
+            var ws = window.ogarioWS;
+            return !!(ws && ws.canSendVoice && ws.canSendVoice());
+        }
 
         function ensureTurnCfg(): TurnConfig {
             if (!turnCfg) turnCfg = readTurnCfg();
@@ -795,6 +828,7 @@
             onUpdate: function () {
                 renderHud();
             },
+            onMicEnded: stopMicrophone,
             onError: function (msg) {
                 renderHud();
                 warn(msg);
@@ -805,19 +839,20 @@
             if (window.toastr && msg) window.toastr.warning(esc(msg));
         }
 
-        function preflightPrivacy(pass: string): boolean {
+        function preflightPrivacy(pass: string, interactive: boolean): boolean {
             var cfg = ensureTurnCfg();
             var trusted = currentTagAndTrusted(pass);
             var relayOnly = cfg.policy === 'relay' || !trusted;
             if (relayOnly && !hasValidTurnUrl(cfg.url)) {
-                warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                if (interactive) warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
                 return false;
             }
             if (!relayOnly) {
                 var consented = false;
                 try { consented = !!(window.lmUtil && window.lmUtil.lsGet(PRIVACY_CONSENT_KEY) === '1'); } catch (_) { }
                 if (!consented) {
-                    var ok = typeof window.confirm === 'function' ? window.confirm(tr('lmx.vr.directConsent')) : true;
+                    if (!interactive || typeof window.confirm !== 'function') return false;
+                    var ok = window.confirm(tr('lmx.vr.directConsent'));
                     if (!ok) return false;
                     try { window.lmUtil && window.lmUtil.lsSet(PRIVACY_CONSENT_KEY, '1'); } catch (_) { }
                 }
@@ -825,23 +860,99 @@
             return true;
         }
 
-        function toggleVoice(): void {
-            if (mesh.mode !== 'off' || pendingOperation === mesh.operation) {
-                pendingOperation = -1;
-                mesh.leave();
-                return;
-            }
-            if (!preflightPrivacy(mesh.passphrase)) return;
+        function setOutput(): void {
+            if (mesh.deafened === speakerWanted()) mesh.setDeafened(!speakerWanted());
+        }
+
+        function maybeListen(interactive: boolean): void {
+            setOutput();
+            if (!speakerWanted() || !availability || mesh.mode !== 'off' ||
+                pendingOperation === mesh.operation || restorePending || listenAttempted || !relayReady()) return;
+            listenAttempted = true;
+            if (preflightPrivacy(mesh.passphrase, interactive)) mesh.listen();
+        }
+
+        function stopMicrophone(): void {
+            pendingOperation = -1;
+            restorePending = false;
+            ++restoreGeneration;
+            // Keep the existing listener membership when the speaker is enabled.
+            if (speakerWanted() && mesh.mode !== 'off') mesh.listen();
+            else mesh.leave();
+            rememberMic(false);
+            renderHud();
+            maybeListen(false);
+        }
+
+        function startMicrophone(interactive: boolean): void {
+            if (mesh.mode === 'speak' || pendingOperation === mesh.operation) return;
+            if (!relayReady()) { if (interactive) warn(tr('lmx.vr.relayUnavailable')); return; }
+            if (!preflightPrivacy(mesh.passphrase, interactive)) { if (!interactive) rememberMic(false); return; }
             mesh.setMuted(false);
             mesh.setPushToTalk(false);
-            mesh.setDeafened(false);
+            setOutput();
             var op = mesh.operation + 1;
             pendingOperation = op;
             var starting = mesh.enableMicrophone();
             renderHud();
             void starting.finally(function () {
-                if (pendingOperation === op) pendingOperation = -1;
+                if (pendingOperation !== op) return;
+                pendingOperation = -1;
+                rememberMic(mesh.mode === 'speak');
+                if (mesh.mode === 'off') listenAttempted = false;
                 renderHud();
+                maybeListen(false);
+            });
+        }
+
+        function toggleVoice(): void {
+            if (mesh.mode === 'speak' || pendingOperation === mesh.operation || microphoneWanted()) {
+                stopMicrophone();
+            } else {
+                startMicrophone(true);
+            }
+        }
+
+        function toggleSpeaker(): void {
+            rememberSpeaker(!speakerWanted());
+            setOutput();
+            listenAttempted = false;
+            if (!speakerWanted() && mesh.mode === 'listen' && pendingOperation !== mesh.operation) mesh.leave();
+            else if (speakerWanted()) {
+                if (mesh.playbackBlocked) mesh.retryPlayback();
+                maybeListen(true);
+            }
+            renderHud();
+        }
+
+        function onRoomReady(): void {
+            setOutput();
+            renderHud();
+            if (!relayReady() || !microphoneWanted() || restoreAttempted ||
+                mesh.mode === 'speak' || pendingOperation === mesh.operation) return;
+            restoreAttempted = true;
+            // A remembered preference must not grant microphone permission on a new browser/device.
+            var op = mesh.operation;
+            if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
+                rememberMic(false);
+                renderHud();
+                maybeListen(false);
+                return;
+            }
+            restorePending = true;
+            var generation = ++restoreGeneration;
+            void navigator.permissions.query({ name: 'microphone' as PermissionName }).then(function (permission) {
+                if (generation !== restoreGeneration || op !== mesh.operation || !relayReady() || !microphoneWanted()) return;
+                if (permission.state === 'granted') startMicrophone(false);
+                else rememberMic(false);
+            }).catch(function () {
+                if (generation === restoreGeneration && op === mesh.operation && microphoneWanted()) rememberMic(false);
+            }).finally(function () {
+                // A reset or manual toggle owns the newer operation.
+                if (generation !== restoreGeneration) return;
+                restorePending = false;
+                renderHud();
+                maybeListen(false);
             });
         }
 
@@ -861,7 +972,10 @@
                     mesh.applyRoster(roster);
                 } catch (_) { }
             } else if (sub === 3 && buf.byteLength >= 5) {
-                // Availability is intentionally not displayed by the binary HUD.
+                var active = v.getUint8(2) !== 0;
+                if (active !== availability) listenAttempted = false;
+                availability = active;
+                maybeListen(true);
             } else if (sub === 4) {
                 try {
                     var sig = JSON.parse(utf8Decode(raw.subarray(2))) as VoiceSignal;
@@ -879,7 +993,12 @@
                     7: 'lmx.vr.signalFailed'
                 };
                 warn(tr(msgMap[code] || 'lmx.vr.signalFailed'));
-                if (code === 1 || code === 2 || code === 3 || code === 6) mesh.reset();
+                if (code === 1 || code === 2 || code === 3 || code === 6) {
+                    pendingOperation = -1;
+                    var wasSpeaking = mesh.mode === 'speak';
+                    mesh.reset();
+                    if (wasSpeaking) rememberMic(false);
+                }
                 renderHud();
             }
         }
@@ -890,49 +1009,48 @@
                 if (kind === 'transport') connGen = pktGen + 1;
             }
             pendingOperation = -1;
+            availability = false;
+            listenAttempted = false;
+            restoreAttempted = false;
+            restorePending = false;
+            ++restoreGeneration;
             mesh.reset();
             renderHud();
         }
 
         function renderHud(): void {
-            var pill = document.getElementById('lm-voice-pill');
-            if (!pill) return;
+            function renderButton(id: string, iconId: string, on: boolean, busy: boolean, labelKey: string, icon: string): void {
+                var btn = document.getElementById(id);
+                var glyph = document.getElementById(iconId);
+                if (!btn || !glyph) return;
+                glyph.className = 'fa ' + icon;
+                btn.style.opacity = on ? '1' : '.45';
+                var label = tr(labelKey) + ' · ' + tr(on ? 'misc.mobile.powerOn' : 'misc.mobile.powerOff');
+                btn.setAttribute('aria-pressed', String(on));
+                btn.setAttribute('aria-busy', String(busy));
+                btn.setAttribute('aria-label', label);
+                btn.setAttribute('title', label);
+            }
             var on = mesh.mode === 'speak';
-            var pending = pendingOperation === mesh.operation && !on;
-            pill.textContent = tr('lmx.vr.button') + ' · ' + tr(on ? 'misc.mobile.powerOn' : 'misc.mobile.powerOff');
-            pill.setAttribute('aria-pressed', String(on));
-            pill.setAttribute('aria-busy', String(pending));
-            pill.setAttribute('data-voice-state', on ? 'active' : 'idle');
-        }
-
-        function ensureStyles(): void {
-            if (document.getElementById('lm-voice-room-css')) return;
-            var style = document.createElement('style');
-            style.id = 'lm-voice-room-css';
-            style.textContent =
-                '#lm-voice-hud{margin-top:4px;font-size:12px;pointer-events:auto;}' +
-                '#lm-voice-pill{width:100%;min-height:28px;border:1px solid rgba(255,255,255,.22);border-radius:4px;background:rgba(0,0,0,.45);color:#fff;padding:3px 8px;cursor:pointer;text-align:left;}' +
-                '#lm-voice-pill[data-voice-state="active"]{border-color:#2ecc71;color:#d6ffdf;}' +
-                '#lm-voice-pill[aria-busy="true"]{opacity:.7;}';
-            if (document.head) document.head.appendChild(style);
+            var pending = pendingOperation === mesh.operation || restorePending;
+            renderButton('VoiceBtn', 'VoiceMicIcon', on, pending, 'lmx.vr.microphone', on ? 'fa-microphone' : 'fa-microphone-slash');
+            renderButton('VoiceSpeakerBtn', 'VoiceSpeakerIcon', speakerWanted(), false, 'lmx.vr.speaker', speakerWanted() ? 'fa-volume-up' : 'fa-volume-off');
         }
 
         function mountHud(): void {
-            if (document.getElementById('lm-voice-hud')) return;
-            var host = document.getElementById('top5-hud') || document.getElementById('message-box');
-            if (!host) return;
-            ensureStyles();
-            var wrap = document.createElement('div');
-            wrap.id = 'lm-voice-hud';
-            var pill = document.createElement('button');
-            pill.id = 'lm-voice-pill';
-            pill.type = 'button';
-            pill.addEventListener('click', function (ev) {
-                ev.stopPropagation();
-                toggleVoice();
-            });
-            wrap.append(pill);
-            host.appendChild(wrap);
+            function bind(id: string, action: () => void): void {
+                var btn = document.getElementById(id);
+                if (!btn || boundButtons.has(btn)) return;
+                boundButtons.add(btn);
+                btn.addEventListener('click', function (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    action();
+                    if (btn && typeof btn.blur === 'function') btn.blur();
+                });
+            }
+            bind('VoiceBtn', toggleVoice);
+            bind('VoiceSpeakerBtn', toggleSpeaker);
             renderHud();
         }
 
@@ -950,7 +1068,8 @@
                     mesh.setPttHeld(false);
                 }
             });
-            window.addEventListener('pagehide', function () { mesh.leave(); });
+            document.addEventListener('pointerdown', function () { if (speakerWanted() && mesh.playbackBlocked) mesh.retryPlayback(); });
+            window.addEventListener('pagehide', function () { pendingOperation = -1; mesh.leave(); });
         }
 
         return {
@@ -966,20 +1085,36 @@
             encodeSignalFrame: encodeSignalFrame,
             onRelayPacket: onRelayPacket,
             onTransportReset: onTransportReset,
+            onRoomReady: onRoomReady,
             setPttHeld: function (held: boolean) { mesh.setPttHeld(held); },
             toggleMute: toggleVoice,
             init: function () {
-                bindSuppression();
-                mountHud();
-                if (!document.getElementById('lm-voice-hud') && document.body && typeof MutationObserver !== 'undefined') {
-                    var obs = new MutationObserver(function () {
-                        if (document.getElementById('top5-hud') || document.getElementById('message-box')) {
-                            obs.disconnect();
-                            mountHud();
-                        }
-                    });
-                    obs.observe(document.body, { childList: true, subtree: true });
+                if (!initialized) {
+                    initialized = true;
+                    bindSuppression();
+                    if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+                        window.LMEvents.on('settingsChange', function (d) {
+                            if (!d) return;
+                            if (d.key === 'voiceSpeaker') {
+                                setOutput();
+                                if (!speakerWanted() && mesh.mode === 'listen' && pendingOperation !== mesh.operation) mesh.leave();
+                                else maybeListen(false);
+                                renderHud();
+                            } else if (d.key === 'voiceMicrophone') {
+                                if (microphoneWanted()) onRoomReady();
+                                else if (restorePending) { restorePending = false; ++restoreGeneration; }
+                                if (!microphoneWanted() && (mesh.mode === 'speak' || pendingOperation === mesh.operation)) {
+                                    pendingOperation = -1;
+                                    if (speakerWanted() && mesh.mode !== 'off') mesh.listen();
+                                    else mesh.leave();
+                                }
+                                renderHud();
+                            }
+                        });
+                    }
                 }
+                mountHud();
+                onRoomReady();
             }
         };
     }
@@ -988,6 +1123,7 @@
     LM.voice.roomInit = controller.init;
     LM.voice.onRelayPacket = controller.onRelayPacket;
     LM.voice.onTransportReset = controller.onTransportReset;
+    LM.voice.onRoomReady = controller.onRoomReady;
     LM.voice.setPttHeld = controller.setPttHeld;
     LM.voice.toggleMute = controller.toggleMute;
     LM.voice.estimateVoiceMesh = estimateVoiceMesh;

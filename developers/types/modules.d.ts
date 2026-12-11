@@ -600,6 +600,7 @@ interface LmUserscripts {
 interface LmVoice {
     init?: () => void;
     roomInit?: () => void;
+    onRoomReady?: () => void;
     onRelayPacket?: (data: ArrayBuffer, connGen?: number) => void;
     onTransportReset?: (kind?: 'transport' | 'room', connGen?: number) => void;
     setPttHeld?: (held: boolean) => void;

@@ -12909,6 +12909,8 @@
     "ja": "",
     "it": ""
   },
+  "lmx.vr.microphone": { "en": "Microphone", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "lmx.vr.speaker": { "en": "Speaker", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
   "lmx.vr.button": { "en": "Voice", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
   "lmx.vr.inactive": { "en": "Off", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
   "lmx.vr.connecting": { "en": "Connecting...", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
