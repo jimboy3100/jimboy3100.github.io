@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use futures_util::{SinkExt, StreamExt};
@@ -157,6 +157,7 @@ struct RelayInner {
     rooms: HashMap<RoomKey, HashSet<u32>>,
     servers: HashMap<String, HashSet<u32>>,
     voice_rooms: HashMap<voice::VoiceRoomKey, VoiceRoomState>,
+    turn_provisioner: Option<voice::TurnProvisioner>,
 }
 
 const TIMING_SAMPLE_EVERY: u8 = 64;
@@ -307,7 +308,17 @@ impl RelayState {
         state.trusted_proxy_ip = std::env::var("LM_TRUSTED_PROXY_IP")
             .ok()
             .and_then(|value| value.trim().parse().ok());
+        let turn_secret = std::env::var("LM_TURN_SECRET").ok();
+        let turn_urls = std::env::var("LM_TURN_URLS").ok();
+        if let (Some(sec), Some(urls)) = (turn_secret.as_deref(), turn_urls.as_deref()) {
+            state.set_turn_config(sec, urls);
+        }
         state
+    }
+
+    pub fn set_turn_config(&self, secret: &str, urls_csv: &str) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.turn_provisioner = voice::TurnProvisioner::from_raw(secret, urls_csv);
     }
 
     pub fn with_admin_key(admin_key: Option<&str>) -> Self {
@@ -336,6 +347,7 @@ impl RelayState {
                 rooms: HashMap::new(),
                 servers: HashMap::new(),
                 voice_rooms: HashMap::new(),
+                turn_provisioner: None,
             }),
         }
     }
@@ -636,7 +648,7 @@ impl RelayState {
                 sample.acquired();
             }
             let op = data[0];
-            if op == 48 && data.get(1).copied() == Some(4) {
+            if op == 48 && matches!(data.get(1).copied(), Some(4 | 6)) {
                 let allowed_voice = g
                     .clients
                     .get_mut(&pid)
@@ -1396,6 +1408,9 @@ impl RelayState {
         if let Some(c) = g.clients.get(&pid) {
             Self::append_voice_availability(g, c, &mut snapshot);
         }
+        if !was_joined {
+            Self::append_voice_turn_config(g, pid, &mut snapshot);
+        }
 
         if !existing_peer_txs.is_empty()
             && (cur_meta.is_some() || cur_alive_pos.is_some() || cur_extras.is_some())
@@ -1493,6 +1508,26 @@ impl RelayState {
             count.min(u8::MAX as usize) as u8,
             if trusted { 1 } else { 0 },
         ])
+    }
+
+    fn build_voice_turn_frame(g: &RelayInner, pid: u32) -> Option<Bytes> {
+        let prov = g.turn_provisioner.as_ref()?;
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let json = prov.build_config_json(pid, now_secs);
+        let mut b = BytesMut::with_capacity(2 + json.len());
+        b.put_u8(48);
+        b.put_u8(6);
+        b.extend_from_slice(json.as_bytes());
+        Some(b.freeze())
+    }
+
+    fn append_voice_turn_config(g: &RelayInner, pid: u32, frames: &mut Vec<Message>) {
+        if let Some(pkt) = Self::build_voice_turn_frame(g, pid) {
+            frames.push(Message::Binary(pkt));
+        }
     }
 
     fn append_voice_availability(g: &RelayInner, c: &ClientRecord, frames: &mut Vec<Message>) {
@@ -1943,6 +1978,25 @@ impl RelayState {
                     out.put_u8(4);
                     out.extend_from_slice(fwd.as_bytes());
                     outgoing.push((tx, Message::Binary(out.freeze())));
+                }
+            }
+            6 => {
+                // [48, 6] — explicit request/refresh for short-lived HMAC TURN credentials
+                if data.len() != 2 {
+                    return;
+                }
+                let (joined, self_tx) = {
+                    let Some(c) = g.clients.get(&pid) else {
+                        return;
+                    };
+                    (c.joined, c.tx.clone())
+                };
+                if !joined {
+                    outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
+                    return;
+                }
+                if let Some(pkt) = Self::build_voice_turn_frame(g, pid) {
+                    outgoing.push((self_tx, Message::Binary(pkt)));
                 }
             }
             _ => {}
@@ -3948,5 +4002,52 @@ mod tests {
         assert!(avail_back.iter().any(|b| b.len() >= 4 && b[0] == 48 && b[1] == 3 && b[2] == 1 && b[3] == 1));
 
         drop((guards, rxs, g_host, g_b));
+    }
+
+    #[tokio::test]
+    async fn turn_config_pushed_on_join_and_refreshed_on_request() {
+        let (addr, state) = spawn_test_server().await;
+        state.set_turn_config(
+            "test-turn-secret",
+            "turns:api.legendmod.ml:5349?transport=tcp,turn:api.legendmod.ml:3478?transport=udp",
+        );
+        let url = format!("ws://{addr}/team-ws");
+        let (mut c, _) = connect_async(&url).await.unwrap();
+        let hello = read_bin(&mut c).await;
+        assert_eq!(hello[0], 0);
+        let pid = u32::from_le_bytes([hello[1], hello[2], hello[3], hello[4]]);
+        assert_eq!(read_bin(&mut c).await, vec![1]);
+
+        // Unjoined client requesting [48, 6] gets [48, 5, 1].
+        c.send(Message::Binary(vec![48, 6].into())).await.unwrap();
+        assert_eq!(read_bin(&mut c).await, vec![48, 5, 1]);
+
+        // Initial room join pushes [48, 6, ...json] with HMAC credentials for pid.
+        c.send(Message::Binary(build_write9("srv_turn", "").into()))
+            .await
+            .unwrap();
+        let mut got_turn = Vec::new();
+        for _ in 0..8 {
+            if let Ok(Some(Ok(Message::Binary(b)))) =
+                tokio::time::timeout(Duration::from_millis(200), c.next()).await
+            {
+                if b.starts_with(&[48, 6]) {
+                    got_turn = b.to_vec();
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+        assert!(got_turn.len() > 10, "expected server [48, 6] push on room join");
+        let body = std::str::from_utf8(&got_turn[2..]).expect("utf8 turn json");
+        assert!(body.contains("\"urls\":[\"turns:api.legendmod.ml:5349?transport=tcp\",\"turn:api.legendmod.ml:3478?transport=udp\"]"));
+        assert!(body.contains(&format!(":lm{pid}\"")));
+        assert!(body.contains("\"credential\":\""));
+
+        // Explicit [48, 6] while joined returns fresh credentials.
+        c.send(Message::Binary(vec![48, 6].into())).await.unwrap();
+        let refreshed = read_bin(&mut c).await;
+        assert!(refreshed.starts_with(&[48, 6]));
     }
 }

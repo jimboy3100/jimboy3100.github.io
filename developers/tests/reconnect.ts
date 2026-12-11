@@ -8471,6 +8471,147 @@ pending.push((async () => {
         check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied, and relay.close() resets active voice',
             defaultsCorrect && deltaBlockedOp48 && pubMicDenied && activeBeforeClose && resetOnClose);
     })());
+    pending.push((async () => {
+        /* #192 VR-01..VR-06: continuous mic survives tab blur/hidden, auto-TURN [48,6] unlocks public relay-only,
+         * server roster confirms mic UI, failed peer recovers with backoff */
+        const docListeners: Record<string, Array<(e?: unknown) => void>> = {};
+        const winListeners: Record<string, Array<(e?: unknown) => void>> = {};
+        const createdEls: Array<Record<string, unknown>> = [];
+        const fakePeersCreated: Array<{ config: Record<string, unknown>; closed: boolean; candidates: unknown[]; pc: FakePc2 }> = [];
+        const buttonClicks = new Map<Record<string, unknown>, () => void>();
+        const makeEl = (tag: string): Record<string, unknown> => {
+            const el: Record<string, unknown> = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map<string, string>(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
+                    if (kind === 'click') buttonClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
+                }
+            };
+            createdEls.push(el);
+            return el;
+        };
+        const fakeBody = makeEl('body');
+        const fakeTag = { value: '' };
+        const mic = makeEl('button'); mic.id = 'VoiceBtn';
+        const micIcon = makeEl('i'); micIcon.id = 'VoiceMicIcon';
+        const speaker = makeEl('button'); speaker.id = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i'); speakerIcon.id = 'VoiceSpeakerIcon';
+        const prefs = { voiceMicrophone: false, voiceSpeaker: true };
+        class FakePc2 {
+            iceConnectionState = 'new';
+            connectionState = 'new';
+            remoteDescription: unknown = null;
+            localDescription: { type: string; sdp: string; toJSON(): { type: string; sdp: string } } | null = null;
+            onicecandidate: ((e: unknown) => void) | null = null;
+            ontrack: ((e: unknown) => void) | null = null;
+            onconnectionstatechange: (() => void) | null = null;
+            oniceconnectionstatechange: (() => void) | null = null;
+            sender = { track: null as unknown, replaceTrack: async (t: unknown) => { this.sender.track = t; } };
+            rec: { config: Record<string, unknown>; closed: boolean; candidates: unknown[]; pc: FakePc2 };
+            constructor(cfg: Record<string, unknown>) {
+                this.rec = { config: cfg, closed: false, candidates: [], pc: this };
+                fakePeersCreated.push(this.rec);
+            }
+            addTransceiver() { return { sender: this.sender }; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d: { type: string; sdp: string }) {
+                this.localDescription = { ...d, toJSON: () => ({ type: d.type, sdp: d.sdp }) };
+            }
+            async setRemoteDescription(d: unknown) { this.remoteDescription = d; }
+            async addIceCandidate(c: unknown) { this.rec.candidates.push(c); }
+            async getStats() { return new Map(); }
+            close() { this.rec.closed = true; }
+        }
+        const p2 = page(false);
+        Object.assign(p2.win, {
+            RTCPeerConnection: FakePc2,
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: p2.relay,
+            defaultmapsettings: prefs,
+            lmSettingSet(k: keyof typeof prefs, v: boolean) { prefs[k] = v; return true; },
+            lmUtil: { lsGet: () => null, lsSet() {} },
+            navigator: {
+                permissions: { query: async () => ({ state: 'granted' }) },
+                mediaDevices: {
+                    async getUserMedia() {
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() {} };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener(ev: string, fn: (e?: unknown) => void) { (winListeners[ev] ||= []).push(fn); }
+        });
+        Object.assign(p2.win.document as Record<string, unknown>, {
+            readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
+            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            createElement: makeEl,
+            addEventListener(ev: string, fn: (e?: unknown) => void) { (docListeners[ev] ||= []).push(fn); }
+        });
+        const s0 = p2.made[0]!; p2.open(s0); p2.recv(s0, '0092100000');
+        p2.relay.send(new Uint8Array([43, 2]).buffer);
+        const s3 = p2.made[1]!; p2.open(s3); p2.recv(s3, '0057000000'); p2.recv(s3, '01');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p2.win);
+        const LMv2 = (p2.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: { enabled: boolean } | null }; txState: { inputSuppressed: boolean }; peers: Map<string, unknown> } } } }).voice;
+        const m = LMv2._room.mesh;
+        const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
+        const mkRosterHex = (ep: string, rev: number, active: boolean, selfId: string, peers: Array<{ id: string; mode: string; nick: string }>) => {
+            const payload = new TextEncoder().encode(JSON.stringify({ epoch: ep, revision: rev, self: selfId, active, phase: active ? 'active' : 'suspended', trusted: false, peers }));
+            const b = new Uint8Array(2 + payload.length); b[0] = 48; b[1] = 2; b.set(payload, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        const turnJson = JSON.stringify({
+            urls: ['turns:api.legendmod.ml:5349?transport=tcp', 'turn:api.legendmod.ml:3478?transport=udp'],
+            username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm87',
+            credential: 'testHmacCred=',
+            expiresAt: Date.now() + 3600000
+        });
+        const turnBytes = new TextEncoder().encode(turnJson);
+        const turnFrame = new Uint8Array(2 + turnBytes.length);
+        turnFrame[0] = 48; turnFrame[1] = 6; turnFrame.set(turnBytes, 2);
+        p2.recv(s3, Buffer.from(turnFrame).toString('hex'));
+
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        const unconfirmedBusy = m.mode === 'speak' && !m.membershipConfirmed &&
+            (mic.attrs as Map<string, string>).get('aria-busy') === 'true' && (mic.style as Record<string, string>).opacity === '.65';
+
+        (winListeners.blur || []).forEach((fn) => fn());
+        (p2.win.document as Record<string, unknown>).hidden = true;
+        (docListeners.visibilitychange || []).forEach((fn) => fn());
+        const tabSwitchUnmuted = !m.txState.inputSuppressed && m.capture.track!.enabled === true;
+        (p2.win.document as Record<string, unknown>).hidden = false;
+        (docListeners.visibilitychange || []).forEach((fn) => fn());
+        (winListeners.focus || []).forEach((fn) => fn());
+
+        p2.recv(s3, mkRosterHex('v192', 1, true, 'p3_1', [{ id: 'p3_1', mode: 'speak', nick: 'Me' }, { id: 'p3_2', mode: 'speak', nick: 'Mate' }]));
+        await new Promise((r) => setTimeout(r, 10));
+        const confirmedSolid = m.membershipConfirmed &&
+            (mic.attrs as Map<string, string>).get('aria-busy') === 'false' && (mic.style as Record<string, string>).opacity === '1';
+        const turnRec = fakePeersCreated[0];
+        const autoTurnApplied = !!turnRec && turnRec.config.iceTransportPolicy === 'relay' &&
+            Array.isArray(turnRec.config.iceServers) && turnRec.config.iceServers.length === 1 &&
+            (turnRec.config.iceServers[0] as { credential?: string }).credential === 'testHmacCred=';
+
+        if (turnRec) {
+            turnRec.pc.connectionState = 'failed';
+            turnRec.pc.onconnectionstatechange?.();
+        }
+        p2.fire(800);
+        await new Promise((r) => setTimeout(r, 10));
+        const recoveredPeer = fakePeersCreated.length === 2 && m.peers.has('p3_2');
+        press(mic);
+        const micOffClean = !m.capture.track && !prefs.voiceMicrophone;
+        (p2.relay as unknown as { close(): void }).close();
+        check('#192 VR-01/02/04/05: open-mic ignores tab blur/hidden, [48,6] TURN enables public relay-only, roster confirms HUD, and failed peer recovers',
+            unconfirmedBusy && tabSwitchUnmuted && confirmedSolid && autoTurnApplied && recoveredPeer && micOffClean,
+            JSON.stringify({ unconfirmedBusy, tabSwitchUnmuted, confirmedSolid, autoTurnApplied, recoveredPeer, peers: fakePeersCreated.length, micOffClean }));
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,

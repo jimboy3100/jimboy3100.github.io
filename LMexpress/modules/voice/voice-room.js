@@ -16,6 +16,11 @@
     var MAX_VOICE_PARTICIPANTS = 20;
     var MAX_VOICE_PASS_BYTES = 128;
     var MAX_SIGNAL_QUEUE = 64;
+    var MAX_PEER_RECOVERY = 2;
+    var PEER_RECOVERY_BASE_MS = 800;
+    var MEMBERSHIP_CONFIRM_MS = 5000;
+    var MIC_LEASE_KEY = 'lmVoiceMicLease';
+    var MIC_LEASE_TTL_MS = 12000;
     var DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302';
     var TURN_CFG_KEY = 'lmVoiceTurnCfg';
     var PRIVACY_CONSENT_KEY = 'lmVoiceDirectConsent';
@@ -200,6 +205,7 @@
             this.capture = new VoiceCapture();
             this.mode = 'off';
             this.operation = 0;
+            this.membershipConfirmed = false;
             this.deafened = false;
             this.passphrase = '';
             this.txState = {
@@ -211,7 +217,10 @@
                 inputSuppressed: false
             };
             this.peerPrefs = new Map();
+            this.peerRetries = new Map();
+            this.peerRetryTimers = new Map();
             this.playbackBlocked = false;
+            this.confirmTimer = null;
             this.configFn = opts.getConfig;
             this.sendMembershipFn = opts.sendMembership;
             this.sendSignalFn = opts.sendSignal;
@@ -244,12 +253,14 @@
             if (!track || op !== this.operation)
                 return;
             this.mode = 'speak';
+            this.membershipConfirmed = false;
             this.txState.joined = true;
             this.txState.microphoneEnabled = true;
             applyTransmission(track, this.txState);
             this.updateTracks();
             try {
                 this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
+                this.armConfirmTimer(op);
             }
             catch (err) {
                 this.reset();
@@ -259,6 +270,8 @@
         }
         listen() {
             ++this.operation;
+            this.clearConfirmTimer();
+            this.membershipConfirmed = false;
             this.capture.close();
             this.mode = 'listen';
             this.txState.joined = true;
@@ -267,6 +280,7 @@
             this.updateTracks();
             try {
                 this.sendMembershipFn('listen', this.isRelayOnlyFn(), this.passphrase);
+                this.armConfirmTimer(this.operation);
             }
             catch (err) {
                 this.reset();
@@ -281,8 +295,10 @@
         }
         setPushToTalk(on) {
             this.txState.pushToTalk = on;
-            if (!on)
+            if (!on) {
                 this.txState.keyHeld = false;
+                this.txState.inputSuppressed = false;
+            }
             applyTransmission(this.capture.track, this.txState);
             this.onUpdateFn();
         }
@@ -354,14 +370,43 @@
         }
         reset() {
             ++this.operation;
+            this.clearConfirmTimer();
+            this.membershipConfirmed = false;
             this.mode = 'off';
             this.txState.joined = false;
             this.txState.microphoneEnabled = false;
             this.txState.keyHeld = false;
+            this.txState.inputSuppressed = false;
             this.playbackBlocked = false;
             this.capture.close();
             this.closeAll();
             this.roster = null;
+        }
+        clearConfirmTimer() {
+            if (this.confirmTimer !== null) {
+                clearTimeout(this.confirmTimer);
+                this.confirmTimer = null;
+            }
+        }
+        armConfirmTimer(op) {
+            this.clearConfirmTimer();
+            var self = this;
+            var timer = setTimeout(function () {
+                if (self.confirmTimer !== timer)
+                    return;
+                self.confirmTimer = null;
+                if (self.operation !== op || self.mode === 'off' || self.membershipConfirmed)
+                    return;
+                var wasSpeaking = self.mode === 'speak';
+                self.reset();
+                self.onUpdateFn();
+                if (wasSpeaking)
+                    self.onErrorFn(tr('lmx.vr.signalFailed'));
+            }, MEMBERSHIP_CONFIRM_MS);
+            if (timer && typeof timer.unref === 'function') {
+                timer.unref();
+            }
+            this.confirmTimer = timer;
         }
         applyRoster(next) {
             if (next.phase === 'off' || !next.self || next.peers.length > MAX_VOICE_PARTICIPANTS) {
@@ -372,14 +417,36 @@
             }
             if (this.mode === 'off')
                 return;
-            var selfPresent = next.peers.some(function (p) { return p.id === next.self; });
-            if (!selfPresent) {
+            var selfPeer = null;
+            for (var si = 0; si < next.peers.length; si++) {
+                if (next.peers[si].id === next.self) {
+                    selfPeer = next.peers[si];
+                    break;
+                }
+            }
+            if (!selfPeer) {
                 this.leave();
                 return;
             }
-            var old = this.roster;
-            if (old && old.epoch === next.epoch && next.revision <= old.revision)
+            if (selfPeer.mode === 'off') {
+                this.reset();
+                this.onUpdateFn();
                 return;
+            }
+            if (this.mode === 'speak' && selfPeer.mode === 'listen') {
+                this.capture.close();
+                this.mode = 'listen';
+                this.txState.microphoneEnabled = false;
+                this.txState.keyHeld = false;
+            }
+            this.membershipConfirmed = selfPeer.mode === this.mode;
+            if (this.membershipConfirmed)
+                this.clearConfirmTimer();
+            var old = this.roster;
+            if (old && old.epoch === next.epoch && next.revision <= old.revision) {
+                this.onUpdateFn();
+                return;
+            }
             if (old && (old.epoch !== next.epoch || old.self !== next.self))
                 this.closeAll();
             this.roster = next;
@@ -402,6 +469,15 @@
                 if (!wanted.has(eid))
                     this.closePeer(eid);
             }
+            var retryIds = Array.from(this.peerRetryTimers.keys());
+            for (var rIdx = 0; rIdx < retryIds.length; rIdx++) {
+                var rid = retryIds[rIdx];
+                if (!wanted.has(rid)) {
+                    clearTimeout(this.peerRetryTimers.get(rid));
+                    this.peerRetryTimers.delete(rid);
+                    this.peerRetries.delete(rid);
+                }
+            }
             wanted.forEach(function (peerInfo, id) {
                 var existing = this.peers.get(id);
                 if (existing) {
@@ -409,7 +485,7 @@
                     existing.mode = peerInfo.mode;
                     this.syncAudioOutput(existing);
                 }
-                else {
+                else if (!this.peerRetryTimers.has(id)) {
                     this.createPeer(peerInfo, next);
                 }
             }.bind(this));
@@ -450,11 +526,13 @@
                             return;
                         var ld = pc.localDescription;
                         if (ld) {
-                            self.sendSignalFn({
+                            if (!self.sendSignalFn({
                                 epoch: roster.epoch,
                                 peer: signal.peer,
                                 description: typeof ld.toJSON === 'function' ? ld.toJSON() : { type: ld.type, sdp: ld.sdp }
-                            });
+                            })) {
+                                throw new Error(tr('lmx.vr.signalFailed'));
+                            }
                         }
                     }
                 }
@@ -510,6 +588,10 @@
             var audio = document.createElement('audio');
             audio.autoplay = true;
             audio.hidden = true;
+            try {
+                audio.setAttribute('playsinline', '');
+            }
+            catch (_) { }
             if (document.body)
                 document.body.append(audio);
             var sender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
@@ -530,13 +612,64 @@
             this.syncAudioOutput(p);
             this.peers.set(info.id, p);
             var self = this;
+            var handlePeerFailure = function () {
+                if (self.peers.get(info.id) !== p)
+                    return;
+                var retries = self.peerRetries.get(info.id) || 0;
+                self.closePeer(info.id, true);
+                var currentRoster = self.roster;
+                var peerStillPresent = null;
+                if (currentRoster && currentRoster.active && self.mode !== 'off') {
+                    for (var pi = 0; pi < currentRoster.peers.length; pi++) {
+                        if (currentRoster.peers[pi].id === info.id) {
+                            peerStillPresent = currentRoster.peers[pi];
+                            break;
+                        }
+                    }
+                }
+                if (peerStillPresent && retries < MAX_PEER_RECOVERY) {
+                    self.peerRetries.set(info.id, retries + 1);
+                    var delay = PEER_RECOVERY_BASE_MS * (retries + 1);
+                    var rTimer = setTimeout(function () {
+                        if (self.peerRetryTimers.get(info.id) !== rTimer)
+                            return;
+                        self.peerRetryTimers.delete(info.id);
+                        var rNow = self.roster;
+                        if (self.mode === 'off' || !rNow || !rNow.active || self.peers.has(info.id))
+                            return;
+                        var latest = null;
+                        for (var li = 0; li < rNow.peers.length; li++) {
+                            if (rNow.peers[li].id === info.id) {
+                                latest = rNow.peers[li];
+                                break;
+                            }
+                        }
+                        if (latest)
+                            self.createPeer(latest, rNow);
+                    }, delay);
+                    if (rTimer && typeof rTimer.unref === 'function') {
+                        rTimer.unref();
+                    }
+                    self.peerRetryTimers.set(info.id, rTimer);
+                    self.onUpdateFn();
+                    return;
+                }
+                self.peerRetries.delete(info.id);
+                self.onErrorFn(tr('lmx.vr.peerFailed'));
+            };
             pc.ontrack = function (ev) {
                 if (self.peers.get(info.id) !== p)
                     return;
                 if (typeof MediaStream !== 'undefined')
                     audio.srcObject = new MediaStream([ev.track]);
                 if (typeof audio.play === 'function') {
-                    void audio.play().catch(function () {
+                    void audio.play().then(function () {
+                        if (self.peers.get(info.id) === p) {
+                            p.playbackBlocked = false;
+                            self.playbackBlocked = Array.from(self.peers.values()).some(function (x) { return x.playbackBlocked; });
+                            self.onUpdateFn();
+                        }
+                    }).catch(function () {
                         p.playbackBlocked = true;
                         self.playbackBlocked = true;
                         self.onUpdateFn();
@@ -546,8 +679,9 @@
             pc.onicecandidate = function (ev) {
                 if (!ev.candidate || self.peers.get(info.id) !== p)
                     return;
+                var sent = false;
                 try {
-                    self.sendSignalFn({
+                    sent = self.sendSignalFn({
                         epoch: roster.epoch,
                         peer: info.id,
                         candidate: typeof ev.candidate.toJSON === 'function' ? ev.candidate.toJSON() : {
@@ -557,12 +691,18 @@
                         }
                     });
                 }
-                catch (_) { }
+                catch (_) {
+                    sent = false;
+                }
+                if (!sent && self.peers.get(info.id) === p) {
+                    self.onErrorFn(tr('lmx.vr.signalFailed'));
+                }
             };
             pc.onconnectionstatechange = function () {
                 if (self.peers.get(info.id) !== p)
                     return;
                 if (pc.connectionState === 'connected') {
+                    self.peerRetries.delete(info.id);
                     void inspectVoiceRoute(pc).then(function (r) {
                         if (self.peers.get(info.id) === p) {
                             p.route = r;
@@ -571,10 +711,18 @@
                     }).catch(function () { });
                 }
                 else if (pc.connectionState === 'failed') {
-                    self.closePeer(info.id);
-                    self.onErrorFn(tr('lmx.vr.peerFailed'));
+                    handlePeerFailure();
                 }
             };
+            if ('oniceconnectionstatechange' in pc) {
+                pc.oniceconnectionstatechange = function () {
+                    if (self.peers.get(info.id) !== p)
+                        return;
+                    if (pc.iceConnectionState === 'failed') {
+                        handlePeerFailure();
+                    }
+                };
+            }
             p.queue.enqueue(async function (isCurrent) {
                 if (!isCurrent() || self.peers.get(info.id) !== p)
                     return;
@@ -590,11 +738,13 @@
                         return;
                     var offerDesc = pc.localDescription;
                     if (offerDesc) {
-                        self.sendSignalFn({
+                        if (!self.sendSignalFn({
                             epoch: roster.epoch,
                             peer: info.id,
                             description: typeof offerDesc.toJSON === 'function' ? offerDesc.toJSON() : { type: offerDesc.type, sdp: offerDesc.sdp }
-                        });
+                        })) {
+                            throw new Error(tr('lmx.vr.signalFailed'));
+                        }
                     }
                 }
             }, function () {
@@ -602,7 +752,14 @@
                 self.onErrorFn(tr('lmx.vr.signalFailed'));
             });
         }
-        closePeer(id) {
+        closePeer(id, keepRetry) {
+            var rTimer = this.peerRetryTimers.get(id);
+            if (rTimer !== undefined) {
+                clearTimeout(rTimer);
+                this.peerRetryTimers.delete(id);
+            }
+            if (!keepRetry)
+                this.peerRetries.delete(id);
             var p = this.peers.get(id);
             if (!p)
                 return;
@@ -611,6 +768,8 @@
             p.pc.ontrack = null;
             p.pc.onicecandidate = null;
             p.pc.onconnectionstatechange = null;
+            if ('oniceconnectionstatechange' in p.pc)
+                p.pc.oniceconnectionstatechange = null;
             try {
                 p.pc.close();
             }
@@ -625,27 +784,53 @@
             p.pending.length = 0;
         }
         closeAll() {
+            var retryKeys = Array.from(this.peerRetryTimers.keys());
+            for (var r = 0; r < retryKeys.length; r++) {
+                clearTimeout(this.peerRetryTimers.get(retryKeys[r]));
+            }
+            this.peerRetryTimers.clear();
+            this.peerRetries.clear();
             var keys = Array.from(this.peers.keys());
             for (var i = 0; i < keys.length; i++)
                 this.closePeer(keys[i]);
         }
     }
+    function normalizeTurnUrls(urlField, urlsField) {
+        var list = [];
+        if (typeof urlField === 'string' && hasValidTurnUrl(urlField)) {
+            list.push(urlField.trim().slice(0, 256));
+        }
+        if (Array.isArray(urlsField)) {
+            for (var i = 0; i < urlsField.length && list.length < 6; i++) {
+                var item = urlsField[i];
+                if (typeof item === 'string' && hasValidTurnUrl(item)) {
+                    var clean = item.trim().slice(0, 256);
+                    if (list.indexOf(clean) < 0)
+                        list.push(clean);
+                }
+            }
+        }
+        return list;
+    }
     function readTurnCfg() {
-        var def = { url: '', username: '', credential: '', policy: 'direct' };
+        var def = { url: '', urls: [], username: '', credential: '', policy: 'direct' };
         try {
             var raw = window.lmUtil && typeof window.lmUtil.lsGet === 'function' ? window.lmUtil.lsGet(TURN_CFG_KEY) : null;
             if (!raw)
                 return def;
             var obj = JSON.parse(raw);
             if (obj && typeof obj === 'object') {
-                if (typeof obj.url === 'string')
-                    def.url = obj.url.trim().slice(0, 256);
+                var urls = normalizeTurnUrls(obj.url, obj.urls);
+                def.urls = urls;
+                def.url = urls[0] || '';
                 if (typeof obj.username === 'string')
                     def.username = obj.username.trim().slice(0, 128);
                 if (typeof obj.credential === 'string')
                     def.credential = obj.credential.trim().slice(0, 128);
                 if (obj.policy === 'relay' || obj.policy === 'direct')
                     def.policy = obj.policy;
+                if (typeof obj.expiresAt === 'number' && isFinite(obj.expiresAt))
+                    def.expiresAt = obj.expiresAt;
             }
         }
         catch (_) { }
@@ -653,6 +838,11 @@
     }
     function hasValidTurnUrl(url) {
         return /^turns?:[^/\s]+(?::\d+)?(?:\?.*)?$/i.test(url.trim());
+    }
+    function hasValidTurnCfg(cfg) {
+        if (cfg.urls && cfg.urls.length > 0)
+            return hasValidTurnUrl(cfg.urls[0]);
+        return hasValidTurnUrl(cfg.url);
     }
     function currentTagAndTrusted(pass) {
         var tagEl = document.getElementById('clantag');
@@ -681,9 +871,15 @@
         out.set(payload, 2);
         return out.buffer;
     }
+    function encodeTurnRequestFrame() {
+        return new Uint8Array([48, 6]).buffer;
+    }
     function buildController() {
         var connGen = 0;
         var turnCfg = null;
+        var serverTurnCfg = null;
+        var pendingTurnAction = null;
+        var pendingTurnTimer = null;
         var pendingOperation = -1;
         var availability = false;
         var listenAttempted = false;
@@ -694,6 +890,81 @@
         var boundButtons = new WeakSet();
         var prefMicFallback = false;
         var prefSpeakerFallback = true;
+        var tabId = Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+        var leaseTimer = null;
+        function clearTurnWait() {
+            pendingTurnAction = null;
+            if (pendingTurnTimer !== null) {
+                clearTimeout(pendingTurnTimer);
+                pendingTurnTimer = null;
+            }
+        }
+        function isActiveServerTurn(c) {
+            if (!c || !hasValidTurnCfg(c))
+                return false;
+            if (typeof c.expiresAt === 'number' && Date.now() >= c.expiresAt - 60000)
+                return false;
+            return true;
+        }
+        function writeMicLease(active) {
+            var util = window.lmUtil;
+            if (!util || typeof util.lsGet !== 'function' || typeof util.lsSet !== 'function')
+                return;
+            try {
+                if (!active) {
+                    var cur = util.lsGet(MIC_LEASE_KEY);
+                    if (cur && cur.indexOf(tabId + ':') === 0)
+                        util.lsSet(MIC_LEASE_KEY, '');
+                    return;
+                }
+                util.lsSet(MIC_LEASE_KEY, tabId + ':' + String(Date.now() + MIC_LEASE_TTL_MS));
+            }
+            catch (_) { }
+        }
+        function syncMicLease() {
+            if (mesh && mesh.mode === 'speak') {
+                writeMicLease(true);
+                if (leaseTimer === null) {
+                    leaseTimer = setInterval(function () {
+                        if (mesh && mesh.mode === 'speak')
+                            writeMicLease(true);
+                        else if (leaseTimer !== null) {
+                            clearInterval(leaseTimer);
+                            leaseTimer = null;
+                        }
+                    }, 4000);
+                    if (leaseTimer && typeof leaseTimer.unref === 'function') {
+                        leaseTimer.unref();
+                    }
+                }
+            }
+            else {
+                if (leaseTimer !== null) {
+                    clearInterval(leaseTimer);
+                    leaseTimer = null;
+                }
+                writeMicLease(false);
+            }
+        }
+        function anotherTabOwnsMicLease() {
+            var util = window.lmUtil;
+            if (!util || typeof util.lsGet !== 'function')
+                return false;
+            try {
+                var raw = util.lsGet(MIC_LEASE_KEY);
+                if (!raw)
+                    return false;
+                var sep = raw.indexOf(':');
+                if (sep <= 0)
+                    return false;
+                var owner = raw.slice(0, sep);
+                var exp = Number(raw.slice(sep + 1));
+                return owner !== tabId && isFinite(exp) && exp > Date.now();
+            }
+            catch (_) {
+                return false;
+            }
+        }
         function microphoneWanted() {
             return window.defaultmapsettings ? window.defaultmapsettings.voiceMicrophone === true : prefMicFallback;
         }
@@ -717,7 +988,16 @@
         function ensureTurnCfg() {
             if (!turnCfg)
                 turnCfg = readTurnCfg();
+            if (hasValidTurnCfg(turnCfg))
+                return turnCfg;
+            if (isActiveServerTurn(serverTurnCfg))
+                return serverTurnCfg;
             return turnCfg;
+        }
+        function requestServerTurnCfg() {
+            if (!relayReady())
+                return false;
+            return sendVoiceFrame(encodeTurnRequestFrame());
         }
         function sendVoiceFrame(buf) {
             var ws = window.ogarioWS;
@@ -734,8 +1014,9 @@
                 var iceServers = [];
                 if (!relayOnly)
                     iceServers.push({ urls: DEFAULT_STUN_URL });
-                if (hasValidTurnUrl(cfg.url)) {
-                    var turn = { urls: cfg.url };
+                if (hasValidTurnCfg(cfg)) {
+                    var urls = cfg.urls && cfg.urls.length ? cfg.urls.slice() : cfg.url;
+                    var turn = { urls: urls };
                     if (cfg.username)
                         turn.username = cfg.username;
                     if (cfg.credential)
@@ -757,8 +1038,8 @@
             },
             sendSignal: function (sig) {
                 if (sig.epoch !== (mesh.roster ? mesh.roster.epoch : ''))
-                    return;
-                sendVoiceFrame(encodeSignalFrame(sig));
+                    return false;
+                return sendVoiceFrame(encodeSignalFrame(sig));
             },
             isRelayOnly: function () {
                 var cfg = ensureTurnCfg();
@@ -769,6 +1050,7 @@
                 return !!(app && typeof app.isChatNickMuted === 'function' && nick && app.isChatNickMuted(0, nick));
             },
             onUpdate: function () {
+                syncMicLease();
                 renderHud();
             },
             onMicEnded: stopMicrophone,
@@ -781,14 +1063,36 @@
             if (window.toastr && msg)
                 window.toastr.warning(esc(msg));
         }
-        function preflightPrivacy(pass, interactive) {
+        function preflightPrivacy(pass, interactive, waitKind) {
             var cfg = ensureTurnCfg();
             var trusted = currentTagAndTrusted(pass);
             var relayOnly = cfg.policy === 'relay' || !trusted;
-            if (relayOnly && !hasValidTurnUrl(cfg.url)) {
-                if (interactive)
+            if (relayOnly && !hasValidTurnCfg(cfg)) {
+                if (waitKind && relayReady() && requestServerTurnCfg()) {
+                    clearTurnWait();
+                    pendingTurnAction = waitKind;
+                    var t = setTimeout(function () {
+                        if (pendingTurnTimer !== t)
+                            return;
+                        pendingTurnTimer = null;
+                        var kind = pendingTurnAction;
+                        pendingTurnAction = null;
+                        if (kind === 'mic')
+                            warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                    }, 1500);
+                    if (t && typeof t.unref === 'function') {
+                        t.unref();
+                    }
+                    pendingTurnTimer = t;
+                }
+                else if (interactive) {
                     warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                }
                 return false;
+            }
+            if (relayOnly && serverTurnCfg && isActiveServerTurn(serverTurnCfg) &&
+                typeof serverTurnCfg.expiresAt === 'number' && Date.now() >= serverTurnCfg.expiresAt - 600000) {
+                requestServerTurnCfg();
             }
             if (!relayOnly) {
                 var consented = false;
@@ -819,11 +1123,15 @@
             if (!speakerWanted() || !availability || mesh.mode !== 'off' ||
                 pendingOperation === mesh.operation || restorePending || listenAttempted || !relayReady())
                 return;
+            if (!preflightPrivacy(mesh.passphrase, interactive, 'listen'))
+                return;
             listenAttempted = true;
-            if (preflightPrivacy(mesh.passphrase, interactive))
-                mesh.listen();
+            mesh.listen();
+            if (mesh.mode === 'off')
+                listenAttempted = false;
         }
         function stopMicrophone() {
+            clearTurnWait();
             pendingOperation = -1;
             restorePending = false;
             ++restoreGeneration;
@@ -832,11 +1140,13 @@
                 mesh.listen();
             else
                 mesh.leave();
+            syncMicLease();
             rememberMic(false);
             renderHud();
             maybeListen(false);
         }
         function startMicrophone(interactive) {
+            clearTurnWait();
             if (mesh.mode === 'speak' || pendingOperation === mesh.operation)
                 return;
             if (!relayReady()) {
@@ -844,7 +1154,7 @@
                     warn(tr('lmx.vr.relayUnavailable'));
                 return;
             }
-            if (!preflightPrivacy(mesh.passphrase, interactive)) {
+            if (!preflightPrivacy(mesh.passphrase, interactive, interactive ? 'mic' : undefined)) {
                 if (!interactive)
                     rememberMic(false);
                 return;
@@ -860,6 +1170,7 @@
                 if (pendingOperation !== op)
                     return;
                 pendingOperation = -1;
+                syncMicLease();
                 rememberMic(mesh.mode === 'speak');
                 if (mesh.mode === 'off')
                     listenAttempted = false;
@@ -891,10 +1202,17 @@
         function onRoomReady() {
             setOutput();
             renderHud();
-            if (!relayReady() || !microphoneWanted() || restoreAttempted ||
+            if (!relayReady())
+                return;
+            maybeListen(false);
+            if (!microphoneWanted() || restoreAttempted ||
                 mesh.mode === 'speak' || pendingOperation === mesh.operation)
                 return;
             restoreAttempted = true;
+            if (anotherTabOwnsMicLease()) {
+                maybeListen(false);
+                return;
+            }
             // A remembered preference must not grant microphone permission on a new browser/device.
             var op = mesh.operation;
             if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
@@ -970,14 +1288,43 @@
                     7: 'lmx.vr.signalFailed'
                 };
                 warn(tr(msgMap[code] || 'lmx.vr.signalFailed'));
-                if (code === 1 || code === 2 || code === 3 || code === 6) {
+                if (code === 1 || code === 2 || code === 3 || code === 6 || !mesh.membershipConfirmed) {
+                    clearTurnWait();
                     pendingOperation = -1;
                     var wasSpeaking = mesh.mode === 'speak';
                     mesh.reset();
+                    syncMicLease();
                     if (wasSpeaking)
                         rememberMic(false);
                 }
                 renderHud();
+            }
+            else if (sub === 6) {
+                try {
+                    var parsedTurn = JSON.parse(utf8Decode(raw.subarray(2)));
+                    if (parsedTurn && typeof parsedTurn === 'object') {
+                        var validUrls = normalizeTurnUrls(parsedTurn.url, parsedTurn.urls);
+                        if (validUrls.length > 0 && typeof parsedTurn.username === 'string' && typeof parsedTurn.credential === 'string') {
+                            serverTurnCfg = {
+                                url: validUrls[0],
+                                urls: validUrls,
+                                username: parsedTurn.username.trim().slice(0, 128),
+                                credential: parsedTurn.credential.trim().slice(0, 128),
+                                policy: 'direct',
+                                expiresAt: typeof parsedTurn.expiresAt === 'number' && isFinite(parsedTurn.expiresAt) ? parsedTurn.expiresAt : undefined
+                            };
+                            var resumeKind = pendingTurnAction;
+                            clearTurnWait();
+                            if (resumeKind === 'mic')
+                                startMicrophone(true);
+                            else if (resumeKind === 'listen') {
+                                listenAttempted = false;
+                                maybeListen(false);
+                            }
+                        }
+                    }
+                }
+                catch (_) { }
             }
         }
         function onTransportReset(kind, pktGen) {
@@ -987,6 +1334,9 @@
                 if (kind === 'transport')
                     connGen = pktGen + 1;
             }
+            if (kind === 'transport')
+                serverTurnCfg = null;
+            clearTurnWait();
             pendingOperation = -1;
             availability = false;
             listenAttempted = false;
@@ -994,26 +1344,31 @@
             restorePending = false;
             ++restoreGeneration;
             mesh.reset();
+            syncMicLease();
             renderHud();
         }
         function renderHud() {
-            function renderButton(id, iconId, on, busy, labelKey, icon) {
+            function renderButton(id, iconId, on, confirmed, busy, labelKey, icon) {
                 var btn = document.getElementById(id);
                 var glyph = document.getElementById(iconId);
                 if (!btn || !glyph)
                     return;
                 glyph.className = 'fa ' + icon;
-                btn.style.opacity = on ? '1' : '.45';
+                btn.style.opacity = on ? (confirmed ? '1' : '.65') : (busy ? '.65' : '.45');
                 var label = tr(labelKey) + ' · ' + tr(on ? 'misc.mobile.powerOn' : 'misc.mobile.powerOff');
-                btn.setAttribute('aria-pressed', String(on));
+                btn.setAttribute('aria-pressed', String(on && confirmed));
                 btn.setAttribute('aria-busy', String(busy));
                 btn.setAttribute('aria-label', label);
                 btn.setAttribute('title', label);
+                if (btn.getAttribute('data-original-title') != null) {
+                    btn.setAttribute('data-original-title', label);
+                }
             }
             var on = mesh.mode === 'speak';
-            var pending = pendingOperation === mesh.operation || restorePending;
-            renderButton('VoiceBtn', 'VoiceMicIcon', on, pending, 'lmx.vr.microphone', on ? 'fa-microphone' : 'fa-microphone-slash');
-            renderButton('VoiceSpeakerBtn', 'VoiceSpeakerIcon', speakerWanted(), false, 'lmx.vr.speaker', speakerWanted() ? 'fa-volume-up' : 'fa-volume-off');
+            var confirmed = on && mesh.membershipConfirmed;
+            var pending = pendingOperation === mesh.operation || restorePending || (on && !mesh.membershipConfirmed);
+            renderButton('VoiceBtn', 'VoiceMicIcon', on, confirmed, pending, 'lmx.vr.microphone', on ? 'fa-microphone' : 'fa-microphone-slash');
+            renderButton('VoiceSpeakerBtn', 'VoiceSpeakerIcon', speakerWanted(), true, false, 'lmx.vr.speaker', speakerWanted() ? 'fa-volume-up' : 'fa-volume-off');
         }
         function mountHud() {
             function bind(id, action) {
@@ -1036,13 +1391,19 @@
         function bindSuppression() {
             if (typeof window.addEventListener !== 'function')
                 return;
-            window.addEventListener('blur', function () { mesh.setInputSuppressed(true); });
+            window.addEventListener('blur', function () {
+                if (mesh.txState.pushToTalk)
+                    mesh.setInputSuppressed(true);
+            });
             window.addEventListener('focus', function () { mesh.setInputSuppressed(false); });
             document.addEventListener('visibilitychange', function () {
-                if (document.hidden)
-                    mesh.setInputSuppressed(true);
-                else
+                if (document.hidden) {
+                    if (mesh.txState.pushToTalk)
+                        mesh.setInputSuppressed(true);
+                }
+                else {
                     mesh.setInputSuppressed(false);
+                }
             });
             document.addEventListener('focusin', function (ev) {
                 var t = ev.target;
@@ -1050,9 +1411,16 @@
                     mesh.setPttHeld(false);
                 }
             });
-            document.addEventListener('pointerdown', function () { if (speakerWanted() && mesh.playbackBlocked)
-                mesh.retryPlayback(); });
-            window.addEventListener('pagehide', function () { pendingOperation = -1; mesh.leave(); });
+            var unlockPlayback = function () { if (speakerWanted() && mesh.playbackBlocked)
+                mesh.retryPlayback(); };
+            document.addEventListener('pointerdown', unlockPlayback);
+            document.addEventListener('keydown', unlockPlayback);
+            window.addEventListener('pagehide', function () {
+                clearTurnWait();
+                pendingOperation = -1;
+                mesh.leave();
+                syncMicLease();
+            });
         }
         return {
             mesh: mesh,

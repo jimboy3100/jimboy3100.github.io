@@ -84,7 +84,9 @@
         });
         $('.team-top-menu').mousedown(function () { return false; });
         $('#message-menu').append('<a href="#" class="chatbox-hide icon-close" style="float:right;">X</a>');
-        $('.chatbox-hide').click(function () {
+        $('.chatbox-hide').click(function (e) {
+            if (e && typeof e.preventDefault === 'function')
+                e.preventDefault();
             $('#message-box').css('display', 'none');
         });
         window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -107,7 +109,12 @@
         }
         function indicator(on) {
             $('.voice-start').css('background-color', on ? 'green' : '');
-            $('#VoiceBtn1').css('background-color', on ? 'green' : '');
+            if (typeof document.querySelectorAll === 'function') {
+                var btns = document.querySelectorAll('.voice-start');
+                for (var bi = 0; bi < btns.length; bi++) {
+                    btns[bi].setAttribute('aria-pressed', String(!!on));
+                }
+            }
             var tactical = document.getElementById('lm-voice-tactical-btn');
             if (tactical) {
                 tactical.classList.toggle('lm-active', on && !!once);
@@ -166,15 +173,41 @@
                     return;
                 voice.speakingSince = 0;
                 failsInRow = 0;
-                var textTo = event.results.item(0).item(0).transcript;
+                var results = event && event.results;
+                var row = results && (typeof results.item === 'function'
+                    ? results.item(0)
+                    : results[0]);
+                var alt = row && (typeof row.item === 'function'
+                    ? row.item(0)
+                    : row[0]);
+                var textTo = alt && alt.transcript != null ? String(alt.transcript).trim() : '';
+                if (!textTo)
+                    return;
                 if (once) {
                     var deliver = once.result;
                     voiceIdle();
-                    deliver(String(textTo));
+                    deliver(textTo);
                     return;
                 }
-                if (window.application && typeof window.application.sendChatMessage === 'function') {
-                    window.application.sendChatMessage(101, (cfg.prefix ? cfg.prefix + ' ' : '🎤 ') + textTo);
+                var line = (cfg.prefix ? cfg.prefix + ' ' : '🎤 ') + textTo;
+                var app = window.application;
+                var conn = window.legendmod;
+                var sent99 = false;
+                var tagEl = typeof document.getElementById === 'function' ? document.getElementById('clantag') : null;
+                var clantagEmpty = !tagEl || !String(tagEl.value || '').trim();
+                var gm = String((conn && conn.gameMode) || '');
+                var elTeam = !!(conn && conn.isLegendWorld && (!clantagEmpty || gm === ':teams' || gm === ':teams2'));
+                if (conn && !conn.integrity && conn.serverType !== 'sigmally' && conn.serverType !== 'senpa' &&
+                    clantagEmpty && !elTeam && typeof conn.isSocketOpen === 'function' &&
+                    conn.isSocketOpen() && app && typeof app.buildChat99View === 'function' &&
+                    typeof conn.sendMessage === 'function') {
+                    var v99 = app.buildChat99View(line);
+                    sent99 = conn.sendMessage(v99) !== false;
+                }
+                var sentRelay = !!(app && typeof app.sendChatMessage === 'function' && app.sendChatMessage(101, line) !== false);
+                var sentAt = !!(window.LMAgarTool && typeof window.LMAgarTool.sendChat === 'function' && window.LMAgarTool.sendChat(line, sentRelay || sent99));
+                if (!sentRelay && !sent99 && !sentAt && (app || conn) && window.toastr) {
+                    toastr.warning(_lmvoE('game1.chat.notConnected'));
                 }
             }, false);
             rec.addEventListener('end', function () {
@@ -186,7 +219,6 @@
                 }
                 recognition = undefined;
                 voice.speakingSince = 0;
-                indicator(false);
                 var scheduled = setTimeout(function () {
                     if (attempt !== activeAttempt || attemptTimer !== scheduled || !window.voiceStarted)
                         return;
@@ -273,8 +305,10 @@
         if (typeof window.SpeechRecognition === 'undefined') {
             console.warn('SpeechRecognition API is not supported in this browser.');
         }
-        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;">🎤</a>');
-        $('.voice-start').click(function () {
+        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;" aria-pressed="false" title="' + _lmvoE('settings.hk-voiceChat') + '">🎤</a>');
+        $('.voice-start').click(function (e) {
+            if (e && typeof e.preventDefault === 'function')
+                e.preventDefault();
             if (window.voiceStarted) {
                 voiceIdle();
                 return;
@@ -284,6 +318,7 @@
             activeAttempt = ++nextAttempt;
             fnRecognitionStart(activeAttempt);
         });
+        voiceStopDictation = voiceIdle;
         $('#og-options').append('<div id="voice-config" class="options-box voiceGroup"></div>');
         $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + escHtml(_lmvoT('lmx.vo.title')) + '</h5>');
         $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + escHtml(_lmvoT('lmx.vo.prefix')) + '</span><input type="text" id="voice-prefix" maxlength="32" style="width:4em; float:none;"/></label>');
@@ -329,6 +364,7 @@
             observer.observe(observObj[0], { attributes: true, attributeFilter: ['style'] });
         }
     }
+    var voiceStopDictation = null;
     function waitForMessageBox() {
         if (document.getElementById('voice-prefix'))
             return;
@@ -336,7 +372,13 @@
             initializeVoiceChat();
             return;
         }
-        if (!document.body || typeof MutationObserver === 'undefined')
+        if (!document.body) {
+            if (typeof document.addEventListener === 'function') {
+                document.addEventListener('DOMContentLoaded', waitForMessageBox, { once: true });
+            }
+            return;
+        }
+        if (typeof MutationObserver === 'undefined')
             return;
         var obs = new MutationObserver(function () {
             if (document.getElementById('message-box')) {
@@ -418,6 +460,8 @@
             stopTeamReading();
             if (LM.voice && LM.voice.cancelOnce)
                 LM.voice.cancelOnce();
+            if (voiceStopDictation)
+                voiceStopDictation();
         });
     LM.voice.init = initializeVoiceChat;
     window._lmvoT = _lmvoT;

@@ -3164,7 +3164,7 @@ unnamedLeaderboard();
     const rPerm = makePerInstanceVoice();
     rPerm.click();
     rPerm.fireInst(0, 'error', { error: 'not-allowed' });
-    const permCleared = rPerm.c.voiceStarted === null && rPerm.css['.voice-start background-color'] === '' && rPerm.css['#VoiceBtn1 background-color'] === '' && rPerm.warns.indexOf('lmx.vo.micBlocked') !== -1;
+    const permCleared = rPerm.c.voiceStarted === null && rPerm.css['.voice-start background-color'] === '' && !('#VoiceBtn1 background-color' in rPerm.css) && rPerm.warns.indexOf('lmx.vo.micBlocked') !== -1;
     check('#146 RA-15-02: stop + immediate restart ignores stale attempt callbacks; not-allowed clears green UI without end event', stopRestartOk && permCleared, JSON.stringify({ stopRestartOk, permCleared, sent: r2.sent, css: rPerm.css }));
     /* #179 A06 V01 + RA-15-02: SpeechRecognition constructor throw stays caught/idle, and natural end + stale retry timer cannot corrupt newer run */
     {
@@ -3242,6 +3242,70 @@ unnamedLeaderboard();
         (instN[0].on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: 'ghost' }) }) } }));
         (instN[1].on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: 'live' }) }) } }));
         check('#179 A06 V01/RA-15-02: throwing SpeechRecognition ctor is caught safely and stale retry/result callbacks cannot hit new run', ctorCaughtOk && instN.length === 2 && sentN.join() === '🎤 live', JSON.stringify({ ctorCaughtOk, instCount: instN.length, sentN }));
+        /* #192 VR-03/06: solo FFA opcode 99 fallback when relay cannot send, empty transcript ignored,
+         * continuous end does not clear green indicator, and VoiceBtn/VoiceMicIcon remain untouched */
+        const sent99Views = [];
+        const voiceBtnMock = { untouched: 'yes' };
+        let preventCalled = false;
+        const cssSolo = {};
+        const clicksSolo = {};
+        const timersSolo = [];
+        const instSolo = [];
+        function RecSolo() {
+            const inst = { on: {} };
+            instSolo.push(inst);
+            this.lang = '';
+            this.start = () => { };
+            this.abort = () => { };
+            this.addEventListener = (t, f) => { (inst.on[t] = inst.on[t] || []).push(f); };
+        }
+        const cSolo = {
+            console: { log() { }, warn() { }, error() { } },
+            $: (s) => {
+                const key = String(s);
+                const o = {
+                    length: key === '#og-settings' ? 0 : 1,
+                    mousedown: () => o, append: () => o, blur: () => o, change: () => o, is: () => false, val: () => '',
+                    click: (f) => { if (f)
+                        clicksSolo[key] = f; return o; },
+                    css: (k, val) => { if (val !== undefined)
+                        cssSolo[key + ' ' + k] = val; return o; }
+                };
+                return o;
+            },
+            LM: {},
+            SpeechRecognition: RecSolo,
+            legendmod: {
+                integrity: false, serverType: 'agario', isLegendWorld: false, gameMode: ':ffa',
+                isSocketOpen: () => true,
+                sendMessage: (v) => { sent99Views.push(v); return true; }
+            },
+            application: {
+                sendChatMessage: () => false,
+                buildChat99View: (line) => {
+                    const b = new ArrayBuffer(2 + line.length * 2);
+                    new DataView(b).setUint8(0, 99);
+                    return new DataView(b);
+                }
+            },
+            document: { getElementById: (id) => (id === 'message-box' ? {} : id === 'VoiceBtn' ? voiceBtnMock : null) },
+            localStorage: { getItem: () => null, setItem() { } },
+            setTimeout: (f) => { timersSolo.push(f); return timersSolo.length; },
+            clearTimeout() { },
+            toastr: { warning() { }, info() { } },
+            lmT: (k) => k,
+            MutationObserver: function () { return { observe() { }, disconnect() { } }; }
+        };
+        cSolo.window = cSolo;
+        vm.createContext(cSolo);
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), cSolo, { filename: 'voice-chat.js' });
+        clicksSolo['.voice-start']({ preventDefault: () => { preventCalled = true; } });
+        (instSolo[0].on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: '   ' }) }) } }));
+        const emptyIgnored = sent99Views.length === 0;
+        (instSolo[0].on['result'] || []).forEach((f) => f({ results: { item: () => ({ item: () => ({ transcript: 'go left' }) }) } }));
+        (instSolo[0].on['end'] || []).forEach((f) => f());
+        const greenKeptOnEnd = cssSolo['.voice-start background-color'] === 'green';
+        check('#192 VR-03/06: .voice-start prevents anchor navigation, sends FFA op99 when relay is down, ignores blank transcripts, and leaves VoiceBtn untouched', preventCalled && emptyIgnored && sent99Views.length === 1 && sent99Views[0].getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock.untouched === 'yes' && !('#VoiceBtn1 background-color' in cssSolo), JSON.stringify({ preventCalled, emptyIgnored, sent99: sent99Views.length, greenKeptOnEnd, cssSolo }));
     }
 }
 /* The team command menu (right-click: Attack, Fight, Run, gui-context-chat.js openContextMenu, the real code)

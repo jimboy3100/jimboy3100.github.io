@@ -388,7 +388,12 @@ window.lmApplyLanguagePack = function () {
     $("#VideoSkinsQuick").attr("data-original-title", Languageletter354);
     $("#MiniScripts").attr("data-original-title", Languageletter355);
     $("#OpenuserScripts").text(Languageletter356);
-    $("#VoiceBtn").attr("data-original-title", Languageletter357);
+    if (window.LM && window.LM.voice && typeof window.LM.voice.roomInit === 'function') {
+        window.LM.voice.roomInit();
+    }
+    else {
+        $("#VoiceBtn").attr("data-original-title", window.lmT ? window.lmT('lmx.vr.microphone') : Languageletter357);
+    }
     $("#donationbtn").attr("data-original-title", Languageletter358);
     $("#opennamechars").attr("data-original-title", Languageletter359);
     $("#MorefpsText").text(Languageletter361);

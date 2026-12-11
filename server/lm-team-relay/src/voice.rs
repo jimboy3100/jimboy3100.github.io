@@ -8,10 +8,175 @@ pub const MAX_VOICE_PARTICIPANTS: usize = 20;
 pub const MAX_VOICE_SIGNAL_BYTES: usize = 16 * 1024;
 pub const MAX_VOICE_WS_BYTES: usize = 24 * 1024;
 pub const MAX_VOICE_PASS_BYTES: usize = 128;
+pub const TURN_TTL_SECS: u64 = 21_600;
 const MAX_SDP_BYTES: usize = 14 * 1024;
 const MAX_CANDIDATE_BYTES: usize = 2048;
 const VOICE_SIGNAL_BURST: f64 = 48.0;
 const VOICE_SIGNAL_REFILL_PER_SEC: f64 = 24.0;
+
+#[derive(Clone, Debug)]
+pub struct TurnProvisioner {
+    pub secret: Vec<u8>,
+    pub urls: Vec<String>,
+}
+
+impl TurnProvisioner {
+    pub fn from_raw(secret: &str, urls_csv: &str) -> Option<Self> {
+        let s = secret.trim();
+        if s.is_empty() {
+            return None;
+        }
+        let urls: Vec<String> = urls_csv
+            .split(',')
+            .map(|u| u.trim())
+            .filter(|u| {
+                !u.is_empty()
+                    && u.len() <= 256
+                    && (u.starts_with("turn:") || u.starts_with("turns:"))
+                    && !u.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+            })
+            .map(ToString::to_string)
+            .collect();
+        if urls.is_empty() {
+            return None;
+        }
+        Some(Self {
+            secret: s.as_bytes().to_vec(),
+            urls,
+        })
+    }
+
+    pub fn build_config_json(&self, pid: u32, now_unix_secs: u64) -> String {
+        let expires_secs = now_unix_secs.saturating_add(TURN_TTL_SECS);
+        let username = format!("{expires_secs}:lm{pid}");
+        let mac = hmac_sha1(&self.secret, username.as_bytes());
+        let credential = base64_encode(&mac);
+        let mut out = String::with_capacity(192);
+        out.push_str("{\"urls\":[");
+        for (idx, u) in self.urls.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            json_escape(u, &mut out);
+        }
+        out.push_str("],\"username\":");
+        json_escape(&username, &mut out);
+        out.push_str(",\"credential\":");
+        json_escape(&credential, &mut out);
+        out.push_str(",\"expiresAt\":");
+        out.push_str(&expires_secs.saturating_mul(1000).to_string());
+        out.push('}');
+        out
+    }
+}
+
+pub fn sha1_digest(data: &[u8]) -> [u8; 20] {
+    let mut h0: u32 = 0x6745_2301;
+    let mut h1: u32 = 0xEFCD_AB89;
+    let mut h2: u32 = 0x98BA_DCFE;
+    let mut h3: u32 = 0x1032_5476;
+    let mut h4: u32 = 0xC3D2_E1F0;
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut padded = Vec::with_capacity(data.len() + 72);
+    padded.extend_from_slice(data);
+    padded.push(0x80);
+    while padded.len() % 64 != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in padded.chunks_exact(64) {
+        let mut w = [0u32; 80];
+        for i in 0..16 {
+            let j = i * 4;
+            w[i] = u32::from_be_bytes([chunk[j], chunk[j + 1], chunk[j + 2], chunk[j + 3]]);
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
+        for (i, &wi) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A82_7999u32),
+                20..=39 => (b ^ c ^ d, 0x6ED9_EBA1u32),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDCu32),
+                _ => (b ^ c ^ d, 0xCA62_C1D6u32),
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(wi);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h0 = h0.wrapping_add(a);
+        h1 = h1.wrapping_add(b);
+        h2 = h2.wrapping_add(c);
+        h3 = h3.wrapping_add(d);
+        h4 = h4.wrapping_add(e);
+    }
+
+    let mut out = [0u8; 20];
+    out[0..4].copy_from_slice(&h0.to_be_bytes());
+    out[4..8].copy_from_slice(&h1.to_be_bytes());
+    out[8..12].copy_from_slice(&h2.to_be_bytes());
+    out[12..16].copy_from_slice(&h3.to_be_bytes());
+    out[16..20].copy_from_slice(&h4.to_be_bytes());
+    out
+}
+
+pub fn hmac_sha1(key: &[u8], data: &[u8]) -> [u8; 20] {
+    let mut key_block = [0u8; 64];
+    if key.len() > 64 {
+        let hashed = sha1_digest(key);
+        key_block[..20].copy_from_slice(&hashed);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5Cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+    let mut inner = Vec::with_capacity(64 + data.len());
+    inner.extend_from_slice(&ipad);
+    inner.extend_from_slice(data);
+    let inner_hash = sha1_digest(&inner);
+    let mut outer = [0u8; 84];
+    outer[..64].copy_from_slice(&opad);
+    outer[64..].copy_from_slice(&inner_hash);
+    sha1_digest(&outer)
+}
+
+pub fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(((b1 & 0x0F) << 2) | (b2 >> 6)) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(b2 & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VoiceMode {
@@ -770,5 +935,34 @@ mod tests {
         let large_sig = format!(r#"{{"epoch":"v3","peer":"p2_9","description":{{"type":"offer","sdp":"{escaped_sdp}"}}}}"#);
         assert!(large_sig.len() < MAX_VOICE_SIGNAL_BYTES);
         assert!(parse_and_validate_signal(&large_sig).is_some());
+    }
+
+    #[test]
+    fn turn_rest_hmac_and_config_json() {
+        // RFC 2202 test case 2: key = "Jefe", data = "what do ya want for nothing?"
+        let mac = hmac_sha1(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(
+            mac,
+            [
+                0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
+                0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79,
+            ]
+        );
+        assert_eq!(base64_encode(&mac), "7/zfauXrL6LSdBbV8YTfnCWafHk=");
+
+        let prov = TurnProvisioner::from_raw(
+            "unit-secret",
+            "turns:api.legendmod.ml:5349?transport=tcp, turn:api.legendmod.ml:3478?transport=udp",
+        )
+        .unwrap();
+        let json = prov.build_config_json(42, 1_700_000_000);
+        let expected_user = format!("{}:lm42", 1_700_000_000 + TURN_TTL_SECS);
+        let expected_cred = base64_encode(&hmac_sha1(b"unit-secret", expected_user.as_bytes()));
+        assert!(json.contains("\"urls\":[\"turns:api.legendmod.ml:5349?transport=tcp\",\"turn:api.legendmod.ml:3478?transport=udp\"]"));
+        assert!(json.contains(&format!("\"username\":\"{expected_user}\"")));
+        assert!(json.contains(&format!("\"credential\":\"{expected_cred}\"")));
+        assert!(json.contains(&format!("\"expiresAt\":{}", (1_700_000_000 + TURN_TTL_SECS) * 1000)));
+        assert!(TurnProvisioner::from_raw("", "turn:api.legendmod.ml:3478").is_none());
+        assert!(TurnProvisioner::from_raw("s", "https://not-turn.example").is_none());
     }
 }

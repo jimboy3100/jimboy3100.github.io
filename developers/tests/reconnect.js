@@ -8388,6 +8388,155 @@ pending.push((async () => {
         const resetOnClose = LMv._room.mesh.mode === 'off' && LMv._room.mesh.peers.size === 0 && !m.capture.track;
         check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied, and relay.close() resets active voice', defaultsCorrect && deltaBlockedOp48 && pubMicDenied && activeBeforeClose && resetOnClose);
     })());
+    pending.push((async () => {
+        /* #192 VR-01..VR-06: continuous mic survives tab blur/hidden, auto-TURN [48,6] unlocks public relay-only,
+         * server roster confirms mic UI, failed peer recovers with backoff */
+        const docListeners = {};
+        const winListeners = {};
+        const createdEls = [];
+        const fakePeersCreated = [];
+        const buttonClicks = new Map();
+        const makeEl = (tag) => {
+            const el = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k, v) { this.attrs.set(k, v); },
+                getAttribute(k) { return this.attrs.get(k) ?? null; },
+                append(...nodes) { this.children.push(...nodes); },
+                appendChild(n) { this.children.push(n); return n; },
+                pause() { }, remove() { }, play: async () => { }, addEventListener(kind, fn) {
+                    if (kind === 'click')
+                        buttonClicks.set(this, () => fn({ preventDefault() { }, stopPropagation() { } }));
+                }
+            };
+            createdEls.push(el);
+            return el;
+        };
+        const fakeBody = makeEl('body');
+        const fakeTag = { value: '' };
+        const mic = makeEl('button');
+        mic.id = 'VoiceBtn';
+        const micIcon = makeEl('i');
+        micIcon.id = 'VoiceMicIcon';
+        const speaker = makeEl('button');
+        speaker.id = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i');
+        speakerIcon.id = 'VoiceSpeakerIcon';
+        const prefs = { voiceMicrophone: false, voiceSpeaker: true };
+        class FakePc2 {
+            constructor(cfg) {
+                this.iceConnectionState = 'new';
+                this.connectionState = 'new';
+                this.remoteDescription = null;
+                this.localDescription = null;
+                this.onicecandidate = null;
+                this.ontrack = null;
+                this.onconnectionstatechange = null;
+                this.oniceconnectionstatechange = null;
+                this.sender = { track: null, replaceTrack: async (t) => { this.sender.track = t; } };
+                this.rec = { config: cfg, closed: false, candidates: [], pc: this };
+                fakePeersCreated.push(this.rec);
+            }
+            addTransceiver() { return { sender: this.sender }; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d) {
+                this.localDescription = { ...d, toJSON: () => ({ type: d.type, sdp: d.sdp }) };
+            }
+            async setRemoteDescription(d) { this.remoteDescription = d; }
+            async addIceCandidate(c) { this.rec.candidates.push(c); }
+            async getStats() { return new Map(); }
+            close() { this.rec.closed = true; }
+        }
+        const p2 = page(false);
+        Object.assign(p2.win, {
+            RTCPeerConnection: FakePc2,
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: p2.relay,
+            defaultmapsettings: prefs,
+            lmSettingSet(k, v) { prefs[k] = v; return true; },
+            lmUtil: { lsGet: () => null, lsSet() { } },
+            navigator: {
+                permissions: { query: async () => ({ state: 'granted' }) },
+                mediaDevices: {
+                    async getUserMedia() {
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() { } };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener(ev, fn) { (winListeners[ev] || (winListeners[ev] = [])).push(fn); }
+        });
+        Object.assign(p2.win.document, {
+            readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
+            getElementById: (id) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            createElement: makeEl,
+            addEventListener(ev, fn) { (docListeners[ev] || (docListeners[ev] = [])).push(fn); }
+        });
+        const s0 = p2.made[0];
+        p2.open(s0);
+        p2.recv(s0, '0092100000');
+        p2.relay.send(new Uint8Array([43, 2]).buffer);
+        const s3 = p2.made[1];
+        p2.open(s3);
+        p2.recv(s3, '0057000000');
+        p2.recv(s3, '01');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p2.win);
+        const LMv2 = p2.win.LM.voice;
+        const m = LMv2._room.mesh;
+        const press = (b) => buttonClicks.get(b)();
+        const mkRosterHex = (ep, rev, active, selfId, peers) => {
+            const payload = new TextEncoder().encode(JSON.stringify({ epoch: ep, revision: rev, self: selfId, active, phase: active ? 'active' : 'suspended', trusted: false, peers }));
+            const b = new Uint8Array(2 + payload.length);
+            b[0] = 48;
+            b[1] = 2;
+            b.set(payload, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        const turnJson = JSON.stringify({
+            urls: ['turns:api.legendmod.ml:5349?transport=tcp', 'turn:api.legendmod.ml:3478?transport=udp'],
+            username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm87',
+            credential: 'testHmacCred=',
+            expiresAt: Date.now() + 3600000
+        });
+        const turnBytes = new TextEncoder().encode(turnJson);
+        const turnFrame = new Uint8Array(2 + turnBytes.length);
+        turnFrame[0] = 48;
+        turnFrame[1] = 6;
+        turnFrame.set(turnBytes, 2);
+        p2.recv(s3, Buffer.from(turnFrame).toString('hex'));
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        const unconfirmedBusy = m.mode === 'speak' && !m.membershipConfirmed &&
+            mic.attrs.get('aria-busy') === 'true' && mic.style.opacity === '.65';
+        (winListeners.blur || []).forEach((fn) => fn());
+        p2.win.document.hidden = true;
+        (docListeners.visibilitychange || []).forEach((fn) => fn());
+        const tabSwitchUnmuted = !m.txState.inputSuppressed && m.capture.track.enabled === true;
+        p2.win.document.hidden = false;
+        (docListeners.visibilitychange || []).forEach((fn) => fn());
+        (winListeners.focus || []).forEach((fn) => fn());
+        p2.recv(s3, mkRosterHex('v192', 1, true, 'p3_1', [{ id: 'p3_1', mode: 'speak', nick: 'Me' }, { id: 'p3_2', mode: 'speak', nick: 'Mate' }]));
+        await new Promise((r) => setTimeout(r, 10));
+        const confirmedSolid = m.membershipConfirmed &&
+            mic.attrs.get('aria-busy') === 'false' && mic.style.opacity === '1';
+        const turnRec = fakePeersCreated[0];
+        const autoTurnApplied = !!turnRec && turnRec.config.iceTransportPolicy === 'relay' &&
+            Array.isArray(turnRec.config.iceServers) && turnRec.config.iceServers.length === 1 &&
+            turnRec.config.iceServers[0].credential === 'testHmacCred=';
+        if (turnRec) {
+            turnRec.pc.connectionState = 'failed';
+            turnRec.pc.onconnectionstatechange?.();
+        }
+        p2.fire(800);
+        await new Promise((r) => setTimeout(r, 10));
+        const recoveredPeer = fakePeersCreated.length === 2 && m.peers.has('p3_2');
+        press(mic);
+        const micOffClean = !m.capture.track && !prefs.voiceMicrophone;
+        p2.relay.close();
+        check('#192 VR-01/02/04/05: open-mic ignores tab blur/hidden, [48,6] TURN enables public relay-only, roster confirms HUD, and failed peer recovers', unconfirmedBusy && tabSwitchUnmuted && confirmedSolid && autoTurnApplied && recoveredPeer && micOffClean, JSON.stringify({ unconfirmedBusy, tabSwitchUnmuted, confirmedSolid, autoTurnApplied, recoveredPeer, peers: fakePeersCreated.length, micOffClean }));
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,
