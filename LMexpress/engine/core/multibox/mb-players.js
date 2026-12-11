@@ -707,8 +707,8 @@ window.lmMbRemoveUnit = lmMbRemoveUnit;
 /** The prompt of step 3 of a unit's login (spect/mb-login.js lmMbLoginMayAsk, owner 2026-12-11): one
  * unit at a time is asked for the other provider's login; tokenSlot is the slot asked last. Another
  * slot is refused only while that unit's prompt is open (window.MultiPending, its login wait): one
- * popup or click notice at a time. Who is asked first (the lowest slot without an account, once per
- * arena) is decided by lmMbLoginMayAsk; one account on two sockets is kept out by the bank's
+ * popup or click notice at a time. Who is asked (P2 only, once per arena) is decided by
+ * lmMbLoginMayAsk; one account on two sockets is kept out by the bank's
  * reservation (lmMbAccUser), not here. A unit without a slot (older spect.js) asks as before.
  * @param {LmMbUnit | null | undefined} sp @returns {boolean} */
 function lmMbTokenSlot(sp) {

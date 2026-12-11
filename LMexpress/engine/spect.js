@@ -574,12 +574,13 @@ class Spect {
          *   2. a free saved account of the bank (Settings > MultiBox, localStorage lmMbAccounts; not P1's,
          *      not another live unit's), valid or silently refreshed (one refresh at a time): reserved
          *      (acc.unit) before it is sent; any unit P2-P6, and while one is free nobody is asked;
-         *   3. asked (lmMbLoginAsk): only the lowest-slot unit still without an account (normally P2),
+         *   3. asked (lmMbLoginAsk): only P2 (owner 2026-12-11), when steps 1-2 gave it nothing,
          *      once per arena, one prompt at a time (lmMbTokenSlot), the provider P1 does not play with;
          *      the popup with user activation, else the click notice; a library still loading is waited
          *      for 6 s at most, then a guest with a notice that can still log it in on this socket. The
          *      answer is saved to the bank, reserved and sent on this socket ("taken": a guest);
-         *   4. a guest: P3-P6 quietly, P2 after its one prompt (declined, cancelled or timed out).
+         *   4. a guest: P3-P6 quietly (never a popup or click notice), P2 after its one prompt
+         *      (declined, cancelled or timed out).
          * A token goes only to agar.io's game socket (sendAccessToken) and stays in this browser; a refused
          * one is dropped (_lm102 -> lmMbAccRefused) and a removal frees its account (lmMbAccLive). A token
          * that expires during a life does not end it: the next socket's hello decides again. */

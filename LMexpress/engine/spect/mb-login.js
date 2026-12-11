@@ -130,7 +130,7 @@ function MultiTokenReady(spector, fromLogin) {
  * hello (spect.js getTheOppositeSocialToken), the account it had before (a reconnect) or a free one
  * (not P1's, not another live unit's): with a valid token at once, else after a silent refresh
  * (Google: One Tap with the saved e-mail as login hint; Facebook: the SDK's status, when that account
- * is the browser's Facebook session). With none, the lowest-slot unit without an account is asked,
+ * is the browser's Facebook session). With none, P2 alone is asked (P3-P6 play as guests),
  * once per arena (lmMbLoginAsk below; on agar.io's own page, which has no silent Google refresh, a saved
  * Google account's click notice: lmMbAccAskClick), and the answer is saved here too; else a guest.
  * The order of these steps is spect.js getTheOppositeSocialToken's.
@@ -591,8 +591,8 @@ function lmMbLoginAskClick(unit, provider) {
     return true;
 }
 /* ---- Step 3 of a unit socket's login: asked (spect.js getTheOppositeSocialToken) -------------------
- * Only when the bank had nothing for it (steps 1-2, lmMbAccLogin), and only the lowest-slot unit still
- * without an account (normally P2), once per arena (the server it plays on: a decline, a cancel or a
+ * Only when the bank had nothing for it (steps 1-2, lmMbAccLogin), and only P2 (owner 2026-12-11: "only
+ * P2 ever be asked"; P3-P6 never see a popup or a click notice, also not a saved Google account's), once per arena (the server it plays on: a decline, a cancel or a
  * wait that ran out is not asked again there; a new arena asks again), one prompt at a time
  * (lmMbTokenSlot, window.MultiPending). The provider is the one P1 does not play with (never P1's
  * account; on agar.io's page no Google for a unit while P1 plays with Google: gapi.auth2 holds one user).
@@ -623,23 +623,17 @@ function lmMbLoginReady(provider) {
     var gBtn = typeof document !== 'undefined' ? document.getElementById('gplusLogin') : null;
     return !!gBtn && typeof window._lmGoogleLoginReady === 'function' && window._lmGoogleLoginReady();
 }
-/** @param {Spect} unit @returns {boolean} unit may be asked now (step 3): on agar.io (a token goes nowhere else), not
- * asked in this arena yet, no lower slot's unit still without an account (it is asked first), no other
+/** @param {Spect} unit @returns {boolean} unit may be asked now (step 3): P2 only (a unit without a slot, an older
+ * spect.js, is P2 too), on agar.io (a token goes nowhere else), not asked in this arena yet, no other
  * unit's prompt open (one at a time: tokenSlot) */
 function lmMbLoginMayAsk(unit) {
+    if (unit.slotId && unit.slotId !== 2)
+        return false;
     if (!unit.integrity || (_lmMbLoginArena && _lmMbLoginArena === lmMbLoginArenaOf(unit)))
         return false;
     var mp = window.MultiPending;
     if (mp && mp !== unit && mp._lmPendBound())
         return false;
-    var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
-    if (reg && unit.slotId >= 2) {
-        for (var s = 2; s < unit.slotId; s++) {
-            var o = reg.slots[s];
-            if (o && !o._lmRemoved && !o.closedByUser && !o.accessTokenSent)
-                return false;
-        }
-    }
     return typeof lmMbTokenSlot !== 'function' || lmMbTokenSlot(unit);
 }
 /** @param {Spect} unit @param {'google' | 'facebook'} provider */

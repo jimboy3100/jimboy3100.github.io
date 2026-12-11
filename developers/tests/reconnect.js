@@ -5312,7 +5312,7 @@ pending.push((async () => {
 /* #136 DEP-05 and owner report 2026-12-11 (BUG 2): the one login decision of a unit's socket (the real
  * spect.js getTheOppositeSocialToken, spect/unit-spawn.js, spect/mb-login.js and mb-players.js
  * lmMbTokenSlot over a registry of slots): 1. its own saved account, 2. a free one of the bank (reserved
- * before it is sent), 3. asked: the lowest-slot unit without an account, once per arena, one prompt at a
+ * before it is sent), 3. asked: P2 only (owner 2026-12-11), once per arena, one prompt at a
  * time, a sign-in library still loading waited for 6 s at most, 4. a guest. P1 here plays with Facebook:
  * the units' login is Google. Fails on the old code (a Google library not ready: P2 a guest at once with a
  * console line only; P3 took the login P2 never had). */
@@ -5464,7 +5464,7 @@ pending.push((async () => {
         p2.getTheOppositeSocialToken();
         const p3Before = s.log.length;
         p3.getTheOppositeSocialToken();
-        check('BUG 2 login: a free saved account of the bank logs P2 in (reserved before it is sent, nobody asked); P3 never gets that account (P3, now the lowest unit without one, is the one asked)', s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log[1] === 'click' && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0, JSON.stringify({ log: s.log }));
+        check('BUG 2 login: a free saved account of the bank logs P2 in (reserved before it is sent, nobody asked); P3 never gets that account and, the bank empty for it, plays as a quiet guest (only P2 is ever asked)', s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log.slice(1).join() === 'P3 spawn:hello' && s.toasts.length === 0 && s.ctx.MultiPending === null && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0, JSON.stringify({ log: s.log }));
     }
 })();
 /* Saved multibox accounts (spect/mb-login.js, the real file): while a forced refresh of the main Google login
