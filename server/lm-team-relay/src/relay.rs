@@ -34,7 +34,7 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 enum ConnectionEnd {
     Health,
@@ -1556,6 +1556,24 @@ async fn accept_connection(
     Ok(Some((ws_stream, guard)))
 }
 
+async fn write_messages<S>(
+    sink: &mut S,
+    rx: &mut mpsc::Receiver<Message>,
+    deadline: Duration,
+) -> ConnectionEnd
+where
+    S: futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
+{
+    while let Some(msg) = rx.recv().await {
+        match tokio::time::timeout(deadline, sink.send(msg)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => return ConnectionEnd::WriteError,
+            Err(_) => return ConnectionEnd::WriteTimeout,
+        }
+    }
+    ConnectionEnd::QueueClosed
+}
+
 async fn handle_tcp_connection(
     stream: TcpStream,
     peer_addr: SocketAddr,
@@ -1605,16 +1623,7 @@ async fn handle_tcp_connection(
                 }
             }
         };
-        let writer = async {
-            while let Some(msg) = rx.recv().await {
-                match tokio::time::timeout(WRITE_TIMEOUT, ws_sink.send(msg)).await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(_)) => return ConnectionEnd::WriteError,
-                    Err(_) => return ConnectionEnd::WriteTimeout,
-                }
-            }
-            ConnectionEnd::QueueClosed
-        };
+        let writer = write_messages(&mut ws_sink, &mut rx, WRITE_TIMEOUT);
         tokio::select! {
             _ = shutdown_requested(&mut stop) => ConnectionEnd::Shutdown,
             reason = reader => reason,
@@ -2367,6 +2376,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn writer_returns_on_error_or_deadline() {
+        use tokio_tungstenite::tungstenite::Error;
+
+        let (tx, mut rx) = mpsc::channel(1);
+        tx.try_send(Message::Binary(Bytes::from_static(&[1]))).unwrap();
+        let mut stalled = Box::pin(futures_util::sink::unfold((), |(), _msg: Message| {
+            std::future::pending::<Result<(), Error>>()
+        }));
+        assert_eq!(
+            write_messages(&mut stalled, &mut rx, Duration::from_millis(20)).await,
+            ConnectionEnd::WriteTimeout
+        );
+
+        tx.try_send(Message::Binary(Bytes::from_static(&[1]))).unwrap();
+        let mut broken = Box::pin(futures_util::sink::unfold((), |(), _msg: Message| async {
+            Err::<(), Error>(Error::ConnectionClosed)
+        }));
+        assert_eq!(
+            write_messages(&mut broken, &mut rx, Duration::from_secs(1)).await,
+            ConnectionEnd::WriteError
+        );
+    }
+
+    #[tokio::test]
     async fn registration_owner_releases_indexes_on_cancel() {
         let state = Arc::new(RelayState::with_admin_key(None));
         let st = Arc::clone(&state);
@@ -2419,11 +2452,44 @@ mod tests {
         tokio::time::timeout(SHUTDOWN_TIMEOUT + Duration::from_secs(1), server)
             .await.unwrap().unwrap();
 
-        let g = state.inner.lock().unwrap();
-        assert_eq!(g.active_connections, 0);
-        assert!(g.clients.is_empty() && g.per_ip.is_empty());
-        assert!(g.rooms.is_empty() && g.servers.is_empty());
-        assert_eq!(g.termination_counts[ConnectionEnd::Shutdown as usize], 1);
+        {
+            let g = state.inner.lock().unwrap();
+            assert_eq!(g.active_connections, 0);
+            assert!(g.clients.is_empty() && g.per_ip.is_empty());
+            assert!(g.rooms.is_empty() && g.servers.is_empty());
+            assert_eq!(g.termination_counts[ConnectionEnd::Shutdown as usize], 1);
+        }
+        drop(ws);
+
+        // A restarted relay accepts a fresh connection and emits the same
+        // greeting. On Unix verify reuse of the same listening address.
+        let listener = if cfg!(unix) {
+            TcpListener::bind(addr).await.unwrap()
+        } else {
+            TcpListener::bind("127.0.0.1:0").await.unwrap()
+        };
+        let addr = listener.local_addr().unwrap();
+        let restarted = Arc::new(RelayState::with_admin_key(None));
+        let st = Arc::clone(&restarted);
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(serve_until(listener, st, async {
+            let _ = stop_rx.await;
+        }));
+        let (mut ws, _) = connect_async(format!("ws://{addr}/team-ws")).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await[0], 0);
+        assert_eq!(read_bin(&mut ws).await, vec![1]);
+        ws.send(Message::Binary(build_write9("srv", "shutdown").into()))
+            .await.unwrap();
+        ws.send(Message::Binary(vec![246, 2, 0, 0, 0].into())).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await, vec![247, 2, 0, 0, 0]);
+        assert_eq!(restarted.health().connections, 1);
+        assert_eq!(restarted.health().rooms, 1);
+        drop(ws);
+        stop_tx.send(()).unwrap();
+        tokio::time::timeout(SHUTDOWN_TIMEOUT + Duration::from_secs(1), server)
+            .await.unwrap().unwrap();
+        assert_eq!(restarted.health().connections, 0);
+        assert_eq!(restarted.health().rooms, 0);
     }
 
     #[tokio::test]
