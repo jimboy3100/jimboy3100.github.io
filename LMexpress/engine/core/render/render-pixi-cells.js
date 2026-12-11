@@ -4554,11 +4554,13 @@
             /* q: the unit disc position (y down, as the world), k: how much of the light (less on a skin) */
             var fn = `
                 vec3 lm25Sphere(vec3 rgb, vec2 q, float k) {
+                    /* polynomial terms only (no sqrt, pow or normalize: dense scenes are fill bound):
+                     * the light from the upper left, darker towards the rim, a soft highlight */
                     float r2 = min(dot(q, q), 1.0);
-                    vec3 n = vec3(q.x, -q.y, sqrt(1.0 - r2));
-                    float diffuse = max(dot(n, vec3(-0.4511, 0.5514, 0.7018)), 0.0);
-                    float shine = pow(max(dot(n, vec3(-0.2445, 0.2989, 0.9224)), 0.0), 24.0);
-                    vec3 lit = rgb * (0.58 + 0.47 * diffuse) + vec3(0.16 * shine);
+                    float shade = 0.84 + 0.20 * dot(q, vec2(-0.55, -0.68)) + 0.10 * (1.0 - r2) - 0.22 * r2 * r2;
+                    vec2 h = q - vec2(-0.36, -0.42);
+                    float shine = max(0.0, 1.0 - 5.0 * dot(h, h));
+                    vec3 lit = rgb * shade + vec3(0.16 * shine * shine);
                     return mix(rgb, clamp(lit, 0.0, 1.0), k);
                 }
                 void main()`;
