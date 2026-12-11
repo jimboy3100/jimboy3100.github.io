@@ -116,6 +116,7 @@ function lmWorldChatLookup(map: LmFrameView['_chatLookup'], now: number, myNick:
     var lastSentNick = app.lastSentNick;
     var showOwn = defaultmapsettings.showChatMyOwn;
     var ch = app.chatHistory, i, line;
+    var lang = defaultmapsettings.showChatTranslation ? String(window.userLanguage || '').split('-')[0] : '';
     for (i = ch.length - 1; i >= 0; i--) {
         line = ch[i];
         if (!(now - line.time < 15000)) break;
@@ -128,7 +129,7 @@ function lmWorldChatLookup(map: LmFrameView['_chatLookup'], now: number, myNick:
                 !msg.includes('Legend.Mod&?player=')) {
                 var isSelf = (line.nick === myNick || line.nick === lastSentNick);
                 if (!isSelf || showOwn) {
-                    map.set(line.nick, line);
+                    map.set(line.nick, lang && line.cellTranslation?.lang === lang ? line.cellTranslation.line : line);
                 }
             }
         }

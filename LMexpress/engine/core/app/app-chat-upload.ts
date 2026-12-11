@@ -505,20 +505,24 @@
                     }
                     /* The on-cell text is bounded and wrapped once at receipt. The original
                      * message and HTML remain unchanged in the chat history. */
-                    var cellText = (cellReaction || rawText).replace(/\s+/g, ' ').trim();
-                    if (cellText.length > 32) {
-                        var chars = Array.from(cellText.slice(0, 256));
-                        if (chars.length > 32) {
-                            var cut = 32;
-                            for (var j = 31; j >= 20; j--) {
-                                if (/\s/.test(chars[j]!)) { cut = j; break; }
+                    function fitCellText(text: string): string {
+                        var cellText = text.replace(/\s+/g, ' ').trim();
+                        if (cellText.length > 32) {
+                            var chars = Array.from(cellText.slice(0, 256));
+                            if (chars.length > 32) {
+                                var cut = 32;
+                                for (var j = 31; j >= 20; j--) {
+                                    if (/\s/.test(chars[j]!)) { cut = j; break; }
+                                }
+                                var second = chars.slice(cut).join('').trim();
+                                var tail = Array.from(second);
+                                if (tail.length > 32) second = tail.slice(0, 31).join('') + '\u2026';
+                                cellText = chars.slice(0, cut).join('').trim() + '\n' + second;
                             }
-                            var second = chars.slice(cut).join('').trim();
-                            var tail = Array.from(second);
-                            if (tail.length > 32) second = tail.slice(0, 31).join('') + '\u2026';
-                            cellText = chars.slice(0, cut).join('').trim() + '\n' + second;
                         }
+                        return cellText;
                     }
+                    var cellText = fitCellText(cellReaction || rawText);
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
@@ -549,7 +553,23 @@
                             'rp': _lmRpS,
                             'rpi': _lmRpI
                         });
-                        if (_lmRep) _lmRep.line = this.chatHistory[this.chatHistory.length - 1] || null;
+                        var cellLine = this.chatHistory[this.chatHistory.length - 1];
+                        if (_lmRep) _lmRep.line = cellLine || null;
+                        /* Same translator as the chat box, including its shared request cache.
+                         * Never wait for translation or translate replay, attachments or links. */
+                        var tr = window.LM && window.LM.i18n;
+                        var dst = String(window.userLanguage || '').split('-')[0];
+                        if (cellLine && !cellLine.noBubble && !cellReaction && _lmChatSource !== 'replay' &&
+                            defaultmapsettings.showChat && defaultmapsettings.showChatTranslation &&
+                            dst && tr && tr.translateIncoming && !/https?:|\[(?:img|yt)\]/i.test(rawText)) {
+                            var pendingLine = cellLine;
+                            void tr.translateIncoming(rawText, dst).then(function (translated) {
+                                if (!translated || Date.now() - pendingLine.time < 0 || Date.now() - pendingLine.time >= 15000 ||
+                                    !defaultmapsettings.showChatTranslation ||
+                                    String(window.userLanguage || '').split('-')[0] !== dst) return;
+                                pendingLine.cellTranslation = { lang: dst, line: { ...pendingLine, cellText: fitCellText(translated) } };
+                            }).catch(function () { });
+                        }
                         this.chatHistory.length > window.chatLimit && this.chatHistory.shift();
                         /* highlight a line that mentions my nick (only a fixed class is added; the
                          * text stays escaped as before) */

@@ -653,6 +653,7 @@ interface LmI18nModule {
     findUserLang?: () => void;
     startTranslating?: (_lmTry?: number) => void;
     translateMessage?: (targetNode: Element, bb: string, msgNode?: Element) => void;
+    translateIncoming?: (text: string, targetLang: string) => Promise<string | null>;
     translateOutgoing?: (targetLang: string, text: string) => Promise<string>;
     parseOutgoing?: (text: unknown) => { lang: string, body: string } | null; /* a typed "/fr text" line, else null */
 }

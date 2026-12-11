@@ -2495,7 +2495,7 @@ async function incomingTranslation(): Promise<void> {
     let observe: ((list: Array<{ addedNodes: unknown[] }>) => void) | null = null;
     const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
     const ctx: Record<string, unknown> = {
-        console, setTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
+        console, setTimeout, clearTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
         MutationObserver: function (fn: (list: Array<{ addedNodes: unknown[] }>) => void) { observe = fn; return { observe() { } }; },
         Translator: { create: () => Promise.resolve({ translate: (t: string) => Promise.resolve('EN(' + t + ')') }) },
         LanguageDetector: { create: () => Promise.resolve({ detect: (t: string) => { detected.push(t); return Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]); } }) },
@@ -2516,6 +2516,53 @@ async function incomingTranslation(): Promise<void> {
     check('incoming translation: a line with a link or an emoticon is translated whole',
         detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent),
         JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
+    const api = (ctx.LM as { i18n: { translateIncoming(t: string, dst: string): Promise<string | null> } }).i18n;
+    const before = detected.length;
+    const p = api.translateIncoming('buenos dias', 'en');
+    const q = api.translateIncoming('buenos dias', 'en');
+    const result = await p;
+    check('incoming cell translation: concurrent DOM and cell request can share one job and cached result',
+        p === q && result === 'EN(buenos dias)' && await q === result &&
+        await api.translateIncoming('buenos dias', 'en') === result && detected.length === before + 1);
+    const b = boot();
+    const settings = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
+    const c = b.ctx as unknown as { LM: { i18n?: typeof api }; userLanguage: string };
+    c.LM.i18n = api; c.userLanguage = 'en'; settings.showChatTranslation = true;
+    b.app.displayChatMessage('12:00', 101, 9, 'Cid: buenos dias');
+    check('cell translation: original immediately available before asynchronous completion', b.bubbles().get('Cid')?.message === 'buenos dias');
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    const cellText = () => (b.bubbles().get('Cid') as { cellText?: string } | undefined)?.cellText;
+    check('cell translation: translated display, raw message preserved', cellText() === result && b.bubbles().get('Cid')?.message === 'buenos dias');
+    settings.showChatTranslation = false;
+    check('cell translation: disabling setting restores original immediately', cellText() === 'buenos dias');
+    settings.showChatTranslation = true; c.userLanguage = 'el';
+    check('cell translation: language switch does not reuse an old translation', cellText() === 'buenos dias');
+
+    /* A hung browser job must not retain an unlimited number of waiting chat callbacks
+     * or admit more than eight jobs. Advance the deadline deterministically. */
+    const deadlines: Array<() => void> = [];
+    let jobs = 0;
+    let finish!: (value: string) => void;
+    const stalled: Record<string, unknown> = {
+        console, setTimeout: (cb: () => void) => { deadlines.push(cb); return deadlines.length; }, clearTimeout() {},
+        Translator: { create: async () => ({ translate: () => { jobs++; return new Promise<string>(resolve => { if (jobs === 1) finish = resolve; }); } }) },
+        LanguageDetector: { create: async () => ({ detect: async () => [{ confidence: 1, detectedLanguage: 'es' }] }) }
+    };
+    stalled.window = stalled; stalled.self = stalled;
+    vm.createContext(stalled); vm.runInContext(code, stalled);
+    const stalledApi = (stalled.LM as { i18n: typeof api }).i18n;
+    const requests = Array.from({ length: 8 }, (_, i) => stalledApi.translateIncoming('message ' + i, 'en'));
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    check('incoming cell translation: admission bounded to eight outstanding browser jobs',
+        jobs === 8 && deadlines.length === 8 && await stalledApi.translateIncoming('overflow', 'en') === null);
+    deadlines.forEach(deadline => deadline());
+    check('incoming cell translation: deadline releases every waiting caller but retains outstanding job limit',
+        (await Promise.all(requests)).every(v => v === null) && await stalledApi.translateIncoming('overflow', 'en') === null &&
+        await stalledApi.translateIncoming('message 0', 'en') === null && jobs === 8);
+    finish('translated');
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    check('incoming cell translation: late settlement caches result without changing expired callers',
+        await stalledApi.translateIncoming('message 0', 'en') === 'translated' && jobs === 8);
 }
 
 /* enterChatMessage "/fr text": every copy of the line (chat 99 to the game server, the relay, AgarTool) is
@@ -3535,7 +3582,7 @@ async function a06ChatAndClipboardGuards(): Promise<void> {
             get scrollTop() { return scroll; }, set scrollTop(v: number) { scroll = v; }
         };
         const tCtx: Record<string, unknown> = {
-            console, userLanguage: 'fr', defaultmapsettings: { showChatTranslation: true },
+            console, setTimeout, clearTimeout, userLanguage: 'fr', defaultmapsettings: { showChatTranslation: true },
             document: { createElement: () => ({ style: {} }) },
             Translator: { create: async () => ({ translate: () => { started(); return new Promise<string>((r) => { finish = r; }); } }) },
             LanguageDetector: { create: async () => ({ detect: async () => [{ confidence: 1, detectedLanguage: 'en' }] }) }

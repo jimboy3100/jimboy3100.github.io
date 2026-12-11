@@ -785,7 +785,7 @@
             if (hw < 60) hw = 60;
             var full = false, ce = c.lmChatLine ? c.lmChatLine() : null;
             if (ce) {
-                if (c._lmChatAt === ce.time && c._lmChatW! > 0) {
+                if (c._lmChatAt === ce.time && (!ce.cellText || c._lmChatText === ce.cellText) && c._lmChatW! > 0) {
                     hw = Math.max(hw, c._lmChatW! * 0.55 + 4);
                     hh = Math.max(hh, Math.abs(c._lmChatDy!) + 1.2 * c._lmChatH!);
                 } else {
@@ -815,7 +815,7 @@
                             if (mctx) {
                                 var dsc = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
                                 mctx.font = (dsc ? dsc.massFontWeight : 'normal') + ' 10px ' + lmLabelFamily(dsc ? dsc.massFontFamily : null);
-                                m10 = mctx.measureText(ce.message).width;
+                                m10 = mctx.measureText(ce.cellText || ce.message).width;
                             }
                         } catch (measureError) { m10 = -1; }
                     }
