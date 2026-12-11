@@ -2545,6 +2545,7 @@ interface DrawRender {
     /* nick -> its chat line (showChat) */
     /* nick -> its newest chat or command line of the last 15 s (application.chatHistory / commandHistory) */
     _chatLookup: Map<string, { time: number; [key: string]: unknown }>;
+    _chatAnchors?: Map<string, LmCell | null>;
     _drawSettings: Record<string, unknown>;
     _elEntranceAlpha: number;
     _elEntranceRotation: number;

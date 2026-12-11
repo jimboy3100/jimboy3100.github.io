@@ -152,6 +152,69 @@ function boot(lang) {
         }
     };
 }
+/* The actual frame selector, including distinct owners and the renderer's
+ * visible-copy policy. No network or browser session is required. */
+{
+    const b = boot();
+    b.app.displayChatMessage('10:00', 101, 1, 'Me: hello');
+    b.app.displayChatMessage('10:00', 101, 7, 'Me: other');
+    check('own bubble provenance is based on sender id, not nickname', b.app.chatHistory[0].ownCellChat === true && b.app.chatHistory[1].ownCellChat === false);
+    const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100 };
+    const owner = {}, otherOwner = {};
+    const voice = { speakingSince: 1000 };
+    const win = { legendmod: lm, voiceStarted: true, LM: { voice }, multiboxPlayerEnabled: 0, _lmReplayQuiet: 0 };
+    const settings = { showChat: true, showChatMyOwn: true };
+    const ctx = vm.createContext({ window: win, defaultmapsettings: settings,
+        getActiveSpect: () => owner, lmMbUnitValid: () => true,
+        _lmMbOwnLive: (c) => !!c && c.live === true });
+    const helpers = ['lmWorldChatCellOwner', 'lmWorldChatBetterAnchor'].map(n => mainAst.symbol(n)).join('\n');
+    const fn = vm.runInContext(helpers + '\n' + mainAst.symbol('lmWorldChatAnchors') + '\nlmWorldChatAnchors', ctx);
+    const c = (id, size, extra = {}) => ({ id, size, targetNick: 'Me', x: 0, y: 0, isInView: () => true, ...extra });
+    const a = c(1, 80, { isPlayerCell: true }), bigger = c(2, 120, { isPlayerCell: true }), offscreen = c(3, 500, { isPlayerCell: true, x: 300, isInView: () => false }), enemy = c(4, 600), stale = c(8, 900, { isPlayerCell: true }), multi = c(5, 150, { live: true, _lmOwner: owner }), multiSplit = c(6, 90, { live: true, _lmOwner: owner }), multiOther = c(7, 200, { live: true, _lmOwner: otherOwner }), proxy = c(9, 170, { _lmOwnProxy: multi });
+    const map = new Map([['Me', { ownCellChat: true }]]);
+    const anchors = new Map();
+    fn(map, anchors, [a, bigger, offscreen, enemy, stale]);
+    check('own split: select largest visible live piece, ignoring same-nick enemies and stale ownership', anchors.get('Me') === bigger);
+    fn(map, anchors, [a, { ...bigger, invisible: true }, offscreen]);
+    check('hidden and offscreen pieces do not take a visible bubble', anchors.get('Me') === a);
+    fn(map, anchors, [multi, multiSplit, proxy]);
+    check('multibox: current owner and visible proxy share one bubble', anchors.get('Me') === proxy);
+    fn(map, anchors, [multi, multiSplit, multiOther]);
+    check('same nick on separate local units retains legacy display', !anchors.has('Me'));
+    fn(map, anchors, [enemy, stale]);
+    check('own message with no verified live cell does not attach to an enemy', anchors.has('Me') && anchors.get('Me') === null);
+    fn(new Map([['Me', { ownCellChat: false }]]), anchors, [a, bigger]);
+    check('unverified remote lines are not grouped; old anchors cleared', !anchors.has('Me'));
+    const voiceFn = vm.runInContext(mainAst.symbol('lmWorldVoiceIndicator') + '\nlmWorldVoiceIndicator', ctx);
+    const voiceMap = new Map();
+    const frame = (cells, now = 1100, chat) => {
+        voiceMap.clear();
+        anchors.clear();
+        if (chat)
+            voiceMap.set('Me', { message: chat });
+        voiceFn(voiceMap, anchors, cells, now);
+    };
+    frame([a, bigger, enemy, multiOther]);
+    check('voice marker uses the active main owner, not a larger same-name cell', voiceMap.get('Me')?.voiceActivity === true && anchors.get('Me') === bigger);
+    win.multiboxPlayerEnabled = 2;
+    frame([a, bigger, enemy, multi, multiOther, proxy]);
+    check('voice marker follows the selected multibox owner and proxy', anchors.get('Me') === proxy);
+    frame([multi, proxy], 1100, 'real message');
+    check('voice marker never replaces a real chat message', voiceMap.get('Me')?.message === 'real message' && !anchors.size);
+    settings.showChatMyOwn = false;
+    frame([multi]);
+    const hidden = !voiceMap.size;
+    settings.showChatMyOwn = true;
+    win._lmReplayQuiet = 1;
+    frame([multi]);
+    const replay = !voiceMap.size;
+    win._lmReplayQuiet = 0;
+    frame([multi], 61000);
+    const expired = !voiceMap.size;
+    voice.speakingSince = 0;
+    frame([multi]);
+    check('voice marker clears for settings, replay, timeout and stopped speech', hidden && replay && expired && !voiceMap.size);
+}
 const label = (lang) => i18n.t('pkg.z2.unnamedSender', null, lang);
 check('the label is in the language packs (English and Greek differ)', label() && label() !== 'pkg.z2.unnamedSender' && label('el') && label('el') !== label());
 {
@@ -2209,7 +2272,49 @@ const msgText = (html) => {
     b.app.displayChatMessage('12:00', 102, 9, 'Cid: help me :)');
     b.app.displayChatMessage('12:00', 102, 10, 'Dan: go left');
     const map = b.bubbles();
-    check('emoticon command: no bubble with the <img> markup over the sender (a plain command keeps its bubble)', (b.box[0] || '').indexOf('class="emoticon"') > 0 && !map.has('Cid') && !!map.get('Dan') && map.get('Dan').message === 'go left', JSON.stringify({ cid: map.get('Cid'), dan: map.get('Dan'), box: b.box }));
+    check('emoticon command: raw history retained, Unicode on-cell text, no markup; plain command unchanged', (b.box[0] || '').indexOf('class="emoticon"') > 0 && map.get('Cid')?.message === 'help me :)' &&
+        map.get('Cid')?.cellText === 'help me \u{1F642}' &&
+        !!map.get('Dan') && map.get('Dan').message === 'go left', JSON.stringify({ cid: map.get('Cid'), dan: map.get('Dan'), box: b.box }));
+    b.app.displayChatMessage('12:00', 101, 11, 'Eve: :D');
+    b.app.displayChatMessage('12:00', 102, 12, 'Frank: Need backup at A1!', null, null, true);
+    b.app.displayChatMessage('12:00', 101, 13, 'Gail: ' + 'word '.repeat(30));
+    const updated = b.bubbles();
+    check('on-cell reaction: known token retains raw message and gains Unicode display', updated.get('Eve')?.message === ':D' && updated.get('Eve')?.cellText === '\u{1F604}');
+    const frank = updated.get('Frank');
+    check('on-cell tactical command retains command provenance and urgency', frank?.command === true && frank.urgent === true);
+    const gail = updated.get('Gail');
+    check('on-cell long message: raw chat is preserved, display bounded to two lines', gail?.message === 'word '.repeat(30) && gail.cellText?.split('\n').length === 2 &&
+        gail.cellText.length <= 65);
+}
+/* Execute the shared production cell painter with a deterministic label raster.
+ * No browser/GPU required: check anchoring, fade, aspect ratio and alpha restoration. */
+{
+    const labelSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8');
+    const labelFn = fnFrom(labelSrc, 'this.drawChat = function').replace(/^this\.drawChat = /, '');
+    const draws = [];
+    let img = { width: 100, height: 14 };
+    const ctx = { globalAlpha: 0.8, drawImage(_img, x, y, w, h) {
+            draws.push({ x, y, w, h, alpha: this.globalAlpha });
+        } };
+    const cell = {
+        x: 50, y: 100, size: 100, margin: 20, scale: 1, massSize: 20, redrawChat: false,
+        chatCanvas: { setDrawing() { }, setFontSize() { }, setScale() { }, drawTxt() { return img; } }
+    };
+    const clock = { time: 1075 };
+    const paint = vm.runInNewContext('(' + labelFn + ')', {
+        LM: clock, window: { LM_DPR: 1 }, defaultSettings: { massColor: '#ffffff' }
+    });
+    paint.call(cell, ctx, { time: 1000, message: 'Help!', command: true });
+    const first = draws[0];
+    check('cell chat: command at 75 ms is half opaque, original anchor retained, alpha restored', first.x === 0 && first.y === 20 && first.w === 100 && first.h === 14 &&
+        Math.abs(first.alpha - 0.4) < 0.0001 && ctx.globalAlpha === 0.8);
+    paint.call(cell, ctx, { time: 1000, message: 'hello' });
+    check('cell chat: ordinary conversation retains original two-second fade', Math.abs(draws[1].alpha - 0.03) < 0.0001 && ctx.globalAlpha === 0.8);
+    img = { width: 500, height: 100 };
+    clock.time = 1500;
+    paint.call(cell, ctx, { time: 1000, message: 'long', cellText: 'long\\nmessage', command: true });
+    const fit = draws[2];
+    check('cell chat: long label fits diameter without stretching or changing anchor', fit.w === 200 && fit.h === 40 && fit.x === -50 && fit.y === 20 && ctx.globalAlpha === 0.8);
 }
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
  * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after
@@ -2982,6 +3087,29 @@ unnamedLeaderboard();
     r2.fireInst(1, 'result', { results: { item: () => ({ item: () => ({ transcript: 'fresh speech' }) }) } });
     const stopRestartOk = r2.instances.length === 2 && r2.instances[0].aborted === 1 && r2.instances[1].started === 1 &&
         r2.sent.join() === '🎤 fresh speech' && r2.c.voiceStarted === true && r2.css['.voice-start background-color'] === 'green';
+    const speaking = (v) => v.c.LM.voice.speakingSince;
+    const actual = makePerInstanceVoice();
+    actual.click();
+    const listeningOnly = speaking(actual) === 0;
+    actual.fireInst(0, 'speechstart');
+    const started = speaking(actual) > 0;
+    actual.fireInst(0, 'speechend');
+    const ended = speaking(actual) === 0;
+    actual.fireInst(0, 'speechstart');
+    actual.fireInst(0, 'audioend');
+    const audioEnded = speaking(actual) === 0;
+    actual.fireInst(0, 'speechstart');
+    actual.fireInst(0, 'error', { error: 'network' });
+    const errorEnded = speaking(actual) === 0;
+    actual.click();
+    actual.click();
+    actual.fireInst(0, 'speechstart');
+    const staleIgnored = speaking(actual) === 0;
+    actual.fireInst(1, 'speechstart');
+    actual.fireInst(0, 'speechend');
+    const currentUnaffected = speaking(actual) > 0;
+    actual.click();
+    check('voice activity is actual speech, cleared on terminal events, and scoped to current recognizer', listeningOnly && started && ended && audioEnded && errorEnded && staleIgnored && currentUnaffected && speaking(actual) === 0 && !actual.sent.length);
     const rPerm = makePerInstanceVoice();
     rPerm.click();
     rPerm.fireInst(0, 'error', { error: 'not-allowed' });

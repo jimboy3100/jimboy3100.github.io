@@ -455,7 +455,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     /* the game's own handlers of what packets do besides the world (chat, sounds, spawn, death, respawn,
      * menu) and its renderer's frame callback; lmReplayChatCut is new (missing in older cores) */
     const sideSrc = {
-        chat: cut4('        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand) {\n', '        displayUserList('),
+        chat: cut4('        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {\n', '        displayUserList('),
         /* playSound with its volume lookup (_lmSoundChannel), up to the next method; not the commented-out copy before it */
         sound: cut4('\n        playSound(audio) {\n', '        setFBIDs() {'),
         spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath() {\n'),

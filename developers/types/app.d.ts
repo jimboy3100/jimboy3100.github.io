@@ -18,7 +18,7 @@ type LmToastType = 'success' | 'info' | 'warning' | 'error';
 /* a line of chatHistory / commandHistory: raw nick and text for the canvas chat bubbles (message is
  * the parsed markup when it has any), nickHtml / messageHtml escaped for the chat box; noBubble: the
  * sender's cells are not known, a chat picture was taken out, or a command holds markup; rp / rpi: the Replay session and packet of a replayed line (-1: live) */
-type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; time: number; noBubble?: boolean; rp: number; rpi: number; count?: number };
+type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
 /* the group of one sender's repeated chat line (_lmChatRepeat): how often it came, when last, and the first
  * line's history entry, chat box row and popup that show the count (null: not shown or gone) */
 interface LmChatRepeat { count: number; at: number; line: LmChatLine | null; row: Element | null; toast: Element | null }
@@ -126,7 +126,7 @@ interface LmApplication {
     parseEmoticons(string: string): string;
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
-    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean): void;
+    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean, localOwn?: boolean): void;
     _lmChatRepeat(caseof: number, plId: LmChatUserId | null, nick: string, text: string, replay: boolean): LmChatRepeat | null;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;

@@ -12,6 +12,8 @@
     window._lmVoiceChatLoaded = true;
     /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.voice = LM.voice || {};
+    var voice = LM.voice;
+    voice.speakingSince = 0;
     /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmvoT(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
@@ -114,6 +116,7 @@
             recognition = undefined;
             activeAttempt = 0;
             window.voiceStarted = null;
+            voice.speakingSince = 0;
             indicator(false);
             if (old) {
                 try {
@@ -131,9 +134,21 @@
             if (cfg.lang && cfg.lang !== 'default') {
                 rec.lang = cfg.lang;
             }
+            // Listening alone is not evidence that the player is speaking.
+            rec.addEventListener('speechstart', function () {
+                if (ownsRun(attempt, rec))
+                    voice.speakingSince = Date.now();
+            }, false);
+            var speechIdle = function () {
+                if (ownsRun(attempt, rec))
+                    voice.speakingSince = 0;
+            };
+            rec.addEventListener('speechend', speechIdle, false);
+            rec.addEventListener('audioend', speechIdle, false);
             rec.addEventListener('result', function (event) {
                 if (!ownsRun(attempt, rec))
                     return;
+                voice.speakingSince = 0;
                 failsInRow = 0;
                 var textTo = event.results.item(0).item(0).transcript;
                 if (window.application && typeof window.application.sendChatMessage === 'function') {
@@ -144,6 +159,7 @@
                 if (!ownsRun(attempt, rec))
                     return;
                 recognition = undefined;
+                voice.speakingSince = 0;
                 indicator(false);
                 var scheduled = setTimeout(function () {
                     if (attempt !== activeAttempt || attemptTimer !== scheduled || !window.voiceStarted)
@@ -156,6 +172,7 @@
             rec.addEventListener('error', function (event) {
                 if (!ownsRun(attempt, rec))
                     return;
+                voice.speakingSince = 0;
                 if (event && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
                     voiceIdle();
                     if (window.toastr)

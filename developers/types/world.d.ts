@@ -117,7 +117,7 @@ interface LmLineSplitSettings { splits: number; delay: number; hold: number; }
 /* core/world/frame-step.js (checked): what the world frame step (lmWorldFrameStep) reads and writes
  * of the renderer (drawRender): the camera it moves (setView) and reads for the view box, and the
  * chat lookup it fills (lmWorldChatLookup) */
-type LmFrameView = Pick<DrawRender, 'setView' | 'camX' | 'camY' | 'scale' | 'canvasWidth' | 'canvasHeight' | '_chatLookup'>;
+type LmFrameView = Pick<DrawRender, 'setView' | 'camX' | 'camY' | 'scale' | 'canvasWidth' | 'canvasHeight' | '_chatLookup' | '_chatAnchors'>;
 /* core/world/frame-step.js: the fields of the connection the world frame step reads and writes */
 interface LmConnection {
     /* Date.now() of the last frame (lmWorldFrameStep); 0 before the first one */

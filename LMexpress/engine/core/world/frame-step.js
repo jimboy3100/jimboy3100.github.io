@@ -105,6 +105,8 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt) {
     if (prof)
         t = prof.recordPhase('compare', t);
     lmWorldChatLookup(view._chatLookup || (view._chatLookup = new Map()), now, myNick);
+    lmWorldChatAnchors(view._chatLookup, view._chatAnchors || (view._chatAnchors = new Map()), cells);
+    lmWorldVoiceIndicator(view._chatLookup, view._chatAnchors, cells, now);
     if (prof)
         prof.recordStep(prof.recordPhase('chat', t) - t0);
 }
@@ -162,5 +164,95 @@ function lmWorldChatLookup(map, now, myNick) {
             }
         }
     }
+}
+/* Only deduplicate a line whose sender is known to be this client. Remote
+ * chat packets do not identify their individual cells. Never group distinct
+ * players by a nickname, colour, mass or proximity alone.
+ * The current main-life IDs and live multibox ownership are authoritative.
+ * If several local units share a nick, the relay ID alone cannot distinguish
+ * them: retain the previous rendering for that ambiguous line. */
+function lmWorldChatAnchors(map, anchors, cells) {
+    anchors.clear();
+    for (var [nick, line] of map) {
+        if (line.ownCellChat === true)
+            anchors.set(nick, null);
+    }
+    if (!anchors.size)
+        return;
+    var lm = window.legendmod;
+    var owners = new Map();
+    var ambiguous = new Set();
+    for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !anchors.has(c.targetNick))
+            continue;
+        var owner = lmWorldChatCellOwner(c, lm);
+        if (!owner)
+            continue;
+        var previousOwner = owners.get(c.targetNick);
+        if (previousOwner && previousOwner !== owner) {
+            ambiguous.add(c.targetNick);
+            continue;
+        }
+        owners.set(c.targetNick, owner);
+        if (c.invisible === true || c._lmDrawNoText || !(c.size > 40) || !c.isInView())
+            continue;
+        var best = anchors.get(c.targetNick);
+        if (lmWorldChatBetterAnchor(c, best, lm))
+            anchors.set(c.targetNick, c);
+    }
+    for (var name of ambiguous)
+        anchors.delete(name);
+}
+function lmWorldChatCellOwner(c, lm) {
+    if (c.isPlayerCell && (lm._playerCellIDSet ? lm._playerCellIDSet.has(c.id) :
+        lm.playerCellIDs && lm.playerCellIDs.indexOf(c.id) !== -1))
+        return lm;
+    if (_lmMbOwnLive(c))
+        return c._lmOwner;
+    if (_lmMbOwnLive(c._lmOwnProxy))
+        return c._lmOwnProxy._lmOwner;
+    return null;
+}
+function lmWorldChatBetterAnchor(c, best, lm) {
+    // Prefer a centre inside the viewport, then the largest visible piece.
+    if (!best)
+        return true;
+    var centered = c.x >= lm.camMinX && c.x <= lm.camMaxX && c.y >= lm.camMinY && c.y <= lm.camMaxY;
+    var bestCentered = best.x >= lm.camMinX && best.x <= lm.camMaxX && best.y >= lm.camMinY && best.y <= lm.camMaxY;
+    return (centered && !bestCentered) || (centered === bestCentered &&
+        (c.size > best.size || (c.size === best.size && c.id < best.id)));
+}
+/* Speech-to-text only. The external voice room exposes no speaking identity.
+ * No relay traffic, history entry, recording or remote inference. A real chat
+ * line takes precedence. Anchor to the controlled unit, not to its nickname.
+ * The frame maps are rebuilt normally, so stopping speech removes the mark. */
+function lmWorldVoiceIndicator(map, anchors, cells, now) {
+    if (!defaultmapsettings.showChat || !defaultmapsettings.showChatMyOwn || !window.voiceStarted ||
+        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
+        return;
+    var voice = window.LM && window.LM.voice;
+    var since = voice && voice.speakingSince;
+    // Fail closed after a lost terminal event or a backwards wall-clock change.
+    if (!since || now < since || now - since >= 60000)
+        return;
+    var lm = window.legendmod;
+    var owner = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : lm;
+    if (!owner || (owner !== lm && !lmMbUnitValid(owner)))
+        return;
+    var best = null;
+    for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || c.invisible === true ||
+            c._lmDrawNoText || !(c.size > 40) || !c.targetNick || !c.isInView() ||
+            lmWorldChatCellOwner(c, lm) !== owner)
+            continue;
+        if (lmWorldChatBetterAnchor(c, best, lm))
+            best = c;
+    }
+    if (!best || map.has(best.targetNick))
+        return;
+    map.set(best.targetNick, { time: since, message: '\u{1F3A4}', voiceActivity: true });
+    anchors.set(best.targetNick, best);
 }
 window._lmCore_world_frame_step = true;
