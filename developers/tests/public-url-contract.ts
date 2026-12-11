@@ -37,7 +37,10 @@ const tools=require('../../lib/lm-knowledge-assistant.js') as {
     visualPatch(s:unknown,v:Record<string,unknown>):Record<string,boolean>;
     reviewHotkeyMap(raw:unknown,s:unknown):{rows:Array<{id:string;keys:string[];state:string}>;bound:number;ignored:number;chatMismatch:boolean;stickyMouse:boolean}|null;
     releaseVersion(v:unknown):number|null;
-    screenshotFileAllowed(type:string,size:number):boolean
+    screenshotFileAllowed(type:string,size:number):boolean;
+    discoverFeatures(s:unknown,g:string,q:string):Array<{id:string;name:string}>;
+    dailyFeatureId(ids:string[],day:number):string|undefined;
+    frameSummary(v:number[]):{count:number;duration:number;median:number;p95:number;slow:number;rate:number}|null
 };
 assert.equal(tools.interactiveAction('Open installation wizard')?.id,'install');
 assert.equal(tools.interactiveAction('Open theme designer')?.id,'theme');
@@ -51,6 +54,9 @@ assert.equal(tools.interactiveAction("Open visual settings lab")?.id,"visual");
 assert.equal(tools.interactiveAction("Review my hotkey bindings")?.id,"hotkeyReview");
 assert.equal(tools.interactiveAction("Open release notes")?.id,"releases");
 assert.equal(tools.interactiveAction("Open screenshot help")?.id,"screenshot");
+assert.equal(tools.interactiveAction("Open feature discovery")?.id,"discover");
+assert.equal(tools.interactiveAction("Open browser frame test")?.id,"frameTest");
+assert.equal(tools.interactiveAction("Open replay review coach")?.id,"replayCoach");
 assert.equal(tools.interactiveAction("Open practice coach")?.id,"practice");
 assert.equal(tools.interactiveAction("Open guided troubleshooting")?.id,"support");
 assert.equal(tools.interactiveAction('execute arbitrary JavaScript'),undefined);
@@ -71,6 +77,13 @@ for(const query of ['Do not configure my settings for maximum FPS','How do I opt
 assert(tools.followupActions('How do I install Legend Mod?').some(a=>a.id==='install'));
 assert.equal(tools.followupActions('capital of Antarctica').length,0);
 const settingSchema=JSON.parse(read('knowledge/settings.json'));
+const featureSchema=JSON.parse(read('knowledge/features.json'));
+assert(tools.discoverFeatures(featureSchema,'all','multibox').some(r=>r.id==='multibox'));
+assert(tools.discoverFeatures(featureSchema,'appearance','').some(r=>r.id==='themeworkshop'));
+assert.deepEqual(tools.discoverFeatures(featureSchema,'constructor',''),[]);
+assert.equal(tools.dailyFeatureId(['b','a','a'],2),'a');assert.equal(tools.dailyFeatureId([],2),undefined);
+assert.deepEqual(tools.frameSummary([10,10,20,20,60]),{count:5,duration:120,median:20,p95:60,slow:1,rate:41.7});
+assert.equal(tools.frameSummary([10,10,10,10,NaN]),null);assert.equal(tools.frameSummary([1000,1000,1000,1000,1000]),null);
 const controlsSchema=JSON.parse(read('knowledge/controls.json'));
 const hotkeyExport={ogarioHotkeys:{SPACE:'hk-split',Q:'hk-doubleSplit','MOUSE LEFT':'hk-split',ENTER:'hk-chatMessage','spec-messageKey':'ENTER','spec-freeSpectate':'Q',private:'private-value'},ogarioSettings:{stickyCell:true},legendSettings:{note1:'private-note'}};
 const reviewed=tools.reviewHotkeyMap(hotkeyExport,controlsSchema)!;
@@ -5052,7 +5065,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[0]!);
         assert.equal(toolsInTray().length,6);
         press(choiceList.children[choiceList.children.length-1]!);
-        assert.equal(toolsInTray().length,24);
+        assert.equal(toolsInTray().length,27);
         press(choiceList.children[choiceList.children.length-1]!);
         assert.equal(toolsInTray().length,6);
         for(let i=0;i<4;i++){press(headerTool);assert(launcher.hidden);press(headerTool);assert(!launcher.hidden);}
