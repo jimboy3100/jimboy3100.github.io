@@ -9,7 +9,6 @@ use bytes::{BufMut, Bytes, BytesMut};
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -23,6 +22,12 @@ const MAX_STRING_BYTES: usize = 256;
 const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 const SEND_QUEUE_CAP: usize = 128;
+const MAX_SNAPSHOT_FRAMES: usize = MAX_ROOM_SNAPSHOT_PEERS * 4;
+const CONTROL_TOKEN_RESERVE: f64 = 12.0;
+
+#[path = "outbound.rs"]
+mod outbound;
+use outbound::OutboundTx;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
 const TOKEN_BUCKET_CAP: f64 = 60.0;
 const TOKEN_BUCKET_REFILL_PER_SEC: f64 = 35.0;
@@ -42,11 +47,14 @@ impl RateBucket {
         }
     }
 
-    fn take(&mut self, now: Instant) -> bool {
+    fn take(&mut self, now: Instant, replaceable: bool) -> bool {
         let elapsed = now.saturating_duration_since(self.last_refill).as_secs_f64();
         self.tokens = (self.tokens + elapsed * TOKEN_BUCKET_REFILL_PER_SEC).min(TOKEN_BUCKET_CAP);
         self.last_refill = now;
-        if self.tokens >= 1.0 {
+        // Keep the existing aggregate budget. Routine position traffic cannot
+        // consume the last part of the burst budget needed by control records.
+        let floor = if replaceable { CONTROL_TOKEN_RESERVE } else { 0.0 };
+        if self.tokens >= floor + 1.0 {
             self.tokens -= 1.0;
             true
         } else {
@@ -60,7 +68,7 @@ struct ClientRecord {
     delta_pid: u32,
     tab_id: u16,
     ip: IpAddr,
-    tx: mpsc::Sender<Message>,
+    tx: OutboundTx,
     room: RoomKey,
     joined: bool,
     alive: bool,
@@ -179,7 +187,7 @@ impl RelayState {
         )
     }
 
-    fn try_register(&self, ip: IpAddr, tx: mpsc::Sender<Message>) -> Result<u32, StatusCode> {
+    fn try_register(&self, ip: IpAddr, tx: OutboundTx) -> Result<u32, StatusCode> {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if g.active_connections >= MAX_CONNECTIONS {
             g.rejected_capacity += 1;
@@ -242,8 +250,8 @@ impl RelayState {
     }
 
     fn unregister_client(&self, pid: u32) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let (leave_targets, leave_msg, srv_targets, spfx_clear_msg) = {
-            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let Some(rec) = g.clients.remove(&pid) else {
                 return;
             };
@@ -286,21 +294,12 @@ impl RelayState {
 
         if let Some(msg) = leave_msg {
             let dropped = send_to_many(&leave_targets, msg);
-            if dropped > 0 {
-                self.record_dropped(dropped);
-            }
+            g.dropped_outbound += dropped;
         }
         if let Some(msg) = spfx_clear_msg {
             let dropped = send_to_many(&srv_targets, msg);
-            if dropped > 0 {
-                self.record_dropped(dropped);
-            }
+            g.dropped_outbound += dropped;
         }
-    }
-
-    fn record_dropped(&self, n: u64) {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        g.dropped_outbound += n;
     }
 
     fn remove_from_room(
@@ -308,7 +307,7 @@ impl RelayState {
         room: &RoomKey,
         pid: u32,
         clients: &HashMap<u32, ClientRecord>,
-    ) -> Vec<mpsc::Sender<Message>> {
+    ) -> Vec<OutboundTx> {
         let mut peers = Vec::new();
         let mut empty = false;
         if let Some(set) = rooms.get_mut(room) {
@@ -334,7 +333,7 @@ impl RelayState {
         server_token: &str,
         pid: u32,
         clients: &HashMap<u32, ClientRecord>,
-    ) -> Vec<mpsc::Sender<Message>> {
+    ) -> Vec<OutboundTx> {
         let mut peers = Vec::new();
         let mut empty = false;
         if let Some(set) = servers.get_mut(server_token) {
@@ -356,16 +355,20 @@ impl RelayState {
     }
 
     fn send_greeting(&self, pid: u32) {
-        let tx = {
-            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            g.clients.get(&pid).map(|c| c.tx.clone())
-        };
-        if let Some(tx) = tx {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(tx) = g.clients.get(&pid).map(|c| c.tx.clone()) {
             let mut hello = BytesMut::with_capacity(5);
             hello.put_u8(0);
             hello.put_u32_le(pid);
-            let _ = tx.try_send(Message::Binary(hello.freeze()));
-            let _ = tx.try_send(Message::Binary(Bytes::from_static(&[1u8])));
+            let frames = [
+                Message::Binary(hello.freeze()),
+                Message::Binary(Bytes::from_static(&[1u8])),
+            ];
+            for msg in frames {
+                if tx.try_send(msg).is_err() {
+                    g.dropped_outbound += 1;
+                }
+            }
         }
     }
 
@@ -379,19 +382,28 @@ impl RelayState {
         }
 
         let now = Instant::now();
-        let mut outgoing: Vec<(mpsc::Sender<Message>, Message)> = Vec::new();
+        let mut outgoing: Vec<(OutboundTx, Message)> = Vec::new();
 
         {
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now)) else {
+            let op = data[0];
+            // Extended positions include the complete Multibox state and
+            // explicit unit clears. Treat them as ordered, not plain positions.
+            let replaceable = op == 30 && data.len() == 17;
+            let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now, replaceable)) else {
                 return;
             };
             if !allowed {
                 g.rejected_rate += 1;
+                if !replaceable {
+                    // A lost ordered control record cannot be repaired by a
+                    // later position. Let the existing reconnect replay state.
+                    if let Some(c) = g.clients.get(&pid) {
+                        c.tx.close();
+                    }
+                }
                 return;
             }
-
-            let op = data[0];
             match op {
                 0 | 3 | 5 => {
                     if let Some(c) = g.clients.get_mut(&pid) {
@@ -417,47 +429,14 @@ impl RelayState {
                     }
                 }
                 4 => {
-                    // Explicit room peer snapshot refresh (used when promoting an already-open extras socket to full mode)
+                    // Promotion and initial join share one snapshot contract.
                     let info = g.clients.get(&pid).and_then(|c| {
-                        if c.joined {
-                            Some((c.room.clone(), c.tx.clone()))
-                        } else {
-                            None
-                        }
+                        c.joined.then(|| (c.room.clone(), c.tx.clone()))
                     });
                     if let Some((room, self_tx)) = info {
-                        let mut snaps = Vec::new();
-                        if let Some(set) = g.rooms.get(&room) {
-                            for &peer_id in set.iter() {
-                                if peer_id == pid {
-                                    continue;
-                                }
-                                if snaps.len() >= MAX_ROOM_SNAPSHOT_PEERS {
-                                    break;
-                                }
-                                if let Some(peer) = g.clients.get(&peer_id) {
-                                    let meta = peer.meta_packet.clone();
-                                    let pos = if peer.alive {
-                                        peer.pos_packet.clone()
-                                    } else {
-                                        None
-                                    };
-                                    let extras = build_rich_opcode16(peer, false);
-                                    snaps.push((meta, pos, extras));
-                                }
-                            }
-                        }
-                        for (meta, pos, quad) in snaps {
-                            if let Some(m) = meta {
-                                outgoing.push((self_tx.clone(), Message::Binary(m)));
-                            }
-                            if let Some(p) = pos {
-                                outgoing.push((self_tx.clone(), Message::Binary(p)));
-                            }
-                            if let Some(q) = quad {
-                                outgoing.push((self_tx.clone(), Message::Binary(q)));
-                            }
-                        }
+                        let mut frames = Self::room_snapshot(&g, &room, pid);
+                        Self::append_effect_snapshot(&g, &room.0, pid, &mut frames);
+                        Self::enqueue_snapshot(&mut g, &self_tx, frames);
                     }
                 }
                 9 => {
@@ -910,11 +889,9 @@ impl RelayState {
                 }
                 _ => {}
             }
-        }
-
-        let dropped = send_outgoing(&outgoing);
-        if dropped > 0 {
-            self.record_dropped(dropped);
+            // Enqueue while the state transaction is still ordered. No socket
+            // I/O or async waits occur under the relay mutex.
+            g.dropped_outbound += send_outgoing(&outgoing);
         }
     }
 
@@ -923,7 +900,7 @@ impl RelayState {
         pid: u32,
         new_room: RoomKey,
         clear_world_state: bool,
-        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         let (was_joined, old_room, self_tx, old_spfx, old_dpid, old_nick) = {
             let Some(c) = g.clients.get(&pid) else {
@@ -994,48 +971,15 @@ impl RelayState {
         let server_key = new_room.0.clone();
         let entering_server = !server_key.is_empty() && (!was_joined || old_room.0 != server_key);
 
-        let (snapshot_peers, existing_peer_txs): (
-            Vec<(Bytes, Option<Bytes>, Option<Bytes>)>,
-            Vec<mpsc::Sender<Message>>,
-        ) = {
-            let set = g.rooms.entry(new_room).or_default();
-            let mut snaps = Vec::new();
-            let mut peer_txs = Vec::with_capacity(set.len());
-            for &peer_id in set.iter() {
-                if peer_id == pid {
-                    continue;
-                }
-                if let Some(peer) = g.clients.get(&peer_id) {
-                    peer_txs.push(peer.tx.clone());
-                    if snaps.len() < MAX_ROOM_SNAPSHOT_PEERS {
-                        if let Some(meta) = &peer.meta_packet {
-                            let pos = if peer.alive {
-                                peer.pos_packet.clone()
-                            } else {
-                                None
-                            };
-                            let extras = build_rich_opcode16(peer, false);
-                            snaps.push((meta.clone(), pos, extras));
-                        } else if let Some(extras) = build_rich_opcode16(peer, false) {
-                            // Peers in Delta-primary extras mode still have valid quadrants/pSkin/clientID to share
-                            snaps.push((extras, None, None));
-                        }
-                    }
-                }
-            }
+        let existing_peer_txs: Vec<OutboundTx> = {
+            let set = g.rooms.entry(new_room.clone()).or_default();
+            let peers = set.iter().filter(|&&id| id != pid)
+                .filter_map(|id| g.clients.get(id).map(|c| c.tx.clone()))
+                .collect();
             set.insert(pid);
-            (snaps, peer_txs)
+            peers
         };
-
-        for (first, second, third) in snapshot_peers {
-            outgoing.push((self_tx.clone(), Message::Binary(first)));
-            if let Some(pos) = second {
-                outgoing.push((self_tx.clone(), Message::Binary(pos)));
-            }
-            if let Some(quad) = third {
-                outgoing.push((self_tx.clone(), Message::Binary(quad)));
-            }
-        }
+        let mut snapshot = Self::room_snapshot(g, &new_room, pid);
 
         if !existing_peer_txs.is_empty()
             && (cur_meta.is_some() || cur_alive_pos.is_some() || cur_extras.is_some())
@@ -1054,33 +998,8 @@ impl RelayState {
         }
 
         if entering_server {
-            let spfx_snaps: Vec<Bytes> = {
-                let sset = g.servers.entry(server_key.clone()).or_default();
-                let mut v = Vec::new();
-                for &peer_id in sset.iter() {
-                    if peer_id == pid {
-                        continue;
-                    }
-                    if v.len() >= MAX_ROOM_SNAPSHOT_PEERS {
-                        break;
-                    }
-                    if let Some(peer) = g.clients.get(&peer_id) {
-                        if !peer.spfx.is_empty() {
-                            v.push(build_opcode46(
-                                peer.pid,
-                                peer.delta_pid,
-                                &peer.nick,
-                                &peer.spfx,
-                            ));
-                        }
-                    }
-                }
-                sset.insert(pid);
-                v
-            };
-            for s in spfx_snaps {
-                outgoing.push((self_tx.clone(), Message::Binary(s)));
-            }
+            g.servers.entry(server_key.clone()).or_default().insert(pid);
+            Self::append_effect_snapshot(g, &server_key, pid, &mut snapshot);
             if !cur_spfx.is_empty() {
                 let announce = build_opcode46(pid, cur_dpid, &cur_nick, &cur_spfx);
                 Self::collect_server_peers(
@@ -1092,6 +1011,67 @@ impl RelayState {
                 );
             }
         }
+        Self::enqueue_snapshot(g, &self_tx, snapshot);
+    }
+
+    fn room_snapshot(g: &RelayInner, room: &RoomKey, pid: u32) -> Vec<Message> {
+        let mut frames = Vec::new();
+        let Some(set) = g.rooms.get(room) else { return frames; };
+        let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
+        ids.sort_unstable();
+        let mut included = 0;
+        for id in ids {
+            let Some(peer) = g.clients.get(&id) else { continue; };
+            let extras = build_rich_opcode16(peer, false);
+            if peer.meta_packet.is_none() && extras.is_none() {
+                continue;
+            }
+            if included == MAX_ROOM_SNAPSHOT_PEERS { break; }
+            included += 1;
+            if let Some(meta) = &peer.meta_packet {
+                frames.push(Message::Binary(meta.clone()));
+                if peer.alive {
+                    if let Some(pos) = &peer.pos_packet {
+                        frames.push(Message::Binary(pos.clone()));
+                    }
+                }
+                if let Some(extra) = extras {
+                    frames.push(Message::Binary(extra));
+                }
+            } else if let Some(extra) = extras {
+                // Extras-only peers have no opcode 20 yet. Keep their record,
+                // before any alive position that depends on peer creation.
+                frames.push(Message::Binary(extra));
+                if peer.alive {
+                    if let Some(pos) = &peer.pos_packet {
+                        frames.push(Message::Binary(pos.clone()));
+                    }
+                }
+            }
+        }
+        frames
+    }
+
+    fn append_effect_snapshot(g: &RelayInner, server: &str, pid: u32, frames: &mut Vec<Message>) {
+        if server.is_empty() { return; }
+        let Some(set) = g.servers.get(server) else { return; };
+        let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
+        ids.sort_unstable();
+        let mut included = 0;
+        for id in ids {
+            let Some(peer) = g.clients.get(&id) else { continue; };
+            if peer.spfx.is_empty() { continue; }
+            if included == MAX_ROOM_SNAPSHOT_PEERS { break; }
+            included += 1;
+            frames.push(Message::Binary(build_opcode46(peer.pid, peer.delta_pid, &peer.nick, &peer.spfx)));
+        }
+    }
+
+    fn enqueue_snapshot(g: &mut RelayInner, tx: &OutboundTx, frames: Vec<Message>) {
+        let count = frames.len();
+        if tx.try_send_snapshot(frames).is_err() {
+            g.dropped_outbound += count as u64;
+        }
     }
 
     fn collect_server_peers(
@@ -1099,7 +1079,7 @@ impl RelayState {
         server_token: &str,
         exclude_pid: Option<u32>,
         msg: Message,
-        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         if server_token.is_empty() {
             return;
@@ -1121,7 +1101,7 @@ impl RelayState {
         room: &RoomKey,
         exclude_pid: Option<u32>,
         msg: Message,
-        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         if let Some(set) = g.rooms.get(room) {
             for &peer_id in set {
@@ -1136,7 +1116,7 @@ impl RelayState {
     }
 }
 
-fn send_to_many(targets: &[mpsc::Sender<Message>], msg: Bytes) -> u64 {
+fn send_to_many(targets: &[OutboundTx], msg: Bytes) -> u64 {
     let mut dropped = 0u64;
     let m = Message::Binary(msg);
     for tx in targets {
@@ -1147,7 +1127,7 @@ fn send_to_many(targets: &[mpsc::Sender<Message>], msg: Bytes) -> u64 {
     dropped
 }
 
-fn send_outgoing(outgoing: &[(mpsc::Sender<Message>, Message)]) -> u64 {
+fn send_outgoing(outgoing: &[(OutboundTx, Message)]) -> u64 {
     let mut dropped = 0u64;
     for (tx, msg) in outgoing {
         if tx.try_send(msg.clone()).is_err() {
@@ -1356,7 +1336,7 @@ pub async fn handle_tcp_connection(
         }
     }
 
-    let (tx, mut rx) = mpsc::channel::<Message>(SEND_QUEUE_CAP);
+    let (tx, mut rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
     let mut assigned_pid: Option<u32> = None;
 
     let mut ws_config = WebSocketConfig::default();
@@ -1417,7 +1397,11 @@ pub async fn handle_tcp_connection(
     });
 
     loop {
-        match tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()).await {
+        let next = tokio::select! {
+            _ = tx.wait_closed() => break,
+            next = tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()) => next,
+        };
+        match next {
             Ok(Some(Ok(msg))) => match msg {
                 Message::Binary(bytes) => state.handle_binary(pid, &bytes),
                 Message::Text(text) => {
@@ -1436,7 +1420,7 @@ pub async fn handle_tcp_connection(
         }
     }
 
-    drop(tx);
+    tx.close();
     writer.abort();
     Ok(())
 }
@@ -1626,6 +1610,17 @@ mod tests {
                 return b.to_vec();
             }
         }
+    }
+
+    #[test]
+    fn ingress_preserves_control_reserve() {
+        let now = Instant::now();
+        let mut rate = RateBucket::new(now);
+        while rate.take(now, true) {}
+        assert!(rate.take(now, false));
+        while rate.take(now, false) {}
+        assert!(!rate.take(now, false));
+        assert!(rate.take(now + Duration::from_secs(1), true));
     }
 
     #[tokio::test]
