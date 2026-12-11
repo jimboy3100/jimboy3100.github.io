@@ -41,11 +41,9 @@
         discord: 11,
         srv: 12
     };
-    function warnNeedTag() {
-        if (window.toastr && window.Premadeletter123 && window.Premadeletter39) {
-            window.toastr.warning('<b>[' + window.Premadeletter123 + ']:</b> ' + window.Premadeletter39);
-        }
-    }
+    /* no clan tag needed (owner 2026-12-12: the "Due to spamming issues" block is gone): a player
+     * without a tag sends to the relay room it is in, as the video and picture shortcuts do; the
+     * relay's size and rate checks and the receivers' mute and repeat handling stay */
     function warnNotConnected() {
         if (window.toastr) {
             var prefix = window.Premadeletter123 ? '<b>[' + window.Premadeletter123 + ']:</b> ' : '';
@@ -56,12 +54,6 @@
     function isElTeamChatMode() {
         return !!(window.legendmod && window.legendmod.isLegendWorld && window.legendmod.gameMode === ':teams');
     }
-    function hasActiveTeamScope() {
-        var hasTag = !!(window.application && window.application.lastSentClanTag &&
-            window.application.lastSentClanTag !== '' &&
-            (!window.jQuery || $('#clantag').val() !== ''));
-        return isElTeamChatMode() || hasTag;
-    }
     /**
      * Send a team command exclusively over Agile opcode 47 (never legacy chat 101 / Delta).
      * @param {string} commandMsg  The command string
@@ -69,10 +61,8 @@
      */
     function dosendmsgcommand(commandMsg, otherMsg) {
         otherMsg = otherMsg || '';
-        if (!window.application || !window.application.lastSentClanTag ||
-            window.application.lastSentClanTag === '' ||
-            (window.jQuery && $('#clantag').val() === '')) {
-            warnNeedTag();
+        if (!window.application) {
+            warnNotConnected();
             return;
         }
         var cmdKey = commandMsg ? String(commandMsg) : '';
@@ -102,14 +92,10 @@
                 return false;
             rawPayload = parsed.payload;
         }
-        /* a YouTube video ([yut]) needs no clan tag (as the video shortcuts, chat-media.js sendYt):
-         * it goes to the relay room the player is in; the other invites stay team-only */
+        /* no invite needs a clan tag (as the video shortcuts, chat-media.js sendYt): it goes to the
+         * relay room the player is in */
         if (!window.application) {
             warnNotConnected();
-            return false;
-        }
-        if (normTag !== 'yut' && !hasActiveTeamScope()) {
-            warnNeedTag();
             return false;
         }
         var sentAgile = typeof window.application.sendAgileCommand === 'function'

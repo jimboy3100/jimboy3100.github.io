@@ -218,9 +218,9 @@
          * the one panel above the minimap, Streamer Mode switches its layer (aria-pressed) */
         $('#minimap-hud').prepend(
             '<div id="scripting-hud" class="hud lm-shortcut-row lm-tb-sub lm-w" style="display: none;">' +
-            '<button type="button" id="lm-mini-diagnostics" class="btn-link" aria-expanded="false" aria-label="' + _lmxE('lmx.mini.diag.tip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.diag.tip') + '"><i class="fa fa-heartbeat" aria-hidden="true"></i></button>' +
-            '<button type="button" id="lm-mini-history" class="btn-link" aria-expanded="false" aria-label="' + _lmxE('lmx.mini.hist.tip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.hist.tip') + '"><i class="fa fa-history" aria-hidden="true"></i></button>' +
-            '<button type="button" id="lm-mini-streamer" class="btn-link" aria-pressed="false" aria-label="' + _lmxE('lmx.mini.streamer.offTip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.streamer.offTip') + '"><i class="fa fa-eye-slash" aria-hidden="true"></i></button></div>'
+            '<button type="button" id="lm-mini-diagnostics" class="btn-link" data-placement="left" aria-expanded="false" aria-label="' + _lmxE('lmx.mini.diag.tip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.diag.tip') + '"><i class="fa fa-heartbeat" aria-hidden="true"></i></button>' +
+            '<button type="button" id="lm-mini-history" class="btn-link" data-placement="left" aria-expanded="false" aria-label="' + _lmxE('lmx.mini.hist.tip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.hist.tip') + '"><i class="fa fa-history" aria-hidden="true"></i></button>' +
+            '<button type="button" id="lm-mini-streamer" class="btn-link" data-placement="left" aria-pressed="false" aria-label="' + _lmxE('lmx.mini.streamer.offTip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.streamer.offTip') + '"><i class="fa fa-eye-slash" aria-hidden="true"></i></button></div>'
         );
 
         var mc = window.legmaincolor;

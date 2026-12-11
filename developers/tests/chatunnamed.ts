@@ -2394,7 +2394,7 @@ const msgText = (html: string): string | null => {
         sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk && agileMediaRecvOk,
         JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk, agileMediaRecvOk, mediaChatShown }));
 
-    /* owner 12-11: a YouTube invite ([yut]) needs no clan tag; the other invites stay team-only */
+    /* owner 12-12: no invite or command needs a clan tag (the "Due to spamming issues" block is gone) */
     const appRec = cObj.application as Record<string, unknown>;
     const savedClan = clanVal, savedLast = appRec.lastSentClanTag, savedConn = agileConnected;
     clanVal = ''; appRec.lastSentClanTag = ''; agileConnected = true; hasDeltaPeers = false;
@@ -2402,11 +2402,12 @@ const msgText = (html: string): string | null => {
     const noTagToastBefore = toastsCmd.length;
     const noTagYut = msgCmd.chat.sendInvite('yut', 'https://youtu.be/btPJPFnesV4');
     const noTagUrl = msgCmd.chat.sendInvite('url', 'https://example.com/c');
+    msgCmd.chat.sendCommand('Hello', '');
     const noTagToasts = toastsCmd.slice(noTagToastBefore);
     clanVal = savedClan; appRec.lastSentClanTag = savedLast; agileConnected = savedConn;
-    check('owner 12-11 [yut] invite without a clan tag: sent over Agile op 47 (10) with no Delta line; [url] still needs the tag',
-        noTagYut === true && noTagUrl === false && agileOut.map((x) => x.cmd).join(',') === '10' && legacyInvitesSent.length === 0 &&
-        noTagToasts.length === 1 && noTagToasts[0]!.html.indexOf('TagReq') !== -1,
+    check('owner 12-12 without a clan tag: [yut] (10), [url] (9) and Hello (1) go over Agile op 47 with no Delta line and no tag toast',
+        noTagYut === true && noTagUrl === true && agileOut.map((x) => x.cmd).join(',') === '10,9,1' && legacyInvitesSent.length === 0 &&
+        noTagToasts.every((t) => t.html.indexOf('TagReq') === -1),
         JSON.stringify({ noTagYut, noTagUrl, sent: agileOut.map((x) => x.cmd), legacyInvitesSent, noTagToasts }));
 
     /* R01 enterChatMessage routes structured invites via sendInvite instead of chat 99 / AgarTool */

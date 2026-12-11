@@ -1878,6 +1878,9 @@ input.hide-url::selection,input.stream-mode::selection{
 .lm-shortcut-row>.btn-link.active,.lm-shortcut-row>.btn-link[aria-pressed="true"]{opacity:1;color:inherit;background-color:rgba(255,255,255,.16);box-shadow:inset 0 -2px 0 var(--lm-tb-acc,#01d9cc)}
 .lm-shortcut-row>.btn-link:disabled,.lm-shortcut-row>.btn-link[aria-disabled="true"]{opacity:.35;cursor:default}
 .lm-shortcut-row>.btn-link>i{pointer-events:none}
+/* the tips of the minimap's button rows: their natural width (Bootstrap keeps them on the screen); at the
+   screen's edge the browser shrank the box to the little room left and the text stood one word a line */
+#minimap-hud .tooltip-inner{width:max-content;max-width:260px}
 /* #195 Mini Scripts: its row, its one panel (modules/ui/mini-scripts.js) and the Streamer Mode layer */
 #MiniScripts>i{pointer-events:none}
 #MiniScripts{position:relative}
