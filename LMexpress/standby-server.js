@@ -645,6 +645,42 @@ if (!window.recovery) {
                 return false;
             }
         }
+        function emitVoiceReset(kind, connGen) {
+            var v = window.LM?.voice;
+            if (v && typeof v.onTransportReset === 'function') {
+                try {
+                    v.onTransportReset(kind, connGen);
+                }
+                catch (e) { }
+            }
+        }
+        function sendAltVoice48(data) {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
+                return false;
+            if (data.byteLength < 2 || data.byteLength > 16384)
+                return false;
+            var view = new DataView(data);
+            if (view.getUint8(0) !== 48)
+                return false;
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt))
+                return false;
+            if ((alt.bufferedAmount || 0) > 262144)
+                return false;
+            try {
+                alt.send(data);
+                return true;
+            }
+            catch (e) {
+                if (alt.readyState < 2) {
+                    try {
+                        alt.close();
+                    }
+                    catch (eClose) { }
+                }
+                return false;
+            }
+        }
         function replayAltExtras(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
@@ -993,6 +1029,7 @@ if (!window.recovery) {
             altSpfxRetries = 0;
             if (window.ogarioWS === self)
                 window.ogarioWS = null;
+            emitVoiceReset('transport', relayGen);
         };
         this.newOnmsg = function (event) {
             if (_lmClosed || !this || self.sockets.indexOf(this) < 0)
@@ -1417,6 +1454,17 @@ if (!window.recovery) {
                             self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: cmdVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen });
                         }
                         return;
+                    case 48:
+                        if (!isAltSock || _lmClosed || self._lmClosed)
+                            return;
+                        var lv = window.LM?.voice;
+                        if (lv && typeof lv.onRelayPacket === 'function') {
+                            try {
+                                lv.onRelayPacket(event.data, this._lmConnGen || relayGen);
+                            }
+                            catch (e) { }
+                        }
+                        return;
                     case 246:
                         if (isAltSock && message.byteLength >= 5) {
                             var pong = new Uint8Array(5);
@@ -1488,6 +1536,9 @@ if (!window.recovery) {
         }.bind(this);
         this.sendAltCmdNow = function (data) {
             return sendAltCmd47(data);
+        }.bind(this);
+        this.sendVoiceNow = function (data) {
+            return sendAltVoice48(data);
         }.bind(this);
         this.canSendChat = function () {
             return chatRouteSockets().length > 0;
@@ -1673,6 +1724,9 @@ if (!window.recovery) {
                 altBufferedCount = 0;
                 pendingMasterExtras = {};
                 pendingMasterExtrasCount = 0;
+                if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) {
+                    emitVoiceReset('room', relayGen);
+                }
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
@@ -1961,6 +2015,7 @@ if (!window.recovery) {
                             self.sockets[altIdx]._lmAliasSentPid = 0;
                         }
                         emitSpfxReset(so._lmConnGen || relayGen);
+                        emitVoiceReset('transport', so._lmConnGen || relayGen);
                     }
                     if (so.imAliveTimer !== null)
                         clearTimeout(so.imAliveTimer);

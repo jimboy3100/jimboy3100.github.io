@@ -34,6 +34,8 @@ const CONTROL_TOKEN_RESERVE: f64 = 12.0;
 
 #[path = "outbound.rs"]
 mod outbound;
+#[path = "voice.rs"]
+mod voice;
 use outbound::{OutboundTx, OutboundRx};
 const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
 // Include negotiating/closing sockets and a small allowance for health requests.
@@ -126,10 +128,21 @@ struct ClientRecord {
     pos_packet: Option<Bytes>,
     last_meta_req: Option<Instant>,
     rate: RateBucket,
+    voice_mode: voice::VoiceMode,
+    voice_pass_hash: [u8; 32],
+    voice_relay_only: bool,
+    voice_opaque_id: Option<String>,
+    voice_rate: voice::VoiceRateBucket,
+}
+
+struct VoiceRoomState {
+    meta: voice::VoiceEpoch,
+    active: bool,
 }
 
 struct RelayInner {
     next_pid: u32,
+    next_voice_seq: u64,
     active_connections: usize,
     rejected_per_ip: u64,
     rejected_capacity: u64,
@@ -140,6 +153,7 @@ struct RelayInner {
     per_ip: HashMap<IpAddr, usize>,
     rooms: HashMap<RoomKey, HashSet<u32>>,
     servers: HashMap<String, HashSet<u32>>,
+    voice_rooms: HashMap<voice::VoiceRoomKey, VoiceRoomState>,
 }
 
 const TIMING_SAMPLE_EVERY: u8 = 64;
@@ -305,6 +319,7 @@ impl RelayState {
             queue_metrics: Arc::new(outbound::QueueMetrics::default()),
             inner: Mutex::new(RelayInner {
                 next_pid: 1,
+                next_voice_seq: 1,
                 active_connections: 0,
                 rejected_per_ip: 0,
                 rejected_capacity: 0,
@@ -315,6 +330,7 @@ impl RelayState {
                 per_ip: HashMap::new(),
                 rooms: HashMap::new(),
                 servers: HashMap::new(),
+                voice_rooms: HashMap::new(),
             }),
         }
     }
@@ -428,6 +444,11 @@ impl RelayState {
                 pos_packet: None,
                 last_meta_req: None,
                 rate: RateBucket::new(Instant::now()),
+                voice_mode: voice::VoiceMode::Off,
+                voice_pass_hash: [0u8; 32],
+                voice_relay_only: false,
+                voice_opaque_id: None,
+                voice_rate: voice::VoiceRateBucket::new(Instant::now()),
             },
         );
         Ok(ClientGuard {
@@ -449,6 +470,7 @@ impl RelayState {
 
     fn unregister_client(&self, pid: u32) {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut voice_outgoing: Vec<(OutboundTx, Message)> = Vec::new();
         let (leave_targets, leave_msg, srv_targets, spfx_clear_msg) = {
             let Some(rec) = g.clients.remove(&pid) else {
                 return;
@@ -466,6 +488,13 @@ impl RelayState {
             if !rec.joined {
                 (Vec::new(), None, Vec::new(), None)
             } else {
+                let was_voice = rec.voice_mode != voice::VoiceMode::Off;
+                let old_voice_key = (
+                    rec.server_token.clone(),
+                    rec.clan_tag.clone(),
+                    rec.party_token.clone(),
+                    rec.voice_pass_hash,
+                );
                 let inner = &mut *g;
                 let peers =
                     Self::remove_from_room(&mut inner.rooms, &rec.room, pid, &inner.clients);
@@ -486,6 +515,9 @@ impl RelayState {
                 } else {
                     (Vec::new(), None)
                 };
+                if was_voice {
+                    Self::reconcile_voice_room(inner, &old_voice_key, &mut voice_outgoing);
+                }
                 (peers, Some(msg), s_peers, s_msg)
             }
         };
@@ -497,6 +529,9 @@ impl RelayState {
         if let Some(msg) = spfx_clear_msg {
             let dropped = send_to_many(&srv_targets, msg);
             g.dropped_outbound += dropped;
+        }
+        if !voice_outgoing.is_empty() {
+            g.dropped_outbound += send_outgoing(&voice_outgoing);
         }
     }
 
@@ -571,7 +606,10 @@ impl RelayState {
     }
 
     fn handle_binary(&self, pid: u32, data: &[u8]) {
-        if data.is_empty() || data.len() > MAX_MESSAGE_BYTES {
+        if data.is_empty()
+            || (data[0] != 48 && data.len() > MAX_MESSAGE_BYTES)
+            || data.len() > voice::MAX_VOICE_SIGNAL_BYTES
+        {
             return;
         }
         // Keepalive byte '1'
@@ -591,24 +629,41 @@ impl RelayState {
                 sample.acquired();
             }
             let op = data[0];
-            // Ordinary position traffic, including periodic unit lists, shares
-            // the gameplay budget. An explicit empty unit list is a clear and
-            // must retain access to the bounded control reserve.
-            let replaceable = op == 30
-                && (data.len() == 17 || (has_position_extension(data) && data[19] != 0));
-            let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now, replaceable)) else {
-                return;
-            };
-            if !allowed {
-                g.rejected_rate += 1;
-                if !replaceable {
-                    // A lost ordered control record cannot be repaired by a
-                    // later position. Let the existing reconnect replay state.
-                    if let Some(c) = g.clients.get(&pid) {
-                        c.tx.close();
+            if op == 48 && data.get(1).copied() == Some(4) {
+                let allowed_voice = g
+                    .clients
+                    .get_mut(&pid)
+                    .map(|c| (c.voice_rate.take(now), c.tx.clone()));
+                match allowed_voice {
+                    Some((true, _)) => {}
+                    Some((false, tx)) => {
+                        g.rejected_rate += 1;
+                        outgoing.push((tx, Message::Binary(Bytes::from_static(&[48u8, 5, 4]))));
+                        g.dropped_outbound += send_outgoing(&outgoing);
+                        return;
                     }
+                    None => return,
                 }
-                return;
+            } else {
+                // Ordinary position traffic, including periodic unit lists, shares
+                // the gameplay budget. An explicit empty unit list is a clear and
+                // must retain access to the bounded control reserve.
+                let replaceable = op == 30
+                    && (data.len() == 17 || (has_position_extension(data) && data[19] != 0));
+                let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now, replaceable)) else {
+                    return;
+                };
+                if !allowed {
+                    g.rejected_rate += 1;
+                    if !replaceable {
+                        // A lost ordered control record cannot be repaired by a
+                        // later position. Let the existing reconnect replay state.
+                        if let Some(c) = g.clients.get(&pid) {
+                            c.tx.close();
+                        }
+                    }
+                    return;
+                }
             }
             match op {
                 0 | 5 => {}
@@ -647,6 +702,9 @@ impl RelayState {
                     if let Some((room, self_tx)) = info {
                         let mut frames = Self::room_snapshot(&g, &room, pid);
                         Self::append_effect_snapshot(&g, &room.0, pid, &mut frames);
+                        if let Some(c) = g.clients.get(&pid) {
+                            Self::append_voice_availability(&g, c, &mut frames);
+                        }
                         Self::enqueue_snapshot(&mut g, &self_tx, frames);
                     }
                 }
@@ -654,11 +712,19 @@ impl RelayState {
                     if let Some([server_token, clan_tag, region, game_mode, party_token]) =
                         parse_write9(data)
                     {
-                        let server_changed = g
+                        let (server_changed, voice_room_changed) = g
                             .clients
                             .get(&pid)
-                            .map(|c| c.server_token != server_token)
-                            .unwrap_or(false);
+                            .map(|c| (
+                                c.server_token != server_token,
+                                c.server_token != server_token
+                                    || c.clan_tag != clan_tag
+                                    || c.party_token != party_token,
+                            ))
+                            .unwrap_or((false, false));
+                        if voice_room_changed {
+                            Self::exit_voice_locked(&mut g, pid, true, &mut outgoing);
+                        }
                         if let Some(c) = g.clients.get_mut(&pid) {
                             c.server_token = server_token.clone();
                             c.clan_tag = clan_tag.clone();
@@ -679,6 +745,19 @@ impl RelayState {
                     let Some(s) = decode_utf16le_tail(&data[1..]) else { return; };
                     if matches!(op, 11 | 15..=18) && s.encode_utf16().count() > MAX_ROOM_FIELD_UNITS {
                         return;
+                    }
+                    let voice_field_changed = g
+                        .clients
+                        .get(&pid)
+                        .map(|c| match op {
+                            11 => c.clan_tag != s,
+                            15 => c.party_token != s,
+                            16 => c.server_token != s,
+                            _ => false,
+                        })
+                        .unwrap_or(false);
+                    if voice_field_changed {
+                        Self::exit_voice_locked(&mut g, pid, true, &mut outgoing);
                     }
                     let mut maybe_switch: Option<(RoomKey, bool)> = None;
                     let mut meta_update: Option<(RoomKey, Bytes)> = None;
@@ -725,7 +804,9 @@ impl RelayState {
                             12 => c.skin_url = s,
                             13 => c.c_color = s,
                             14 => c.p_color = s,
-                            15 => c.party_token = s,
+                            15 => {
+                                c.party_token = s;
+                            }
                             16 => {
                                 let changed = c.server_token != s;
                                 c.server_token = s;
@@ -1100,6 +1181,9 @@ impl RelayState {
                         }
                     }
                 }
+                48 => {
+                    Self::handle_voice_opcode(&mut g, pid, data, &mut outgoing);
+                }
                 100 => {
                     if data.len() < 12 || (data.len() - 10) % 2 != 0 {
                         return;
@@ -1170,6 +1254,7 @@ impl RelayState {
         // before any new snapshot. This also repairs optimistic client clears.
         let mut snapshot = Vec::new();
         if was_joined {
+            Self::exit_voice_locked(g, pid, true, outgoing);
             Self::append_room_departures(g, &old_room, pid, &mut snapshot);
             if old_room.0 != new_room.0 {
                 Self::append_effect_clears(g, &old_room.0, pid, &mut snapshot);
@@ -1234,6 +1319,9 @@ impl RelayState {
             peers
         };
         snapshot.extend(Self::room_snapshot(g, &new_room, pid));
+        if let Some(c) = g.clients.get(&pid) {
+            Self::append_voice_availability(g, c, &mut snapshot);
+        }
 
         if !existing_peer_txs.is_empty()
             && (cur_meta.is_some() || cur_alive_pos.is_some() || cur_extras.is_some())
@@ -1295,6 +1383,452 @@ impl RelayState {
             // A batch larger than the total budget cannot be admitted. Stop
             // building it; enqueue_snapshot will request recovery atomically.
             if frames.len() > MAX_SNAPSHOT_FRAMES { break; }
+        }
+    }
+
+    fn client_voice_key(c: &ClientRecord) -> voice::VoiceRoomKey {
+        (
+            c.server_token.clone(),
+            c.clan_tag.clone(),
+            c.party_token.clone(),
+            c.voice_pass_hash,
+        )
+    }
+
+    fn build_voice_roster_frame(
+        epoch: &str,
+        revision: u64,
+        self_id: &str,
+        phase: voice::VoicePhase,
+        trusted: bool,
+        peers: &[(&str, voice::VoiceMode, &str)],
+    ) -> Bytes {
+        let json = voice::build_roster_json(epoch, revision, self_id, phase, trusted, peers);
+        let mut b = BytesMut::with_capacity(2 + json.len());
+        b.put_u8(48);
+        b.put_u8(2);
+        b.extend_from_slice(json.as_bytes());
+        b.freeze()
+    }
+
+    fn build_voice_avail_frame(active: bool, count: usize, trusted: bool) -> Bytes {
+        Bytes::copy_from_slice(&[
+            48u8,
+            3u8,
+            if active { 1 } else { 0 },
+            count.min(u8::MAX as usize) as u8,
+            if trusted { 1 } else { 0 },
+        ])
+    }
+
+    fn append_voice_availability(g: &RelayInner, c: &ClientRecord, frames: &mut Vec<Message>) {
+        if !c.joined || c.voice_mode != voice::VoiceMode::Off {
+            return;
+        }
+        let key = (
+            c.server_token.clone(),
+            c.clan_tag.clone(),
+            c.party_token.clone(),
+            [0u8; 32],
+        );
+        let Some(vr) = g.voice_rooms.get(&key) else {
+            return;
+        };
+        if !vr.active {
+            return;
+        }
+        let Some(room_ids) = g.rooms.get(&(key.0.clone(), key.1.clone())) else {
+            return;
+        };
+        let count = room_ids
+            .iter()
+            .filter_map(|id| g.clients.get(id))
+            .filter(|p| p.joined && p.party_token == key.2 && p.voice_pass_hash == [0u8; 32] && p.voice_mode != voice::VoiceMode::Off)
+            .count();
+        if count > 0 {
+            frames.push(Message::Binary(Self::build_voice_avail_frame(
+                true,
+                count,
+                voice::is_trusted_room(&key),
+            )));
+        }
+    }
+
+    fn exit_voice_locked(
+        g: &mut RelayInner,
+        pid: u32,
+        notify_self: bool,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
+    ) {
+        let (was_voice, old_key, self_tx) = {
+            let Some(c) = g.clients.get_mut(&pid) else {
+                return;
+            };
+            let was = c.voice_mode != voice::VoiceMode::Off;
+            let key = Self::client_voice_key(c);
+            let tx = c.tx.clone();
+            c.voice_mode = voice::VoiceMode::Off;
+            c.voice_opaque_id = None;
+            c.voice_pass_hash = [0u8; 32];
+            c.voice_relay_only = false;
+            (was, key, tx)
+        };
+        if !was_voice {
+            return;
+        }
+        if notify_self {
+            let off_pkt = Self::build_voice_roster_frame(
+                "",
+                0,
+                "",
+                voice::VoicePhase::Empty,
+                false,
+                &[],
+            );
+            outgoing.push((self_tx, Message::Binary(off_pkt)));
+        }
+        Self::reconcile_voice_room(g, &old_key, outgoing);
+    }
+
+    fn reconcile_voice_room(
+        g: &mut RelayInner,
+        key: &voice::VoiceRoomKey,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
+    ) {
+        let mut voice_ids: Vec<u32> = Vec::new();
+        let mut other_ids: Vec<u32> = Vec::new();
+        if let Some(room_set) = g.rooms.get(&(key.0.clone(), key.1.clone())) {
+            for &id in room_set {
+                let Some(peer) = g.clients.get(&id) else {
+                    continue;
+                };
+                if !peer.joined || peer.party_token != key.2 {
+                    continue;
+                }
+                if peer.voice_mode != voice::VoiceMode::Off
+                    && peer.voice_pass_hash == key.3
+                    && peer.voice_opaque_id.is_some()
+                {
+                    voice_ids.push(id);
+                } else if key.3 == [0u8; 32] && peer.voice_mode == voice::VoiceMode::Off {
+                    other_ids.push(id);
+                }
+            }
+        }
+        voice_ids.sort_unstable();
+        other_ids.sort_unstable();
+
+        let phase = voice::voice_phase(
+            voice_ids
+                .iter()
+                .filter_map(|id| g.clients.get(id).map(|c| c.voice_mode)),
+        );
+        let trusted = voice::is_trusted_room(key);
+
+        if phase == voice::VoicePhase::Empty {
+            let removed = g.voice_rooms.remove(key).is_some();
+            if removed && key.3 == [0u8; 32] && !other_ids.is_empty() {
+                let avail = Self::build_voice_avail_frame(false, 0, trusted);
+                for id in other_ids {
+                    if let Some(c) = g.clients.get(&id) {
+                        outgoing.push((c.tx.clone(), Message::Binary(avail.clone())));
+                    }
+                }
+            }
+            return;
+        }
+
+        let (epoch, revision, active) = {
+            if let Some(existing) = g.voice_rooms.get_mut(key) {
+                let activating = !existing.active && phase == voice::VoicePhase::Active;
+                if activating {
+                    let seq = g.next_voice_seq;
+                    g.next_voice_seq = g.next_voice_seq.saturating_add(1);
+                    existing.meta.epoch = format!("v{seq}");
+                }
+                existing.meta.revision = existing.meta.revision.saturating_add(1);
+                existing.active = phase == voice::VoicePhase::Active;
+                (
+                    existing.meta.epoch.clone(),
+                    existing.meta.revision,
+                    existing.active,
+                )
+            } else {
+                let seq = g.next_voice_seq;
+                g.next_voice_seq = g.next_voice_seq.saturating_add(1);
+                let st = VoiceRoomState {
+                    meta: voice::VoiceEpoch {
+                        epoch: format!("v{seq}"),
+                        revision: 1,
+                    },
+                    active: phase == voice::VoicePhase::Active,
+                };
+                let out = (st.meta.epoch.clone(), st.meta.revision, st.active);
+                g.voice_rooms.insert(key.clone(), st);
+                out
+            }
+        };
+
+        let mut peer_rows: Vec<(String, voice::VoiceMode, String)> =
+            Vec::with_capacity(voice_ids.len());
+        for &id in &voice_ids {
+            if let Some(c) = g.clients.get(&id) {
+                if let Some(ref oid) = c.voice_opaque_id {
+                    peer_rows.push((oid.clone(), c.voice_mode, c.nick.clone()));
+                }
+            }
+        }
+        let peer_refs: Vec<(&str, voice::VoiceMode, &str)> = peer_rows
+            .iter()
+            .map(|(id, m, nick)| (id.as_str(), *m, nick.as_str()))
+            .collect();
+
+        for (idx, &id) in voice_ids.iter().enumerate() {
+            let Some(c) = g.clients.get(&id) else {
+                continue;
+            };
+            let self_id = peer_rows[idx].0.as_str();
+            let frame =
+                Self::build_voice_roster_frame(&epoch, revision, self_id, phase, trusted, &peer_refs);
+            outgoing.push((c.tx.clone(), Message::Binary(frame)));
+        }
+
+        if key.3 == [0u8; 32] && !other_ids.is_empty() {
+            let avail = Self::build_voice_avail_frame(active, voice_ids.len(), trusted);
+            for id in other_ids {
+                if let Some(c) = g.clients.get(&id) {
+                    outgoing.push((c.tx.clone(), Message::Binary(avail.clone())));
+                }
+            }
+        }
+    }
+
+    fn handle_voice_opcode(
+        g: &mut RelayInner,
+        pid: u32,
+        data: &[u8],
+        outgoing: &mut Vec<(OutboundTx, Message)>,
+    ) {
+        if data.len() < 2 {
+            return;
+        }
+        match data[1] {
+            1 => {
+                // [48, 1, mode_u8, relay_only_u8, pass_len_u8, ...pass_utf8]
+                if data.len() < 5 {
+                    return;
+                }
+                let mode = match data[2] {
+                    0 => voice::VoiceMode::Off,
+                    1 => voice::VoiceMode::Listen,
+                    2 => voice::VoiceMode::Speak,
+                    _ => return,
+                };
+                let relay_only = data[3] != 0;
+                let pass_len = data[4] as usize;
+                if pass_len > voice::MAX_VOICE_PASS_BYTES || 5 + pass_len != data.len() {
+                    return;
+                }
+                let pass_hash = if pass_len > 0 {
+                    sha256_bytes(&data[5..])
+                } else {
+                    [0u8; 32]
+                };
+
+                let (joined, self_tx, room, party_token, old_pass_hash, old_mode) = {
+                    let Some(c) = g.clients.get(&pid) else {
+                        return;
+                    };
+                    (
+                        c.joined,
+                        c.tx.clone(),
+                        c.room.clone(),
+                        c.party_token.clone(),
+                        c.voice_pass_hash,
+                        c.voice_mode,
+                    )
+                };
+                if !joined {
+                    outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
+                    return;
+                }
+
+                if mode == voice::VoiceMode::Off {
+                    Self::exit_voice_locked(g, pid, true, outgoing);
+                    return;
+                }
+
+                let target_key: voice::VoiceRoomKey =
+                    (room.0.clone(), room.1.clone(), party_token, pass_hash);
+                if let Err(voice::VoiceError::PrivacyRestricted) =
+                    voice::check_room_privacy(&target_key, relay_only)
+                {
+                    outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 6]))));
+                    return;
+                }
+
+                if old_mode != voice::VoiceMode::Off && old_pass_hash != pass_hash {
+                    Self::exit_voice_locked(g, pid, false, outgoing);
+                }
+
+                let mut members: Vec<voice::VoiceMember> = Vec::new();
+                if let Some(room_set) = g.rooms.get(&room) {
+                    for &other_id in room_set {
+                        let Some(peer) = g.clients.get(&other_id) else {
+                            continue;
+                        };
+                        if !peer.joined || peer.party_token != target_key.2 {
+                            continue;
+                        }
+                        let m_id = if other_id == pid {
+                            "self".to_string()
+                        } else if peer.voice_mode != voice::VoiceMode::Off
+                            && peer.voice_pass_hash == pass_hash
+                        {
+                            format!("u{other_id}")
+                        } else {
+                            continue;
+                        };
+                        let m_mode = if other_id == pid {
+                            peer.voice_mode
+                        } else {
+                            peer.voice_mode
+                        };
+                        members.push(voice::VoiceMember {
+                            peer: m_id,
+                            mode: m_mode,
+                        });
+                    }
+                }
+                if !members.iter().any(|m| m.peer == "self") {
+                    members.push(voice::VoiceMember {
+                        peer: "self".to_string(),
+                        mode: voice::VoiceMode::Off,
+                    });
+                }
+
+                if let Err(err) = voice::change_mode(&mut members, "self", mode) {
+                    let code = match err {
+                        voice::VoiceError::NotMember => 1u8,
+                        voice::VoiceError::RoomFull => 2u8,
+                        voice::VoiceError::Inactive => 3u8,
+                        voice::VoiceError::PrivacyRestricted => 6u8,
+                    };
+                    outgoing.push((
+                        self_tx,
+                        Message::Binary(Bytes::copy_from_slice(&[48u8, 5, code])),
+                    ));
+                    return;
+                }
+
+                let seq = g.next_voice_seq;
+                if let Some(c) = g.clients.get_mut(&pid) {
+                    if c.voice_opaque_id.is_none() {
+                        c.voice_opaque_id = Some(format!("p{pid}_{seq}"));
+                        g.next_voice_seq = g.next_voice_seq.saturating_add(1);
+                    }
+                    c.voice_mode = mode;
+                    c.voice_pass_hash = pass_hash;
+                    c.voice_relay_only = relay_only;
+                }
+                Self::reconcile_voice_room(g, &target_key, outgoing);
+            }
+            4 => {
+                // [48, 4, ...utf8_json]
+                let Ok(raw) = std::str::from_utf8(&data[2..]) else {
+                    if let Some(c) = g.clients.get(&pid) {
+                        outgoing.push((
+                            c.tx.clone(),
+                            Message::Binary(Bytes::from_static(&[48u8, 5, 7])),
+                        ));
+                    }
+                    return;
+                };
+                let Some(parsed) = voice::parse_and_validate_signal(raw) else {
+                    if let Some(c) = g.clients.get(&pid) {
+                        outgoing.push((
+                            c.tx.clone(),
+                            Message::Binary(Bytes::from_static(&[48u8, 5, 7])),
+                        ));
+                    }
+                    return;
+                };
+                let (sender_tx, joined, sender_mode, sender_oid, key) = {
+                    let Some(c) = g.clients.get(&pid) else {
+                        return;
+                    };
+                    (
+                        c.tx.clone(),
+                        c.joined,
+                        c.voice_mode,
+                        c.voice_opaque_id.clone(),
+                        Self::client_voice_key(c),
+                    )
+                };
+                if !joined || sender_mode == voice::VoiceMode::Off {
+                    outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
+                    return;
+                }
+                let Some(sender_oid) = sender_oid else {
+                    outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
+                    return;
+                };
+                let Some(vr) = g.voice_rooms.get(&key) else {
+                    outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 3]))));
+                    return;
+                };
+                let meta = vr.meta.clone();
+                if meta.epoch != parsed.epoch {
+                    outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 5]))));
+                    return;
+                }
+
+                let mut members: Vec<voice::VoiceMember> = Vec::new();
+                let mut target_tx: Option<OutboundTx> = None;
+                if let Some(room_set) = g.rooms.get(&(key.0.clone(), key.1.clone())) {
+                    for &other_id in room_set {
+                        let Some(peer) = g.clients.get(&other_id) else {
+                            continue;
+                        };
+                        if !peer.joined
+                            || peer.party_token != key.2
+                            || peer.voice_pass_hash != key.3
+                            || peer.voice_mode == voice::VoiceMode::Off
+                        {
+                            continue;
+                        }
+                        if let Some(ref oid) = peer.voice_opaque_id {
+                            if oid == &parsed.peer {
+                                target_tx = Some(peer.tx.clone());
+                            }
+                            members.push(voice::VoiceMember {
+                                peer: oid.clone(),
+                                mode: peer.voice_mode,
+                            });
+                        }
+                    }
+                }
+                let current_roster = voice::roster(&members);
+                if !voice::may_forward(
+                    &meta,
+                    &parsed.epoch,
+                    &current_roster,
+                    &sender_oid,
+                    &parsed.peer,
+                ) {
+                    outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 3]))));
+                    return;
+                }
+                if let Some(tx) = target_tx {
+                    let fwd = voice::build_forwarded_signal_json(&meta.epoch, &sender_oid, &parsed);
+                    let mut out = BytesMut::with_capacity(2 + fwd.len());
+                    out.put_u8(48);
+                    out.put_u8(4);
+                    out.extend_from_slice(fwd.as_bytes());
+                    outgoing.push((tx, Message::Binary(out.freeze())));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1802,8 +2336,8 @@ async fn accept_connection(
 
     let mut registration = None;
     let mut ws_config = WebSocketConfig::default();
-    ws_config.max_message_size = Some(MAX_MESSAGE_BYTES);
-    ws_config.max_frame_size = Some(MAX_MESSAGE_BYTES);
+    ws_config.max_message_size = Some(voice::MAX_VOICE_WS_BYTES);
+    ws_config.max_frame_size = Some(voice::MAX_VOICE_WS_BYTES);
 
     let ws_stream = tokio_tungstenite::accept_hdr_async_with_config(
         stream,
@@ -2912,5 +3446,216 @@ mod tests {
         ];
         assert!(const_time_eq32(&sha256_bytes(b"abc"), &expected));
         assert!(!const_time_eq32(&sha256_bytes(b"abcd"), &expected));
+    }
+
+    fn build_voice_join(mode: u8, relay_only: bool, pass: &str) -> Vec<u8> {
+        let mut out = vec![48u8, 1u8, mode, if relay_only { 1 } else { 0 }, pass.len() as u8];
+        out.extend_from_slice(pass.as_bytes());
+        out
+    }
+
+    fn build_voice_signal(epoch: &str, peer: &str, sdp: &str) -> Vec<u8> {
+        let mut out = vec![48u8, 4u8];
+        let json = format!(
+            "{{\"epoch\":\"{epoch}\",\"peer\":\"{peer}\",\"description\":{{\"type\":\"offer\",\"sdp\":\"{sdp}\"}}}}"
+        );
+        out.extend_from_slice(json.as_bytes());
+        out
+    }
+
+    fn parse_voice_roster(frame: &[u8]) -> (String, String, bool, String, Vec<String>) {
+        assert_eq!(&frame[..2], &[48, 2]);
+        let s = std::str::from_utf8(&frame[2..]).unwrap();
+        let grab = |key: &str| -> String {
+            let pat = format!("\"{key}\":\"");
+            let idx = s.find(&pat).unwrap() + pat.len();
+            let end = s[idx..].find('"').unwrap();
+            s[idx..idx + end].to_string()
+        };
+        let active = s.contains("\"active\":true");
+        let p_idx = s.find("\"peers\":[").unwrap() + 9;
+        let p_end = s[p_idx..].find(']').unwrap();
+        let mut peers = Vec::new();
+        let mut rest = &s[p_idx..p_idx + p_end];
+        while let Some(i) = rest.find("\"id\":\"") {
+            let start = i + 6;
+            let len = rest[start..].find('"').unwrap();
+            peers.push(rest[start..start + len].to_string());
+            rest = &rest[start + len + 1..];
+        }
+        (grab("epoch"), grab("self"), active, grab("phase"), peers)
+    }
+
+    #[tokio::test]
+    async fn voice_on_demand_privacy_isolation_and_ordered_signaling() {
+        let (addr, state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let (mut c, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut a).await;
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+        let _ = read_bin(&mut c).await;
+        assert_eq!(read_bin(&mut c).await, vec![1]);
+
+        // Public empty-tag room rejects direct P2P ([48, 5, 6]); joining chat allocates zero voice rooms
+        a.send(Message::Binary(build_write9("srv_pub", "").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv_pub", "").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+
+        a.send(Message::Binary(build_voice_join(2, false, "").into())).await.unwrap();
+        assert_eq!(read_bin(&mut a).await, vec![48, 5, 6]);
+
+        // Move A, B, C to private tag TAG1 (C after they already settle; consume A's leave on B/C? B moved right after A so drain any op12 leave)
+        a.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        c.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        // Consume the old-room departure frames from moving off ("srv_pub", "")
+        while let Ok(Some(_)) = tokio::time::timeout(Duration::from_millis(20), b.next()).await {}
+        while let Ok(Some(_)) = tokio::time::timeout(Duration::from_millis(20), c.next()).await {}
+        while let Ok(Some(_)) = tokio::time::timeout(Duration::from_millis(20), a.next()).await {}
+
+        // Listener cannot activate an inactive room
+        b.send(Message::Binary(build_voice_join(1, false, "").into())).await.unwrap();
+        assert_eq!(read_bin(&mut b).await, vec![48, 5, 3]);
+
+        // A activates voice -> B sees availability [48, 3, 1, 1, 1]
+        a.send(Message::Binary(build_voice_join(2, false, "").into())).await.unwrap();
+        let (epoch1, a_id, active1, phase1, peers1) = parse_voice_roster(&read_bin(&mut a).await);
+        assert!(active1 && phase1 == "active" && peers1 == vec![a_id.clone()]);
+        assert_eq!(read_bin(&mut b).await, vec![48, 3, 1, 1, 1]);
+        assert_eq!(read_bin(&mut c).await, vec![48, 3, 1, 1, 1]);
+
+        // C joins with a separate passphrase -> isolated voice room!
+        c.send(Message::Binary(build_voice_join(2, false, "secret123").into())).await.unwrap();
+        let (c_ep, _c_id, c_act, _, c_peers) = parse_voice_roster(&read_bin(&mut c).await);
+        assert!(c_act && c_ep != epoch1 && c_peers.len() == 1);
+
+        // B joins listen-only -> A and B both get roster snapshot BEFORE signaling
+        b.send(Message::Binary(build_voice_join(1, false, "").into())).await.unwrap();
+        let (_, _, _, _, peers_a2) = parse_voice_roster(&read_bin(&mut a).await);
+        let (b_ep, b_id, b_act, _, peers_b2) = parse_voice_roster(&read_bin(&mut b).await);
+        assert!(b_act && b_ep == epoch1 && peers_a2.len() == 2 && peers_b2.len() == 2);
+
+        // A sends large >4096B SDP signal to B (without inflating non-voice gameplay cap)
+        let big_sdp = "v=0\\r\\n".to_string() + &"a=fmtp:111 minptime=10\\r\\n".repeat(220);
+        assert!(big_sdp.len() > MAX_MESSAGE_BYTES);
+        a.send(Message::Binary(build_voice_signal(&epoch1, &b_id, &big_sdp).into())).await.unwrap();
+        let b_sig = read_bin(&mut b).await;
+        assert_eq!(&b_sig[..2], &[48, 4]);
+        let b_sig_str = std::str::from_utf8(&b_sig[2..]).unwrap();
+        assert!(b_sig_str.contains(&format!("\"peer\":\"{a_id}\"")) && b_sig_str.contains(&big_sdp));
+
+        // C in different passphrase room cannot signal A
+        c.send(Message::Binary(build_voice_signal(&epoch1, &a_id, "v=0").into())).await.unwrap();
+        assert_eq!(read_bin(&mut c).await, vec![48, 5, 5]);
+
+        // A stops speaking while listener B remains -> phase Suspended; then B leaves -> voice_rooms cleaned up
+        a.send(Message::Binary(build_voice_join(0, false, "").into())).await.unwrap();
+        let (ep_susp, _, act_susp, phase_susp, peers_susp) = parse_voice_roster(&read_bin(&mut b).await);
+        assert!(!act_susp && ep_susp == epoch1 && phase_susp == "suspended" && peers_susp == vec![b_id.clone()]);
+        assert_eq!(&read_bin(&mut a).await[..2], &[48, 2]);
+        assert_eq!(read_bin(&mut a).await, vec![48, 3, 0, 1, 1]);
+
+        b.send(Message::Binary(build_voice_join(0, false, "").into())).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut a).await, vec![48, 3, 0, 0, 1]);
+
+        drop(c);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+    }
+
+    #[tokio::test]
+    async fn voice_room_switch_and_disconnect_cleanup() {
+        let (addr, state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut a).await;
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        a.send(Message::Binary(build_write9("srv", "CLAN1").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv", "CLAN1").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        a.send(Message::Binary(build_voice_join(2, false, "").into())).await.unwrap();
+        let (ep1, _, _, _, _) = parse_voice_roster(&read_bin(&mut a).await);
+        assert_eq!(read_bin(&mut b).await, vec![48, 3, 1, 1, 1]);
+
+        b.send(Message::Binary(build_voice_join(2, false, "").into())).await.unwrap();
+        let _ = parse_voice_roster(&read_bin(&mut a).await);
+        let _ = parse_voice_roster(&read_bin(&mut b).await);
+
+        // A switches clan tag -> A retires old room ([12, b_pid, 0, 0]) and leaves old voice room ([48, 2]); B gets updated roster then leave
+        a.send(Message::Binary(build_write9("srv", "CLAN2").into())).await.unwrap();
+        let dep12 = read_bin(&mut a).await;
+        assert_eq!(dep12[0], 12);
+        let (_, self_after_switch, act_after, phase_after, peers_after) =
+            parse_voice_roster(&read_bin(&mut a).await);
+        assert!(self_after_switch.is_empty() && !act_after && phase_after == "off" && peers_after.is_empty());
+        let (b_ep2, b_id, b_act, _, b_peers) = parse_voice_roster(&read_bin(&mut b).await);
+        assert_eq!(b_ep2, ep1);
+        assert!(b_act && b_peers == vec![b_id]);
+        assert_eq!(read_bin(&mut b).await[0], 12);
+
+        // B disconnects -> voice_rooms becomes completely empty
+        drop(b);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+    }
+
+    #[test]
+    fn voice_fifty_rooms_lifecycle_and_burst_isolation() {
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let mut guards = Vec::new();
+        let mut rxs = Vec::new();
+
+        for r in 0..50u32 {
+            let tag = format!("VROOM_{r}");
+            let mut peer_ids: Vec<(u32, String)> = Vec::new();
+            for p in 0..20u32 {
+                let ip: IpAddr = format!("10.0.{}.{}", r, p + 1).parse().unwrap();
+                let (tx, rx) = outbound::channel_with_metrics(
+                    SEND_QUEUE_CAP,
+                    MAX_SNAPSHOT_FRAMES,
+                    Arc::clone(&state.queue_metrics),
+                );
+                let g = state.try_register(ip, tx).unwrap();
+                let pid = g.pid;
+                state.handle_binary(pid, &build_write9("sim_srv", &tag));
+                let mode = if p == 0 { 2 } else { 1 };
+                state.handle_binary(pid, &build_voice_join(mode, false, ""));
+                peer_ids.push((pid, String::new()));
+                guards.push(g);
+                rxs.push(rx);
+            }
+            let inner = state.inner.lock().unwrap();
+            let key = ("sim_srv".to_string(), tag, "party".to_string(), [0u8; 32]);
+            assert!(inner.voice_rooms.get(&key).map(|v| v.active).unwrap_or(false));
+            let active_count = peer_ids
+                .iter()
+                .filter(|(pid, _)| inner.clients[pid].voice_mode != voice::VoiceMode::Off)
+                .count();
+            assert_eq!(active_count, 20);
+        }
+
+        assert_eq!(state.inner.lock().unwrap().voice_rooms.len(), 50);
+
+        // Leave all voice participants across all 50 rooms and verify zero leaked metadata
+        for g in &guards {
+            state.handle_binary(g.pid, &build_voice_join(0, false, ""));
+        }
+        assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+        drop(guards);
+        assert!(state.inner.lock().unwrap().clients.is_empty());
     }
 }

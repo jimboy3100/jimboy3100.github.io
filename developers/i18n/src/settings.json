@@ -11725,5 +11725,41 @@
     "id": "Suara ganti pemain (Multibox)",
     "ja": "プレイヤー切替サウンド（Multibox）",
     "it": "Suono cambio giocatore (Multibox)"
+  },
+  "settings.hk-voicePtt": {
+    "en": "Voice room Push-to-Talk",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "settings.hk-voiceMute": {
+    "en": "Voice room mute microphone",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

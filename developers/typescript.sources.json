@@ -694,6 +694,10 @@
       "output": "LMexpress/modules/voice/voice-chat.js"
     },
     {
+      "source": "LMexpress/modules/voice/voice-room.ts",
+      "output": "LMexpress/modules/voice/voice-room.js"
+    },
+    {
       "source": "LMexpress/engine/core/agar-config/config-index.ts",
       "output": "LMexpress/engine/core/agar-config/config-index.js"
     },

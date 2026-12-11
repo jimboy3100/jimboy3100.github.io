@@ -576,6 +576,30 @@ if (!(window as LmStandbyWindow).recovery) {
                 return false;
             }
         }
+        function emitVoiceReset(kind: 'transport' | 'room', connGen?: number): void {
+            var v = (window as { LM?: { voice?: { onTransportReset?: (kind: 'transport' | 'room', connGen?: number) => void } } }).LM?.voice;
+            if (v && typeof v.onTransportReset === 'function') {
+                try { v.onTransportReset(kind, connGen); } catch (e) { }
+            }
+        }
+        function sendAltVoice48(data: ArrayBuffer): boolean {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return false;
+            if (data.byteLength < 2 || data.byteLength > 16384) return false;
+            var view = new DataView(data);
+            if (view.getUint8(0) !== 48) return false;
+            var alt = altUrl ? ensureAltSocket(self._lmAltFullMode ? 'full' : 'extras') : null;
+            if (!alt || !isCurrentReadyAlt(alt)) return false;
+            if ((alt.bufferedAmount || 0) > 262144) return false;
+            try {
+                alt.send(data);
+                return true;
+            } catch (e) {
+                if (alt.readyState < 2) {
+                    try { alt.close(); } catch (eClose) { }
+                }
+                return false;
+            }
+        }
         function replayAltExtras(so: LmInnerSocket): void {
             if (_lmClosed || so.readyState !== 1) return;
             altRoomReadySeq = -1;
@@ -805,6 +829,7 @@ if (!(window as LmStandbyWindow).recovery) {
             altSpfxDirty = false;
             altSpfxRetries = 0;
             if ((window as LmStandbyWindow).ogarioWS === self) (window as LmStandbyWindow).ogarioWS = null;
+            emitVoiceReset('transport', relayGen);
         };
         this.newOnmsg = function (this: LmInnerSocket, event: MessageEvent<ArrayBuffer>): void {
             if (_lmClosed || !this || self.sockets.indexOf(this) < 0) return;
@@ -1152,6 +1177,13 @@ if (!(window as LmStandbyWindow).recovery) {
                             self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: cmdVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                         }
                         return;
+                    case 48:
+                        if (!isAltSock || _lmClosed || self._lmClosed) return;
+                        var lv = (window as { LM?: { voice?: { onRelayPacket?: (buf: ArrayBuffer, connGen?: number) => void } } }).LM?.voice;
+                        if (lv && typeof lv.onRelayPacket === 'function') {
+                            try { lv.onRelayPacket(event.data, this._lmConnGen || relayGen); } catch (e) { }
+                        }
+                        return;
                     case 246:
                         if (isAltSock && message.byteLength >= 5) {
                             var pong = new Uint8Array(5);
@@ -1213,6 +1245,10 @@ if (!(window as LmStandbyWindow).recovery) {
 
         this.sendAltCmdNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
             return sendAltCmd47(data);
+        }.bind(this);
+
+        this.sendVoiceNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
+            return sendAltVoice48(data);
         }.bind(this);
 
         this.canSendChat = function (this: LmRelayWrapper): boolean {
@@ -1381,6 +1417,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 altBufferedCount = 0;
                 pendingMasterExtras = {};
                 pendingMasterExtrasCount = 0;
+                if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) {
+                    emitVoiceReset('room', relayGen);
+                }
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18 || opcode === 43 || opcode === 44) {
                 altRoomBufs[opcode] = message.buffer.slice(0);
@@ -1630,6 +1669,7 @@ if (!(window as LmStandbyWindow).recovery) {
                             (self.sockets[altIdx] as LmInnerSocket)._lmAliasSentPid = 0;
                         }
                         emitSpfxReset(so._lmConnGen || relayGen);
+                        emitVoiceReset('transport', so._lmConnGen || relayGen);
                     }
                     if (so.imAliveTimer !== null) clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = null;
@@ -1799,6 +1839,7 @@ interface LmRelayWrapper {
     sendExtPos30Now(data: ArrayBuffer): boolean;
     sendSpfxNow(data: ArrayBuffer): boolean;
     sendAltCmdNow(data: ArrayBuffer): boolean;
+    sendVoiceNow(data: ArrayBuffer): boolean;
     canSendChat(): boolean;
     getRelayState(): LmRelayReadiness;
     sendChatNow(data: ArrayBuffer): boolean;

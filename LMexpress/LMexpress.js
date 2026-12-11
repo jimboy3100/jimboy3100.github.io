@@ -46,6 +46,7 @@
         'chat/chat-commands.js',
         'chat/chat-emphasis.js',
         'chat/chat-embeds.js',
+        'voice/voice-room.js',
         'server/snez-api.js',
         'server/snez-relay.js',
         'server/server-search.js',

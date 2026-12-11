@@ -401,7 +401,7 @@ interface LmRelaySocket extends WebSocket {
     sockets?: readonly (string | { readonly readyState: number; readonly isOpened?: () => boolean } | null | undefined)[];
 }
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
-interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean; sendAltCmdNow?(data: ArrayBuffer): boolean; canSendChat?(): boolean; sendChatNow?(data: ArrayBuffer): boolean; hasLegacyDeltaPeers?(): boolean }
+interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean; sendAltCmdNow?(data: ArrayBuffer): boolean; sendVoiceNow?(data: ArrayBuffer): boolean; canSendChat?(): boolean; sendChatNow?(data: ArrayBuffer): boolean; hasLegacyDeltaPeers?(): boolean }
 interface LmRemoteSpfx { pid: number; deltaPid: number; verifiedDeltaPid?: number; extrasOnly?: boolean; agileFull?: boolean; nick: string; effect: string }
 /* a teammate of application.teamPlayers: a minimapCell (ui/gui-context-chat.js) plus what the relay
  * adds to it: quadrant (PPv7 flag 8: the sender's map fingerprint, a signed byte; opcode 42: its

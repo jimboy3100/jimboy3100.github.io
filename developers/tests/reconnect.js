@@ -8036,6 +8036,182 @@ pending.push((async () => {
         })();
         check('#181 AG-03, AG-04 & AG-R01..R05: 0x4C multibox Agile-only with verified alias reconciliation, empty clear retry, per-conn wave gen, no PID bleed, strict allowlist', lazyAltOk && s0AllPlainOnly && altAliasAndExtOk && recvIsolationOk && directGuardOk && rWaveEnv.noBleed && unverifiedDual16Held && innerReconGenOk && unitsRetryOk, JSON.stringify({ lazyAltOk, s0AllPlainOnly, altAliasAndExtOk, recvIsolationOk, directGuardOk, rWaveEnv, unverifiedDual16Held, innerReconGenOk, unitsRetryOk, deliveredCount: delivered.length, s1SentHex }));
     }
+    /* #190 Legend Voice: on-demand Agile-only opcode 48 routing, stale connGen rejection, capture cancellation,
+     * PTT focus-loss clearing, WorkQueue overflow guard, public-room TURN privacy gate & mesh math */
+    pending.push((async () => {
+        const stoppedTracks = [];
+        let gumCalls = 0;
+        let resolveLateGum;
+        let blockGum = false;
+        const fakePeersCreated = [];
+        const docListeners = {};
+        const winListeners = {};
+        const createdEls = [];
+        const makeEl = (tag) => {
+            const el = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k, v) { this.attrs.set(k, v); },
+                getAttribute(k) { return this.attrs.get(k) ?? null; },
+                append(...nodes) { this.children.push(...nodes); },
+                appendChild(n) { this.children.push(n); return n; },
+                pause() { }, remove() { }, play: async () => { }, addEventListener() { }
+            };
+            createdEls.push(el);
+            return el;
+        };
+        const fakeBody = makeEl('body');
+        const fakeTop5 = makeEl('div');
+        fakeTop5.id = 'top5-hud';
+        const fakeTag = { value: 'TAG1' };
+        let storageReadsAtLoad = 0;
+        class FakePc {
+            constructor(cfg) {
+                this.iceConnectionState = 'new';
+                this.connectionState = 'new';
+                this.remoteDescription = null;
+                this.localDescription = null;
+                this.onicecandidate = null;
+                this.ontrack = null;
+                this.onconnectionstatechange = null;
+                this.sender = { track: null, replaceTrack: async (t) => { this.sender.track = t; } };
+                this.rec = { config: cfg, closed: false, candidates: [], pc: this };
+                fakePeersCreated.push(this.rec);
+            }
+            addTransceiver() { return { sender: this.sender }; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d) {
+                this.localDescription = { ...d, toJSON: () => ({ type: d.type, sdp: d.sdp }) };
+            }
+            async setRemoteDescription(d) { this.remoteDescription = d; }
+            async addIceCandidate(c) { this.rec.candidates.push(c); }
+            async getStats() {
+                const m = new Map();
+                m.set('t1', { type: 'transport', selectedCandidatePairId: 'cp1' });
+                m.set('cp1', { localCandidateId: 'lc1', remoteCandidateId: 'rc1' });
+                m.set('lc1', { candidateType: 'host' });
+                m.set('rc1', { candidateType: 'srflx' });
+                m.set('rtp1', { kind: 'audio', type: 'outbound-rtp', bytesSent: 1200 });
+                m.set('rtp2', { kind: 'audio', type: 'inbound-rtp', bytesReceived: 3400 });
+                return m;
+            }
+            close() { this.rec.closed = true; }
+        }
+        const p = page(false);
+        Object.assign(p.win, {
+            RTCPeerConnection: FakePc,
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: p.relay,
+            lmUtil: {
+                lsGet(k) { storageReadsAtLoad++; if (k === 'lmVoiceDirectConsent')
+                    return '1'; return null; },
+                lsSet() { }
+            },
+            navigator: {
+                mediaDevices: {
+                    async getUserMedia() {
+                        gumCalls++;
+                        if (blockGum)
+                            return await new Promise((res) => { resolveLateGum = res; });
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() { stoppedTracks.push('live'); } };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener(ev, fn) { (winListeners[ev] || (winListeners[ev] = [])).push(fn); }
+        });
+        Object.assign(p.win.document, {
+            readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
+            getElementById: (id) => id === 'top5-hud' ? fakeTop5 : (id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null),
+            createElement: makeEl,
+            addEventListener(ev, fn) { (docListeners[ev] || (docListeners[ev] = [])).push(fn); }
+        });
+        const s0 = p.made[0];
+        p.open(s0);
+        p.recv(s0, '0092100000');
+        p.relay.send(new Uint8Array([43, 2]).buffer);
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '0055000000');
+        p.recv(s1, '01');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p.win);
+        const LMv = p.win.LM.voice;
+        const zeroBootVoiceTraffic = gumCalls === 0 && storageReadsAtLoad === 0 &&
+            !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 48) &&
+            !s1.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 48);
+        check('#190 V1: loading voice-room reads no storage, captures no mic, and sends zero voice packets on join', zeroBootVoiceTraffic);
+        const deltaBefore = s0.sent.length;
+        const altBefore = s1.sent.length;
+        await LMv._room.mesh.enableMicrophone();
+        const lastAlt = s1.sent[s1.sent.length - 1];
+        const sentToAltOnly = s0.sent.length === deltaBefore && s1.sent.length === altBefore + 1 &&
+            typeof lastAlt !== 'number' &&
+            new DataView(lastAlt).getUint8(0) === 48 &&
+            new DataView(lastAlt).getUint8(1) === 1;
+        check('#190 V2: voice membership routes strictly over Agile socket and never to Delta', sentToAltOnly);
+        const mkRosterHex = (ep, rev, active, selfId, peers) => {
+            const payload = new TextEncoder().encode(JSON.stringify({ epoch: ep, revision: rev, self: selfId, active, phase: active ? 'active' : 'suspended', trusted: true, peers }));
+            const b = new Uint8Array(2 + payload.length);
+            b[0] = 48;
+            b[1] = 2;
+            b.set(payload, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        p.recv(s1, mkRosterHex('v1', 1, true, 'p1_1', [{ id: 'p1_1', mode: 'speak', nick: 'Me' }, { id: 'p2_2', mode: 'speak', nick: 'Mate' }]));
+        await new Promise((r) => setTimeout(r, 10));
+        const peerCreatedAndOffered = fakePeersCreated.length === 1 && !fakePeersCreated[0].closed &&
+            s1.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 48 && new DataView(b).getUint8(1) === 4);
+        const rt = await LMv._room.inspectVoiceRoute(fakePeersCreated[0].pc);
+        check('#190 V3a: active roster creates peer connection, initiates deterministic offer, and inspects RTP route', peerCreatedAndOffered && rt.relayed === false && rt.bytesSent === 1200 && rt.bytesReceived === 3400);
+        s1.readyState = 3;
+        s1.onclose();
+        const closedOnReset = fakePeersCreated[0].closed && LMv._room.mesh.mode === 'off';
+        LMv.onRelayPacket(bytes(mkRosterHex('v1', 99, true, 'p1_1', [{ id: 'p1_1', mode: 'speak', nick: 'Me' }])), 1);
+        const ignoredStaleGen = LMv._room.mesh.peers.size === 0 && LMv._room.mesh.mode === 'off';
+        check('#190 V3b: transport reset tears down peers and stale connGen frames are discarded', closedOnReset && ignoredStaleGen);
+        p.fire(5000);
+        const s2 = p.made[p.made.length - 1];
+        p.open(s2);
+        p.recv(s2, '0056000000');
+        p.recv(s2, '01');
+        await LMv._room.mesh.enableMicrophone();
+        LMv._room.mesh.setPushToTalk(true);
+        LMv.setPttHeld(true);
+        const heldTransmitting = LMv._room.mesh.capture.track.enabled === true;
+        (winListeners.blur || []).forEach((fn) => fn());
+        const blurClearedPtt = !LMv._room.mesh.txState.keyHeld && LMv._room.mesh.txState.inputSuppressed && LMv._room.mesh.capture.track.enabled === false;
+        (winListeners.focus || []).forEach((fn) => fn());
+        LMv.setPttHeld(true);
+        (docListeners.focusin || []).forEach((fn) => fn({ target: { tagName: 'INPUT' } }));
+        const inputClearedPtt = !LMv._room.mesh.txState.keyHeld && LMv._room.mesh.capture.track.enabled === false;
+        check('#190 V4: Push-to-Talk clears held state on blur and input focus', heldTransmitting && blurClearedPtt && inputClearedPtt);
+        LMv._room.mesh.leave();
+        blockGum = true;
+        const pendingMic = LMv._room.mesh.enableMicrophone();
+        LMv._room.mesh.leave();
+        let lateStopped = false;
+        const lateTrack = { readyState: 'live', enabled: true, onended: null, stop() { lateStopped = true; } };
+        resolveLateGum({ getTracks: () => [lateTrack], getAudioTracks: () => [lateTrack] });
+        await pendingMic;
+        blockGum = false;
+        check('#190 V5: late getUserMedia track resolved after leave/room-switch is stopped immediately', lateStopped && LMv._room.mesh.mode === 'off');
+        const q = new LMv._room.VoiceWorkQueue(2);
+        const r1 = q.enqueue(async () => { await new Promise((r) => setTimeout(r, 15)); }, () => { });
+        const r2 = q.enqueue(async () => { }, () => { });
+        const r3 = q.enqueue(async () => { }, () => { });
+        const meshEst = LMv.estimateVoiceMesh(50, 20);
+        check('#190 V6: VoiceWorkQueue rejects above bound and estimateVoiceMesh computes 50x20 bounds', r1 && r2 && !r3 && meshEst.peerPairs === 9500 && meshEst.aggregateUploadMbps === 760);
+        fakeTag.value = '';
+        LMv._room.mesh.passphrase = '';
+        const gumBeforePub = gumCalls;
+        p.recv(s0, mkRosterHex('v9', 1, true, 'p9_1', [{ id: 'p9_1', mode: 'speak', nick: 'Spoof' }]));
+        const deltaBlockedOp48 = LMv._room.mesh.peers.size === 0;
+        const voiceBtn = createdEls.some((e) => e.id === 'lm-voice-pill');
+        p.relay.close();
+        check('#190 V7: HUD mounts voice pill, rejects inbound opcode 48 from Delta, and refuses public direct mic without TURN', voiceBtn && deltaBlockedOp48 && gumCalls === gumBeforePub);
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,

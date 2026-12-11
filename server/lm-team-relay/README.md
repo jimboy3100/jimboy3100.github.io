@@ -35,6 +35,7 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
 | 45 | Waves and commander pings, with sender echo |
 | 46 | Server-scoped shop special effects; empty effect means clear |
 | 47 | Clan-room Agile commands: tactical/UI commands, moderator notices and invitations |
+| 48 | Legend Voice room coordination and bounded WebRTC signaling (`1` membership, `2` roster, `3` availability, `4` ICE/SDP signal, `5` rejection) |
 | 100 | Team chat, team commands and targeted DMs, with sender echo |
 | 246, 247 | Binary ping / pong |
 | Text `1` | Keepalive |
@@ -150,6 +151,34 @@ Moderation configuration is operator-managed and read at process start.
 Rotate it using the authorized secret-management and restart procedure.
 Keep credentials, private authorization review details and operational audit
 records out of the public issue and logs containing user payloads.
+
+## Legend Voice (`opcode 48`)
+
+Legend Voice provides optional, strictly on-demand WebRTC peer-to-peer audio mesh
+coordination inside the client module `LMexpress/modules/voice/voice-room.ts`:
+
+- **On-demand & session scoped:** Entering a game or chat room allocates no voice
+  metadata (`voice_rooms`), captures no microphone, and creates no `RTCPeerConnection`.
+  A voice room starts only when a joined member explicitly activates their microphone
+  (`[48, 1]`, mode `2`). If all speakers leave while listeners remain, phase drops
+  to `suspended` and media peer connections close until a speaker re-activates
+  (rotating the `epoch`). Leaving or disconnecting removes the empty `voice_rooms` entry.
+- **Canonical isolation & privacy:** Voice membership is scoped by
+  `(server_token, clan_tag, party_token, sha256(passphrase))`, hashed on arrival and
+  never exposed in epochs, opaque peer IDs (`p<pid>_<seq>`), rosters, availability
+  frames (`[48, 3]`), or logs. Passphrase rooms do not emit availability notifications
+  to non-passphrase members. Public/untrusted rooms (`clan_tag == ""` and no
+  passphrase) require `relay_only = true` with an external TURN server and reject
+  direct P2P (`[48, 5, 6]`). Direct P2P triggers a clear IP-disclosure consent prompt.
+- **Bounds & rate safety:** Non-voice packets retain `MAX_MESSAGE_BYTES` (4096 bytes);
+  `opcode 48` allows up to 16 KiB per signal (`24 KiB` incoming WS cap), up to `20`
+  participants per voice room, and uses a dedicated signal token bucket (`48` burst,
+  `24/s` refill) so WebRTC ICE/SDP traffic never starves gameplay updates and
+  continuous audio never enters the WebSocket.
+- **Verified limits:** Local Rust simulation (`voice_fifty_rooms_lifecycle_and_burst_isolation`)
+  verified `50` concurrent 20-peer voice rooms (`1,000` participants) activating,
+  isolating, suspending, and tearing down cleanly. Browser CPU, microphone hardware,
+  and external TURN bandwidth depend on participant hardware and configured TURN host.
 
 ## Build, test and measure locally
 

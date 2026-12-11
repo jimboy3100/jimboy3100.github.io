@@ -596,9 +596,19 @@ interface LmUserscripts {
     gateRun?: (n: number, e: { isTrigger?: boolean, _lmWaited?: boolean } | undefined, run: () => void) => void;
     fixTooltips?: () => void;
 }
-/* window.LM.voice (voice/voice-chat.js) */
+/* window.LM.voice (voice/voice-chat.js, voice/voice-room.js) */
 interface LmVoice {
     init?: () => void;
+    roomInit?: () => void;
+    onRelayPacket?: (data: ArrayBuffer, connGen?: number) => void;
+    onTransportReset?: (kind?: 'transport' | 'room', connGen?: number) => void;
+    setPttHeld?: (held: boolean) => void;
+    toggleMute?: () => void;
+    estimateVoiceMesh?: (rooms: number, participants: number, kbpsPerStream?: number) => {
+        participants: number; peerPairs: number;
+        perPlayerUploadKbps: number; perPlayerDownloadKbps: number;
+        aggregateUploadMbps: number;
+    };
 }
 /* window.LM.chat (n: a media slot, 1-6) */
 interface LmChatModule {
@@ -1784,6 +1794,7 @@ interface Window {
     /* modules/voice/voice-chat.js */
     _lmvoE?: (k: string, v?: unknown) => string;
     _lmVoiceChatLoaded?: boolean;
+    _lmVoiceRoomLoaded?: boolean;
     _lmvoT?: (k: string, v?: unknown) => string;
     SpeechRecognition?: (new () => unknown) | undefined;
     voiceStarted?: null | boolean;

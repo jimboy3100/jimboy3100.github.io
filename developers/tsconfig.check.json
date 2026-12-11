@@ -367,6 +367,7 @@
     "../LMexpress/modules/utils/inject.ts",
     "../LMexpress/modules/utils/object.ts",
     "../LMexpress/modules/voice/voice-chat.ts",
+    "../LMexpress/modules/voice/voice-room.ts",
     "../LMexpress/modules/winstack.ts",
     "../LMexpress/proto.decoder.ts",
     "../LMexpress/shop/shop.ts",
