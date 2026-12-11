@@ -1,32 +1,156 @@
 # Legend Mod Agile Team Relay (`lm-team-relay`)
 
-High-throughput, memory-safe Rust WebSocket relay (`tokio` + `tokio-tungstenite`) deployed behind `nginx` at `wss://api.legendmod.ml/team-ws` (`127.0.0.1:63053`).
+Rust WebSocket relay using Tokio and Tokio Tungstenite. The default local bind is
+`127.0.0.1:63053`; the intended deployment is behind nginx. The published
+service URL is `wss://api.legendmod.ml/team-ws`. A source build or passing local
+tests does not establish which executable or configuration is running in production.
 
-## Protocol Coverage
+## Transport modes and protocol
 
-- **Legacy `/ws` protocol (full failover & standalone transport):**
-  - `0` (assigned PID greeting), `1` (live/ack), `2` (death, clears active position/quadrant), `3` (join), `4` (explicit room peer snapshot refresh on promotion), `5` (protocol version), `9` (Delta-format 5-string room registration), `10..18` (UTF-16 metadata & room fields: nick, clan tag, skin URL, colors, party token, server token, region, mode), `20` (metadata broadcast/cached snapshot), `30` (position + mass, including `0x4C` Multibox multi-unit suffix), `41`/`42` (sector orientation request/response), `45` (waves & commander pings with sender echo), `100` (team chat, team commands, and targeted DMs with sender echo), text `"1"` keepalive.
-- **Additional v7-style extras (side-by-side over Rust while Delta `/ws` is primary, and preserved during failover):**
-  - `opcode 43` -> rich `opcode 16` teammate rotation quadrant (`0..3`, `top & 8`): supports standalone PIDs and primary Delta PID aliases (`delta_pid`). Transitioning `delta_pid` back to `0` on promotion automatically emits `opcode 12` removing the obsolete Delta alias.
-  - `opcode 44` -> rich `opcode 16` extended player metadata: carries ephemeral session `tab_id` (`down & 1`) and native Agar.io `pSkin` (`down & 16`, including explicit `len = 0` clearing on skin removal). Unauthenticated client-supplied account IDs are not stored or rebroadcast (`REL-10`).
-  - `opcode 246` / `247`: binary WebSocket ping/pong (`[246][u32 seq]` -> `[247][u32 seq]`).
-- **Diagnostics:**
-  - `GET /health` / `GET /team-ws/health` JSON counters (`connections`, `rooms`, `rejected_per_ip`, `rejected_capacity`, `rejected_rate`, `dropped_outbound`, `uptime_sec`).
+The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
 
-## Safety & Resource Bounds
+- **Delta primary / Agile extras:** Delta handles the legacy team relay while
+  Agile supplies rotation, extended teammate metadata, shop effects and Agile
+  commands. The client maintains separate transport identities and associates
+  Delta aliases with Agile records where supported.
+- **Agile full mode:** Agile carries legacy team traffic as well as extras.
+  When the existing auxiliary socket is promoted, the client replays its
+  registration/state and requests a room snapshot using opcode 4. A reconnect
+  uses the new connection's assigned identity; the client must not reuse
+  obsolete transport PIDs.
 
 - Zero `unsafe` Rust code (`#![forbid(unsafe_code)]`).
 - Bounded per-connection FIFO (128 ordinary frames plus a separate bounded snapshot allowance). Queue admission is nonblocking; forced delivery recovery discards the obsolete queue and reconnects. Graceful service shutdown instead seals admission and drains existing frames within the shutdown budget.
 - Global connection cap (`20,000`), per-IP connection cap (`16`, `x-real-ip` / `x-forwarded-for` behind nginx), token-bucket ingress rate limiting (`60` burst, `35/s` refill), maximum frame/message size (`4096` bytes; position cap `512`), room snapshot cap (`250`), and `75s` idle timeout.
 - Rewrites sender PID on `20`, `30`, `42`, `45`, `100` from server-assigned state (`1..=65535`) to prevent ID spoofing across rooms.
 
-## Build & Run (VPS)
+### Legacy and Agile records
+
+| Opcode | Function |
+| --- | --- |
+| 0, 1, 2, 3, 5 | Assigned PID greeting, live/ack, death, join and version |
+| 4 | Explicit room snapshot refresh (including promotion) |
+| 9 | Delta-format five-string room registration |
+| 10–18 | UTF-16 metadata and room fields |
+| 20 | Metadata broadcast / cached snapshot |
+| 30 | Position and mass, including the `0x4C` Multibox suffix |
+| 41, 42 | Sector orientation request / response |
+| 43 | Quadrant synchronization, translated into rich server opcode 16 |
+| 44 | Extended metadata (session tab identity and native skin; explicit skin clear supported), translated into rich server opcode 16 |
+| 45 | Waves and commander pings, with sender echo |
+| 46 | Server-scoped shop special effects; empty effect means clear |
+| 47 | Clan-room Agile commands: tactical/UI commands, moderator notices and invitations |
+| 100 | Team chat, team commands and targeted DMs, with sender echo |
+| 246, 247 | Binary ping / pong |
+| Text `1` | Keepalive |
+
+Opcode 46 is scoped to the game server, not the clan tag. A server change or
+departure invalidates the old server's effect; a same-server clan-tag change
+does not by itself end that effect. An entering client receives active effect
+records from the server snapshot. Opcode 47 is room-scoped. Moderator notices
+require authorization and credentials are not forwarded. Unauthenticated
+client-supplied account identifiers are not stored or rebroadcast.
+
+## Lifecycle and delivery
+
+Transport membership and in-game alive state are separate. A player dying does
+not leave the chat room. The starting implementation caches position and
+metadata, filters snapshot positions by alive state, and clears cached position
+and quadrant on death. A game-server change clears world-specific position,
+orientation and special effects; a same-server clan-tag switch preserves valid
+world state. The room snapshot includes cached metadata before position where
+available and can include extras-only peers. The explicit refresh path uses
+opcode 4.
+
+The starting delivery policy is bounded, nonblocking FIFO enqueue. A sender
+echo is not a recipient delivery acknowledgment. The starting implementation
+counts failed outbound enqueue attempts; it does not guarantee complete
+snapshots or recovery on every queue overflow. Likewise, the starting process
+shutdown stops accepting connections but does not yet guarantee a bounded
+connection-task drain. Prompt remote death/clear synchronization, complete
+snapshot-or-recover semantics, ordered dispatch and supervised shutdown are
+tracked in issue #189. Update these descriptions when the corresponding
+changes are integrated and verified; do not treat them as implemented merely
+because they appear in the acceptance criteria.
+
+## Safety and resource bounds
+
+- Zero `unsafe` Rust code in this crate (`#![forbid(unsafe_code)]`).
+- Starting outbound queue: 128 frames per connection; nonblocking `try_send`.
+- Starting snapshot cap: 250 peer records, independently of queue capacity.
+- Starting global/per-IP connection limits: 20,000 / 16; token-bucket ingress
+  burst 60, refill 35/s; maximum frame/message 4096 bytes; position cap 512
+  bytes; idle timeout 75 seconds.
+- Shared immutable binary buffers and existing room/server indexes are
+  intentional. Preserve bounded memory and normal gameplay cadence.
+- The relay assigns the sender identity for applicable records. Do not rely on
+  client-supplied identifiers as authorization.
+- Configure trusted reverse-proxy boundaries, timeouts, admission limits and
+  restart behavior in the authorized deployment environment. Do not assume
+  these settings have been verified by the local source tests.
+
+## Health and operational diagnostics
+
+`GET /health` and `GET /team-ws/health` return aggregate JSON counters:
+
+| Field | Meaning |
+| --- | --- |
+| `connections`, `rooms` | Current registered connections and indexed rooms |
+| `rejected_per_ip`, `rejected_capacity`, `rejected_rate` | Cumulative rejection counts since process start |
+| `dropped_outbound` | Failed outbound enqueue attempts, not a confirmed count of user-visible missing messages |
+| `uptime_sec` | Seconds since relay state initialization |
+| `timing_sample_every` | Nominal per-worker sampling interval for binary processing (64) |
+| `processing_samples`, `processing_ns_total`, `processing_ns_max` | Sample count, cumulative handler duration, and highest sampled duration, including synchronous dispatch |
+| `lock_wait_samples`, `lock_wait_ns_total`, `lock_wait_ns_max` | Sampled main state-mutex acquisition wait |
+| `lock_hold_samples`, `lock_hold_ns_total`, `lock_hold_ns_max` | Sampled main state-mutex hold duration, recorded after release |
+
+Timing samples are best-effort process-lifetime aggregates. Divide interval
+deltas of total nanoseconds by interval deltas of sample count for an
+approximate mean; the maximum is a lifetime sampled maximum, not a percentile.
+The counters are read independently, so a concurrent health request is not an
+atomic timing snapshot. Sampling excludes the initial empty/oversize and
+legacy keepalive filters; eligible handler attempts, including early
+returns, are included. Lock timing covers the main binary-handler acquisition,
+not every relay lock, socket send or browser frame. No player names, room
+tokens, message bodies or credentials are recorded by these timing counters.
+
+Queue-pressure classifications, snapshot recovery and termination/write
+outcomes should be added at the existing dispatch and connection lifecycle
+boundaries by the corresponding #189 changes, with their meanings documented
+after integration. Avoid a second monitoring endpoint. Restrict additional
+operational data at the deployment boundary where appropriate.
+
+Moderation configuration is operator-managed and read at process start.
+Rotate it using the authorized secret-management and restart procedure.
+Keep credentials, private authorization review details and operational audit
+records out of the public issue and logs containing user payloads.
+
+## Build, test and measure locally
+
+From this directory:
 
 ```bash
-cargo test --release
-cargo build --release
+cargo test --release --locked
+cargo build --release --locked
 HOST=127.0.0.1 PORT=63053 ./target/release/lm-team-relay
 ```
+
+The existing tests start loopback listeners and cover greeting, health, room
+isolation, promotion refresh, alias and native-skin records, effects, commands,
+connection limits and lifecycle. Extend these tests selectively.
+
+For performance comparisons, pin the Git revision, toolchain, build profile,
+room sizes, packet cadence and warmup/measurement intervals. Exercise ordinary
+room traffic and concurrent independent rooms with valid position records,
+check expected deliveries and queue occupancy, and compare processing and lock
+P50/P95/P99/max together with CPU and working-set measurements. Use repeated
+runs on the same host; a synchronized in-process probe excludes network and
+browser latency. Follow with authorized loopback/staging integration tests
+after merging dispatch and lifecycle changes. Do not load-test the public
+service.
+
+Verify the deployed executable revision, nginx/systemd configuration and
+shutdown/restart behavior separately with the authorized maintainer.
 
 ## Connection lifecycle and deployment checks
 
