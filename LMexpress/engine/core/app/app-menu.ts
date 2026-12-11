@@ -677,7 +677,9 @@
             if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
-            this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load']);
+            /* lm-mobile-prefs: the phone settings of Settings > Mobile / Touch (LMmobile.js, #198) are reset
+             * with the rest of the Settings tab; the edited control layouts (lm-mobile-layouts) stay */
+            this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load', 'lm-mobile-prefs']);
         },
         setSettings(id, checked) {
             /* a gameplay setting's name: a key of LM_SETTINGS_DEFAULTS (map-settings.js). Declared here,

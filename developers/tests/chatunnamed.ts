@@ -1473,7 +1473,7 @@ const msgText = (html: string): string | null => {
         LM: conn, legendmod: conn, application: appObj, HTMLInputElement: FakeInput,
         document: { getElementById: (id: string) => (id === 'message' ? inp : id === 'message-box' ? { getClientRects: () => (shown ? [1] : []) } : null) },
         bChat: { addEventListener: (_t: string, f: (e: unknown) => void) => { chatBtn = f; } },
-        setSettingsOpen() { }, releaseActions() { }
+        releaseActions() { }
     };
     mctx.window = mctx;
     const mvm = vm.createContext(mctx);
@@ -1691,7 +1691,7 @@ const msgText = (html: string): string | null => {
         const noop = () => { };
         const ctx: Record<string, unknown> = {
             innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 },
-            document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, positionSettingsPanel: noop, mbMod: () => ({ place: noop })
+            document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop })
         };
         ctx.window = ctx;
         vm.createContext(ctx);

@@ -3,7 +3,7 @@
 /**
  * LM Mobile control editor: move, resize, fade or hide the touch controls of LMmobile.js.
  *
- * Opened with "Edit controls" in the gear panel. LMmobile.js loads this file on that tap, or at
+ * Opened with "Edit controls" in Settings > Mobile / Touch. LMmobile.js loads this file on that tap, or at
  * start when a saved layout exists (localStorage 'lm-mobile-layouts'); without one this file is
  * not loaded and the controls stay where LMmobile.js puts them (next to the minimap).
  *
@@ -13,7 +13,7 @@
  *     snap: true, barBottom: false }
  *   Layout = { controls: { <id>: { cx, cy, s, o?, hide? } , joystick: { cx, cy, w, h } } }
  *   cx / cy: centre as a fraction of the screen; s: size factor of the button; o: its opacity
- *   (missing = the gear panel's opacity); w / h: joystick zone size as a fraction of the screen.
+ *   (missing = the buttons' opacity of Settings > Mobile / Touch); w / h: joystick zone size as a fraction of the screen.
  *   A control missing from a layout stays in its usual place.
  * The shapes for the type check are the LmMobile* types (LmMobileLayoutStore, LmMobileLayout ...).
  */
@@ -34,7 +34,8 @@
     /* hide: the player may hide it in the editor (the menu button stays: without it the game menu
      * cannot be reached; the joystick zone is not a button). act: no taps while the main menu is
      * open once the control is moved out of its group (a moved one can lie over the menu and took
-     * its taps); only the menu button and the gear (the phone settings) stay usable there. */
+     * its taps); only the menu button stays usable there (the phone settings are in the menu:
+     * Settings > Mobile / Touch; an older layout's entry of the removed gear button is dropped). */
     /* lk: the name's key in the language packs (developers/i18n/src/misc.json), lv: its {0} */
     var CONTROLS = [
         { id: 'joystick', lk: 'misc.editor.ctlJoystick', zone: true },
@@ -57,7 +58,6 @@
         { id: 'pause', lk: 'misc.editor.ctlPause', icon: '❚❚', hide: true, act: true },
         { id: 'rewind', lk: 'misc.editor.ctlRewind', icon: '⏪', hide: true, act: true },
         { id: 'forward', lk: 'misc.editor.ctlForward', icon: '⏩', hide: true, act: true },
-        { id: 'gear', lk: 'misc.editor.ctlGear', icon: '⚙', hide: true },
         { id: 'zoomIn', lk: 'misc.editor.ctlZoomIn', icon: '+', hide: true, act: true },
         { id: 'zoomOut', lk: 'misc.editor.ctlZoomOut', icon: '−', hide: true, act: true },
         { id: 'freeSpec', lk: 'misc.editor.ctlFreeSpec', icon: '🔍', hide: true, act: true },

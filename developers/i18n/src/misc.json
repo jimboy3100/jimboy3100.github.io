@@ -1349,24 +1349,6 @@
     "ja": "早送り",
     "it": "Avanti"
   },
-  "misc.editor.ctlGear": {
-    "en": "Settings",
-    "el": "Ρυθμίσεις",
-    "es": "Ajustes",
-    "bg": "Настройки",
-    "fr": "Paramètres",
-    "ar": "الإعدادات",
-    "zh": "設定",
-    "ru": "Настройки",
-    "de": "Einstellungen",
-    "tr": "Ayarlar",
-    "pl": "Ustawienia",
-    "nl": "Instellingen",
-    "pt": "Configurações",
-    "id": "Pengaturan",
-    "ja": "設定",
-    "it": "Impostazioni"
-  },
   "misc.editor.ctlZoomIn": {
     "en": "Zoom in",
     "el": "Μεγέθυνση",
@@ -2842,5 +2824,8 @@
   },
   "misc.modAnnivLink": {
     "en": "Read the 10th anniversary story"
+  },
+  "misc.mobile.section": {
+    "en": "Mobile / Touch"
   }
 }

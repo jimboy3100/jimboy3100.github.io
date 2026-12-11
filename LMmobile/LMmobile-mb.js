@@ -197,7 +197,7 @@
         }
         function mbGameplayContext() {
             return !!window.application &&
-                !document.hidden && !isMenuVisible() && !host.chatOn() && !mbEditorOpen() && !host.settingsOpen() &&
+                !document.hidden && !isMenuVisible() && !host.chatOn() && !mbEditorOpen() &&
                 !replayBarShown() && !window._lmEvReplayOn && !mbPractising();
         }
         function mbInstant() {

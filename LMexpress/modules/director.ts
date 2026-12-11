@@ -2140,7 +2140,7 @@
     var bc: { el: HTMLDivElement | null, main: HTMLDivElement | null, tick: HTMLDivElement | null, mc: string | null, sig: string, placedSig: string, placedAt: number, hidden: string } = { el: null, main: null, tick: null, mc: null, sig: '', placedSig: '', placedAt: 0, hidden: '' };
     var BC_AVOID = '#overlays-hud > *, #leaderboard-hud, #minimap-hud, #chat-box, #messages, #message-box, #top5-hud, #stats-hud, #time-hud, ' +
         '#target-hud, #target-panel-hud, #pause-hud, #lm-event-banner, #lm-net-graph, #lm-stats, #lm-mc-l, #lm-mc-r, #lm-mc-sm, ' +
-        '#lm-drawer, #lm-sp, #lm-replay-bar, #lm-spec-follow, #lm-notif-bell';
+        '#lm-drawer, #lm-replay-bar, #lm-spec-follow, #lm-notif-bell';
     /** @param {boolean} on */
     function setHidden(on: boolean) {
         var want = '';

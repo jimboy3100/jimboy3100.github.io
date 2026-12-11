@@ -150,7 +150,7 @@ interface LmMobileEditorApi {
 
 /* LMmobile/LMmobile.js: the touch controls */
 
-/* the gear panel's settings (localStorage 'lm-mobile-prefs'); readPrefs copies the defaults key by
+/* the phone settings of Settings > Mobile / Touch (localStorage 'lm-mobile-prefs'); readPrefs copies the defaults key by
  * key, so a key read by name holds one of these kinds */
 interface LmDeviceState {
     platform: 'ios' | 'android' | string;
@@ -183,7 +183,7 @@ interface LmMobilePrefs {
     powerSaver: string;
 }
 /* a control group (the left row, the Split / Feed column, the 4x / 16x row): its opacity is set from
- * the number of the gear panel (the DOM turns it into text) */
+ * the number of Settings > Mobile / Touch (the DOM turns it into text) */
 type LmMobileGroup = Omit<HTMLDivElement, 'style'> & { style: Omit<CSSStyleDeclaration, 'opacity'> & { opacity: string | number } };
 /* the joystick zone of the control editor, in px (setJoyZone) */
 interface LmMobileJoyZone { l: number; t: number; r: number; b: number }
@@ -232,7 +232,6 @@ interface LmMobileMbHost {
     menuVisible(): boolean;
     chatOn(): boolean;
     replayBarShown(): boolean;
-    settingsOpen(): boolean;
     /* Split, Feed, 4x and 16x */
     hardControls(): (HTMLElement | null)[];
     /* the joystick zone of the editor, the knob's travel and the centre of a held joystick */

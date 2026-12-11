@@ -3971,5 +3971,89 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         searchTarget && leftovers.length === 0, J({ searchTarget, leftovers }));
 }
 
+/* #198 the phone settings are a section of the Settings tab (Settings > Mobile / Touch): the gear button and its
+ * floating panel are gone; the same controls, storage key, defaults, slider ranges, save, reset, export / import
+ * and the touch controls editor stay (the real LMmobile.js functions) */
+{
+    const mobJs = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8');
+    const mbJs = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-mb.js'), 'utf8');
+    const edJs = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
+    const mob = sourceAst.symbols(mobJs, 'LMmobile.js');
+    /* the source as written (the declarations' code of lib/source-ast is compacted) */
+    const boot = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.ts'), 'utf8');
+    /* every feature on (a touch-only phone browser with vibration, share, tilt, shake, pen, speech) */
+    const ctx: Record<string, unknown> = {
+        _lmmTouchOnly: true, browserFeedback: true, JSON, Math, Number, String, Object,
+        window: { DeviceOrientationEvent: function () { }, DeviceMotionEvent: function () { }, PointerEvent: function () { },
+            SpeechRecognition: function () { }, SpeechSynthesisUtterance: function () { }, speechSynthesis: {} },
+        navigator: { vibrate() { return true; }, share() { return Promise.resolve(); } }
+    };
+    vm.createContext(ctx);
+    vm.runInContext([mob.symbol('/boot/T'), mob.symbol('/boot/escH'), mob.symbol('/boot/feedbackOptions'), mob.symbol('/boot/prefs'),
+        'for (const [key, , value] of feedbackOptions) prefs[key] = value; prefs.hapticDuration = "normal";',
+        mob.symbol('/boot/buildSettingsHtml')].join('\n'), ctx);
+    const prefs = vm.runInContext('prefs', ctx) as Record<string, unknown>;
+    const html = vm.runInContext('buildSettingsHtml()', ctx) as string;
+    const ids = (html.match(/\bid="[^"]+"/g) || []).map((m) => m.slice(4, -1));
+    const once = (id: string): boolean => ids.filter((x) => x === id).length === 1;
+    /* each former control of the gear panel, once (ranges, switches, lists, presets, share, editor) */
+    const want = ['lm-js', 'lm-op', 'lm-bs', 'lm-hf', 'lm-jss', 'lm-jso', 'lm-sw', 'lm-mbswipe', 'lm-tiltaim', 'lm-shakezoom', 'lm-novib',
+        'lm-stoprel', 'lm-taphap', 'lm-haptic-duration', 'lm-qcmd', 'lm-pingbtn', 'lm-tactical-radial', 'lm-touch-ripple', 'lm-pen-aim',
+        'lm-voice-tactical', 'lm-read-team', 'lm-tdir', 'lm-fixjs', 'lm-lbc', 'lm-jrc', 'lm-zoombtn', 'lm-freespec', 'lm-respbtn', 'lm-ps',
+        'lm-preset-std', 'lm-preset-cmp', 'lm-preset-pro', 'lm-share-exp', 'lm-share-native', 'lm-share-imp', 'lm-share-box',
+        'lm-ed-open', 'lm-left-preset'].concat((vm.runInContext('feedbackOptions.map(function (o) { return "lm-" + o[0]; })', ctx) as string[]));
+    const missing = want.filter((id) => !once(id));
+    check('#198 Settings > Mobile / Touch: every phone setting of the old gear panel once (' + want.length + ' controls), under its heading',
+        missing.length === 0 && /^<h5 class="menu-main-color" data-i18n="misc\.mobile\.section">/.test(html), 'missing or twice: ' + missing.join(', '));
+    /* the stored key and the defaults the controls start from, and the slider ranges readPrefs checks */
+    const defaults = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', mbSwipe: false, tacticalRadial: false, penAim: false, touchRipple: false, voiceTactical: false, stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
+    const defOk = Object.keys(defaults).every((k) => prefs[k] === (defaults as Record<string, unknown>)[k]);
+    const range = (id: string): string => { const m = new RegExp('id="' + id + '" min="(\\d+)" max="(\\d+)" step="(\\d+)" value="(\\d+)"').exec(html); return m ? m.slice(1).join(',') : ''; };
+    const ranges = { 'lm-js': '100,600,25,300', 'lm-op': '20,100,5,65', 'lm-bs': '50,150,5,100', 'lm-hf': '0,100,5,35', 'lm-jss': '50,200,10,100', 'lm-jso': '20,100,5,100' };
+    const badRange = Object.keys(ranges).filter((id) => range(id) !== (ranges as Record<string, string>)[id]);
+    check('#198 Mobile / Touch: same storage key (lm-mobile-prefs), defaults and slider ranges as the gear panel',
+        /var PREF_KEY = 'lm-mobile-prefs';/.test(boot) && defOk && badRange.length === 0, J({ defOk, badRange }));
+    /* the section is the first options-box of #og-options, once; its changes never reach application.setSettings */
+    const inserted: unknown[] = [];
+    const opts = { firstChild: 'first', insertBefore(n: unknown, ref: unknown) { inserted.push([n, ref]); (n as { parentNode: unknown }).parentNode = opts; } };
+    const spEl: { parentNode: unknown } = { parentNode: null };
+    let built = false;
+    const mctx: Record<string, unknown> = { sp: spEl, document: { getElementById: (id: string) => (built && id === 'og-options' ? opts : null) } };
+    vm.createContext(mctx);
+    vm.runInContext(mob.symbol('/boot/mountMobileSettings'), mctx);
+    const before = vm.runInContext('mountMobileSettings()', mctx) === false && inserted.length === 0;
+    built = true;
+    const mounted = vm.runInContext('mountMobileSettings()', mctx) === true && vm.runInContext('mountMobileSettings()', mctx) === true;
+    check('#198 Mobile / Touch: mounted once as the first section of #og-options (waits for the menu: bounded retry and menuVisibility), changes stopped before the Settings listeners',
+        before && mounted && inserted.length === 1 && (inserted[0] as unknown[])[1] === 'first',
+        J({ before, mounted, inserted: inserted.length }));
+    check('#198 Mobile / Touch: an options-box section; a change in it is stopped (not a gameplay setting); bounded mount retry',
+        /sp\.className\s*=\s*'options-box mobileTouchGroup'/.test(boot) && /sp\.addEventListener\('change',\s*function \(e\) \{ e\.stopPropagation\(\); \}\)/.test(boot) &&
+        /\+\+spMountTries >= 240\) clearInterval\(spMountTimer\)/.test(boot) && /'menuVisibility', function \(\) \{ mountMobileSettings\(\);/.test(boot));
+    /* no gear button, floating panel or its state left anywhere */
+    const gearLeft = [/setSettingsOpen|positionSettingsPanel|lm-sp-close|settingsOpen|lm-keepmenu|mkd\('⚙'\)/.test(mobJs),
+        /settingsOpen/.test(mbJs), /id: 'gear'|ctlGear/.test(edJs),
+        /#lm-sp\b/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/director.js'), 'utf8')),
+        /settingsOpen/.test(fs.readFileSync(path.join(root, 'developers/types/mobile.d.ts'), 'utf8')),
+        /ctlGear/.test(fs.readFileSync(path.join(root, 'developers/i18n/src/misc.json'), 'utf8'))];
+    check('#198 the gear button, its floating panel and their references are gone (LMmobile, multibox, editor, director, types, texts)',
+        gearLeft.every((x) => !x), J(gearLeft));
+    /* save (each control saves lm-mobile-prefs), reset (Settings reset link), export / import (LM_EXPORT_KEYS and the
+     * import's live reload), the editor (Edit controls, the left-handed preset) */
+    const appMenu = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
+    const mapSet = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
+    const saves = (boot.match(/savePrefs\(\)/g) || []).length;
+    const keep = {
+        save: saves >= 25 && /function savePrefs\(\) \{\s*try \{ localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
+        reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\]\)/.test(appMenu),
+        exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o' \}/.test(mapSet),
+        imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
+        editor: /#lm-ed-open'\)\)\.addEventListener\('click', function \(\) \{ openEditor\(\); \}\)/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
+            /ed\.openPreset\('left'\)/.test(boot)
+    };
+    check('#198 Mobile / Touch keeps save, the Settings reset, export / import with live reload and the touch controls editor',
+        Object.values(keep).every(Boolean), J(keep));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

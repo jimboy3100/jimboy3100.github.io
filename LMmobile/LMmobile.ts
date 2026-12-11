@@ -300,8 +300,9 @@
          * taps). Hiding them made players think they were gone. */
         '.lm-menu #lm-mc-r,.lm-menu #lm-mc-r *,.lm-menu #lm-mc-sm,.lm-menu #lm-mc-sm *{pointer-events:none!important}' +
         /* left-row buttons that do nothing while the menu is open (wave, ping, zoom): on a
-         * 640x360 phone the menu reaches under the row and they took its taps; keep only ☰ and ⚙ interactive */
-        '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *,.lm-menu #lm-drawer>.lm-d:not(.lm-keepmenu),.lm-menu #lm-drawer>.lm-d:not(.lm-keepmenu) *{pointer-events:none!important}' +
+         * 640x360 phone the menu reaches under the row and they took its taps; keep only ☰ interactive
+         * (the phone settings are in the menu: Settings > Mobile / Touch) */
+        '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *,.lm-menu #lm-drawer>.lm-d,.lm-menu #lm-drawer>.lm-d *{pointer-events:none!important}' +
         '#lm-mc-sm{position:fixed;z-index:100000;' +
         'pointer-events:none;user-select:none;-webkit-user-select:none;' +
         'display:flex;flex-direction:row;align-items:center;gap:10px}' + /* was 6px, next to the minimap */
@@ -347,40 +348,44 @@
 
         '.lm-r{display:flex;gap:6px;pointer-events:none}' +
 
-        /* ── Settings panel ── */
-        '#lm-sp{background:rgba(0,36,62,.92);background:color-mix(in srgb,var(--lm-pc,#00243e) 92%,transparent);border:1px solid rgba(1,217,204,.35);border:1px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 35%,transparent);' +
-        'position:fixed;z-index:100001;box-sizing:border-box;' +
-        'border-radius:var(--lm-radius,6px);padding:14px 16px;width:234px;min-width:0;' +
-        'max-width:calc(100vw - 12px);max-height:calc(100vh - 12px);min-height:0;' +
-        'overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;' +
-        'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-        'pointer-events:auto;user-select:none;-webkit-user-select:none;' +
-        'display:none;flex-direction:column;gap:10px}' +
-        '#lm-sp.on{display:flex}' +
+        /* ── Settings > Mobile / Touch (#lm-sp, a section of the Settings tab, #198): the rows of the
+         * other sections (12px text, 6px 12px padding, the switch at the right, a heading h5) with
+         * rows of at least 44px for a finger. The switch is the checkbox itself in the menu colour
+         * (--lm-mc, as Switchery's): presets, an import and a reload set .checked from code and a
+         * native box always shows it, a Switchery would need a change event for each. ── */
+        '#lm-sp{display:flex;flex-direction:column;min-width:0;padding-bottom:6px;user-select:none;-webkit-user-select:none}' +
         '#lm-sp>*{flex-shrink:0;min-width:0}' +
-        '#lm-sp-close{position:sticky;top:0;z-index:1;min-height:44px;' +
-        'border:1px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px);' +
-        'background:var(--lm-pc,#00243e);color:#fff;font:inherit;cursor:pointer}' +
-        '#lm-sp-close[hidden]{display:none!important}' +
-        '#lm-sp label{color:rgba(255,255,255,.75);font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);' +
-        'letter-spacing:.5px;text-transform:uppercase;display:flex;gap:6px;min-width:0;' +
-        'justify-content:space-between;align-items:center}' +
+        '#lm-sp label{display:flex;gap:8px;min-width:0;min-height:44px;box-sizing:border-box;padding:6px 12px;margin:0;' +
+        'justify-content:space-between;align-items:center;cursor:pointer}' +
+        '#lm-sp label>input[type=checkbox]{order:2;flex:0 0 auto;-webkit-appearance:none;appearance:none;position:relative;' +
+        'width:33px;height:20px;margin:0;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);cursor:pointer;transition:background .2s}' +
+        '#lm-sp label>input[type=checkbox]::before{content:"";position:absolute;top:1px;left:1px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}' +
+        '#lm-sp label>input[type=checkbox]:checked{background:var(--lm-mc,#01d9cc);border-color:var(--lm-mc,#01d9cc)}' +
+        '#lm-sp label>input[type=checkbox]:checked::before{left:14px}' +
+        '#lm-sp label>input[type=checkbox]:disabled{opacity:.4}' +
+        '#lm-sp label>input[type=checkbox]:focus-visible{outline:2px solid var(--lm-mc,#01d9cc);outline-offset:2px}' +
         '#lm-sp label span{color:var(--lm-mc,#01d9cc);font-weight:700}' +
         /* a label's own text (lm-t) keeps the label colour; the value spans stay teal */
         '#lm-sp label span.lm-t{color:inherit;font-weight:inherit;min-width:0;overflow-wrap:anywhere}' +
-        '#lm-sp input[type=range]{-webkit-appearance:none;width:100%;height:4px;' +
-        'background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);border-radius:2px;outline:none;margin-top:4px}' +
-        '#lm-sp #lm-ed-open{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
+        /* a slider: its name and value, the slider under them (as the slider rows of Settings) */
+        '#lm-sp .lm-sp-sl{padding:6px 12px 8px}' +
+        '#lm-sp .lm-sp-sl label{padding:0;min-height:20px}' +
+        '#lm-sp input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:28px;margin:4px 0 0;' +
+        'background:transparent;outline:none;cursor:pointer}' +
+        '#lm-sp input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent)}' +
+        '#lm-sp input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent)}' +
+        '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;margin-top:-9px;' +
+        'width:22px;height:22px;border-radius:50%;background:var(--lm-mc,#01d9cc);border:0;cursor:pointer}' +
+        '#lm-sp input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--lm-mc,#01d9cc);border:0;cursor:pointer}' +
+        '#lm-sp input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid #fff}' +
+        '#lm-sp #lm-ed-open{margin:6px 12px;min-height:44px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
         'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
-        '#lm-sp .lm-presets{display:flex;gap:6px;margin-top:4px}' +
-        '#lm-sp .lm-presets button{flex:1;min-height:32px;border-radius:var(--lm-radius,6px);border:1px solid rgba(1,217,204,.4);background:rgba(0,24,44,.75);color:#fff;font:600 11px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
+        '#lm-sp .lm-presets{display:flex;gap:6px;padding:4px 12px}' +
+        '#lm-sp .lm-presets button{flex:1;min-width:0;min-height:44px;border-radius:var(--lm-radius,6px);border:1px solid rgba(1,217,204,.4);background:rgba(0,24,44,.75);color:#fff;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer;white-space:normal}' +
+        '#lm-sp #lm-share-box{margin:4px 12px 0;width:calc(100% - 24px)!important;min-height:36px}' +
         '#lm-mb-manage[hidden]{display:none!important}' +
-        '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);min-width:0;flex:0 1 110px;max-width:48%;padding:2px 4px}' +
-        '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;' +
-        'width:18px;height:18px;border-radius:50%;background:var(--lm-mc,#01d9cc);cursor:pointer;' +
-        'box-shadow:0 0 6px rgba(1,217,204,.4);box-shadow:0 0 6px color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent)}' +
-        'body.lm-portrait-on #lm-sp{z-index:200002!important}' +
-        'body.lm-low-power .lm-b,body.lm-low-power .lm-u,body.lm-low-power .lm-s,body.lm-low-power #lm-sp{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
+        '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font-family:inherit;font-size:12px;line-height:1.2;min-width:0;min-height:32px;flex:0 1 130px;max-width:50%;padding:2px 4px;order:2}' +
+        'body.lm-low-power .lm-b,body.lm-low-power .lm-u,body.lm-low-power .lm-s{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
         'body.lm-gp-on #lm-mc-r,body.lm-gp-on #lm-mc-s{opacity:.25!important;transition:opacity .2s}' +
 
         '.lm-jo{width:120px;height:120px;border-radius:50%;' +
@@ -781,18 +786,20 @@
         rootL.appendChild(bMenu);
         rootL.appendChild(drawer);
 
-        /* ── Settings panel: fixed viewport overlay (never occupies drawer flex space) ── */
-        var sp = mk('div'); sp.id = 'lm-sp';
+        /* Settings > Mobile / Touch: a section of the Settings tab (options-box, the search meets its rows) */
+        var sp = mk('div'); sp.id = 'lm-sp'; sp.className = 'options-box mobileTouchGroup';
         function buildSettingsHtml() {
             function spLbl(k: string, c?: string) { return '<span' + (c ? ' class="' + escH(c) + '"' : '') + ' data-i18n="' + escH(k) + '">' + escH(T(k)) + '</span>'; }
-            return '<label>' + spLbl('misc.mobile.joystick', 'lm-t') + ' <span id="lm-js-v">' + Number(prefs.jsSensitivity) + '</span></label>' +
-                '<input type="range" id="lm-js" min="100" max="600" step="25" value="' + Number(prefs.jsSensitivity) + '">' +
-                '<label>' + spLbl('misc.mobile.opacity', 'lm-t') + ' <span id="lm-op-v">' + Math.round(prefs.btnOpacity * 100) + '%</span></label>' +
-                '<input type="range" id="lm-op" min="20" max="100" step="5" value="' + Math.round(prefs.btnOpacity * 100) + '">' +
-                '<label>' + spLbl('misc.mobile.btnSize', 'lm-t') + ' <span id="lm-bs-v">' + Math.round(prefs.btnScale * 100) + '%</span></label>' +
-                '<input type="range" id="lm-bs" min="50" max="150" step="5" value="' + Math.round(prefs.btnScale * 100) + '">' +
-                '<label>' + spLbl('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
-                '<input type="range" id="lm-hf" min="0" max="100" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
+            /* a slider row: its name and value, the slider under them (one row for the settings search) */
+            function spRange(k: string, id: string, min: number, max: number, step: number, v: number, unit: string) {
+                return '<div class="lm-sp-sl"><label for="' + id + '">' + spLbl(k, 'lm-t') + ' <span id="' + id + '-v">' + v + unit + '</span></label>' +
+                    '<input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"></div>';
+            }
+            return '<h5 class="menu-main-color" data-i18n="misc.mobile.section">' + escH(T('misc.mobile.section')) + '</h5>' +
+                spRange('misc.mobile.joystick', 'lm-js', 100, 600, 25, Number(prefs.jsSensitivity), '') +
+                spRange('misc.mobile.opacity', 'lm-op', 20, 100, 5, Math.round(prefs.btnOpacity * 100), '%') +
+                spRange('misc.mobile.btnSize', 'lm-bs', 50, 150, 5, Math.round(prefs.btnScale * 100), '%') +
+                spRange('misc.mobile.hudFade', 'lm-hf', 0, 100, 5, Math.round(prefs.hudFade * 100), '%') +
                 '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
                 (_lmmTouchOnly && !window.lmxNative ?
                     '<label><input type="checkbox" id="lm-mbswipe"' + (prefs.mbSwipe ? ' checked' : '') + '> ' + spLbl('misc.mobile.mbSwipe', 'lm-t') + '</label>' : '') +
@@ -826,10 +833,8 @@
                         '<label><input type="checkbox" id="lm-read-team"> ' + spLbl('misc.mobile.readTeam', 'lm-t') + '</label>' : '') : '') +
                 '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchDir', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + spLbl('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
-                '<label>' + spLbl('pkg.agm.jsSize', 'lm-t') + ' <span id="lm-jss-v">' + Math.round(prefs.jsSize * 100) + '%</span></label>' +
-                '<input type="range" id="lm-jss" min="50" max="200" step="10" value="' + Math.round(prefs.jsSize * 100) + '">' +
-                '<label>' + spLbl('pkg.agm.jsOpacity', 'lm-t') + ' <span id="lm-jso-v">' + Math.round(prefs.jsOpacity * 100) + '%</span></label>' +
-                '<input type="range" id="lm-jso" min="20" max="100" step="5" value="' + Math.round(prefs.jsOpacity * 100) + '">' +
+                spRange('pkg.agm.jsSize', 'lm-jss', 50, 200, 10, Math.round(prefs.jsSize * 100), '%') +
+                spRange('pkg.agm.jsOpacity', 'lm-jso', 20, 100, 5, Math.round(prefs.jsOpacity * 100), '%') +
                 '<label><input type="checkbox" id="lm-lbc"' + (prefs.lbCompact ? ' checked' : '') + '> ' + spLbl('misc.mobile.lbCompact', 'lm-t') + '</label>' +
                 '<label>' + spLbl('misc.mobile.responseCurve', 'lm-t') + ' <select id="lm-jrc">' + '<option value="linear"' + (prefs.jsResponseCurve === 'linear' ? ' selected' : '') + '>' + escH(T('misc.mobile.curveLinear')) + '</option>' + '<option value="ease"' + (prefs.jsResponseCurve === 'ease' ? ' selected' : '') + '>' + escH(T('misc.mobile.curveEase')) + '</option>' + '<option value="aggressive"' + (prefs.jsResponseCurve === 'aggressive' ? ' selected' : '') + '>' + escH(T('misc.mobile.curveAggressive')) + '</option></select></label>' +
                 '<label><input type="checkbox" id="lm-zoombtn"' + (prefs.zoomBtns ? ' checked' : '') + '> ' + spLbl('misc.mobile.zoomBtns', 'lm-t') + '</label>' +
@@ -851,96 +856,38 @@
                 '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>' +
                 (_lmmTouchOnly && !window.lmxNative ? '<div class="lm-presets"><button type="button" id="lm-left-preset">' + spLbl('pkg.agm.presetLeft') + '</button></div>' : '');
         }
-        function mountSettingsPanel() {
-            sp.innerHTML = buildSettingsHtml(); document.body.appendChild(sp);
-            var cBtn = mk('button'), cSp = mk('span'); cBtn.type = 'button'; cBtn.id = 'lm-sp-close';
-            cSp.setAttribute('data-i18n', 'misc.close'); cSp.textContent = T('misc.close');
-            cBtn.appendChild(cSp); cBtn.hidden = true; sp.prepend(cBtn);
-            cBtn.addEventListener('click', function () { setSettingsOpen(false); });
-            return cBtn;
+        sp.innerHTML = buildSettingsHtml();
+        /* a change here is a phone preference (lm-mobile-prefs, saved by its own handler below), not a
+         * gameplay setting: the Settings tab's listeners on #og-options (application.setSettings by the
+         * input's id, the "Needs: ..." refresh) never see it */
+        sp.addEventListener('change', function (e) { e.stopPropagation(); });
+        /* Settings > Mobile / Touch: the first section of the Settings tab (#198; the gear button and its
+         * floating panel are gone). The menu may be built after the controls: tried now, on every menu
+         * change and every 500 ms for 2 minutes at most (a stop once it is there). */
+        function mountMobileSettings(): boolean {
+            if (sp.parentNode) return true;
+            var opts = document.getElementById('og-options');
+            if (!opts) return false;
+            opts.insertBefore(sp, opts.firstChild);
+            return true;
         }
-        var closeSettings = mountSettingsPanel();
+        if (!mountMobileSettings()) {
+            var spMountTries = 0;
+            var spMountTimer = setInterval(function () {
+                if (mountMobileSettings() || ++spMountTries >= 240) clearInterval(spMountTimer);
+            }, 500);
+        }
         var drawerEnd = document.createComment('lm-drawer-end'); drawer.appendChild(drawerEnd);
 
-        var bCfg = mkd('⚙');
-        bCfg.classList.add('lm-keepmenu');
-        drawer.insertBefore(bCfg, drawerEnd);
         /* stable insertion point for drawer controls: drawerEnd (a comment node) is never moved
-         * by the editor and never acts as a flex item. When the editor moves bCfg to a slot,
-         * insertBefore(el, bCfg) would throw — this helper avoids that everywhere. */
+         * by the editor and never acts as a flex item, so insertBefore never meets a control the
+         * editor moved to a slot. */
         function drawerInsert(el: Node) {
             drawer.insertBefore(el, drawerEnd);
         }
-        function setSettingsOpen(open: boolean) {
-            if (open === sp.classList.contains('on')) return;
-            if (open) {
-                mbMod().cancel();
-                mbMod().syncManage();
-                cancelPen();
-                var voice = window.LM && window.LM.voice;
-                if (voice && voice.cancelOnce) voice.cancelOnce();
-                if (tiltEnabled && jId !== null) {
-                    if (tiltMoved) mbAim = null;
-                    tiltBlockedJoy = mbJoySeq; tiltBase = null; tiltMoved = false;
-                }
-            }
-            sp.classList.toggle('on', open);
-            bCfg.setAttribute('aria-expanded', String(open));
-            rootL.style.opacity = leftOpacity();
-            if (open) positionSettingsPanel();
-        }
-        function positionSettingsPanel() {
-            if (!sp.classList.contains('on')) return;
-            var a = mbVisibleRect(bCfg);
-            if (!a) { setSettingsOpen(false); return; }
-            var v = mbViewport({ x: a.left + a.width / 2, y: a.top + a.height / 2 });
-            var g = rootL.contains(bCfg) ? rootL.getBoundingClientRect() : a;
-            var gap = 8;
-            var vw = v.right - v.left, vh = v.bottom - v.top;
-            if (vw <= 0 || vh <= 0) { setSettingsOpen(false); return; }
-            var w = Math.min(234, vw);
-            var upper = Math.min(v.bottom, g.top - gap);
-            var lower = Math.max(v.top, g.bottom + gap);
-            var above = Math.max(0, upper - v.top);
-            var below = Math.max(0, v.bottom - lower);
-            var left = Math.max(v.left, Math.min(a.right - w, v.right - w));
-            var top = v.top;
-            var limit = Math.max(above, below);
-            /** @type {'above' | 'below' | 'side' | 'fallback'} */
-            var placement = above >= below ? 'above' : 'below';
-            if (limit < Math.min(100, vh)) {
-                var rightX = Math.max(v.left, g.right + gap);
-                var leftX = Math.min(v.right, g.left - gap) - w;
-                if (rightX + w <= v.right) {
-                    left = rightX; placement = 'side'; limit = vh;
-                } else if (leftX >= v.left) {
-                    left = leftX; placement = 'side'; limit = vh;
-                } else {
-                    placement = 'fallback'; limit = vh;
-                }
-            }
-            closeSettings.hidden = placement !== 'fallback';
-            sp.style.width = w + 'px';
-            sp.style.maxHeight = limit + 'px';
-            sp.style.left = left + 'px';
-            sp.style.right = 'auto';
-            sp.style.bottom = 'auto';
-            var panelH = sp.getBoundingClientRect().height;
-            if (placement === 'above') top = upper - panelH;
-            else if (placement === 'below') top = lower;
-            sp.style.top = Math.max(v.top,
-                Math.min(top, v.bottom - panelH)) + 'px';
-        }
-        bCfg.setAttribute('aria-controls', sp.id);
-        bCfg.setAttribute('aria-expanded', 'false');
-        bCfg.addEventListener('touchstart', function (e) {
-            e.preventDefault(); e.stopPropagation();
-            setSettingsOpen(!sp.classList.contains('on'));
-        }, { passive: false });
-        /* the left button group's opacity: while the settings overlay is open the left controls
-         * stay solid alongside it */
+        /* the left button group's opacity (the buttons' opacity setting) */
         function leftOpacity() {
-            return sp.classList.contains('on') ? '1' : String(prefs.btnOpacity);
+            return String(prefs.btnOpacity);
         }
 
         function applyPrefs() {
@@ -958,9 +905,8 @@
             joystickLook();
             layoutRefresh();
             mbMod().resync(false);
-            positionSettingsPanel();
         }
-        /* joystick size and opacity (gear panel); at 100 % the stylesheet's own 120 / 50 px and full
+        /* joystick size and opacity (Settings > Mobile / Touch); at 100 % the stylesheet's own 120 / 50 px and full
          * opacity, as before */
         function joystickLook() {
             var k = prefs.jsSize || 1, o = prefs.jsOpacity;
@@ -990,7 +936,6 @@
         mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () { openEditor(); });
         var leftPreset = sp.querySelector('#lm-left-preset');
         if (leftPreset) leftPreset.addEventListener('click', function () {
-            setSettingsOpen(false);
             loadEditor(function () {
                 var ed = window.LMMobileEditor;
                 if (ed && ed.openPreset) ed.openPreset('left');
@@ -1116,7 +1061,6 @@
             if (shareBox.style.display === 'none' || !shareBox.value.trim()) {
                 shareBox.style.display = 'block';
                 shareBox.focus();
-                positionSettingsPanel();
                 return;
             }
             var dec = decodeShareCode(shareBox.value);
@@ -1133,7 +1077,6 @@
             syncPowerSaver();
             shareBox.value = '';
             shareBox.style.display = 'none';
-            positionSettingsPanel();
             shareToast('success', 'misc.mobile.shareImported');
         }
         mmNeed(sp.querySelector('#lm-share-exp')).addEventListener('click', function () {
@@ -1149,7 +1092,7 @@
                     navigator.share(data).catch(function (err: unknown) {
                         if (err instanceof DOMException && err.name === 'AbortError') return;
                         /* No stale panel/keyboard changes after leaving the page or closing settings. */
-                        if (!document.hidden && sp.classList.contains('on')) showShareCode(code);
+                        if (!document.hidden && isMenuVisible()) showShareCode(code);
                     });
                     return;
                 }
@@ -1161,7 +1104,6 @@
             shareBox.value = code;
             shareBox.focus();
             shareBox.select();
-            positionSettingsPanel();
             var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
             if (typeof copy === 'function') {
                 copy(code, function (ok: boolean) { if (ok) shareToast('success', 'misc.mobile.shareCopied'); });
@@ -1249,19 +1191,19 @@
             }
         }
         buildQuickCmds();
-        ctl('#lm-qcmd').addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); positionSettingsPanel(); });
-        ctl('#lm-pingbtn').addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); positionSettingsPanel(); });
+        ctl('#lm-qcmd').addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); });
+        ctl('#lm-pingbtn').addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); });
         var radialToggle = mmAsType(sp.querySelector('#lm-tactical-radial'), window.HTMLInputElement);
         if (radialToggle) radialToggle.addEventListener('change', function () {
             prefs.tacticalRadial = this.checked;
-            savePrefs(); buildPingButton(); layoutRefresh(); positionSettingsPanel();
+            savePrefs(); buildPingButton(); layoutRefresh();
         });
         var rippleToggle = mmAsType(sp.querySelector('#lm-touch-ripple'), window.HTMLInputElement);
         if (rippleToggle) rippleToggle.addEventListener('change', function () { prefs.touchRipple = this.checked; savePrefs(); syncRipple(); });
         var penToggle = mmAsType(sp.querySelector('#lm-pen-aim'), window.HTMLInputElement);
         if (penToggle) penToggle.addEventListener('change', function () { cancelPen(); prefs.penAim = this.checked; savePrefs(); });
         var voiceToggle = mmAsType(sp.querySelector('#lm-voice-tactical'), window.HTMLInputElement);
-        if (voiceToggle) voiceToggle.addEventListener('change', function () { prefs.voiceTactical = this.checked; savePrefs(); buildVoiceButton(); layoutRefresh(); positionSettingsPanel(); });
+        if (voiceToggle) voiceToggle.addEventListener('change', function () { prefs.voiceTactical = this.checked; savePrefs(); buildVoiceButton(); layoutRefresh(); });
         var readToggle = mmAsType(sp.querySelector('#lm-read-team'), window.HTMLInputElement);
         if (readToggle) readToggle.addEventListener('change', function () {
             var voice = window.LM && window.LM.voice;
@@ -1296,9 +1238,9 @@
             prefs.jsResponseCurve = this.value;
             savePrefs();
         });
-        ctl('#lm-zoombtn').addEventListener('change', function () { prefs.zoomBtns = this.checked; savePrefs(); buildZoomButtons(); layoutRefresh(); positionSettingsPanel(); });
-        ctl('#lm-freespec').addEventListener('change', function () { prefs.freeSpecBtn = this.checked; savePrefs(); buildFreeSpecButton(); layoutRefresh(); positionSettingsPanel(); });
-        ctl('#lm-respbtn').addEventListener('change', function () { prefs.respawnBtn = this.checked; savePrefs(); buildActionButtons(); layoutRefresh(); positionSettingsPanel(); });
+        ctl('#lm-zoombtn').addEventListener('change', function () { prefs.zoomBtns = this.checked; savePrefs(); buildZoomButtons(); layoutRefresh(); });
+        ctl('#lm-freespec').addEventListener('change', function () { prefs.freeSpecBtn = this.checked; savePrefs(); buildFreeSpecButton(); layoutRefresh(); });
+        ctl('#lm-respbtn').addEventListener('change', function () { prefs.respawnBtn = this.checked; savePrefs(); buildActionButtons(); layoutRefresh(); });
 
         /* ── RIGHT side: SPLIT + FEED (positioned by JS relative to minimap) ── */
         var rootR: LmMobileGroup = mk('div'); rootR.id = 'lm-mc-r';
@@ -1470,7 +1412,6 @@
             },
             menuVisible: function () { return isMenuVisible(); }, chatOn: function () { return chatOn; },
             replayBarShown: function () { return replayBarShown(); },
-            settingsOpen: function () { return !!(typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on')); },
             hardControls: function () { return [bSplit, bFeed, bDbl, b16]; },
             joy: function () { return { zone: joyZone, r: JR, held: typeof jId !== 'undefined' && jId !== null && typeof org !== 'undefined' && org ? org : null }; },
             swapReset: function () {
@@ -1853,9 +1794,8 @@
         /* ═══════════════════════════════════════════════════════
          *  MENU — toggles helloContainer (show/hide game menu)
          * ═══════════════════════════════════════════════════════ */
-        /* B5: triple-tap the ☰ menu button to open the Mobile Controls Editor directly,
-         * even when the ⚙ gear button is hidden.  Without this, hiding the gear in the
-         * editor would lock the player out of their own configuration. */
+        /* B5: triple-tap the ☰ menu button to open the Mobile Controls Editor directly (its usual
+         * way is Edit controls in Settings > Mobile / Touch). */
         var _menuTapCount = 0, _menuTapTimer: number | null = null;
         bMenu.addEventListener('touchstart', function (e) {
             e.preventDefault();
@@ -2153,7 +2093,6 @@
             return typeof application !== 'undefined' && !!application && typeof application.enterChatMessage === 'function';
         }
         function chatOpen() {
-            setSettingsOpen(false);
             releaseActions();
             chatOn = true;
             var gen = ++_chatGen;
@@ -2492,8 +2431,7 @@
                 (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
                 (typeof replayBarShown === 'function' && replayBarShown()) ||
                 !!window._lmEvReplayOn ||
-                !!(window.LMPractice && window.LMPractice.on) ||
-                (typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on'));
+                !!(window.LMPractice && window.LMPractice.on);
         }
         canvas.addEventListener('touchstart', function (e) {
             if (chatOn || e.targetTouches.length !== 1 || !prefs.swipeSplit) { swStart = null; return; }
@@ -3475,7 +3413,6 @@
             layoutRefresh();
             fitLeaderboard();
             mbMod().place();
-            positionSettingsPanel();
         }
 
         /* The leaderboard (top right) and its mass/sector column end above the touch controls
@@ -3528,7 +3465,7 @@
                 if (lb.style.getPropertyValue('transform') !== t) lb.style.setProperty('transform', t, 'important');
             }
         }
-        /* Compact leaderboard (gear panel option): 5 rows, a tap shows 10, then all, then 5 again.
+        /* Compact leaderboard (Settings > Mobile / Touch): 5 rows, a tap shows 10, then all, then 5 again.
          * The names (#leaderboard-positions) and the mass/sector column (#leaderboard-data) hide the
          * same rows. Your own rows stay: your place when you are lower down and the player / bot
          * count (class "me"; they were hidden from the 6th row on). */
@@ -3625,7 +3562,6 @@
             else if (id === 'x4') smallR.insertBefore(el, smallR.firstChild);
             else if (id === 'x16') smallR.appendChild(el);
             else if (id === 'menu') rootL.insertBefore(el, rootL.firstChild);
-            else if (id === 'gear') drawerInsert(el);
             else if (id === 'multibox') {
                 if (el.parentNode !== document.body) document.body.appendChild(el);
                 el.style.position = 'fixed';
@@ -3659,7 +3595,6 @@
             document.head.appendChild(s);
         }
         function openEditor() {
-            setSettingsOpen(false);
             loadEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open) window.LMMobileEditor.open(); });
         }
         window._lmMobileHost = {
@@ -3669,7 +3604,7 @@
                 return { split: bSplit, feed: bFeed, x4: bDbl, x16: b16, multibox: mbMod().button(),
                     q1: quickBtns[0] || null, q2: quickBtns[1] || null, q3: quickBtns[2] || null, q4: quickBtns[3] || null,
                     chat: bChat, ping: bPing || null, tactical: bTactical, voiceTactical: bVoice, wave: bWave, minimapDraw: bDraw, autoplay: bAI, pause: bPaus,
-                    rewind: bRwd, forward: bFwd, gear: bCfg, menu: bMenu,
+                    rewind: bRwd, forward: bFwd, menu: bMenu,
                     zoomIn: bZoomIn || null, zoomOut: bZoomOut || null, freeSpec: bFreeSpec || null,
                     respawn: bResp || null };
             },
@@ -3743,7 +3678,6 @@
             document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !nowVisible);
             hudTaps();
             if (nowVisible !== _prevMenuVisible) {
-                setSettingsOpen(false);
                 /* show/hide the portrait overlay on play/death too, not only on rotation */
                 checkOrientation();
                 if (!nowVisible && !chatOn) {
@@ -3764,24 +3698,12 @@
         }
 
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
-        if (window._lmHooks) window._lmHooks.on('menuVisibility', function () { _syncMenuState(); syncPowerSaver(); });
+        if (window._lmHooks) window._lmHooks.on('menuVisibility', function () { mountMobileSettings(); _syncMenuState(); syncPowerSaver(); });
 
-        /* the settings panel closes when the tab is hidden (the wake lock is asked again by the core) */
+        /* tilt aim and shake zoom stop when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
-            if (document.hidden) { setSettingsOpen(false); tiltDisable(); shakeDisable(); }
+            if (document.hidden) { tiltDisable(); shakeDisable(); }
         });
-
-        /* ═══════════════════════════════════════════════════════
-         *  TAP CANVAS TO CLOSE DRAWER
-         * ═══════════════════════════════════════════════════════ */
-        document.addEventListener('touchstart', function (e: TouchEvent) {
-            /* the settings panel (opened by the gear) closes when tapping outside it and the controls */
-            if (!sp.classList.contains('on')) return;
-            var t = e.target;
-            if (!(t instanceof Node)) return;
-            if (sp.contains(t) || bCfg.contains(t) || rootL.contains(t)) return;
-            setSettingsOpen(false);
-        }, { passive: true });
 
         /* ═══════════════════════════════════════════════════════
          *  KEYBOARD HANDLING (virtual keyboard shifts layout)
@@ -3911,7 +3833,7 @@
             if (cores <= 4) {
                 // Disable backdrop-filter (expensive on GPU-weak devices)
                 var lowCss = document.createElement('style');
-                lowCss.textContent = '.lm-b,.lm-u,.lm-s,#lm-sp{backdrop-filter:none!important;' +
+                lowCss.textContent = '.lm-b,.lm-u,.lm-s{backdrop-filter:none!important;' +
                     '-webkit-backdrop-filter:none!important}';
                 document.head.appendChild(lowCss);
                 // foodSize is not forced here: defaultSettings is the user's theme and gets
