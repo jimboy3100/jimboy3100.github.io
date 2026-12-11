@@ -348,10 +348,11 @@ for(var i=0;ownedButtons.length>i;i++){
     ownedButtons[i].addEventListener("touchend", upFn, false);
     ownedButtons[i].addEventListener("touchcancel", upFn, false);
 }
-window.addEventListener('blur', releaseAllGamepadKeys);
-document.addEventListener('visibilitychange', function() {
+function onGamepadVisibilityChange() {
   if (document.hidden) releaseAllGamepadKeys();
-});
+}
+window.addEventListener('blur', releaseAllGamepadKeys);
+document.addEventListener('visibilitychange', onGamepadVisibilityChange);
 window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
   releaseAllGamepadKeys();
   if (!ev.persisted) {
@@ -359,6 +360,7 @@ window.addEventListener('pagehide', function(ev: PageTransitionEvent) {
     window.removeEventListener('resize', resizes);
     window.removeEventListener('orientationchange', resizes);
     window.removeEventListener('blur', releaseAllGamepadKeys);
+    document.removeEventListener('visibilitychange', onGamepadVisibilityChange);
     destroyJoystick();
   }
 });

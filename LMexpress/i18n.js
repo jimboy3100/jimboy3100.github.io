@@ -24,7 +24,16 @@
             }
         });
 })();
-function i18n(s) { return window['i18_list'][s] || window['i18n_dict']['en'][s] || s; }
+function i18n(s) {
+    var has = Object.prototype.hasOwnProperty;
+    var list = window['i18_list'];
+    if (list && has.call(list, s))
+        return list[s];
+    var dict = window['i18n_dict'] && window['i18n_dict']['en'];
+    if (dict && has.call(dict, s))
+        return dict[s];
+    return s;
+}
 /* arr: readonly unknown[]: agar.io's bundle passes numbers too (the minutes, seconds and mass); String() turns them into text */
 function parseString(tag, token, arr) {
     var finalText = i18n(tag);

@@ -51,15 +51,16 @@ function webgl() {
         ctx.useProgram(j);
         j.vertexPosAttrib = ctx.getAttribLocation(j, 'attrVertex');
         j.offsetUniform = ctx.getUniformLocation(j, 'uniformOffset');
-        ctx.enableVertexAttribArray(j.vertexPosArray);
+        ctx.enableVertexAttribArray(j.vertexPosAttrib);
         ctx.vertexAttribPointer(j.vertexPosAttrib, _buffer.itemSize, ctx.FLOAT, !1, 0, 0);
         ctx.uniform2f(j.offsetUniform, 1, 1);
         ctx.drawArrays(ctx.TRIANGLE_STRIP, 0, _buffer.numItems);
+        var n = new Uint8Array(width * height * 4);
+        ctx.readPixels(0, 0, width, height, ctx.RGBA, ctx.UNSIGNED_BYTE, n);
+        return n;
     }
     catch (e) { }
-    var n = new Uint8Array(width * height * 4);
-    ctx.readPixels(0, 0, width, height, ctx.RGBA, ctx.UNSIGNED_BYTE, n);
-    return n;
+    return new Uint8Array(0);
 }
 var weirdoitem = undefined;
 (function () {
@@ -76,7 +77,7 @@ var weirdoitem = undefined;
     if (stored) {
         weirdoitem = stored;
     }
-    else {
+    else if (typeof FingerprintJS !== 'undefined') {
         Object.assign(FingerprintJS.sources, {
             hash1: function () {
                 try {

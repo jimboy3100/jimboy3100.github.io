@@ -435,6 +435,15 @@
         return; // Pass the processing to another handler
     };
     document.addEventListener('keydown', my.document_keydown, true);
+    window.addEventListener('pagehide', function (ev) {
+        if (!ev.persisted) {
+            if (stat.update_timerid != null) {
+                clearInterval(stat.update_timerid);
+                stat.update_timerid = null;
+            }
+            document.removeEventListener('keydown', my.document_keydown, true);
+        }
+    });
     my.chatSend = function (flg_) {
         var flg = flg_ || {};
         if (!my.isConnected()) {
@@ -650,10 +659,12 @@
             + htmlTd + '</tr>';
         $("#messageTableTemp").append(htmlTmp);
         $("#messageTableComplete").append(htmlCmp);
-        var scrollTop = $("#messageCompleteContainer")[0].scrollHeight
-            - $("#messageCompleteContainer").height();
-        $("#messageCompleteContainer")[0].scrollTop = scrollTop;
-        $("#messageCompleteContainer").perfectScrollbar("update");
+        var msgCont = document.getElementById("messageCompleteContainer");
+        if (msgCont) {
+            var scrollTop = msgCont.scrollHeight - ($("#messageCompleteContainer").height() || 0);
+            msgCont.scrollTop = scrollTop;
+            $("#messageCompleteContainer").perfectScrollbar("update");
+        }
         setTimeout(function () {
             $("#" + chatID).fadeOut(100, function () {
                 $("#" + chatID).remove();
@@ -711,7 +722,7 @@
             ctx.lineWidth = stat.minimapNickStrokeSize;
             ctx.strokeStyle = stat.minimapNickStrokeColor;
             ctx.strokeText(name, mapX, mapY + mapOffsetT);
-            ctx.fillStyle = cfg.tgar_color;
+            ctx.fillStyle = cfg.tgar_color || '#ffffff';
             ctx.fillText(name, mapX, mapY + mapOffsetT);
             ctx.beginPath();
             ctx.arc(mapX, mapY, stat.minimapTeammatesSize, 0x0, stat.pi2, !0x1);

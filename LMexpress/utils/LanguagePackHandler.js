@@ -9,7 +9,22 @@
  * in the language chosen in Choose Language (they come from developers/i18n/src/packs.json).
  * LMexpress.js calls window.lmApplyLanguagePack() after every change; loading this file runs it once.
  * Event handlers are bound with a namespace so running it again does not add copies. */
+var _lmLangTimer1 = 0;
+var _lmLangTimer2 = 0;
+function _lmSetDisplay(id, val) {
+    var el = document.getElementById(id);
+    if (el)
+        el.style.setProperty('display', val, 'important');
+}
 window.lmApplyLanguagePack = function () {
+    if (_lmLangTimer1) {
+        clearTimeout(_lmLangTimer1);
+        _lmLangTimer1 = 0;
+    }
+    if (_lmLangTimer2) {
+        clearTimeout(_lmLangTimer2);
+        _lmLangTimer2 = 0;
+    }
     /* the global (Choose Language number) is read below: the Arabic check */
     var languagemod = window.languagemod;
     if ($('#LanguageAuthorPanel').length == 0) {
@@ -249,16 +264,16 @@ window.lmApplyLanguagePack = function () {
     $("#copySIPBtn").text(Languageletter291).attr('data-original-title', Languageletter289);
     $("#copySIPBtn").text(Languageletter291).attr('data-original-title', Languageletter289);
     $("#copySIPBtn").off("mouseenter.lmLang").on("mouseenter.lmLang", function () {
-        $("#dropDown3")[0].style.setProperty("display", "none", "important");
+        _lmSetDisplay("dropDown3", "none");
         $("#copySIPBtn").text(Languageletter290);
         if ($("#clantag").val() != "") {
-            $("#dropDown2")[0].style.setProperty("display", "block", "important");
+            _lmSetDisplay("dropDown2", "block");
         }
         else {
-            $("#dropDown")[0].style.setProperty("display", "block", "important");
+            _lmSetDisplay("dropDown", "block");
         }
     });
-    $("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () { $("#dropDown")[0].style.setProperty("display", "none", "important"); $("#dropDown2")[0].style.setProperty("display", "none", "important"); $("#dropDown3")[0].style.setProperty("display", "none", "important"); $("#copySIPBtn").text(Languageletter291); });
+    $("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () { _lmSetDisplay("dropDown", "none"); _lmSetDisplay("dropDown2", "none"); _lmSetDisplay("dropDown3", "none"); $("#copySIPBtn").text(Languageletter291); });
     $("#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
     $("#copyLBBtn2").text(Languageletter290a).attr('data-original-title', Languageletter291a);
     $("#copySIPandPass").text(Languageletter290b).attr('data-original-title', Languageletter291b);
@@ -378,7 +393,8 @@ window.lmApplyLanguagePack = function () {
     $("#opennamechars").attr("data-original-title", Languageletter359);
     $("#MorefpsText").text(Languageletter361);
     $("#TemplatesBtn").text(Externalletter2);
-    setTimeout(function () {
+    _lmLangTimer1 = setTimeout(function () {
+        _lmLangTimer1 = 0;
         $("#Backtomenu").text(Languageletter283);
         $("#userscripter1").text(Externalletter6);
         $("#userscriptBtn1").text(Externalletter7);
@@ -387,7 +403,8 @@ window.lmApplyLanguagePack = function () {
         /* the user script name and URL fields have their own data-i18n texts (modules/userscripts/userscripts.js: lmx.sn.scriptNameN,
          * lmx.sn.scriptUrlN, lmx.sn.scriptUrlTip), with the script number in every language */
     }, 4000);
-    setTimeout(function () {
+    _lmLangTimer2 = setTimeout(function () {
+        _lmLangTimer2 = 0;
         /* #ao2t-hud's "Universal" has its own data-i18n text (pack.universal, LMexpress.js) */
         $("#block-warn").replace('WARNING! Popups are blocked in the settings.', Languageletter347);
         $("#block-warn").replace('Temporary unblock', Languageletter348);

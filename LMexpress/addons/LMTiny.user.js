@@ -738,15 +738,16 @@
         }
         else if (adData.count < adData.adsense && adData.count % 2) {
             var ael = document.getElementById('as1');
-            ael.innerHTML = '';
-            ael.innerHTML = '<ins class="adsbygoogle" style="display: inline-block; width: 300px; height: 250px;" data-ad-client="ca-pub-8318511014856551" data-ad-slot="2742443229"></ins>';
-            var script = document.createElement('script');
-            script.async = true;
-            script.src = '//pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
-            ael.appendChild(script);
-            var script2 = document.createElement('script');
-            script2.innerHTML = '(adsbygoogle = window.adsbygoogle || []).push({});';
-            ael.appendChild(script2);
+            if (ael) {
+                ael.innerHTML = '<ins class="adsbygoogle" style="display: inline-block; width: 300px; height: 250px;" data-ad-client="ca-pub-8318511014856551" data-ad-slot="2742443229"></ins>';
+                var script = document.createElement('script');
+                script.async = true;
+                script.src = '//pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
+                ael.appendChild(script);
+                var script2 = document.createElement('script');
+                script2.innerHTML = '(adsbygoogle = window.adsbygoogle || []).push({});';
+                ael.appendChild(script2);
+            }
         }
         var ass = document.querySelectorAll('#as0, #as1, #as2');
         for (var i = 0; i < ass.length; i++) {
@@ -768,10 +769,12 @@
         var q = document.querySelector('#as1 iframe'), qDone = false;
         if (adData.count < adData.adsense && q && !q.src) {
             var qq = q.contentDocument;
-            if (window.iAgar && iAgar?.debug && !qDone)
-                console.log(qq.readyState);
-            if (qq.readyState == 'complete')
-                qDone = true;
+            if (qq) {
+                if (window.iAgar && iAgar?.debug && !qDone)
+                    console.log(qq.readyState);
+                if (qq.readyState == 'complete')
+                    qDone = true;
+            }
         }
         else
             qDone = true;

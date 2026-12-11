@@ -1,11 +1,12 @@
 // @ts-check
+(function () {
+var picSrc = $(".agario-profile-picture").attr("src");
+if (!picSrc) return;
 var image = new Image;
-image.src = $(".agario-profile-picture").attr("src");
+image.src = picSrc;
 var canvas = document.createElement("canvas");
-var ctx = /** @type {CanvasRenderingContext2D} */ ((canvas.getContext("2d")) as CanvasRenderingContext2D); /* a new canvas */
-//canvas.style.position = "absolute";
-//canvas.style.top = "0px";
-//canvas.style.left = "0px";
+var ctx = canvas.getContext("2d");
+if (!ctx || !document.body) return;
 document.body.appendChild(canvas);
 /** @type {number} */
 var w: number,/** @type {number} */h: number;
@@ -35,19 +36,22 @@ DO(500,()=>{
     });
 });
 /**
- * @param {HTMLImageElement} image
+ * @param {HTMLImageElement} img
  * @param {LmRotatingSprite} spr
  */
-function drawImage(image: HTMLImageElement, spr: LmRotatingSprite){
+function drawImage(img: HTMLImageElement, spr: LmRotatingSprite){
+    if (!ctx) return;
     ctx.setTransform(spr.scale, 0, 0, spr.scale, spr.xr, spr.yr); // sets scales and origin
     ctx.rotate(spr.r);
-    ctx.drawImage(image, -image.width / 2, -image.height / 2);
+    ctx.drawImage(img, -img.width / 2, -img.height / 2);
 }
+var rafId = 0;
 function update(){
+    if (!ctx) return;
     var ihM,iwM;
     ctx.setTransform(1,0,0,1,0,0);
     ctx.clearRect(0,0,w,h);
-    if(image.complete){
+    if(image.complete && image.naturalWidth > 0){
       var iw = image.width;
       var ih = image.height;
       for(var i = 0; i < sprites.length; i ++){
@@ -62,6 +66,11 @@ function update(){
           drawImage(image,spr);
       }
     }    
-    requestAnimationFrame(update);
+    rafId = requestAnimationFrame(update);
 }
-requestAnimationFrame(update);
+rafId = requestAnimationFrame(update);
+window.addEventListener("pagehide", function () {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    window.removeEventListener("resize", resize);
+});
+})();

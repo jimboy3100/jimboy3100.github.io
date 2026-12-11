@@ -1348,7 +1348,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         /* Delta 8.8 shows a private server's full address in the field (wss://arctida.ws.imsolo.pro): keep an
            address as it is, as the Discord join link does; only a bare agar.io token becomes live-arena-<token> */
         const sip = t.indexOf(".") >= 0 ? t : "live-arena-" + t + ".agar.io";
-        const u = win.location.origin + win.location.pathname + "?sip=" + sip + (g ? "&pass=" + g : "") + (r ? "&?r=" + r : "") + (m ? "&?m=" + m : "");
+        const u = win.location.origin + win.location.pathname + "?sip=" + encodeURIComponent(sip) + (g ? "&pass=" + encodeURIComponent(g) : "") + (r ? "&?r=" + encodeURIComponent(r) : "") + (m ? "&?m=" + encodeURIComponent(m) : "");
         if (win.location.href !== u) win.history.replaceState(null, "", u);
     };
 
