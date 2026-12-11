@@ -560,12 +560,12 @@
                         var tr = window.LM && window.LM.i18n;
                         var dst = String(window.userLanguage || '').split('-')[0];
                         if (cellLine && !cellLine.noBubble && !cellReaction && _lmChatSource !== 'replay' &&
-                            defaultmapsettings.showChat && defaultmapsettings.showChatTranslation &&
+                            defaultmapsettings.showChat && defaultmapsettings.showCellChatTranslation &&
                             dst && tr && tr.translateIncoming && !/https?:|\[(?:img|yt)\]/i.test(rawText)) {
                             var pendingLine = cellLine;
                             void tr.translateIncoming(rawText, dst).then(function (translated) {
                                 if (!translated || Date.now() - pendingLine.time < 0 || Date.now() - pendingLine.time >= 15000 ||
-                                    !defaultmapsettings.showChatTranslation ||
+                                    !defaultmapsettings.showCellChatTranslation ||
                                     String(window.userLanguage || '').split('-')[0] !== dst) return;
                                 pendingLine.cellTranslation = { lang: dst, line: { ...pendingLine, cellText: fitCellText(translated) } };
                             }).catch(function () { });

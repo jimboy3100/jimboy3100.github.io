@@ -2527,15 +2527,21 @@ async function incomingTranslation(): Promise<void> {
     const b = boot();
     const settings = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
     const c = b.ctx as unknown as { LM: { i18n?: typeof api }; userLanguage: string };
-    c.LM.i18n = api; c.userLanguage = 'en'; settings.showChatTranslation = true;
+    let cellRequests = 0;
+    c.LM.i18n = { translateIncoming(t, dst) { cellRequests++; return api.translateIncoming(t, dst); } };
+    c.userLanguage = 'en'; settings.showChatTranslation = true;
+    b.app.displayChatMessage('12:00', 101, 8, 'Bob: buenos dias');
+    check('cell translation: existing chat-panel preference does not opt in to cells', cellRequests === 0 &&
+        (b.bubbles().get('Bob') as { cellText?: string } | undefined)?.cellText === 'buenos dias');
+    settings.showCellChatTranslation = true;
     b.app.displayChatMessage('12:00', 101, 9, 'Cid: buenos dias');
     check('cell translation: original immediately available before asynchronous completion', b.bubbles().get('Cid')?.message === 'buenos dias');
     for (let i = 0; i < 10; i++) await Promise.resolve();
     const cellText = () => (b.bubbles().get('Cid') as { cellText?: string } | undefined)?.cellText;
     check('cell translation: translated display, raw message preserved', cellText() === result && b.bubbles().get('Cid')?.message === 'buenos dias');
-    settings.showChatTranslation = false;
+    settings.showCellChatTranslation = false;
     check('cell translation: disabling setting restores original immediately', cellText() === 'buenos dias');
-    settings.showChatTranslation = true; c.userLanguage = 'el';
+    settings.showCellChatTranslation = true; c.userLanguage = 'el';
     check('cell translation: language switch does not reuse an old translation', cellText() === 'buenos dias');
 
     /* A hung browser job must not retain an unlimited number of waiting chat callbacks

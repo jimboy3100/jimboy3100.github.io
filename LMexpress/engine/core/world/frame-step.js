@@ -128,7 +128,7 @@ function lmWorldChatLookup(map, now, myNick) {
     var lastSentNick = app.lastSentNick;
     var showOwn = defaultmapsettings.showChatMyOwn;
     var ch = app.chatHistory, i, line;
-    var lang = defaultmapsettings.showChatTranslation ? String(window.userLanguage || '').split('-')[0] : '';
+    var lang = defaultmapsettings.showCellChatTranslation ? String(window.userLanguage || '').split('-')[0] : '';
     for (i = ch.length - 1; i >= 0; i--) {
         line = ch[i];
         if (!(now - line.time < 15000))
