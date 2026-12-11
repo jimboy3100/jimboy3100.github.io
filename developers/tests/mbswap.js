@@ -5733,8 +5733,9 @@ const p1Lobby = (c) => {
         check('#136 LAT-08: synchronous swap listener choosing P3 preserves listener choice and death menu latch', f.ctx.multiboxPlayerEnabled === 2 && f.got.join() === '1<0,2<1' && f.ctx.menuHidden === 0, JSON.stringify({ focus: f.ctx.multiboxPlayerEnabled, got: f.got, hidden: f.ctx.menuHidden }));
     }
 }
-/* #186 NO FOCUS: window blur displays NO FOCUS and suspends P1/Multibox mouse control without triggering
- * Pause or blocking internal HUD clicks, Pause, Autoplay, inactive Multibox modes, or Full Map / Spectate. */
+/* #186 NO FOCUS: window blur displays NO FOCUS without triggering Pause; the cell keeps moving: the mouse
+ * still steers P1 and the Multibox units, the 40 ms aim keeps going out at its normal rate and nothing
+ * is held on its centre (a player's report 2026-12-11: the cell stopped when the window lost the focus). */
 {
     /* 1. app-spectator-controls.js: ignores child element blur, toggles _lmWindowBlur on window blur/focus without pausing, refreshes cursor on focus */
     const scSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-spectator-controls.js'), 'utf8');
@@ -5761,7 +5762,7 @@ const p1Lobby = (c) => {
     const winBlurOk = scApp._lmWindowBlur === true && scState.hudVisible === true && scState.hudText === 'settings.noFocus' && scApp.pause === false && scState.pauseCalled === 0;
     (scOn['focus'] || []).forEach((f) => f({ target: scWin }));
     const winFocusOk = scApp._lmWindowBlur === false && scState.hudVisible === false && scState.cursorRefreshed === 1;
-    /* 2. world-init.js + render-scene-gate.js: mousemove ignored on both global & canvas handlers while blurred, periodic tick delegates stationary hold / Dance / Follow Straight, mousedown ignores mobile emulated taps while keeping desktop focus click without LMB scanTrick */
+    /* 2. world-init.js + render-scene-gate.js: mousemove still steers on both global & canvas handlers while blurred, the periodic tick keeps sending, mousedown ignores mobile emulated taps while keeping desktop focus click without LMB scanTrick */
     const wiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'world-init.js'), 'utf8');
     const rsgSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-scene-gate.js'), 'utf8');
     const wiOn = {};
@@ -5810,17 +5811,17 @@ const p1Lobby = (c) => {
     vm.createContext(rsgCtx);
     vm.runInContext('var _rsgTest = {' + rsgInitCanvas + '}; _rsgTest.setCanvas.call(LM);', rsgCtx);
     rsgCanvas.onmousemove({ clientX: 999, clientY: 888, isTrusted: true });
-    const canvasBlurIgnored = rsgLm.clientX === 100 && rsgLm.clientY === 100 && rsgCursorUpdates === 0;
+    const canvasBlurSteers = rsgLm.clientX === 999 && rsgLm.clientY === 888 && rsgCursorUpdates === 1;
     rsgApp._lmWindowBlur = false;
     rsgCanvas.onmousemove({ clientX: 444, clientY: 555, isTrusted: true });
-    const canvasFocusResumed = rsgLm.clientX === 444 && rsgLm.clientY === 555 && rsgCursorUpdates === 1;
+    const canvasFocusSteers = rsgLm.clientX === 444 && rsgLm.clientY === 555 && rsgCursorUpdates === 2;
     wiApp._lmWindowBlur = true;
     wiLm.play = true;
     wiLm.pause = false;
     (wiOn['mousemove'] || []).forEach((f) => f({ clientX: 999, clientY: 888, isTrusted: true }));
-    const moveBlockedWhileBlur = wiLm.clientX === 100 && wiLm.clientY === 100 && wiCursorUpdates === 0 && canvasBlurIgnored && canvasFocusResumed;
+    const moveSteersWhileBlur = wiLm.clientX === 999 && wiLm.clientY === 888 && wiCursorUpdates === 1 && canvasBlurSteers && canvasFocusSteers;
     wiTickFn();
-    const tickDelegatesWhileBlur = wiSentPos === 1;
+    const tickSendsWhileBlur = wiSentPos === 1;
     wiLm.pause = true;
     wiTickFn();
     wiLm.pause = false;
@@ -5834,15 +5835,16 @@ const p1Lobby = (c) => {
     /* Mobile emulated touch mousedown must not move cursor away from joystick */
     wiCtx.LM_IS_MOBILE = true;
     (wiOn['mousedown'] || []).forEach((f) => f({ button: 0, clientX: 777, clientY: 666, isTrusted: true }));
-    const mobileTapIgnored = wiLm.clientX === 100 && wiLm.clientY === 100 && wiCursorUpdates === 0 && wiLmbCalls.length === 0;
+    const mobileTapIgnored = wiLm.clientX === 999 && wiLm.clientY === 888 && wiCursorUpdates === 1 && wiLmbCalls.length === 0;
     wiCtx.LM_IS_MOBILE = false;
     (wiOn['mousedown'] || []).forEach((f) => f({ button: 0, clientX: 320, clientY: 240 })); /* desktop focus click records coords without LMB scan trick */
-    const focusClickOk = mobileTapIgnored && wiLm.clientX === 320 && wiLm.clientY === 240 && wiCursorUpdates === 1 && wiLmbCalls.length === 0;
+    const focusClickOk = mobileTapIgnored && wiLm.clientX === 320 && wiLm.clientY === 240 && wiCursorUpdates === 2 && wiLmbCalls.length === 0;
     wiApp._lmWindowBlur = false;
     (wiOn['mousemove'] || []).forEach((f) => f({ clientX: 400, clientY: 300, isTrusted: true }));
     wiTickFn();
-    const restoredOnFocus = wiLm.clientX === 400 && wiCursorUpdates === 2 && wiSentPos === 5;
-    /* 3. ws-aim-auth.js: P1 sends stationary own-centre target on blurred periodic/action without mutating distX/distY, keeps Dance / Follow Straight / Pause / Autoplay / Inactive P1 intact */
+    const restoredOnFocus = wiLm.clientX === 400 && wiCursorUpdates === 3 && wiSentPos === 5;
+    /* 3. ws-aim-auth.js: blurred P1 keeps sending its cursor aim (periodic at the normal 40 ms rate, not the 1 s hold
+     * keepalive, and actions) and Keep moving follows it; Dance / Follow Straight / Pause / Autoplay / Inactive P1 intact */
     const waSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-aim-auth.js'), 'utf8');
     let waSent = [];
     const waApp = { _lmWindowBlur: false };
@@ -5873,19 +5875,22 @@ const p1Lobby = (c) => {
     waApp._lmWindowBlur = true;
     waLm.cursorX = 9999;
     waLm.cursorY = 8888;
-    sendPos.call(waLm, undefined, undefined, undefined, true, false); /* 1st blurred periodic -> sends stationary centre (100, 200) */
-    const p1ThrottledHold = sendPos.call(waLm, undefined, undefined, undefined, true, false); /* 2nd unchanged periodic within 1s keepalive skipped */
-    const p1ActRet = sendPos.call(waLm, undefined, undefined, undefined, false, true); /* action sends stationary centre */
-    const p1HoldOk = waSent.length === 3 &&
-        waSent[1][0] === 100 && waSent[1][1] === 200 &&
-        waSent[2][0] === 100 && waSent[2][1] === 200 &&
-        p1ThrottledHold === undefined && p1ActRet === 'sent' &&
-        waLm.distX === dxBeforeBlur && waLm.distY === dyBeforeBlur;
+    sendPos.call(waLm, undefined, undefined, undefined, true, false); /* 1st blurred periodic -> sends the cursor aim (9999, 8888) */
+    const p1Dedup = sendPos.call(waLm, undefined, undefined, undefined, true, false); /* same aim again within 35 ms: the normal dedup */
+    waLm._lmLastCursorAt = Date.now() - 40; /* the next 40 ms tick: the unchanged aim goes out again (no 1 s hold keepalive) */
+    sendPos.call(waLm, undefined, undefined, undefined, true, false);
+    const p1ActRet = sendPos.call(waLm, undefined, undefined, undefined, false, true); /* action goes toward the cursor */
+    const p1KeepsMovingOk = waSent.length === 4 &&
+        waSent[1][0] === 9999 && waSent[1][1] === 8888 &&
+        waSent[2][0] === 9999 && waSent[2][1] === 8888 &&
+        waSent[3][0] === 9999 && waSent[3][1] === 8888 &&
+        p1Dedup === undefined && p1ActRet === 'sent' &&
+        waLm.distX === 9999 - 100 && waLm.distY === 8888 - 200 && waLm.distX !== dxBeforeBlur && waLm.distY !== dyBeforeBlur;
     waCtx.followStraight = true;
     waLm.cursorX = 600;
     waLm.cursorY = 200;
     sendPos.call(waLm, undefined, undefined, undefined, false, false);
-    const p1LinedOk = waSent.length === 4 && waSent[3][0] > 1000 && waSent[3][1] === 200;
+    const p1LinedOk = waSent.length === 5 && waSent[4][0] > 1000 && waSent[4][1] === 200;
     waCtx.followStraight = false;
     waLm.pause = true;
     sendPos.call(waLm, undefined, undefined, undefined, false, false);
@@ -5896,13 +5901,13 @@ const p1Lobby = (c) => {
     waCtx.multiboxPlayerEnabled = 1;
     sendPos.call(waLm, undefined, undefined, undefined, false, false);
     waCtx.multiboxPlayerEnabled = 0;
-    const waNonMouseIntact = p1LinedOk && waSent.length === 7;
+    const waNonMouseIntact = p1LinedOk && waSent.length === 8;
     waApp._lmWindowBlur = false;
     waLm.cursorX = 500;
     waLm.cursorY = 600;
     sendPos.call(waLm, undefined, undefined, undefined, false, false);
-    const waResumed = waSent.length === 8 && waSent[7][0] === 500 && waSent[7][1] === 600;
-    /* 4. spect/unit-send.js: _lmAimSend holds active Multibox unit at its own centre while blurred without mutating distX/distY, keeps Dance/Follow Straight/Pause/Spectate intact */
+    const waResumed = waSent.length === 9 && waSent[8][0] === 500 && waSent[8][1] === 600;
+    /* 4. spect/unit-send.js: _lmAimSend keeps steering the active Multibox unit toward the cursor while blurred, keeps Dance/Follow Straight/Pause/Spectate intact */
     const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-send.js'), 'utf8');
     function UsCtor() { }
     UsCtor.prototype = {};
@@ -5931,7 +5936,7 @@ const p1Lobby = (c) => {
     });
     const aimSendFn = uUnit._lmAimSend;
     usApp._lmWindowBlur = true;
-    const mbHoldBlur = aimSendFn.call(uUnit) === true && usSent.length === 1 && usSent[0][0] === 100 && usSent[0][1] === 200 && uUnit.distX === 40 && uUnit.distY === 50;
+    const mbSteersBlur = aimSendFn.call(uUnit) === true && usSent.length === 1 && usSent[0][0] === 777 && usSent[0][1] === 888;
     usLm.dance = true;
     const mbDanceRes = aimSendFn.call(uUnit) === true && usSent.length === 2 && (Math.abs(usSent[1][0] - 100) > 1000 || Math.abs(usSent[1][1] - 200) > 1000);
     usLm.dance = false;
@@ -5962,15 +5967,15 @@ const p1Lobby = (c) => {
     uUnit.number = 1;
     usApp._lmWindowBlur = false;
     const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 8 && usSent[7][0] === 777 && usSent[7][1] === 888;
-    check('#186 NO FOCUS: blur holds P1/Multibox at stationary centre across global & canvas listeners, preserves Dance/Follow Straight, Pause/Autoplay/Inactive/Spectate & mobile emulated touch guards', ignoreInnerBlur && winBlurOk && winFocusOk &&
-        moveBlockedWhileBlur && tickDelegatesWhileBlur && exceptionsRunWhileBlur && focusClickOk && restoredOnFocus &&
-        p1HoldOk && waNonMouseIntact && waResumed &&
-        mbHoldBlur && mbLinedOk && mbPausedOk && mbSpecOk && mbSpecPauseOk && mbSpecCursorPauseOk && mbResumed, JSON.stringify({
+    check('#186 NO FOCUS: blur shows the HUD only, P1/Multibox keep moving and sending at the normal rate across global & canvas listeners, preserves Dance/Follow Straight, Pause/Autoplay/Inactive/Spectate & mobile emulated touch guards', ignoreInnerBlur && winBlurOk && winFocusOk &&
+        moveSteersWhileBlur && tickSendsWhileBlur && exceptionsRunWhileBlur && focusClickOk && restoredOnFocus &&
+        p1KeepsMovingOk && waNonMouseIntact && waResumed &&
+        mbSteersBlur && mbLinedOk && mbPausedOk && mbSpecOk && mbSpecPauseOk && mbSpecCursorPauseOk && mbResumed, JSON.stringify({
         ignoreInnerBlur, winBlurOk, winFocusOk,
-        canvasBlurIgnored, canvasFocusResumed, mobileTapIgnored,
-        moveBlockedWhileBlur, tickDelegatesWhileBlur, exceptionsRunWhileBlur, focusClickOk, restoredOnFocus,
-        p1HoldOk, p1LinedOk, waNonMouseIntact, waResumed,
-        mbHoldBlur, mbLinedOk, mbPausedOk, mbSpecOk, mbSpecPauseOk, mbSpecCursorPauseOk, mbResumed
+        canvasBlurSteers, canvasFocusSteers, mobileTapIgnored,
+        moveSteersWhileBlur, tickSendsWhileBlur, exceptionsRunWhileBlur, focusClickOk, restoredOnFocus,
+        p1KeepsMovingOk, p1LinedOk, waNonMouseIntact, waResumed,
+        mbSteersBlur, mbLinedOk, mbPausedOk, mbSpecOk, mbSpecPauseOk, mbSpecCursorPauseOk, mbResumed
     }));
 }
 /* #186 MB-VP01/02 & MB-GO02: dead P1/unit excluded from viewports & stale P1 World Spectate pan suppressed while P2 lives; P2 spawn holds dead P1 */

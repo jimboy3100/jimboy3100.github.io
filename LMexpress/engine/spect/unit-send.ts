@@ -144,9 +144,10 @@
             var lined = this._lmAimLined();
             /* a crazy double split holds the position: nothing goes out, the keep-moving offset stays */
             if (!lined && this._lmAimHeld()) return false;
-            /* Pause or NO FOCUS holds the controlled unit on its own centre without mutating keep-moving/target aim;
-             * Dance and Follow Straight stay exempt via !lined (#186 C, D). */
-            if (!lined && this.player === true && (legendmod.pause || (window.application && window.application._lmWindowBlur))) {
+            /* Pause holds the controlled unit on its own centre without mutating keep-moving/target aim;
+             * Dance and Follow Straight stay exempt via !lined. A window without the focus is no hold:
+             * the unit keeps going toward its last aim (#186 NO FOCUS only shows the HUD). */
+            if (!lined && this.player === true && legendmod.pause) {
                 if (!this._lmCentreOk()) return false;
                 return this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
             }

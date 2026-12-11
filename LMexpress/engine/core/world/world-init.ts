@@ -92,8 +92,8 @@
                      * joystick steers with its own (untrusted) mouseAt events; a real mouse still
                      * moves it (LMmobile.js lmIsEmulatedMouse) */
                     if (_lmIsEmulatedTouch(e)) return;
-                    /* #186 NO FOCUS: do not steer toward mouse movement while window lacks focus */
-                    if (window.application && window.application._lmWindowBlur) return;
+                    /* no focus check: a mouse over the game window steers it also while another
+                     * window (a second monitor, devtools) has the focus, as before #186 NO FOCUS */
                     /* the role timing of an accepted move (profiler-net.js: dispatch, handler, the
                      * committed aim; off: this one check) */
                     var _lmNi = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmTi = _lmNi ? performance.now() : 0;
@@ -198,7 +198,7 @@
                  * stamped _lmLastCursorAt) */
                 var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
                 if (net) net.tick(app, !window.multiboxPlayerEnabled);
-                /* #186 NO FOCUS (C, D): keep periodic tick running so sendPosition sends stationary centre on blur while preserving Pause, Autoplay, inactive Multibox, and Dance/Follow Straight */
+                /* runs also while the window has no focus: the cell keeps moving (#186 NO FOCUS is the HUD only) */
                 app.sendPosition(undefined, undefined, undefined, true);
                 if (net && !window.multiboxPlayerEnabled) net.sent(app._lmLastCursorAt !== at);
             }, 40, lmNetTick.RANK_MAIN);
