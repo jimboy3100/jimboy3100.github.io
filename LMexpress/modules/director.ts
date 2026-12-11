@@ -1484,6 +1484,25 @@
         } catch (e) { }
     }
     /** @param {LmConnection | null} LM @returns {string} */
+    /* #201 (experimental): the Spherical Spectator cells are the renderer's (drawRender.lm25Set /
+     * lm25State); the Director only asks for them and shows why they are off or drawn classic */
+    function expWhy(why: string): string {
+        return why ? t('expWhy' + why.charAt(0).toUpperCase() + why.slice(1)) : '';
+    }
+    /** @param {boolean} on */
+    function expSphere(on: boolean): void {
+        var R = W.drawRender;
+        var why = R && typeof R.lm25Set === 'function' ? R.lm25Set(!!on) : 'backend';
+        if (on && why) toast(t('expOff', expWhy(why)));
+    }
+    /** @param {HTMLElement | undefined} box @param {HTMLElement | undefined} note */
+    function expSphereShow(box: HTMLElement | undefined, note: HTMLElement | undefined): void {
+        var R = W.drawRender, cb = domAs(box, W.HTMLInputElement);
+        if (!cb || !note) return;
+        var s = R && typeof R.lm25State === 'function' ? R.lm25State() : null;
+        cb.checked = !!(s && s.on);
+        note.textContent = !s || !s.why ? t('expSphereNote') : s.on ? t('expClassic', expWhy(s.why)) : t('expOff', expWhy(s.why));
+    }
     function statusText(LM: LmConnection | null): string {
         var mode = camMode(LM), tm = now();
         if (mode === 'playing') return t('stPlaying');
@@ -1750,6 +1769,16 @@
             s.appendChild(mk('h6', '', t('cands')));
             this.els.cands = mk('ul');
             s.appendChild(this.els.cands);
+            /* #201 (experimental, not stored): the renderer's Spherical Spectator cells (drawRender.lm25Set) */
+            var xl = mk('label'), xc = mk('input');
+            xc.type = 'checkbox';
+            xc.setAttribute('data-exp', 'sphere');
+            xl.appendChild(xc);
+            xl.appendChild(D.createTextNode(t('expSphere')));
+            s.appendChild(xl);
+            this.els.expSphere = xc;
+            this.els.expWhy = mk('div', 'lmd-note', t('expSphereNote'));
+            s.appendChild(this.els.expWhy);
         },
         /** @param {HTMLElement} body */
         buildWatch: function (body: HTMLElement) {
@@ -1921,6 +1950,7 @@
         onInput: function (e: Event) {
             var inp = domAs(e.target, W.HTMLInputElement), el = inp || domAs(e.target, W.HTMLSelectElement); /* the sliders and checkboxes, the easing select */
             if (!el) return;
+            if (inp && inp.getAttribute('data-exp') === 'sphere') { expSphere(inp.checked); this.update(); return; }
             var k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
             if (h) { if (isKey(cfg.hide, h)) cfg.hide[h] = !!(inp && inp.checked); saveCfg(); lastBc = 0; return; }
             if (!k) return;
@@ -1987,6 +2017,7 @@
             this.els.freeBtn.style.display = mode === 'fixed' || mode === 'nospec' ? '' : 'none';
             if (this.tab === 'camera') {
                 this.els.status.textContent = statusText(LM);
+                expSphereShow(this.els.expSphere, this.els.expWhy);
                 var top = st.ranked.slice(0, 6), fk = st.manual ? null : st.sel.key;
                 sig = fk + '|' + top.map(function (c) { return c.key + Math.round(c.score) + Math.round(c.mass / 50) + (c.fight > 1) + (c.split > 1) + (c.change > 1); }).join(';');
                 for (i = 0; i < top.length; i++) {

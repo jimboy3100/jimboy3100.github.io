@@ -665,6 +665,13 @@
             each(P.textSegs, run);
             each(P.textOwnSegs, run);
             each(P.ordShSh, function (s) { add(shaders, s); });
+            /* #201: the sphere variants and the classic shaders they stand in for (a Set: each once) */
+            if (P.lm25) {
+                add(shaders, P.lm25.cell);
+                add(shaders, P.lm25.jelly);
+                add(shaders, P.lm25.cell0);
+                add(shaders, P.lm25.jelly0);
+            }
             each(P.ring1Sh, function (s) { add(shaders, s); });
             each(P.fx, function (ly) {
                 if (ly.pools)

@@ -1017,7 +1017,15 @@ interface LmPixiFxBatchState {
     fxViewAt: number; fxViewCam?: LmPixiFxCamera;
     canvas: HTMLCanvasElement; frameN?: number;
 }
+/* #201: the Spherical Spectator variant shaders of a PixiJS WebGL2 context (made when first asked),
+ * the classic ones they replace and whether a variant is on its mesh now */
+interface LmPixiSphere {
+    cell: LmPixiCellShader; jelly: LmPixiCellShader | null; cell0: LmPixiCellShader; jelly0: LmPixiCellShader | null;
+    cellOn: boolean; jellyOn: boolean;
+}
+interface LmSphereState { on: boolean; why: string; frames: number; classic: number }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
+    lm25?: LmPixiSphere | null;
     fxProg: LmPixiFxBatchState['fxProg'];
     layers: { text: LmPixiCellContainer; cells: LmPixiWorldContainer; bands: LmPixiCellContainer };
     parts: LmPixiWorldNode[]; cellMax: number; cellData: Float32Array; cellQuad: LmPixiWorldBuffer<Float32Array>;
@@ -1309,6 +1317,8 @@ interface LmPixiInitState extends LmPixiState {
     ordSh?: LmPixiOwnedRun[] | null; ringOne?: LmPixiOwnedRun[] | null;
     textSegs?: LmPixiOwnedRun[] | null; textOwnSegs?: LmPixiOwnedRun[] | null;
     ordShSh?: LmPixiDestroyable[] | null; ring1Sh?: LmPixiDestroyable[] | null;
+    /* #201: the sphere variant shaders and the classic ones (one of them is not on its mesh) */
+    lm25?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null } | null;
     cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
     cellBuf?: LmPixiDestroyable | null; cellQuad?: LmPixiDestroyable | null; bandBuf?: LmPixiDestroyable | null;
     fxQuad?: LmPixiDestroyable | null; textQuad?: LmPixiDestroyable | null; foodQuad?: LmPixiDestroyable | null;
@@ -1782,6 +1792,8 @@ interface DrawRender {
     _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
     /* gl is there and lost */
     _lmRawGlLost(gl: WebGL2RenderingContext | null | undefined): boolean;
+    /* #201: a test link of the sources on gl (deleted at once); false: they do not compile or link */
+    _lmRawGlProbe(gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label: string): boolean;
     /* 115 P19: PixiJS's state cache reset after raw GL calls (P.rawGl), counted in lmCounters pixiResets */
     _lmPixiRawReset(P: { rawGl?: boolean; renderer?: { resetState?: () => void } | null } | null | undefined): void;
     /* MAX_TEXTURE_SIZE (0: not known) / MAX_ARRAY_TEXTURE_LAYERS (0: not known) */
@@ -1948,6 +1960,22 @@ interface DrawRender {
     _lmPixiSettingChanged(): void;
     _lmPixiPresent(): boolean;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    /* #201 (experimental): the Spherical Spectator cells of render-pixi-cells.js. lm25Set: asked on or
+     * off by the Spectator Director ('' taken, else why not); lm25State: what the Director shows */
+    lm25Set(on: boolean): string;
+    lm25State(): LmSphereState;
+    _lm25Drop(why: string): void;
+    _lm25Lost(fresh: boolean): string;
+    _lm25Glsl(): { cellVs: string; cellFs: string; jellyVs: string; jellyFs: string } | null;
+    _lm25Make(P: LmPixiCellState): LmPixiSphere | null;
+    _lm25Put(P: LmPixiCellState): void;
+    _lm25Frame(P: LmPixiCellState, jelly: boolean, ord: boolean): void;
+    /* asked (never stored); why it was declined or turned off, or why the last frame stayed classic */
+    _lm25Req?: boolean; _lm25Why?: string;
+    /* the PixiJS state, context generation (_lmGlGen) and connection (_connectSeq) it was asked in */
+    _lm25P?: LmPixiCellState | null; _lm25Gen?: number; _lm25Seq?: number;
+    /* frames drawn with it and frames left classic since it was asked */
+    _lm25N?: { on: number; classic: number };
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;
     _lmTextOwnFree(e: LmTextEntry): void;
