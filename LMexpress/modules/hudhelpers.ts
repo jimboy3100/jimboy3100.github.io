@@ -784,6 +784,16 @@
     var _pipState: { video: PipVideo | null, stream: MediaStream, released?: boolean } | null = null;
     var _fxBound = false;
 
+    /* The canvas the game is shown on: PixiJS's own canvas (drawRender.pixiCanvas) while it is on the
+     * page and shown, else #canvas (the Canvas2D page). PiP streamed #canvas only: with PixiJS (the
+     * default renderer) that canvas is not drawn, its stream had no frame, play() never settled and
+     * the button did nothing (owner report 2026-12-12). */
+    function pipCanvas(): PipCanvas | null {
+        if (typeof document === 'undefined') return null;
+        var dr = window.drawRender, px = dr ? dr.pixiCanvas : null;
+        if (px && px.isConnected && px.style.display !== 'none' && px.getClientRects().length) return /** @type {PipCanvas} */ ((px) as PipCanvas);
+        return /** @type {PipCanvas | null} */ ((document.getElementById('canvas')) as PipCanvas | null);
+    }
     function syncPipBtn(active: boolean) {
         if (typeof document === 'undefined') return;
         var btn = document.getElementById('lm-pip-btn');
@@ -831,7 +841,7 @@
             }
             return;
         }
-        var cv = /** @type {PipCanvas | null} */ ((document.getElementById('canvas')) as PipCanvas | null);
+        var cv = pipCanvas();
         if (!pipSupported(doc, cv) || !cv || typeof cv.captureStream !== 'function') {
             var ui = window.LM && window.LM.ui;
             if (ui && typeof ui.toast === 'function') ui.toast('warning', typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipNoSup') : 'PiP unsupported');
@@ -871,7 +881,7 @@
     function mountPipBtn() {
         if (typeof document === 'undefined') return;
         var mm = document.getElementById('minimap-hud');
-        var cv = document.getElementById('canvas');
+        var cv = pipCanvas();
         if (!mm || !pipSupported(document, cv) || document.getElementById('lm-pip-btn')) return;
         var b = document.createElement('button');
         b.type = 'button';

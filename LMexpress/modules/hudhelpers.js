@@ -878,6 +878,18 @@
     var _pbGen = 0;
     var _pipState = null;
     var _fxBound = false;
+    /* The canvas the game is shown on: PixiJS's own canvas (drawRender.pixiCanvas) while it is on the
+     * page and shown, else #canvas (the Canvas2D page). PiP streamed #canvas only: with PixiJS (the
+     * default renderer) that canvas is not drawn, its stream had no frame, play() never settled and
+     * the button did nothing (owner report 2026-12-12). */
+    function pipCanvas() {
+        if (typeof document === 'undefined')
+            return null;
+        var dr = window.drawRender, px = dr ? dr.pixiCanvas : null;
+        if (px && px.isConnected && px.style.display !== 'none' && px.getClientRects().length)
+            return /** @type {PipCanvas} */ (px);
+        return /** @type {PipCanvas | null} */ (document.getElementById('canvas'));
+    }
     function syncPipBtn(active) {
         if (typeof document === 'undefined')
             return;
@@ -943,7 +955,7 @@
             }
             return;
         }
-        var cv = /** @type {PipCanvas | null} */ (document.getElementById('canvas'));
+        var cv = pipCanvas();
         if (!pipSupported(doc, cv) || !cv || typeof cv.captureStream !== 'function') {
             var ui = window.LM && window.LM.ui;
             if (ui && typeof ui.toast === 'function')
@@ -1002,7 +1014,7 @@
         if (typeof document === 'undefined')
             return;
         var mm = document.getElementById('minimap-hud');
-        var cv = document.getElementById('canvas');
+        var cv = pipCanvas();
         if (!mm || !pipSupported(document, cv) || document.getElementById('lm-pip-btn'))
             return;
         var b = document.createElement('button');

@@ -1248,6 +1248,37 @@ let pipRun = Promise.resolve();
         await flush();
         await flush();
         check('#146 RA-15-04: subsequent successful PiP exit releases stream cleanly', bTrack.stopped === 1 && vB.srcObject === null && btnOn === false, JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
+        /* owner 2026-12-12: PiP streams the canvas the game is shown on: PixiJS's own while it is shown,
+         * #canvas (not drawn under PixiJS) only without it */
+        let pixiCaptured = 0, mainCaptured = 0;
+        const mainCapture = cv.captureStream;
+        cv.captureStream = () => { mainCaptured++; return mainCapture(); };
+        const pixiCv = { isConnected: true, style: { display: '' }, getClientRects: () => [1],
+            captureStream: () => { pixiCaptured++; const tr = { stopped: 0, stop() { tr.stopped++; } }; return { tr, getTracks: () => [tr] }; } };
+        hCtx.drawRender = { pixiCanvas: pixiCv };
+        doc.pictureInPictureElement = null;
+        toggle();
+        await flush();
+        await flush();
+        const pixiUsed = pixiCaptured === 1 && mainCaptured === 0;
+        doc.pictureInPictureElement = vids[vids.length - 1];
+        toggle();
+        await flush();
+        await flush();
+        doc.pictureInPictureElement = null;
+        pixiCv.style.display = 'none';
+        toggle();
+        await flush();
+        await flush();
+        const mainWhenHidden = mainCaptured === 1 && pixiCaptured === 1;
+        doc.pictureInPictureElement = vids[vids.length - 1];
+        toggle();
+        await flush();
+        await flush();
+        doc.pictureInPictureElement = null;
+        delete hCtx.drawRender;
+        cv.captureStream = mainCapture;
+        check('PiP streams the PixiJS canvas while it is shown, #canvas without it', pixiUsed && mainWhenHidden, JSON.stringify({ pixiCaptured, mainCaptured }));
         /* #179 A06-M01: synchronous setup failure, rejected/throwing play(), missing PiP after play, and stale continuation supersession */
         const runPipCase = async (mode) => {
             let caseBtnOn = false;

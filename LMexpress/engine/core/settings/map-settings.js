@@ -370,7 +370,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
     autobrewing: { owner: 'mass', consumers: ['app-menu', 'potions'] },
     quickResp: { owner: 'respawn', consumers: ['app-respawn', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
-    autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-multibox', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
+    autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
     deathParticles: { owner: 'effects', consumers: ['render-pixi-deathfx'] },
     eatPulse: { owner: 'effects', consumers: ['map-settings', 'render-pixi-deathfx', 'agar-world-updates'] },
     animatedRainbowColor: { owner: 'cells', consumers: ['app-visual-controls', 'app-menu', 'app-menu-build', 'map-settings'] },
@@ -405,7 +405,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
      * connection itself, so a saved or imported value never does either */
     multiboxAmount: { owner: 'multibox', range: [2, 6, 1], consumers: ['app-menu', 'mb-players'] },
     mbSwitchAfterDeath: { owner: 'multibox', consumers: ['app-menu-build', 'app-life-events', 'mb-players', 'private-world-updates'] },
-    mbAutoRespawn: { owner: 'multibox', consumers: ['app-respawn', 'app-menu', 'app-menu-build', 'app-multibox', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn'] },
+    mbAutoRespawn: { owner: 'multibox', consumers: ['app-respawn', 'app-menu', 'app-menu-build', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn'] },
     cameraSmoothLerp: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
     mbSkipCameraScroll: { owner: 'multibox', consumers: ['render-frame'] },
     mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
