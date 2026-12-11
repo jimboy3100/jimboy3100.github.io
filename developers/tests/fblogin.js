@@ -916,6 +916,14 @@ function banPage(stored, uid) {
         real.imported === 3 && real.parity && rerun.imported === 0 && rerun.alreadyActive === 3 && rerun.parity &&
         loaded.status('agar', 'ffff-6666').restricted && wrote.alreadyActive === 1 && wrote.imported === 2 && mod.decodeLegacyList('{"x":"a"}') === null, JSON.stringify({ dry, real, rerun }));
     check('    ... the admin key is never logged', logs.length > 0 && !logs.some((l) => l.includes('right-key')), logs.join('|'));
+    /* 50k public /moderation/me lookups saturating read windows never lock out admin POST /bans */
+    const floodStore = mod.createModeration(new DatabaseSync(':memory:'), { adminKey: 'right-key', now: () => 1000, log: () => { } });
+    for (let i = 0; i < 50050; i++) {
+        const ip = '10.' + ((i >>> 16) & 255) + '.' + ((i >>> 8) & 255) + '.' + (i & 255);
+        floodStore.handle({ method: 'GET', path: '/moderation/me', query: new URLSearchParams({ provider: 'agar', subject: 'u' }), headers: {}, body: '', ip });
+    }
+    const adminAfterFlood = floodStore.handle({ method: 'POST', path: '/moderation/bans', query: new URLSearchParams(), headers: admin('key-after-flood'), body: JSON.stringify({ subjectId: 'zzzz-9999' }), ip: '198.51.100.1' });
+    check('    ... public read window saturation (50k IPs) never locks out admin writes with 429', adminAfterFlood.status === 201, String(adminAfterFlood.status));
 }
 {
     const { DatabaseSync } = require('node:sqlite');

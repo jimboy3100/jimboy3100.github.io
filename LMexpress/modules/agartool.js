@@ -35,7 +35,7 @@
     var S = {
         ws: null, open: false, ready: false, id: '', joined: '',
         tries: 0, retry: 0, readyTimer: 0, tick: 0,
-        last: {}, members: new Map(), lastOwn: null, listening: false
+        last: {}, members: new Map(), lastOwn: [], listening: false
     };
     function Writer(op) { this.b = [op & 255]; }
     /** @param {number} n */
@@ -439,20 +439,36 @@
         var type = r.u8(), name = r.str(), text = r.str();
         if (!text || type !== 0)
             return;
-        var own = S.lastOwn;
-        if (own && Date.now() - own.t < 4000 && own.text === text && own.nick === name)
-            return; /* our own, echoed */
+        var now = Date.now(), isOwn = false;
+        while (S.lastOwn.length && now - S.lastOwn[0].t >= 4000)
+            S.lastOwn.shift();
+        for (var oi = 0; oi < S.lastOwn.length; oi++) {
+            var own = S.lastOwn[oi];
+            if (own.text === text && own.nick === name) {
+                S.lastOwn.splice(oi, 1);
+                if (own.drop)
+                    return; /* our own, already echoed by relay or opcode 99 */
+                isOwn = true;
+                break;
+            }
+        }
         var a = app();
         if (!a || typeof a.displayChatMessage !== 'function')
             return;
-        var plId = KEY + name;
-        S.members.forEach(function (m) { if (m.nick === name)
-            plId = KEY + m.id; });
-        if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId))
-            return;
-        /* muted by nick too, as the relay chat: an AgarTool player who reconnects gets a new id */
-        if (typeof a.isChatNickMuted === 'function' && a.isChatNickMuted(plId, name))
-            return;
+        var plId;
+        if (isOwn) {
+            plId = a.playerID;
+        }
+        else {
+            plId = KEY + name;
+            S.members.forEach(function (m) { if (m.nick === name)
+                plId = KEY + m.id; });
+            if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId))
+                return;
+            /* muted by nick too, as the relay chat: an AgarTool player who reconnects gets a new id */
+            if (typeof a.isChatNickMuted === 'function' && a.isChatNickMuted(plId, name))
+                return;
+        }
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try {
             a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text);
@@ -628,12 +644,14 @@
         text = String(text || '').trim();
         if (!text || !roomMatches())
             return false;
-        if (/\[(url|yut|img|skype|discord|srv|tag|Dos\w*)\]/i.test(text))
+        if (/\[(url|yt|yut|img|skype|discord|srv|tag|Dos\w*)\]/i.test(text))
             return false;
-        var n = nick();
-        if (!send(new Writer(0x42).u8(0).str(n).str(text.slice(0, 200))))
+        var n = nick(), line = text.slice(0, 200);
+        if (!send(new Writer(0x42).u8(0).str(n).str(line)))
             return false;
-        S.lastOwn = echoed ? { t: Date.now(), nick: n, text: text.slice(0, 200) } : null;
+        S.lastOwn.push({ t: Date.now(), nick: n, text: line, drop: !!echoed });
+        if (S.lastOwn.length > 16)
+            S.lastOwn.shift();
         return true;
     }
     root.LMAgarTool = {

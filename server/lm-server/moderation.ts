@@ -365,7 +365,7 @@ export function createModeration(db: SqlDb, options: ModerationOptions) {
     let w = windows.get(k);
     if (!w || t - w.start > RATE_WINDOW_MS) {
       if (!count) return false;
-      if (windows.size >= RATE_MAP_MAX) {
+      if (kind !== 'write' && windows.size >= RATE_MAP_MAX) {
         for (const [key, v] of windows) if (t - v.start > RATE_WINDOW_MS) windows.delete(key);
         if (windows.size >= RATE_MAP_MAX) return true;
       }

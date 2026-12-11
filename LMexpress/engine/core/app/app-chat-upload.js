@@ -61,7 +61,9 @@
             }
         },
         sendChatMessage(type, message) {
-            if (!this._lmSendingTranslated && type === 101 && typeof message === 'string') {
+            if (typeof message !== 'string')
+                return false;
+            if (!this._lmSendingTranslated && type === 101) {
                 /* "/fr text" (_lmSendTranslated): no chat path (the checks of the send below) is not sent,
                  * so the caller keeps the text and warns instead of a line lost after the translation */
                 var _chatApp = this;

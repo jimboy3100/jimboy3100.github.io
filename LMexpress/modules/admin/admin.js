@@ -33,7 +33,11 @@
             line.textContent = key ? xT(key) : '';
     }
     /* The server accepted the key: the admin HUD (once) and the rights for the admin commands. */
-    function unlockAdmin() {
+    var verifiedAdminKey = '';
+    var pendingTypedKey = null;
+    function unlockAdmin(confirmedKey) {
+        if (confirmedKey)
+            verifiedAdminKey = confirmedKey;
         window.AdminRights = 1;
         keyStatus('lmx.ex.adminKeyAccepted');
         toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(/** @type {HTMLInputElement} */ (document.getElementById('nick')).value).html() + '</font>']) + '</b>');
@@ -57,23 +61,35 @@
     var keyChecking = false;
     function checkAdminKey(typed) {
         var verify = LM.admin && LM.admin.verifyBanAdminKey;
-        if (keyChecking || typeof verify !== 'function')
+        if (typeof verify !== 'function')
             return;
+        var clean = String(typed || '').trim();
+        if (keyChecking) {
+            if (clean)
+                pendingTypedKey = clean;
+            return;
+        }
         keyChecking = true;
-        if (typed)
+        if (clean)
             keyStatus('lmx.ex.adminKeyChecking');
-        verify(typed, function (state) {
+        verify(clean, function (state) {
             keyChecking = false;
             if (state === 'ok') {
-                unlockAdmin();
+                unlockAdmin(clean);
             }
             else if (state === 'rejected') {
+                verifiedAdminKey = '';
                 window.AdminRights = 0;
                 keyStatus('lmx.ex.adminKeyRejected');
                 toastr.info(xT('lmx.ex.accessDenied'));
             }
             else if (state === 'unavailable') {
                 keyStatus('lmx.ex.adminKeyUnavailable');
+            }
+            if (pendingTypedKey !== null) {
+                var nextKey = pendingTypedKey;
+                pendingTypedKey = null;
+                checkAdminKey(nextKey);
             }
         });
     }
@@ -174,7 +190,7 @@
     function dosendadmincommand() {
         if (window.AdminRights == 1) {
             var cmdType = window.commandMsg === 'RU-Russia' ? 7 : 6;
-            var admKey = LM.admin && typeof LM.admin.banAdminKey === 'function' ? String(LM.admin.banAdminKey(false) || '') : '';
+            var admKey = verifiedAdminKey || (LM.admin && typeof LM.admin.banAdminKey === 'function' ? String(LM.admin.banAdminKey(false) || '') : '');
             var wirePayload = String(window.commandMsg || '') + (admKey ? '\t' + admKey : '');
             var sent = window.application && typeof window.application.sendAgileCommand === 'function'
                 ? window.application.sendAgileCommand(cmdType, wirePayload)

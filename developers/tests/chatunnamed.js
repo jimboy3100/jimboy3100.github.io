@@ -3684,7 +3684,241 @@ async function a06ChatAndClipboardGuards() {
     utils.copySync('syncNow');
     check('#179 A06 C01: superseded copyText rejection skips fallback execCommand and reports false; copySync invalidates async pending write', cbs.length === 2 && cbs[0] === true && cbs[1] === false && execCopied.join() === 'syncNow', JSON.stringify({ cbs, execCopied }));
 }
-testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards), () => {
+async function subsystemBugAuditChecks() {
+    /* 1. snez-relay: finish() clears onCloseCallback & active owner; malformedMatch + NoText skips #log pollution */
+    {
+        const appended = [];
+        let closeFired = 0, dataFired = 0;
+        const madeWs = [];
+        class FakeSnezWs {
+            constructor(u) {
+                this.readyState = 1;
+                this.url = u;
+                madeWs.push(this);
+            }
+            close() { this.readyState = 3; }
+            send() { }
+        }
+        FakeSnezWs.OPEN = 1;
+        const mkNode = () => ({ style: {}, dataset: {}, setAttribute() { }, addEventListener() { }, appendChild() { } });
+        const logNode = { firstChild: null, insertBefore(el) { appended.push(String(el)); }, appendChild(el) { appended.push(String(el)); } };
+        const sWin = {
+            WebSocket: FakeSnezWs,
+            LM: {},
+            lmUtil: { lsGet: () => null, lsSet: () => false },
+            _lmxT: (k) => k,
+            _lmServerKey: (t) => t,
+            document: { getElementById: (id) => (id === 'log' ? logNode : null), createElement: mkNode, createTextNode: (s) => s },
+            encodeURIComponent, decodeURIComponent, Object, Array, String, Number, Date, Math, RegExp, URL, console, setTimeout, clearTimeout,
+            $: (sel) => ({
+                val: () => (sel === '#searchInput' ? 'Bob' : ''),
+                text: () => '',
+                show() { return this; }
+            }),
+            toastr: { info() { }, warning() { } }
+        };
+        sWin.window = sWin;
+        sWin.self = sWin;
+        sWin.lmWinGet = (k) => sWin[k];
+        sWin.lmWinSet = (k, v) => { sWin[k] = v; };
+        vm.createContext(sWin);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'server', 'snez-relay.js'), 'utf8'), sWin);
+        const searchRelay = sWin.LM.server.searchRelay;
+        const c1 = searchRelay('NoText');
+        c1.onCloseCallback = () => { closeFired++; };
+        c1.onDataReady = () => { dataFired++; };
+        c1.connect();
+        c1.updatePlayers([{ nickname: 'Bob', server: 'wss://live-arena-good1.agar.io:443' }]);
+        const c2 = searchRelay('NoText');
+        c2.connect();
+        const goodLogLen = appended.length;
+        c2.updatePlayers([
+            { nickname: 'Bob', server: 'wss://live-arena-good2.agar.io:443' },
+            { nickname: 'Bob2', server: 'http://bad-scheme.example' }
+        ]);
+        check('snez-relay: finish() clears onCloseCallback before next search; malformedMatch+NoText leaves #log clean', dataFired === 1 && closeFired === 0 && goodLogLen === 1 && appended.length === 1, JSON.stringify({ dataFired, closeFired, goodLogLen, appendedLen: appended.length }));
+    }
+    /* 2. agartool: rapid echoed=false chat uses playerID without nick-mute drop + blocks [yt] */
+    {
+        const chatCalls = [];
+        let sentCount = 0;
+        class FakeAtWs {
+            constructor(_u) {
+                this.readyState = 1;
+                this.binaryType = '';
+            }
+            send() { sentCount++; }
+            close() { this.readyState = 3; }
+        }
+        FakeAtWs.OPEN = 1;
+        const fakeSockets = [];
+        const atWin = {
+            WebSocket: class extends FakeAtWs {
+                constructor(u) { super(u); fakeSockets.push(this); }
+            },
+            ArrayBuffer, Uint8Array, DataView, TextEncoder, TextDecoder, Date, Map, Set, Math, Object, String, Number, console,
+            setInterval: () => 1, clearInterval() { }, setTimeout: () => 1, clearTimeout() { },
+            LM: { utils: { cleanNick: (s) => s } },
+            defaultmapsettings: { agarToolTeam: true },
+            legendmod: { ws: 'wss://live-arena-at.agar.io:443', serverName: 'EU', gameMode: ':ffa', integrity: true, playerCells: [] },
+            ogario: { play: true, mapOffsetX: 0, mapOffsetY: 0, playerMass: 100 },
+            ogarcopythelb: { nick: 'SameNick' },
+            application: {
+                playerID: 777,
+                teamPlayers: [], getPlayerX: () => 10, getPlayerY: () => 20,
+                displayChatMessage(_t, _op, plId, msg) { chatCalls.push({ id: plId, msg }); },
+                isChatUserMuted: () => false,
+                isChatNickMuted: (_id, nick) => nick === 'SameNick'
+            },
+            document: { getElementById: (id) => ({ value: id === 'clantag' ? 'CLAN' : id === 'nick' ? 'SameNick' : '' }) },
+            $: () => ({ val: () => 'CLAN' })
+        };
+        atWin.window = atWin;
+        atWin.self = atWin;
+        atWin.lmWinGet = (k) => atWin[k];
+        atWin.lmWinSet = (k, v) => { atWin[k] = v; };
+        vm.createContext(atWin);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), atWin);
+        const at = atWin.LMAgarTool;
+        const makeMsg = (op, strs) => {
+            const bytes = [op];
+            if (op === 0x42)
+                bytes.push(0);
+            for (const s of strs)
+                bytes.push(...Array.from(Buffer.from(s, 'utf8')), 0);
+            return new Uint8Array(bytes).buffer;
+        };
+        const sock = fakeSockets[0];
+        sock.readyState = 1;
+        sock.onopen();
+        at._test.onMessage(makeMsg(0x9b, ['at1']));
+        const ytBlocked = at.sendChat('[yt]dQw4w9WgXcQ[/yt]', false) === false;
+        const firstSent = at.sendChat('first line', false);
+        const secondSent = at.sendChat('second line', false);
+        at._test.onMessage(makeMsg(0x42, ['SameNick', 'first line']));
+        at._test.onMessage(makeMsg(0x42, ['SameNick', 'second line']));
+        check('agartool: blocks [yt], keeps queued self-echoes under own playerID despite same-nick mute', ytBlocked && firstSent && secondSent && sentCount >= 2 &&
+            chatCalls.length === 2 && chatCalls[0].id === 777 && chatCalls[1].id === 777, JSON.stringify({ ytBlocked, firstSent, secondSent, chatCalls }));
+    }
+    /* 3. app-chat-upload: sendChatMessage handles non-string message safely */
+    {
+        const cuSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-chat-upload.js'), 'utf8').replace(/\r\n/g, '\n');
+        const scmMatch = cuSrc.match(/sendChatMessage\([^\)]*\)\s*\{[\s\S]*?\n\s{8}\},/);
+        let safeRet = 'threw';
+        if (scmMatch) {
+            const c = vm.createContext({ Date, String, _lmSendingTranslated: false, lastMessageSentTime: 0 });
+            vm.runInContext('var obj = ({ ' + scmMatch[0] + ' _lmRelayOpen: function(){ return true; } });', c);
+            safeRet = vm.runInContext('obj.sendChatMessage(102, undefined)', c);
+        }
+        check('app-chat-upload: sendChatMessage rejects undefined/null message without TypeError', safeRet === false, String(safeRet));
+    }
+    /* 4. ban-system + admin: cross-UID supersede settles waiter, keyRejected closes modal, admin queues typed key during startup check & retains in-memory key */
+    {
+        const modReqCbs = [];
+        let removedModal = false, hudDisplay = 'block', promptCount = 0;
+        const sentCmds = [];
+        const modalEl = { id: 'BannedUIDSModal', parentNode: { removeChild(_n) { removedModal = true; } } };
+        const hudEl = { id: 'administrationtool-hud', style: { display: 'block' } };
+        Object.defineProperty(hudEl.style, 'display', { get: () => hudDisplay, set: (v) => { hudDisplay = v; } });
+        const docEls = { 'BannedUIDSModal': modalEl, 'administrationtool-hud': hudEl, 'nick': { value: 'Me' } };
+        const bWin = {
+            console, Object, Array, String, Number, Date, Math, JSON, Map, Set, RegExp, URL, encodeURIComponent, decodeURIComponent,
+            setTimeout: () => 1, clearTimeout() { },
+            LM: { theme: { themeUrl: (u) => u } },
+            lmUtil: { lsGet: () => null, lsSet: () => false }, /* blocked storage */
+            _lmxT: (k) => k, _lmxE: (k) => k,
+            _lmEscHtml: (s) => String(s),
+            AdminRights: 0, AgarBannedUIDsAdded: true,
+            _lmBanAdminKey: undefined,
+            prompt: () => { promptCount++; return 'prompted'; },
+            confirm: () => true,
+            XMLHttpRequest: class {
+                constructor() {
+                    this.method = '';
+                    this.url = '';
+                    this.headers = {};
+                    this.status = 0;
+                    this.responseText = '';
+                }
+                open(m, u) { this.method = m; this.url = u; }
+                setRequestHeader(k, v) { this.headers[k] = v; }
+                send() {
+                    const self = this;
+                    modReqCbs.push({
+                        path: this.url, key: this.headers['x-lm-admin'] || '',
+                        cb: (s, d) => { self.status = s; self.responseText = JSON.stringify(d); if (self.onload)
+                            self.onload(); }
+                    });
+                }
+            },
+            document: {
+                body: null,
+                getElementById: (id) => docEls[id] || null,
+                createElement: () => ({ id: '', style: { cssText: '' }, textContent: '', setAttribute() { }, appendChild() { }, addEventListener() { } })
+            },
+            application: { sendAgileCommand(cmd, payload) { sentCmds.push({ cmd, payload }); return true; } },
+            toastr: { info() { }, warning() { }, success() { }, error() { } },
+            $: Object.assign((sel) => ({
+                val: () => (sel === '#AdminClanSymbol' ? 'TAG' : sel === '#nick' ? 'Me' : ''),
+                blur() { return this; }, click() { return this; }, on() { return this; },
+                prepend() { return this; }, append() { return this; }, after() { return this; },
+                show() { return this; }, hide() { return this; }, remove() { if (sel === '#BannedUIDSModal')
+                    removedModal = true; },
+                text() { return this; }, html() { return ''; }, css() { return this; }, is: () => false, length: 1
+            }), {})
+        };
+        bWin.window = bWin;
+        bWin.self = bWin;
+        bWin.lmWinGet = (k) => bWin[k];
+        bWin.lmWinSet = (k, v) => { bWin[k] = v; };
+        vm.createContext(bWin);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'admin', 'ban-system.js'), 'utf8'), bWin);
+        let typedVal = 'typed-secret-key';
+        let adminKeyBlur;
+        bWin.$ = Object.assign((sel) => ({
+            val(v) { if (v !== undefined) {
+                if (sel === '#AdminKey')
+                    typedVal = String(v);
+                return this;
+            } return sel === '#AdminKey' ? typedVal : sel === '#AdminClanSymbol' ? 'TAG' : 'Me'; },
+            blur(fn) { if (sel === '#AdminKey' && fn)
+                adminKeyBlur = fn; return this; },
+            click() { return this; }, on() { return this; }, modal() { return this; },
+            prepend() { return this; }, append() { return this; }, after() { return this; },
+            show() { return this; }, hide() { return this; }, remove() { if (sel === '#BannedUIDSModal')
+                removedModal = true; },
+            text() { return this; }, html() { return ''; }, css() { return this; }, is: () => false, length: 1
+        }), {});
+        bWin.lmPromoChrome = () => { };
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'admin', 'admin.js'), 'utf8'), bWin);
+        const origLm = bWin.LM;
+        const origVerify = origLm.admin.verifyBanAdminKey;
+        const verifyCbs = [];
+        origLm.admin.verifyBanAdminKey = (k, cb) => {
+            if (!k)
+                verifyCbs.push({ k, cb });
+            else
+                origVerify(k, cb);
+        };
+        origLm.admin.adminStuff();
+        typedVal = 'typed-secret-key';
+        adminKeyBlur();
+        /* Finish the in-flight startup check -> must dequeue typed-secret-key cleanly */
+        if (verifyCbs[0])
+            verifyCbs[0].cb('rejected');
+        const typedReq = modReqCbs.find((r) => r.key === 'typed-secret-key');
+        if (typedReq)
+            typedReq.cb(200, { items: [] });
+        origLm.admin.disconnect2min();
+        /* Trigger BannedUIDS -> 401 rejected must close modal and hide HUD */
+        bWin.BannedUIDS();
+        const modalReq = modReqCbs[modReqCbs.length - 1];
+        if (modalReq)
+            modalReq.cb(401, {});
+        check('ban-system + admin: queued typed key completes after startup check, blocked storage sends without prompt, 401 hides HUD & closes modal', !!typedReq && sentCmds.length === 1 && sentCmds[0].payload.includes('typed-secret-key') && promptCount === 0 && hudDisplay === 'none' && removedModal, JSON.stringify({ typedFound: !!typedReq, sentCmds, promptCount, hudDisplay, removedModal }));
+    }
+}
+testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, 'chatunnamed translation');

@@ -272,13 +272,26 @@
                 ownPending.done.push(done);
             return;
         }
+        var superseded = ownPending && ownPending.uid !== who ? ownPending : null;
         var waiters = ownPending && ownPending.uid === who ? ownPending.done : [];
         if (done)
             waiters.push(done);
         var pending = { uid: who, gen: ++ownGeneration, done: waiters };
         ownPending = pending;
+        if (superseded) {
+            for (var si = 0; si < superseded.done.length; si++) {
+                try {
+                    superseded.done[si](false);
+                }
+                catch (e) { }
+            }
+        }
         updateNotice();
+        var doneSettled = false;
         var settle = function (ok) {
+            if (doneSettled)
+                return;
+            doneSettled = true;
             updateNotice();
             for (var i = 0; i < pending.done.length; i++) {
                 try {
@@ -318,6 +331,8 @@
                 return;
             }
             refreshBanList(function (ok) {
+                if (pending.gen !== ownGeneration)
+                    return;
                 _lmCheckBannedUID();
                 settle(ok);
             });
@@ -483,41 +498,59 @@
         refreshBanList(undefined, true);
     }
     /** @param {boolean} [forcePrompt] */
+    var sessionAdminKey = '';
     function _lmBanAdminKey(forcePrompt) {
-        var key = storageGet('lmBanAdminKey') || '';
+        var key = storageGet('lmBanAdminKey') || sessionAdminKey || '';
         if (!key || forcePrompt) {
             key = String(window.prompt(_lmxT('lmx.ex.banKeyPrompt', ['/etc/lm-settings/admin.key'])) || '').trim();
-            if (key)
+            if (key) {
+                sessionAdminKey = key;
                 storageSet('lmBanAdminKey', key);
+            }
         }
         return key;
     }
     /* The server rejected the admin key (401/403): it is forgotten and the admin tools lose their rights
      * (window.AdminRights: admin.js sets 1 only after the server accepted the key). */
     function keyRejected() {
+        sessionAdminKey = '';
         storageDel('lmBanAdminKey');
         window.AdminRights = 0;
         var hud = document.getElementById('administrationtool-hud');
         if (hud)
             hud.style.display = 'none';
+        if (typeof $ === 'function') {
+            try {
+                $('#BannedUIDSModal').modal?.('hide');
+            }
+            catch (e) { }
+            try {
+                $('#BannedUIDSModal').remove();
+            }
+            catch (e) { }
+        }
+        var modal = document.getElementById('BannedUIDSModal');
+        if (modal && modal.parentNode)
+            modal.parentNode.removeChild(modal);
     }
     /* Does the server accept this admin key? The admin tools' unlock (admin.js): GET /moderation/bans (one
      * row) with the key. key '' = the stored key ('none' without a request when there is none).
      * 'ok': kept as the admin key; 'rejected' (401/403): forgotten; 'unavailable': no clear answer, a stored
      * key stays. */
     function _lmVerifyBanAdminKey(key, done) {
-        var given = String(key || '').trim() || storageGet('lmBanAdminKey') || '';
+        var given = String(key || '').trim() || storageGet('lmBanAdminKey') || sessionAdminKey || '';
         if (!given) {
             done('none');
             return;
         }
         modRequest('GET', '/bans?status=active&limit=1', null, given, '', function (status, data) {
             if (status === 200 && data && Array.isArray(data.items)) {
+                sessionAdminKey = given;
                 storageSet('lmBanAdminKey', given);
                 done('ok');
             }
             else if (status === 401 || status === 403) {
-                if (storageGet('lmBanAdminKey') === given)
+                if (storageGet('lmBanAdminKey') === given || sessionAdminKey === given)
                     keyRejected();
                 else
                     window.AdminRights = 0;
@@ -624,7 +657,13 @@
         }
         else if (status === 0 || status >= 500) {
             toastr.warning(_lmxT('lmx.ex.banUncertain'));
-            loadAdminList(key);
+            loadAdminList(key, function (ok) {
+                if (!ok)
+                    return;
+                var present = adminRows.some(function (r) { return r.subjectId === uid; });
+                if ((kind === 'add' && present) || (kind === 'remove' && !present))
+                    opKeys.delete(change);
+            });
         }
         else if (status === 409 && kind === 'add') {
             toastr.info(_lmxT('lmx.ex.banBadUid', [_lmEscHtml(uid)]));
@@ -699,12 +738,13 @@
                 toastr.info(_lmxT('lmx.ex.banNotOnList', [_lmEscHtml(uid)]));
                 return;
             }
+            var revokeChange = change + '\u0000' + row.id;
             var revoke = { expectedRevision: row.revision };
             if (reason)
                 revoke.reason = reason;
-            modRequest('POST', '/bans/' + row.id + '/revoke', revoke, key, opKeyFor(change), function (rstatus) {
+            modRequest('POST', '/bans/' + row.id + '/revoke', revoke, key, opKeyFor(revokeChange), function (rstatus) {
                 setBusy(false);
-                afterWrite(kind, uid, change, rstatus, key);
+                afterWrite(kind, uid, revokeChange, rstatus, key);
             });
         });
     }

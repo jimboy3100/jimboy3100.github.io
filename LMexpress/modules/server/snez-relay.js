@@ -717,6 +717,8 @@
             owner.disconnect();
             if (typeof callback === 'function')
                 callback();
+            if (activeSnezClients[purpose] === owner)
+                activeSnezClients[purpose] = null;
         }
         var client = {
             server: 'wss://api.legendmod.ml/lm-ws',
@@ -868,13 +870,15 @@
                     if (lookup !== null && _lmServerKey(record.token) !== _lmServerKey(searchValue))
                         continue;
                     results.push(record);
-                    if (lookup == null)
-                        appendSafeSnezLog(record);
                 }
                 /* A matching record without a usable destination is not proof of absence. */
                 if (malformedMatch && ifcalled === 'NoText') {
                     settleFailure(client);
                     return client;
+                }
+                if (lookup == null) {
+                    for (var ri = 0; ri < results.length; ri++)
+                        appendSafeSnezLog(results[ri]);
                 }
                 window.showonceusers3 = results.length;
                 if (results.length > 0 && ifcalled == null)
@@ -889,9 +893,12 @@
                     return;
                 var callback = client.onDataReady;
                 client.onDataReady = null;
+                client.onCloseCallback = null;
                 client.disconnect();
                 if (typeof callback === 'function')
                     callback(results.length, results);
+                if (activeSnezClients[purpose] === client)
+                    activeSnezClients[purpose] = null;
             },
             send: function (data) {
                 if (!client.isCurrent() || !client.ws || client.ws.readyState !== WebSocket.OPEN)
