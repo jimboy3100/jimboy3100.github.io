@@ -182,6 +182,18 @@
             console.warn('[LegendMod WebGL] ' + message);
             return null;
         },
+        /* #201: the sources compile and link on gl (a test link, deleted at once; no program is bound
+         * or kept), so a variant PixiJS would link later cannot fail in a present */
+        _lmRawGlProbe(gl, vsSource, fsSource, label) {
+            var prog = this._lmGlLinkProgram(gl, vsSource, fsSource, label, false);
+            if (!prog)
+                return false;
+            try {
+                gl.deleteProgram(prog);
+            }
+            catch (e) { }
+            return true;
+        },
         /* why prog did not link on gl (its info log, at most 160 characters), or null: it linked,
          * or the context is lost (_lmPixiLinkWatch: after every linkProgram of PixiJS's context) */
         _lmRawGlLinkFail(gl, prog) {

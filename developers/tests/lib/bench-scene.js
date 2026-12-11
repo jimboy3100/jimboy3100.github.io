@@ -27,9 +27,13 @@
             s.teams = true;
         if (o.shadowZoom)
             s.shadowZoom = true;
+        if (o.spectate || o.sphere)
+            s.spectate = true;
+        if (o.sphere)
+            s.sphere = true;
         s.name = o.name || ('b' + s.bodies + '-f' + s.food + '-s' + s.sockets + (s.jelly ? '' : '-nojelly') + (s.labels ? '' : '-nolabels') +
             (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : '') +
-            (s.teams ? '-teams' : '') + (s.shadowZoom ? '-shadowzoom' : ''));
+            (s.teams ? '-teams' : '') + (s.shadowZoom ? '-shadowzoom' : '') + (s.sphere ? '-sphere' : s.spectate ? '-spec' : ''));
         return s;
     }
     var BOT_SKINS = ('2ch,4chan,8ch,9gag,alan,alaska,argentina,asiatic,australia,austria,ayy-lmao,bait,bangladesh,bart,beavis,belarus,belgium,' +
@@ -52,6 +56,17 @@
          * (+-5 % every 6 s), so the viruses' shadow pictures meet a new scale in each frame */
         if (kind === 'shadowzoom')
             return [scene({ bodies: 100, food: 2000, jelly: false, shadowZoom: true }), scene({ bodies: 1000, food: 10000, jelly: false, shadowZoom: true })];
+        /* #201: the same world spectated, classic and with the Spherical Spectator cells: ordinary (Classic
+         * and Jelly), food-heavy, dense crowd, skins and labels, Full Map 16 tiles */
+        if (kind === 'spectate') {
+            var sp = [{ bodies: 100, food: 2000, jelly: false }, { bodies: 100, food: 2000 }, { bodies: 1000, food: 10000, jelly: false },
+                { bodies: 500, food: 2000, layout: 'crowd', jelly: false }, { bodies: 150, food: 2000, bots: 0.0001, jelly: false },
+                { bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true, jelly: false }];
+            sp.forEach(function (o) {
+                out.push(scene(Object.assign({}, o, { spectate: true })), scene(Object.assign({}, o, { sphere: true })));
+            });
+            return out;
+        }
         if (kind === 'fullmap')
             return [scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }),
                 scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true })];
@@ -1086,7 +1101,12 @@
         s.w = createWorld(spec);
         feedMain(encodeClear());
         feedMain(encodeBorder());
-        feedMain(encodeAddOwn(1));
+        if (!spec.spectate)
+            feedMain(encodeAddOwn(1));
+        else {
+            s.prevSpec = !!l.isSpectateEnabled;
+            l.isSpectateEnabled = true;
+        }
         feedMain(encodeUpdate(s.w, 0, true));
         if (spec.layout === 'fullmap' && spec.sockets > 1 && typeof Spect === 'function' && window.spects && typeof window.lmFullMapPlan === 'function') {
             var vs = typeof lmServerViewSize === 'function' ? lmServerViewSize(typeof LM_SPECT_FREE_SCALE === 'number' ? LM_SPECT_FREE_SCALE : 0.4) : [5069, 2970];
@@ -1172,6 +1192,12 @@
             teamsPie(s, now());
         }
         s.timer = setInterval(loop, 8);
+        /* #201: asked as the Director's checkbox does, once the page spectates the scene ('' taken; the
+         * reason, e.g. backend, is kept in the scene's sphere result) */
+        if (spec.sphere) {
+            var drOn = DR();
+            s.sphereWhy = typeof drOn.lm25Set === 'function' ? drOn.lm25Set(true) : 'missing';
+        }
         return s;
     }
     function teardown() {
@@ -1231,6 +1257,13 @@
             winGlobals._lmRecLive = s.rec.live;
         if (s.unCam)
             s.unCam();
+        if (s.spec.sphere) {
+            var drOff = DR();
+            if (typeof drOff.lm25Set === 'function')
+                drOff.lm25Set(false);
+        }
+        if (s.prevSpec !== undefined)
+            l.isSpectateEnabled = s.prevSpec;
         restoreSettings(s);
         try {
             if (window.application && application.showMenu)
@@ -1843,7 +1876,9 @@
         catch (_e) { } });
         feedMain(encodeClear());
         feedMain(encodeBorder());
-        feedMain(encodeAddOwn(1));
+        /* (#201: a spectated scene stays spectated, no own cell) */
+        if (!cur.spec.spectate)
+            feedMain(encodeAddOwn(1));
         var views = cur.w.views;
         cur.w = createWorld(cur.spec);
         if (views)

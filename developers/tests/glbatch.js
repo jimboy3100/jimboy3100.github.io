@@ -6196,6 +6196,63 @@ function removedBodyChecks(check) {
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
 }
+/* #201 (experimental Spherical Spectator cells, render-pixi-cells.js): on the real renderer methods in
+ * Node, the variant GLSL keeps the classic sources and adds its light once per program; asking needs a
+ * ready PixiJS WebGL2 scene and a real spectator view; a frame puts the variant on the body mesh only
+ * when it covers the frame (an ordered one stays classic), the next frame starts classic, and a spawn
+ * or another server turns it off before anything is drawn with it. */
+function sphereChecks(check) {
+    const LM = { play: false, playerCellsMulti: [], isLegendWorld: false, _connectSeq: 3 };
+    let session = 'spectate';
+    const dr = { _lmPixi: null, _lmGlGen: 1, _lmPixiActive: () => true };
+    const sb = {
+        legendmod: LM, drawRender: dr, defaultmapsettings: { cellContours: false, cellPhysicsMode: 'classic' }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
+        lmSessionType: () => session,
+        _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    for (const f of ['render-pixi-glsl.js', 'render-pixi-cell-pack.js', 'render-pixi-cells.js']) {
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), sb, { filename: f });
+    }
+    const R = dr;
+    const G = R._lm25Glsl();
+    const calls = (src) => src.split('lm25Sphere(').length - 1;
+    check('#201 sphere GLSL: one light function and one call in each variant, classic sources unchanged', !!G && calls(G.cellFs) === 2 && calls(G.jellyFs) === 2 && G.cellVs.indexOf(R._lmGlslCell().vs) === 0 &&
+        calls(R._lmGlslCell().fs) === 0 && calls(R._lmGlslJelly().fillFs) === 0, G ? '' : 'no variant source');
+    check('#201 sphere: refused without a PixiJS WebGL2 scene', R.lm25Set(true) === 'backend' && !R.lm25State().on);
+    const sh = (id) => ({ id: id });
+    const c0 = sh('cell'), j0 = sh('jelly');
+    const P = { state: 'ready', lost: false, jelly: true, cells: { shader: c0 }, jellyFill: { mesh: { shader: j0 } }, lm25: null };
+    P.lm25 = { cell: sh('cell-sphere'), jelly: sh('jelly-sphere'), cell0: c0, jelly0: j0, cellOn: false, jellyOn: false };
+    R._lmPixi = P;
+    session = 'live';
+    check('#201 sphere: refused while a cell is played', R.lm25Set(true) === 'spectator' && !R.lm25State().on);
+    session = 'spectate';
+    const ok = R.lm25Set(true);
+    R._lm25Frame(P, false, false);
+    const on = P.cells.shader.id === 'cell-sphere' && P.jellyFill.mesh.shader === j0;
+    R._lm25Put(P);
+    R._lm25Frame(P, false, true);
+    const ord = P.cells.shader === c0 && R.lm25State().why === 'ordered' && R.lm25State().classic === 1;
+    R._lm25Frame(P, true, false);
+    const jel = P.jellyFill.mesh.shader.id === 'jelly-sphere';
+    R._lm25Put(P);
+    check('#201 sphere: a covered frame draws the variant, an ordered one stays classic, the next starts classic', ok === '' && on && ord && jel && P.cells.shader === c0 && P.jellyFill.mesh.shader === j0, JSON.stringify(R.lm25State()));
+    session = 'live';
+    R._lm25Frame(P, false, false);
+    const spawn = !R.lm25State().on && R.lm25State().why === 'spectator' && P.cells.shader === c0;
+    session = 'spectate';
+    R.lm25Set(true);
+    LM._connectSeq++;
+    R._lm25Frame(P, false, false);
+    const server = !R.lm25State().on && R.lm25State().why === 'server' && P.cells.shader === c0;
+    R.lm25Set(true);
+    dr._lmGlGen++;
+    R._lm25Frame(P, false, false);
+    const lost = !R.lm25State().on && R.lm25State().why === 'backend' && P.cells.shader === c0;
+    check('#201 sphere: a spawn, another server or a lost context turn it off before a frame uses it', spawn && server && lost, JSON.stringify({ spawn, server, lost }));
+}
 function frameClockChecks(check) {
     const clk = { perf: 0, wall: 0 };
     const LM = { cells: [], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions() { }, getCursorPosition() { }, sortCells() { }, compareCells() { } };
@@ -6410,6 +6467,12 @@ async function selfTest() {
     }
     catch (e) {
         check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        sphereChecks(check);
+    }
+    catch (e) {
+        check('#201 sphere checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

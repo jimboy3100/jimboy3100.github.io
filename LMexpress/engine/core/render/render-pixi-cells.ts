@@ -1115,6 +1115,9 @@
             var P = this._lmPixi as LmPixiCellState;
             /* (no cells: still a PixiJS frame, nothing packed, #74 C11) */
             if (!P || !P.cells || !this._lmPixiActive() || !cellsArray) return false;
+            /* #201: the classic body shaders first (_lm25Put); the mode puts its own back below */
+            var S25 = P.lm25;
+            if (S25 && (S25.cellOn || S25.jellyOn)) this._lm25Put(P);
             var t0 = performance.now();
             /* what the stand-in contexts drew under the cells is complete (its labels are queued in
              * the same label batch the cell pass uses) */
@@ -1150,6 +1153,7 @@
                     this._glJellyIdxCells = 0;
                     return false;
                 }
+                if (this._lm25Req) this._lm25Frame(P, true, ordJ);
                 if (jn > 0) this._lmPixiJellySubmit(P, ordJ);
                 this._lmPixiBands(cellsArray, true);
                 if (P.fx && !ordJ) this._lmPixiMbRings();
@@ -1222,6 +1226,7 @@
             /* (u_glowShift: _lmPixiCellsBuild's uniform group, the C1 glow shift of _lmGlslCell) */
             this._lmPixiVirusGlowShift((u as LmPixiCellUniforms & { u_glowShift: Float32Array }).u_glowShift, s * (P.canvas.width / (this.canvasWidth || P.canvas.width)));
             P.cellU.update();
+            if (this._lm25Req) this._lm25Frame(P, false, ord);
             /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
             var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
             for (var k = 0; k < 2; k++) {
@@ -3591,6 +3596,124 @@
                 try { if (sp.parent) sp.parent.removeChild(sp); if (!sp.destroyed) sp.destroy(); } catch (err) { }
             });
             P.vshSprites = null;
+        },
+        /* #201 Stage 1 (experimental, issues 196 and 201): Spherical Spectator cells. A developer opt-in
+         * of the Spectator Director (lm25Set), off by default and never stored. While it is asked and
+         * the page really spectates (lmSessionType 'spectate', no own or Multibox cell alive, not
+         * Expanding Land, the connection and PixiJS WebGL2 context it was asked in), the ordinary
+         * body meshes draw with a variant of their own GLSL (_lm25Glsl) that lights the composed body
+         * or skin colour as a sphere: the same geometry, instances, skin arrays, depth and alpha, no
+         * extra draw, texture or pass. Viruses, ejected mass (packed skin layer -1.25 while it is
+         * asked: _lmCellPack, _lmJellyPack), food, ghosts and labels keep their look; a frame it does
+         * not cover (ordered frames, Liquid, contours, the Dying Light virus picture, frames of the
+         * Canvas2D painters) is drawn classic as a whole, never mixed. Leaving the spectator view, a
+         * spawn, another server, a lost context or another backend turn it off (asked again by hand).
+         * Off: one read in drawPixiCellScene and one in each packer; nothing is made before it is asked. */
+        lm25Set(on: boolean): string {
+            if (!on) { this._lm25Drop(''); return ''; }
+            var why = this._lm25Lost(true);
+            var P = this._lmPixi as LmPixiCellState;
+            if (!why && !this._lm25Make(P)) why = 'shader';
+            if (why) { this._lm25Drop(why); return why; }
+            var LM = window.legendmod;
+            this._lm25Req = true;
+            this._lm25Why = '';
+            this._lm25P = P;
+            this._lm25Gen = this._lmGlGen || 0;
+            this._lm25Seq = LM ? +(LM._connectSeq || 0) : 0;
+            this._lm25N = { on: 0, classic: 0 };
+            return '';
+        },
+        lm25State(): LmSphereState {
+            var N = this._lm25N;
+            return { on: !!this._lm25Req, why: this._lm25Why || '', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
+        },
+        _lm25Drop(why: string): void {
+            this._lm25Req = false;
+            this._lm25Why = why;
+            this._lm25P = null;
+        },
+        /* '' while the mode may stay on, else why not; fresh: asked now (no earlier context or connection) */
+        _lm25Lost(fresh: boolean): string {
+            var P = this._lmPixi as (LmPixiCellState & { state?: string; lost?: boolean }) | null | undefined;
+            if (!P || !P.cells || P.state !== 'ready' || P.lost || !this._lmPixiActive()) return 'backend';
+            if (!fresh && (P !== this._lm25P || (this._lmGlGen || 0) !== this._lm25Gen)) return 'backend';
+            var LM = window.legendmod;
+            if (!LM || LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) return 'spectator';
+            if (LM.isLegendWorld) return 'el';
+            if ((typeof lmSessionType === 'function' ? lmSessionType() : '') !== 'spectate') return 'spectator';
+            if (!fresh && +(LM._connectSeq || 0) !== this._lm25Seq) return 'server';
+            return '';
+        },
+        /* the variant fragment sources: the classic ones with the light added after the body and skin
+         * are composed (null: a source no longer has the one place it goes to) */
+        _lm25Glsl(): { cellVs: string; cellFs: string; jellyVs: string; jellyFs: string } | null {
+            var C = this._lmGlslCell(), J = this._lmGlslJelly();
+            /* q: the unit disc position (y down, as the world), k: how much of the light (less on a skin) */
+            var fn = `
+                vec3 lm25Sphere(vec3 rgb, vec2 q, float k) {
+                    float r2 = min(dot(q, q), 1.0);
+                    vec3 n = vec3(q.x, -q.y, sqrt(1.0 - r2));
+                    float diffuse = max(dot(n, vec3(-0.4511, 0.5514, 0.7018)), 0.0);
+                    float shine = pow(max(dot(n, vec3(-0.2445, 0.2989, 0.9224)), 0.0), 24.0);
+                    vec3 lit = rgb * (0.58 + 0.47 * diffuse) + vec3(0.16 * shine);
+                    return mix(rgb, clamp(lit, 0.0, 1.0), k);
+                }
+                void main()`;
+            var put = function (fs: string, end: RegExp, stmt: string): string | null {
+                if (fs.split('void main()').length !== 2) return null;
+                var m = fs.match(end);
+                if (!m || fs.split(m[0]).length !== 2) return null;
+                return fs.replace('void main()', fn).replace(m[0], stmt + '\n' + m[0]);
+            };
+            var cellFs = put(C.fs, /fragColor\s*=\s*vec4\(\s*outRgb\s*,\s*outAlpha\s*\*\s*edgeAlpha\s*\)\s*;/,
+                'if (v_isVirus < 0.5 && abs(v_skinLayer + 1.25) > 0.01) outRgb = lm25Sphere(outRgb, unitPos, v_skinLayer >= 0.0 ? 0.75 : 1.0);');
+            var jellyFs = put(J.fillFs, /fragColor\s*=\s*vec4\(\s*rgb\s*,\s*outA\s*\)\s*;/,
+                'if (abs(v_skinLayer + 1.25) > 0.01) rgb = lm25Sphere(rgb, v_uv * 2.0 - 1.0, v_skinLayer >= 0.0 ? 0.75 : 1.0);');
+            if (!cellFs || !jellyFs) return null;
+            /* (a comment keeps the vertex source, so the program key, apart from the classic one) */
+            return { cellVs: C.vs + '\n/* lm-cell-sphere */\n', cellFs: cellFs, jellyVs: J.fillVs + '\n/* lm-jelly-sphere */\n', jellyFs: jellyFs };
+        },
+        /* the variant shaders of this context, made once when first asked (a test link first, so a
+         * failure only declines the mode); they share the meshes' uniform groups and skin arrays */
+        _lm25Make(P: LmPixiCellState): LmPixiSphere | null {
+            if (P.lm25) return P.lm25;
+            var G = this._lm25Glsl(), gl = this._lmSkinGl();
+            if (!G || !gl) return null;
+            var ok = this._lmRawGlProbe(gl, G.cellVs, G.cellFs, 'lm-cell-sphere') &&
+                (!P.jelly || this._lmRawGlProbe(gl, G.jellyVs, G.jellyFs, 'lm-jelly-sphere'));
+            P.renderer.resetState();
+            P.rawGl = false;
+            if (!ok) return null;
+            var X = window.PIXI as LmPixiApi, c0 = P.cells.shader, r0 = c0.resources;
+            var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
+                resources: { lmCell: P.cellU, lmPass: r0.lmPass, u_skinArray: r0.u_skinArray, u_skinArray2: r0.u_skinArray2 } });
+            var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
+            if (j0) {
+                jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
+                    resources: { lmJelly: P.jellyU, u_skinArray: j0.resources.u_skinArray, u_skinArray2: j0.resources.u_skinArray2 } });
+            }
+            return (P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false });
+        },
+        /* the classic shaders back on the meshes (every frame starts with them: the ordered runs take theirs from there) */
+        _lm25Put(P: LmPixiCellState): void {
+            var S = P.lm25;
+            if (!S) return;
+            if (S.cellOn) { P.cells.shader = S.cell0; S.cellOn = false; }
+            if (S.jellyOn && S.jelly0) { P.jellyFill.mesh.shader = S.jelly0; S.jellyOn = false; }
+        },
+        /* a frame of drawPixiCellScene while the mode is asked, before its meshes are submitted */
+        _lm25Frame(P: LmPixiCellState, jelly: boolean, ord: boolean): void {
+            var why = this._lm25Lost(false);
+            if (why) { this._lm25Drop(why); return; }
+            var N = this._lm25N!, ms = defaultmapsettings, S = P.lm25;
+            var skip = !S || (jelly && !S.jelly) ? 'shader' : ord ? 'ordered' : ms.cellContours ? 'contours' :
+                jelly && ms.cellPhysicsMode === 'liquid' ? 'liquid' : jelly && _lmDlVirus ? 'dyingLight' : '';
+            if (skip || !S) { N.classic++; this._lm25Why = skip; return; }
+            if (jelly) { P.jellyFill.mesh.shader = S.jelly!; S.jellyOn = true; }
+            else { P.cells.shader = S.cell; S.cellOn = true; }
+            N.on++;
+            this._lm25Why = '';
         },
         _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void {
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
