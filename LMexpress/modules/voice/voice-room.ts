@@ -36,6 +36,13 @@
     var DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302';
     var TURN_CFG_KEY = 'lmVoiceTurnCfg';
     var PRIVACY_CONSENT_KEY = 'lmVoiceDirectConsent';
+    // Show who is speaking: the received audio level of each eligible speaker is sampled on one
+    // bounded timer (one pass at a time). Speaking starts after the level stays at or above
+    // SPEAK_LEVEL for SPEAK_ON_MS and ends SPEAK_OFF_MS after it fell below (hysteresis).
+    var SPEAK_POLL_MS = 200;
+    var SPEAK_LEVEL = 0.02;
+    var SPEAK_ON_MS = 150;
+    var SPEAK_OFF_MS = 600;
 
     type VoiceMode = 'off' | 'listen' | 'speak';
     type VoicePhase = 'off' | 'empty' | 'suspended' | 'active';
@@ -88,6 +95,23 @@
         credential: string;
         policy: VoicePrivacyPolicy;
         expiresAt?: number | undefined;
+    }
+
+    // Per peer speaking state. energy / duration: the last totalAudioEnergy / totalSamplesDuration
+    // (duration < 0: no baseline yet). unsupported: the browser reports no received audio level.
+    interface SpeakState {
+        speaking: boolean;
+        since: number;
+        above: number;
+        below: number;
+        energy: number;
+        duration: number;
+        unsupported: boolean;
+    }
+
+    interface VoiceSpeaker {
+        nick: string;
+        since: number;
     }
 
     interface VoiceMeshEstimate {
@@ -177,6 +201,61 @@
         });
         var relayed = localType === 'relay' || remoteType === 'relay' ? true : (localType && remoteType ? false : null);
         return { localType: localType, remoteType: remoteType, relayed: relayed, bytesSent: bytesSent, bytesReceived: bytesReceived };
+    }
+
+    function newSpeakState(): SpeakState {
+        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false };
+    }
+
+    function clearSpeaking(st: SpeakState): void {
+        st.speaking = false;
+        st.since = 0;
+        st.above = 0;
+        st.below = 0;
+    }
+
+    // The received audio level (0..1) of a stats report, from the level only, never from content:
+    // the RMS since the previous sample (totalAudioEnergy / totalSamplesDuration deltas), else the
+    // latest audioLevel. 0 while no audio is received yet; null when the browser reports neither.
+    function readInboundLevel(stats: RTCStatsReport, st: SpeakState): number | null {
+        var found = false;
+        var level: number | null = null;
+        stats.forEach(function (raw: unknown) {
+            var r = raw as { type?: string; kind?: string; mediaType?: string; audioLevel?: number; totalAudioEnergy?: number; totalSamplesDuration?: number };
+            if (found || r.type !== 'inbound-rtp' || (r.kind !== 'audio' && r.mediaType !== 'audio')) return;
+            found = true;
+            var e = r.totalAudioEnergy, d = r.totalSamplesDuration;
+            if (typeof e === 'number' && typeof d === 'number' && isFinite(e) && isFinite(d)) {
+                var dd = d - st.duration;
+                if (st.duration >= 0 && dd > 0) level = Math.sqrt(Math.max(0, e - st.energy) / dd);
+                else level = typeof r.audioLevel === 'number' && isFinite(r.audioLevel) ? r.audioLevel : 0;
+                st.energy = e;
+                st.duration = d;
+            } else if (typeof r.audioLevel === 'number' && isFinite(r.audioLevel)) {
+                level = r.audioLevel;
+            }
+        });
+        return found ? level : 0;
+    }
+
+    // One hysteresis step at time now; true when the speaking state changed.
+    function stepSpeaking(st: SpeakState, level: number, now: number): boolean {
+        var was = st.speaking;
+        if (level >= SPEAK_LEVEL) {
+            st.below = 0;
+            if (!st.above) st.above = now;
+            if (!st.speaking && now - st.above >= SPEAK_ON_MS) {
+                st.speaking = true;
+                st.since = now;
+            }
+        } else {
+            st.above = 0;
+            if (st.speaking) {
+                if (!st.below) st.below = now;
+                if (now - st.below >= SPEAK_OFF_MS) clearSpeaking(st);
+            }
+        }
+        return was !== st.speaking;
     }
 
     class VoiceCapture {
@@ -289,6 +368,7 @@
         route: VoiceRoute | null;
         playbackBlocked: boolean;
         negotiationTimer: ReturnType<typeof setTimeout> | null;
+        talk: SpeakState;
     }
 
     class LegendVoiceMesh {
@@ -323,6 +403,14 @@
         private onUpdateFn: () => void;
         private onErrorFn: (msg: string) => void;
         private onMicEndedFn: (() => void) | undefined;
+        // Show who is speaking (received audio level only): the nicks published last, the poll timer,
+        // whether a poll pass is running, and its generation (a stop discards a pass in flight).
+        speakers: VoiceSpeaker[] = [];
+        speakTimer: ReturnType<typeof setTimeout> | null = null;
+        private speakBusy = false;
+        private speakGen = 0;
+        private speakingEnabledFn: () => boolean;
+        private onSpeakingFn: ((speakers: VoiceSpeaker[], changed: boolean) => void) | undefined;
 
         constructor(opts: {
             getConfig: () => RTCConfiguration;
@@ -333,15 +421,138 @@
             onUpdate: () => void;
             onError: (msg: string) => void;
             onMicEnded?: () => void;
+            speakingEnabled?: () => boolean;
+            onSpeaking?: (speakers: VoiceSpeaker[], changed: boolean) => void;
         }) {
             this.configFn = opts.getConfig;
             this.sendMembershipFn = opts.sendMembership;
             this.sendSignalFn = opts.sendSignal;
             this.isRelayOnlyFn = opts.isRelayOnly;
             this.isBlockedNickFn = opts.isBlockedNick;
-            this.onUpdateFn = opts.onUpdate;
+            var update = opts.onUpdate;
+            // Every peer, mode, mute and deafen change ends in onUpdate: the speaking poll follows it.
+            this.onUpdateFn = () => {
+                this.syncSpeaking();
+                update();
+            };
             this.onErrorFn = opts.onError;
             this.onMicEndedFn = opts.onMicEnded;
+            this.speakingEnabledFn = opts.speakingEnabled || function () { return false; };
+            this.onSpeakingFn = opts.onSpeaking;
+        }
+
+        // A peer whose speaking can be shown: a speaker this client hears (not deafened, not muted
+        // locally, not chat-muted) in a browser that reports its received audio level.
+        private speakingEligible(p: MeshPeer): boolean {
+            return p.mode === 'speak' && !this.deafened && !p.localMuted && !p.talk.unsupported && !this.isBlockedNickFn(p.nick);
+        }
+
+        private speakingWanted(): boolean {
+            if (this.mode === 'off' || !this.roster || !this.roster.active || this.deafened || !this.speakingEnabledFn()) return false;
+            var any = false;
+            var self = this;
+            this.peers.forEach(function (p) { if (!any && self.speakingEligible(p)) any = true; });
+            return any;
+        }
+
+        // Starts or stops the poll as voice, peers, mutes and the setting change; republishes at once
+        // so a peer that became muted or blocked loses its mark without waiting for the next sample.
+        syncSpeaking(): void {
+            if (!this.speakingWanted()) {
+                this.stopSpeaking();
+                return;
+            }
+            if (this.speakTimer === null && !this.speakBusy) this.armSpeakPoll();
+            this.publishSpeakers();
+        }
+
+        private stopSpeaking(): void {
+            ++this.speakGen;
+            if (this.speakTimer !== null) {
+                clearTimeout(this.speakTimer);
+                this.speakTimer = null;
+            }
+            this.peers.forEach(function (p) { clearSpeaking(p.talk); });
+            if (this.speakers.length) {
+                this.speakers = [];
+                if (this.onSpeakingFn) this.onSpeakingFn([], true);
+            }
+        }
+
+        private armSpeakPoll(): void {
+            var self = this;
+            var timer = setTimeout(function () {
+                if (self.speakTimer !== timer) return;
+                self.speakTimer = null;
+                if (!self.speakingWanted()) {
+                    self.stopSpeaking();
+                    return;
+                }
+                void self.pollSpeaking().then(function () {
+                    if (self.speakTimer === null && !self.speakBusy && self.speakingWanted()) self.armSpeakPoll();
+                });
+            }, SPEAK_POLL_MS);
+            if (timer && typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
+                (timer as unknown as { unref: () => void }).unref();
+            }
+            this.speakTimer = timer;
+        }
+
+        // One sampling pass over the eligible peers, one getStats at a time; at most one pass runs.
+        async pollSpeaking(now?: number): Promise<void> {
+            if (this.speakBusy) return;
+            this.speakBusy = true;
+            var gen = this.speakGen;
+            try {
+                var entries = Array.from(this.peers.entries());
+                for (var i = 0; i < entries.length; i++) {
+                    var id = entries[i]![0];
+                    var p = entries[i]![1];
+                    if (!this.speakingEligible(p)) continue;
+                    var stats: RTCStatsReport | null = null;
+                    try { stats = await p.pc.getStats(); } catch (_) { stats = null; }
+                    if (gen !== this.speakGen) return;
+                    if (this.peers.get(id) !== p || !this.speakingEligible(p)) continue;
+                    var level = stats ? readInboundLevel(stats, p.talk) : 0;
+                    if (level === null) {
+                        p.talk.unsupported = true;
+                        clearSpeaking(p.talk);
+                        continue;
+                    }
+                    stepSpeaking(p.talk, level, typeof now === 'number' ? now : Date.now());
+                }
+            } finally {
+                this.speakBusy = false;
+            }
+            if (gen !== this.speakGen) return;
+            if (!this.speakingWanted()) this.stopSpeaking();
+            else this.publishSpeakers();
+        }
+
+        // The speaking peers whose nick is unique in the roster (self included): a repeated nick
+        // cannot name one player, so it is not shown anywhere.
+        private publishSpeakers(): void {
+            var counts = new Map<string, number>();
+            var rosterPeers = this.roster ? this.roster.peers : [];
+            for (var i = 0; i < rosterPeers.length; i++) {
+                var n = rosterPeers[i]!.nick;
+                counts.set(n, (counts.get(n) || 0) + 1);
+            }
+            var list: VoiceSpeaker[] = [];
+            var self = this;
+            this.peers.forEach(function (p) {
+                if (!self.speakingEligible(p)) {
+                    clearSpeaking(p.talk);
+                    return;
+                }
+                if (p.talk.speaking && p.nick && counts.get(p.nick) === 1) list.push({ nick: p.nick, since: p.talk.since });
+            });
+            var changed = list.length !== this.speakers.length;
+            for (var j = 0; !changed && j < list.length; j++) {
+                if (list[j]!.nick !== this.speakers[j]!.nick || list[j]!.since !== this.speakers[j]!.since) changed = true;
+            }
+            this.speakers = list;
+            if (this.onSpeakingFn) this.onSpeakingFn(list, changed);
         }
 
         async enableMicrophone(): Promise<void> {
@@ -463,6 +674,7 @@
         syncBlockedPeers(): void {
             var self = this;
             this.peers.forEach(function (p) { self.syncAudioOutput(p); });
+            this.syncSpeaking();
         }
 
         retryPlayback(): void {
@@ -527,6 +739,7 @@
             this.txState.inputSuppressed = false;
             this.playbackBlocked = false;
             this.capture.close();
+            this.stopSpeaking();
             this.closeAll();
             this.roster = null;
             if (!keepStaleEpoch) this.stalePreOffEpoch = null;
@@ -789,7 +1002,8 @@
                 mode: info.mode,
                 route: null,
                 playbackBlocked: false,
-                negotiationTimer: null
+                negotiationTimer: null,
+                talk: newSpeakState()
             };
             this.syncAudioOutput(p);
             this.peers.set(info.id, p);
@@ -1218,8 +1432,26 @@
             onError: function (msg) {
                 renderHud();
                 warn(msg);
-            }
+            },
+            speakingEnabled: function () {
+                var s = window.defaultmapsettings;
+                return !s || s.voiceShowSpeaking !== false;
+            },
+            onSpeaking: publishSpeakers
         });
+
+        // Show who is speaking: the speaking teammates' nicks for the on-cell marker (frame-step.js)
+        // and the team list (app-hud.js), stamped so a stopped poll shows nothing. The team list is
+        // redrawn only when the set changes (its own refresh runs once a second).
+        function publishSpeakers(list: VoiceSpeaker[], changed: boolean): void {
+            LM.voice!.remoteSpeakers = list;
+            LM.voice!.remoteSpeakersAt = Date.now();
+            if (!changed) return;
+            var app = window.application;
+            if (app && typeof app.displayTop5 === 'function') {
+                try { app.displayTop5(); } catch (_) { }
+            }
+        }
 
         function warn(msg: string): void {
             if (window.toastr && msg) window.toastr.warning(esc(msg));
@@ -1644,6 +1876,9 @@
             shouldTransmit: shouldTransmit,
             applyTransmission: applyTransmission,
             inspectVoiceRoute: inspectVoiceRoute,
+            readInboundLevel: readInboundLevel,
+            stepSpeaking: stepSpeaking,
+            newSpeakState: newSpeakState,
             estimateVoiceMesh: estimateVoiceMesh,
             encodeMembershipFrame: encodeMembershipFrame,
             encodeSignalFrame: encodeSignalFrame,
@@ -1669,6 +1904,8 @@
                                 if (!speakerWanted() && mesh.mode === 'listen' && pendingOperation !== mesh.operation) mesh.leave();
                                 else maybeListen(false);
                                 renderHud();
+                            } else if (d.key === 'voiceShowSpeaking') {
+                                mesh.syncSpeaking();
                             } else if (d.key === 'voiceMicrophone') {
                                 if (microphoneWanted()) onRoomReady();
                                 else {

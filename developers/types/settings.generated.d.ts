@@ -141,6 +141,7 @@ interface LmSettingsValues {
     chatSounds: boolean; /* owner chat */
     voiceMicrophone: boolean; /* owner team voice */
     voiceSpeaker: boolean; /* owner team voice */
+    voiceShowSpeaking: boolean; /* owner team voice */
     chatEmoticons: boolean; /* owner chat */
     showChatBox: boolean; /* owner chat */
     showChatTranslation: boolean; /* owner chat translation (modules/i18n/chat-translation) */

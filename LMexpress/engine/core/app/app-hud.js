@@ -507,6 +507,34 @@
                 return cell(p.temp === true ? 'Temp. Socket' : this.calculateMapSector(p.x, p.y));
             return '';
         },
+        /* Legend Voice, show who is speaking: a small mark after a teammate's nick while voice-room.js
+         * publishes that nick as speaking (received audio level only; muted, chat-muted and deafened
+         * peers are left out there). Only for a nick exactly one row of the list has; never in Replay
+         * nor from a list not published for 2 s. voice-room.js redraws the list when the set changes. */
+        _lmTop5SpeakingHtml(p) {
+            if (!p.nick || defaultmapsettings.voiceShowSpeaking === false ||
+                window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
+                return '';
+            var voice = window.LM && window.LM.voice;
+            var list = voice && voice.remoteSpeakers;
+            var at = (voice && voice.remoteSpeakersAt) || 0, now = Date.now();
+            if (!list || !list.length || now < at || now - at >= 2000)
+                return '';
+            var speaking = false;
+            for (var i = 0; i < list.length && !speaking; i++)
+                speaking = list[i].nick === p.nick;
+            if (!speaking)
+                return '';
+            var rows = 0;
+            for (var r = 0; r < this.top5.length; r++) {
+                if (this.top5[r] && this.top5[r].nick === p.nick)
+                    rows++;
+            }
+            if (rows !== 1)
+                return '';
+            var label = this.escapeHTML(lmT('lmx.vr.speaking'));
+            return ' <span class="lm-voice-speaking" style="color: #8ee6a5" title="' + label + '" aria-label="' + label + '">\u{1F3A4}</span>';
+        },
         /*
                     displayTop5() {
                         if (defaultmapsettings.showTop5) {
@@ -567,7 +595,7 @@
                             */
                             //
                             t = t + this._lmTop5SectorHtml(this.top5[o], lmPgExpired);
-                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>';
+                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + this._lmTop5SpeakingHtml(this.top5[o]) + '</li>';
                         }
                     }
                     /* After the loop: inside it, s++ ran past the last entry (TypeError on
@@ -624,7 +652,7 @@
                             }
                             t += (`<span class="top5-mass-color">
                                         [` + this.shortMassFormat(this.top5[o].mass) + `]
-                                        <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + `</div>
+                                        <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + this._lmTop5SpeakingHtml(p) + `</div>
                                         <div class="top5-mass-bar-container">
                                             <div class="top5-mass-bar" style="width: ` + (Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
                                         </div>

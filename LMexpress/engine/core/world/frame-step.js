@@ -109,6 +109,7 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
     lmWorldChatAnchors(view._chatLookup, view._chatAnchors || (view._chatAnchors = new Map()), cells);
     lmWorldVoiceIndicator(view._chatLookup, view._chatAnchors, cells, now);
     lmWorldTypingIndicator(view._chatLookup, view._chatAnchors, cells, now, typingAt || 0);
+    lmWorldRemoteVoiceIndicator(view._chatLookup, view._chatAnchors, cells, now);
     if (prof)
         prof.recordStep(prof.recordPhase('chat', t) - t0);
 }
@@ -263,6 +264,50 @@ function lmWorldTypingIndicator(map, anchors, cells, now, since) {
         return;
     map.set(best.targetNick, { time: since, message: '\u2026', typingActivity: true });
     anchors.set(best.targetNick, best);
+}
+/* Legend Voice, show who is speaking: the same marker on a teammate who is speaking now. voice-room.js
+ * publishes the speaking nicks from the received audio level only (never speech content), without
+ * muted, chat-muted or deafened peers and without nicks repeated in the voice room. A remote cell has
+ * no player id: the marker goes on a cell only while exactly one cell of the world carries that nick
+ * and it is none of this client's own (main or multibox) cells; otherwise no cell gets it (the team
+ * list may still show it). A real chat line or a local marker keeps precedence; a list not
+ * published for 2 s (voice off, a stopped poll) shows nothing. Never in Replay. */
+function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
+    if (!defaultmapsettings.showChat || defaultmapsettings.voiceShowSpeaking === false ||
+        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
+        return;
+    var voice = window.LM && window.LM.voice;
+    var list = voice && voice.remoteSpeakers;
+    var at = (voice && voice.remoteSpeakersAt) || 0;
+    if (!list || !list.length || now < at || now - at >= 2000)
+        return;
+    // false: wanted, no cell yet; a cell: the only one so far; null: ambiguous or own.
+    var match = new Map();
+    for (var s = 0; s < list.length; s++) {
+        var nick = list[s].nick;
+        if (nick && !map.has(nick))
+            match.set(nick, false);
+    }
+    if (!match.size)
+        return;
+    var lm = window.legendmod;
+    for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !c.targetNick)
+            continue;
+        var prev = match.get(c.targetNick);
+        if (prev === undefined || prev === null)
+            continue;
+        match.set(c.targetNick, prev === false && !lmWorldChatCellOwner(c, lm) ? c : null);
+    }
+    for (var k = 0; k < list.length; k++) {
+        var sp = list[k];
+        var cell = match.get(sp.nick);
+        if (!cell || cell.invisible === true || cell._lmDrawNoText || !(cell.size > 40) || !cell.isInView())
+            continue;
+        map.set(sp.nick, { time: Math.min(sp.since, now), message: '\u{1F3A4}', voiceActivity: true });
+        anchors.set(sp.nick, cell);
+    }
 }
 function lmWorldChatActivityAnchor(cells) {
     var lm = window.legendmod;

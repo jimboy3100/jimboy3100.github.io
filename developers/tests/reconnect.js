@@ -9327,6 +9327,97 @@ pending.push((async () => {
         const reconciledOff = tm.mode === 'off' && sentModes.length === beforeReconcile + 1 &&
             sentModes[sentModes.length - 1] === 'off' && tm.offRetryTimer === null;
         check('#194 AGV-R01/R03: stale rosters are ignored before any state change; failed OFF retries and a roster still listing self re-sends OFF', confirmedListen && staleIgnored && offFailedRetryArmed && reconciledOff, JSON.stringify({ confirmedListen, staleIgnored, offFailedRetryArmed, reconciledOff, sentModes }));
+        const SpkApi = pS.win.LM.voice._room;
+        let showSpeaking = true;
+        const blockedNicks = new Set();
+        const published = [];
+        const sm = new SpkApi.LegendVoiceMesh({
+            getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true,
+            isRelayOnly: () => false, isBlockedNick: (n) => blockedNicks.has(n), onUpdate() { }, onError() { },
+            speakingEnabled: () => showSpeaking,
+            onSpeaking: (list, changed) => { published.push({ list: list.map((x) => x.nick).join(), changed }); }
+        });
+        sm.listen();
+        sm.applyRoster({ epoch: 'vs1', revision: 1, self: 'a', active: true, phase: 'active', trusted: true, peers: [
+                { id: 'a', mode: 'listen', nick: 'Me' }, { id: 'b', mode: 'speak', nick: 'Mate' },
+                { id: 'c', mode: 'speak', nick: 'Twin' }, { id: 'd', mode: 'speak', nick: 'Twin' }, { id: 'e', mode: 'listen', nick: 'Ear' }
+            ] });
+        const levels = new Map();
+        let statsCalls = 0;
+        for (const [id, p] of sm.peers) {
+            p.pc.getStats = async () => { statsCalls++; return new Map([['in', { type: 'inbound-rtp', kind: 'audio', audioLevel: levels.get(id) || 0 }]]); };
+        }
+        const names = () => sm.speakers.map((x) => x.nick).join();
+        const pollAt = async (...ts) => { for (const t of ts)
+            await sm.pollSpeaking(t); };
+        const armedWithPeers = sm.speakTimer !== null && sm.peers.size === 4;
+        levels.set('b', 0.2);
+        levels.set('c', 0.2);
+        levels.set('d', 0.2);
+        await pollAt(10000, 10100);
+        const notBefore150 = names() === '';
+        const listenerNotPolled = statsCalls === 6;
+        await pollAt(10200);
+        const onAfter150 = names() === 'Mate';
+        levels.set('b', 0.001);
+        await pollAt(10400, 10800);
+        const heldBelow600 = names() === 'Mate';
+        levels.set('b', 0.3);
+        await pollAt(10900);
+        levels.set('b', 0.001);
+        await pollAt(11000, 11400);
+        const bridged = names() === 'Mate';
+        await pollAt(11600);
+        const offAfter600 = names() === '' && published[published.length - 1].changed;
+        check('speaking glow: hysteresis turns on after 150 ms above the level and off 600 ms after it falls; repeated nicks are never published', armedWithPeers && notBefore150 && listenerNotPolled && onAfter150 && heldBelow600 && bridged && offAfter600, JSON.stringify({ armedWithPeers, notBefore150, listenerNotPolled, statsCalls, onAfter150, heldBelow600, bridged, offAfter600 }));
+        levels.set('b', 0.3);
+        await pollAt(12000, 12200);
+        const speakingAgain = names() === 'Mate';
+        sm.setPeerMuted('b', true);
+        const mutedAtOnce = names() === '';
+        await pollAt(12400, 12600);
+        const mutedStays = names() === '';
+        sm.setPeerMuted('b', false);
+        await pollAt(12800, 13000);
+        const unmuted = names() === 'Mate';
+        blockedNicks.add('Mate');
+        sm.syncBlockedPeers();
+        const blockedAtOnce = names() === '';
+        await pollAt(13200, 13400);
+        const blockedStays = names() === '';
+        blockedNicks.delete('Mate');
+        sm.syncBlockedPeers();
+        await pollAt(13600, 13800);
+        const unblocked = names() === 'Mate';
+        sm.setDeafened(true);
+        const deafStops = names() === '' && sm.speakTimer === null;
+        const callsDeaf = statsCalls;
+        await pollAt(14000, 14200);
+        const deafNoStats = statsCalls === callsDeaf && names() === '';
+        sm.setDeafened(false);
+        const resumed = sm.speakTimer !== null;
+        check('speaking glow: locally muted, chat-muted and deafened peers show no glow, at once and on later samples', speakingAgain && mutedAtOnce && mutedStays && unmuted && blockedAtOnce && blockedStays && unblocked && deafStops && deafNoStats && resumed, JSON.stringify({ speakingAgain, mutedAtOnce, mutedStays, unmuted, blockedAtOnce, blockedStays, unblocked, deafStops, deafNoStats, resumed }));
+        showSpeaking = false;
+        sm.syncSpeaking();
+        const settingStops = sm.speakTimer === null && names() === '';
+        showSpeaking = true;
+        sm.syncSpeaking();
+        const settingResumes = sm.speakTimer !== null;
+        await pollAt(15000, 15200);
+        const inFlight = sm.pollSpeaking(15400);
+        sm.leave();
+        await inFlight;
+        const callsLeft = statsCalls;
+        await pollAt(15600);
+        const leaveStops = sm.speakTimer === null && names() === '' && sm.peers.size === 0 &&
+            published[published.length - 1].list === '' && statsCalls === callsLeft;
+        const st = SpkApi.newSpeakState();
+        const rep = (e, d) => new Map([['x', { type: 'inbound-rtp', kind: 'audio', totalAudioEnergy: e, totalSamplesDuration: d }]]);
+        const baseline = SpkApi.readInboundLevel(rep(0, 1), st) === 0;
+        const rms = SpkApi.readInboundLevel(rep(0.05, 1.2), st);
+        const noMediaYet = SpkApi.readInboundLevel(new Map(), SpkApi.newSpeakState()) === 0;
+        const unsupported = SpkApi.readInboundLevel(new Map([['x', { type: 'inbound-rtp', kind: 'audio' }]]), SpkApi.newSpeakState()) === null;
+        check('speaking glow: the poll stops with the setting and on leave (a pass in flight is discarded); energy deltas give the RMS level, no level means no indicator', settingStops && settingResumes && leaveStops && baseline && Math.abs(rms - 0.5) < 1e-9 && noMediaYet && unsupported, JSON.stringify({ settingStops, settingResumes, leaveStops, baseline, rms, noMediaYet, unsupported }));
     })());
     pending.push((async () => {
         /* #192 follow-up review of 3384d3e (VR-N02/N04/N07/N08/N09) on a public room (no clan tag) */

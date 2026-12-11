@@ -252,6 +252,51 @@ function boot(lang) {
     win._lmReplayQuiet = 0;
     typeFrame([enemy, stale]);
     check('typing clears after inactivity, time reversal, disabled settings, replay or missing owner', inactive && backwards && stopped && disabled && replayTyping && !typingMap.size);
+    /* Legend Voice, show who is speaking: the marker goes on a remote cell only while exactly one cell
+     * of the world carries the speaking nick and it is not an own cell; Replay, the setting, a stale
+     * list and a real chat line leave it out. */
+    const remoteFn = vm.runInContext(mainAst.symbol('lmWorldRemoteVoiceIndicator') + '\nlmWorldRemoteVoiceIndicator', ctx);
+    const rv = voice;
+    rv.remoteSpeakers = [{ nick: 'Mate', since: 1000 }];
+    rv.remoteSpeakersAt = 1050;
+    win.multiboxPlayerEnabled = 0;
+    const remoteMap = new Map();
+    const rFrame = (cells, now = 1100, chat) => {
+        remoteMap.clear();
+        anchors.clear();
+        if (chat)
+            remoteMap.set('Mate', { message: chat });
+        remoteFn(remoteMap, anchors, cells, now);
+    };
+    const mate = c(20, 120, { targetNick: 'Mate' }), mate2 = c(21, 90, { targetNick: 'Mate' }), mateFood = c(22, 10, { targetNick: 'Mate', isFood: true }), ownMate = c(1, 100, { targetNick: 'Mate', isPlayerCell: true }), multiMate = c(23, 100, { targetNick: 'Mate', live: true, _lmOwner: owner });
+    rFrame([a, mate, mateFood, enemy]);
+    const uniqueGlow = remoteMap.get('Mate')?.voiceActivity === true && remoteMap.get('Mate')?.message === '\u{1F3A4}' &&
+        anchors.get('Mate') === mate;
+    rFrame([mate, mate2]);
+    const twoCells = !remoteMap.size && !anchors.size;
+    rFrame([mate, ownMate]);
+    const ownNick = !remoteMap.size;
+    rFrame([mate, multiMate]);
+    const multiNick = !remoteMap.size;
+    check('remote speaking marker: one unique remote cell gets it; same-nick cells (split, own or multibox) are ambiguous', uniqueGlow && twoCells && ownNick && multiNick, JSON.stringify({ uniqueGlow, twoCells, ownNick, multiNick }));
+    rFrame([mate], 1100, 'real line');
+    const keepsChat = remoteMap.get('Mate')?.message === 'real line' && !anchors.size;
+    rFrame([{ ...mate, isInView: () => false }]);
+    const offView = !remoteMap.size;
+    win._lmReplayQuiet = 1;
+    rFrame([mate]);
+    const replayRemote = !remoteMap.size;
+    win._lmReplayQuiet = 0;
+    settings.voiceShowSpeaking = false;
+    rFrame([mate]);
+    const settingOff = !remoteMap.size;
+    settings.voiceShowSpeaking = true;
+    rFrame([mate], 3100);
+    const staleList = !remoteMap.size;
+    rv.remoteSpeakers = [];
+    rFrame([mate]);
+    const noSpeakers = !remoteMap.size;
+    check('remote speaking marker: chat precedence, off-view, Replay, setting off, stale and empty lists show nothing', keepsChat && offView && replayRemote && settingOff && staleList && noSpeakers, JSON.stringify({ keepsChat, offView, replayRemote, settingOff, staleList, noSpeakers }));
     const draftFocused = vm.runInContext(mainAst.symbol('_lmChatDraftFocused') + '\n_lmChatDraftFocused', ctx);
     const draft = { id: 'message', value: 'private draft', getClientRects: () => [1] };
     const doc = { activeElement: draft, hidden: false, hasFocus: () => true };

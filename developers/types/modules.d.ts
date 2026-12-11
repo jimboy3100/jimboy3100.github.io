@@ -614,6 +614,10 @@ interface LmVoice {
     };
     /** Local speech recognition only; zero when no current speech is detected. */
     speakingSince?: number;
+    /** voice-room.js: teammates speaking now, from the received audio level only (unique nicks,
+     * muted, chat-muted and deafened peers left out); remoteSpeakersAt: when it was last published. */
+    remoteSpeakers?: Array<{ nick: string; since: number }>;
+    remoteSpeakersAt?: number;
     listenOnce?: (result: (text: string) => void, lang: string) => boolean;
     cancelOnce?: () => void;
     setTeamReading?: (on: boolean) => boolean;

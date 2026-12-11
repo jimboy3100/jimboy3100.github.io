@@ -1032,6 +1032,11 @@
       "owner": "chat",
       "default": true
     },
+    "voiceShowSpeaking": {
+      "label": "Show who is speaking",
+      "owner": "team voice",
+      "default": true
+    },
     "chatEmoticons": {
       "label": "Emoticons",
       "owner": "chat",
