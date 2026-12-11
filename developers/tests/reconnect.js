@@ -9030,6 +9030,111 @@ pending.push((async () => {
         pM.relay.close();
         check('#192 / #194: muteChatUser / unmuteChatUser immediately syncs active voice peer audio.muted via chatMuteChanged hook', initiallyUnmuted && mutedImmediately && unmutedImmediately, JSON.stringify({ initiallyUnmuted, mutedImmediately, unmutedImmediately }));
     })());
+    pending.push((async () => {
+        /* Switching clan tag/room in an active voice tab preserves mic across Chrome 'prompt' ("Allow this time") & missing storage consent,
+         * while a cold tab with saved voiceMicrophone:true and 'prompt' permission still clears it safely. */
+        const sEls = [];
+        const sClicks = new Map();
+        const mkS = (tag) => {
+            const el = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k, v) { this.attrs.set(k, v); },
+                getAttribute(k) { return this.attrs.get(k) ?? null; },
+                append(...nodes) { this.children.push(...nodes); },
+                appendChild(n) { this.children.push(n); return n; },
+                pause() { }, remove() { }, play: async () => { }, addEventListener(kind, fn) {
+                    if (kind === 'click')
+                        sClicks.set(this, () => fn({ preventDefault() { }, stopPropagation() { } }));
+                }
+            };
+            sEls.push(el);
+            return el;
+        };
+        const sMic = mkS('button');
+        sMic.id = 'VoiceBtn';
+        const sMicI = mkS('i');
+        sMicI.id = 'VoiceMicIcon';
+        const sSpk = mkS('button');
+        sSpk.id = 'VoiceSpeakerBtn';
+        const sSpkI = mkS('i');
+        sSpkI.id = 'VoiceSpeakerIcon';
+        const sPrefs = { voiceMicrophone: false, voiceSpeaker: true };
+        let confirmCalls = 0;
+        const pS = page(false);
+        Object.assign(pS.win, {
+            RTCPeerConnection: class {
+                constructor() {
+                    this.iceConnectionState = 'new';
+                    this.connectionState = 'new';
+                    this.remoteDescription = null;
+                    this.localDescription = null;
+                    this.onicecandidate = null;
+                    this.ontrack = null;
+                    this.onconnectionstatechange = null;
+                    this.oniceconnectionstatechange = null;
+                }
+                getTransceivers() { return []; }
+                addTransceiver() { return { direction: 'sendrecv', sender: { track: null, replaceTrack: async () => { } } }; }
+                async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+                async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+                async setLocalDescription() { }
+                async setRemoteDescription() { }
+                async addIceCandidate() { }
+                async getStats() { return new Map(); }
+                close() { }
+            },
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: pS.relay,
+            defaultmapsettings: sPrefs,
+            lmSettingSet(k, v) { sPrefs[k] = v; return true; },
+            lmUtil: { lsGet: () => null, lsSet() { throw new Error('blocked'); } },
+            confirm() { confirmCalls++; return true; },
+            navigator: {
+                permissions: { query: async () => ({ state: 'prompt' }) },
+                mediaDevices: {
+                    async getUserMedia() {
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() { } };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener() { }
+        });
+        Object.assign(pS.win.document, {
+            readyState: 'complete', hidden: false, body: mkS('body'), head: mkS('head'),
+            getElementById: (id) => id === 'clantag' ? { value: 'CLAN1' } : sEls.find((e) => e.id === id) || null,
+            createElement: mkS, addEventListener() { }
+        });
+        const ss0 = pS.made[0];
+        pS.open(ss0);
+        ss0.readyState = 3;
+        ss0.onclose && ss0.onclose();
+        const ss1 = pS.made[1];
+        pS.open(ss1);
+        const u9s = new ArrayBuffer(12);
+        new DataView(u9s).setUint8(0, 9);
+        pS.relay.send(u9s);
+        pS.recv(ss1, '0062000000');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pS.win);
+        sClicks.get(sMic)();
+        await new Promise((r) => setTimeout(r, 15));
+        const sMesh = pS.win.LM.voice._room.mesh;
+        const spokeBeforeSwitch = sMesh.mode === 'speak' && confirmCalls === 1 && sPrefs.voiceMicrophone;
+        /* Switch room (op 9) -> triggers onTransportReset('room') + onRoomReady() */
+        const u9s2 = new ArrayBuffer(12);
+        new DataView(u9s2).setUint8(0, 9);
+        pS.relay.send(u9s2);
+        await new Promise((r) => setTimeout(r, 20));
+        const keptSpeakAfterSwitch = sMesh.mode === 'speak' && !!sMesh.capture.track && confirmCalls === 1 && sPrefs.voiceMicrophone;
+        /* Stopping clears in-tab session so next room join stays off */
+        sClicks.get(sMic)();
+        await new Promise((r) => setTimeout(r, 10));
+        const stoppedCleanly = sMesh.mode !== 'speak' && !sPrefs.voiceMicrophone;
+        pS.relay.close();
+        check('#192 / #194: active in-tab voice session survives room switch across prompt mic permission and blocked consent storage', spokeBeforeSwitch && keptSpeakAfterSwitch && stoppedCleanly, JSON.stringify({ spokeBeforeSwitch, keptSpeakAfterSwitch, stoppedCleanly, confirmCalls, mode: sMesh.mode }));
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,

@@ -972,6 +972,8 @@
         var boundButtons = new WeakSet<HTMLElement>();
         var prefMicFallback = false;
         var prefSpeakerFallback = true;
+        var sessionDirectConsent = false;
+        var inTabMicSession = false;
         var tabId = Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
         var leaseTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -1157,12 +1159,13 @@
                 requestServerTurnCfg();
             }
             if (!relayOnly) {
-                var consented = false;
-                try { consented = !!(window.lmUtil && window.lmUtil.lsGet(PRIVACY_CONSENT_KEY) === '1'); } catch (_) { }
+                var consented = sessionDirectConsent;
+                try { if (!consented && window.lmUtil && window.lmUtil.lsGet(PRIVACY_CONSENT_KEY) === '1') consented = true; } catch (_) { }
                 if (!consented) {
                     if (!interactive || typeof window.confirm !== 'function') return false;
                     var ok = window.confirm(tr('lmx.vr.directConsent'));
                     if (!ok) return false;
+                    sessionDirectConsent = true;
                     try { window.lmUtil && window.lmUtil.lsSet(PRIVACY_CONSENT_KEY, '1'); } catch (_) { }
                 }
             }
@@ -1186,6 +1189,7 @@
         }
 
         function stopMicrophone(): void {
+            inTabMicSession = false;
             clearVoiceConnectWait();
             clearTurnWait();
             pendingOperation = -1;
@@ -1242,6 +1246,7 @@
             void starting.finally(function () {
                 if (pendingOperation !== op) return;
                 pendingOperation = -1;
+                inTabMicSession = mesh.mode === 'speak';
                 syncMicLease();
                 rememberMic(mesh.mode === 'speak');
                 if (mesh.mode === 'off') listenAttempted = false;
@@ -1283,6 +1288,10 @@
             if (!microphoneWanted() || restoreAttempted ||
                 mesh.mode === 'speak' || pendingOperation === mesh.operation) return;
             restoreAttempted = true;
+            if (inTabMicSession) {
+                startMicrophone(false);
+                return;
+            }
             if (anotherTabOwnsMicLease()) {
                 maybeListen(false);
                 return;
@@ -1355,6 +1364,7 @@
                     var wasSpeaking = mesh.mode === 'speak';
                     mesh.reset();
                     syncMicLease();
+                    if (wasSpeaking || code === 1 || code === 2 || code === 3 || code === 6) inTabMicSession = false;
                     if (wasSpeaking) rememberMic(false);
                 }
                 renderHud();
@@ -1502,7 +1512,10 @@
                                 renderHud();
                             } else if (d.key === 'voiceMicrophone') {
                                 if (microphoneWanted()) onRoomReady();
-                                else if (restorePending) { restorePending = false; ++restoreGeneration; }
+                                else {
+                                    inTabMicSession = false;
+                                    if (restorePending) { restorePending = false; ++restoreGeneration; }
+                                }
                                 if (!microphoneWanted() && (mesh.mode === 'speak' || pendingOperation === mesh.operation)) {
                                     pendingOperation = -1;
                                     if (speakerWanted() && mesh.mode !== 'off') mesh.listen();
