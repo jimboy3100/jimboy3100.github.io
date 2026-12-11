@@ -105,6 +105,7 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt) {
     if (prof)
         t = prof.recordPhase('compare', t);
     lmWorldChatLookup(view._chatLookup || (view._chatLookup = new Map()), now, myNick);
+    lmWorldChatAnchors(view._chatLookup, view._chatAnchors || (view._chatAnchors = new Map()), cells);
     if (prof)
         prof.recordStep(prof.recordPhase('chat', t) - t0);
 }
@@ -162,5 +163,55 @@ function lmWorldChatLookup(map, now, myNick) {
             }
         }
     }
+}
+/* Only deduplicate a line whose sender is known to be this client. Remote
+ * chat packets do not identify their individual cells. Never group distinct
+ * players by a nickname, colour, mass or proximity alone.
+ * The current main-life IDs and live multibox ownership are authoritative.
+ * If several local units share a nick, the relay ID alone cannot distinguish
+ * them: retain the previous rendering for that ambiguous line. */
+function lmWorldChatAnchors(map, anchors, cells) {
+    anchors.clear();
+    for (var [nick, line] of map) {
+        if (line.ownCellChat === true)
+            anchors.set(nick, null);
+    }
+    if (!anchors.size)
+        return;
+    var lm = window.legendmod;
+    var owners = new Map();
+    var ambiguous = new Set();
+    for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !anchors.has(c.targetNick))
+            continue;
+        var owner = null;
+        if (c.isPlayerCell && (lm._playerCellIDSet ? lm._playerCellIDSet.has(c.id) :
+            lm.playerCellIDs && lm.playerCellIDs.indexOf(c.id) !== -1))
+            owner = lm;
+        else if (_lmMbOwnLive(c))
+            owner = c._lmOwner;
+        else if (_lmMbOwnLive(c._lmOwnProxy))
+            owner = c._lmOwnProxy._lmOwner;
+        if (!owner)
+            continue;
+        var previousOwner = owners.get(c.targetNick);
+        if (previousOwner && previousOwner !== owner) {
+            ambiguous.add(c.targetNick);
+            continue;
+        }
+        owners.set(c.targetNick, owner);
+        if (c.invisible === true || c._lmDrawNoText || !(c.size > 40) || !c.isInView())
+            continue;
+        var best = anchors.get(c.targetNick);
+        // Prefer a centre inside the viewport, then the largest visible piece.
+        var centered = c.x >= lm.camMinX && c.x <= lm.camMaxX && c.y >= lm.camMinY && c.y <= lm.camMaxY;
+        var bestCentered = !!best && best.x >= lm.camMinX && best.x <= lm.camMaxX && best.y >= lm.camMinY && best.y <= lm.camMaxY;
+        if (!best || (centered && !bestCentered) || (centered === bestCentered &&
+            (c.size > best.size || (c.size === best.size && c.id < best.id))))
+            anchors.set(c.targetNick, c);
+    }
+    for (var name of ambiguous)
+        anchors.delete(name);
 }
 window._lmCore_world_frame_step = true;

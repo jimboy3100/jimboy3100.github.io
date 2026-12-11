@@ -114,7 +114,7 @@
                     if (_lmSentT.length > 8)
                         _lmSentT.shift();
                     try {
-                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), type, this.playerID, fullMsg, null, currentNick, true); /* the sent type: a command (102) is shown as a command; null (no relay id yet) equals this.playerID there: an own line, no id tag */
+                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), type, this.playerID, fullMsg, null, currentNick, true, true); /* the sent type: a command (102) is shown as a command; null (no relay id yet) equals this.playerID there: an own line, no id tag */
                     }
                     catch (eT) { }
                     return true;
@@ -418,7 +418,7 @@
         },
         /* unnamed: the label of an Expanding Land guest with no nick (_lmElChatSender), else empty.
          * srvName: the sender name from the Expanding Land chat packet's own name field, else empty */
-        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand) {
+        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {
             /** @type {string | null} */
             var mcolor = "";
             /* Replay Studio rebuilds: this packet's line is still in the chat box (lmReplayChatCut) */
@@ -609,6 +609,7 @@
                             'nick': rawNick,
                             'message': cellReaction ? rawText : _lmNPlain.indexOf('<') !== -1 ? n : rawText,
                             'cellText': cellText,
+                            'ownCellChat': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && this.playerID != null && Number(plId) > 0 && Number(plId) < 0x40000000 && plId === this.playerID)),
                             'nickHtml': a,
                             'messageHtml': n,
                             'time': Date.now(),
@@ -674,6 +675,7 @@
                              * the link markup was shown over the sender's cell) */
                             'message': cellReaction ? rawText : _lmCPlain.indexOf('<') !== -1 ? n : rawText,
                             'cellText': cellText,
+                            'ownCellChat': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && this.playerID != null && Number(plId) > 0 && Number(plId) < 0x40000000 && plId === this.playerID)),
                             'command': true,
                             /* Only the team channel and complete command phrases get urgency,
                              * not arbitrary mentions in regular chat. */

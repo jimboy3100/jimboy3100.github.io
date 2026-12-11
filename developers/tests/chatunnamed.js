@@ -152,6 +152,35 @@ function boot(lang) {
         }
     };
 }
+/* The actual frame selector, including distinct owners and the renderer's
+ * visible-copy policy. No network or browser session is required. */
+{
+    const b = boot();
+    b.app.displayChatMessage('10:00', 101, 1, 'Me: hello');
+    b.app.displayChatMessage('10:00', 101, 7, 'Me: other');
+    check('own bubble provenance is based on sender id, not nickname', b.app.chatHistory[0].ownCellChat === true && b.app.chatHistory[1].ownCellChat === false);
+    const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100 };
+    const owner = {}, otherOwner = {};
+    const ctx = vm.createContext({ window: { legendmod: lm },
+        _lmMbOwnLive: (c) => !!c && c.live === true });
+    const fn = vm.runInContext(mainAst.symbol('lmWorldChatAnchors') + '\nlmWorldChatAnchors', ctx);
+    const c = (id, size, extra = {}) => ({ id, size, targetNick: 'Me', x: 0, y: 0, isInView: () => true, ...extra });
+    const a = c(1, 80, { isPlayerCell: true }), bigger = c(2, 120, { isPlayerCell: true }), offscreen = c(3, 500, { isPlayerCell: true, x: 300, isInView: () => false }), enemy = c(4, 600), stale = c(8, 900, { isPlayerCell: true }), multi = c(5, 150, { live: true, _lmOwner: owner }), multiSplit = c(6, 90, { live: true, _lmOwner: owner }), multiOther = c(7, 200, { live: true, _lmOwner: otherOwner }), proxy = c(9, 170, { _lmOwnProxy: multi });
+    const map = new Map([['Me', { ownCellChat: true }]]);
+    const anchors = new Map();
+    fn(map, anchors, [a, bigger, offscreen, enemy, stale]);
+    check('own split: select largest visible live piece, ignoring same-nick enemies and stale ownership', anchors.get('Me') === bigger);
+    fn(map, anchors, [a, { ...bigger, invisible: true }, offscreen]);
+    check('hidden and offscreen pieces do not take a visible bubble', anchors.get('Me') === a);
+    fn(map, anchors, [multi, multiSplit, proxy]);
+    check('multibox: current owner and visible proxy share one bubble', anchors.get('Me') === proxy);
+    fn(map, anchors, [multi, multiSplit, multiOther]);
+    check('same nick on separate local units retains legacy display', !anchors.has('Me'));
+    fn(map, anchors, [enemy, stale]);
+    check('own message with no verified live cell does not attach to an enemy', anchors.has('Me') && anchors.get('Me') === null);
+    fn(new Map([['Me', { ownCellChat: false }]]), anchors, [a, bigger]);
+    check('unverified remote lines are not grouped; old anchors cleared', !anchors.has('Me'));
+}
 const label = (lang) => i18n.t('pkg.z2.unnamedSender', null, lang);
 check('the label is in the language packs (English and Greek differ)', label() && label() !== 'pkg.z2.unnamedSender' && label('el') && label('el') !== label());
 {

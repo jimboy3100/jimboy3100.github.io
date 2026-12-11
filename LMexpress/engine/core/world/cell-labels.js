@@ -583,6 +583,9 @@ function irenderfromagario() {
             var map = defaultmapsettings.showChat ? drawRender._chatLookup : null;
             if (!map || !map.size || this._lmDrawNoText || !(this.size > 40) || !this.targetNick)
                 return null;
+            var anchors = drawRender._chatAnchors;
+            if (anchors && anchors.has(this.targetNick) && anchors.get(this.targetNick) !== this)
+                return null;
             var ce = map.get(this.targetNick);
             if (!lmBubbleLine(ce))
                 return null;
