@@ -892,13 +892,14 @@ if (!(window as LmStandbyWindow).recovery) {
                                         altSock._lmAliasSentPid = 0;
                                     }
                                     if (altSock.readyState === 1) {
-                                        if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf) {
+                                        if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf || voiceReadySocket === altSock) {
                                             if (wasAltFull) emitSpfxDemote(altSock._lmConnGen || relayGen);
                                             if (altRoomBufs[43]) try { var o43 = altOp43Packet(altRoomBufs[43]); altSock.send(o43); markAltAliasSent(altSock, o43); } catch (e) { }
                                             if (altRoomBufs[44]) try { var o44 = altOp44Packet(altRoomBufs[44]); altSock.send(o44); markAltAliasSent(altSock, o44); } catch (e) { }
                                             if (altSpfxBuf) flushAltSpfx(altSock);
                                         } else if (wasAltFull && altIdx === self.sockets.length - 1) {
                                             emitSpfxReset(altSock._lmConnGen || relayGen);
+                                            emitVoiceReset('transport', altSock._lmConnGen || relayGen);
                                             try {
                                                 if (altSock._lmRetryTimer !== null) clearTimeout(altSock._lmRetryTimer);
                                                 altSock._lmRetryTimer = null;

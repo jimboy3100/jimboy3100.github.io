@@ -151,6 +151,9 @@ struct RelayInner {
     rejected_room_capacity: u64,
     rejected_rate: u64,
     dropped_outbound: u64,
+    voice_signal_failures: u64,
+    voice_cleanups: u64,
+    voice_cleanup_ns_max: u64,
     termination_counts: [u64; END_NAMES.len()],
     clients: HashMap<u32, ClientRecord>,
     per_ip: HashMap<IpAddr, usize>,
@@ -293,6 +296,14 @@ pub struct HealthSnapshot {
     pub rejected_room_capacity: u64,
     pub rejected_rate: u64,
     pub dropped_outbound: u64,
+    pub voice_rooms: usize,
+    pub voice_active_rooms: usize,
+    pub voice_suspended_rooms: usize,
+    pub voice_speakers: usize,
+    pub voice_listeners: usize,
+    pub voice_signal_failures: u64,
+    pub voice_cleanups: u64,
+    pub voice_cleanup_ns_max: u64,
     pub termination_counts: [u64; END_NAMES.len()],
     pub uptime_sec: u64,
     pub processing: TimingSnapshot,
@@ -341,6 +352,9 @@ impl RelayState {
                 rejected_room_capacity: 0,
                 rejected_rate: 0,
                 dropped_outbound: 0,
+                voice_signal_failures: 0,
+                voice_cleanups: 0,
+                voice_cleanup_ns_max: 0,
                 termination_counts: [0; END_NAMES.len()],
                 clients: HashMap::new(),
                 per_ip: HashMap::new(),
@@ -354,6 +368,18 @@ impl RelayState {
 
     pub fn health(&self) -> HealthSnapshot {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let voice_rooms = g.voice_rooms.len();
+        let voice_active_rooms = g.voice_rooms.values().filter(|v| v.active).count();
+        let voice_suspended_rooms = voice_rooms.saturating_sub(voice_active_rooms);
+        let mut voice_speakers = 0usize;
+        let mut voice_listeners = 0usize;
+        for c in g.clients.values() {
+            match c.voice_mode {
+                voice::VoiceMode::Speak => voice_speakers += 1,
+                voice::VoiceMode::Listen => voice_listeners += 1,
+                voice::VoiceMode::Off => {}
+            }
+        }
         HealthSnapshot {
             connections: g.active_connections,
             rooms: g.rooms.len(),
@@ -362,6 +388,14 @@ impl RelayState {
             rejected_room_capacity: g.rejected_room_capacity,
             rejected_rate: g.rejected_rate,
             dropped_outbound: g.dropped_outbound,
+            voice_rooms,
+            voice_active_rooms,
+            voice_suspended_rooms,
+            voice_speakers,
+            voice_listeners,
+            voice_signal_failures: g.voice_signal_failures,
+            voice_cleanups: g.voice_cleanups,
+            voice_cleanup_ns_max: g.voice_cleanup_ns_max,
             termination_counts: g.termination_counts,
             uptime_sec: self.started_at.elapsed().as_secs(),
             processing: self.processing_diagnostics.processing.snapshot(),
@@ -382,7 +416,9 @@ impl RelayState {
             concat!(
                 "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},",
                 "\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_room_capacity\":{},\"rejected_rate\":{},",
-                "\"dropped_outbound\":{},\"uptime_sec\":{},\"termination\":{{{}}},\"queue\":{},",
+                "\"dropped_outbound\":{},\"voice_rooms\":{},\"voice_active_rooms\":{},\"voice_suspended_rooms\":{},",
+                "\"voice_speakers\":{},\"voice_listeners\":{},\"voice_signal_failures\":{},",
+                "\"voice_cleanups\":{},\"voice_cleanup_ns_max\":{},\"uptime_sec\":{},\"termination\":{{{}}},\"queue\":{},",
                 "\"timing_sample_every\":{},",
                 "\"processing_samples\":{},\"processing_ns_total\":{},\"processing_ns_max\":{},",
                 "\"lock_wait_samples\":{},\"lock_wait_ns_total\":{},\"lock_wait_ns_max\":{},",
@@ -395,6 +431,14 @@ impl RelayState {
             h.rejected_room_capacity,
             h.rejected_rate,
             h.dropped_outbound,
+            h.voice_rooms,
+            h.voice_active_rooms,
+            h.voice_suspended_rooms,
+            h.voice_speakers,
+            h.voice_listeners,
+            h.voice_signal_failures,
+            h.voice_cleanups,
+            h.voice_cleanup_ns_max,
             h.uptime_sec,
             endings,
             h.queue.json(),
@@ -535,7 +579,9 @@ impl RelayState {
                     (Vec::new(), None)
                 };
                 if was_voice {
+                    let cleanup_started = Instant::now();
                     Self::reconcile_voice_room(inner, &old_voice_key, None, &mut voice_outgoing);
+                    Self::record_voice_cleanup(inner, cleanup_started);
                 }
                 (peers, Some(msg), s_peers, s_msg)
             }
@@ -657,6 +703,7 @@ impl RelayState {
                     Some((true, _)) => {}
                     Some((false, tx)) => {
                         g.rejected_rate += 1;
+                        g.voice_signal_failures += 1;
                         outgoing.push((tx, Message::Binary(Bytes::from_static(&[48u8, 5, 4]))));
                         g.dropped_outbound += send_outgoing(&outgoing);
                         return;
@@ -1595,6 +1642,12 @@ impl RelayState {
         }
     }
 
+    fn record_voice_cleanup(g: &mut RelayInner, started: Instant) {
+        let elapsed = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+        g.voice_cleanups = g.voice_cleanups.saturating_add(1);
+        g.voice_cleanup_ns_max = g.voice_cleanup_ns_max.max(elapsed);
+    }
+
     fn exit_voice_locked(
         g: &mut RelayInner,
         pid: u32,
@@ -1618,6 +1671,7 @@ impl RelayState {
         if !was_voice {
             return;
         }
+        let cleanup_started = Instant::now();
         if notify_self {
             let off_pkt = Self::build_voice_roster_frame(
                 "",
@@ -1631,6 +1685,7 @@ impl RelayState {
         }
         let exclude = if notify_self_avail { None } else { Some(pid) };
         Self::reconcile_voice_room(g, &old_key, exclude, outgoing);
+        Self::record_voice_cleanup(g, cleanup_started);
     }
 
     fn reconcile_voice_room(
@@ -1796,6 +1851,7 @@ impl RelayState {
                     )
                 };
                 if !joined {
+                    g.voice_signal_failures += 1;
                     outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
                     return;
                 }
@@ -1810,6 +1866,7 @@ impl RelayState {
                 if let Err(voice::VoiceError::PrivacyRestricted) =
                     voice::check_room_privacy(&target_key, relay_only)
                 {
+                    g.voice_signal_failures += 1;
                     outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 6]))));
                     return;
                 }
@@ -1855,6 +1912,7 @@ impl RelayState {
                 }
 
                 if let Err(err) = voice::change_mode(&mut members, "self", mode) {
+                    g.voice_signal_failures += 1;
                     let code = match err {
                         voice::VoiceError::NotMember => 1u8,
                         voice::VoiceError::RoomFull => 2u8,
@@ -1889,6 +1947,7 @@ impl RelayState {
             4 => {
                 // [48, 4, ...utf8_json]
                 let Ok(raw) = std::str::from_utf8(&data[2..]) else {
+                    g.voice_signal_failures += 1;
                     if let Some(c) = g.clients.get(&pid) {
                         outgoing.push((
                             c.tx.clone(),
@@ -1898,6 +1957,7 @@ impl RelayState {
                     return;
                 };
                 let Some(parsed) = voice::parse_and_validate_signal(raw) else {
+                    g.voice_signal_failures += 1;
                     if let Some(c) = g.clients.get(&pid) {
                         outgoing.push((
                             c.tx.clone(),
@@ -1919,19 +1979,23 @@ impl RelayState {
                     )
                 };
                 if !joined || sender_mode == voice::VoiceMode::Off {
+                    g.voice_signal_failures += 1;
                     outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
                     return;
                 }
                 let Some(sender_oid) = sender_oid else {
+                    g.voice_signal_failures += 1;
                     outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
                     return;
                 };
                 let Some(vr) = g.voice_rooms.get(&key) else {
+                    g.voice_signal_failures += 1;
                     outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 3]))));
                     return;
                 };
                 let meta = vr.meta.clone();
                 if meta.epoch != parsed.epoch {
+                    g.voice_signal_failures += 1;
                     outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 5]))));
                     return;
                 }
@@ -1969,6 +2033,7 @@ impl RelayState {
                     &sender_oid,
                     &parsed.peer,
                 ) {
+                    g.voice_signal_failures += 1;
                     outgoing.push((sender_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 3]))));
                     return;
                 }
@@ -1993,6 +2058,7 @@ impl RelayState {
                     (c.joined, c.tx.clone())
                 };
                 if !joined {
+                    g.voice_signal_failures += 1;
                     outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
                     return;
                 }
@@ -3843,12 +3909,24 @@ mod tests {
         }
 
         assert_eq!(state.inner.lock().unwrap().voice_rooms.len(), 50);
+        let snap_active = state.health();
+        assert_eq!(snap_active.voice_rooms, 50);
+        assert_eq!(snap_active.voice_active_rooms, 50);
+        assert_eq!(snap_active.voice_suspended_rooms, 0);
+        assert_eq!(snap_active.voice_speakers, 50);
+        assert_eq!(snap_active.voice_listeners, 950);
 
         // Leave all voice participants across all 50 rooms and verify zero leaked metadata
         for g in &guards {
             state.handle_binary(g.pid, &build_voice_join(0, false, ""));
         }
         assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+        let snap_after = state.health();
+        assert_eq!(snap_after.voice_rooms, 0);
+        assert_eq!(snap_after.voice_speakers, 0);
+        assert_eq!(snap_after.voice_listeners, 0);
+        assert_eq!(snap_after.voice_cleanups, 1000);
+        assert!(snap_after.voice_cleanup_ns_max > 0);
         drop(guards);
         assert!(state.inner.lock().unwrap().clients.is_empty());
     }

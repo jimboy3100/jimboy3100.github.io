@@ -1098,7 +1098,7 @@ if (!window.recovery) {
                                         altSock._lmAliasSentPid = 0;
                                     }
                                     if (altSock.readyState === 1) {
-                                        if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf) {
+                                        if (altRoomBufs[43] || altRoomBufs[44] || altSpfxBuf || voiceReadySocket === altSock) {
                                             if (wasAltFull)
                                                 emitSpfxDemote(altSock._lmConnGen || relayGen);
                                             if (altRoomBufs[43])
@@ -1120,6 +1120,7 @@ if (!window.recovery) {
                                         }
                                         else if (wasAltFull && altIdx === self.sockets.length - 1) {
                                             emitSpfxReset(altSock._lmConnGen || relayGen);
+                                            emitVoiceReset('transport', altSock._lmConnGen || relayGen);
                                             try {
                                                 if (altSock._lmRetryTimer !== null)
                                                     clearTimeout(altSock._lmRetryTimer);

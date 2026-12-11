@@ -17,7 +17,8 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
   When the existing auxiliary socket is promoted, the client replays its
   registration/state and requests a room snapshot using opcode 4. A reconnect
   uses the new connection's assigned identity; the client must not reuse
-  obsolete transport PIDs.
+  obsolete transport PIDs. Delta recovery preserves an open auxiliary socket
+  when voice or extras are active so active WebRTC voice does not drop.
 
 ### Legacy and Agile records
 
@@ -34,7 +35,7 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
 | 44 | Extended metadata (session tab identity and native skin; explicit skin clear supported), translated into rich server opcode 16 |
 | 45 | Waves and commander pings, with sender echo |
 | 46 | Server-scoped shop special effects; empty effect means clear |
-| 47 | Clan-room Agile commands: tactical/UI commands, moderator notices and invitations |
+| 47 | Clan-room Agile commands: tactical/UI commands, moderator notices, invitations, and media shortcuts (`13` image URL, `14` YouTube ID) |
 | 48 | Legend Voice room coordination and bounded WebRTC signaling (`1` membership, `2` roster, `3` availability, `4` ICE/SDP signal, `5` rejection, `6` ephemeral TURN config) |
 | 100 | Team chat, team commands and targeted DMs, with sender echo |
 | 246, 247 | Binary ping / pong |
@@ -122,6 +123,9 @@ authoritative state; ephemeral events are not guaranteed replay.
 | `connections`, `rooms` | Current registered connections and indexed rooms |
 | `rejected_per_ip`, `rejected_capacity`, `rejected_rate`, `rejected_room_capacity` | Cumulative rejection counts since process start |
 | `dropped_outbound` | Failed outbound enqueue attempts, not a confirmed count of user-visible missing messages |
+| `voice_rooms`, `voice_active_rooms`, `voice_suspended_rooms` | Current active and listener-only suspended voice room counts (zero room names or secrets) |
+| `voice_speakers`, `voice_listeners` | Current connected voice speakers and listen-only participants |
+| `voice_signal_failures`, `voice_cleanups`, `voice_cleanup_ns_max` | Cumulative voice rejection/signal failure count, exit/disconnect cleanup count, and max cleanup ns |
 | `uptime_sec` | Seconds since relay state initialization |
 | `timing_sample_every` | Nominal per-worker sampling interval for binary processing (64) |
 | `processing_samples`, `processing_ns_total`, `processing_ns_max` | Sample count, cumulative handler duration, and highest sampled duration, including synchronous dispatch |

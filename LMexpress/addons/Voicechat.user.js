@@ -2,7 +2,7 @@
 // @name         Agario Voice Chat Rooms
 // @namespace    Agar.io Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag
 // @version      2.3
-// @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen on talky.io) per server and password tag, for Vanilla and mods without a voice button. The same room as the Legend Mod voice button (Legend Mod has it already)
+// @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen on talky.io) per server and password tag, for Vanilla and mods without a built-in WebRTC voice room button.
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
 // @license      MIT
@@ -41,10 +41,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 // Start of script
-/* The room is the one the Legend Mod voice button opens (LMexpress/modules/boot/event-bindings.js,
- * #VoiceBtn): talky.io/<server token> without a password tag, talky.io/lm-<32 hex of
- * SHA-256(server token + "\n" + tag)> with one. On a Legend Mod page (agar.io/, agar.io/legendmod
- * with Legend Mod installed, play.html) that button is there and this script adds nothing. */
+/* Standalone optional talky.io room script for Vanilla Agar.io and external mods without built-in
+ * voice rooms: computes talky.io/<server token> or talky.io/lm-<32 hex of SHA-256(server token + "\n" + tag)>.
+ * Built-in Legend Mod voice (#VoiceBtn / #VoiceSpeakerBtn) uses in-page WebRTC over the Agile relay
+ * independently and never opens talky.io, so this userscript is not needed inside Legend Mod. */
 (function () {
     'use strict';
     /* the agar.io part of Legend Mod's server token (createServerToken in

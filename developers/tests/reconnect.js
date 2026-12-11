@@ -8537,6 +8537,178 @@ pending.push((async () => {
         p2.relay.close();
         check('#192 VR-01/02/04/05: open-mic ignores tab blur/hidden, [48,6] TURN enables public relay-only, roster confirms HUD, and failed peer recovers', unconfirmedBusy && tabSwitchUnmuted && confirmedSolid && autoTurnApplied && recoveredPeer && micOffClean, JSON.stringify({ unconfirmedBusy, tabSwitchUnmuted, confirmedSolid, autoTurnApplied, recoveredPeer, peers: fakePeersCreated.length, micOffClean }));
     })());
+    pending.push((async () => {
+        /* #192 VR-07 / #194 AGV-03: Unified Plan answerer (roster.self > peer.id) must bind incoming getTransceivers()[0]
+         * instead of calling addTransceiver(), set direction = 'sendrecv' and replaceTrack(track) before createAnswer(),
+         * and preserve track swap across mic off/on toggles. */
+        const uplanEvents = [];
+        let addTransceiverCalls = 0;
+        const uplanTrs = [];
+        const createdEls = [];
+        const buttonClicks = new Map();
+        const makeEl = (tag) => {
+            const el = {
+                tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                style: {}, children: [], attrs: new Map(),
+                autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
+                setAttribute(k, v) { this.attrs.set(k, v); },
+                getAttribute(k) { return this.attrs.get(k) ?? null; },
+                append(...nodes) { this.children.push(...nodes); },
+                appendChild(n) { this.children.push(n); return n; },
+                pause() { }, remove() { }, play: async () => { }, addEventListener(kind, fn) {
+                    if (kind === 'click')
+                        buttonClicks.set(this, () => fn({ preventDefault() { }, stopPropagation() { } }));
+                }
+            };
+            createdEls.push(el);
+            return el;
+        };
+        const fakeBody = makeEl('body');
+        const fakeTag = { value: '' };
+        const mic = makeEl('button');
+        mic.id = 'VoiceBtn';
+        const micIcon = makeEl('i');
+        micIcon.id = 'VoiceMicIcon';
+        const speaker = makeEl('button');
+        speaker.id = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i');
+        speakerIcon.id = 'VoiceSpeakerIcon';
+        const prefs = { voiceMicrophone: false, voiceSpeaker: true };
+        const uplanPcs = [];
+        class FakeUPlanPc {
+            constructor() {
+                this.iceConnectionState = 'new';
+                this.connectionState = 'new';
+                this.remoteDescription = null;
+                this.localDescription = null;
+                this.onicecandidate = null;
+                this.ontrack = null;
+                this.onconnectionstatechange = null;
+                this.oniceconnectionstatechange = null;
+                this.transceivers = [];
+                uplanPcs.push(this);
+            }
+            getTransceivers() { return this.transceivers; }
+            addTransceiver() {
+                addTransceiverCalls++;
+                const s = { track: null, replaceTrack: async (t) => { s.track = t; } };
+                return { direction: 'sendrecv', sender: s };
+            }
+            async setRemoteDescription(d) {
+                this.remoteDescription = d;
+                const tr = {
+                    _dir: 'recvonly',
+                    get direction() { return this._dir; },
+                    set direction(v) { this._dir = v; uplanEvents.push('dir:' + v); },
+                    sender: {
+                        track: null,
+                        replaceTrack: async (t) => {
+                            uplanEvents.push('replaceTrack:' + (t ? 'live' : 'null'));
+                            tr.sender.track = t;
+                        }
+                    }
+                };
+                uplanTrs.push(tr);
+                this.transceivers = [tr];
+            }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() {
+                uplanEvents.push('createAnswer');
+                return { type: 'answer', sdp: 'v=0' };
+            }
+            async setLocalDescription(d) {
+                this.localDescription = { ...d, toJSON: () => ({ type: d.type, sdp: d.sdp }) };
+            }
+            async addIceCandidate() { }
+            async getStats() { return new Map(); }
+            close() { }
+        }
+        const pU = page(false);
+        Object.assign(pU.win, {
+            RTCPeerConnection: FakeUPlanPc,
+            TextEncoder, TextDecoder, Promise, RangeError,
+            ogarioWS: pU.relay,
+            defaultmapsettings: prefs,
+            lmSettingSet(k, v) { prefs[k] = v; return true; },
+            lmUtil: { lsGet: () => null, lsSet() { } },
+            navigator: {
+                permissions: { query: async () => ({ state: 'granted' }) },
+                mediaDevices: {
+                    async getUserMedia() {
+                        const track = { readyState: 'live', enabled: true, onended: null, stop() { } };
+                        return { getTracks: () => [track], getAudioTracks: () => [track] };
+                    }
+                }
+            },
+            addEventListener() { }
+        });
+        Object.assign(pU.win.document, {
+            readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
+            getElementById: (id) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            createElement: makeEl,
+            addEventListener() { }
+        });
+        const s0 = pU.made[0];
+        pU.open(s0);
+        pU.recv(s0, '0092100000');
+        pU.relay.send(new Uint8Array([43, 2]).buffer);
+        const s3 = pU.made[1];
+        pU.open(s3);
+        pU.recv(s3, '0058000000');
+        pU.recv(s3, '01');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pU.win);
+        const turnBytes = new TextEncoder().encode(JSON.stringify({
+            urls: ['turns:api.legendmod.ml:5349?transport=tcp', 'turn:api.legendmod.ml:3478?transport=udp'],
+            username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm88',
+            credential: 'testHmacCred=',
+            expiresAt: Date.now() + 3600000
+        }));
+        const turnFrame = new Uint8Array(2 + turnBytes.length);
+        turnFrame[0] = 48;
+        turnFrame[1] = 6;
+        turnFrame.set(turnBytes, 2);
+        pU.recv(s3, Buffer.from(turnFrame).toString('hex'));
+        const press = (b) => buttonClicks.get(b)();
+        const mkRosterHex = (ep, rev, active, selfId, peers) => {
+            const payload = new TextEncoder().encode(JSON.stringify({ epoch: ep, revision: rev, self: selfId, active, phase: active ? 'active' : 'suspended', trusted: false, peers }));
+            const b = new Uint8Array(2 + payload.length);
+            b[0] = 48;
+            b[1] = 2;
+            b.set(payload, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        const mkSigHex = (obj) => {
+            const payload = new TextEncoder().encode(JSON.stringify(obj));
+            const b = new Uint8Array(2 + payload.length);
+            b[0] = 48;
+            b[1] = 4;
+            b.set(payload, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        pU.recv(s3, mkRosterHex('uplan1', 1, true, 'p3_9', [{ id: 'p3_2', mode: 'speak', nick: 'Offerer' }, { id: 'p3_9', mode: 'speak', nick: 'Answerer' }]));
+        await new Promise((r) => setTimeout(r, 10));
+        const noUpfrontAddTransceiver = addTransceiverCalls === 0 && uplanPcs.length > 0;
+        pU.recv(s3, mkSigHex({ epoch: 'uplan1', peer: 'p3_2', description: { type: 'offer', sdp: 'v=0' } }));
+        await new Promise((r) => setTimeout(r, 20));
+        const dirIdx = uplanEvents.indexOf('dir:sendrecv');
+        const repIdx = uplanEvents.indexOf('replaceTrack:live');
+        const ansIdx = uplanEvents.indexOf('createAnswer');
+        const rxTr = uplanTrs[0];
+        const boundBeforeAnswer = addTransceiverCalls === 0 && dirIdx >= 0 && repIdx >= 0 && ansIdx > dirIdx && ansIdx > repIdx &&
+            !!rxTr && rxTr.direction === 'sendrecv' && !!rxTr.sender.track &&
+            s3.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 48 && new DataView(b).getUint8(1) === 4 &&
+                JSON.parse(Buffer.from(new Uint8Array(b).slice(2)).toString('utf8')).description?.type === 'answer');
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        const clearedOnMicOff = !!rxTr && rxTr.sender.track === null && uplanEvents.includes('replaceTrack:null');
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        const restoredOnMicOn = !!rxTr && rxTr.sender.track !== null;
+        pU.relay.close();
+        check('#192 VR-07 / #194 AGV-03: Unified Plan answerer binds incoming transceiver without extra addTransceiver(), sets sendrecv+replaceTrack before createAnswer(), and swaps track on mic toggle', noUpfrontAddTransceiver && boundBeforeAnswer && clearedOnMicOff && restoredOnMicOn, JSON.stringify({ addTransceiverCalls, uplanEvents, noUpfrontAddTransceiver, boundBeforeAnswer, clearedOnMicOff, restoredOnMicOn }));
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,
@@ -9095,6 +9267,74 @@ pending.push((async () => {
             received[0].cmd === 6 && received[0].nick === 'AltSender' && received[0].payload === 'EU-London' &&
             received[1].cmd === 7 && received[1].nick === 'Fallback505' && received[1].payload === 'RU-Russia';
         check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating', lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk, JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, received }));
+    }
+    /* #194 AGV-04/05/07: Cold Agile-only startup without Delta + Delta recovery voice preservation */
+    {
+        class ColdSock {
+            constructor(u) {
+                this.readyState = 0;
+                this.OPEN = 1;
+                this.bufferedAmount = 0;
+                this.sent = [];
+                this.onopen = null;
+                this.onclose = null;
+                this.onerror = null;
+                this.onmessage = null;
+                this.url = u;
+            }
+            send(d) { this.sent.push(d); }
+            close() { this.readyState = 3; }
+        }
+        const runCold = (withVoiceReady) => {
+            let voiceReady = 0, voiceReset = 0;
+            const made = [];
+            const tm = {
+                setTimeout: () => 1, clearTimeout() { }, Date, Math, ArrayBuffer, DataView, Uint8Array, Object, String, Number, Error,
+                WebSocket: class extends ColdSock {
+                    constructor(u) { super(u); made.push(this); }
+                },
+                lmProtocolKey: () => 't', lmProtocolTabId: () => 'tab',
+                LM: { voice: { onRoomReady() { voiceReady++; }, onTransportReset() { voiceReset++; } } },
+                document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
+                get lmRelayAltUrl() { return () => 'wss://api.legendmod.ml/team-ws'; },
+                lmSessionType: () => 'live',
+                lmPpv7Codec: { read16() { return null; } }
+            };
+            tm.window = tm;
+            tm.self = tm;
+            const ctx = vm.createContext(tm);
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/standby-server.js'), 'utf8'), ctx);
+            const relay = vm.runInContext('new window.WebSocket("wss://chat.delt.io/ws")', ctx);
+            const s0 = made[0];
+            s0.readyState = 3;
+            s0.onclose && s0.onclose(); /* Delta unavailable on cold startup */
+            const s1 = made[1];
+            s1.readyState = 1;
+            s1.onopen && s1.onopen();
+            if (withVoiceReady) {
+                const u9 = new ArrayBuffer(12);
+                new DataView(u9).setUint8(0, 9);
+                relay.send(u9);
+            }
+            const p0 = new Uint8Array([0, 0xf5, 0x01, 0, 0]);
+            s1.onmessage && s1.onmessage({ data: p0.buffer });
+            const coldState = relay.getRelayState();
+            const chatBuf = new ArrayBuffer(12);
+            new DataView(chatBuf).setUint8(0, 100);
+            const chatOk = relay.canSendChat() && relay.sendChatNow(chatBuf);
+            const voiceReadyAfterCold = relay.canSendVoice();
+            const resetsBefore = voiceReset;
+            s0.readyState = 1;
+            s0.onopen && s0.onopen();
+            const d0 = new Uint8Array([0, 100, 0, 0, 0]);
+            s0.onmessage && s0.onmessage({ data: d0.buffer });
+            return { coldState, chatOk, voiceReadyAfterCold, voiceReady, resetsDuringRec: voiceReset - resetsBefore, s1State: s1.readyState, altFullAfter: !!relay._lmAltFullMode };
+        };
+        const rVoice = runCold(true), rIdle = runCold(false);
+        check('#194 AGV-04/05/07 cold Agile-only startup & Delta recovery voice survival vs idle reset', rVoice.coldState.mode === 'alt' && rVoice.coldState.roomRegistered && rVoice.coldState.playerID === 501 &&
+            rVoice.chatOk && rVoice.voiceReadyAfterCold && rVoice.voiceReady >= 1 &&
+            rVoice.s1State === 1 && !rVoice.altFullAfter && rVoice.resetsDuringRec === 0 &&
+            rIdle.s1State === 3 && !rIdle.altFullAfter && rIdle.resetsDuringRec >= 1, JSON.stringify({ rVoice, rIdle }));
     }
     /* #187 P0: End-to-end two-client (Player + Spectator) Rust failover & metadata synchronization test
      * with real standby-server.js + ppv7.js + app-ppv7.js + app-party-state.js + app-life-events.js + app-hud.js */

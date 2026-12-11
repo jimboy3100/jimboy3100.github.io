@@ -266,7 +266,7 @@
 
     interface MeshPeer {
         pc: RTCPeerConnection;
-        sender: RTCRtpSender;
+        sender: RTCRtpSender | null;
         audio: HTMLAudioElement;
         pending: RTCIceCandidateInit[];
         queue: VoiceWorkQueue;
@@ -602,6 +602,19 @@
                         if (!isCurrent() || self.peers.get(signal.peer) !== p) return;
                     }
                     if (expected === 'offer') {
+                        if (!p.sender && typeof pc.getTransceivers === 'function') {
+                            var rxTr = pc.getTransceivers()[0];
+                            if (rxTr) {
+                                try { rxTr.direction = 'sendrecv'; } catch (_d) { }
+                                p.sender = rxTr.sender || null;
+                            }
+                        }
+                        if (p.sender && typeof p.sender.replaceTrack === 'function') {
+                            await p.sender.replaceTrack(self.capture.track);
+                            if (!isCurrent() || self.peers.get(signal.peer) !== p) return;
+                        } else if (!p.sender && typeof pc.addTrack === 'function' && self.capture.track) {
+                            p.sender = pc.addTrack(self.capture.track);
+                        }
                         var answer = await pc.createAnswer();
                         if (!isCurrent() || self.peers.get(signal.peer) !== p) return;
                         await pc.setLocalDescription(answer);
@@ -651,7 +664,7 @@
             this.peers.forEach(function (p, id) {
                 if (!p.queue.enqueue(async function (isCurrent) {
                     if (!isCurrent() || self.peers.get(id) !== p) return;
-                    await p.sender.replaceTrack(track);
+                    if (p.sender) await p.sender.replaceTrack(track);
                 }, function () {
                     self.closePeer(id);
                 })) {
@@ -668,7 +681,10 @@
             audio.hidden = true;
             try { audio.setAttribute('playsinline', ''); } catch (_) { }
             if (document.body) document.body.append(audio);
-            var sender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+            var isOfferer = roster.self < info.id;
+            var sender: RTCRtpSender | null = isOfferer || typeof pc.getTransceivers !== 'function'
+                ? pc.addTransceiver('audio', { direction: 'sendrecv' }).sender
+                : null;
             var pref = this.peerPrefs.get(info.id) || { volume: 1, muted: false };
             var p: MeshPeer = {
                 pc: pc,
@@ -783,9 +799,9 @@
 
             p.queue.enqueue(async function (isCurrent) {
                 if (!isCurrent() || self.peers.get(info.id) !== p) return;
-                await sender.replaceTrack(self.capture.track);
+                if (p.sender) await p.sender.replaceTrack(self.capture.track);
                 if (!isCurrent() || self.peers.get(info.id) !== p) return;
-                if (roster.self < info.id) {
+                if (isOfferer) {
                     var offer = await pc.createOffer();
                     if (!isCurrent() || self.peers.get(info.id) !== p) return;
                     await pc.setLocalDescription(offer);
