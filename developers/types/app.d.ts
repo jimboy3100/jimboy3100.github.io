@@ -525,7 +525,7 @@ interface LmApplication {
     readAgileCommand?(view: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; spfxReset?: boolean | undefined; spfxDemote?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     /* 1 spawn, 2 death, 3 join */
     sendPlayerState(state: number): void;
-    sendPlayerSpawn(): void;
+    sendPlayerSpawn(newTeamLife?: boolean): void;
     sendPlayerDeath(): void;
     sendPlayerJoin(): void;
     sendPlayerData(offset: number, name: LmLastSentKey, str: string): void;

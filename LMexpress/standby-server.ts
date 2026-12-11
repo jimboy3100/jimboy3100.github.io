@@ -886,6 +886,12 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
                         }
+                        // A new full Agile connection did not have a PID during replay.
+                        // Restore the complete current owner record now that its PID exists.
+                        if (isAltSock && self._lmAltFullMode && this._lmAltFullActive && self.cached[20]) {
+                            var restoreAlt20 = packetForSocket(self.cached[20].buffer, this);
+                            if (restoreAlt20) try { this.send(restoreAlt20); } catch (e) { }
+                        }
                         if (isAltSock && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(this)) {
                             flushAltSpfx(this);
                         }
@@ -1305,6 +1311,22 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             if (opcode !== 43 && opcode !== 44 && !isLegacyPrimaryPacket(message)) return;
             if (opcode === 3) delete altRoomBufs[43];
+            // Individual metadata updates must also amend an existing complete replay
+            // record, or promotion would overwrite the new fields with the old opcode 20.
+            if ((opcode === 10 || opcode === 12 || opcode === 13 || opcode === 14) &&
+                self.cached[20] && (message.byteLength - 1) % 2 === 0 &&
+                typeof lmPpv7Codec !== 'undefined') {
+                var completeMeta = lmPpv7Codec.read20(self.cached[20]);
+                if (completeMeta) {
+                    var value = display(1, message);
+                    if (opcode === 10) completeMeta.nick = value;
+                    else if (opcode === 12) completeMeta.skinURL = value;
+                    else if (opcode === 13) completeMeta.customColor = value;
+                    else completeMeta.defaultColor = value;
+                    self.cached[20] = lmPpv7Codec.write20(completeMeta.id, completeMeta.nick,
+                        completeMeta.skinURL, completeMeta.customColor, completeMeta.defaultColor);
+                }
+            }
             switch (opcode) {
                 case 0:
                 case 5:

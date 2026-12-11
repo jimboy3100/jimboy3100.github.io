@@ -103,8 +103,8 @@
                 app.sendPartyData();
                 app._lmRelayRetries = 0;
                 /* after a reconnect the relay must learn we are alive again */
-                if (ogario.play)
-                    app.sendPlayerSpawn();
+                if (ogario.play || (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit'))
+                    app.sendPlayerSpawn(true);
                 /* a join made while the relay was down or connecting (app-play-entry.js onJoin): once */
                 if (typeof app._lmRelayJoinReady === 'function')
                     app._lmRelayJoinReady();
@@ -1104,15 +1104,15 @@
                 this.sendBuffer(view);
             }
         },
-        sendPlayerSpawn() {
+        sendPlayerSpawn(newTeamLife) {
             this._lmMetaSentKey = null;
-            // P1 respawning while another playing unit lives is not a new team life.
-            if (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit')
+            // A new relay socket or the first living secondary unit needs its own
+            // team spawn. P1 respawning while another unit lives does not.
+            if (!newTeamLife && typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit')
                 return;
             this.sendPlayerState(1);
         },
         sendPlayerDeath() {
-            this._lmMetaSentKey = null;
             if (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit')
                 return;
             this.sendPlayerState(2);
@@ -1285,7 +1285,7 @@
             var n = nick !== undefined ? nick : String(ogarcopythelb.nick || "");
             var s = skinURL !== undefined ? skinURL : String(ogarcopythelb.skinURL || "");
             var c = customColor !== undefined ? customColor : String(ogarcopythelb.color || "");
-            var p = playerColor !== undefined ? playerColor : String(ogario.playerColor || "");
+            var p = playerColor !== undefined ? playerColor : String(ogario.play ? ogario.playerColor || "" : "");
             return String(this.playerID || 0) + '\0' + String(this._lmRelaySockGen || 0) + '\0' +
                 String(this._lmSpawnGen || 0) + '\0' + n + '\0' + s + '\0' + c + '\0' + p;
         },
@@ -1294,18 +1294,20 @@
                 return false; /* practice arena: nothing for the team relay */
             var sock = this.socket;
             var relayReady = !(typeof this._lmRelayOpen === 'function' && sock && sock.isFake === true && !this._lmRelayOpen(sock));
+            // Keep the existing owner profile, even when only secondary units live.
+            // Their actual cell colours belong to their own profiles, not to P1.
+            var secondaryOnly = !ogario.play && typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit';
             if (!(this.isSocketOpen() ||
                 window.ogarioWS) ||
                 !relayReady ||
-                !ogario.play ||
-                !this.playerID ||
-                !ogario.playerColor) {
+                (!secondaryOnly && (!ogario.play || !ogario.playerColor)) ||
+                !this.playerID) {
                 return false;
             }
             var nick = String(ogarcopythelb.nick || "");
             var skinURL = String(ogarcopythelb.skinURL || "");
             var customColor = String(ogarcopythelb.color || "");
-            var playerColor = String(ogario.playerColor || "");
+            var playerColor = String(ogario.play ? ogario.playerColor || "" : "");
             var sent = this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor));
             if (sent && typeof this._lmMetaSyncKey === 'function') {
                 this._lmMetaSentKey = this._lmMetaSyncKey(nick, skinURL, customColor, playerColor);
@@ -1347,7 +1349,8 @@
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && this.socket._lmAltFullMode === true);
-                if (_isAltActive && ogario.play && ogario.playerColor &&
+                if ((_isAltActive || !ogario.play) && (ogario.play ? !!ogario.playerColor : otherAlive) &&
+                    typeof this.sendPlayerUpdate === 'function' &&
                     (!this._lmMetaSentKey || (typeof this._lmMetaSyncKey === 'function' && this._lmMetaSentKey !== this._lmMetaSyncKey()))) {
                     this.sendPlayerUpdate();
                 }
@@ -1376,7 +1379,7 @@
                 if (!LM.isLegendWorld) {
                     // 255 encodes an explicit invalid orientation (read16 decodes it as -1).
                     var qOut = Number.isInteger(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3 ? ownBgpi : 255;
-                    if (this._lmSentBgpi !== qOut && (qOut !== 255 || (this._lmSentBgpi >= 0 && this._lmSentBgpi <= 3))) {
+                    if (this._lmSentBgpi !== qOut && (qOut !== 255 || (typeof this._lmSentBgpi === "number" && this._lmSentBgpi >= 0 && this._lmSentBgpi <= 3))) {
                         var qv = this.createView(2);
                         qv.setUint8(0, 43);
                         qv.setUint8(1, qOut);
