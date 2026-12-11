@@ -29,6 +29,7 @@ import android.text.TextUtils;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -559,13 +560,13 @@ public class MainActivity extends Activity {
         popupWebView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                Uri u = req.getUrl();
+                Uri u = req != null ? req.getUrl() : null;
                 if (u != null && "accounts.google.com".equalsIgnoreCase(u.getHost())) {
                     openExternal(u);
                     closePopupWindow();
                     return true;
                 }
-                return false;
+                return handleNavigationUri(u, req == null || req.isForMainFrame());
             }
 
             @Override
@@ -594,17 +595,25 @@ public class MainActivity extends Activity {
     }
 
     private void closePopupWindow() {
-        if (popupWebView != null) {
+        AlertDialog dialog = popupDialog;
+        popupDialog = null;
+        if (dialog != null) {
             try {
-                popupWebView.destroy();
+                if (dialog.isShowing()) dialog.dismiss();
             } catch (Exception ignored) { }
-            popupWebView = null;
         }
-        if (popupDialog != null) {
+        WebView pop = popupWebView;
+        popupWebView = null;
+        if (pop != null) {
             try {
-                if (popupDialog.isShowing()) popupDialog.dismiss();
+                ViewParent parent = pop.getParent();
+                if (parent instanceof ViewGroup) {
+                    ((ViewGroup) parent).removeView(pop);
+                }
             } catch (Exception ignored) { }
-            popupDialog = null;
+            try {
+                pop.destroy();
+            } catch (Exception ignored) { }
         }
         CookieManager.getInstance().flush();
     }

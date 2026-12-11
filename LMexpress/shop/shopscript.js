@@ -143,7 +143,7 @@ function loadSpecialEffectSkin(_e) {
     if (skinPick != "") {
         var shopEntitled = window.application && typeof window.application._lmCanUseSpecialEffect === "function"
             ? window.application._lmCanUseSpecialEffect(skinPick)
-            : (($("#nick").val().includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
+            : ((String($("#nick").val() || "").includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
                 (skinPick == "Byzantium" || skinPick == "LegendHeroes" || skinPick == "LegendClan" || skinPick == "HappyNewYear" || skinPick == "ThanksGivings" || skinPick == "ChristmasTree" || skinPick == "SantaHat" || skinPick == "Flag4July")
                 || window.tempAnimatedCoolArray.includes(skinPick));
         if (shopEntitled) {

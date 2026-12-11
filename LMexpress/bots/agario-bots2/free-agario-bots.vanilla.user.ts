@@ -138,51 +138,83 @@ win.options = {
 try {
     const storedHotkeys = localStorage.getItem('nebula-hotkeys');
     if (storedHotkeys) {
-        const parsedHotkeys = JSON.parse(storedHotkeys) as Record<string, VanillaHotkey>;
-        if (parsedHotkeys && typeof parsedHotkeys === 'object') Object.assign(win.options.hotkeys, parsedHotkeys);
+        const parsedHotkeys = JSON.parse(storedHotkeys) as Record<string, unknown>;
+        if (parsedHotkeys && typeof parsedHotkeys === 'object') {
+            for (const name of Object.keys(win.options.hotkeys)) {
+                const candidate = parsedHotkeys[name] as Partial<VanillaHotkey> | undefined;
+                if (candidate && typeof candidate === 'object') {
+                    const target = win.options.hotkeys[name];
+                    if (typeof candidate.key === 'string') target.key = candidate.key.slice(0, 16);
+                    if (typeof candidate.keycode === 'number' && isFinite(candidate.keycode)) target.keycode = candidate.keycode;
+                }
+            }
+        }
     }
 } catch (_) { }
 try {
     const storedSettings = localStorage.getItem('nebula-settings');
     if (storedSettings) {
-        const parsedSettings = JSON.parse(storedSettings) as Record<string, VanillaSetting>;
-        if (parsedSettings && typeof parsedSettings === 'object') Object.assign(win.options.settings, parsedSettings);
+        const parsedSettings = JSON.parse(storedSettings) as Record<string, unknown>;
+        if (parsedSettings && typeof parsedSettings === 'object') {
+            for (const name of Object.keys(win.options.settings)) {
+                const candidate = parsedSettings[name] as Partial<VanillaSetting> | undefined;
+                if (candidate && typeof candidate === 'object' && typeof candidate.value === 'boolean') {
+                    win.options.settings[name].value = candidate.value;
+                }
+            }
+        }
     }
 } catch (_) { }
 win.changeKey = (name: string, event: KeyboardEvent): void => {
     event.preventDefault();
-    $(`#${name}`).val(event.key.toLocaleUpperCase());
+    if (!Object.prototype.hasOwnProperty.call(win.options.hotkeys, name)) return;
+    const keyLabel = typeof event.key === 'string' ? event.key.toLocaleUpperCase() : '';
+    const keyInput = inputById(name);
+    if (keyInput) keyInput.value = keyLabel;
     const key = win.options.hotkeys[name];
-    key["key"] = event.key.toLocaleUpperCase();
+    key["key"] = keyLabel;
     key["keycode"] = event.keyCode;
     win.checkDuplicates(name, event.keyCode);
     localStorage.setItem('nebula-hotkeys', JSON.stringify(win.options.hotkeys));
 };
 win.checkboxChange = (name: string): void => {
-    const setting = win.options.settings[name];
-    setting["value"] = inputById(name)!.checked;
+    if (!Object.prototype.hasOwnProperty.call(win.options.settings, name)) return;
+    const el = inputById(name);
+    if (!el) return;
+    win.options.settings[name]["value"] = el.checked;
     localStorage.setItem('nebula-settings', JSON.stringify(win.options.settings));
 };
 win.checkDuplicates = (keyname: string, keycode: number): void => {
-    for (const name in win.options.hotkeys) {
+    for (const name of Object.keys(win.options.hotkeys)) {
         const key = win.options.hotkeys[name];
         if (name == keyname) continue;
         if (keycode == key.keycode) {
             key.keycode = 0;
             key.key = "";
-            $(`#${name}`).val("");
+            const keyInput = inputById(name);
+            if (keyInput) keyInput.value = "";
         }
     }
 };
 win.setUpHotkeys = (): void => {
-    for (const name in win.options.hotkeys) {
+    const hotkeysEl = byId('hotkeys');
+    if (!hotkeysEl) return;
+    for (const name of Object.keys(win.options.hotkeys)) {
         const key = win.options.hotkeys[name];
-        const html =
-            `<div class="row" name="${name}">
-                        <span class="title">${key.text}</span>
-                        <input id="${name}" onkeydown="changeKey('${name}', event)" class="key" value="${key.key.toLocaleUpperCase()}">
-                    </div>`;
-        $("#hotkeys").append(html);
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.setAttribute('name', name);
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'title';
+        titleSpan.textContent = String(key.text || '');
+        const input = document.createElement('input');
+        input.id = name;
+        input.className = 'key';
+        input.value = String(key.key || '').toLocaleUpperCase();
+        input.addEventListener('keydown', (e: KeyboardEvent) => win.changeKey(name, e));
+        row.appendChild(titleSpan);
+        row.appendChild(input);
+        hotkeysEl.appendChild(row);
     }
 };
 win.getOption = (name: string): boolean => {
@@ -191,16 +223,25 @@ win.getOption = (name: string): boolean => {
     else return false;
 };
 win.setUpOptions = (): void => {
-    for (const name in win.options.settings) {
+    const settingsEl = byId('settings');
+    if (!settingsEl) return;
+    for (const name of Object.keys(win.options.settings)) {
         const option = win.options.settings[name];
-        const html =
-            `<div class="row" name="${name}">
-                        <span class="title">${option.text}</span>
-                        <input id=${name} onchange="checkboxChange('${name}')" class="checkbox" type="checkbox">
-                    </div>
-`;
-        $("#settings").append(html);
-        if (option["value"] == true) $(`#${name}`).click();
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.setAttribute('name', name);
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'title';
+        titleSpan.textContent = String(option.text || '');
+        const checkbox = document.createElement('input');
+        checkbox.id = name;
+        checkbox.className = 'checkbox';
+        checkbox.type = 'checkbox';
+        checkbox.addEventListener('change', () => win.checkboxChange(name));
+        row.appendChild(titleSpan);
+        row.appendChild(checkbox);
+        settingsEl.appendChild(row);
+        if (option["value"] == true) checkbox.click();
     }
 };
 
@@ -511,7 +552,8 @@ function setGUI(): void {
     const storedName = localStorage.getItem('localStoredBotsName');
     if (storedName !== null) {
         win.bots.name = storedName;
-        inputById('botsName')!.value = win.bots.name;
+        const nameEl = inputById('botsName');
+        if (nameEl) nameEl.value = win.bots.name;
     }
     const storedAmount = localStorage.getItem('localStoredBotsAmount');
     if (storedAmount !== null) {
@@ -722,40 +764,58 @@ function setGUIEvents(): void {
         $("#hotkeys").hide();
         $("#settings").show();
     });
-    byId('botsAmount')!.addEventListener('keypress', (e: KeyboardEvent) => {
-        e.preventDefault();
-    });
-    inputById('botsName')!.addEventListener('change', function(this: HTMLInputElement) {
-        win.bots.name = this.value;
-        localStorage.setItem('localStoredBotsName', win.bots.name);
-    });
-    inputById('botsAmount')!.addEventListener('change', function(this: HTMLInputElement) {
-        win.bots.amount = Number(this.value);
-        localStorage.setItem('localStoredBotsAmount', String(win.bots.amount));
-    });
-    byId('connect')!.addEventListener('click', () => {
-        if (!win.connection.ws || win.connection.ws.readyState !== WebSocket.OPEN) win.connection.connect();
-    });
-    byId('startBots')!.addEventListener('click', () => {
-        if (win.game.url && win.game.protocolVersion && win.game.clientVersion && !win.user.startedBots) {
-            win.partytoken = win.MC && typeof win.MC.getPartyToken === 'function' ? win.MC.getPartyToken() : '';
-            if (win.partytoken != "" && win.partytoken != null) {
-                if (win.bots.name && win.bots.amount && !byId('socialLoginContainer')) win.connection.send(win.buffers.startBots(win.game.url.split('?')[0], win.game.protocolVersion, win.game.clientVersion, win.user.isAlive, win.unescape(win.encodeURIComponent(win.bots.name)), win.bots.amount));
-                else alert('Bots name and amount are required before starting the bots, also you need to be logged in to your agar.io account in order to start the bots');
+    const botsAmtEl = inputById('botsAmount');
+    if (botsAmtEl) {
+        botsAmtEl.addEventListener('keypress', (e: KeyboardEvent) => {
+            e.preventDefault();
+        });
+        botsAmtEl.addEventListener('change', function(this: HTMLInputElement) {
+            win.bots.amount = Number(this.value);
+            localStorage.setItem('localStoredBotsAmount', String(win.bots.amount));
+        });
+    }
+    const botsNameEl = inputById('botsName');
+    if (botsNameEl) {
+        botsNameEl.addEventListener('change', function(this: HTMLInputElement) {
+            win.bots.name = this.value;
+            localStorage.setItem('localStoredBotsName', win.bots.name);
+        });
+    }
+    const connectBtn = byId('connect');
+    if (connectBtn) {
+        connectBtn.addEventListener('click', () => {
+            if (!win.connection.ws || win.connection.ws.readyState !== WebSocket.OPEN) win.connection.connect();
+        });
+    }
+    const startBtn = byId('startBots');
+    if (startBtn) {
+        startBtn.addEventListener('click', () => {
+            if (win.game.url && win.game.protocolVersion && win.game.clientVersion && !win.user.startedBots) {
+                win.partytoken = win.MC && typeof win.MC.getPartyToken === 'function' ? win.MC.getPartyToken() : '';
+                if (win.partytoken != "" && win.partytoken != null) {
+                    if (win.bots.name && win.bots.amount && !byId('socialLoginContainer')) win.connection.send(win.buffers.startBots(win.game.url.split('?')[0], win.game.protocolVersion, win.game.clientVersion, win.user.isAlive, win.unescape(win.encodeURIComponent(win.bots.name)), win.bots.amount));
+                    else alert('Bots name and amount are required before starting the bots, also you need to be logged in to your agar.io account in order to start the bots');
+                }
+                else {
+                    alert('Bots are designed for party');
+                }
             }
-            else {
-                alert('Bots are designed for party');
-            }
-        }
-    });
-    byId('stopBots')!.addEventListener('click', () => {
-        if (win.user.startedBots) win.connection.send(new Uint8Array([1]).buffer);
-    });
-    inputById('botsRemoteIP')!.addEventListener('change', function(this: HTMLInputElement) {
-        win.bots.remoteIP = this.value;
-        localStorage.setItem('localstoredBotsRemoteIP', win.bots.remoteIP);
-        win.SERVER_HOST = win.bots.remoteIP;
-    });
+        });
+    }
+    const stopBtn = byId('stopBots');
+    if (stopBtn) {
+        stopBtn.addEventListener('click', () => {
+            if (win.user.startedBots) win.connection.send(new Uint8Array([1]).buffer);
+        });
+    }
+    const botsRemoteIpEl = inputById('botsRemoteIP');
+    if (botsRemoteIpEl) {
+        botsRemoteIpEl.addEventListener('change', function(this: HTMLInputElement) {
+            win.bots.remoteIP = this.value;
+            localStorage.setItem('localstoredBotsRemoteIP', win.bots.remoteIP);
+            win.SERVER_HOST = win.bots.remoteIP;
+        });
+    }
 }
 
 function loadUI(): void {

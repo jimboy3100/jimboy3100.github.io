@@ -60,8 +60,7 @@ var PointQuadTree = (function () {
                 this.children.length = 0;
                 this.children = null;
             }
-            this.points.length = 0;
-            this.points = null;
+            this.points = [];
         } };
     function PointQuadTree(x, y, w, h, maxPoints) { this.root = new Node(x, y, w, h); this.maxPoints = maxPoints; }
     PointQuadTree.prototype = { clear: function () { this.root.clear(); }, insert: function (point) { if (!this.root.containsPoint(point))

@@ -7,7 +7,8 @@ final class WebViewController: UIViewController,
     WKUIDelegate,
     WKScriptMessageHandler,
     WKDownloadDelegate,
-    UIDocumentPickerDelegate {
+    UIDocumentPickerDelegate,
+    UIAdaptivePresentationControllerDelegate {
 
     private static let agarioURL = URL(string: "https://agar.io/")!
     private static let storagePrefix = "lmx_ext_"
@@ -31,6 +32,7 @@ final class WebViewController: UIViewController,
 
     private var pendingEntryURL: URL?
     private var activeDownloads: [ObjectIdentifier: URL] = [:]
+    private var activeExportDirs: [URL] = []
 
     private lazy var urlSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
@@ -77,8 +79,9 @@ final class WebViewController: UIViewController,
 
     private func setupWebView() {
         let ucc = WKUserContentController()
-        ucc.add(self, name: Self.bridgeHandlerName)
-        ucc.add(self, name: Self.nativeHandlerName)
+        let weakHandler = WeakScriptMessageHandler(self)
+        ucc.add(weakHandler, name: Self.bridgeHandlerName)
+        ucc.add(weakHandler, name: Self.nativeHandlerName)
 
         let nativeSource = buildNativeHelperScript()
         let nativeScript = WKUserScript(source: nativeSource, injectionTime: .atDocumentStart, forMainFrameOnly: true)
@@ -291,6 +294,7 @@ final class WebViewController: UIViewController,
     // MARK: - WKScriptMessageHandler (Strictly origin-checked to https://agar.io / www.agar.io main frame)
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.webView === self.webView else { return }
         guard message.frameInfo.isMainFrame else { return }
 
         let sec = message.frameInfo.securityOrigin
@@ -532,7 +536,7 @@ final class WebViewController: UIViewController,
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let url = webView.url else { return }
+        guard webView === self.webView, let url = webView.url else { return }
         hideGoogleLoginInPage()
         let host = url.host?.lowercased() ?? ""
         if host == "agar.io" || host == "www.agar.io" {
@@ -635,10 +639,16 @@ final class WebViewController: UIViewController,
 
         let nav = UINavigationController(rootViewController: vc)
         nav.modalPresentationStyle = .pageSheet
+        nav.presentationController?.delegate = self
         popupController = nav
         popupWebView = pop
         present(nav, animated: true)
         return pop
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        popupController = nil
+        popupWebView = nil
     }
 
     func webViewDidClose(_ webView: WKWebView) {
@@ -676,9 +686,15 @@ final class WebViewController: UIViewController,
         let key = ObjectIdentifier(download)
         guard let fileUrl = activeDownloads.removeValue(forKey: key) else { return }
         DispatchQueue.main.async { [weak self] in
+            guard let self = self else {
+                try? FileManager.default.removeItem(at: fileUrl.deletingLastPathComponent())
+                return
+            }
+            self.activeExportDirs.append(fileUrl.deletingLastPathComponent())
             let picker = UIDocumentPickerViewController(forExporting: [fileUrl], asCopy: true)
             picker.delegate = self
-            self?.present(picker, animated: true)
+            let presenter = self.presentedViewController ?? self
+            presenter.present(picker, animated: true)
         }
     }
 
@@ -689,16 +705,18 @@ final class WebViewController: UIViewController,
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        cleanupTempDownloads()
+        cleanupCompletedExportDirs()
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        cleanupTempDownloads()
+        cleanupCompletedExportDirs()
     }
 
-    private func cleanupTempDownloads() {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("lmx-downloads", isDirectory: true)
-        try? FileManager.default.removeItem(at: root)
+    private func cleanupCompletedExportDirs() {
+        for dir in activeExportDirs {
+            try? FileManager.default.removeItem(at: dir)
+        }
+        activeExportDirs.removeAll()
     }
 
     // MARK: - Host / URL Allowlists
@@ -742,6 +760,18 @@ final class WebViewController: UIViewController,
             return query == nil || query!.isEmpty
         }
         return false
+    }
+}
+
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
     }
 }
 

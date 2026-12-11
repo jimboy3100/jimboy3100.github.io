@@ -2,7 +2,7 @@
 // @ts-check
 //v0.13c
 window.tempModeratorSkin = "";
-if ($("#nick").val().includes('℄')) {
+if (String($("#nick").val() || "").includes('℄')) {
     window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="LegendHeroes" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan.png"></div>';
     window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="LegendClan" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan2.png"></div>';
     window.tempModeratorSkin += '<div class="skin-box"><img class="lazy" name="AbsolutVodka" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsAbsolutVodka.png"></div>';
