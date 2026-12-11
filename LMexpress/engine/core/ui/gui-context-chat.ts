@@ -729,16 +729,22 @@ function openContextMenu(evt: MouseEvent) {
     }
 }
 
+var _lmCtx4OpenTimer: ReturnType<typeof setTimeout> | null = null;
+
 /** @param {MouseEvent} evt */
 function openContextMenu4(evt: MouseEvent) {
-    if (/** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).value.includes('.github.io/')) {
+    var skinEl = /** @type {HTMLInputElement | null} */ ((document.getElementById("skin")) as HTMLInputElement | null);
+    if (skinEl && skinEl.value.includes('.github.io/')) {
         evt.preventDefault();
+        if (_lmCtx4OpenTimer !== null) { clearTimeout(_lmCtx4OpenTimer); _lmCtx4OpenTimer = null; }
         const time = menuLeft4.isOpen() ? 100 : 0;
         menuLeft4.hide();
-        setTimeout(() => {
+        var tid = setTimeout(() => {
+            if (_lmCtx4OpenTimer === tid) _lmCtx4OpenTimer = null;
             menuLeft4.show(evt.pageX, evt.pageY)
         }, time);
-        /** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).addEventListener('click', hideContextMenu4, false);
+        _lmCtx4OpenTimer = tid;
+        skinEl.addEventListener('click', hideContextMenu4, false);
     }
 }
 
@@ -751,8 +757,10 @@ function hideContextMenu(_evt?: Event) {
 
 /** @param {Event} [_evt] */
 function hideContextMenu4(_evt?: Event) {
+    if (_lmCtx4OpenTimer !== null) { clearTimeout(_lmCtx4OpenTimer); _lmCtx4OpenTimer = null; }
     menuLeft4.hide();
-    /** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).removeEventListener('click', hideContextMenu4);
+    var skinEl = /** @type {HTMLInputElement | null} */ ((document.getElementById("skin")) as HTMLInputElement | null);
+    if (skinEl) skinEl.removeEventListener('click', hideContextMenu4);
 }
 //Animated Skins
 /* Legacy animated PNG skins (animatedskins: nick -> { color, frames: [{ id, delay in s }] }, from

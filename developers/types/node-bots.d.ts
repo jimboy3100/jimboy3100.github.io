@@ -17,6 +17,7 @@ declare module 'ws' {
     }
     interface WsServerInstance {
         on(event: 'connection', listener: (ws: WsClientSocket) => void): WsServerInstance;
+        on(event: 'error', listener: (err: Error) => void): WsServerInstance;
     }
     interface WsConstructor {
         new (url: string, opts?: { origin?: string; handshakeTimeout?: number }): WsClientSocket;

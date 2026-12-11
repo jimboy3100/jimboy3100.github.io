@@ -73,6 +73,17 @@ const server = core.createServer({
     log: { good: tagged(logger.good), warn: tagged(logger.warn), error: tagged(logger.error) }
 });
 
+function isNewerVersion(current: string, remote: string): boolean {
+    const a = current.split('.').map((p) => parseInt(p, 10) || 0);
+    const b = remote.split('.').map((p) => parseInt(p, 10) || 0);
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+        const av = a[i] || 0, bv = b[i] || 0;
+        if (av !== bv) return bv > av;
+    }
+    return false;
+}
+
 async function checkUpdate(): Promise<void> {
     if (!config.server.update) {
         logger.error('[SERVER]: Update is false!');
@@ -90,7 +101,7 @@ async function checkUpdate(): Promise<void> {
         if (!requesterConfig || !requesterConfig.server || typeof requesterConfig.server.version !== 'string') {
             throw new Error('Missing update version');
         }
-        if (config.server.version < requesterConfig.server.version) {
+        if (isNewerVersion(config.server.version, requesterConfig.server.version)) {
             logger.warn('[SERVER]: A new update was found!');
             logger.warn('[SERVER]: Download -> https://jimboy3100.github.io/LMexpress/bots/agario-bots2');
         } else {
@@ -106,11 +117,16 @@ function start(port: number = config.server.port) {
     checkUpdate();
     logger.good(`[SERVER]: Running version ${config.server.version} on port ${port}`);
     const host = config.server.host || '127.0.0.1';
-    return new WebSocket.Server({
+    const wss = new WebSocket.Server({
         host,
         port,
         verifyClient: (info: { origin?: string }) => core.isAllowedOrigin(info.origin, config.server.allowNoOrigin === true)
     }).on('connection', server.onUserConnection);
+    wss.on('error', (err: Error) => {
+        logger.error('[SERVER]: WebSocket server error:', err.message);
+        process.exit(1);
+    });
+    return wss;
 }
 
 const exported = Object.assign({}, server, { isAllowedOrigin: core.isAllowedOrigin, start });

@@ -62,11 +62,16 @@ function start(port: number = PORT) {
     console.log('[SERVER] Server has started. Awaiting user connection...');
     // config.json server.host: 127.0.0.1 (this computer only) unless set; a VPS sets "0.0.0.0"
     const host = config.server.host || '127.0.0.1';
-    return new WebSocket.Server({
+    const wss = new WebSocket.Server({
         host,
         port,
         verifyClient: (info: { origin?: string }) => core.isAllowedOrigin(info.origin, config.server.allowNoOrigin === true)
     }).on('connection', server.onUserConnection);
+    wss.on('error', (err: Error) => {
+        console.error('[SERVER] WebSocket server error:', err.message);
+        process.exit(1);
+    });
+    return wss;
 }
 
 const exported = Object.assign({}, server, { isAllowedOrigin: core.isAllowedOrigin, start });

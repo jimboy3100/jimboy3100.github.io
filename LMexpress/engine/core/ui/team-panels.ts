@@ -141,12 +141,15 @@ function repeatSendingSpecialSkins() {
                 temp === "ThanksGivings" || temp === "ChristmasTree" || temp === "SantaHat" || temp === "Flag4July" ||
                 (window.tempAnimatedCoolArray && window.tempAnimatedCoolArray.includes(temp)));
         if (!entitled) return;
-        if (application.lastSentNick === "") application.lastSentNick = nick;
-        if (typeof application.setLocalSpecialEffect === "function") {
+        if (application && application.lastSentNick === "") application.lastSentNick = nick;
+        if (application && typeof application.setLocalSpecialEffect === "function") {
             application.setLocalSpecialEffect(temp);
         } else {
-            SpecialEffectPlayers[nick || application.lastSentNick] = temp;
-            animateCustomSkin(nick || application.lastSentNick, temp);
+            var targetNick = nick || (application && application.lastSentNick) || "";
+            if (targetNick) {
+                SpecialEffectPlayers[targetNick] = temp;
+                animateCustomSkin(targetNick, temp);
+            }
         }
     }
 }

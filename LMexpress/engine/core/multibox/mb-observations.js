@@ -124,6 +124,8 @@ function lmObsClearIndex() {
 /** @param {number} [limit] @returns {LmFmIndexProblem[]} */
 function lmFmInspectLiveIndexes(limit) {
     var LM = window.legendmod, out = [];
+    if (!LM)
+        return out;
     var cap = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(0, Math.min(1024, Math.floor(limit))) : 128;
     var seen = new Set(), ids = new Set(), cells = LM && LM.cells ? LM.cells : [];
     var add = function (kind, c) {
@@ -173,7 +175,7 @@ function lmFmInspectLiveIndexes(limit) {
             add('removed-in-live', c);
         if (c._cellsIdx !== i)
             add('wrong-slot', c);
-        if (LM.indexedCells[c.id] !== c)
+        if (!LM.indexedCells || LM.indexedCells[c.id] !== c)
             add('global-index', c);
         var s = c.spectator;
         if (typeof s === 'number' && s > 0) {

@@ -1534,7 +1534,7 @@
             if (focused) {
                 /* The list may be open: change the words only, never the order */
                 /** @type {Record<string, HTMLOptionElement>} */
-                var byValue = {};
+                var byValue = Object.create(null);
                 Array.prototype.forEach.call(select.options, function (option) {
                     byValue[option.value] = option;
                 });

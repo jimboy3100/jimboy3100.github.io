@@ -498,6 +498,7 @@
                 this.destroyed = false;
                 // Hung-socket deadline and consecutive connections lost before a spawn on them
                 this.deadlineTimeout = null;
+                this.errorCloseTimeout = null;
                 this.spawnedHere = false;
                 this.failures = 0;
                 this.lastCloseCode = 0;
@@ -577,7 +578,7 @@
             // Closes a hung socket (also one still connecting) without waiting for its close event.
             abandon(why) {
                 const ws = this.ws;
-                this.detachSocket();
+                this.detachSocket(true);
                 if (ws) {
                     try {
                         ws.close();
@@ -617,11 +618,17 @@
                 this.send(buffers.spawn(bots.name, token));
                 this.setDeadline(SPAWN_DEADLINE, 'no answer to spawn');
             }
-            detachSocket() {
+            detachSocket(keepErrorNoop = false) {
+                if (this.errorCloseTimeout) {
+                    clearTimeout(this.errorCloseTimeout);
+                    this.errorCloseTimeout = null;
+                }
                 if (this.ws) {
                     this.ws.onopen = null;
                     this.ws.onmessage = null;
-                    this.ws.onerror = null;
+                    /* Node ws@7 emits an unhandled 'error' EventEmitter event when closing a CONNECTING
+                     * socket during abortHandshake unless an error listener remains attached. */
+                    this.ws.onerror = keepErrorNoop ? (() => { }) : null;
                     this.ws.onclose = null;
                     this.ws = null;
                 }
@@ -634,7 +641,7 @@
                     this.reconnectTimeout = null;
                 }
                 const ws = this.ws;
-                this.detachSocket();
+                this.detachSocket(true);
                 this.reset();
                 if (ws) {
                     try {
@@ -737,9 +744,18 @@
             onerror() {
                 // close only the socket that failed, not a newer one after a reconnect
                 const ws = this.ws;
-                setTimeout(() => {
-                    if (ws && (ws.readyState === CONNECTING || ws.readyState === OPEN))
-                        ws.close();
+                if (this.errorCloseTimeout) {
+                    clearTimeout(this.errorCloseTimeout);
+                    this.errorCloseTimeout = null;
+                }
+                this.errorCloseTimeout = setTimeout(() => {
+                    this.errorCloseTimeout = null;
+                    if (ws && (ws.readyState === CONNECTING || ws.readyState === OPEN)) {
+                        try {
+                            ws.close();
+                        }
+                        catch (e) { }
+                    }
                 }, 1000);
             }
             onclose(event) {

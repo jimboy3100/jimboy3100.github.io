@@ -135,10 +135,20 @@ win.options = {
         }
     }
 };
-const storedHotkeys = localStorage.getItem('nebula-hotkeys');
-if (storedHotkeys) win.options.hotkeys = JSON.parse(storedHotkeys) as Record<string, VanillaHotkey>;
-const storedSettings = localStorage.getItem('nebula-settings');
-if (storedSettings) win.options.settings = JSON.parse(storedSettings) as Record<string, VanillaSetting>;
+try {
+    const storedHotkeys = localStorage.getItem('nebula-hotkeys');
+    if (storedHotkeys) {
+        const parsedHotkeys = JSON.parse(storedHotkeys) as Record<string, VanillaHotkey>;
+        if (parsedHotkeys && typeof parsedHotkeys === 'object') Object.assign(win.options.hotkeys, parsedHotkeys);
+    }
+} catch (_) { }
+try {
+    const storedSettings = localStorage.getItem('nebula-settings');
+    if (storedSettings) {
+        const parsedSettings = JSON.parse(storedSettings) as Record<string, VanillaSetting>;
+        if (parsedSettings && typeof parsedSettings === 'object') Object.assign(win.options.settings, parsedSettings);
+    }
+} catch (_) { }
 win.changeKey = (name: string, event: KeyboardEvent): void => {
     event.preventDefault();
     $(`#${name}`).val(event.key.toLocaleUpperCase());
@@ -278,6 +288,7 @@ win.connection = {
         buttonById('stopBots')!.disabled = false;
     },
     onmessage(message: MessageEvent<ArrayBuffer>): void {
+        if (!(message.data instanceof ArrayBuffer) || message.data.byteLength < 1) return;
         const dataView = new DataView(message.data);
         switch (dataView.getUint8(0)) {
             case 0:
@@ -372,7 +383,7 @@ function modifyCore(core: string): string {
             if(window.user.startedBots) window.connection.send(new Uint8Array([1]).buffer)
             window.game.url = $1
             window.user.isAlive = false
-            window.user.macroFeedInterval = null
+            if(window.user.macroFeedInterval){clearInterval(window.user.macroFeedInterval);window.user.macroFeedInterval=null;}
         `).replace(/(\w+)=~~\(\+\w+\[\w+\+\d+>>3]\+\s+\+\(\(\w+\[\w+\+\d+>>2]\|0\)-\(\(\w+\[\d+]\|0\)\/2\|0\)\|0\)\/\w+\);(\w+)=~~\(\+\w+\[\w+\+\d+>>3]\+\s+\+\(\(\w+\[\w+\+\d+>>2]\|0\)-\(\(\w+\[\d+]\|0\)\/2\|0\)\|0\)\/\w+\)/, `
             $&
             window.user.mouseX = $1 - window.user.offsetX
@@ -404,48 +415,57 @@ function setKeysEvents(): void {
     document.addEventListener('keydown', (e: KeyboardEvent) => {
         if (!byId('overlays')) {
             switch (e.keyCode) {
-                case win.options.hotkeys["BOTS_SPLIT_KEY"].keycode:
+                case win.options.hotkeys["BOTS_SPLIT_KEY"]?.keycode:
                     if (win.user.startedBots && win.user.isAlive) win.connection.send(new Uint8Array([2]).buffer);
                     break;
-                case win.options.hotkeys["BOTS_FEED_KEY"].keycode:
+                case win.options.hotkeys["BOTS_FEED_KEY"]?.keycode:
                     if (win.user.startedBots && win.user.isAlive) win.connection.send(new Uint8Array([3]).buffer);
                     break;
-                case win.options.hotkeys["BOTS_AI_KEY"].keycode:
+                case win.options.hotkeys["BOTS_AI_KEY"]?.keycode:
                     if (win.user.startedBots && win.user.isAlive) {
+                        const aiEl = byId('botsAI');
                         if (!win.bots.ai) {
-                            byId('botsAI')!.style.color = '#00C02E';
-                            byId('botsAI')!.innerText = 'Enabled';
+                            if (aiEl) { aiEl.style.color = '#00C02E'; aiEl.innerText = 'Enabled'; }
                             win.bots.ai = true;
                             win.connection.send(new Uint8Array([4, Number(win.bots.ai)]).buffer);
                         } else {
-                            byId('botsAI')!.style.color = '#DA0A00';
-                            byId('botsAI')!.innerText = 'Disabled';
+                            if (aiEl) { aiEl.style.color = '#DA0A00'; aiEl.innerText = 'Disabled'; }
                             win.bots.ai = false;
                             win.connection.send(new Uint8Array([4, Number(win.bots.ai)]).buffer);
                         }
                     }
                     break;
-                case win.options.hotkeys["MACRO_FEED_KEY"].keycode:
-                    if (!win.user.macroFeedInterval) {
-                        win.core!.eject();
-                        win.user.macroFeedInterval = setInterval(win.core!.eject, 80);
+                case win.options.hotkeys["MACRO_FEED_KEY"]?.keycode:
+                    if (!win.user.macroFeedInterval && win.core) {
+                        win.core.eject();
+                        win.user.macroFeedInterval = setInterval(() => { if (win.core) win.core.eject(); }, 80);
                     }
                     break;
-                case win.options.hotkeys["DOUBLE_SPLIT_KEY"].keycode:
-                    win.core!.split();
-                    setTimeout(win.core!.split, 40);
+                case win.options.hotkeys["DOUBLE_SPLIT_KEY"]?.keycode:
+                    if (win.core) {
+                        win.core.split();
+                        setTimeout(() => { if (win.core) win.core.split(); }, 40);
+                    }
                     break;
-                case win.options.hotkeys["SIXTEEN_SPLIT_KEY"].keycode:
-                    win.core!.split();
-                    setTimeout(win.core!.split, 40);
-                    setTimeout(win.core!.split, 80);
-                    setTimeout(win.core!.split, 120);
+                case win.options.hotkeys["SIXTEEN_SPLIT_KEY"]?.keycode:
+                    if (win.core) {
+                        win.core.split();
+                        setTimeout(() => { if (win.core) win.core.split(); }, 40);
+                        setTimeout(() => { if (win.core) win.core.split(); }, 80);
+                        setTimeout(() => { if (win.core) win.core.split(); }, 120);
+                    }
                     break;
             }
         }
     });
     document.addEventListener('keyup', (e: KeyboardEvent) => {
-        if (!byId('overlays') && e.keyCode === win.options.hotkeys["MACRO_FEED_KEY"].keycode && win.user.macroFeedInterval) {
+        if (e.keyCode === win.options.hotkeys["MACRO_FEED_KEY"]?.keycode && win.user.macroFeedInterval) {
+            clearInterval(win.user.macroFeedInterval);
+            win.user.macroFeedInterval = null;
+        }
+    });
+    window.addEventListener('blur', () => {
+        if (win.user.macroFeedInterval) {
             clearInterval(win.user.macroFeedInterval);
             win.user.macroFeedInterval = null;
         }
@@ -465,7 +485,8 @@ function setGUI(): void {
                           </div>
         </div>`;
     $("#mainui-play").append(menuhtml);
-    byId('advertisement')!.innerHTML = `
+    const adEl = byId('advertisement');
+    if (adEl) adEl.innerHTML = `
 <button id="botsPanel">Options</button>
         <h3 id="botsInfo">
             <a href="https://discord.gg/JUfpR9k" target="_blank">Free Agar.io Bots</a>
@@ -494,8 +515,14 @@ function setGUI(): void {
     }
     const storedAmount = localStorage.getItem('localStoredBotsAmount');
     if (storedAmount !== null) {
-        win.bots.amount = JSON.parse(storedAmount) as number;
-        inputById('botsAmount')!.value = String(win.bots.amount);
+        try {
+            const parsedAmount = JSON.parse(storedAmount) as number;
+            if (typeof parsedAmount === 'number' && isFinite(parsedAmount)) {
+                win.bots.amount = parsedAmount;
+                const amtEl = inputById('botsAmount');
+                if (amtEl) amtEl.value = String(win.bots.amount);
+            }
+        } catch (_) { }
     }
     let storedbotsRemoteIP = localStorage.getItem("localstoredBotsRemoteIP");
     if (storedbotsRemoteIP == null || storedbotsRemoteIP == "") {
@@ -509,8 +536,11 @@ function setGUI(): void {
 }
 
 function setGUIStyle(): void {
-    document.getElementsByTagName('head')[0].innerHTML += `
-        <style type="text/css">
+    const head = document.head || document.getElementsByTagName('head')[0];
+    if (!head) return;
+    const styleEl = document.createElement('style');
+    styleEl.type = 'text/css';
+    styleEl.textContent = `
 .menu-panel {
 	z-index: 1;
     border-radius: 5px;
@@ -673,8 +703,8 @@ function setGUIStyle(): void {
             #stopBots:active {
                 background-color: #9A1B00;
             }
-        </style>
     `;
+    head.appendChild(styleEl);
 }
 
 function setGUIEvents(): void {
@@ -708,7 +738,7 @@ function setGUIEvents(): void {
     });
     byId('startBots')!.addEventListener('click', () => {
         if (win.game.url && win.game.protocolVersion && win.game.clientVersion && !win.user.startedBots) {
-            win.partytoken = win.MC!.getPartyToken();
+            win.partytoken = win.MC && typeof win.MC.getPartyToken === 'function' ? win.MC.getPartyToken() : '';
             if (win.partytoken != "" && win.partytoken != null) {
                 if (win.bots.name && win.bots.amount && !byId('socialLoginContainer')) win.connection.send(win.buffers.startBots(win.game.url.split('?')[0], win.game.protocolVersion, win.game.clientVersion, win.user.isAlive, win.unescape(win.encodeURIComponent(win.bots.name)), win.bots.amount));
                 else alert('Bots name and amount are required before starting the bots, also you need to be logged in to your agar.io account in order to start the bots');

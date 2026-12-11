@@ -50,7 +50,7 @@ function lmSettingSet(key, value, why, save) {
 /* (#129 AP-07: autoplay no longer forces a display, LM_AUTOPLAY_DISPLAY: it decides on the server's
  * record of each cell, not on the drawn masses and names) */
 /* the held keys: who holds each, the value it forced and the player's value under it */
-var _lmSettingsHeld = {};
+var _lmSettingsHeld = Object.create(null);
 /* force the settings of map (keys of LM_SETTINGS_DEFAULTS; a value lmSettingValue refuses is left
  * out) for owner until lmSettingsClearOverrides(owner); the same map again changes nothing */
 function lmSettingsOverride(owner, map) {
@@ -97,7 +97,7 @@ function lmSettingsClearOverrides(owner) {
  * override, also when it equals the forced one (live === forced cannot tell that choice apart).
  * Used for the cell physics (#126), whose dropdown shows the player's choice. */
 function lmSettingsHeldChoice(key, value) {
-    var held = _lmSettingsHeld[key];
+    var held = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
     if (held)
         held.user = value;
 }
@@ -110,7 +110,7 @@ function lmSettingsHeldChoice(key, value) {
  * choice. */
 function lmSettingsHeldKeep(key, value) {
     var live = defaultmapsettings;
-    var k = key === 'jellyPhisycs' ? 'cellPhysicsMode' : key, held = _lmSettingsHeld[k];
+    var k = key === 'jellyPhisycs' ? 'cellPhysicsMode' : key, held = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, k) ? _lmSettingsHeld[k] : undefined;
     if (!held || live[k] !== held.forced)
         return false;
     if (k !== key)
@@ -148,6 +148,8 @@ function lmSettingsHeldSnapshot() {
 function lmSettingsHeldRestore(snap) {
     Object.keys(_lmSettingsHeld).forEach(function (k) { delete _lmSettingsHeld[k]; });
     Object.keys(snap).forEach(function (k) {
+        if (!Object.prototype.hasOwnProperty.call(snap, k))
+            return;
         var held = snap[k];
         if (held)
             _lmSettingsHeld[k] = { owner: held.owner, forced: held.forced, user: held.user };

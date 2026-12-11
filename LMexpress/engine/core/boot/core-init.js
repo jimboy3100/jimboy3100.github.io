@@ -139,8 +139,10 @@
             window.lastRecaptchaResponseToken = token;
             window.botscaptcha = false;
             //toastr.info('Captcha token sent to node.js', token)
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.botsCaptchaThanks'));
-            window.connectionBots.send(window.buffers.captchatoken(token));
+            if (window.connectionBots && typeof window.connectionBots.send === 'function' && window.buffers && typeof window.buffers.captchatoken === 'function') {
+                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.botsCaptchaThanks'));
+                window.connectionBots.send(window.buffers.captchatoken(token));
+            }
         },
         setClientVersion(version, strVersion) {
             LM.setClientVersion(version, strVersion);
@@ -476,7 +478,8 @@
             /* #canvas, not the first <canvas>: the background layer (pointer-events:none) is inserted before it. */
             if (!_lmBootStep('canvas context menu', function () {
                 window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
-                window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
+                if (window.canvasElem)
+                    window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
             }))
                 return;
             if (!_lmBootStep('skin context menu', function () { /* a page without #skin throws here, and _lmBootStep logs it */ /** @type {HTMLElement} */ (document.getElementById("skin")).addEventListener('contextmenu', openContextMenu4, false); }))

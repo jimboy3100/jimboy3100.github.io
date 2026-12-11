@@ -39,6 +39,17 @@ const server = core.createServer({
     socketOptions: { origin: 'https://agar.io', handshakeTimeout: 10000 },
     log: { good: tagged(logger.good), warn: tagged(logger.warn), error: tagged(logger.error) }
 });
+function isNewerVersion(current, remote) {
+    const a = current.split('.').map((p) => parseInt(p, 10) || 0);
+    const b = remote.split('.').map((p) => parseInt(p, 10) || 0);
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+        const av = a[i] || 0, bv = b[i] || 0;
+        if (av !== bv)
+            return bv > av;
+    }
+    return false;
+}
 async function checkUpdate() {
     if (!config.server.update) {
         logger.error('[SERVER]: Update is false!');
@@ -57,7 +68,7 @@ async function checkUpdate() {
         if (!requesterConfig || !requesterConfig.server || typeof requesterConfig.server.version !== 'string') {
             throw new Error('Missing update version');
         }
-        if (config.server.version < requesterConfig.server.version) {
+        if (isNewerVersion(config.server.version, requesterConfig.server.version)) {
             logger.warn('[SERVER]: A new update was found!');
             logger.warn('[SERVER]: Download -> https://jimboy3100.github.io/LMexpress/bots/agario-bots2');
         }
@@ -74,11 +85,16 @@ function start(port = config.server.port) {
     checkUpdate();
     logger.good(`[SERVER]: Running version ${config.server.version} on port ${port}`);
     const host = config.server.host || '127.0.0.1';
-    return new WebSocket.Server({
+    const wss = new WebSocket.Server({
         host,
         port,
         verifyClient: (info) => core.isAllowedOrigin(info.origin, config.server.allowNoOrigin === true)
     }).on('connection', server.onUserConnection);
+    wss.on('error', (err) => {
+        logger.error('[SERVER]: WebSocket server error:', err.message);
+        process.exit(1);
+    });
+    return wss;
 }
 const exported = Object.assign({}, server, { isAllowedOrigin: core.isAllowedOrigin, start });
 if (require.main === module)

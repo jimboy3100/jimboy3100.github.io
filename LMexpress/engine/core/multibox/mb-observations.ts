@@ -135,6 +135,7 @@ interface LmFmIndexProblem {
 /** @param {number} [limit] @returns {LmFmIndexProblem[]} */
 function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
     var LM = window.legendmod, out: LmFmIndexProblem[] = [];
+    if (!LM) return out;
     var cap = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(0, Math.min(1024, Math.floor(limit))) : 128;
     var seen = new Set<LmCell>(), ids = new Set<CellId>(), cells = LM && LM.cells ? LM.cells : [];
     var add = function (kind: LmFmIndexProblem['kind'], c: LmCell): void {
@@ -169,7 +170,7 @@ function lmFmInspectLiveIndexes(limit?: number): LmFmIndexProblem[] {
         ids.add(c.id);
         if (c.removed) add('removed-in-live', c);
         if (c._cellsIdx !== i) add('wrong-slot', c);
-        if (LM.indexedCells[c.id] !== c) add('global-index', c);
+        if (!LM.indexedCells || LM.indexedCells[c.id] !== c) add('global-index', c);
         var s = c.spectator;
         if (typeof s === 'number' && s > 0) {
             var set = _lmSrcObs.get(s);

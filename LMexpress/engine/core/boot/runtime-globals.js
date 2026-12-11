@@ -1009,9 +1009,14 @@ function deleteGamemode(temp, restoreLast) {
             var _lmNowLm = window.legendmod;
             if (_lmNowLm && (_lmNowLm.ws !== _lmArmedWs || _lmNowLm._connectSeq !== _lmArmedSeq))
                 return;
+            if ($('#region').val() !== 'Private')
+                return;
+            var gmEl = $('#gamemode')[0];
+            if (!gmEl)
+                return;
             $('#gamemode').val('5001');
             $('#gamemode option[value="5001"]').prop('selected', true);
-            $('#gamemode')[0].selectedIndex = 0; /* #gamemode is the <select> of play.html */
+            gmEl.selectedIndex = 0; /* #gamemode is the <select> of play.html */
             $('#gamemode').trigger('change');
         }, 100);
     $('#gamemode').off('change').on('change', /** @param {{ isTrigger?: unknown } | undefined} _lmGmEv jQuery's event (isTrigger: from .trigger / .change) */ function (_lmGmEv) {

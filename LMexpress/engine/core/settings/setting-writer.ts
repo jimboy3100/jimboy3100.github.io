@@ -34,7 +34,7 @@ function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: strin
 /* (#129 AP-07: autoplay no longer forces a display, LM_AUTOPLAY_DISPLAY: it decides on the server's
  * record of each cell, not on the drawn masses and names) */
 /* the held keys: who holds each, the value it forced and the player's value under it */
-var _lmSettingsHeld: Record<string, { owner: string; forced: unknown; user: unknown }> = {};
+var _lmSettingsHeld: Record<string, { owner: string; forced: unknown; user: unknown }> = Object.create(null) as Record<string, { owner: string; forced: unknown; user: unknown }>;
 /* force the settings of map (keys of LM_SETTINGS_DEFAULTS; a value lmSettingValue refuses is left
  * out) for owner until lmSettingsClearOverrides(owner); the same map again changes nothing */
 function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValues>>): void {
@@ -76,7 +76,7 @@ function lmSettingsClearOverrides(owner: string): void {
  * override, also when it equals the forced one (live === forced cannot tell that choice apart).
  * Used for the cell physics (#126), whose dropdown shows the player's choice. */
 function lmSettingsHeldChoice(key: string, value: unknown): void {
-    var held = _lmSettingsHeld[key];
+    var held = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
     if (held) held.user = value;
 }
 /* A stored value of the player (loadSettings: the sync pull; a settings history Restore) about to be
@@ -88,7 +88,7 @@ function lmSettingsHeldChoice(key: string, value: unknown): void {
  * choice. */
 function lmSettingsHeldKeep(key: string, value: unknown): boolean {
     var live = defaultmapsettings as LmSettingsByName;
-    var k = key === 'jellyPhisycs' ? 'cellPhysicsMode' : key, held = _lmSettingsHeld[k];
+    var k = key === 'jellyPhisycs' ? 'cellPhysicsMode' : key, held = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, k) ? _lmSettingsHeld[k] : undefined;
     if (!held || live[k] !== held.forced) return false;
     if (k !== key) return value === (held.user === 'jelly');
     if (value === held.forced) held.user = value;
@@ -120,6 +120,7 @@ function lmSettingsHeldSnapshot(): Record<string, { owner: string; forced: unkno
 function lmSettingsHeldRestore(snap: Record<string, { owner: string; forced: unknown; user: unknown }>): void {
     Object.keys(_lmSettingsHeld).forEach(function (k) { delete _lmSettingsHeld[k]; });
     Object.keys(snap).forEach(function (k) {
+        if (!Object.prototype.hasOwnProperty.call(snap, k)) return;
         var held = snap[k];
         if (held) _lmSettingsHeld[k] = { owner: held.owner, forced: held.forced, user: held.user };
     });
