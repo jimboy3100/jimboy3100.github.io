@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use futures_util::{SinkExt, StreamExt};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
@@ -31,6 +31,7 @@ const MAX_CONNECTION_TASKS: usize = MAX_CONNECTIONS + 256;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1452,16 +1453,16 @@ type ConnectionError = Box<dyn std::error::Error + Send + Sync>;
 
 // Peek without consuming the request; a fragmented health request remains
 // distinguishable from a WebSocket upgrade. The caller bounds negotiation.
-async fn is_health_request(stream: &TcpStream) -> std::io::Result<bool> {
+async fn health_request_len(stream: &TcpStream) -> std::io::Result<Option<usize>> {
     let mut buf = [0u8; 4096];
     loop {
         let n = stream.peek(&mut buf).await?;
         if n == 0 {
-            return Ok(false);
+            return Ok(None);
         }
         let head = &buf[..n];
         if !b"GET ".starts_with(head) && !head.starts_with(b"GET ") {
-            return Ok(false);
+            return Ok(None);
         }
         if let Some(line_end) = head.windows(2).position(|w| w == b"\r\n") {
             let line = std::str::from_utf8(&head[..line_end]).unwrap_or("");
@@ -1471,7 +1472,7 @@ async fn is_health_request(stream: &TcpStream) -> std::io::Result<bool> {
             if method != Some("GET")
                 || !matches!(path, Some("/health" | "/team-ws/health"))
             {
-                return Ok(false);
+                return Ok(None);
             }
             if let Some(end) = head.windows(4).position(|w| w == b"\r\n\r\n") {
                 let headers = String::from_utf8_lossy(&head[line_end + 2..end + 2]);
@@ -1481,11 +1482,11 @@ async fn is_health_request(stream: &TcpStream) -> std::io::Result<bool> {
                             && value.split(',').any(|v| v.trim().eq_ignore_ascii_case("websocket"))
                     })
                 });
-                return Ok(!is_ws);
+                return Ok(if is_ws { None } else { Some(end + 4) });
             }
         }
         if n == buf.len() {
-            return Ok(false);
+            return Ok(None);
         }
         // Peek does not consume partial bytes, so avoid a readiness busy-loop.
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1498,7 +1499,10 @@ async fn accept_connection(
     state: &Arc<RelayState>,
     tx: &mpsc::Sender<Message>,
 ) -> Result<Option<(WebSocketStream<TcpStream>, ClientGuard)>, ConnectionError> {
-    if is_health_request(&stream).await? {
+    if let Some(header_len) = health_request_len(&stream).await? {
+        // Consume the already-peeked HTTP header before closing the TCP stream.
+        let mut header = vec![0; header_len];
+        stream.read_exact(&mut header).await?;
         let body = state.health_json();
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
@@ -1548,7 +1552,7 @@ async fn accept_connection(
     )
     .await?;
 
-    let guard = registration.ok_or_else(|| std::io::Error::other("missing registration"))?;
+    let guard = registration.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "missing registration"))?;
     Ok(Some((ws_stream, guard)))
 }
 
@@ -1612,17 +1616,28 @@ async fn handle_tcp_connection(
             ConnectionEnd::QueueClosed
         };
         tokio::select! {
-            biased;
             _ = shutdown_requested(&mut stop) => ConnectionEnd::Shutdown,
             reason = reader => reason,
             reason = writer => reason,
         }
     };
 
-    // No new relay records are processed after termination. A broken or timed-out
-    // write must not be retried on an uncertain stream. Graceful paths flush close
-    // and allow the peer a bounded opportunity to acknowledge it.
-    if matches!(reason, ConnectionEnd::PeerClose | ConnectionEnd::Idle
+    // Stop new queue admissions. On service shutdown only, drain the existing
+    // queue as far as the shared bounded drain budget permits.
+    rx.close();
+    let drained = if reason == ConnectionEnd::Shutdown {
+        matches!(tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, async {
+            while let Some(msg) = rx.recv().await {
+                ws_sink.send(msg).await?;
+            }
+            Ok::<(), tokio_tungstenite::tungstenite::Error>(())
+        }).await, Ok(Ok(())))
+    } else {
+        true
+    };
+    // A broken or timed-out write must not be retried on an uncertain stream.
+    // Graceful paths flush close and allow a bounded peer acknowledgment.
+    if drained && matches!(reason, ConnectionEnd::PeerClose | ConnectionEnd::Idle
         | ConnectionEnd::Shutdown | ConnectionEnd::QueueClosed)
     {
         let _ = tokio::time::timeout(CLOSE_TIMEOUT, async {
@@ -1854,8 +1869,14 @@ mod tests {
         let f1 = read_bin(&mut ws).await;
         assert_eq!(f1, vec![1]);
 
+        ws.send(Message::Ping(Bytes::from_static(b"ping"))).await.unwrap();
+        let pong = tokio::time::timeout(Duration::from_secs(3), ws.next())
+            .await.unwrap().unwrap().unwrap();
+        assert_eq!(pong, Message::Pong(Bytes::from_static(b"ping")));
+
         let mut tcp = TcpStream::connect(addr).await.unwrap();
-        tcp.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        tcp.write_all(b"GET /he").await.unwrap();
+        tcp.write_all(b"alth HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .await
             .unwrap();
         let mut raw = Vec::new();
@@ -1863,6 +1884,7 @@ mod tests {
         let txt = String::from_utf8_lossy(&raw);
         assert!(txt.contains("HTTP/1.1 200 OK"), "unexpected health: {txt}");
         assert!(txt.contains("\"connections\":1"), "unexpected body: {txt}");
+        assert!(txt.contains("\"termination\":{"), "missing termination counters");
     }
 
     #[tokio::test]
@@ -2342,6 +2364,30 @@ mod tests {
         }).await.unwrap();
         let g = state.inner.lock().unwrap();
         assert!(g.clients.is_empty() && g.per_ip.is_empty());
+    }
+
+    #[tokio::test]
+    async fn registration_owner_releases_indexes_on_cancel() {
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let st = Arc::clone(&state);
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let (tx, _rx) = mpsc::channel(SEND_QUEUE_CAP);
+            let guard = st.try_register("127.0.0.1".parse().unwrap(), tx).unwrap();
+            st.handle_binary(guard.pid, &build_write9("srv", "cancel"));
+            ready_tx.send(()).unwrap();
+            std::future::pending::<()>().await;
+            drop(guard);
+        });
+        tokio::time::timeout(Duration::from_secs(3), ready_rx).await.unwrap().unwrap();
+        assert_eq!(state.health().connections, 1);
+        assert_eq!(state.health().rooms, 1);
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        let g = state.inner.lock().unwrap();
+        assert_eq!(g.active_connections, 0);
+        assert!(g.clients.is_empty() && g.per_ip.is_empty());
+        assert!(g.rooms.is_empty() && g.servers.is_empty());
     }
 
     #[tokio::test]

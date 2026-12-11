@@ -27,3 +27,9 @@ cargo test --release
 cargo build --release
 HOST=127.0.0.1 PORT=63053 ./target/release/lm-team-relay
 ```
+
+## Connection lifecycle and deployment checks
+
+The relay supervises accepted TCP tasks, including negotiation and closing sockets, with a bounded task allowance above the registered connection limit. Negotiation (including health handling) has a 10 s deadline, individual WebSocket writes have a 5 s deadline, idle detection remains 75 s, and close handling has a 2 s deadline. SIGINT/SIGTERM stop accepts, notify connections, allow up to 2 s for queued outbound records and up to 2 s for close handling, and abort remaining tasks after an 8 s supervisor drain budget. The registered connection owns its cleanup guard throughout. The health JSON retains existing fields and adds aggregate `termination` counters; these contain no message content or per-user data.
+
+The documented topology uses a loopback nginx upstream. A single explicitly trusted non-loopback proxy can be configured through `LM_TRUSTED_PROXY_IP` (an IP address). Configure the trusted proxy to replace forwarded client-address headers with the validated client address; do not pass arbitrary incoming client-address headers through. Confirm the nginx upgrade path, health paths, proxy timeout longer than the 75 s relay idle window, systemd stop timeout longer than the 8 s drain budget, and adequate descriptor limits before rolling out. These are configuration requirements, not a claim that the live VPS has been inspected. Keep deployed binary revision and configuration verification in an authorized environment.
