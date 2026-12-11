@@ -390,6 +390,7 @@ function loadPage(pageUrl: string, isLegendPage: boolean, saved?: unknown): void
     };
     const abortFetch = (): void => {
         fetchAborted = true;
+        if (wait) { clearTimeout(wait); wait = null; }
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         cleanupFetch();
     };
@@ -507,11 +508,12 @@ function writeLegendPage(html: string, source: string, boot: LmxExtBootCallbacks
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
     let settled = false, postWriteRoot: Element | null = null, postHideAttached = false;
-    const onPostHide = (): void => {
-        if (postHideAttached) {
-            postHideAttached = false;
-            try { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', onPostHide); } catch (e) { }
-        }
+    const onPostHide = (ev?: PageTransitionEvent): void => {
+        if (ev && ev.persisted) return;
+        settled = true;
+        clearTimeout(readinessTimer);
+        cleanupSignals();
+        cleanupPostHide();
         if (boot && boot.abortFetch) boot.abortFetch();
     };
     const cleanupPostHide = (): void => {

@@ -47,6 +47,7 @@ interface PerceptualOpts {
 }
 interface MinimalWebSocket {
     onopen: (() => void) | null;
+    onclose?: (() => void) | null;
     onerror: ((err: unknown) => void) | null;
     onmessage: ((ev: { data: string }) => void) | null;
     send(data: string): void;
@@ -205,26 +206,51 @@ async function chromeCells(rels: readonly string[], read: (p: string) => Buffer)
         if (!page || !page.webSocketDebuggerUrl) return null;
         const sock = new WsCtor(page.webSocketDebuggerUrl);
         ws = sock;
-        await new Promise<void>((res, rej) => { sock.onopen = () => res(); sock.onerror = rej; });
         let id = 0;
-        const pending = new Map<number, (val: ChromeEvalResult) => void>();
+        const pending = new Map<number, { res: (val: ChromeEvalResult) => void; rej: (err: Error) => void }>();
+        const rejectPending = (reason: string): void => {
+            if (!pending.size) return;
+            const err = new Error(reason);
+            pending.forEach((entry) => entry.rej(err));
+            pending.clear();
+        };
+        const onProcExit = (): void => rejectPending('Chrome exited during CDP evaluation');
+        proc.once('exit', onProcExit);
+        await new Promise<void>((res, rej) => {
+            sock.onopen = () => res();
+            sock.onerror = (err) => rej(err instanceof Error ? err : new Error('CDP WebSocket error'));
+            sock.onclose = () => rej(new Error('CDP WebSocket closed before open'));
+        });
+        sock.onclose = () => rejectPending('CDP WebSocket closed');
+        sock.onerror = () => rejectPending('CDP WebSocket error');
         sock.onmessage = (ev) => {
-            const m = JSON.parse(ev.data) as { id?: number; result?: ChromeEvalResult };
-            if (m.id && pending.has(m.id)) {
-                (pending.get(m.id) as (val: ChromeEvalResult) => void)(m.result || {});
+            let m: { id?: number; result?: ChromeEvalResult };
+            try {
+                m = JSON.parse(ev.data) as { id?: number; result?: ChromeEvalResult };
+            } catch (_e) {
+                return;
+            }
+            if (m && m.id && pending.has(m.id)) {
+                const entry = pending.get(m.id)!;
                 pending.delete(m.id);
+                entry.res(m.result || {});
             }
         };
-        const send = (method: string, params: Record<string, unknown>): Promise<ChromeEvalResult> => new Promise((res) => {
-            const i = ++id; pending.set(i, res); sock.send(JSON.stringify({ id: i, method, params }));
+        const send = (method: string, params: Record<string, unknown>): Promise<ChromeEvalResult> => new Promise((res, rej) => {
+            const i = ++id; pending.set(i, { res, rej }); sock.send(JSON.stringify({ id: i, method, params }));
         });
         const out = new Map<string, DecodedCells | null>();
         /* a few pictures at a time, so a slow one does not hold the rest */
-        for (let i = 0; i < rels.length; i += 8) {
-            const part = rels.slice(i, i + 8);
-            const got = await Promise.all(part.map((rel) => send('Runtime.evaluate', {
-                expression: '(' + PAGE_FN + ')(' + JSON.stringify(read(rel).toString('base64')) + ')', awaitPromise: true, returnByValue: true })));
-            part.forEach((rel, j) => { const r = got[j] && got[j].result; out.set(rel, r && r.value ? r.value : null); });
+        try {
+            for (let i = 0; i < rels.length; i += 8) {
+                const part = rels.slice(i, i + 8);
+                const got = await Promise.all(part.map((rel) => send('Runtime.evaluate', {
+                    expression: '(' + PAGE_FN + ')(' + JSON.stringify(read(rel).toString('base64')) + ')', awaitPromise: true, returnByValue: true })));
+                part.forEach((rel, j) => { const r = got[j] && got[j].result; out.set(rel, r && r.value ? r.value : null); });
+            }
+        } finally {
+            proc.removeListener('exit', onProcExit);
+            rejectPending('CDP session closed');
         }
         return out;
     } catch (e) {

@@ -523,7 +523,7 @@ impl RelayState {
                     (Vec::new(), None)
                 };
                 if was_voice {
-                    Self::reconcile_voice_room(inner, &old_voice_key, &mut voice_outgoing);
+                    Self::reconcile_voice_room(inner, &old_voice_key, None, &mut voice_outgoing);
                 }
                 (peers, Some(msg), s_peers, s_msg)
             }
@@ -719,18 +719,39 @@ impl RelayState {
                     if let Some([server_token, clan_tag, region, game_mode, party_token]) =
                         parse_write9(data)
                     {
-                        let (server_changed, voice_room_changed) = g
+                        let target_room = (server_token.clone(), clan_tag.clone());
+                        let cap_reject = g.clients.get(&pid).and_then(|c| {
+                            if c.joined
+                                && c.room != target_room
+                                && g.rooms
+                                    .get(&target_room)
+                                    .is_some_and(|members| members.len() >= MAX_ROOM_MEMBERS)
+                            {
+                                Some(c.tx.clone())
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(self_tx) = cap_reject {
+                            g.rejected_room_capacity += 1;
+                            self_tx.close();
+                            return;
+                        }
+                        let (was_joined, old_room, server_changed, party_changed, voice_room_changed) = g
                             .clients
                             .get(&pid)
                             .map(|c| (
+                                c.joined,
+                                c.room.clone(),
                                 c.server_token != server_token,
+                                c.party_token != party_token,
                                 c.server_token != server_token
                                     || c.clan_tag != clan_tag
                                     || c.party_token != party_token,
                             ))
-                            .unwrap_or((false, false));
+                            .unwrap_or((false, (String::new(), String::new()), false, false, false));
                         if voice_room_changed {
-                            Self::exit_voice_locked(&mut g, pid, true, &mut outgoing);
+                            Self::exit_voice_locked(&mut g, pid, true, false, &mut outgoing);
                         }
                         if let Some(c) = g.clients.get_mut(&pid) {
                             c.server_token = server_token.clone();
@@ -742,10 +763,13 @@ impl RelayState {
                         Self::switch_room(
                             &mut g,
                             pid,
-                            (server_token, clan_tag),
+                            target_room.clone(),
                             server_changed,
                             &mut outgoing,
                         );
+                        if was_joined && old_room == target_room && party_changed {
+                            Self::sync_same_room_party_voice_availability(&g, pid, &mut outgoing);
+                        }
                     }
                 }
                 10..=18 => {
@@ -753,18 +777,47 @@ impl RelayState {
                     if matches!(op, 11 | 15..=18) && s.encode_utf16().count() > MAX_ROOM_FIELD_UNITS {
                         return;
                     }
-                    let voice_field_changed = g
+                    if matches!(op, 11 | 16) {
+                        let cap_reject = g.clients.get(&pid).and_then(|c| {
+                            if !c.joined {
+                                return None;
+                            }
+                            let candidate = if op == 11 {
+                                (c.server_token.clone(), s.clone())
+                            } else {
+                                (s.clone(), c.clan_tag.clone())
+                            };
+                            if c.room != candidate
+                                && g.rooms
+                                    .get(&candidate)
+                                    .is_some_and(|members| members.len() >= MAX_ROOM_MEMBERS)
+                            {
+                                Some(c.tx.clone())
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(self_tx) = cap_reject {
+                            g.rejected_room_capacity += 1;
+                            self_tx.close();
+                            return;
+                        }
+                    }
+                    let (was_joined, voice_field_changed) = g
                         .clients
                         .get(&pid)
-                        .map(|c| match op {
-                            11 => c.clan_tag != s,
-                            15 => c.party_token != s,
-                            16 => c.server_token != s,
-                            _ => false,
+                        .map(|c| {
+                            let changed = match op {
+                                11 => c.clan_tag != s,
+                                15 => c.party_token != s,
+                                16 => c.server_token != s,
+                                _ => false,
+                            };
+                            (c.joined, changed)
                         })
-                        .unwrap_or(false);
+                        .unwrap_or((false, false));
                     if voice_field_changed {
-                        Self::exit_voice_locked(&mut g, pid, true, &mut outgoing);
+                        Self::exit_voice_locked(&mut g, pid, true, false, &mut outgoing);
                     }
                     let mut maybe_switch: Option<(RoomKey, bool)> = None;
                     let mut meta_update: Option<(RoomKey, Bytes)> = None;
@@ -841,6 +894,9 @@ impl RelayState {
                     }
                     if let Some((new_room, server_changed)) = maybe_switch {
                         Self::switch_room(&mut g, pid, new_room, server_changed, &mut outgoing);
+                    }
+                    if op == 15 && was_joined && voice_field_changed {
+                        Self::sync_same_room_party_voice_availability(&g, pid, &mut outgoing);
                     }
                 }
                 20 => {
@@ -1272,7 +1328,7 @@ impl RelayState {
         // before any new snapshot. This also repairs optimistic client clears.
         let mut snapshot = Vec::new();
         if was_joined {
-            Self::exit_voice_locked(g, pid, true, outgoing);
+            Self::exit_voice_locked(g, pid, true, false, outgoing);
             Self::append_room_departures(g, &old_room, pid, &mut snapshot);
             if old_room.0 != new_room.0 {
                 Self::append_effect_clears(g, &old_room.0, pid, &mut snapshot);
@@ -1472,10 +1528,42 @@ impl RelayState {
         }
     }
 
+    fn sync_same_room_party_voice_availability(
+        g: &RelayInner,
+        pid: u32,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
+    ) {
+        let Some(c) = g.clients.get(&pid) else {
+            return;
+        };
+        if !c.joined || c.voice_mode != voice::VoiceMode::Off {
+            return;
+        }
+        let mut frames = Vec::new();
+        Self::append_voice_availability(g, c, &mut frames);
+        if frames.is_empty() {
+            let key = (
+                c.server_token.clone(),
+                c.clan_tag.clone(),
+                c.party_token.clone(),
+                [0u8; 32],
+            );
+            frames.push(Message::Binary(Self::build_voice_avail_frame(
+                false,
+                0,
+                voice::is_trusted_room(&key),
+            )));
+        }
+        for f in frames {
+            outgoing.push((c.tx.clone(), f));
+        }
+    }
+
     fn exit_voice_locked(
         g: &mut RelayInner,
         pid: u32,
         notify_self: bool,
+        notify_self_avail: bool,
         outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         let (was_voice, old_key, self_tx) = {
@@ -1505,12 +1593,14 @@ impl RelayState {
             );
             outgoing.push((self_tx, Message::Binary(off_pkt)));
         }
-        Self::reconcile_voice_room(g, &old_key, outgoing);
+        let exclude = if notify_self_avail { None } else { Some(pid) };
+        Self::reconcile_voice_room(g, &old_key, exclude, outgoing);
     }
 
     fn reconcile_voice_room(
         g: &mut RelayInner,
         key: &voice::VoiceRoomKey,
+        exclude_avail_pid: Option<u32>,
         outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         let mut voice_ids: Vec<u32> = Vec::new();
@@ -1528,7 +1618,10 @@ impl RelayState {
                     && peer.voice_opaque_id.is_some()
                 {
                     voice_ids.push(id);
-                } else if key.3 == [0u8; 32] && peer.voice_mode == voice::VoiceMode::Off {
+                } else if key.3 == [0u8; 32]
+                    && peer.voice_mode == voice::VoiceMode::Off
+                    && exclude_avail_pid != Some(id)
+                {
                     other_ids.push(id);
                 }
             }
@@ -1672,7 +1765,7 @@ impl RelayState {
                 }
 
                 if mode == voice::VoiceMode::Off {
-                    Self::exit_voice_locked(g, pid, true, outgoing);
+                    Self::exit_voice_locked(g, pid, true, true, outgoing);
                     return;
                 }
 
@@ -1742,7 +1835,7 @@ impl RelayState {
                 // Exit the previous voice room only after target validation succeeds so a
                 // failed room switch never evicts the client from its current voice room.
                 if old_mode != voice::VoiceMode::Off && old_pass_hash != pass_hash {
-                    Self::exit_voice_locked(g, pid, false, outgoing);
+                    Self::exit_voice_locked(g, pid, false, false, outgoing);
                 }
 
                 let seq = g.next_voice_seq;
@@ -1755,7 +1848,7 @@ impl RelayState {
                     c.voice_pass_hash = pass_hash;
                     c.voice_relay_only = relay_only;
                 }
-                Self::reconcile_voice_room(g, &target_key, outgoing);
+                Self::reconcile_voice_room(g, &target_key, None, outgoing);
             }
             4 => {
                 // [48, 4, ...utf8_json]
@@ -3761,5 +3854,99 @@ mod tests {
         let g = state.inner.lock().unwrap();
         assert_eq!(g.clients[&a_pid].voice_mode, voice::VoiceMode::Speak);
         assert_eq!(g.clients[&a_pid].voice_pass_hash, prev_hash);
+    }
+
+    #[tokio::test]
+    async fn room_and_party_switch_does_not_leak_old_voice_availability_and_preserves_fields_on_cap_reject() {
+        async fn drain_bin(rx: &mut outbound::OutboundRx) -> Vec<Bytes> {
+            let mut out = Vec::new();
+            while let Ok(Some(Message::Binary(b))) =
+                tokio::time::timeout(Duration::from_millis(5), rx.recv()).await
+            {
+                out.push(b);
+            }
+            out
+        }
+
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let mut guards = Vec::new();
+        let mut rxs = Vec::new();
+        let full_room: RoomKey = ("srv_full".into(), "FULL".into());
+        for i in 0..MAX_ROOM_MEMBERS {
+            let ip: IpAddr = format!("10.9.{}.{}", i / 200, (i % 200) + 1).parse().unwrap();
+            let (tx, rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+            let g = state.try_register(ip, tx).unwrap();
+            state.handle_binary(g.pid, &build_write9("srv_full", "FULL"));
+            guards.push(g);
+            rxs.push(rx);
+        }
+        let room_a: RoomKey = ("srv_a".into(), "CLANA".into());
+        let (tx_host, mut rx_host) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let g_host = state.try_register("10.10.0.1".parse().unwrap(), tx_host).unwrap();
+        state.handle_binary(g_host.pid, &build_write9("srv_a", "CLANA"));
+        state.handle_binary(g_host.pid, &build_voice_join(2, false, ""));
+
+        let (tx_b, mut rx_b) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let g_b = state.try_register("10.10.0.2".parse().unwrap(), tx_b).unwrap();
+        state.handle_binary(g_b.pid, &build_write9("srv_a", "CLANA"));
+        state.handle_binary(g_b.pid, &build_voice_join(2, false, ""));
+        // Drain initial frames on B.
+        let _ = drain_bin(&mut rx_b).await;
+        let _ = drain_bin(&mut rx_host).await;
+
+        // 1. Capacity rejection via opcode 9 keeps client's voice active and preserves region/game_mode/party_token.
+        let (tx_cap, _rx_cap) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let g_cap = state.try_register("10.10.0.3".parse().unwrap(), tx_cap).unwrap();
+        state.handle_binary(g_cap.pid, &build_write9("srv_a", "CLANA"));
+        state.handle_binary(g_cap.pid, &build_voice_join(2, false, ""));
+        let mut pkt9_full = Vec::new();
+        pkt9_full.push(9u8);
+        for field in ["srv_full", "FULL", "RU-Moscow", ":teams", "party_rejected"] {
+            let units: Vec<u16> = field.encode_utf16().collect();
+            pkt9_full.push(units.len() as u8);
+            for u in units {
+                pkt9_full.extend_from_slice(&u.to_le_bytes());
+            }
+        }
+        state.handle_binary(g_cap.pid, &pkt9_full);
+        assert_eq!(state.health().rejected_room_capacity, 1);
+        {
+            let g = state.inner.lock().unwrap();
+            let rec = &g.clients[&g_cap.pid];
+            assert_eq!(rec.room, room_a);
+            assert_eq!(rec.party_token, "party");
+            assert_eq!(rec.voice_mode, voice::VoiceMode::Speak);
+            assert_eq!(g.rooms[&full_room].len(), MAX_ROOM_MEMBERS);
+        }
+        drop(g_cap);
+
+        // 2. Switching from open voice in "party" to passphrase room does NOT send stale open [48, 3] to B.
+        state.handle_binary(g_b.pid, &build_voice_join(2, false, "sec"));
+        let frames_sec = drain_bin(&mut rx_b).await;
+        assert!(!frames_sec.iter().any(|b| b.starts_with(&[48, 3])));
+
+        // 3. Rejoin open voice in "party", then switch party_token via opcode 15 -> B gets [48, 2] off + [48, 3, 0, 0, _] (never old [48, 3, 1, ...]).
+        state.handle_binary(g_b.pid, &build_voice_join(2, false, ""));
+        let _ = drain_bin(&mut rx_b).await;
+        let mut pkt15 = vec![15u8];
+        for u in "NEWPARTY".encode_utf16() {
+            pkt15.extend_from_slice(&u.to_le_bytes());
+        }
+        state.handle_binary(g_b.pid, &pkt15);
+        let frames = drain_bin(&mut rx_b).await;
+        assert!(frames.iter().any(|b| b.starts_with(&[48, 2])));
+        assert!(!frames.iter().any(|b| b.len() >= 3 && b[0] == 48 && b[1] == 3 && b[2] == 1));
+        assert!(frames.iter().any(|b| b.len() >= 3 && b[0] == 48 && b[1] == 3 && b[2] == 0));
+
+        // 4. Switching party_token back to "party" (where g_host has open voice active) pushes [48, 3, 1, 1, _].
+        let mut pkt15_back = vec![15u8];
+        for u in "party".encode_utf16() {
+            pkt15_back.extend_from_slice(&u.to_le_bytes());
+        }
+        state.handle_binary(g_b.pid, &pkt15_back);
+        let avail_back = drain_bin(&mut rx_b).await;
+        assert!(avail_back.iter().any(|b| b.len() >= 4 && b[0] == 48 && b[1] == 3 && b[2] == 1 && b[3] == 1));
+
+        drop((guards, rxs, g_host, g_b));
     }
 }

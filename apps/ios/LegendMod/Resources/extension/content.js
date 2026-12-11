@@ -964,6 +964,10 @@ function loadPage(pageUrl, isLegendPage, saved) {
     };
     const abortFetch = () => {
         fetchAborted = true;
+        if (wait) {
+            clearTimeout(wait);
+            wait = null;
+        }
         if (retryTimer) {
             clearTimeout(retryTimer);
             retryTimer = null;
@@ -1101,15 +1105,13 @@ function writeLegendPage(html, source, boot) {
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
     let settled = false, postWriteRoot = null, postHideAttached = false;
-    const onPostHide = () => {
-        if (postHideAttached) {
-            postHideAttached = false;
-            try {
-                if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function')
-                    window.removeEventListener('pagehide', onPostHide);
-            }
-            catch (e) { }
-        }
+    const onPostHide = (ev) => {
+        if (ev && ev.persisted)
+            return;
+        settled = true;
+        clearTimeout(readinessTimer);
+        cleanupSignals();
+        cleanupPostHide();
         if (boot && boot.abortFetch)
             boot.abortFetch();
     };

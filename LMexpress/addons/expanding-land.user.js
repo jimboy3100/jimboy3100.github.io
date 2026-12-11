@@ -207,7 +207,15 @@
         }
     }
     // ── Quad Split (key T) — 4 rapid splits ──
+    let quadSplitTimer = null;
+    function stopQuadSplit() {
+        if (quadSplitTimer) {
+            clearInterval(quadSplitTimer);
+            quadSplitTimer = null;
+        }
+    }
     function quadSplit() {
+        stopQuadSplit();
         let count = 0;
         const id = setInterval(function () {
             window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 32, key: ' ', which: 32 }));
@@ -217,8 +225,9 @@
             if (window.onkeyup)
                 window.onkeyup({ keyCode: 32 });
             if (++count >= 4)
-                clearInterval(id);
+                stopQuadSplit();
         }, 50);
+        quadSplitTimer = id;
     }
     // ── Freeze Cell (key S) — send mouse to center ──
     let frozen = false;
@@ -401,6 +410,8 @@
             panel.style.cssText = baseStyle + `
                 position: fixed; top: 8px; right: 8px;
             `;
+            if (!document.body)
+                return;
             document.body.appendChild(panel);
         }
         panel.innerHTML = `
@@ -448,10 +459,13 @@
             </div>
         `;
         // Close button handler
-        document.getElementById('io-panel-close').addEventListener('click', function () {
-            panel.style.display = 'none';
-            panelVisible = false;
-        });
+        const closeBtn = panel.querySelector('#io-panel-close');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function () {
+                panel.style.display = 'none';
+                panelVisible = false;
+            });
+        }
     }
     function updatePanel() {
         const u = (id, on) => {
@@ -470,9 +484,9 @@
     function releaseToolkitInputs() {
         keysHeld = {};
         stopRapidEject();
+        stopQuadSplit();
     }
-    window.addEventListener('blur', releaseToolkitInputs);
-    document.addEventListener('visibilitychange', function () {
+    const onElVisibilityChange = function () {
         if (document.hidden) {
             releaseToolkitInputs();
             stopFPSLoop();
@@ -483,9 +497,9 @@
             if (showFPS)
                 startFPSLoop();
         }
-    });
-    document.addEventListener('keydown', function (e) {
-        const key = e.key.toLowerCase();
+    };
+    const onElKeyDown = function (e) {
+        const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
         const code = e.keyCode || e.which;
         const target = e.target;
         const inInput = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
@@ -535,13 +549,17 @@
             }
         }
         keysHeld[code] = true;
-    });
-    document.addEventListener('keyup', function (e) {
+    };
+    const onElKeyUp = function (e) {
         const code = e.keyCode || e.which;
         keysHeld[code] = false;
-        if (e.key.toLowerCase() === 'e')
+        if (typeof e.key === 'string' && e.key.toLowerCase() === 'e')
             stopRapidEject();
-    });
+    };
+    window.addEventListener('blur', releaseToolkitInputs);
+    document.addEventListener('visibilitychange', onElVisibilityChange);
+    document.addEventListener('keydown', onElKeyDown);
+    document.addEventListener('keyup', onElKeyUp);
     // ── Quit protection (owned listener, never overwrites window.onbeforeunload) ──
     const elBeforeUnload = function (ev) {
         ev.preventDefault();
@@ -550,7 +568,26 @@
     };
     window.addEventListener('beforeunload', elBeforeUnload);
     // ── Agar.io Free Coin Collector ──
+    let coinCollectHandler = null;
+    let coinCollectInterval = null;
+    let coinCollectInitTimer = null;
+    function stopCoinCollector() {
+        if (coinCollectHandler) {
+            window.removeEventListener('login', coinCollectHandler);
+            window.removeEventListener('free_coins_timer', coinCollectHandler);
+            coinCollectHandler = null;
+        }
+        if (coinCollectInterval) {
+            clearInterval(coinCollectInterval);
+            coinCollectInterval = null;
+        }
+        if (coinCollectInitTimer) {
+            clearTimeout(coinCollectInitTimer);
+            coinCollectInitTimer = null;
+        }
+    }
     function startCoinCollector() {
+        stopCoinCollector();
         const collectCoins = () => {
             const app = window.agarApp;
             if (app && app.API) {
@@ -562,12 +599,19 @@
                 catch (e) { }
             }
         };
+        coinCollectHandler = collectCoins;
         window.addEventListener('login', collectCoins);
         window.addEventListener('free_coins_timer', collectCoins);
-        setInterval(collectCoins, 60000);
+        coinCollectInterval = setInterval(collectCoins, 60000);
         // Try immediately in case already logged in
-        setTimeout(collectCoins, 5000);
+        coinCollectInitTimer = setTimeout(() => {
+            coinCollectInitTimer = null;
+            collectCoins();
+        }, 5000);
     }
+    let discordSipTimer = null;
+    let bootPanelTimer = null;
+    let bootNickTimer = null;
     // ── Agar.io Discord SIP Poster ──
     // Posts server IP link to Discord webhooks (original by σмg ι ℓσνє уσυ!, published by Jimboy3100)
     function startDiscordSIP() {
@@ -666,6 +710,8 @@
                 fontFamily: 'Segoe UI, Arial, sans-serif',
                 boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
             });
+            if (!document.body)
+                return;
             div.textContent = msg;
             document.body.appendChild(div);
             setTimeout(() => div.remove(), 3000);
@@ -720,11 +766,11 @@
                 return null;
             const sharePass = safeLsGet('lmDiscordSharePass') !== '0';
             const nickEl = document.getElementById('nick');
-            const nick = (nickEl ? nickEl.value : '').trim() || 'Player';
+            const nick = (nickEl ? String(nickEl.value || '') : '').trim() || 'Player';
             const skinEl = document.getElementById('skin');
             const skin = safeHttpUrl(skinEl ? skinEl.value : '');
             const tagEl = document.getElementById('clantag');
-            const tag = sharePass && tagEl ? tagEl.value.trim() : '';
+            const tag = sharePass && tagEl ? String(tagEl.value || '').trim() : '';
             const link = tag ? activeLink + '&?pass=' + encodeURIComponent(tag) : activeLink;
             const regionEl = document.getElementById('region');
             const modeEl = document.getElementById('gamemode');
@@ -758,7 +804,10 @@
             });
         }
         // Inject button after game UI loads
-        setTimeout(function () {
+        if (discordSipTimer)
+            clearTimeout(discordSipTimer);
+        discordSipTimer = setTimeout(function () {
+            discordSipTimer = null;
             const msgOne = window.messageone;
             if (msgOne === '0' || msgOne === '1') {
                 generalChannel = safeLsGet('discwebhook1') || generalChannel;
@@ -850,9 +899,9 @@
             return;
         elInitialized = true;
         createFPSOverlay();
-        setTimeout(createPanel, 800);
+        bootPanelTimer = setTimeout(() => { bootPanelTimer = null; createPanel(); }, 800);
         startFPSLoop();
-        setTimeout(fillNickname, 2000);
+        bootNickTimer = setTimeout(() => { bootNickTimer = null; fillNickname(); }, 2000);
         if (host.includes('agar.io')) {
             startSkinObserver();
             startCoinCollector();
@@ -869,16 +918,39 @@
     }
     window.addEventListener('pagehide', function (ev) {
         releaseToolkitInputs();
+        stopFPSLoop();
+        if (freezeLoop) {
+            clearInterval(freezeLoop);
+            freezeLoop = null;
+        }
+        frozen = false;
+        if (respawnLoop) {
+            clearInterval(respawnLoop);
+            respawnLoop = null;
+        }
+        autoRespawn = false;
         if (!ev.persisted) {
-            stopFPSLoop();
-            if (freezeLoop) {
-                clearInterval(freezeLoop);
-                freezeLoop = null;
+            if (bootPanelTimer) {
+                clearTimeout(bootPanelTimer);
+                bootPanelTimer = null;
             }
-            if (respawnLoop) {
-                clearInterval(respawnLoop);
-                respawnLoop = null;
+            if (bootNickTimer) {
+                clearTimeout(bootNickTimer);
+                bootNickTimer = null;
             }
+            if (discordSipTimer) {
+                clearTimeout(discordSipTimer);
+                discordSipTimer = null;
+            }
+            stopCoinCollector();
+            if (skinObserver) {
+                skinObserver.disconnect();
+                skinObserver = null;
+            }
+            window.removeEventListener('blur', releaseToolkitInputs);
+            document.removeEventListener('visibilitychange', onElVisibilityChange);
+            document.removeEventListener('keydown', onElKeyDown);
+            document.removeEventListener('keyup', onElKeyUp);
             window.removeEventListener('beforeunload', elBeforeUnload);
             removeSkinUploader();
         }
@@ -898,6 +970,8 @@
             yellow: '#ffcc00', background: 'rgb(255,255,255)', text: '#000'
         }
     };
+    let skinObserver = null;
+    let skinDragCleanup = null;
     let skinSessionGen = 0;
     let skinSelectGen = 0;
     let skinOwnerCanvas = null;
@@ -926,6 +1000,10 @@
         }, 100);
     }
     function startSkinObserver() {
+        if (skinObserver) {
+            skinObserver.disconnect();
+            skinObserver = null;
+        }
         if (document.getElementById('skin-editor-canvas')) {
             initSkinUploader();
         }
@@ -953,12 +1031,13 @@
             }
         });
         if (document.body) {
+            skinObserver = obs;
             obs.observe(document.body, { childList: true, subtree: true });
         }
     }
     function initSkinUploader() {
         const canvas = document.getElementById('skin-editor-canvas');
-        if (!canvas || !canvas.isConnected)
+        if (!canvas || !canvas.isConnected || !document.body)
             return;
         if (skinOwnerCanvas === canvas && document.getElementById('lm-skin-uploader'))
             return;
@@ -978,6 +1057,10 @@
         skinSessionGen++;
         skinSelectGen++;
         skinOwnerCanvas = null;
+        if (skinDragCleanup) {
+            skinDragCleanup();
+            skinDragCleanup = null;
+        }
         cancelSkinTimers();
         const el = document.getElementById('lm-skin-uploader');
         if (el)
@@ -1260,12 +1343,13 @@
     function makeSkinDraggable(el, handle) {
         let x2 = 0, y2 = 0;
         handle.style.cursor = 'move';
-        handle.onmousedown = e => {
+        handle.addEventListener('mousedown', e => {
             e.preventDefault();
+            if (skinDragCleanup)
+                skinDragCleanup();
             x2 = e.clientX;
             y2 = e.clientY;
-            document.onmouseup = () => { document.onmouseup = null; document.onmousemove = null; };
-            document.onmousemove = ev => {
+            const onMove = (ev) => {
                 ev.preventDefault();
                 el.style.top = (el.offsetTop - (y2 - ev.clientY)) + 'px';
                 el.style.left = (el.offsetLeft - (x2 - ev.clientX)) + 'px';
@@ -1273,6 +1357,17 @@
                 x2 = ev.clientX;
                 y2 = ev.clientY;
             };
-        };
+            const stopDrag = () => {
+                document.removeEventListener('mouseup', stopDrag);
+                document.removeEventListener('mousemove', onMove);
+                window.removeEventListener('blur', stopDrag);
+                if (skinDragCleanup === stopDrag)
+                    skinDragCleanup = null;
+            };
+            skinDragCleanup = stopDrag;
+            document.addEventListener('mouseup', stopDrag);
+            document.addEventListener('mousemove', onMove);
+            window.addEventListener('blur', stopDrag);
+        });
     }
 })();
