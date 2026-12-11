@@ -366,8 +366,8 @@ if (!(window as LmStandbyWindow).recovery) {
             if (view.byteLength < 3 || view.getUint8(0) !== 47) return false;
             var cmdType = view.getUint8(1);
             var plen = view.getUint8(2);
-            var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 12) ? 255 : 64;
-            return cmdType >= 1 && cmdType <= 12 && plen <= maxPlen && view.byteLength === 3 + plen;
+            var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) ? 255 : 64;
+            return cmdType >= 1 && cmdType <= 14 && plen <= maxPlen && view.byteLength === 3 + plen;
         }
         function chatRouteSockets(): LmInnerSocket[] {
             if (_lmClosed || self._lmClosed) return [];

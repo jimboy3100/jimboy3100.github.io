@@ -72,6 +72,10 @@
                         window.application._lmAutoRespMenuT = null;
                     }
                     if (!keep && typeof application._lmResetAudioSession === 'function') application._lmResetAudioSession('flush');
+                    if (!keep && typeof application._lmDisposeChatMedia === 'function') {
+                        application._lmDisposeChatMedia(typeof document !== 'undefined' ? document.getElementById('toast-container') : null);
+                        application._lmDisposeChatMedia(typeof document !== 'undefined' ? document.getElementById('chat-box') : null);
+                    }
                 }
                 lmTimeAlive(this, -1);
                 if (this.socket !== flushSock || this._connectSeq !== flushSeq) return false;

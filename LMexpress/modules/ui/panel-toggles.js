@@ -29,30 +29,32 @@
      * Each panel: { flag: global variable name, sel: HUD jQuery selector }
      * "YES" = hidden, "NO" = visible (legacy convention from the original code)
      */
-    /** @type {Record<string, { flag: 'seticon' | 'setmessagecom' | 'setyt' | 'setscriptingcom', sel: string }>} */
+    /** @type {Record<string, { flag: 'seticon' | 'setmessagecom' | 'setyt' | 'setscriptingcom', sel: string, btn: string }>} */
     var PANELS = {
-        icon: { flag: 'seticon', sel: '#images-hud' },
-        msgcom: { flag: 'setmessagecom', sel: '#msgcommands-hud' },
-        yt: { flag: 'setyt', sel: '#yt-hud' },
-        scripting: { flag: 'setscriptingcom', sel: '#scripting-hud' }
+        icon: { flag: 'seticon', sel: '#images-hud', btn: '#Images' },
+        msgcom: { flag: 'setmessagecom', sel: '#msgcommands-hud', btn: '#SendCommands' },
+        yt: { flag: 'setyt', sel: '#yt-hud', btn: '#yout' },
+        scripting: { flag: 'setscriptingcom', sel: '#scripting-hud', btn: '#MiniScripts' }
     };
     var PANEL_NAMES = Object.keys(PANELS);
-    /** Show a panel (set flag = "NO", show element). */
+    /** Show a panel (set flag = "NO", show element, sync trigger state). */
     /** @param {string} name */
     function showPanel(name) {
         var p = PANELS[name];
         if (!p)
             return;
         $(p.sel).show();
+        $(p.btn).addClass('active').attr('aria-expanded', 'true');
         window[p.flag] = 'NO';
     }
-    /** Hide a panel (set flag = "YES", hide element). */
+    /** Hide a panel (set flag = "YES", hide element, sync trigger state). */
     /** @param {string} name */
     function hidePanel(name) {
         var p = PANELS[name];
         if (!p)
             return;
         $(p.sel).hide();
+        $(p.btn).removeClass('active').attr('aria-expanded', 'false');
         window[p.flag] = 'YES';
     }
     /**

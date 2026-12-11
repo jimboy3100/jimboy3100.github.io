@@ -33,10 +33,10 @@
             try { id = new URL(checkUrl).searchParams.get('v'); } catch (eYt) { }
         }
         if (!id) {
-            var m = checkUrl.match(/(?:youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{6,20})/);
+            var m = checkUrl.match(/(?:youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})(?:$|[?&#/])/);
             id = m ? m[1] : null;
         }
-        return /^[A-Za-z0-9_-]{6,20}$/.test(String(id || '')) ? id : null;
+        return /^[A-Za-z0-9_-]{11}$/.test(String(id || '')) ? id : null;
     }
 
     /** @param {string} value @param {RegExp} re */
@@ -47,6 +47,37 @@
     /** @param {unknown} value */
     function _lmSafeChatUrl(value: unknown) {
         return /^https?:\/\/[^\s"'<>`\\]+$/i.test(String(value || ''));
+    }
+
+    var SAFE_CHAT_IMG_RE = /^https?:\/\/(?:i\.(?:imgur|hizliresim)\.com\/\w{5,12}|i\.(?:ibb\.co|postimg\.cc)\/\w{5,12}\/[\w.-]{1,120})\.(?:jpg|jpeg|png|gif|webp)\??\d*$/i;
+    /** Canonical image URL allowed in chat/media slots (same host & extension rules as parseMessage). @param {unknown} value */
+    function _lmSafeChatImgUrl(value: unknown): string | null {
+        var s = String(value == null ? '' : value).trim();
+        if (!s || s.length > 255 || /[\s"'<>`\\]/.test(s)) return null;
+        var norm = s.replace(/^http:\/\//i, 'https://');
+        return SAFE_CHAT_IMG_RE.test(norm) ? norm : null;
+    }
+
+    var mediaSeenBuckets: Record<string, Map<string, number>> = { agile: new Map(), delta: new Map() };
+    function markMediaSeen(bucket: 'agile' | 'delta', senderNick: string, legacyBody: string) {
+        var map = mediaSeenBuckets[bucket]!;
+        var key = String(senderNick || '') + '\0' + String(legacyBody || '');
+        var now = Date.now();
+        map.delete(key);
+        map.set(key, now);
+        while (map.size > 100) {
+            var first = map.keys().next().value;
+            if (first === undefined) break;
+            map.delete(first);
+        }
+    }
+    function consumeMediaSeen(bucket: 'agile' | 'delta', senderNick: string, legacyBody: string): boolean {
+        var map = mediaSeenBuckets[bucket]!;
+        var key = String(senderNick || '') + '\0' + String(legacyBody || '');
+        var at = map.get(key);
+        if (at == null) return false;
+        map.delete(key);
+        return (Date.now() - at) <= 4000;
     }
 
     /* Links in chat lines (linkify, called by application._lmChatText): a plain http(s) link opens in a
@@ -562,7 +593,37 @@
         _lmAcceptServer(tServer, null, displayServer, serverPass);
     }
 
-    function receiveAgileCommand(cmdType: number, senderNick: string, payload?: string) {
+    function runMediaCommand(cmdType: number, senderNick: string, payload: string, senderPid?: number) {
+        var legacyBody = '';
+        if (cmdType === 13) {
+            var imgUrl = _lmSafeChatImgUrl(payload);
+            if (!imgUrl) return;
+            legacyBody = '[img]' + imgUrl + '[/img]';
+        } else if (cmdType === 14) {
+            var ytRaw = String(payload || '').trim();
+            var ytId = /^[A-Za-z0-9_-]{11}$/.test(ytRaw) ? ytRaw : _lmYoutubeId(ytRaw);
+            if (!ytId) return;
+            legacyBody = '[yt]' + ytId + '[/yt]';
+        } else {
+            return;
+        }
+        var appObj = window.application as (LmApplication & { _lmRenderingAgileMedia?: boolean }) | undefined;
+        if (!appObj || typeof appObj.displayChatMessage !== 'function') return;
+        var pid = senderPid != null ? senderPid : null;
+        if (pid != null && typeof appObj.isChatUserMuted === 'function' && appObj.isChatUserMuted(pid)) return;
+        if (typeof appObj.isChatNickMuted === 'function' && appObj.isChatNickMuted(pid, senderNick)) return;
+        if (consumeMediaSeen('delta', senderNick, legacyBody)) return;
+        markMediaSeen('agile', senderNick, legacyBody);
+        var now = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
+        appObj._lmRenderingAgileMedia = true;
+        try {
+            appObj.displayChatMessage(now, 101, pid, senderNick + ': ' + legacyBody, null, senderNick || null, true, false);
+        } finally {
+            appObj._lmRenderingAgileMedia = false;
+        }
+    }
+
+    function receiveAgileCommand(cmdType: number, senderNick: string, payload?: string, senderPid?: number) {
         if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return;
         var sender = String(senderNick || '');
         var data = String(payload || '');
@@ -579,6 +640,8 @@
             case 10: runYoutubeInvite(sender, data); break;
             case 11: runDiscordInvite(sender, data); break;
             case 12: runServerInvite(sender, data); break;
+            case 13:
+            case 14: runMediaCommand(cmdType, sender, data, senderPid); break;
         }
     }
 
@@ -822,7 +885,21 @@
             if (chatPending.length && !chatFlushTimer) chatFlushTimer = setTimeout(flushChatEmbeds, 50);
         }
 
+        function disposeRemovedNodes(mutations: ArrayLike<{ removedNodes?: ArrayLike<Node> }>) {
+            var appObj = window.application;
+            if (!appObj || typeof appObj._lmDisposeChatMedia !== 'function') return;
+            for (var i = 0; i < mutations.length; i++) {
+                var rem = mutations[i] && mutations[i]!.removedNodes;
+                if (!rem || !rem.length) continue;
+                for (var j = 0; j < rem.length; j++) {
+                    var rn = rem[j];
+                    if (rn && rn.nodeType === 1) appObj._lmDisposeChatMedia(rn);
+                }
+            }
+        }
+
         var toastObs = new MutationObserver(function (mutations) {
+            disposeRemovedNodes(mutations);
             processChatEmbeds(mutations, '.toast.toast-success');
         });
         /** @type {HTMLElement | null} */
@@ -844,6 +921,7 @@
             var chatBoxEl = document.getElementById('chat-box');
             if (chatBoxEl) {
                 new MutationObserver(function (mutations) {
+                    disposeRemovedNodes(mutations);
                     processChatEmbeds(mutations, '.message');
                 }).observe(chatBoxEl, { childList: true, subtree: true, characterData: true });
             }
@@ -858,6 +936,9 @@
     LM.chat.youtubeId          = _lmYoutubeId;
     LM.chat.hostIs             = _lmHostIs;
     LM.chat.safeChatUrl        = _lmSafeChatUrl;
+    LM.chat.safeChatImgUrl     = _lmSafeChatImgUrl;
+    LM.chat.markAgileMediaSeen = function (nick: string, body: string) { markMediaSeen('delta', nick, body); };
+    LM.chat.consumeAgileMediaSeen = function (nick: string, body: string) { return consumeMediaSeen('agile', nick, body); };
     LM.chat.linkify            = _lmChatLinkify;
     LM.chat.linkTarget         = _lmChatLinkTarget;
     LM.chat.joinFromChat       = _lmJoinFromChat;

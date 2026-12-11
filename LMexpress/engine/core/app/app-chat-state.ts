@@ -33,9 +33,16 @@
             this.clearChatHistory(false);
         },
         clearChatHistory(on) {
+            if (typeof this._lmDisposeChatMedia === 'function') {
+                this._lmDisposeChatMedia(document.getElementById('messages'));
+            }
             $('#messages').empty();
             if (this._lmChatRepeats) this._lmChatRepeats.clear();
             if (on) {
+                if (typeof this._lmDisposeChatMedia === 'function') {
+                    this._lmDisposeChatMedia(document.getElementById('toast-container'));
+                    this._lmDisposeChatMedia(document.getElementById('chat-box'));
+                }
                 toastr.clear();
                 if (defaultmapsettings.showChatBox) {
                     $('#chat-box .message').remove();
@@ -62,6 +69,10 @@
         setHideChat() {
             if (defaultmapsettings.hideChat) {
                 $('#message-box').hide();
+                if (typeof this._lmDisposeChatMedia === 'function') {
+                    this._lmDisposeChatMedia(document.getElementById('toast-container'));
+                    this._lmDisposeChatMedia(document.getElementById('chat-box'));
+                }
             }
             this.setShowChatBox();
         },
@@ -69,6 +80,9 @@
             if (!defaultmapsettings.hideChat && defaultmapsettings.showChatBox) {
                 $('#chat-box').show();
             } else {
+                if (typeof this._lmDisposeChatMedia === 'function') {
+                    this._lmDisposeChatMedia(document.getElementById('chat-box'));
+                }
                 $('#chat-box').hide();
             }
         },

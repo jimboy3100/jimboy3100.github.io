@@ -2302,8 +2302,9 @@
                  <iframe
                    width="100%"
                    style="aspect-ratio:16/9;border:0;border-radius:8px;overflow:hidden;"
-                   src="https://www.youtube.com/embed/${vid}?autoplay=1&mute=0&vq=tiny"
+                   src="https://www.youtube.com/embed/${vid}?autoplay=1&mute=0&rel=0&playsinline=1"
                    title="YouTube video player"
+                   referrerpolicy="strict-origin-when-cross-origin"
                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                    allowfullscreen></iframe>
                </div>

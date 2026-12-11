@@ -9058,10 +9058,12 @@ pending.push((async () => {
             app.sendAgileCommand(8, 'ALLY') && app.sendAgileCommand(9, longInviteUrl) &&
             app.sendAgileCommand(10, 'https://youtu.be/dQw4w9WgXcQ') &&
             app.sendAgileCommand(11, 'https://discord.gg/abc123') &&
-            app.sendAgileCommand(12, 'agar.io/?sip=wss://x.y:1');
+            app.sendAgileCommand(12, 'agar.io/?sip=wss://x.y:1') &&
+            app.sendAgileCommand(13, 'https://i.imgur.com/' + 'a'.repeat(180) + '.png') &&
+            app.sendAgileCommand(14, 'dQw4w9WgXcQ');
         p.relay.send(mkCmdOut(2, ''));
         const s1Cmds = s1.sent.slice(s1Before).map(hex);
-        const agileSentOk = allOk && s1Cmds.filter((h) => h.startsWith('2f')).length === 13 &&
+        const agileSentOk = allOk && s1Cmds.filter((h) => h.startsWith('2f')).length === 15 &&
             !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 47);
         /* R02 & R01 relay helpers: canSendChat / sendChatNow reject closed & backpressured sockets; hasLegacyDeltaPeers detects unaliased Delta peers */
         const chatBuf = new ArrayBuffer(12);

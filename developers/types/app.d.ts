@@ -117,6 +117,8 @@ interface LmApplication {
     isChatUserMuted(id: LmChatUserId | null): boolean;
     /* a line under a nick muteChatUser muted (_lmMutedNicks), never one of your own id */
     isChatNickMuted(id: LmChatUserId | null, nick: string): boolean;
+    _lmDisposeChatMedia?(root: unknown): void;
+    _lmRenderingAgileMedia?: boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */
     parseMessage(string: string): string;
     /* chat text as HTML: escaped, with emoticons when they are on (the text around a picture too) */

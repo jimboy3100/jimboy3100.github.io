@@ -1194,20 +1194,21 @@ impl RelayState {
                     }
                 }
                 47 => {
-                    // Clan-room agile tactical/admin/invite UI commands (#182 command migration):
-                    // Client sends [47][u8 cmd_type (1..=12)][u8 payload_len][UTF-8 payload]
-                    // cmd_type 1..=5, 8 (tag): max 64 bytes; cmd_type 9..=12 (invites): max 255 bytes;
+                    // Clan-room agile tactical/admin/invite/media UI commands (#182, #193):
+                    // Client sends [47][u8 cmd_type (1..=14)][u8 payload_len][UTF-8 payload]
+                    // cmd_type 1..=5, 8 (tag), 14 (YouTube ID): max 64 bytes;
+                    // cmd_type 9..=13 (invites & media image URL): max 255 bytes;
                     // cmd_type 6|7 (moderator notices): up to 255 bytes carrying "<region>\t<adminKey>"
                     // verified against LM_MODERATION_KEY and stripped before broadcast.
                     if data.len() < 3 {
                         return;
                     }
                     let cmd_type = data[1];
-                    if !(1..=12).contains(&cmd_type) {
+                    if !(1..=14).contains(&cmd_type) {
                         return;
                     }
                     let plen = data[2] as usize;
-                    let max_plen = if (6..=7).contains(&cmd_type) || (9..=12).contains(&cmd_type) {
+                    let max_plen = if (6..=7).contains(&cmd_type) || (9..=13).contains(&cmd_type) {
                         255
                     } else {
                         MAX_SPFX_BYTES
@@ -2200,7 +2201,7 @@ fn build_opcode47(
     payload: &str,
 ) -> Bytes {
     let nick_bytes = clamp_utf8_len(nick, MAX_SPFX_BYTES);
-    let max_payload = if (9..=12).contains(&cmd_type) { 255 } else { MAX_SPFX_BYTES };
+    let max_payload = if (9..=13).contains(&cmd_type) { 255 } else { MAX_SPFX_BYTES };
     let payload_bytes = clamp_utf8_len(payload, max_payload);
     let mut b = BytesMut::with_capacity(12 + nick_bytes.len() + payload_bytes.len());
     b.put_u8(47);
@@ -3243,11 +3244,11 @@ mod tests {
             .unwrap();
         tokio::time::sleep(Duration::from_millis(30)).await;
 
-        // Invalid cmd_type (0 or 13), bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
+        // Invalid cmd_type (0 or 15), bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
         a.send(Message::Binary(vec![47u8, 0u8, 0u8].into()))
             .await
             .unwrap();
-        a.send(Message::Binary(vec![47u8, 13u8, 0u8].into()))
+        a.send(Message::Binary(vec![47u8, 15u8, 0u8].into()))
             .await
             .unwrap();
         let mut oversized_tag = vec![47u8, 8u8, 65u8];
@@ -3306,6 +3307,28 @@ mod tests {
         let inlen = b_inv9[10] as usize;
         let iplen = b_inv9[11 + inlen] as usize;
         assert_eq!(&b_inv9[12 + inlen..12 + inlen + iplen], invite_url.as_bytes());
+
+        // Structured media commands 13..=14 (img <=255B, yt <=64B) broadcast in-room without truncation
+        let media_img = format!("https://i.imgur.com/{}.png", "a".repeat(120));
+        let mut med13 = vec![47u8, 13u8, media_img.len() as u8];
+        med13.extend_from_slice(media_img.as_bytes());
+        a.send(Message::Binary(med13.into())).await.unwrap();
+        let b_med13 = read_bin(&mut b).await;
+        assert_eq!(b_med13[0], 47);
+        assert_eq!(b_med13[9], 13);
+        let mnlen = b_med13[10] as usize;
+        let mplen = b_med13[11 + mnlen] as usize;
+        assert_eq!(&b_med13[12 + mnlen..12 + mnlen + mplen], media_img.as_bytes());
+
+        let mut med14 = vec![47u8, 14u8, 11u8];
+        med14.extend_from_slice(b"dQw4w9WgXcQ");
+        a.send(Message::Binary(med14.into())).await.unwrap();
+        let b_med14 = read_bin(&mut b).await;
+        assert_eq!(b_med14[0], 47);
+        assert_eq!(b_med14[9], 14);
+        let mn14 = b_med14[10] as usize;
+        let mp14 = b_med14[11 + mn14] as usize;
+        assert_eq!(&b_med14[12 + mn14..12 + mn14 + mp14], b"dQw4w9WgXcQ");
 
         let mut inv8 = vec![47u8, 8u8, 4u8];
         inv8.extend_from_slice(b"ALLY");

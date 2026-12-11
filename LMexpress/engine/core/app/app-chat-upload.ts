@@ -315,6 +315,25 @@
         isChatNickMuted(id, nick) {
             return id !== this.playerID && !!nick && !!(this._lmMutedNicks && this._lmMutedNicks.has(nick));
         },
+        /* Dispose any embedded media iframes inside removed/hidden chat toasts or rows (#193 SH-R03). */
+        _lmDisposeChatMedia(root) {
+            if (!root) return;
+            var items = typeof (root as { length?: number }).length === 'number' && !('nodeType' in (root as object))
+                ? Array.prototype.slice.call(root as ArrayLike<unknown>)
+                : [root];
+            for (var ri = 0; ri < items.length; ri++) {
+                var node = items[ri] as Element | null | undefined;
+                if (!node) continue;
+                var frames: ArrayLike<Element> = node.tagName && String(node.tagName).toUpperCase() === 'IFRAME'
+                    ? [node]
+                    : typeof node.querySelectorAll === 'function' ? node.querySelectorAll('iframe') : [];
+                for (var fi = 0; fi < frames.length; fi++) {
+                    var fr = frames[fi] as HTMLIFrameElement;
+                    try { fr.setAttribute('src', 'about:blank'); fr.src = 'about:blank'; } catch (_eSrc) { }
+                    try { if (fr.parentNode) fr.parentNode.removeChild(fr); } catch (_eRm) { }
+                }
+            }
+        },
         parseMessage(string) {
             /* a picture of the image hosts players share skins from: Imgur and Hizliresim
              * (i.<host>.com/<id>.<ext>), ImgBB (i.ibb.co/<id>/<name>.<ext>) and Postimages
@@ -342,7 +361,27 @@
                 return imgText + imgTag + (imgAfter ? this._lmChatText(imgAfter) : '');
             }
             var url = /\[yt\]([\w-]{11})\[\/yt\]/i;
-            if (url.test(string)) return defaultmapsettings.showChatVideos ? '<iframe type=\"text/html\" width=\"100%\" height=\"auto\" src=\"https://www.youtube.com/embed/' + /** @type {RegExpMatchArray} */ ((string.match(url)) as RegExpMatchArray)[1] + '?vq=tiny\" loading=\"lazy\" frameborder=\"0\"></iframe>' : '';
+            var ytM = string.match(url);
+            if (ytM && ytM.index !== undefined) {
+                var ytBefore = string.slice(0, ytM.index), ytAfter = string.slice(ytM.index + ytM[0].length);
+                var ytText = ytBefore ? this._lmChatText(ytBefore) : '';
+                if (!defaultmapsettings.showChatVideos) {
+                    var ytSep = ytBefore && ytAfter && !/\s$/.test(ytBefore) && !/^\s/.test(ytAfter) ? ' ' : '';
+                    return ytText + ytSep + (ytAfter ? this._lmChatText(ytAfter) : '');
+                }
+                var vid = ytM[1]!;
+                var watchLabel = typeof window !== 'undefined' && window && typeof window.lmT === 'function' ? window.lmT('modules.chat.watchYoutube') : 'Watch on YouTube';
+                if (!watchLabel || watchLabel === 'modules.chat.watchYoutube') watchLabel = 'Watch on YouTube';
+                var ytTag = '<span class="lm-chat-yt-box">' +
+                    '<span class="lm-chat-yt-wrap">' +
+                    '<iframe width="100%" height="150" src="https://www.youtube.com/embed/' + this.escapeHTML(vid) + '?rel=0&amp;playsinline=1" ' +
+                    'title="YouTube video player" referrerpolicy="strict-origin-when-cross-origin" ' +
+                    'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" ' +
+                    'allowfullscreen loading="lazy" frameborder="0"></iframe></span>' +
+                    '<a class="lm-chat-link lm-chat-yt-link" href="https://www.youtube.com/watch?v=' + this.escapeHTML(vid) + '" target="_blank" rel="noopener noreferrer">' + this.escapeHTML(watchLabel) + '</a>' +
+                    '</span>';
+                return ytText + ytTag + (ytAfter ? this._lmChatText(ytAfter) : '');
+            }
             return this._lmChatText(string);
         },
         /* chat text as HTML: escaped (escapeHTML), with emoticons when they are on; its links, party
@@ -393,6 +432,7 @@
         displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {
             /** @type {string | null} */
             var mcolor: string | null = ""
+            if (this._lmRenderingAgileMedia && defaultmapsettings.disableChat) return;
             /* Replay Studio rebuilds: this packet's line is still in the chat box (lmReplayChatCut) */
             if (window._lmReplayQuiet === 2) return;
             /* a line of a replay packet: its session and packet, so seeking back can take it out again */
@@ -501,6 +541,18 @@
                         }
                         return;
                     }
+                    if (_lmChatSource === 'team' && 101 === caseof && !this._lmRenderingAgileMedia &&
+                        /^\[(?:img|yt)\][\s\S]+\[\/(?:img|yt)\]$/i.test(String(rawText || '').trim()) &&
+                        window.LM && window.LM.chat) {
+                        var _lmMediaBody = String(rawText || '').trim();
+                        if (typeof window.LM.chat.consumeAgileMediaSeen === 'function' &&
+                            window.LM.chat.consumeAgileMediaSeen(rawNick, _lmMediaBody)) {
+                            return;
+                        }
+                        if (typeof window.LM.chat.markAgileMediaSeen === 'function') {
+                            window.LM.chat.markAgileMediaSeen(rawNick, _lmMediaBody);
+                        }
+                    }
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
                     }
@@ -587,7 +639,11 @@
                             /* the row a repeat of this line counts on */
                             (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
-                            $('#chat-box .message').slice(0, -200).remove(),
+                            (function () {
+                                var drop = $('#chat-box .message').slice(0, -200);
+                                if (typeof application._lmDisposeChatMedia === 'function') application._lmDisposeChatMedia(drop);
+                                drop.remove();
+                            })(),
                             $('#chat-box').perfectScrollbar('update'),
                             /* stop(): one 500 ms animation was queued per message, so a burst scrolled for seconds */
                             (_lmAtBottom ? $('#chat-box').stop(true).animate({
@@ -651,7 +707,11 @@
                             /* the row a repeat of this command counts on */
                             (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
-                            $('#chat-box .message').slice(0, -200).remove(),
+                            (function () {
+                                var drop = $('#chat-box .message').slice(0, -200);
+                                if (typeof application._lmDisposeChatMedia === 'function') application._lmDisposeChatMedia(drop);
+                                drop.remove();
+                            })(),
                             $('#chat-box').perfectScrollbar('update'),
                             /* stop(): one 500 ms animation was queued per message, so a burst scrolled for seconds */
                             (_lmAtBottom ? $('#chat-box').stop(true).animate({

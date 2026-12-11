@@ -629,13 +629,16 @@ interface LmChatModule {
     youtubeId?: (url: string) => string | null;
     hostIs?: (value: string, re: RegExp) => boolean;
     safeChatUrl?: (value: unknown) => boolean;
+    safeChatImgUrl?: (value: unknown) => string | null;
+    markAgileMediaSeen?: (nick: string, legacyBody: string) => void;
+    consumeAgileMediaSeen?: (nick: string, legacyBody: string) => boolean;
     /* a chat line as HTML with its links (plain: escape + emoticons of the other parts), what a link
      * text is, and the click of a join link (asks first; true when it asked) */
     linkify?: (raw: unknown, plain?: (s: string) => string) => string;
     linkTarget?: (text: unknown) => ({ kind: 'url', href: string } | { kind: 'party', token: string } | { kind: 'server', token: string, pass: string }) | null;
     joinFromChat?: (text: unknown) => boolean;
     handleCommand?: (MSGCOMMANDS: string, MSGNICK: string, MSGEL: { length: number, remove(): unknown } | null | undefined, trusted?: boolean) => void;
-    receiveAgileCommand?: (cmdType: number, senderNick: string, payload?: string) => void;
+    receiveAgileCommand?: (cmdType: number, senderNick: string, payload?: string, senderPid?: number) => void;
     isLegendExpress?: () => 'True' | 'False';
     parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */
     universalChatFix?: () => void;
@@ -645,8 +648,8 @@ interface LmChatModule {
     emphasisChat?: () => void;
     /* chat/chat-media.js: the default picture and video of each slot ('pic<n>urlimg', 'yt<n>...') */
     DEFAULT_MEDIA?: Record<string, string>;
-    sendIcon?: (n: number | string) => void;
-    sendYt?: (n: number | string) => void;
+    sendIcon?: (n: number | string) => boolean;
+    sendYt?: (n: number | string) => boolean;
     setPicData?: (n: number | string) => void;
     setPicUrl?: (n: number | string) => string;         /* the slot's stored picture URL */
     setYtData?: (n: number | string) => void;

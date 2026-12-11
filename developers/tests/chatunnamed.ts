@@ -1725,12 +1725,13 @@ const msgText = (html: string): string | null => {
      * (the slot keeps its video, one warning each); an empty field is the slot's default; a value stored by an
      * older version that no chat shows is not sent */
     const bad = ['https://youtu.be/abcdef', 'abcdefghij', 'abcdefghijkl', 'https://youtu.be/abcdefghijklmnopqrst', 'not a video'].map(setYt);
+    const setWarnCount = warned.length;
     const empty = setYt('');
     store['yt2url'] = 'abcdef';
     (store['sendyt2'] as () => void)();
     (store['sendyt1'] as () => void)();
     check('#146 LM-SOFT-MEDIA-01 video slot: an id of 6, 10, 12 or 20 characters or plain text keeps the slot\'s video (a warning each); an empty field gives the default; a stored value no chat shows is not sent',
-        bad.every((v) => v === 'vpoqWs6BuIY') && warned.length === 5 && warned.every((w) => w === 'modules.chat.ytInvalid') && empty === 'dQw4w9WgXcQ' && chat.join() === '[yt]dQw4w9WgXcQ[/yt]',
+        bad.every((v) => v === 'vpoqWs6BuIY') && setWarnCount === 5 && warned.length === 6 && warned.every((w) => w === 'modules.chat.ytInvalid') && empty === 'dQw4w9WgXcQ' && chat.join() === '[yt]dQw4w9WgXcQ[/yt]',
         JSON.stringify({ bad, warned, empty, chat }));
     /* #146 RA-15-07: unrelated websites sharing a ?v= query or path segment are rejected as YouTube links */
     const foreignBefore = warned.length;
@@ -1739,6 +1740,50 @@ const msgText = (html: string): string | null => {
     check('#146 RA-15-07 video slot: non-YouTube URLs with ?v= or path segments keep the slot unchanged and warn; youtube-nocookie works',
         foreign.every((v) => v === 'dQw4w9WgXcQ') && warned.length === foreignBefore + 3 && nocookieOk === 'dQw4w9WgXcQ',
         JSON.stringify({ foreign, warned: warned.slice(foreignBefore), nocookieOk }));
+
+    /* #193 SH-R04: image slot validation (setpic1url) keeps supported hosts only + normalizes http->https */
+    const picInput = { value: '' };
+    const origDollar = mObj.$;
+    mObj.$ = mObj.jQuery = (sel: string) => sel === '#pic1url' ? { val: () => picInput.value, length: 1 } : (origDollar as (s: string) => unknown)(sel);
+    const setPic = (v: string): unknown => { picInput.value = v; (store['setpic1url'] as () => string)(); return store['pic1urlimg']; };
+    const picBeforeWarn = warned.length;
+    const okImg = setPic('http://i.ibb.co/AbC12xy/skin.webp');
+    const badImgs = ['https://evil.example/a.png', 'javascript:alert(1)', 'not-a-url', 'https://i.imgur.com/abc.svg'].map(setPic);
+    const emptyPic = setPic('');
+    check('#193 SH-R04 image slot: accepts supported HTTPS/HTTP hosts, rejects invalid URLs without overwriting, warns imgInvalid, resets empty to default',
+        okImg === 'https://i.ibb.co/AbC12xy/skin.webp' && badImgs.every((v) => v === okImg) && warned.length === picBeforeWarn + 4 &&
+        warned.slice(picBeforeWarn).every((w) => w === 'modules.chat.imgInvalid') && emptyPic === 'https://i.imgur.com/RVBi3T1.gif',
+        JSON.stringify({ okImg, badImgs, warned: warned.slice(picBeforeWarn), emptyPic }));
+
+    /* #193 SH-R02: media shortcuts route over Agile opcode 47 (13/14) primary, Delta compat only when legacy peers exist, accurate failure warning */
+    const agileMedia: Array<{ c: number; p: string }> = [], localDisplayed: string[] = [];
+    let agileAllow = true, deltaPeers = false, legacyAllow = true;
+    mObj.ogarioWS = { hasLegacyDeltaPeers: () => deltaPeers };
+    mObj.application = {
+        playerID: 42,
+        sendAgileCommand: (c: number, p: string) => { if (!agileAllow) return false; agileMedia.push({ c, p }); return true; },
+        sendChatMessage: (_op: number, s: string) => { if (!legacyAllow) return false; chat.push(s); return true; },
+        displayChatMessage: (_t: string, _op: number, _id: number, m: string) => { localDisplayed.push(m); }
+    };
+    chat.length = 0;
+    const warnMediaBefore = warned.length;
+    const sentIconAgile = (store['sendicon1'] as () => boolean)();
+    const sentYtAgile = (store['sendyt1'] as () => boolean)();
+    const agileOnlyMediaOk = sentIconAgile === true && sentYtAgile === true && chat.length === 0 &&
+        agileMedia.length === 2 && agileMedia[0]!.c === 13 && agileMedia[0]!.p === 'https://i.imgur.com/RVBi3T1.gif' &&
+        agileMedia[1]!.c === 14 && agileMedia[1]!.p === 'dQw4w9WgXcQ' && localDisplayed.length === 2 && warned.length === warnMediaBefore;
+    deltaPeers = true;
+    chat.length = 0; agileMedia.length = 0;
+    const sentMixedIcon = (store['sendicon1'] as () => boolean)();
+    const sentMixedYt = (store['sendyt1'] as () => boolean)();
+    const mixedMediaOk = sentMixedIcon === true && sentMixedYt === true && agileMedia.length === 2 && chat.length === 2;
+    agileAllow = false; legacyAllow = false; deltaPeers = false;
+    const failedIcon = (store['sendicon1'] as () => boolean)();
+    const failedYt = (store['sendyt1'] as () => boolean)();
+    const failReportedOk = failedIcon === false && failedYt === false && warned.length === warnMediaBefore + 2;
+    check('#193 SH-R02 media shortcuts: Agile op 47 (13/14) primary without Delta leak, Delta compat when legacy peers exist, failure warning when disconnected',
+        agileOnlyMediaOk && mixedMediaOk && failReportedOk,
+        JSON.stringify({ agileOnlyMediaOk, mixedMediaOk, failReportedOk, warned: warned.slice(warnMediaBefore) }));
 }
 
 /* chat pictures (parseMessage of app-chat-upload.js): the skin hosts (Imgur, Hizliresim, ImgBB,
@@ -1768,6 +1813,24 @@ const msgText = (html: string): string | null => {
     const out5 = pm.parseMessage('hi [img]https://i.imgur.com/abcdefg.png[/img] there');
     check('chat picture: pictures off keeps only the text around it', out5.indexOf('<img') < 0 && out5.indexOf('hi') === 0 && /there$/.test(out5), out5);
     check('chat picture: pictures off and no text gives nothing', pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]') === '');
+
+    /* #193 SH-R01: YouTube embed sets strict-origin-when-cross-origin referrer policy, Watch on YouTube fallback, no height="auto" or ?vq=tiny, preserves surrounding text */
+    ms.showChatVideos = true;
+    const ytCtx = pmCtx as Record<string, unknown>;
+    ytCtx.lmT = (k: string) => k === 'modules.chat.watchYoutube' ? 'Watch on YouTube' : k;
+    const ytOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice & loud');
+    const ytEmbedOk = ytOut.indexOf('look &lt;b&gt; ') === 0 && / nice &amp; loud$/.test(ytOut) &&
+        ytOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
+        ytOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1"') !== -1 &&
+        ytOut.indexOf('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"') !== -1 &&
+        ytOut.indexOf('>Watch on YouTube</a>') !== -1 &&
+        ytOut.indexOf('height="auto"') === -1 && ytOut.indexOf('vq=tiny') === -1;
+    ms.showChatVideos = false;
+    const ytOffOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice');
+    const ytOffBare = pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]');
+    check('#193 SH-R01 chat YouTube embed: strict referrer policy fixes Error 153, fallback link included, surrounding text preserved and disabled when off',
+        ytEmbedOk && ytOffOut === 'look &lt;b&gt;  nice' && ytOffBare === '',
+        JSON.stringify({ ytOut, ytOffOut, ytOffBare }));
 }
 /* pictures off: the line keeps the text around the picture, and its bubble does not show the raw
  * [img] link (a shown picture has no bubble either); a plain line keeps its bubble */
@@ -2041,7 +2104,8 @@ const msgText = (html: string): string | null => {
             parseInvite(raw: string): { tag: string; payload: string } | null;
             isLegacyProtocolMessage(raw: string): boolean;
             msgcommand(n: number): void;
-            receiveAgileCommand(c: number, n: string, p?: string): void;
+            receiveAgileCommand(c: number, n: string, p?: string, pid?: number): void;
+            consumeAgileMediaSeen?(n: string, b: string): boolean;
         };
         admin: { disconnect2min(): void; disconnectnow(): void; banAdminKey?: (f?: boolean) => string };
     };
@@ -2181,9 +2245,22 @@ const msgText = (html: string): string | null => {
         !msgCmd.chat.isLegacyProtocolMessage('[yt]dQw4w9WgXcQ[/yt]') &&
         !msgCmd.chat.isLegacyProtocolMessage('hello world');
 
-    check('#182 op 47 commands + R01 invites (chat-commands + admin + chat-embeds): all 12 commands/invites route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
-        sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk,
-        JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk }));
+    /* #193 receiveAgileCommand(13/14): renders valid media once, rejects spoofed hosts/IDs, deduplicates mixed Agile+Delta */
+    const mediaChatShown: string[] = [];
+    (cObj.application as Record<string, unknown>).displayChatMessage = (_t: string, _op: number, _id: number | null, m: string) => { mediaChatShown.push(m); };
+    msgCmd.chat.receiveAgileCommand(13, 'Ally', 'https://i.imgur.com/abcdefg.png', 501);
+    msgCmd.chat.receiveAgileCommand(13, 'Attacker', 'https://evil.example/bad.png', 502);
+    msgCmd.chat.receiveAgileCommand(14, 'Ally', 'dQw4w9WgXcQ', 501);
+    msgCmd.chat.receiveAgileCommand(14, 'Attacker', 'short6', 502);
+    const agileMediaRecvOk = mediaChatShown.length === 2 &&
+        mediaChatShown[0] === 'Ally: [img]https://i.imgur.com/abcdefg.png[/img]' &&
+        mediaChatShown[1] === 'Ally: [yt]dQw4w9WgXcQ[/yt]' &&
+        msgCmd.chat.consumeAgileMediaSeen!('Ally', '[yt]dQw4w9WgXcQ[/yt]') === true &&
+        msgCmd.chat.consumeAgileMediaSeen!('Ally', '[yt]dQw4w9WgXcQ[/yt]') === false;
+
+    check('#182 op 47 commands + R01 invites + #193 media cmds (chat-commands + admin + chat-embeds): all 14 commands/invites/media route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
+        sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk && agileMediaRecvOk,
+        JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk, agileMediaRecvOk, mediaChatShown }));
 
     /* R01 enterChatMessage routes structured invites via sendInvite instead of chat 99 / AgarTool */
     const ecmSrc = mainAst.members('enterChatMessage');
@@ -3669,8 +3746,43 @@ unnamedLeaderboard();
         dToasts.length === 3 && dToasts[1]!.indexOf('https://www.youtube.com/embed/dQw4w9WgXcQ') !== -1;
     const noToastrHook = !(dCtx.toastr as { __LM_CHATCMD_HOOKED__?: boolean }).__LM_CHATCMD_HOOKED__;
     check('R06 LmAddonForDelta.user.js hardening: strict YouTube/Discord hosts, no [yut]->URL fallback, active tag gate for team invites, tag length bound, no toastr command hook',
-        noTagBlocksInvite && imgAllowedWithoutTag && spoofedBlocked && validAllowed && noToastrHook,
+        noTagBlocksInvite && imgAllowedWithoutTag && spoofedBlocked && validAllowed && noToastrHook &&
+        deltaSrc.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1,
         JSON.stringify({ noTagBlocksInvite, imgAllowedWithoutTag, spoofedBlocked, validAllowed, noToastrHook, dToastsLen: dToasts.length }));
+
+    /* #193 SH-R03 + SH-R05: active iframe disposal on chat/toast teardown & modernized shortcut HUD toggle state */
+    const disposeSrc = mainAst.members('_lmDisposeChatMedia');
+    const ifr = { tagName: 'IFRAME', src: 'https://www.youtube.com/embed/dQw4w9WgXcQ', attrs: {} as Record<string, string>, setAttribute(k: string, v: string) { this.attrs[k] = v; }, parentNode: { removeChild(_n: unknown) { ifr.parentNode = null as never; } } };
+    const boxRoot = { tagName: 'DIV', querySelectorAll: () => [ifr] };
+    const dispObj = vm.runInContext('({' + disposeSrc + '})', vm.createContext({})) as { _lmDisposeChatMedia(r: unknown): void };
+    dispObj._lmDisposeChatMedia(boxRoot);
+    const disposedOk = ifr.src === 'about:blank' && ifr.attrs['src'] === 'about:blank' && !ifr.parentNode;
+
+    const ptStates: Record<string, { shown: boolean; cls: Set<string>; attrs: Record<string, string> }> = {};
+    const ptEl = (sel: string) => ptStates[sel] || (ptStates[sel] = { shown: false, cls: new Set(), attrs: {} });
+    const ptCtx: Record<string, unknown> = {
+        LM: {}, seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES',
+        $: (sel: string) => ({
+            show() { ptEl(sel).shown = true; return this; },
+            hide() { ptEl(sel).shown = false; return this; },
+            addClass(c: string) { ptEl(sel).cls.add(c); return this; },
+            removeClass(c: string) { ptEl(sel).cls.delete(c); return this; },
+            attr(k: string, v: string) { ptEl(sel).attrs[k] = v; return this; }
+        })
+    };
+    ptCtx.window = ptCtx;
+    ptCtx.jQuery = ptCtx.$;
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(ptCtx));
+    (ptCtx.seticonfunction as () => void)();
+    const iconOpenOk = ptEl('#images-hud').shown && ptEl('#Images').cls.has('active') && ptEl('#Images').attrs['aria-expanded'] === 'true';
+    (ptCtx.setytfunction as () => void)();
+    const ytSwitchOk = !ptEl('#images-hud').shown && !ptEl('#Images').cls.has('active') && ptEl('#Images').attrs['aria-expanded'] === 'false' &&
+        ptEl('#yt-hud').shown && ptEl('#yout').cls.has('active') && ptEl('#yout').attrs['aria-expanded'] === 'true';
+    const domSetupSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'boot', 'dom-setup.js'), 'utf8');
+    const domModernOk = domSetupSrc.indexOf('padding-center') === -1 && domSetupSrc.indexOf('lm-shortcut-row') !== -1;
+    check('#193 SH-R03 + SH-R05: media disposal clears iframes before removal; panel-toggles syncs active & aria-expanded; dom-setup cleans shortcut HUD markup',
+        disposedOk && iconOpenOk && ytSwitchOk && domModernOk,
+        JSON.stringify({ disposedOk, iconOpenOk, ytSwitchOk, domModernOk }));
 }
 
 async function a06ChatAndClipboardGuards(): Promise<void> {

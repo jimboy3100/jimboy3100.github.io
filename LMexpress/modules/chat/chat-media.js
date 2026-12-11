@@ -61,12 +61,76 @@
     }
     /* a video id as the chat shows it ([yt]id[/yt]: app-chat-upload.js parseMessage) */
     var YT_ID = /^[\w-]{11}$/;
+    var SAFE_IMG_FALLBACK_RE = /^https?:\/\/(?:i\.(?:imgur|hizliresim)\.com\/\w{5,12}|i\.(?:ibb\.co|postimg\.cc)\/\w{5,12}\/[\w.-]{1,120})\.(?:jpg|jpeg|png|gif|webp)\??\d*$/i;
+    function normalizeSafeImgUrl(raw) {
+        if (LM.chat && typeof LM.chat.safeChatImgUrl === 'function') {
+            return LM.chat.safeChatImgUrl(raw);
+        }
+        var s = String(raw == null ? '' : raw).trim();
+        if (!s || s.length > 255 || /[\s"'<>`\\]/.test(s))
+            return null;
+        var norm = s.replace(/^http:\/\//i, 'https://');
+        return SAFE_IMG_FALLBACK_RE.test(norm) ? norm : null;
+    }
+    function isElTeamChatMode() {
+        return !!(window.legendmod && window.legendmod.isLegendWorld && window.legendmod.gameMode === ':teams');
+    }
+    function warnNotConnected() {
+        if (window.toastr && typeof window.toastr.warning === 'function') {
+            var prefix = window.Premadeletter123 ? '<b>[' + window.Premadeletter123 + ']:</b> ' : '';
+            var msg = typeof window.lmT === 'function' ? window.lmT('game1.chat.notConnected') : '';
+            if (!msg || msg === 'game1.chat.notConnected')
+                msg = 'Chat is not connected, message not sent.';
+            window.toastr.warning(prefix + msg);
+        }
+    }
+    function getActiveChatNick() {
+        var nick = (window.ogarcopythelb && window.ogarcopythelb.nick) || 'Unnamed';
+        if (window.multiboxPlayerEnabled && typeof window.profiles !== 'undefined' && window.profiles &&
+            typeof window.getActiveSpect === 'function' && typeof window.lmMbProfileIdx === 'function') {
+            var pIdx = window.lmMbProfileIdx(window.getActiveSpect(window.multiboxPlayerEnabled) || {});
+            if (window.profiles[pIdx] && window.profiles[pIdx].nick)
+                nick = String(window.profiles[pIdx].nick);
+        }
+        return nick;
+    }
+    function sendMediaShortcut(cmdType, tag, payload) {
+        var app = window.application;
+        if (!app) {
+            warnNotConnected();
+            return false;
+        }
+        var sentAgile = typeof app.sendAgileCommand === 'function'
+            ? app.sendAgileCommand(cmdType, payload)
+            : false;
+        var ws = window.ogarioWS;
+        var needDeltaCompat = !!(ws && typeof ws.hasLegacyDeltaPeers === 'function' && ws.hasLegacyDeltaPeers());
+        var elTeamOnly = !!(isElTeamChatMode() && !sentAgile);
+        var legacyMsg = '[' + tag + ']' + payload + '[/' + tag + ']';
+        var sentLegacy = false;
+        if ((needDeltaCompat || !sentAgile || elTeamOnly) && typeof app.sendChatMessage === 'function') {
+            sentLegacy = app.sendChatMessage(101, legacyMsg) !== false;
+        }
+        if (sentAgile && !sentLegacy && typeof app.displayChatMessage === 'function') {
+            var timeStr = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
+            var nick = getActiveChatNick();
+            app.displayChatMessage(timeStr, 101, app.playerID, nick + ': ' + legacyMsg, null, nick, true, true);
+        }
+        var sent = !!(sentAgile || sentLegacy);
+        if (!sent)
+            warnNotConnected();
+        return sent;
+    }
     /** @param {number | string} n slot 1-6 */
     function sendIcon(n) {
-        var url = window.lmWinGet('pic' + n + 'urlimg');
-        if (url && window.application && typeof window.application.sendChatMessage === 'function') {
-            window.application.sendChatMessage(101, '[img]' + url + '[/img]');
+        var url = normalizeSafeImgUrl(window.lmWinGet('pic' + n + 'urlimg'));
+        if (!url) {
+            if (window.toastr && typeof window.toastr.warning === 'function' && typeof window.lmT === 'function') {
+                window.toastr.warning(window.lmT('modules.chat.imgInvalid'));
+            }
+            return false;
         }
+        return sendMediaShortcut(13, 'img', url);
     }
     /** @param {number | string} n slot 1-6 */
     function setPicData(n) {
@@ -86,7 +150,20 @@
         var $ = window.jQuery || window.$;
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
         var raw = $ ? String($('#pic' + n + 'url').val() || '').trim() : '';
-        var val = raw || defaults['pic' + n + 'urlimg'] || '';
+        if (!raw) {
+            var defVal = defaults['pic' + n + 'urlimg'] || '';
+            window.lmWinSet('pic' + n + 'urlimg', defVal);
+            window.lmUtil.lsSet('pic' + n + 'urlimg', defVal);
+            return defVal;
+        }
+        var val = normalizeSafeImgUrl(raw);
+        if (!val) {
+            var kept = normalizeSafeImgUrl(window.lmWinGet('pic' + n + 'urlimg'));
+            if (window.toastr && typeof window.toastr.warning === 'function' && typeof window.lmT === 'function') {
+                window.toastr.warning(window.lmT('modules.chat.imgInvalid'));
+            }
+            return kept || defaults['pic' + n + 'urlimg'] || '';
+        }
         window.lmWinSet('pic' + n + 'urlimg', val);
         window.lmUtil.lsSet('pic' + n + 'urlimg', val);
         return val;
@@ -95,18 +172,23 @@
     function sendYt(n) {
         var $ = window.jQuery || window.$;
         var clantag = $ ? String($('#clantag').val() || '') : '';
-        if (clantag !== '') {
-            var url = window.lmWinGet('yt' + n + 'url');
+        if (clantag !== '' || isElTeamChatMode()) {
+            var url = String(window.lmWinGet('yt' + n + 'url') || '').trim();
             /* only a video id the chat shows (YT_ID), as setYtUrl keeps it */
-            if (url && YT_ID.test(String(url)) && window.application && typeof window.application.sendChatMessage === 'function') {
-                window.application.sendChatMessage(101, '[yt]' + url + '[/yt]');
+            if (url && YT_ID.test(url)) {
+                return sendMediaShortcut(14, 'yt', url);
             }
+            if (window.toastr && typeof window.toastr.warning === 'function' && typeof window.lmT === 'function') {
+                window.toastr.warning(window.lmT('modules.chat.ytInvalid'));
+            }
+            return false;
         }
         else {
             var msg = window.Premadeletter39 || 'You need a clan tag to send YouTube links.'; // i18n-ok: fallback if packs not yet loaded
             if (window.toastr && typeof window.toastr.info === 'function') {
                 window.toastr.info(msg);
             }
+            return false;
         }
     }
     /** @param {number | string} n slot 1-6 */
@@ -150,13 +232,13 @@
     for (var i = 1; i <= 6; i++) {
         (function (n) {
             if (typeof window.lmWinGet('sendicon' + n) !== 'function')
-                window.lmWinSet('sendicon' + n, function () { sendIcon(n); });
+                window.lmWinSet('sendicon' + n, function () { return sendIcon(n); });
             if (typeof window.lmWinGet('setpic' + n + 'data') !== 'function')
                 window.lmWinSet('setpic' + n + 'data', function () { setPicData(n); });
             if (typeof window.lmWinGet('setpic' + n + 'url') !== 'function')
                 window.lmWinSet('setpic' + n + 'url', function () { return setPicUrl(n); });
             if (typeof window.lmWinGet('sendyt' + n) !== 'function')
-                window.lmWinSet('sendyt' + n, function () { sendYt(n); });
+                window.lmWinSet('sendyt' + n, function () { return sendYt(n); });
             if (typeof window.lmWinGet('setyt' + n + 'data') !== 'function')
                 window.lmWinSet('setyt' + n + 'data', function () { setYtData(n); });
             if (typeof window.lmWinGet('setyt' + n + 'url') !== 'function')

@@ -579,8 +579,8 @@
         var videoRs = my.chatParse_videoRe.exec(msg);
         if (videoRs) {
             if (cfg.chat_video) {
-                return '<iframe type="text/html" width="100%" height="auto" src="https://www.youtube.com/embed/' +
-                    videoRs[1] + '?autoplay=1&amp;vq=tiny" frameborder="0" />';
+                return '<iframe width="100%" style="aspect-ratio:16/9;border:0;" src="https://www.youtube.com/embed/' +
+                    videoRs[1] + '?autoplay=1&amp;rel=0&amp;playsinline=1" title="YouTube video player" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy" frameborder="0"></iframe>';
             }
             else {
                 return "[VIDEO]";

@@ -1413,8 +1413,13 @@ window._lmNoteLeaguesReset = /* login field 19 / leagues reply (server data) */ 
  * Keep the newest 6 chat/command popups (system popups are not touched). */
 window._lmTrimChatToasts = function () {
     var chat = $('#toast-container > .toast').filter(function () { return $(this).find('.message-nick, .command-nick').length > 0; });
-    if (chat.length > 6)
-        chat.slice(0, chat.length - 6).remove();
+    if (chat.length > 6) {
+        var drop = chat.slice(0, chat.length - 6);
+        if (window.application && typeof window.application._lmDisposeChatMedia === 'function') {
+            window.application._lmDisposeChatMedia(drop);
+        }
+        drop.remove();
+    }
 };
 window._lmPurchaseFailToast = function (what, reason) {
     if (!window.toastr)

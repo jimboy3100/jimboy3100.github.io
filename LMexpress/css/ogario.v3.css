@@ -1875,3 +1875,16 @@ input.hide-url::selection,input.stream-mode::selection{
     z-index: 300 !important;
     box-shadow: 0 0 0 1px red;
 }
+/* #193 YouTube chat/toast embed card + modernized shortcut HUD rows */
+.lm-chat-yt-box{display:block;width:100%;margin-top:4px}
+.lm-chat-yt-wrap{position:relative;display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:4px;overflow:hidden}
+.lm-chat-yt-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.lm-chat-yt-link{display:inline-block;margin-top:4px;font-size:12px;color:#7ec8ff;text-decoration:underline;word-break:break-word}
+.lm-shortcut-row{width:78%;height:30px;padding:0;pointer-events:auto;position:absolute;right:0;top:-32px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.12);border-radius:4px;box-sizing:border-box}
+#images-hud.lm-shortcut-row,#yt-hud.lm-shortcut-row,#msgcommands-hud.lm-shortcut-row,#scripting-hud.lm-shortcut-row{top:-64px}
+#scripting-hud.lm-shortcut-row{width:34px}
+.lm-shortcut-row[style*="display: block"],.lm-shortcut-row[style*="display:block"],.lm-shortcut-row[style*="display: flex"]{display:flex !important;align-items:stretch;justify-content:space-between}
+.lm-shortcut-row>.btn-link{flex:1 1 0 !important;width:auto !important;min-width:0;height:100%;padding:0;color:#d6d3d3;display:inline-flex;align-items:center;justify-content:center;opacity:.85;text-decoration:none;border-radius:3px;transition:background-color 120ms ease,opacity 120ms ease,color 120ms ease;touch-action:manipulation}
+.lm-shortcut-row>.btn-link:hover,.lm-shortcut-row>.btn-link:focus-visible{opacity:1;color:#fff;outline:none}
+.lm-shortcut-row>.btn-link.active{opacity:1;color:#fff;background-color:rgba(255,255,255,.16);box-shadow:inset 0 -2px 0 rgba(1,217,204,.85)}
+@media (max-width:768px){.lm-shortcut-row{height:34px;top:-36px}#images-hud.lm-shortcut-row,#yt-hud.lm-shortcut-row,#msgcommands-hud.lm-shortcut-row,#scripting-hud.lm-shortcut-row{top:-72px}}
