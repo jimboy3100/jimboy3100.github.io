@@ -421,7 +421,7 @@
                 if (defaultmapsettings.coloredNicks) {
                     if (legendmod.cellcolors[a]) {
                         mcolor = legendmod.cellcolors[a]
-                    } else {
+                    } else if (Array.isArray(application.teamPlayers)) {
                         application.teamPlayers.forEach((found) => {
                             if (found.nick === a) {
                                 mcolor = found.color
@@ -595,7 +595,7 @@
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r)),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r) : null),
                             defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
@@ -658,7 +658,7 @@
                                 'scrollTop': $('#chat-box').prop('scrollHeight')
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound));
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r)),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r) : null),
                             defaultmapsettings.chatSounds && this.playSound(this.commandSound));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     } else {

@@ -288,7 +288,7 @@
                     var _fbDone = _fbParsed[i];
                     if (typeof _fbDone.nick === 'string' && _fbDone.nick !== '') {
                         var _fbSkinKey = _fbDone.nick + "facebookskin";
-                        if (_lbNickCounts[_fbDone.nick] === 1) {
+                        if (_lbNickCounts[_fbDone.nick] === 1 && /^\d{1,32}$/.test(String(_fbDone.fbId || ''))) {
                             var _fbPicUrl = `https://graph.facebook.com/${_fbDone.fbId}/picture?type=square&width=720&height=720`;
                             if (application.customSkinsMap[_fbSkinKey] !== _fbPicUrl) {
                                 application.customSkinsMap[_fbSkinKey] = _fbPicUrl;
@@ -602,7 +602,7 @@
                         if (_lbNickFreq[_row.nick] !== 1) {
                             delete application.customSkinsMap[_fk];
                         }
-                        else if (_row.isFBFriend) {
+                        else if (_row.isFBFriend && /^\d{1,32}$/.test(String(_row.isFBFriend))) {
                             var _fUrl = `https://graph.facebook.com/${String(_row.isFBFriend)}/picture?type=square&width=720&height=720`;
                             if (application.customSkinsMap[_fk] !== _fUrl) {
                                 application.customSkinsMap[_fk] = _fUrl;
@@ -703,7 +703,9 @@
                     var temp = null;
                     if (nick.charAt(0) === '{' && nick.includes('}')) {
                         var _skinEnd = nick.indexOf('}');
-                        temp = nick.slice(1, _skinEnd);
+                        var _candSkin = nick.slice(1, _skinEnd);
+                        if (/^[A-Za-z0-9_-]{1,64}$/.test(_candSkin))
+                            temp = _candSkin;
                         nick = nick.slice(_skinEnd + 1);
                     }
                     if (!application.customSkinsMap[nick] && temp) {
@@ -1780,7 +1782,7 @@
                     if (window._lmHooks)
                         window._lmHooks.emit('accountChanged', { uid: window.agarioUID });
                 }
-                if (window.agarioUID && UIDcontroller && !window.checkOneTheUID) {
+                if (window.agarioUID && typeof UIDcontroller === 'function' && !window.checkOneTheUID) {
                     window.checkOneTheUID = true;
                     UIDfunction();
                 }
@@ -2537,10 +2539,10 @@
             this.battleRoyale.rank = brRanks;
             /** @type {string | null} */
             var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';
-            for (var i = 0; i < legendmod.battleRoyale.rank.length; i++) {
-                temp += '<br>' + legendmod.battleRoyale.rank[i].place + ". " + application.escapeHTML(String(legendmod.battleRoyale.rank[i].name || ''));
+            for (var i = 0; i < this.battleRoyale.rank.length; i++) {
+                temp += '<br>' + this.battleRoyale.rank[i].place + ". " + application.escapeHTML(String(this.battleRoyale.rank[i].name || ''));
             }
-            temp += '<br>' + lmT('game2.brYourRank') + ' <b class="main-color">' + legendmod.battleRoyale.playerRank + '</b>';
+            temp += '<br>' + lmT('game2.brYourRank') + ' <b class="main-color">' + this.battleRoyale.playerRank + '</b>';
             this._lmUiNotice('info', temp);
             if (this === window.legendmod && window._brUpdateSection)
                 window._brUpdateSection();

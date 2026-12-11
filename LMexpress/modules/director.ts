@@ -1150,11 +1150,12 @@
     /** @type {number | null} */
     var lastPY: number | null = null;
     function tagOf(t: EventTarget | null): unknown { return t && 'tagName' in t ? t.tagName : undefined; } /* the tag name of an event target, read as before: undefined for a target without one */
+    function isUiTarget(t: EventTarget | null): boolean { return !!(ui.root && t && 'nodeType' in t && ui.root.contains(t as Node)); }
     /** @returns {boolean} */
     function directorHasCamera(): boolean { return st.enabled && st.has && now() - st.lastHeld < 500; }
     /** @param {PointerEvent} e */
     function onPointerMove(e: PointerEvent) {
-        if (!st.enabled || st.picking) return;
+        if (!st.enabled || st.picking || isUiTarget(e.target)) return;
         var tm = now();
         if (lastPX !== null && lastPY !== null && tagOf(e.target) === 'CANVAS' && directorHasCamera()) {
             if (tm - movedAt > 1000) moved = 0;
@@ -1166,7 +1167,7 @@
     }
     /** @param {PointerEvent} e */
     function onPointerDown(e: PointerEvent) {
-        if (!st.enabled) return;
+        if (!st.enabled || isUiTarget(e.target)) return;
         if (st.picking) { pickAt(e); return; }
         if (tagOf(e.target) === 'CANVAS' && directorHasCamera()) { release(); refresh(); }
     }
@@ -1243,7 +1244,7 @@
     }
     /** @param {PointerEvent} e */
     function pickAt(e: PointerEvent) {
-        if (tagOf(e.target) !== 'CANVAS') return; /* taps on the panel and the HUD work as usual */
+        if (tagOf(e.target) !== 'CANVAS' || isUiTarget(e.target)) return; /* taps on the panel and the HUD work as usual */
         e.preventDefault();
         e.stopPropagation();
         st.picking = false;
@@ -1372,6 +1373,7 @@
             W.removeEventListener('pointerdown', onPointerDown, true);
         }
         bcSync(false);
+        if (ui.open) ui.close();
         refresh();
     }
     var lastBc = 0, lastUi = 0, loopWarned = false;
@@ -1631,7 +1633,7 @@
                 }
             });
             /* taps on the panel never reach the game */
-            ['mousedown', 'touchstart', 'wheel'].forEach(function (n) {
+            ['mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(function (n) {
                 root.addEventListener(n, function (e) { e.stopPropagation(); }, { passive: true });
             });
             root.style.setProperty('--lmd-mc', mainColor());
@@ -1854,7 +1856,7 @@
                 case 'off': disable(); this.close(); break;
                 case 'tab': { var tab = b.getAttribute('data-tab'); if (isTab(tab)) this.showTab(tab); } break;
                 case 'auto': setAuto(!st.auto); break;
-                case 'release': st.manual = null; st.has = false; st.lastId = ''; setAuto(false); break;
+                case 'release': release(); setAuto(false); break;
                 case 'freespec': freeSpectate(LM); break;
                 case 'cand': watchPlayer(b.getAttribute('data-n') || ''); break;
                 case 'addnick': this.addNick(); break;

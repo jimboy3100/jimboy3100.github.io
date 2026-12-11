@@ -488,6 +488,10 @@ const stmtCleanStale = db.prepare(`
   DELETE FROM players WHERE updated < unixepoch() - ?
 `);
 
+const stmtTouchPlayer = db.prepare(`
+  UPDATE players SET updated = unixepoch() WHERE session_id = ?
+`);
+
 // ---------------------------------------------------------------------------
 // History Prepared Statements
 // ---------------------------------------------------------------------------
@@ -844,13 +848,26 @@ function resolvePlayerId(data: { agarioUID?: string | null; AID?: string | null 
 // Rate Limiter (in-memory, per IP)
 // ---------------------------------------------------------------------------
 
+const RATE_LIMIT_MAP_MAX = 50000;
 const rateLimitMap = new Map<string, { start: number; count: number }>();
+
+function pruneRateLimitMap(now: number): void {
+  for (const [ip, entry] of rateLimitMap) {
+    if (now - entry.start > RATE_LIMIT_WINDOW_MS) {
+      rateLimitMap.delete(ip);
+    }
+  }
+}
 
 // Counts one failed monitor-key attempt; false once the address is over the limit.
 function checkRateLimit(ip: string) {
   const now = Date.now();
   let entry = rateLimitMap.get(ip);
   if (!entry || now - entry.start > RATE_LIMIT_WINDOW_MS) {
+    if (!entry && rateLimitMap.size >= RATE_LIMIT_MAP_MAX) {
+      pruneRateLimitMap(now);
+      if (rateLimitMap.size >= RATE_LIMIT_MAP_MAX) return false;
+    }
     entry = { start: now, count: 0 };
     rateLimitMap.set(ip, entry);
   }
@@ -865,14 +882,10 @@ function rateLimited(ip: string): boolean {
 }
 
 // Periodic cleanup of stale rate limit entries
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, entry] of rateLimitMap) {
-    if (now - entry.start > RATE_LIMIT_WINDOW_MS) {
-      rateLimitMap.delete(ip);
-    }
-  }
+const rateLimitCleanupInterval = setInterval(() => {
+  pruneRateLimitMap(Date.now());
 }, 60000);
+rateLimitCleanupInterval.unref();
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1207,6 +1220,12 @@ function readMonitorHealth(started: bigint) {
       queueRejected:monitorHealth.queueRejected,sendErrors:monitorHealth.sendErrors,socketErrors:monitorHealth.socketErrors,capacity:WS_MAX_CONNECTIONS||null},
     storage:readMonitorStorage(uptime),heartbeatAge:monitorHealth.lastHeartbeatUptime===null?null:Math.max(0,uptime-monitorHealth.lastHeartbeatUptime)};
 }
+function historyTimestamp(value: string | null): number | null {
+  if (value == null || !/^\d{1,13}$/.test(value)) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
 const httpServer = http.createServer((req, res) => {
   // CORS headers for cross-origin requests from agar.io
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -1314,8 +1333,11 @@ const httpServer = http.createServer((req, res) => {
 
       } else if (histPath === '/timeline' || histPath === '/timeline/') {
         // Who was online during a time window: GET /history/timeline?from=UNIX&to=UNIX&region=EU&playing=1
-        const from = parseInt(params.get('from') as string) || (Math.floor(Date.now()/1000) - 86400);
-        const to = parseInt(params.get('to') as string) || Math.floor(Date.now()/1000);
+        const nowSecs = Math.floor(Date.now() / 1000);
+        const fromVal = historyTimestamp(params.get('from'));
+        const toVal = historyTimestamp(params.get('to'));
+        const from = fromVal !== null ? fromVal : (nowSecs - 86400);
+        const to = toVal !== null ? toVal : nowSecs;
         const region = params.get('region') || '';
         const pRaw = params.get('playing');
         const playing = pRaw === '0' ? 0 : pRaw === '1' ? 1 : -1;
@@ -1333,8 +1355,8 @@ const httpServer = http.createServer((req, res) => {
       } else if (histPath === '/play-sessions' || histPath === '/play-sessions/') {
         // Play sessions: GET /history/play-sessions?player=ID&from=UNIX&to=UNIX&region=EU
         const playerId = params.get('player') || null;
-        const from = parseInt(params.get('from') as string) || null;
-        const to = parseInt(params.get('to') as string) || null;
+        const from = historyTimestamp(params.get('from'));
+        const to = historyTimestamp(params.get('to'));
         const region = params.get('region') || null;
         result = getPlaySessions(playerId, from, to, region, 200);
 
@@ -1342,7 +1364,7 @@ const httpServer = http.createServer((req, res) => {
         // Connection facts for the monitor flag popover:
         // GET /history/ip-info?ip=IP&player=PLAYER_ID&session=SESSION_ROW_ID (each optional, one needed)
         const pid = params.get('player') || '';
-        const sid = parseInt(params.get('session') as string) || 0;
+        const sid = historyTimestamp(params.get('session')) || 0;
         let ip = sanitize(params.get('ip'), 64);
         if (!ip && sid) {
           const row = db.prepare<{ ip_address: string | null }>('SELECT ip_address FROM player_sessions WHERE id = ?').get(sid);
@@ -1421,28 +1443,45 @@ const httpServer = http.createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const chunks: Buffer[] = [];
     let size = 0;
-    let tooLarge = false;
-    req.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > moderationStore.MAX_BODY_BYTES) tooLarge = true;
-      else chunks.push(chunk);
-    });
-    req.on('end', () => {
-      let answer: moderationStore.ModResponse;
-      if (tooLarge) answer = { status: 413, body: { error: 'body too large' } };
-      else {
-        try {
-          answer = moderation.handle({
-            method: req.method || 'GET', path: pathname, query: parsedUrl.searchParams,
-            headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip: clientIP
-          });
-        } catch (err) {
-          console.error('[Moderation] error:', (err as Error).message);
-          answer = { status: 500, body: { error: 'Internal error' } };
-        }
-      }
+    let settled = false;
+    const reply = (answer: moderationStore.ModResponse): void => {
+      if (settled) return;
+      settled = true;
       res.writeHead(answer.status, { ...(answer.headers || {}), 'Content-Type': 'application/json' });
       res.end(JSON.stringify(answer.body));
+    };
+    if (typeof (req as unknown as { setTimeout?: (ms: number, cb: () => void) => void }).setTimeout === 'function') {
+      req.setTimeout(10000, () => {
+        reply({ status: 408, body: { error: 'request timeout' } });
+        if (typeof (req as unknown as { destroy?: () => void }).destroy === 'function') req.destroy();
+      });
+    }
+    req.on('error', () => {
+      reply({ status: 400, body: { error: 'request stream error' } });
+    });
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > moderationStore.MAX_BODY_BYTES) {
+        reply({ status: 413, body: { error: 'body too large' } });
+        if (typeof (req as unknown as { destroy?: () => void }).destroy === 'function') req.destroy();
+      } else {
+        chunks.push(chunk);
+      }
+    });
+    req.on('end', () => {
+      if (settled) return;
+      let answer: moderationStore.ModResponse;
+      try {
+        answer = moderation.handle({
+          method: req.method || 'GET', path: pathname, query: parsedUrl.searchParams,
+          headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip: clientIP
+        });
+      } catch (err) {
+        console.error('[Moderation] error:', (err as Error).message);
+        answer = { status: 500, body: { error: 'Internal error' } };
+      }
+      reply(answer);
     });
     return;
   }
@@ -1467,6 +1506,17 @@ const WS_MAX_CONNECTIONS = relayLimit(process.env.LM_RELAY_MAX_CONNECTIONS);
 const WS_GLOBAL_SEARCH_RATE = relayLimit(process.env.LM_RELAY_GLOBAL_SEARCH_RATE);
 const globalSearchBudget = { messageBudget: WS_GLOBAL_SEARCH_RATE, budgetUpdated: Date.now() };
 const wss = new WebSocketServer({ port: WS_PORT, maxPayload: WS_MAX_MESSAGE_BYTES });
+if (typeof (httpServer as unknown as { on?: unknown }).on === 'function') {
+  httpServer.on('error', (err: Error) => {
+    console.error('[LM Server] HTTP error:', err.message);
+  });
+}
+if (typeof (wss as unknown as { on?: unknown }).on === 'function') {
+  (wss as unknown as { on: (ev: string, fn: (err: Error) => void) => void }).on('error', (err: Error) => {
+    ++monitorHealth.socketErrors;
+    console.error('[LM Server] WebSocket error:', err.message);
+  });
+}
 
 // Map of ws → session info
 const clients = new Map<RelaySocket, ClientInfo>();
@@ -1524,7 +1574,7 @@ wss.on('connection', (ws, req) => {
             info.alive = true;
             // Only a response to an outstanding heartbeat refreshes the database.
             try {
-              if (liveOwners.get(info.sessionId) === ws) db.prepare('UPDATE players SET updated = unixepoch() WHERE session_id = ?').run(info.sessionId);
+              if (liveOwners.get(info.sessionId) === ws) stmtTouchPlayer.run(info.sessionId);
             } catch (e) { ++monitorHealth.dbWriteErrors; }
           }
           break;
@@ -1883,7 +1933,7 @@ const pingInterval = setInterval(() => {
 // Stale player cleanup (every 2 minutes)
 // ---------------------------------------------------------------------------
 
-setInterval(() => {
+const staleCleanupInterval = setInterval(() => {
   try {
     const deleted = stmtCleanStale.run(Math.floor(PLAYER_STALE_MS / 1000));
     if (deleted.changes > 0) {
@@ -1894,6 +1944,7 @@ setInterval(() => {
     console.error('[Cleanup] error:', (err as Error).message);
   }
 }, 120000);
+staleCleanupInterval.unref();
 
 // ---------------------------------------------------------------------------
 // Startup
@@ -1928,16 +1979,23 @@ function shutdown(): void {
   console.log('[LM Server] Shutting down...');
   clearInterval(pingInterval);
   clearInterval(versionSampleInterval);
+  clearInterval(rateLimitCleanupInterval);
+  clearInterval(staleCleanupInterval);
 
   // Finalize synchronously before closing SQLite or exiting the process.
   for (const ws of clients.keys()) finalizeConnection(ws);
   wss.clients.forEach((ws) => {
     try { ws.close(); } catch (e) {}
   });
-  wss.close();
-
-  httpServer.close();
-  db.close();
-
-  process.exit(0);
+  let closed = false;
+  const finishClose = (): void => {
+    if (closed) return;
+    closed = true;
+    try { db.close(); } catch (e) {}
+    process.exit(0);
+  };
+  const forceTimer = setTimeout(finishClose, 2000);
+  forceTimer.unref();
+  try { wss.close(); } catch (e) {}
+  (httpServer as unknown as { close: (cb?: () => void) => void }).close(finishClose);
 }

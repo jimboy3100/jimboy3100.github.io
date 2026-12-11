@@ -1149,11 +1149,12 @@
     /** @type {number | null} */
     var lastPY = null;
     function tagOf(t) { return t && 'tagName' in t ? t.tagName : undefined; } /* the tag name of an event target, read as before: undefined for a target without one */
+    function isUiTarget(t) { return !!(ui.root && t && 'nodeType' in t && ui.root.contains(t)); }
     /** @returns {boolean} */
     function directorHasCamera() { return st.enabled && st.has && now() - st.lastHeld < 500; }
     /** @param {PointerEvent} e */
     function onPointerMove(e) {
-        if (!st.enabled || st.picking)
+        if (!st.enabled || st.picking || isUiTarget(e.target))
             return;
         var tm = now();
         if (lastPX !== null && lastPY !== null && tagOf(e.target) === 'CANVAS' && directorHasCamera()) {
@@ -1172,7 +1173,7 @@
     }
     /** @param {PointerEvent} e */
     function onPointerDown(e) {
-        if (!st.enabled)
+        if (!st.enabled || isUiTarget(e.target))
             return;
         if (st.picking) {
             pickAt(e);
@@ -1272,7 +1273,7 @@
     }
     /** @param {PointerEvent} e */
     function pickAt(e) {
-        if (tagOf(e.target) !== 'CANVAS')
+        if (tagOf(e.target) !== 'CANVAS' || isUiTarget(e.target))
             return; /* taps on the panel and the HUD work as usual */
         e.preventDefault();
         e.stopPropagation();
@@ -1432,6 +1433,8 @@
             W.removeEventListener('pointerdown', onPointerDown, true);
         }
         bcSync(false);
+        if (ui.open)
+            ui.close();
         refresh();
     }
     var lastBc = 0, lastUi = 0, loopWarned = false;
@@ -1745,7 +1748,7 @@
                 }
             });
             /* taps on the panel never reach the game */
-            ['mousedown', 'touchstart', 'wheel'].forEach(function (n) {
+            ['mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(function (n) {
                 root.addEventListener(n, function (e) { e.stopPropagation(); }, { passive: true });
             });
             root.style.setProperty('--lmd-mc', mainColor());
@@ -2005,9 +2008,7 @@
                     setAuto(!st.auto);
                     break;
                 case 'release':
-                    st.manual = null;
-                    st.has = false;
-                    st.lastId = '';
+                    release();
                     setAuto(false);
                     break;
                 case 'freespec':

@@ -198,6 +198,8 @@
             return true;
         }
         accept.click(function () {
+            var ev = arguments[0] as { stopPropagation?: () => void } | undefined;
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
             if (!consume()) return;
             /* A retained reference to a dismissed notification must not run its action. */
             var el = toast[0];
@@ -210,6 +212,13 @@
             consume();
             if (window.toastr && typeof window.toastr.clear === 'function') window.toastr.clear(toast, { force: true });
         });
+    }
+
+    function _lmWarnToast(html: string, width: string, opts?: unknown): LmToastEl | null {
+        if (!window.toastr || typeof window.toastr.warning !== 'function') return null;
+        var t = (window.toastr.warning as unknown as (m: string, title: string, o?: unknown) => (LmToastEl & { css?: (k: string, v: string) => LmToastEl }) | null | undefined)(html, '', opts);
+        if (t && typeof t.css === 'function') return t.css('width', width);
+        return t || null;
     }
 
     var CMD_TOAST_OPTS = { timeOut: 20000, extendedTimeOut: 20000 };
@@ -245,11 +254,12 @@
     }
 
     function runHideAllPrompt(senderNick: string) {
-        var tHide = toastr.warning(
+        var tHide = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter23) +
             '</br> <button class="btn btn-sm btn-primary btn-play btn-do-hideall" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '210px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>',
+            '210px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tHide, '.btn.btn-sm.btn-primary.btn-play.btn-do-hideall', function () {
             /* Hide all toggles: pressed already (HUD hidden), a click would show the HUD again */
             if ($('#HideAllBthn').attr('aria-pressed') !== 'true') $('#HideAllBthn').click();
@@ -257,11 +267,12 @@
     }
 
     function runNamePermPrompt(permPlayer: string) {
-        var tName = toastr.warning(
+        var tName = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(permPlayer) + ' ' + esc(window.Premadeletter26) + ': ' + esc(permPlayer) +
             ' </br> <button class="btn btn-sm btn-primary btn-play btn-do-NamePerm" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-NamePerm" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '210px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-NamePerm" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>',
+            '210px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tName, '.btn.btn-sm.btn-primary.btn-play.btn-do-NamePerm', function () {
             $('#nick').val(permPlayer);
             $('#helloContainer').show();
@@ -270,11 +281,12 @@
     }
 
     function runTrollPrompt(senderNick: string) {
-        var tTroll = toastr.warning(
+        var tTroll = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter27) +
             '</br> <button class="btn btn-sm btn-primary btn-play btn-do-troll" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-troll" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '210px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-troll" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>',
+            '210px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tTroll, '.btn.btn-sm.btn-primary.btn-play.btn-do-troll', function () {
             if (typeof window.settrolling === 'function') window.settrolling();
         }, true);
@@ -309,8 +321,9 @@
             cdHtml +
             '<br><button class="btn btn-sm btn-primary btn-lm-rejoin" data-lm-rejoin="' + (urgent ? 'now' : '2min') + '" style="margin-top: 10px;border-color: darkblue;">' + _lmxE('lmx.ex.reconnect') + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-lm-norejoin" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>';
-        var toastOpts = urgent ? CMD_TOAST_OPTS : { timeOut: 130000, extendedTimeOut: 130000 };
-        var tRejoin = toastr.warning(rejoinHtml, '', toastOpts).css('width', '210px');
+        var toastOpts = urgent ? CMD_TOAST_OPTS : { timeOut: 130000, extendedTimeOut: 130000, tapToDismiss: false };
+        var tRejoin = _lmWarnToast(rejoinHtml, '210px', toastOpts);
+        if (!tRejoin) return;
         var executeRejoin = function () {
             clearRejoinTimer();
             if (cancelled || !contextMatches(snapshot)) return;
@@ -320,7 +333,7 @@
         };
         var updateCdUi = function () {
             if (!tRejoin || typeof tRejoin.find !== 'function') return;
-            var cdEl = tRejoin.find('.lm-rejoin-cd');
+            var cdEl = tRejoin.find('.lm-rejoin-cd') as unknown as { text?: (v: string) => unknown; attr?: (k: string, v: string) => unknown } | undefined;
             if (cdEl && typeof cdEl.text === 'function') cdEl.text(formatCountdown(secsLeft));
             if (cdEl && typeof cdEl.attr === 'function') cdEl.attr('data-lm-rejoin-cd', String(secsLeft));
         };
@@ -334,7 +347,8 @@
         }
         if (!urgent && typeof setInterval === 'function') {
             activeRejoinTimer = setInterval(function () {
-                if (cancelled) { clearRejoinTimer(); return; }
+                var toastEl = tRejoin ? tRejoin[0] : null;
+                if (cancelled || (toastEl && toastEl.nodeType === 1 && !toastEl.isConnected)) { cancelRejoin(); return; }
                 secsLeft = Math.max(0, secsLeft - 1);
                 updateCdUi();
                 if (secsLeft <= 0) {
@@ -407,15 +421,18 @@
             return _lmHostIs(val, /(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/) ? val : null;
         }
         if (tag === 'srv') {
-            if (val.includes('agar.io/#')) {
-                var code = String(val.split('#').pop() || '').trim();
+            var srvParsed: URL;
+            try { srvParsed = new URL(val); } catch (eS) { return null; }
+            if (srvParsed.protocol !== 'http:' && srvParsed.protocol !== 'https:') return null;
+            var srvHost = srvParsed.hostname.toLowerCase();
+            if ((srvHost === 'agar.io' || /\.agar\.io$/.test(srvHost)) && srvParsed.hash.length > 1) {
+                var code = String(srvParsed.hash.slice(1)).trim();
                 return /^[A-Za-z0-9]{4,16}$/.test(code) ? 'https://agar.io/#' + code : null;
             }
-            var sip = typeof window.getParameterByName === 'function' ? window.getParameterByName('sip', val) : '';
-            if (!sip) {
-                try { sip = new URL(val).searchParams.get('sip') || ''; } catch (eS) { sip = ''; }
-            }
-            return sip ? val : null;
+            var sip = _lmSipToken(srvParsed.searchParams.get('sip'));
+            if (!sip && typeof window.getParameterByName === 'function') sip = _lmSipToken(window.getParameterByName('sip', val));
+            var sipSchemeOk = !/:\/\//.test(sip) ? !/^(?:javascript|data|vbscript|file|about|blob):/i.test(sip) : /^wss?:\/\//i.test(sip);
+            return (sip && sipSchemeOk && /^[\w.\[\]:\/?&=%~+()-]{3,200}$/.test(sip) && !/imsolo\.pro\.replay/i.test(sip)) ? val : null;
         }
         return null;
     }
@@ -443,24 +460,26 @@
     function runUrlInvite(senderNick: string, rawUrl: string) {
         var url = normalizeInvitePayload('url', rawUrl);
         if (!url || inviteSeenRecently(9, senderNick, url)) return;
-        var tUrl = toastr.warning(
+        var tUrl = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '250px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
+            '250px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tUrl, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
 
     function runTagInvite(senderNick: string, rawTag: string) {
         var tag = normalizeInvitePayload('tag', rawTag);
         if (tag === null || inviteSeenRecently(8, senderNick, tag)) return;
-        var tTag = toastr.warning(
+        var tTag = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + (tag != '' ? _lmxE('pack.wantsYouToUse') : _lmxE('pack.wantsYouToRemove')) +
             ': <i id="visiturl"><font color="blue">' + esc(tag) + '</font></i></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '250px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
+            '250px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tTag, '#acceptURL', function () {
             $('#clantag').val(tag!);
             $('#clantag').css('background-color', '#ff6347');
@@ -471,25 +490,27 @@
     function runYoutubeInvite(senderNick: string, rawUrl: string) {
         var url = normalizeInvitePayload('yut', rawUrl);
         if (!url || inviteSeenRecently(10, senderNick, url)) return;
-        var tYut = toastr.warning(
+        var tYut = _lmWarnToast(
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '250px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
+            '250px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tYut, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
 
     function runDiscordInvite(senderNick: string, rawUrl: string) {
         var url = normalizeInvitePayload('discord', rawUrl);
         if (!url || inviteSeenRecently(11, senderNick, url)) return;
-        var tDc = toastr.warning(
+        var tDc = _lmWarnToast(
             '<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
             esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter66) +
             ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
             ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS
-        ).css('width', '300px');
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>',
+            '300px', CMD_TOAST_OPTS
+        );
         bindAcceptance(tDc, '#acceptURL', function () { window.open(url!, '_blank', 'noopener'); });
     }
 
@@ -502,16 +523,16 @@
         var serverMode   = window.getParameterByName('mode', url);
         var serverPass   = window.getParameterByName('pass', url);
 
-        if (url.includes('agar.io/#')) {
+        if (url.indexOf('https://agar.io/#') === 0) {
             window.MSGCOMMANDSA = '#' + url.split('#').pop();
-            var tParty = toastr.warning(
+            var tParty = _lmWarnToast(
                 '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
                 esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter67) +
                 '<br>' + _lmxE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
                 '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
                 '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>',
-                '', { timeOut: 10000, extendedTimeOut: 10000 }
-            ).css('width', '300px');
+                '300px', { timeOut: 10000, extendedTimeOut: 10000 }
+            );
             _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
             return;
         }
@@ -537,7 +558,7 @@
             '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
             '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>';
 
-        var tServer = toastr.warning(detailsHtml, '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
+        var tServer = _lmWarnToast(detailsHtml, '300px', { timeOut: 10000, extendedTimeOut: 10000 });
         _lmAcceptServer(tServer, null, displayServer, serverPass);
     }
 
@@ -678,14 +699,15 @@
         if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return false;
         if (joinAsk && window.toastr && typeof window.toastr.clear === 'function') window.toastr.clear(joinAsk, { force: true });
         var pass = t.kind === 'server' ? t.pass : '';
-        var toast = toastr.warning(
+        var toast = _lmWarnToast(
             '<div>' + _lmxE(t.kind === 'party' ? 'lmx.ex.chatJoinParty' : 'lmx.ex.chatJoinServer') +
             '<br><b style="word-break:break-all;">' + esc(t.token) + '</b>' +
             (pass ? '<br>' + _lmxE('roomPass') + ': ' + esc(pass) : '') +
             '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
             '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>',
-            '', { timeOut: 15000, extendedTimeOut: 15000 }
-        ).css('width', '300px');
+            '300px', { timeOut: 15000, extendedTimeOut: 15000 }
+        );
+        if (!toast) return false;
         joinAsk = toast;
         _lmAcceptServer(toast, t.kind === 'party' ? t.token : null, t.kind === 'server' ? t.token : null, pass);
         return true;
@@ -809,18 +831,27 @@
             var el = document.getElementById('toast-container');
             if (el && el !== observedToastEl) {
                 observedToastEl = el;
+                toastObs.disconnect();
                 toastObs.observe(el, { childList: true, subtree: true });
                 processChatEmbeds([{ target: el, addedNodes: el.children }], '.toast.toast-success');
             }
         };
-        attachToastObs();
-        new MutationObserver(attachToastObs).observe(document.body, { childList: true, subtree: false });
-
-        var chatBoxEl = document.getElementById('chat-box');
-        if (chatBoxEl) {
-            new MutationObserver(function (mutations) {
-                processChatEmbeds(mutations, '.message');
-            }).observe(chatBoxEl, { childList: true, subtree: true, characterData: true });
+        var startBodyAndChatObs = function () {
+            attachToastObs();
+            if (document.body) {
+                new MutationObserver(attachToastObs).observe(document.body, { childList: true, subtree: false });
+            }
+            var chatBoxEl = document.getElementById('chat-box');
+            if (chatBoxEl) {
+                new MutationObserver(function (mutations) {
+                    processChatEmbeds(mutations, '.message');
+                }).observe(chatBoxEl, { childList: true, subtree: true, characterData: true });
+            }
+        };
+        if (document.body) {
+            startBodyAndChatObs();
+        } else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('DOMContentLoaded', startBodyAndChatObs, { once: true });
         }
     }
 
