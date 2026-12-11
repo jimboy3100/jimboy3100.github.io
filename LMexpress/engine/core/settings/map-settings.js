@@ -301,6 +301,7 @@ var defaultmapsettings = {
     massMilestoneSound: false, /* chimes when crossing major mass milestones */
     teammatePingSound: false, /* directional cue for incoming teammate tactical commands */
     playerSwapSound: false, /* cue when Multibox switches the controlled player */
+    mobileVibration: true, /* physical vibration on supported mobile browsers only */
     //
     leftClick: 'hk-macroFeed',
     rightClick: 'hk-split',
@@ -590,7 +591,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     splitMergeSound: { owner: 'sounds', consumers: ['agar-world-updates', 'player-metrics'] },
     eatKillSound: { owner: 'sounds', consumers: ['agar-world-updates'] },
     massMilestoneSound: { owner: 'sounds', consumers: ['player-metrics'] },
-    teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload', 'LMmobile'] },
+    teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload'] },
+    mobileVibration: { owner: 'sounds', consumers: ['LMmobile'] },
     playerSwapSound: { owner: 'sounds', consumers: ['app-audio'] },
     leftClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseSplit'], consumers: ['hotkeys-setup'] },
     rightClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseFeed'], consumers: ['hotkeys-setup'] },

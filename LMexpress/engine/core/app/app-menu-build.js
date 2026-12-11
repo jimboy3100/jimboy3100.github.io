@@ -613,7 +613,7 @@
                 ['camera', 'settings.audioListenerCamera'],
                 ['unit', 'settings.audioListenerUnit']
             ]);
-            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
+            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "playerSwapSound", "audioMono", "audioDucking", "mobileVibration"], "soundsGroup");
             this.addSliderBox(".soundsGroup", "volMaster", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volChat", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);

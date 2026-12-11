@@ -11690,6 +11690,9 @@
     "ja": "質量マイルストーン通知音（1k, 5k...）",
     "it": "Suoni traguardi massa (1k, 5k, 10k...)"
   },
+  "settings.mobileVibration": {
+    "en": "Mobile vibration"
+  },
   "settings.teammatePingSound": {
     "en": "Teammate command pings (directional)",
     "el": "Ήχοι εντολών συμπαίκτη (κατευθυντικοί)",

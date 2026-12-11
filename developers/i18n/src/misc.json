@@ -629,14 +629,11 @@
     "ja": "離すと停止（ジョイスティックから指を離すとセルが止まる）",
     "it": "Fermati al rilascio (la cellula si ferma quando alzi il pollice dal joystick)"
   },
-  "misc.mobile.feedback.mute": {
-    "en": "Disable all vibration"
-  },
   "misc.mobile.feedback.title": {
-    "en": "Mobile gameplay feedback"
+    "en": "Mobile vibration feedback"
   },
   "misc.mobile.feedback.unsupported": {
-    "en": "This browser does not support vibration. Optional screen-edge feedback still works."
+    "en": "This browser does not support vibration."
   },
   "misc.mobile.feedback.duration": {
     "en": "Vibration duration"
@@ -685,9 +682,6 @@
   },
   "misc.mobile.feedback.tap": {
     "en": "Other mobile button taps"
-  },
-  "misc.mobile.feedback.visual": {
-    "en": "Brief screen-edge feedback"
   },
   "misc.mobile.tapHaptic": {
     "en": "Short vibration on Split / Feed",

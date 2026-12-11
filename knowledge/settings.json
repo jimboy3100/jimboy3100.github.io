@@ -1531,6 +1531,11 @@
       "owner": "sounds",
       "default": false
     },
+    "mobileVibration": {
+      "label": "Mobile vibration",
+      "owner": "sounds",
+      "default": true
+    },
     "playerSwapSound": {
       "label": "Active player swap sound (Multibox)",
       "owner": "sounds",

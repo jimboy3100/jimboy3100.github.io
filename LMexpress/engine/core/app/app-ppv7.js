@@ -880,7 +880,7 @@
             if (this.lmPingLabel(type)) {
                 this.addLmPing(x, y, type, color);
                 if (window._lmMobileBrowserFeedback)
-                    window._lmMobileBrowserFeedback('tactical', type, x, y);
+                    window._lmMobileBrowserFeedback('tactical', type);
             }
         },
         /* Typed team pings: fixed labels and tactical colors chosen by type (network text is never shown) */
