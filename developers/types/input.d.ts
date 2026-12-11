@@ -157,7 +157,6 @@ interface LmHotkeysSetup {
     showAllKeys(): void;
     pad(): LmHotkeyPad | null;
     setHotkeysMenu(): void;
-    fitHotkeysList(): void;
     /* the key name of a key event ('CTRL+E', 'NUM1', 'F13', '' for a bare modifier release and for any key but Meta with Cmd held ...) */
     getPressedKey(key: Pick<KeyboardEvent, 'keyCode' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'key'> & { code?: string }): string;
     /* mouse button (event.which 1-5) -> its key name */

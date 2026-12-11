@@ -13,8 +13,8 @@
     window._lmMergeDescriptors(application, {
         switchMenuTabs(t, e) {
             var i = t.parent();
+            /* every main tab goes this one way, API/Tools (#legend) and Hotkeys (#hotkeys) too (#197) */
             if ('menu-panel' === e) {
-                if (t.hasClass('hotkeys-link')) return;
                 i.hasClass('profile-tab') && this.setBlockPopups();
             }
             t.addClass('active'),

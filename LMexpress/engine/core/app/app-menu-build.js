@@ -14,8 +14,16 @@
             $("#mainPanel").before('<div id="exp-bar" class="agario-panel"><span class="ogicon-user"></span><div class="agario-exp-bar progress" style="transform: scale(0.9); transform-origin: center;"><span class="progress-bar-text">★★ <strong class="progress-bar-star3">0</strong></span><div class="progress-bar progress-bar-striped" style="width: 0%;"></div></div></div>' +
                 '<div id="exp-bar" class="agario-panel"><div class="agario-exp-bar progress" style="transform: scale(0.9); transform-origin: center;"><span class="progress-bar-text">★★★ <strong class="progress-bar-star2">0</strong></span><div class="progress-bar progress-bar-striped2" style="width: 0%;"></div></div></div>' +
                 '<div id="main-menu" class="agario-panel"><ul class="menu-tabs"><li class="start-tab active"><a href="#main-panel" class="active ogicon-home" data-toggle="tab-tooltip" title=""' +
-                _lmG1a('data-original-title', 'pack.home') + '></a></li><li class="settings-tab"><a href="#og-settings" class="ogicon-cog" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.settings') + '></a></li><li class="theme-tab"><a href="#theme" class="ogicon-droplet" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.theme') + '></a></li><li class="hotkeys-tab"><a href="#" class="hotkeys-link ogicon-keyboard" data-toggle="tab-tooltip" title=""' +
-                _lmG1a('data-original-title', 'pack.hotkeys') + '></a></li><li class="profile-tab"><a href="#profile" class="ogicon-user" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.user') + '></a></li></ul><div id="main-panel" class="menu-panel"></div><div id="profile" class="menu-panel"></div><div id="og-settings" class="menu-panel"><div class="submenu-panel"></div></div><div id="theme" class="menu-panel"></div></div>');
+                _lmG1a('data-original-title', 'pack.home') + '></a></li><li class="settings-tab"><a href="#og-settings" class="ogicon-cog" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.settings') + '></a></li>' +
+                /* the API/Tools tab (#197): a native tab of the shared switchMenuTabs path; its look, tooltip
+                 * (on the li, data-placement top) and panel id as dom-setup.js injected them, which fills
+                 * the panel (buildToolsTab). Every tab takes its 16.666% from ogario.v3.css .menu-tabs li */
+                '<li class="legend-tab" data-toggle="tooltip"' + _lmG1a('data-original-title', 'pack.tools') + ' data-placement="top"><a href="#legend" class="fa fa-puzzle-piece fa-lg" style="margin-top: 2px; height: 100%; padding:12px;"></a></li>' +
+                '<li class="theme-tab"><a href="#theme" class="ogicon-droplet" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.theme') + '></a></li>' +
+                /* the Hotkeys tab (#197): its panel #hotkeys is filled by hotkeysSetup.setHotkeysMenu; the class
+                 * hotkeys-link stays (SmallTools jumps, the settings search, accessibility) */
+                '<li class="hotkeys-tab"><a href="#hotkeys" class="hotkeys-link ogicon-keyboard" data-toggle="tab-tooltip" title=""' +
+                _lmG1a('data-original-title', 'pack.hotkeys') + '></a></li><li class="profile-tab"><a href="#profile" class="ogicon-user" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.user') + '></a></li></ul><div id="main-panel" class="menu-panel"></div><div id="profile" class="menu-panel"></div><div id="legend" class="menu-panel"></div><div id="og-settings" class="menu-panel"><div class="submenu-panel"></div></div><div id="theme" class="menu-panel"></div><div id="hotkeys" class="menu-panel"></div></div>');
             $("#main-panel").append('<a href="#" class="quick quick-menu ogicon-menu"></a><a href="#" class="quick quick-bots ogicon-trophy" style="display: none;"></a><a href="#" class="quick quick-br ogicon-target" style="display: none;"></a><a href="#" class="quick quick-custom-skin ogicon-trophy" style="display: none;"></a>' +
                 '<a href="#" class="quick quick-replay ogicon-file-play"></a>' +
                 '<a href="#" class="quick quick-skins ogicon-images"></a><div id="profiles"><div id="prev-profile"></div><div id="skin-preview"></div><div id="next-profile"></div></div>');
@@ -249,8 +257,8 @@
                     catch (e) { }
                     return s.toLowerCase();
                 };
-                /* the mouse buttons and gamepad are in the Hotkeys window: a match there is listed
-                 * under the box, and a click opens that window at it (LMSmallTools.jump) */
+                /* the mouse buttons and gamepad are in the Hotkeys tab: a match there is listed
+                 * under the box, and a click opens that tab at it (LMSmallTools.jump) */
                 var hkHint = $('<div id="lm-ss-hk" style="display:none;padding:4px 0 0;font-size:11px;line-height:1.9;"></div>');
                 box.append(hkHint);
                 /** @param {string} q */
@@ -265,10 +273,11 @@
                             if (ctl.length && txt && norm(txt).indexOf(q) >= 0)
                                 hits.push([ctl.attr('id'), txt]);
                         });
-                    /* mouse buttons are bound in the key fields: the window's line that says how */
-                    var mLab = lmT('pkg.mb.mouseButtons'), mInst = $('#hotkeys-inst [data-i18n="pkg.mb.hkInstMouse"]');
-                    if (q && mInst.length && (norm(mLab).indexOf(q) >= 0 || (q.length >= 4 && norm(mInst.text()).indexOf(q) >= 0)))
-                        hits.push(['hotkeys-inst', mLab]);
+                    /* mouse buttons are bound in the key fields: the Hotkeys tab's Keyboard heading,
+                     * whose tooltip says how (#hotkeys-help, hotkeysSetup.setHotkeysMenu) */
+                    var mLab = lmT('pkg.mb.mouseButtons');
+                    if (q && document.getElementById('hotkeys-help') && (norm(mLab).indexOf(q) >= 0 || (q.length >= 4 && norm(lmT('pkg.mb.hkInstMouse')).indexOf(q) >= 0)))
+                        hits.push(['hotkeys-help', mLab]);
                     /* gameplay settings whose slider is in the Theme tab (HUD text size, Theme > HUD):
                      * found here as before they moved, a click opens the Theme tab at them */
                     /** @type {[string, string][]} */

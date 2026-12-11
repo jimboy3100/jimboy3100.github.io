@@ -264,7 +264,7 @@ label:hover{
     max-height:600px;
     padding:12px 0 
 }
-#exp-imp,#hotkeys,.agario-side-panel,.menu-panel{
+#exp-imp,.agario-side-panel,.menu-panel{
     background-image:url(//jimboy3100.github.io/LMexpress/assets/icons/static/img/pattern.png);
     background-repeat:repeat;
     background-position:top center 
@@ -897,10 +897,10 @@ input.hide-url::selection,input.stream-mode::selection{
 #tags-container{
     padding-bottom:10px 
 }
-#og-settings.menu-panel{
+#og-settings.menu-panel,#hotkeys.menu-panel{
     padding-top:0 
 }
-#og-settings .submenu-panel{
+#og-settings .submenu-panel,#hotkeys .submenu-panel{
     max-height:640px;
     display:block 
 }
@@ -1206,7 +1206,7 @@ input.hide-url::selection,input.stream-mode::selection{
     left:-5px;
     transform:translate(-100%,0) 
 }
-#hotkeys-cfg .custom-key-in,#hotkeys-inst,#target-player,#target-summary,#time-hud{
+#hotkeys-cfg .custom-key-in,#target-player,#target-summary,#time-hud{
     text-align:center 
 }
 #time-hud{
@@ -1444,13 +1444,13 @@ input.hide-url::selection,input.stream-mode::selection{
     top:.1em;
     right:.3em 
 }
-#exp-imp,#hotkeys{
+#exp-imp{
     top:5%;
     bottom:5%;
     z-index:1000;
     opacity:.96 
 }
-#exp-imp-menu,#exp-imp-settings,#hotkeys-cfg,#hotkeys-inst,#hotkeys-menu{
+#exp-imp-menu,#exp-imp-settings{
     position:absolute;
     right:0 
 }
@@ -1468,46 +1468,15 @@ input.hide-url::selection,input.stream-mode::selection{
     -moz-user-select:text!important;
     user-select:text!important 
 }
-#hotkeys{
-    color:#fff;
-    background-color:#00243e;
-    border-top:5px solid #01d9cc;
-    font-weight:700;
-    position:absolute;
-    left:10%;
-    right:10%;
-    display:none 
-}
 #hotkeys-cfg .command-in,#hotkeys-cfg div.row:hover{
     background-color:#002f52 
 }
-#hotkeys-menu{
-    top:0;
-    z-index:1002;
-    padding:20px 10px 
-}
-#hotkeys-menu .btn{
-    margin:0 12px 
-}
-#hotkeys-inst{
-    color:#8096a7;
-    font-weight:400;
-    left:0;
-    bottom:0;
-    z-index:1002 
-}
-#hotkeys-inst ul{
-    margin:7px;
-    list-style-type:none 
-}
-#hotkeys-inst li:first-child{
+/* the Hotkeys tab (#197): compact rows in the menu panel; bold labels as before */
+#hotkeys-cfg{
     font-weight:700 
 }
-#hotkeys-cfg{
-    top:75px;
-    left:0;
-    bottom:75px;
-    z-index:1001 
+#hotkeys-cfg .lm-hk-head[title]{
+    cursor:help 
 }
 #hotkeys-cfg div{
     display:inline-block 
@@ -1517,16 +1486,25 @@ input.hide-url::selection,input.stream-mode::selection{
     display:block;
     border-bottom:1px solid #002f52;
     margin:0;
-    padding:12px 0 
+    padding:4px 0 
 }
 #hotkeys-cfg .key-label{
-    width:60%;
+    width:50%;
     padding:0 2% 
 }
 #hotkeys-cfg .custom-key,#hotkeys-cfg .default-key{
-    width:20%;
+    width:18%;
     text-align:center;
-    padding:0 2% 
+    padding:0 1% 
+}
+#hotkeys-cfg .custom-key{
+    width:32% 
+}
+#hotkeys-cfg div.row input{
+    height:24px;
+    padding:2px 6px;
+    border-style:solid;
+    border-width:1px 
 }
 #hotkeys-cfg .command-in{
     color:#fff;
@@ -1655,7 +1633,7 @@ input.hide-url::selection,input.stream-mode::selection{
     .submenu-panel{
         max-height:550px 
    }
-    #og-settings .submenu-panel{
+    #og-settings .submenu-panel,#hotkeys .submenu-panel{
         max-height:590px 
    }
 }
@@ -1663,7 +1641,7 @@ input.hide-url::selection,input.stream-mode::selection{
     .submenu-panel{
         max-height:450px 
    }
-    #og-settings .submenu-panel{
+    #og-settings .submenu-panel,#hotkeys .submenu-panel{
         max-height:490px 
    }
 }

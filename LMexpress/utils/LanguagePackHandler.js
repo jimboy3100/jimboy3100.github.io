@@ -241,10 +241,8 @@ window.lmApplyLanguagePack = function () {
     $("#menuBg").attr('placeholder', Languageletter190);
     $("#customBackground").attr('placeholder', Languageletter231);
     $("#customCursor").attr('placeholder', Languageletter232);
-    $("#hotkeys-inst").replaceWith('<div id="hotkeys-inst"><ul><li>' + Languageletter278 + '</li><li>' + Languageletter279 + '</li><li>' + Languageletter280 + '</li></ul></div>');
     $("#reset-hotkeys").text(Languageletter281);
     $("#save-hotkeys").text(Languageletter282);
-    $("#close-hotkeys").text(Languageletter283);
     $("#close-exp-imp").text(Languageletter283);
     $("#youtubeplayer>h5").text(Languageletter284);
     $("#musicUrl").attr('placeholder', Languageletter284a).attr('data-original-title', Languageletter285);

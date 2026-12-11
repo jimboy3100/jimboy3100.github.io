@@ -124,17 +124,12 @@
         /* not the Game Over card: it scrolls inside itself, and a scrolling box around it cut off
          * the death recap shown beside it */
         '.lm-modal-overlay .lm-modal-container{max-height:96vh!important;overflow-y:auto!important}#lm-room-modal{max-height:94vh!important}' +
-        /* ── Export/Import & Hotkeys modals: stack cleanly and stay inside any phone viewport ── */
+        /* ── Export/Import modal: stacks cleanly and stays inside any phone viewport (Hotkeys is a menu tab, #197) ── */
         '#exp-imp{top:8px!important;bottom:8px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;-webkit-transform:translateX(-50%)!important;width:min(700px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
         '#exp-imp-menu,#exp-imp-settings{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
         '#exp-imp-menu{display:flex!important;flex-wrap:wrap!important;gap:6px!important;align-items:center!important}' +
         '#exp-imp-settings{padding-bottom:16px!important}' +
         '#exp-imp-settings textarea,#export-settings-btn,#import-settings-btn,#import-settings-btn2{width:calc(100% - 24px)!important;max-width:calc(100% - 24px)!important;box-sizing:border-box!important}' +
-        '#hotkeys{left:8px!important;right:8px!important;top:8px!important;bottom:8px!important;width:auto!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
-        '#hotkeys-menu,#hotkeys-cfg,#hotkeys-inst{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
-        '#hotkeys-menu{display:flex!important;flex-wrap:wrap!important;gap:6px!important;padding:10px!important}' +
-        '#hotkeys-menu .btn{margin:0!important}' +
-        '#hotkeys-cfg{min-height:140px!important;max-height:55vh!important;overflow-y:auto!important}' +
         '#lm-room-close,.lm-modal-close,#lm-challenges-modal .lm-modal-header>button{min-width:44px!important;min-height:44px!important}' +
         /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
          * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */

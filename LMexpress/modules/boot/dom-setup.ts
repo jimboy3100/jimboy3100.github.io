@@ -68,12 +68,10 @@
     function buildToolsTab() {
         var langOptions = typeof window._lmxLanguageOptions === 'function' ? window._lmxLanguageOptions() : '';
 
-        /* its tooltip text follows the language through LMi18n.apply (data-i18n-data-original-title, DUP-15b) */
-        $('.menu-tabs>:nth-child(2)').after('<li class="legend-tab" style="width: 16.66%; padding:12px;" data-toggle="tooltip" data-i18n-data-original-title="pack.tools" data-original-title="' + _lmxE('pack.tools') + '" data-placement="top"><a style="margin-top: 2px; height: 100%; padding:12px;" onclick="$(\'#main-menu\').children(\'div\').hide(); $(\'.menu-tabs\').children(\'li\').removeClass(\'active\'); $(\'.menu-tabs\').children(\'li\').children(\'a\').removeClass(\'active\'); $(\'#legend\').fadeIn(); $(this).addClass(\'active\'); $(this).parent().addClass(\'active\'); " href="javascript:void(0);" class="fa fa-puzzle-piece fa-lg"></a></li>');
-        $('.menu-tabs').children().attr('style', 'width: 16.66%');
-
-        $('#main-menu>#profile').after(
-            '<div id="legend" class="menu-panel"><div class="agario-panel legend-panel">' +
+        /* the API/Tools tab and its empty panel #legend are native menu tabs (app-menu-build.js setMenu,
+         * the shared switchMenuTabs path, #197): this fills the panel only */
+        $('#legend').append(
+            '<div class="agario-panel legend-panel">' +
             '<button id="SHOSHOBtn" type="button" class="btn btn-sm btn-warning" aria-pressed="false" autocomplete="off" style="margin-top: 2px; width: 49.5%; border-color: darkslategrey; margin-right: 0.5%;"><i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter42) + '</button>' +
             '<button id="HideAllBthn" type="button" class="btn btn-sm btn-danger" aria-pressed="false" autocomplete="off" data-toggle="tooltip" data-placement="right" data-original-title="' + _lmxE('lmx.ex.hideAllTip') + '" style="margin-top: 2px; width: 49.5%; border-color: darkslategrey; margin-left: 0.5%;"><i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49) + '</button>' +
             '<button id="OpenuserScripts" type="submit" class="btn btn-primary btn 2" style="margin-top: 2px; display: block; width: 100%; padding: 4px 0 6px 0;"><i class="fa fa-code"></i>' + _lmxE('pack.userScripts') + '</button>' +
@@ -103,7 +101,7 @@
             '<input id="discwebhook1" class="form-control" placeholder="' + _lmxE('pack.discordWebhookUrl') + ' 1" value="" data-toggle="tooltip" data-placement="right" data-original-title="' + _lmxE('pack.mustBeFilledFor') + '. https://discord.com/api/webhooks/.../..." style="margin-top: 2px; width: 49.5%; border-color: darkslategrey; margin-left: 0.5%; display: inline-block; " onblur="setdiscwebhook1();">' +
             '<input id="discwebhook2" class="form-control" placeholder="' + _lmxE('pack.discordWebhookUrl') + ' 2" value="" data-toggle="tooltip" data-placement="right" data-original-title="' + _lmxE('pack.secondaryWebhookOptional') + '. https://discord.com/api/webhooks/.../..." style="margin-top: 2px; width: 49.5%; border-color: darkslategrey; margin-right: 0.5%; display: inline-block;" onblur="setdiscwebhook2();">' +
             '<div class="input-box" style="text-align: center; font-size: 12px; margin-top: 4px; padding: 0px 0 0px 0;"><span id="legendotherscripts" class="title" style="">' + _lmxE('pack.expansions') + ': </span></div>' +
-            '<div id="LEGENDAds2"></div><div id="LEGENDAds3"></div></div></div>'
+            '<div id="LEGENDAds2"></div><div id="LEGENDAds3"></div></div>'
         );
 
         var msgInputsFrag = document.createDocumentFragment();

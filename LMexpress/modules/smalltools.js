@@ -1035,7 +1035,8 @@
         node.classList.add('lm-st-flash');
         setTimeout(function () { node.classList.remove('lm-st-flash'); }, noMotion() ? 3000 : 2400);
     }
-    /* the hotkeys window at a command's row (the field is not focused: a key press would rebind it) */
+    /* the menu's Hotkeys tab at a command's row (the field is not focused: a key press would rebind it);
+     * the tab opens through the shared menu tab path (switchMenuTabs) */
     /** @param {string} cmd */
     function jumpHotkey(cmd) {
         var hkWin = D.getElementById('hotkeys');
@@ -1051,14 +1052,14 @@
             flash(row || input);
             try {
                 if (W.jQuery)
-                    W.jQuery('#hotkeys-cfg').perfectScrollbar('update'); /* window.jQuery: untyped, tested */
+                    W.jQuery('#hotkeys .submenu-panel').perfectScrollbar('update'); /* window.jQuery: untyped, tested */
             }
             catch (e) { }
         }, 550);
     }
     /** @param {string} id */
     function jumpSetting(id) {
-        /* a control of the Hotkeys window */
+        /* a control of the Hotkeys tab */
         var hkEl = D.getElementById(id);
         if (hkEl && hkEl.closest && hkEl.closest('#hotkeys')) {
             jumpHotkey(id);

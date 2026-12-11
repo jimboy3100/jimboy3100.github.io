@@ -862,7 +862,8 @@
         node.classList.add('lm-st-flash');
         setTimeout(function () { node.classList.remove('lm-st-flash'); }, noMotion() ? 3000 : 2400);
     }
-    /* the hotkeys window at a command's row (the field is not focused: a key press would rebind it) */
+    /* the menu's Hotkeys tab at a command's row (the field is not focused: a key press would rebind it);
+     * the tab opens through the shared menu tab path (switchMenuTabs) */
     /** @param {string} cmd */
     function jumpHotkey(cmd: string) {
         var hkWin = D.getElementById('hotkeys');
@@ -875,12 +876,12 @@
             var input = D.getElementById(cmd);
             var row = input && input.closest ? input.closest('.row') : null;
             flash(row || input);
-            try { if (W.jQuery) (W.jQuery as LmJQueryStatic)('#hotkeys-cfg').perfectScrollbar('update'); /* window.jQuery: untyped, tested */ } catch (e) { }
+            try { if (W.jQuery) (W.jQuery as LmJQueryStatic)('#hotkeys .submenu-panel').perfectScrollbar('update'); /* window.jQuery: untyped, tested */ } catch (e) { }
         }, 550);
     }
     /** @param {string} id */
     function jumpSetting(id: string) {
-        /* a control of the Hotkeys window */
+        /* a control of the Hotkeys tab */
         var hkEl = D.getElementById(id);
         if (hkEl && hkEl.closest && hkEl.closest('#hotkeys')) { jumpHotkey(id); return; }
         showMenu();

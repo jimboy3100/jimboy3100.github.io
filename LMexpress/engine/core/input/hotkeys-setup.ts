@@ -281,8 +281,8 @@
             }
             return true;
         },
-        /* every change in the Hotkeys window is saved shortly after it, like the Theme tab, so the
-         * window has no Save button; the keys work at once, Close and leaving the page save a
+        /* every change in the Hotkeys tab is saved shortly after it, like the Theme tab, so the
+         * tab has no Save button; the keys work at once, leaving the tab or the page saves a
          * change still waiting (or one the full storage refused, which said so) */
         queueSave() {
             var setup = this;
@@ -335,10 +335,18 @@
             var g = window.LMGamepad;
             return g && typeof g.bind === 'function' && typeof g.keysOf === 'function' ? g : null;
         },
+        /* The Hotkeys tab (#197): #hotkeys is a native panel of the menu (app-menu-build.js setMenu), opened
+         * and left through the shared switchMenuTabs path like Settings and Theme. The keys scroll in a
+         * .submenu-panel as Settings does, Restore is a restore row as the Theme tab's. No window, title,
+         * Close button or instruction footer: the instructions are the tooltips of the Keyboard heading
+         * (#hotkeys-help, also the settings search's target for the mouse buttons) and the Gamepad heading. */
         setHotkeysMenu() {
-            //var t = this;
             const setup = this;
-            for (var command in $('body').append('<div id=\"hotkeys\"><div id=\"lm-hk-title\" class=\"menu-main-color\" data-i18n=\"settings.hotkeys\">' + _lmTH('settings.hotkeys', '') + '</div><div id=\"hotkeys-menu\"><button id=\"reset-hotkeys\" class=\"btn btn-primary\" data-i18n=\"settings.restoreSettings\">' + _lmTH('settings.restoreSettings', '') + '</button> <button id=\"close-hotkeys\" class=\"btn btn-danger\" data-i18n=\"settings.close\">' + _lmTH('settings.close', '') + '</button></div><div id=\"hotkeys-cfg\"></div><div id=\"hotkeys-inst\"><ul><li data-i18n=\"settings.hk-inst-assign\">' + _lmTH('settings.hk-inst-assign', '') + '</li><li data-i18n=\"settings.hk-inst-delete\">' + _lmTH('settings.hk-inst-delete', '') + '</li><li data-i18n=\"settings.hk-inst-keys\">' + _lmTH('settings.hk-inst-keys', '') + '</li><li data-i18n=\"pkg.mb.hkInstMouse\">' + _lmTH('pkg.mb.hkInstMouse', '') + '</li><li data-i18n=\"pkg.rm3w.hkInstPad\">' + _lmTH('pkg.rm3w.hkInstPad', '') + '</li></ul></div></div>'), hotkeysCommand)
+            var panel = $('#hotkeys');
+            /* once: a second call made no second list or listeners */
+            if (!panel.length || document.getElementById('hotkeys-cfg')) return;
+            panel.append('<div class=\"submenu-panel\"><div id=\"hotkeys-cfg\"></div></div><div class=\"restore-settings\"><a href=\"#\" id=\"reset-hotkeys\" data-i18n=\"settings.restoreSettings\">' + _lmTH('settings.restoreSettings', '') + '</a></div>');
+            for (var command in hotkeysCommand)
                 if (hotkeysCommand.hasOwnProperty(command)) {
                     var currentCommand = hotkeysCommand[command],
                         text = '';
@@ -356,17 +364,27 @@
                      * may share a key with a command; it acts only while spectating (spectateBlind) */
                     if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div><div class=\"default-key\">' + setup.defaultFreeSpectateKey + '</div><div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
                 }
+            /* the instructions that were the footer, as tooltips of the two headings (built just below) */
+            var showHelp = function () {
+                $('#hotkeys-cfg .lm-hk-head[data-lm-sec="lmHkKeyboard"]').attr({
+                    id: 'hotkeys-help',
+                    title: ['settings.hk-inst-assign', 'settings.hk-inst-delete', 'settings.hk-inst-keys', 'pkg.mb.hkInstMouse'].map(function (k) { return lmT(k); }).join('\n')
+                });
+                $('#hotkeys-cfg .lm-hk-head[data-lm-sec="lmHkGamepad"]').attr('title', lmT('pkg.rm3w.hkInstPad'));
+            };
             /* the command names follow a language change too (their labels are getters reading the packs) */
             if (window.LMi18n && !setup._lmHkI18n) setup._lmHkI18n = LMi18n.onChange(function () {
                 $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
                     var c = hotkeysCommand[this.id];
                     if (c && c.type !== 'command') $(this).closest('.row').find('.key-label').text(c.label);
                 });
+                showHelp();
             });
             /* a field with a key and mouse buttons may be wider than its text */
             $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) { if (this.id) setup.showKeys(this.id); });
             /* the gamepad, above the keys */
             if (application && typeof application.buildHotkeysControls === 'function') application.buildHotkeysControls();
+            showHelp();
             $(document).on('click', '#reset-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event: { preventDefault(): void }) {
                 event.preventDefault();
                 /* it is saved at once, so ask first */
@@ -377,38 +395,21 @@
                 $(document).on('input', '#hotkeys .command-in', function () {
                     setup.queueSave();
                 }),
-                $(document).on('click', '#close-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event: { preventDefault(): void }) {
-                    event.preventDefault();
-                    setup.flushSave();
-                    $('#hotkeys').fadeOut(500);
-                }),
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
-                $(document).on('click', '.hotkeys-link', /** @param {{ preventDefault(): void }} _event a jQuery event (unused) */ function (_event: { preventDefault(): void }) {
-                    $('#hotkeys').fadeIn(500);
-                    $('#hotkeys-cfg').perfectScrollbar('update');
-                    resetonkeydown();
+                /* switchMenuTabs (app-ui-bindings.js) shows and hides the tab; this adds what the keys need
+                 * then. Opening it: the free spectate key handler is put back (resetonkeydown), as the
+                 * window did. Leaving it: no key field keeps the focus in the hidden panel (a key pressed
+                 * then would be bound, not played), a bare modifier waiting there is dropped, and a change
+                 * still waiting (or one the full storage refused) is saved now, as Close did */
+                $(document).on('click', '.menu-tabs a', /** @this {HTMLElement} */ function (this: HTMLElement) {
+                    if ($(this).hasClass('hotkeys-link')) { resetonkeydown(); return; }
+                    var focused = /** @type {HTMLElement | null} */ ((document.activeElement) as HTMLElement | null);
+                    if (focused && focused !== document.body && $(focused).closest('#hotkeys').length && typeof focused.blur === 'function') focused.blur();
+                    setup._lmShiftPending = '';
+                    setup.flushSave();
                 }),
-                $('#hotkeys-cfg').perfectScrollbar(),
-                setup.fitHotkeysList(),
+                $('#hotkeys .submenu-panel').perfectScrollbar({ 'suppressScrollX': true }),
                 Settings && Settings.setMenuBg();
-        },
-        /* the key list ends where the instructions start and starts below the buttons: with the
-         * mouse buttons line the instructions grew past the fixed 75px and covered the last rows and
-         * their x; follows language changes and window resizes */
-        fitHotkeysList() {
-            /* casts: both are checked on the next line, before fit is made */
-            var cfg = /** @type {HTMLElement} */ ((document.getElementById('hotkeys-cfg')) as HTMLElement), inst = /** @type {HTMLElement} */ ((document.getElementById('hotkeys-inst')) as HTMLElement), menu = document.getElementById('hotkeys-menu');
-            if (!cfg || !inst || typeof ResizeObserver !== 'function') return;
-            var fit = function () {
-                var b = Math.max(75, Math.ceil(inst.offsetHeight)), t = Math.max(75, Math.ceil(menu ? menu.offsetHeight : 0));
-                if (cfg.style.bottom === b + 'px' && cfg.style.top === t + 'px') return;
-                cfg.style.bottom = b + 'px';
-                cfg.style.top = t + 'px';
-                try { $(cfg).perfectScrollbar('update'); } catch (e) { }
-            };
-            var ro = new ResizeObserver(fit);
-            ro.observe(inst);
-            if (menu) ro.observe(menu);
         },
         getPressedKey(key) {
             /* Cmd (Meta) + a key is a shortcut of the browser or the system (Cmd+C copy, Cmd+1 the

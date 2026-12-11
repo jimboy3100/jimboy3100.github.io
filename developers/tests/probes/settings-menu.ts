@@ -7,8 +7,20 @@
   info.inputs = $('#og-options input').length;
   if ((info.groups as number) < 10) fail.push('#og-options has only ' + info.groups + ' groups');
   if ((info.inputs as number) < 50) fail.push('#og-options has only ' + info.inputs + ' inputs');
-  ['.settings-tab a', '.theme-tab a', '.hotkeys-link', '.profile-tab a', '#main-panel', '#og-settings', '#theme', '#profile']
+  ['.settings-tab a', '.legend-tab a', '.theme-tab a', '.hotkeys-link', '.profile-tab a', '#main-panel', '#og-settings', '#legend', '#theme', '#hotkeys', '#profile']
     .forEach((s) => { if (!$(s).length) fail.push('missing ' + s); });
+  // #197: six native tabs in this order, one panel each in the menu, one shown at a time also when switching fast
+  const tabHrefs = $('#main-menu > .menu-tabs > li > a').map(function (this: HTMLElement) { return this.getAttribute('href'); }).get().join();
+  if (tabHrefs !== '#main-panel,#og-settings,#legend,#theme,#hotkeys,#profile') fail.push('menu tabs ' + tabHrefs);
+  ['legend', 'hotkeys'].forEach((id) => { if ($('[id="' + id + '"]').length !== 1 || !$('#main-menu > #' + id + '.menu-panel').length) fail.push('#' + id + ' not one native menu panel'); });
+  if ($('#hotkeys-inst, #close-hotkeys, #lm-hk-title, #hotkeys-menu').length) fail.push('Hotkeys window parts left');
+  if ($('.menu-tabs > li[style]').length) fail.push('inline tab widths');
+  const tabWas = $('.menu-tabs > li.active > a').attr('href') || '#main-panel';
+  ['#hotkeys', '#legend', '#hotkeys', '#theme', '#legend', '#profile', '#hotkeys'].forEach((h) => { $('.menu-tabs a[href="' + h + '"]').trigger('click'); });
+  const shown = $('#main-menu > .menu-panel').filter(function (this: HTMLElement) { return this.style.display !== 'none' && $(this).css('display') !== 'none'; }).map(function (this: HTMLElement) { return this.id; }).get();
+  if (shown.join() !== 'hotkeys') fail.push('panels shown after fast switching: ' + shown.join());
+  if (!document.getElementById('hotkeys-help') || !$('#hotkeys-help').attr('title')) fail.push('Hotkeys help tooltip missing');
+  $('.menu-tabs a[href="' + tabWas + '"]').trigger('click');
   // keyboard hotkeys live in the Hotkeys tab only: no Hotkeys button in Settings (the settings search stays)
   if ($('#og-settings #lm-open-hotkeys-btn').length) fail.push('hotkeys button in the Settings tab');
   // the Command Centre is deleted: no module, button, hotkey or quick bar, and Ctrl+K opens nothing

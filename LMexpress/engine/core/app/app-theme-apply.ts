@@ -66,17 +66,14 @@
             if (application && typeof application._lmSkinDepthNow === 'function') application._lmSkinDepthNow(true);
         },
         setMenuOpacity() {
-            /* the menu fades; Hotkeys and Export/Import open over it, so they stay opaque
-             * (a dim backdrop behind them, see lmWinCSS) instead of showing the menu through */
+            /* the menu fades; Export/Import opens over it, so it stays opaque
+             * (a dim backdrop behind it, see lmWinCSS) instead of showing the menu through */
             $('#helloContainer').css('opacity', defaultSettings.menuOpacity);
             this.addCustomCSS('lmWinCSS',
-                /* in the stylesheet, not inline: #hotkeys is built after the theme is applied */
-                '#hotkeys,#exp-imp{opacity:1;border-top-width:3px;border-radius:var(--lm-radius,6px);box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 8px 32px rgba(0,0,0,.5)}' +
+                /* in the stylesheet, not inline (the Hotkeys tab's key fields below are built after the theme is applied) */
+                '#exp-imp{opacity:1;border-top-width:3px;border-radius:var(--lm-radius,6px);box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 8px 32px rgba(0,0,0,.5)}' +
                 /* an unbound key slot is a quiet field; the button colour marks bound keys only */
                 '#hotkeys-cfg .custom-key-in:placeholder-shown{background-color:var(--lm-pc2,#002f52);border-color:var(--lm-tc2,#8096a7)}' +
-                /* window title like the other LM windows; narrow screens need the row for the buttons */
-                '#lm-hk-title{position:absolute;top:0;left:0;padding:26px 16px;font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;line-height:1;z-index:1002;pointer-events:none}' +
-                '@media (max-width:1100px){#lm-hk-title{display:none}}' +
                 /* windows and pages that fade with the menu read the opacity from here */
                 ':root{--lm-op:' + _lmCssNum(defaultSettings.menuOpacity, 0.1, 1, 0.96) + '}');
         },
@@ -88,7 +85,7 @@
         },
         setMenuMainColor() {
             var S = lmThemeEffective();
-            var css = '::-moz-selection{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}::selection{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}.menu-main-color,.main-color,#quick-menu a:hover,.quick,.quick:focus,.menu-tabs a:hover,.menu-tabs .active,.submenu-tabs a:hover,.submenu-tabs .active,#stats center,#exp-imp h1{color:' + _lmCssVal(S.menuMainColor, '') + '}#exp-bar .progress-bar-striped,.quick:hover,.rangeslider__fill{background-color:' + _lmCssVal(S.menuMainColor, '') + '}.quick.lm-quick-on{box-shadow:0 0 0 2px ' + _lmCssVal(S.menuMainColor, '') + '}#main-menu,.agario-side-panel,#hotkeys,#exp-imp{border-color:' + _lmCssVal(S.menuMainColor, '') + '}.picker-emoji-content::-webkit-scrollbar-thumb,.ps-scrollbar-y{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}';
+            var css = '::-moz-selection{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}::selection{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}.menu-main-color,.main-color,#quick-menu a:hover,.quick,.quick:focus,.menu-tabs a:hover,.menu-tabs .active,.submenu-tabs a:hover,.submenu-tabs .active,#stats center,#exp-imp h1{color:' + _lmCssVal(S.menuMainColor, '') + '}#exp-bar .progress-bar-striped,.quick:hover,.rangeslider__fill{background-color:' + _lmCssVal(S.menuMainColor, '') + '}.quick.lm-quick-on{box-shadow:0 0 0 2px ' + _lmCssVal(S.menuMainColor, '') + '}#main-menu,.agario-side-panel,#exp-imp{border-color:' + _lmCssVal(S.menuMainColor, '') + '}.picker-emoji-content::-webkit-scrollbar-thumb,.ps-scrollbar-y{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}';
             css += ':root{--lm-mc:' + _lmCssVal(S.menuMainColor, '#01d9cc') + '}';
             /* Switchery paints a switch's colour inline when it is created, so a later theme change
              * never reached the switches: the switched-on colour now follows the theme */
@@ -100,7 +97,7 @@
         },
         setMenuPanelColor() {
             var S = lmThemeEffective();
-            var css = '#main-menu,.agario-side-panel,#hotkeys,#exp-imp{background-color: ' + _lmCssVal(S.menuPanelColor, '') + '}label:hover,.emoji-selectables,.agario-panel input,#UserProfileID2a, .agario-panel select,.agario-side-panel input,.agario-side-panel select,.input-group-addon,.nick .input-group-btn,.skin .input-group-btn,#stream-mode,#hide-url,.menu-tabs a:hover,.menu-tabs .active,.submenu-tabs,#exp-bar .progress,#quick-menu a:hover,.quick,.select-wrapper,#hotkeys-cfg div.row:hover,#hotkeys-cfg .command-in,#exp-imp-settings textarea,.restore-settings{background-color: ' + _lmCssVal(S.menuPanelColor2, '') + '}.agario-panel h5,.agario-side-panel h5,#stats h2,.menu-tabs,.submenu-tabs,#skins a.default,#stats hr,#hotkeys-cfg div.row, #exp-imp h1{border-color: ' + _lmCssVal(S.menuPanelColor2, '') + '}.quick:hover,#skins a,#profiles{color:' + _lmCssVal(S.menuPanelColor2, '') + '}input.stream-mode,input.hide-url{color:' + _lmCssVal(S.menuPanelColor2, '') + '!important}';
+            var css = '#main-menu,.agario-side-panel,#exp-imp{background-color: ' + _lmCssVal(S.menuPanelColor, '') + '}label:hover,.emoji-selectables,.agario-panel input,#UserProfileID2a, .agario-panel select,.agario-side-panel input,.agario-side-panel select,.input-group-addon,.nick .input-group-btn,.skin .input-group-btn,#stream-mode,#hide-url,.menu-tabs a:hover,.menu-tabs .active,.submenu-tabs,#exp-bar .progress,#quick-menu a:hover,.quick,.select-wrapper,#hotkeys-cfg div.row:hover,#hotkeys-cfg .command-in,#exp-imp-settings textarea,.restore-settings{background-color: ' + _lmCssVal(S.menuPanelColor2, '') + '}.agario-panel h5,.agario-side-panel h5,#stats h2,.menu-tabs,.submenu-tabs,#skins a.default,#stats hr,#hotkeys-cfg div.row, #exp-imp h1{border-color: ' + _lmCssVal(S.menuPanelColor2, '') + '}.quick:hover,#skins a,#profiles{color:' + _lmCssVal(S.menuPanelColor2, '') + '}input.stream-mode,input.hide-url{color:' + _lmCssVal(S.menuPanelColor2, '') + '!important}';
             css += ':root{--lm-pc:' + _lmCssVal(S.menuPanelColor, '#00243e') + ';--lm-pc2:' + _lmCssVal(S.menuPanelColor2, '#002f52') + '}';
             /* The open list of every dropdown never takes the theme: Chrome draws it from the option's
              * colours (or the select's, over white), and theme text on the theme or the browser's white
@@ -115,7 +112,7 @@
         },
         setMenuTextColor() {
             var S = lmThemeEffective();
-            var css = '.agario-panel,.agario-side-panel,.agario-panel input,.agario-panel select,#UserProfileID2a, .agario-side-panel input,.agario-side-panel select,.input-group-addon,.dark .yt-username,#stream-mode,#hide-url,.menu-tabs a,.submenu-tabs a,#skins a.default:hover,#quick-menu a,#prev-profile.default:hover,#next-profile.default:hover,#statsText,#hotkeys,#hotkeys-cfg .command-in,#exp-imp{color:' + _lmCssVal(S.menuTextColor, '') + '}#skins a.default:hover{border-color:' + _lmCssVal(S.menuTextColor, '') + '}::-webkit-input-placeholder{color:' + _lmCssVal(S.menuTextColor2, '') + '!important}::-moz-placeholder{color:' + _lmCssVal(S.menuTextColor2, '') + '!important}#user-id-tag,#UserProfileID2a, #version-tag,#statsSubtext,#hotkeys-inst,#exp-imp textarea,.restore-settings a,.restore-settings a:hover{color:' + _lmCssVal(S.menuTextColor2, '') + '}#hotkeys-cfg .command-in,#theme .color-box{border-color:' + _lmCssVal(S.menuTextColor2, '') + '}';
+            var css = '.agario-panel,.agario-side-panel,.agario-panel input,.agario-panel select,#UserProfileID2a, .agario-side-panel input,.agario-side-panel select,.input-group-addon,.dark .yt-username,#stream-mode,#hide-url,.menu-tabs a,.submenu-tabs a,#skins a.default:hover,#quick-menu a,#prev-profile.default:hover,#next-profile.default:hover,#statsText,#hotkeys-cfg .command-in,#exp-imp{color:' + _lmCssVal(S.menuTextColor, '') + '}#skins a.default:hover{border-color:' + _lmCssVal(S.menuTextColor, '') + '}::-webkit-input-placeholder{color:' + _lmCssVal(S.menuTextColor2, '') + '!important}::-moz-placeholder{color:' + _lmCssVal(S.menuTextColor2, '') + '!important}#user-id-tag,#UserProfileID2a, #version-tag,#statsSubtext,#exp-imp textarea,.restore-settings a,.restore-settings a:hover{color:' + _lmCssVal(S.menuTextColor2, '') + '}#hotkeys-cfg .command-in,#theme .color-box{border-color:' + _lmCssVal(S.menuTextColor2, '') + '}';
             css += ':root{--lm-tc:' + _lmCssVal(S.menuTextColor, '#ffffff') + ';--lm-tc2:' + _lmCssVal(S.menuTextColor2, '#8096a7') + '}';
             this.addCustomCSS('menuTextColorCSS', css);
             /* Keep inline --lm-tc/tc2 in sync */
@@ -140,10 +137,10 @@
             $('#menuBg').val(defaultSettings.menuBg);
             var bgUrl = _lmCssUrl(defaultSettings.menuBg);
             if (bgUrl !== 'none') {
-                $('.menu-panel, .agario-side-panel, #hotkeys, #exp-imp').css('background-image', bgUrl);
-                this.addCustomCSS('menuBgCSS', '.menu-panel,.agario-side-panel,#hotkeys,#exp-imp{background-image:' + bgUrl + '!important;background-size:100vw 100vh!important;background-attachment:fixed!important;background-position:center!important}');
+                $('.menu-panel, .agario-side-panel, #exp-imp').css('background-image', bgUrl);
+                this.addCustomCSS('menuBgCSS', '.menu-panel,.agario-side-panel,#exp-imp{background-image:' + bgUrl + '!important;background-size:100vw 100vh!important;background-attachment:fixed!important;background-position:center!important}');
             } else {
-                $('.menu-panel, .agario-side-panel, #hotkeys, #exp-imp').css('background-image', 'none');
+                $('.menu-panel, .agario-side-panel, #exp-imp').css('background-image', 'none');
                 this.addCustomCSS('menuBgCSS', '');
             }
             this.addCustomCSS('menuBgVarCSS', ':root{--lm-menu-bg:' + bgUrl + '}');
@@ -177,8 +174,8 @@
             var R = 'var(--lm-radius)', R15 = 'calc(var(--lm-radius) * 1.5)';
             $('head').append($('<style type="text/css" id="RNCN">').text(
                 '.agario-panel,#main-menu,.center-container,.btn,.form-control,.input-group-addon,#chat-box,.input-group-sm>.input-group-addon,' +
-                '.agario-party,.agario-side-panel,#skins-panel,#quick-menu,#exp-bar,#exp-bar .progress,#hotkeys,#legendAdImg,#stats-hud,#time-hud{border-radius:' + R + '!important}' + // i18n-ok: CSS
-                '.menu-tabs,#main-panel,#profile,#legend,#og-settings,#theme{border-radius:' + R + ' ' + R + ' 0 0!important}' + // i18n-ok: CSS
+                '.agario-party,.agario-side-panel,#skins-panel,#quick-menu,#exp-bar,#exp-bar .progress,#legendAdImg,#stats-hud,#time-hud{border-radius:' + R + '!important}' + // i18n-ok: CSS
+                '.menu-tabs,#main-panel,#profile,#legend,#og-settings,#theme,#hotkeys{border-radius:' + R + ' ' + R + ' 0 0!important}' + // i18n-ok: CSS
                 '.skin,.input-group-btn,.input-group.nick{border-radius:0 ' + R15 + ' ' + R15 + ' 0!important}' +
                 /* round colour dots and profile picture when rounded, square when square */
                 '.colorpicker-element .input-group-addon i,.colorpicker-element .add-on i{border-radius:calc(var(--lm-radius) * 5)!important}' +

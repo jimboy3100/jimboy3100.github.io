@@ -26,7 +26,7 @@ Edit the `.ts`, then `node developers/tools/build-typescript.js --write` and `--
 | [app](app/) | [app README](app/README.md) | `window.application`: menus, skins, profiles, minimap, HUD |
 | [boot](boot/) | [this index](#boot) | the shared objects, guards and event bus, runtime helpers, `window.core` and the boot pipeline |
 | [economy](economy/) | [this index](#economy) | potions, boosts and quests of the account |
-| [input](input/) | [this index](#input) | the Hotkeys window and the keyboard and mouse handlers |
+| [input](input/) | [this index](#input) | the Hotkeys tab of the menu and the keyboard and mouse handlers |
 | [loader](loader/) | [loader README](loader/README.md) | `window._lmLoader` and the features loaded with `L.load` |
 | [multibox](multibox/) | [multibox README](multibox/README.md) | players P1-P6, focus, Full Map reconciliation |
 | [protocols](protocols/) | this row | the protocol families of the main connection: the world update reader (`protocols/world-reader.js`), the opcode readers shared with every `Spect` connection (`protocols/opcode-readers.js`), the team relay codec (`protocols/ppv7.js`), the adapter registry (`protocols/registry.js`) and the families `protocols/agario.js`, `protocols/garix.js`, `protocols/sigmally.js`, `protocols/senpa.js`. Tests: `malformed.js`; feature `world` |
@@ -94,12 +94,13 @@ economy windows are feature modules (`LMexpress/modules/economy/`).
 
 - `input/hotkeys-setup.js` (`hotkeysSetup`): the hotkey table, its defaults and migrations
   (`loadDefaultHotkeys`, `loadHotkeys`, `addMissingDefaultHotkeys`), saving (`saveHotkeys`, `queueSave`,
-  `flushSave`), the Hotkeys window (`setHotkeysMenu`, `setHotkey`, `deleteHotkey`, `resetHotkeys`) and
+  `flushSave`), the Hotkeys tab (`setHotkeysMenu` fills the native menu panel `#hotkeys` that
+  `app-menu-build.js` registers; `setHotkey`, `deleteHotkey`, `resetHotkeys`) and
   the key capture (`getPressedKey`).
 - `input/input-handlers.js`: the window keyboard and mouse handlers, held-key release (`_lmReleaseHeldKeys`),
   the menu fit (`window.lmMenuFit`) and the HUD scale (`window.lmHudScale`).
 
-Every input binding lives in the Hotkeys window only; the commands themselves are
+Every input binding lives in the Hotkeys tab only; the commands themselves are
 `hotkeysCommand` (`../hotkeysCommand.js`). Checks: `node developers/tools/verify.js hotkeys`.
 
 ## replay

@@ -3891,5 +3891,150 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const appliedAfterClear = clField === J({ note: 'deferred' });
     check('settings-ui & cloud-settings lifecycle: openHistoryModal cleans old keydown listener, unchecked import clears confirmed scripts, missing #UserProfileID2a preserves uid & pending import defers download', histNoLeak && clearedUnchecked && keptMissingUid && deferredBefore && appliedAfterClear, J({ histNoLeak, docKeyListeners, clearedUnchecked, keptMissingUid, deferredBefore, appliedAfterClear }));
 }
+/* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
+ * switch path (only one panel shown, also when switching fast); the Hotkeys tab is built once into its
+ * panel (no window, title, Close or footer), keeps the exact key field class, clear, Restore with its
+ * confirmation and autosave, and a key field leaves no focus or held modifier behind when the tab is left */
+{
+    const rd = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+    const mb = rd('LMexpress/engine/core/app/app-menu-build.js');
+    const at = mb.indexOf("'<div id=\"main-menu\"");
+    const end = mb.indexOf("</div></div>');", at);
+    const menuHtml = at > 0 && end > at ? String(vm.runInNewContext(mb.slice(at, end + "</div></div>'".length), {
+        _lmG1a: (a, k) => ' data-i18n-' + a + '="' + k + '" ' + a + '="t"'
+    })) : '';
+    const tabs = Array.from(menuHtml.matchAll(/<li class="([\w-]+)[^"]*"[^>]*><a href="([^"]*)"/g)).map((m) => m[1] + ' ' + m[2]);
+    const tabOrder = tabs.join() === 'start-tab #main-panel,settings-tab #og-settings,legend-tab #legend,theme-tab #theme,hotkeys-tab #hotkeys,profile-tab #profile';
+    const panelsOnce = ['main-panel', 'og-settings', 'legend', 'theme', 'hotkeys', 'profile'].every((id) => menuHtml.split('<div id="' + id + '" class="menu-panel">').length === 2 && menuHtml.split('id="' + id + '"').length === 2);
+    const toolsTab = /<li class="legend-tab" data-toggle="tooltip" data-i18n-data-original-title="pack.tools" data-original-title="t" data-placement="top"><a href="#legend" class="fa fa-puzzle-piece fa-lg"/.test(menuHtml);
+    const noInlineWidths = !/<li[^>]*style=/.test(menuHtml) && /\.menu-tabs li,\.submenu-tabs li\{\s*width:16\.666%/.test(rd('LMexpress/css/ogario.v3.css'));
+    const ds = rd('LMexpress/modules/boot/dom-setup.js');
+    const noLateTab = ds.indexOf('16.66') < 0 && ds.indexOf('legend-tab') < 0 && ds.indexOf(':nth-child(2)') < 0 &&
+        ds.indexOf('id="legend"') < 0 && ds.indexOf("$('#legend').append(") > 0;
+    /* switchMenuTabs with a small model of the menu: tabs (li > a) and panels with their display */
+    const panelShow = {};
+    ['#main-panel', '#og-settings', '#legend', '#theme', '#hotkeys', '#profile', '#stats'].forEach((h) => { panelShow[h] = 'none'; });
+    panelShow['#main-panel'] = 'block';
+    const liCls = { '#main-panel': 'start-tab', '#og-settings': 'settings-tab', '#legend': 'legend-tab', '#theme': 'theme-tab', '#hotkeys': 'hotkeys-tab', '#profile': 'profile-tab' };
+    const active = {};
+    let blockPopups = 0, widgets = 0;
+    const panelsQ = (sel, except) => {
+        const q = {
+            not: (o) => panelsQ(sel, String(o)),
+            stop: () => q,
+            css: (_k, v) => { Object.keys(panelShow).forEach((h) => { if (h !== except)
+                panelShow[h] = String(v); }); return q; },
+            fadeIn: () => { panelShow[sel] = 'block'; return q; },
+            get: () => ({ id: sel }),
+            perfectScrollbar: () => q,
+            parent: () => ({ attr: () => 'x' })
+        };
+        return q;
+    };
+    const tabQ = (href) => {
+        const li = {
+            hasClass: (c) => liCls[href] === c,
+            addClass: () => { active[href] = true; return li; },
+            siblings: () => ({ removeClass: () => { Object.keys(active).forEach((h) => { if (h !== href)
+                    active[h] = false; }); }, find: () => ({ removeClass() { } }) })
+        };
+        const a = { parent: () => li, hasClass: (c) => c === 'hotkeys-link' && href === '#hotkeys', addClass: () => a, attr: () => href };
+        return a;
+    };
+    const swCtx = {
+        $: (sel) => sel === '.menu-panel' ? panelsQ('', '') : sel === '.submenu-panel' ? panelsQ('', '') : panelsQ(sel, ''),
+        ogarhusettings() { }
+    };
+    const swApp = vm.runInNewContext('({\n' + sourceAst.symbols(mb.length ? rd('LMexpress/engine/core/app/app-menu-panels.js') : '', 'app-menu-panels.js').members('switchMenuTabs') +
+        ',\n setBlockPopups() { this.blocks++; }, _lmPanelWidgets() { this.widgets++; }, blocks: 0, widgets: 0 })', swCtx);
+    const shownNow = () => Object.keys(panelShow).filter((h) => panelShow[h] !== 'none');
+    let onePanel = true;
+    const seq = ['#hotkeys', '#legend', '#hotkeys', '#theme', '#legend', '#profile', '#og-settings', '#hotkeys', '#main-panel', '#hotkeys'];
+    seq.forEach((h) => {
+        swApp.switchMenuTabs(tabQ(h), 'menu-panel');
+        const s = shownNow();
+        if (s.length !== 1 || s[0] !== h || !active[h] || Object.keys(active).some((x) => x !== h && active[x]))
+            onePanel = false;
+    });
+    blockPopups = swApp.blocks;
+    widgets = swApp.widgets;
+    check('#197: six native menu tabs Home | Settings | API/Tools | Themes | Hotkeys | Profiles, one panel each, no late Tools injection or inline widths, one shared switch path showing one panel at a time', tabOrder && panelsOnce && toolsTab && noInlineWidths && noLateTab && onePanel && blockPopups === 1 && widgets === seq.length, J({ tabs, panelsOnce, toolsTab, noInlineWidths, noLateTab, onePanel, blockPopups, widgets }));
+    /* setHotkeysMenu with a recording jQuery: built once into #hotkeys, listeners once */
+    const hsSrc = sourceAst.symbols(rd('LMexpress/engine/core/input/hotkeys-setup.js'), 'hotkeys-setup.js');
+    const appended = [], attrs = [], ons = [];
+    let built = false, pagehides = 0, resets = 0, blurs = 0, i18nSubs = 0, scrollbars = 0;
+    const focusField = { id: 'hk-feed', blur() { blurs++; } };
+    const doc = { body: {}, activeElement: focusField, getElementById: (id) => id === 'hotkeys-cfg' && built ? {} : null };
+    const jq = (sel) => {
+        const q = {};
+        const self = new Proxy(q, { get: (_t, k) => k === 'length' ? (sel === '#hotkeys' || sel === focusField ? 1 : 0) : q[k] || (() => self) });
+        q.append = (h) => { if (sel === '#hotkeys')
+            built = true; appended.push(String(h)); return self; };
+        q.attr = (k, v) => { attrs.push([String(sel), v === undefined ? k : [k, v]]); return self; };
+        q.on = (ev, s, fn) => { if (sel === doc)
+            ons.push([String(ev), String(s), fn]); return self; };
+        q.hasClass = (c) => !!(sel && sel.cls === c);
+        q.closest = (s) => jq(s === '#hotkeys' && sel === focusField ? focusField : null);
+        q.perfectScrollbar = () => { scrollbars++; return self; };
+        q.each = () => self;
+        return self;
+    };
+    const hkCtx = {
+        $: jq, document: doc, hotkeysCommand: { 'hk-feed': { label: 'Feed', defaultKey: 'W' }, 'hk-doubleSplit': { label: 'Double split', defaultKey: 'Q' }, 'hk-comm1': { label: 'c', defaultKey: '', type: 'command' } },
+        chatCommand: { comm1: 'Hi "there"' }, hotkeys: { W: 'hk-feed' }, lmT: (k) => 'T:' + k, _lmTH: (k) => 'H:' + k, _lmG1e: (s) => String(s).replace(/"/g, '&quot;'),
+        LMi18n: { onChange: () => { i18nSubs++; return () => { }; } }, application: { buildHotkeysControls() { } }, Settings: { setMenuBg() { } },
+        window: null, defaultmapsettings: {}, confirm: () => false, resetonkeydown() { resets++; }
+    };
+    hkCtx.addEventListener = (ev) => { if (ev === 'pagehide')
+        pagehides++; };
+    hkCtx.window = hkCtx;
+    vm.createContext(hkCtx);
+    const hs = vm.runInContext('({\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
+        ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'Q', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
+        ' keysText(id) { return this.keysOf(id).join(" / "); }, showKeys() { this.shown++; }, showAllKeys() { this.shown++; }, pad() { return null; }, queueSave() { this.saves++; }, flushSave() { this.flushes++; } })', hkCtx);
+    hs.setHotkeysMenu();
+    hs.setHotkeysMenu();
+    const html = appended.join('\n');
+    const builtOnce = appended.filter((h) => h.indexOf('id="hotkeys-cfg"') >= 0).length === 1 && ons.length === 3 && pagehides === 1 && i18nSubs === 1 && scrollbars === 1;
+    const noWindowParts = !/hotkeys-inst|close-hotkeys|lm-hk-title|hotkeys-menu/.test(html) && /^<div class="submenu-panel"><div id="hotkeys-cfg"><\/div><\/div><div class="restore-settings"><a href="#" id="reset-hotkeys" data-i18n="settings.restoreSettings">/.test(appended[0] || '');
+    const exactClass = (html.match(/class="custom-key-in form-control input-sm"/g) || []).length === 4 && html.indexOf('value="Hi &quot;there&quot;"') > 0 && hs.inputClassName === 'custom-key-in form-control input-sm';
+    const help = attrs.some((a) => /lmHkKeyboard/.test(a[0]) && J(a[1]).indexOf('"id":"hotkeys-help"') >= 0 && J(a[1]).indexOf('T:pkg.mb.hkInstMouse') >= 0) &&
+        attrs.some((a) => /lmHkGamepad/.test(a[0]) && J(a[1]).indexOf('T:pkg.rm3w.hkInstPad') >= 0);
+    const on = (ev, s) => (ons.find((o) => o[0] === ev && o[1] === s) || [])[2];
+    const tabClick = on('click', '.menu-tabs a'), resetClick = on('click', '#reset-hotkeys'), cmdInput = on('input', '#hotkeys .command-in');
+    let leave = false, open = false, autosave = false, restore = false, clear = false;
+    if (tabClick && resetClick && cmdInput) {
+        tabClick.call({ cls: 'hotkeys-link' });
+        open = resets === 1 && blurs === 0 && hs.flushes === 0;
+        tabClick.call({ cls: '' });
+        leave = blurs === 1 && hs._lmShiftPending === '' && hs.flushes === 1 && resets === 1;
+        doc.activeElement = doc.body;
+        tabClick.call({ cls: '' });
+        leave = leave && blurs === 1 && hs.flushes === 2;
+        const s0 = hs.saves;
+        cmdInput();
+        autosave = hs.saves === s0 + 1;
+        hs.setHotkey('E', 'hk-feed');
+        const boundE = hs.keysOf('hk-feed').join() === 'E' && hs.saves === s0 + 2;
+        hs.setHotkey('DEL', 'hk-feed');
+        clear = boundE && hs.keysOf('hk-feed').length === 0 && hs.saves === s0 + 3;
+        let prevented = 0;
+        const ev = { preventDefault() { prevented++; } };
+        hs.setHotkey('E', 'hk-feed');
+        resetClick(ev);
+        const keptOnNo = hs.keysOf('hk-feed').join() === 'E';
+        hkCtx.confirm = () => true;
+        resetClick(ev);
+        restore = keptOnNo && prevented === 2 && hs.keysOf('hk-feed').join() === 'W' && hs.flushes === 3;
+    }
+    check('#197: the Hotkeys tab is built once into its panel (no window, title, Close or footer; help in the heading tooltips), keeps the exact key field class, clear, autosave and Restore with confirmation; opening it puts back the free spectate key, leaving it blurs a key field, drops a waiting modifier and saves now', builtOnce && noWindowParts && exactClass && help && open && leave && autosave && clear && restore, J({ builtOnce, ons: ons.map((o) => o[0] + ' ' + o[1]), pagehides, i18nSubs, scrollbars, noWindowParts, exactClass, help, open, leave, autosave, clear, restore }));
+    /* the settings search reaches the Hotkeys tab: mouse buttons go to its Keyboard heading (the footer is
+     * gone), SmallTools opens the tab through the shared tab path; no window-only code is left */
+    const st = rd('LMexpress/modules/smalltools.js');
+    const searchTarget = mb.indexOf("hits.push(['hotkeys-help', mLab])") > 0 && mb.indexOf('hotkeys-inst') < 0 && st.indexOf(".closest('#hotkeys')") > 0 && st.indexOf("D.querySelector('.hotkeys-link')") > 0;
+    const leftovers = ['LMexpress/engine/core/input/hotkeys-setup.js', 'LMexpress/engine/core/app/app-theme-apply.js', 'LMexpress/engine/core/app/app-menu-panels.js', 'LMexpress/utils/LanguagePackHandler.js', 'LMmobile/LMmobile.js', 'LMexpress/modules/winstack.js', 'LMexpress/modules/accessibility.js', 'LMexpress/css/ogario.v3.css']
+        .filter((p) => /hotkeys-inst|close-hotkeys|fitHotkeysList|lm-hk-title|#hotkeys-menu|\$\('body'\)\.append\('<div id=\\?"hotkeys|hasClass\('hotkeys-link'\)\) return|o\.id === 'hotkeys'/.test(rd(p)));
+    check('#197: the settings search and SmallTools jumps reach the Hotkeys tab; no popup-only code or CSS is left', searchTarget && leftovers.length === 0, J({ searchTarget, leftovers }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

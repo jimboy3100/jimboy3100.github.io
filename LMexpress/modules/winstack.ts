@@ -214,8 +214,8 @@
          * a hotkey): the windows come back in front, instead of one of them closing unseen under the
          * menu (their own Esc handlers on window are added when they open, after this one). Only
          * for a key in the menu or on the page: not while typing in a field (a search box clears),
-         * nor with the Hotkeys window or anything above the windows open (HUD
-         * editor, gamepad window), whose Esc is their own. */
+         * nor with anything above the windows open (HUD editor, gamepad window), whose Esc is
+         * their own (the Hotkeys window is the menu's Hotkeys tab now, #197). */
         W.addEventListener('keydown', function (e) {
             if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
             /* t: any, the target may be the window or missing (not a Node): checked below */
@@ -230,7 +230,7 @@
                 var o = /** @type {WsEl} */ ((c[i]) as WsEl);
                 if (o === top || o._lmWs) continue;
                 var cs = W.getComputedStyle(o), z = parseInt(cs.zIndex, 10);
-                if ((o.id === 'hotkeys' || z > MAX) && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.pointerEvents !== 'none' && o.getClientRects().length) return;
+                if (z > MAX && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.pointerEvents !== 'none' && o.getClientRects().length) return;
             }
             e.preventDefault();
             e.stopImmediatePropagation();

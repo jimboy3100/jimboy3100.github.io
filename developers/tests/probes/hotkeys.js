@@ -39,6 +39,13 @@
             fail.push('key ' + k + ' bound to unknown ' + hotkeys[k]);
     });
     info.rows = $('#hotkeys-cfg').find('input').length;
+    // #197: the keys are in the menu's Hotkeys tab (a scrolling panel with a Restore row), not a window
+    if (!$('#main-menu > #hotkeys.menu-panel > .submenu-panel > #hotkeys-cfg').length)
+        fail.push('#hotkeys-cfg not in the Hotkeys tab panel');
+    if (!$('#hotkeys > .restore-settings > #reset-hotkeys').length)
+        fail.push('Restore row missing');
+    if ($('#hotkeys-cfg .custom-key-in').filter(function () { return this.className !== 'custom-key-in form-control input-sm'; }).length)
+        fail.push('key field class changed');
     if (fail.length > 20)
         fail = fail.slice(0, 20).concat(['...']);
     return { fail, info };

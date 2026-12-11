@@ -67,7 +67,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   The old `pixiRenderer` and `webgl2Acceleration` are read-only
   aliases written from it; the renderer reads the choice only through `lmRenderBackendPref()`, which
   puts `?renderer=` (this page only) and an older `localStorage.lmRenderer` (once) over it.
-- Control bindings are not settings: they live in the Hotkeys window only.
+- Control bindings are not settings: they live in the Hotkeys tab only.
 - Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`. Old picture and sound
   addresses go through one map, `lmAssetAddress` (`theme-presets.ts`), which `lmThemeValue` (theme
   pictures), `lmSettingValue` (the sounds) and `application.checkSkinURL` (skins) use: `cursors/`, `banners/` and
