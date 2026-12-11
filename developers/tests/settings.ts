@@ -4053,6 +4053,22 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#198 Mobile / Touch keeps save, the Settings reset, export / import with live reload and the touch controls editor',
         Object.values(keep).every(Boolean), J(keep));
+    /* the windows take the main menu panel's theme (#198 owner, 2026-12-12): Themes' menu picture over the panel
+     * colour as the menu panels lay it out (ui-kit --lm-w-bg: the Gamepad window and every ui-kit window), and the
+     * shared modal container (stores, leagues, profile) over its inline plain panel colour */
+    const kit = fs.readFileSync(path.join(root, 'LMexpress/modules/theme/ui-kit.ts'), 'utf8');
+    const chrome = fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.ts'), 'utf8');
+    const gp = fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.ts'), 'utf8');
+    const apply = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.ts'), 'utf8');
+    const themed = {
+        menuVar: /'menuBgVarCSS', ':root\{--lm-menu-bg:' \+ bgUrl \+ '\}'/.test(apply) && /background-size:100vw 100vh!important;background-attachment:fixed!important/.test(apply),
+        kit: /'--lm-w-bg:var\(--lm-menu-bg, none\) center\/100vw 100vh no-repeat fixed,linear-gradient\(' \+ s1 \+ ',' \+ s1 \+ '\);'/.test(kit),
+        head: /'--lm-w-head:linear-gradient\(180deg,' \+ s2 \+ ' 0%,transparent 100%\);'/.test(kit),
+        chrome: /\.lm-modal-overlay \.lm-modal-container\{[^}]*background:var\(--lm-w-bg,var\(--lm-pc,#00243e\)\) !important;/.test(chrome.replace(/' \+\s*\/\*[\s\S]*?\*\/\s*'|'\s*\+\s*'/g, '')),
+        gamepad: /background:var\(--lm-w-bg,' \+ c\.pc \+ '\)/.test(gp) && /modal\.classList\.add\('lm-modal-container', 'lm-w'\)/.test(gp) && !/'rgba\(255,255,255,0\.05\)'/.test(gp)
+    };
+    check('#198 windows follow the main menu theme: menu picture over the panel colour (ui-kit, Gamepad window, shared modal container)',
+        Object.values(themed).every(Boolean), J(themed));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

@@ -136,6 +136,9 @@
                 'border-radius:var(--lm-radius,6px) !important;box-shadow:0 8px 32px rgba(0,0,0,0.5);' +
                 'border:1px solid var(--lm-pc2,rgba(255,255,255,0.12)) !important;' +
                 'border-top:3px solid var(--lm-mc,#01d9cc) !important;' +
+                /* #198: the main menu panel's look (Themes' menu picture over the panel colour, ui-kit.js
+                 * --lm-w-bg) over the plain panel colour the stores, leagues and profile put inline */
+                'background:var(--lm-w-bg,var(--lm-pc,#00243e)) !important;' +
                 'display:flex;flex-direction:column;overflow:hidden;' +
                 'font-family:var(--lm-hud-font,\'Ubuntu\',\'Inter\',sans-serif);' +
             '}' +

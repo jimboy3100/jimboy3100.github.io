@@ -417,7 +417,7 @@
         for (var i = 0; i < tb.children.length; i++) {
             var b = /** @type {HTMLElement} */ (tb.children[i]);
             var on = b.getAttribute('data-tab') === name;
-            b.style.background = on ? c.mc : 'rgba(255,255,255,0.05)';
+            b.style.background = on ? c.mc : 'var(--lm-w-btn,rgba(255,255,255,0.05))';
             b.style.color = on ? c.pc : c.tc2;
             b.style.fontWeight = on ? '700' : '400';
         }
