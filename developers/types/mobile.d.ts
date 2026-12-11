@@ -173,7 +173,7 @@ interface LmMobilePrefs {
     [key: string]: number | boolean | string;
     jsSensitivity: number; btnOpacity: number; btnScale: number; hudFade: number;
     targetMode: boolean; swipeSplit: boolean; muteVibration: boolean; tapHaptic: boolean; quickCmds: boolean;
-    mbMode: string; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
+    mbMode: string; mbSwipe: boolean; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
     /* 'linear' | 'ease' | 'aggressive' (readPrefs checks a stored one) */
     jsResponseCurve: string;
     zoomBtns: boolean; freeSpecBtn: boolean; jsSize: number; jsOpacity: number; respawnBtn: boolean;
@@ -194,7 +194,7 @@ interface LmMobileLeaderboard extends HTMLElement { _lmExpanded: number }
  * on a chip of the direct selector, the steering input and the joystick aim it belongs to */
 type LmMbSession = { main: LmConnection | undefined, gen: number };
 type LmMbSlotSnap = { slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number };
-type LmMbGesture = { id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, eventAt: number, roster: LmMbSlotSnap[] | null };
+type LmMbGesture = { id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, eventAt: number, roster: LmMbSlotSnap[] | null, swipe?: boolean, swipeMoved?: boolean, focus?: number };
 type LmMbChipTap = { id: number, x: number, y: number, session: LmMbSession };
 type LmMbInputStamp = { session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number };
 type LmMbAim = { id: number | null, target: boolean, x: number, y: number };

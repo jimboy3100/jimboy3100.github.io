@@ -247,7 +247,11 @@
             if (mbOpen) { mbCancel(); return; }
             var t = e.changedTouches[0];
             var tok = ++mbToken;
-            var instant = mbInstant();
+            /* Swiping is opt-in. With multiple attached slots, delay the tap until
+             * release so a swipe cannot first commit a different slot. */
+            var swipe = !window.lmxNative && !!host.prefs().mbSwipe && !!mbRegistry() && mbAttachedCount() >= 2 &&
+                !!window.application && typeof window.application.mbSelectAdjacent === 'function';
+            var instant = !swipe && mbInstant();
             /** @type {LmMbGesture} */
             var g: LmMbGesture = {
                 id: t.identifier,
@@ -261,7 +265,8 @@
                 committed: false,
                 started: typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now(),
                 eventAt: typeof e.timeStamp === 'number' && isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : -1,
-                roster: instant || !mbRegistry() ? null : mbCaptureRoster()
+                roster: instant || !mbRegistry() ? null : mbCaptureRoster(),
+                swipe: swipe, swipeMoved: false, focus: mbPlayerNo()
             };
             mbGesture = g;
             bMb.classList.add('p');
@@ -287,8 +292,9 @@
             if (g.expanded) { mbSetPick(t.clientX, t.clientY); return; }
             var dx = t.clientX - g.x, dy = t.clientY - g.y;
             if (dx * dx + dy * dy > MB_SLOP2) {
-                g.cancelled = true;
                 mbStopTimer();
+                if (g.swipe && Math.abs(dy) <= Math.abs(dx)) g.swipeMoved = true;
+                else g.cancelled = true;
                 if (bMb) bMb.classList.remove('p');
             }
         }
@@ -322,11 +328,21 @@
             }
             if (!mbRosterMatches(g.roster)) { mbCloseSelector(); return; }
             var dx = t.clientX - g.x, dy = t.clientY - g.y;
-            if (dx * dx + dy * dy > MB_SLOP2) return;
             var dt = e && typeof e.timeStamp === 'number' ? e.timeStamp - g.eventAt : NaN;
             var heldFor = g.eventAt >= 0 && isFinite(dt) && dt >= 0
                 ? dt
                 : ((typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - g.started);
+            if (g.swipeMoved || dx * dx + dy * dy > MB_SLOP2) {
+                if (g.swipe && host.prefs().mbSwipe && g.focus === mbPlayerNo() && heldFor < MB_HOLD &&
+                    Math.abs(dx) >= 40 && Math.abs(dx) >= Math.abs(dy) * 1.5) {
+                    var app = window.application;
+                    if (app && typeof app.mbSelectAdjacent === 'function') {
+                        app.mbSelectAdjacent(dx < 0 ? 1 : -1);
+                        syncMbIndicator();
+                    }
+                }
+                return;
+            }
             if (heldFor >= MB_HOLD) {
                 mbOpenSelector(g.session);
                 return;
@@ -771,6 +787,7 @@
             }
         }
         function mbOnSwap() {
+            if (mbGesture && mbGesture.swipe && !mbGesture.committed) mbCancel();
             host.swapReset();
             syncMbIndicator();
         }

@@ -263,6 +263,9 @@
         /* lock down browser zoom — only our JS pinch handler zooms */
         'html,body{touch-action:pan-x pan-y}' +
             'canvas{touch-action:none}' +
+            /* Limit browser scroll chaining only while the touch-only game surface is active. */
+            'html.lm-mobile-playing,html.lm-mobile-playing body{overscroll-behavior:none}' +
+            '@media(prefers-reduced-motion:reduce){.lm-b,.lm-d,#lm-mb-mobile .lm-mb-mobile-face{transition:none!important}}' +
             /* ── Safe area insets for notched phones / iPads ── */
             ':root{--lm-sa-l:0px;--lm-sa-t:0px;--lm-sa-r:0px;--lm-sa-b:0px}' +
             '@supports(padding:env(safe-area-inset-top)){' +
@@ -564,24 +567,33 @@
          * Works in browser; gracefully degrades in Google Play WebView/TWA
          * where fullscreen/orientation are handled by AndroidManifest instead.
          * Phones only: a touch laptop is never forced into fullscreen or landscape. */
+        var fullscreenPending = false;
         function goFullscreenLandscape() {
-            if (!_lmmTouchOnly)
+            if (!_lmmTouchOnly || fullscreenPending || document.hidden)
                 return;
+            var el = document.documentElement;
+            var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+            if (!rfs || document.fullscreenElement || document.webkitFullscreenElement)
+                return;
+            /* On a tablet, preserve portrait play rather than forcing landscape. */
+            var phone = Math.min(window.innerWidth, window.innerHeight) < 768;
+            fullscreenPending = true;
             try {
-                /* the prefixed calls of older WebKit and IE */
-                var el = document.documentElement;
-                var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-                if (rfs && !document.fullscreenElement && !document.webkitFullscreenElement) {
-                    rfs.call(el).then(function () {
-                        /* lock() is missing from the DOM types (not every browser has it: the try) */
-                        try { /** @type {ScreenOrientation & { lock(o: string): Promise<void> }} */
-                            (screen.orientation).lock('landscape').catch(function () { });
-                        }
-                        catch (e) { }
-                    }).catch(function () { });
-                }
+                Promise.resolve(rfs.call(el)).then(function () {
+                    if (!phone || document.hidden || !document.fullscreenElement)
+                        return;
+                    var orientation = screen.orientation;
+                    if (orientation && typeof orientation.lock === 'function') {
+                        return orientation.lock('landscape');
+                    }
+                    return undefined;
+                }).catch(function () { }).then(function () {
+                    fullscreenPending = false;
+                });
             }
-            catch (e) { }
+            catch (e) {
+                fullscreenPending = false;
+            }
         }
         /* ── Auto-fullscreen on Play button tap (phones) ── */
         if (_lmmTouchOnly)
@@ -660,7 +672,7 @@
          *  USER PREFERENCES (localStorage)
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
-        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
+        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', mbSwipe: false, stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
@@ -701,6 +713,8 @@
                         prefs.quickCmds = !!saved.quickCmds;
                     if (typeof saved.mbMode === 'string' && /^(auto|instant|hold)$/.test(saved.mbMode))
                         prefs.mbMode = saved.mbMode;
+                    if (saved.mbSwipe !== undefined)
+                        prefs.mbSwipe = saved.mbSwipe === true;
                     if (saved.stopOnRelease !== undefined)
                         prefs.stopOnRelease = !!saved.stopOnRelease;
                     if (saved.pingBtn !== undefined)
@@ -782,6 +796,12 @@
                 '<label>' + spLbl('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
                 '<input type="range" id="lm-hf" min="0" max="100" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
                 '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
+                (_lmmTouchOnly && !window.lmxNative ?
+                    '<label><input type="checkbox" id="lm-mbswipe"' + (prefs.mbSwipe ? ' checked' : '') + '> ' + spLbl('misc.mobile.mbSwipe', 'lm-t') + '</label>' : '') +
+                (_lmmTouchOnly && !window.lmxNative && typeof window.DeviceOrientationEvent === 'function' ?
+                    '<label><input type="checkbox" id="lm-tiltaim"> ' + spLbl('misc.mobile.tiltAim', 'lm-t') + '</label>' : '') +
+                (_lmmTouchOnly && !window.lmxNative && typeof window.DeviceMotionEvent === 'function' ?
+                    '<label><input type="checkbox" id="lm-shakezoom"> ' + spLbl('misc.mobile.shakeZoom', 'lm-t') + '</label>' : '') +
                 '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + '> ' + spLbl('misc.mobile.noVibration', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + spLbl('misc.mobile.stopRelease', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + spLbl('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
@@ -806,6 +826,8 @@
                 '</div>' +
                 '<div class="lm-presets">' +
                 '<button type="button" id="lm-share-exp">' + spLbl('misc.mobile.shareExport') + '</button>' +
+                (_lmmTouchOnly && !window.lmxNative && typeof navigator.share === 'function' ?
+                    '<button type="button" id="lm-share-native">' + spLbl('misc.mobile.shareNative') + '</button>' : '') +
                 '<button type="button" id="lm-share-imp">' + spLbl('misc.mobile.shareImport') + '</button>' +
                 '</div>' +
                 '<input type="text" id="lm-share-box" style="display:none;width:100%;margin-top:4px;font-size:11px;padding:3px 6px;box-sizing:border-box;" placeholder="' + escH(T('misc.mobile.sharePh')) + '" aria-label="' + escH(T('misc.mobile.sharePh')) + '">' +
@@ -843,6 +865,13 @@
             if (open) {
                 mbMod().cancel();
                 mbMod().syncManage();
+                if (tiltEnabled && jId !== null) {
+                    if (tiltMoved)
+                        mbAim = null;
+                    tiltBlockedJoy = mbJoySeq;
+                    tiltBase = null;
+                    tiltMoved = false;
+                }
             }
             sp.classList.toggle('on', open);
             bCfg.setAttribute('aria-expanded', String(open));
@@ -1160,7 +1189,30 @@
             shareToast('success', 'misc.mobile.shareImported');
         }
         mmNeed(sp.querySelector('#lm-share-exp')).addEventListener('click', function () {
-            var code = encodeShareCode(prefs, readSavedLayout());
+            showShareCode(encodeShareCode(prefs, readSavedLayout()));
+        });
+        var nativeShare = sp.querySelector('#lm-share-native');
+        if (nativeShare)
+            nativeShare.addEventListener('click', function () {
+                var code = encodeShareCode(prefs, readSavedLayout());
+                /* Invoke the share sheet before any focus or asynchronous operation. */
+                try {
+                    var data = { text: code };
+                    if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
+                        navigator.share(data).catch(function (err) {
+                            if (err instanceof DOMException && err.name === 'AbortError')
+                                return;
+                            /* No stale panel/keyboard changes after leaving the page or closing settings. */
+                            if (!document.hidden && sp.classList.contains('on'))
+                                showShareCode(code);
+                        });
+                        return;
+                    }
+                }
+                catch (e) { /* Fall back to the existing export control. */ }
+                showShareCode(code);
+            });
+        function showShareCode(code) {
             shareBox.style.display = 'block';
             shareBox.value = code;
             shareBox.focus();
@@ -1174,7 +1226,7 @@
             else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
                 navigator.clipboard.writeText(code).then(function () { shareToast('success', 'misc.mobile.shareCopied'); }, function () { });
             }
-        });
+        }
         mmNeed(sp.querySelector('#lm-share-imp')).addEventListener('click', importFromBox);
         var psSel = mmNeed(mmAsType(sp.querySelector('#lm-ps'), window.HTMLSelectElement));
         psSel.addEventListener('change', function () {
@@ -1242,6 +1294,13 @@
         buildQuickCmds();
         ctl('#lm-qcmd').addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); positionSettingsPanel(); });
         ctl('#lm-pingbtn').addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); positionSettingsPanel(); });
+        var swipeToggle = mmAsType(sp.querySelector('#lm-mbswipe'), window.HTMLInputElement);
+        if (swipeToggle)
+            swipeToggle.addEventListener('change', function () {
+                mbMod().cancel();
+                prefs.mbSwipe = this.checked;
+                savePrefs();
+            });
         ctl('#lm-fixjs').addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
         ctl('#lm-jss').addEventListener('input', function () {
             prefs.jsSize = parseInt(this.value, 10) / 100;
@@ -1419,7 +1478,21 @@
             settingsOpen: function () { return !!(typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on')); },
             hardControls: function () { return [bSplit, bFeed, bDbl, b16]; },
             joy: function () { return { zone: joyZone, r: JR, held: typeof jId !== 'undefined' && jId !== null && typeof org !== 'undefined' && org ? org : null }; },
-            swapReset: function () { swStart = null; swFiredAt = 0; mbStopClear(); mbRebaseHeldAim(); },
+            swapReset: function () {
+                swStart = null;
+                swFiredAt = 0;
+                mbStopClear();
+                /* A sensor gesture belongs to the player it began on. Manual held
+                 * joystick input still uses the existing rebase policy. */
+                if (tiltEnabled && tiltBase && tiltBase.stamp.joy === mbJoySeq) {
+                    if (tiltMoved)
+                        mbAim = null;
+                    tiltBlockedJoy = mbJoySeq;
+                    tiltBase = null;
+                    tiltMoved = false;
+                }
+                mbRebaseHeldAim();
+            },
             stopPending: function () { return mbStopT !== null; }, stopClear: function () { mbStopClear(); }, clearAim: function () { mbClearAim(); }
         };
         /* installs LMmobile-mb.js once it is there: at the end of boot, or when it arrives later */
@@ -1755,7 +1828,7 @@
             [['lm-sw', 'swipeSplit'], ['lm-novib', 'muteVibration'], ['lm-stoprel', 'stopOnRelease'], ['lm-taphap', 'tapHaptic'],
                 ['lm-qcmd', 'quickCmds'], ['lm-pingbtn', 'pingBtn'], ['lm-tdir', 'targetMode'],
                 ['lm-fixjs', 'fixedJoystick'], ['lm-lbc', 'lbCompact'], ['lm-zoombtn', 'zoomBtns'], ['lm-freespec', 'freeSpecBtn'],
-                ['lm-respbtn', 'respawnBtn']
+                ['lm-respbtn', 'respawnBtn'], ['lm-mbswipe', 'mbSwipe']
             ].forEach(function (c) { var el = q(c[0]); if (el)
                 el.checked = !!prefs[c[1]]; });
             /* sync response curve and power saver dropdowns */
@@ -2263,6 +2336,181 @@
         var mbAim = null;
         var mbJoySeq = 0;
         var mbStopT = null;
+        var tiltBlockedJoy = -1;
+        var tiltEnabled = false, tiltRequest = 0, tiltLast = 0, tiltMoved = false;
+        var tiltBase = null;
+        var tiltToggle = mmAsType(sp.querySelector('#lm-tiltaim'), window.HTMLInputElement);
+        function tiltDisable() {
+            ++tiltRequest;
+            if (tiltMoved)
+                mbAim = null;
+            tiltEnabled = false;
+            tiltBase = null;
+            tiltMoved = false;
+            window.removeEventListener('deviceorientation', tiltAim);
+            if (tiltToggle)
+                tiltToggle.checked = false;
+        }
+        function tiltAim(e) {
+            if (!tiltEnabled || jId === null || pOn || prefs.targetMode ||
+                mbDeferredBlocked() || tiltBlockedJoy === mbJoySeq)
+                return;
+            if (typeof mbRegistry === 'function' && mbRegistry() && typeof window.lmMbCanSteer === 'function') {
+                var p = mbPlayer(mbPlayerNo());
+                if (!p || !window.lmMbCanSteer(p))
+                    return;
+            }
+            if (e.beta === null || e.gamma === null || !isFinite(e.beta) || !isFinite(e.gamma))
+                return;
+            var now = performance.now();
+            if (now - tiltLast < 33)
+                return;
+            tiltLast = now;
+            var angle = screen.orientation ? screen.orientation.angle :
+                (typeof window.orientation === 'number' ? window.orientation : 0);
+            if (!tiltBase || tiltBase.stamp.joy !== mbJoySeq) {
+                tiltBase = { beta: e.beta, gamma: e.gamma, angle: angle, stamp: mbInputStamp() };
+                tiltMoved = false;
+                return;
+            }
+            if (angle !== tiltBase.angle || !mbInputValid(tiltBase.stamp)) {
+                tiltBlockedJoy = mbJoySeq;
+                tiltBase = null;
+                return;
+            }
+            var b = ((e.beta - tiltBase.beta + 540) % 360) - 180;
+            var g = e.gamma - tiltBase.gamma;
+            var a = angle * Math.PI / 180;
+            var x = g * Math.cos(a) + b * Math.sin(a);
+            var y = b * Math.cos(a) - g * Math.sin(a);
+            var d = Math.sqrt(x * x + y * y);
+            if (d < 3) {
+                if (tiltMoved) {
+                    tiltMoved = false;
+                    mbAim = null;
+                    mouseAtCell();
+                }
+                return;
+            }
+            var magnitude = Math.min(1, (d - 3) / 22) * JR * prefs.jsSensitivity;
+            var dx = x / d * magnitude, dy = y / d * magnitude;
+            tiltMoved = true;
+            mbAim = { id: jId, target: false, x: dx, y: dy };
+            mbAimAt(dx, dy);
+        }
+        if (tiltToggle)
+            tiltToggle.addEventListener('change', function () {
+                if (!this.checked) {
+                    tiltDisable();
+                    return;
+                }
+                var request = ++tiltRequest;
+                var sensor = window.DeviceOrientationEvent;
+                function activate(result) {
+                    if (request !== tiltRequest || document.hidden || !tiltToggle || !tiltToggle.checked)
+                        return;
+                    if (result !== 'granted') {
+                        tiltDisable();
+                        return;
+                    }
+                    tiltEnabled = true;
+                    tiltBase = null;
+                    tiltMoved = false;
+                    tiltBlockedJoy = mbJoySeq; /* fresh joystick grip required */
+                    window.addEventListener('deviceorientation', tiltAim, { passive: true });
+                }
+                try {
+                    if (typeof sensor.requestPermission === 'function') {
+                        sensor.requestPermission().then(activate, function () { if (request === tiltRequest)
+                            tiltDisable(); });
+                    }
+                    else
+                        activate('granted');
+                }
+                catch (e) {
+                    tiltDisable();
+                }
+            });
+        var shakeToggle = mmAsType(sp.querySelector('#lm-shakezoom'), window.HTMLInputElement);
+        var shakeEnabled = false, shakeRequest = 0, shakePeak = 0, shakeHigh = false, shakeLast = 0;
+        function shakeDisable() {
+            ++shakeRequest;
+            shakeEnabled = false;
+            shakePeak = 0;
+            shakeHigh = false;
+            window.removeEventListener('devicemotion', shakeZoom);
+            if (shakeToggle)
+                shakeToggle.checked = false;
+        }
+        function shakeZoom(e) {
+            if (!shakeEnabled || jId !== null || pOn || mbDeferredBlocked() || mbMod().busy()) {
+                shakePeak = 0;
+                shakeHigh = false;
+                return;
+            }
+            var linear = e.acceleration;
+            var gravity = e.accelerationIncludingGravity;
+            function valid(v) {
+                return !!v && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' &&
+                    isFinite(v.x) && isFinite(v.y) && isFinite(v.z);
+            }
+            var v = valid(linear) ? linear : valid(gravity) ? gravity : null;
+            if (!v)
+                return;
+            var high = Math.hypot(v.x, v.y, v.z) >= (v === linear ? 16 : 20);
+            if (!high) {
+                shakeHigh = false;
+                return;
+            }
+            if (shakeHigh)
+                return; /* only count the rising edge */
+            shakeHigh = true;
+            var now = performance.now();
+            var span = now - shakePeak;
+            if (shakePeak && span >= 100 && span <= 600 && now - shakeLast >= 1500) {
+                shakePeak = 0;
+                shakeLast = now;
+                var app = window.application;
+                if (app && typeof app.setZoom === 'function')
+                    app.setZoom(1);
+            }
+            else if (!shakePeak || span > 600)
+                shakePeak = now;
+        }
+        if (shakeToggle)
+            shakeToggle.addEventListener('change', function () {
+                if (!this.checked) {
+                    shakeDisable();
+                    return;
+                }
+                var request = ++shakeRequest;
+                var sensor = window.DeviceMotionEvent;
+                function activate(result) {
+                    if (request !== shakeRequest || document.hidden || !shakeToggle || !shakeToggle.checked)
+                        return;
+                    if (result !== 'granted') {
+                        shakeDisable();
+                        return;
+                    }
+                    shakeEnabled = true;
+                    shakePeak = 0;
+                    shakeHigh = false;
+                    shakeLast = -1500;
+                    window.addEventListener('devicemotion', shakeZoom, { passive: true });
+                }
+                try {
+                    if (typeof sensor.requestPermission === 'function') {
+                        sensor.requestPermission().then(activate, function () { if (request === shakeRequest)
+                            shakeDisable(); });
+                    }
+                    else
+                        activate('granted');
+                }
+                catch (e) {
+                    shakeDisable();
+                }
+            });
+        window.addEventListener('pagehide', function () { tiltDisable(); shakeDisable(); });
         function mbStopClear() {
             if (mbStopT !== null) {
                 clearTimeout(mbStopT);
@@ -2335,6 +2583,12 @@
             /* M4: Dead zone — movements inside the threshold are ignored */
             if (rawD < 8)
                 return false;
+            /* Manual thumb movement takes precedence for the remainder of this grip. */
+            if (tiltEnabled) {
+                tiltBlockedJoy = mbJoySeq;
+                tiltBase = null;
+                tiltMoved = false;
+            }
             var dx = rx0 * prefs.jsSensitivity;
             var dy = ry0 * prefs.jsSensitivity;
             /* Response curve: modify distance scaling while preserving direction. */
@@ -2483,6 +2737,9 @@
                 org.x = t.clientX;
                 org.y = t.clientY;
             }
+            /* Fixed joystick touches outside the neutral zone never become sensor steering. */
+            if (tiltEnabled && Math.hypot(t.clientX - org.x, t.clientY - org.y) >= 8)
+                tiltBlockedJoy = mbJoySeq;
             /* Direction on touch: the cell goes toward the touch point, no joystick shown */
             if (prefs.targetMode) {
                 mbAim = { id: jId, target: true, x: t.clientX, y: t.clientY };
@@ -3622,11 +3879,13 @@
         var _prevMenuVisible = isMenuVisible();
         /* Split/Feed/4x/16x sat above the menu (z-index) and ate its taps; hide them there */
         document.body.classList.toggle('lm-menu', !!_prevMenuVisible);
+        document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !_prevMenuVisible);
         hudTaps();
         checkOrientation();
         function _syncMenuState() {
             var nowVisible = isMenuVisible();
             document.body.classList.toggle('lm-menu', !!nowVisible);
+            document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !nowVisible);
             hudTaps();
             if (nowVisible !== _prevMenuVisible) {
                 setSettingsOpen(false);
@@ -3655,8 +3914,11 @@
             window._lmHooks.on('menuVisibility', function () { _syncMenuState(); syncPowerSaver(); });
         /* the settings panel closes when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
-            if (document.hidden)
+            if (document.hidden) {
                 setSettingsOpen(false);
+                tiltDisable();
+                shakeDisable();
+            }
         });
         /* ═══════════════════════════════════════════════════════
          *  TAP CANVAS TO CLOSE DRAWER
@@ -3773,7 +4035,10 @@
                 if (typeof nav.getBattery === 'function') {
                     nav.getBattery().then(function (bat) {
                         var upd = function () {
-                            _webBatteryLow = !bat.charging && typeof bat.level === 'number' && bat.level <= 0.2;
+                            /* Enter at 20%, leave above 25% (or when charging): avoid repeatedly
+                             * reallocating the canvas when a battery report oscillates. */
+                            _webBatteryLow = !bat.charging && typeof bat.level === 'number' &&
+                                bat.level <= (_webBatteryLow ? 0.25 : 0.2);
                             syncPowerSaver();
                         };
                         upd();

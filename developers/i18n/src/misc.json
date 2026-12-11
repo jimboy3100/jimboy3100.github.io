@@ -2729,6 +2729,18 @@
   "misc.mobile.powerOff": {
     "en": "Off"
   },
+  "misc.mobile.shareNative": {
+    "en": "Share settings"
+  },
+  "misc.mobile.mbSwipe": {
+    "en": "Swipe Multibox button to switch players"
+  },
+  "misc.mobile.shakeZoom": {
+    "en": "Shake to reset zoom"
+  },
+  "misc.mobile.tiltAim": {
+    "en": "Tilt aiming (hold neutral joystick)"
+  },
   "misc.mobile.shareExport": {
     "en": "Export Code"
   },
