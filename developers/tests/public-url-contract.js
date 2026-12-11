@@ -18,6 +18,15 @@ function legendAiQuality() {
     const tools = require('../../lib/lm-knowledge-assistant.js');
     assert.equal(tools.interactiveAction('Open installation wizard')?.id, 'install');
     assert.equal(tools.interactiveAction('Open theme designer')?.id, 'theme');
+    assert.equal(tools.interactiveAction("Open community updates")?.id, "community");
+    assert.equal(tools.interactiveAction("Open controller test")?.id, "controller");
+    assert.equal(tools.interactiveAction("Open personal setup")?.id, "setup");
+    assert.equal(tools.interactiveAction("Open learning progress")?.id, "progress");
+    assert.equal(tools.interactiveAction("Open translation tool")?.id, "translate");
+    assert.equal(tools.interactiveAction("Open sharing tools")?.id, "share");
+    assert.equal(tools.interactiveAction("Open visual settings lab")?.id, "visual");
+    assert.equal(tools.interactiveAction("Open practice coach")?.id, "practice");
+    assert.equal(tools.interactiveAction("Open guided troubleshooting")?.id, "support");
     assert.equal(tools.interactiveAction('execute arbitrary JavaScript'), undefined);
     for (const [query, preset] of [
         ['Configure my settings for maximum FPS', 'competitive'],
@@ -38,6 +47,10 @@ function legendAiQuality() {
     assert(tools.followupActions('How do I install Legend Mod?').some(a => a.id === 'install'));
     assert.equal(tools.followupActions('capital of Antarctica').length, 0);
     const settingSchema = JSON.parse(read('knowledge/settings.json'));
+    assert.equal(Object.keys(tools.visualDefaults(settingSchema)).length, 9);
+    assert.deepEqual(tools.visualPatch(settingSchema, { showMass: false, showGrid: true, noNames: true, unrelated: true, rainbowFood: 'bad' }), { noNames: true, showMass: false });
+    assert.deepEqual(tools.visualPatch({}, { showMass: false }), {});
+    assert.deepEqual(tools.visualPatch(settingSchema, tools.visualDefaults(settingSchema)), {});
     for (const id of ['battery', 'competitive', 'reducedMotion', 'cleanHud', 'multibox']) {
         const rows = tools.presetPreview(settingSchema, id);
         assert.equal(rows.length, settingSchema.presetFacts[id].values.length, id);
@@ -5086,7 +5099,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[0]);
         assert.equal(toolsInTray().length, 6);
         press(choiceList.children[choiceList.children.length - 1]);
-        assert.equal(toolsInTray().length, 12);
+        assert.equal(toolsInTray().length, 21);
         press(choiceList.children[choiceList.children.length - 1]);
         assert.equal(toolsInTray().length, 6);
         for (let i = 0; i < 4; i++) {

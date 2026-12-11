@@ -134,3 +134,25 @@ body:has(#lm-bridge-reset) .lm-help-assistant{--ha-offset:66px}
 .lm-help-panel[data-conversation="true"] .lm-help-suggestion-bar{max-height:42%;flex:0 1 auto}
 .lm-help-assistant .lm-help-suggestion-bar .lm-help-suggestions{padding-inline:0}
 @media(pointer:coarse){.lm-help-assistant .lm-help-launcher-tabs button,.lm-help-assistant .lm-help-launcher-more{min-height:40px}}
+
+/* Schematic assistant illustrations only; independent of the Pixi renderer. */
+.lm-help-assistant .lm-help-preview-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.lm-help-assistant .lm-help-visual-card{min-width:0}
+.lm-help-visual-card h3{font-size:11px;margin:0 0 4px}
+.lm-help-visual-field{height:124px;position:relative;overflow:hidden;border:1px solid var(--ha-border);border-radius:8px;background:#102234;color:#fff;isolation:isolate}
+.lm-help-visual-field.lm-help-visual-grid{background-image:linear-gradient(#45647c55 1px,transparent 1px),linear-gradient(90deg,#45647c55 1px,transparent 1px);background-size:16px 16px}
+.lm-help-visual-world{position:absolute;inset:0;transform-origin:center}
+.lm-help-visual-food{position:absolute;width:3px;height:3px;border-radius:50%}
+.lm-help-visual-cell{position:absolute;aspect-ratio:1;border:2px solid;border-radius:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:8px;line-height:1.1;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden}
+.lm-help-visual-minimap{position:absolute;bottom:5px;right:5px;width:30px;height:25px;border:1px solid #a1b5c5;background:#0b1528b8;border-radius:3px}
+.lm-help-visual-minimap span{position:absolute;top:50%;left:30%;width:4px;height:4px;border-radius:50%;background:#76e6cd}
+.lm-help-visual-stats{position:absolute;top:4px;left:5px;color:#fff;font-size:8px;background:#0b1528b8;padding:1px 3px;border-radius:3px}
+.lm-help-assistant .lm-help-visual-controls label{justify-content:flex-start;align-items:flex-start;gap:6px;min-height:28px}
+.lm-help-assistant .lm-help-visual-controls input{accent-color:var(--ha-accent);flex-shrink:0;margin-top:3px}
+.lm-help-assistant input[type=range]{width:100%;accent-color:var(--ha-accent)}
+.lm-help-practice-roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0}
+.lm-help-assistant .lm-help-practice-roster button{min-height:38px;text-align:center;border-width:2px}
+.lm-help-practice-map{height:104px;position:relative;overflow:hidden;background:#102234;border-radius:8px;border:1px solid var(--ha-border);margin:7px 0}
+.lm-help-practice-marker{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:29px;height:29px;border-radius:50%;color:#fff;font-size:10px;font-weight:650}
+.lm-help-practice-active{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:350px){.lm-help-assistant .lm-help-preview-pair{grid-template-columns:1fr}}
