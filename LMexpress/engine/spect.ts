@@ -558,81 +558,29 @@ class Spect {
             this._lmSpawn('hello');
             return;
         }
-        /* the saved multibox accounts (spect/mb-login.js): its own account of before or a free one,
-         * its token refreshed silently when needed; none for this socket: the old flow below */
+        /* The one login decision of a unit's socket (owner 2026-12-11), first match wins:
+         *   1. its own saved account of before (a reconnect), with a valid token or a silent refresh:
+         *      sent (spect/mb-login.js lmMbAccLogin, lmMbAccPick ranks it first);
+         *   2. a free saved account of the bank (Settings > MultiBox, localStorage lmMbAccounts; not P1's,
+         *      not another live unit's), valid or silently refreshed (one refresh at a time): reserved
+         *      (acc.unit) before it is sent; any unit P2-P6, and while one is free nobody is asked;
+         *   3. asked (lmMbLoginAsk): only the lowest-slot unit still without an account (normally P2),
+         *      once per arena, one prompt at a time (lmMbTokenSlot), the provider P1 does not play with;
+         *      the popup with user activation, else the click notice; a library still loading is waited
+         *      for 6 s at most, then a guest with a notice that can still log it in on this socket. The
+         *      answer is saved to the bank, reserved and sent on this socket ("taken": a guest);
+         *   4. a guest: P3-P6 quietly, P2 after its one prompt (declined, cancelled or timed out).
+         * A token goes only to agar.io's game socket (sendAccessToken) and stays in this browser; a refused
+         * one is dropped (_lm102 -> lmMbAccRefused) and a removal frees its account (lmMbAccLive). A token
+         * that expires during a life does not end it: the next socket's hello decides again. */
         if (lmMbAccLogin(this)) return;
         /* Google id_tokens live 1 h and FB tokens 1-2 h: drop a cached multibox token near its
          * expiry (its saved account's; an account not known: 45 min after its login) or while
-         * another player plays with its account, so the login flow runs again instead of resending
-         * a dead one or logging that player out. */
+         * another player plays with its account, so it is never resent dead or logs that player out. */
         if (master.accessTokenGPlus && !lmMbTokenUsable(this, master.accessTokenGPlus, master.accessTokenGPlusAt)) master.accessTokenGPlus = null;
         if (master.accessTokenFB && !lmMbTokenUsable(this, master.accessTokenFB, master.accessTokenFBAt)) master.accessTokenFB = null;
-        /* LM-R01: another unit's login wait is open (its saved account's click notice, lmMbAccAskClick, which
-         * holds no tokenSlot): one popup at a time, this one plays as guest as lmMbTokenSlot's others do. Its
-         * own wait (_lmPendLogin) ended that unit's at once and spawned it as a guest by itself (a reconnect
-         * of this unit, or one added meanwhile, took the other unit's login away) */
-        var otherWaits = !!window.MultiPending && window.MultiPending !== this && window.MultiPending._lmPendBound();
-        if (master.context === "facebook") {
-            if (master.accessTokenGPlus) {
-                MultiTokenReady(this)
-            } else if (otherWaits) {
-                console.log('[SPECT] Login Tokens - Multi: another unit waits for its login; this one plays as guest')
-                this._lmSpawn('hello')
-            } else {
-                /* no Google login button (master-oauth.js checks it too): the click threw after the
-                 * login wait was set (window.MultiPending held until its 60 s timer). Guest instead. */
-                var gBtn = document.getElementById("gplusLogin")
-                if (!gBtn) {
-                    console.warn('[SPECT] Google login button #gplusLogin was not found; the multibox unit plays as guest')
-                    this._lmSpawn('hello')
-                    return
-                }
-                /* a click that starts no sign-in (Google's library still loading, blocked or failed:
-                 * master-oauth.js _lmGoogleLoginReady) set no login wait either: guest now, as without
-                 * the Facebook SDK below, not after the 60 s timer (#136 DEP-05) */
-                if (typeof window._lmGoogleLoginReady !== 'function' || !window._lmGoogleLoginReady()) {
-                    console.warn('[SPECT] Google sign-in is not ready (loading or blocked); the multibox unit plays as guest')
-                    this._lmSpawn('hello')
-                    return
-                }
-                /* no click or key just now: the browser blocks the popup (gapi.auth2 on agar.io), so
-                 * the login waits for the player's click on a notice (spect/mb-login.js) */
-                if (typeof lmMbLoginAskClick === "function" && lmMbLoginAskClick(this, "google")) return
-                this._lmPendLogin("google")
-                gBtn.click()
-                //this.handleSendNick()
-                console.log('[SPECT] Login Tokens - Main: Facebook, Multi: Google')
-            }
-        } else if (master.context === "google") {
-            if (master.accessTokenFB) {
-                MultiTokenReady(this)
-            } else if (!(window.FB && typeof window.FB.login === "function" && typeof window.facebookRelogin === "function")) {
-                /* Facebook SDK blocked or not ready (master-oauth.js sets facebookRelogin once its init ran): master.facebookLogin()
-                 * is still its notice, shown inside the socket handler and never answered. Play this unit as guest. */
-                if (!this._fbUnavailableToastShown && typeof toastr !== "undefined") {
-                    this._fbUnavailableToastShown = true;
-                    toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.spFbGuest'));
-                }
-                this._lmSpawn('hello')
-            } else if (otherWaits) {
-                console.log('[SPECT] Login Tokens - Multi: another unit waits for its login; this one plays as guest')
-                this._lmSpawn('hello')
-            } else {
-                /* FB.login opens a popup too: without a click or key just now, a notice's click */
-                if (typeof lmMbLoginAskClick === "function" && lmMbLoginAskClick(this, "facebook")) return
-                this._lmPendLogin("facebook")
-                master.facebookLogin("multibox")
-                console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook')
-            }
-            //this.handleSendNick()
-        } else if (!master.context) {
-            //this.sendGplusToken(localStorage.getItem("accessTokenGPlus"))
-            console.log('[SPECT] Login Tokens - Main: No, Multi: No')
-            this._lmSpawn('hello')
-        } else {
-            console.log('[SPECT] Login Tokens - Main: No, Multi: No')
-            this._lmSpawn('hello')
-        }
+        if (lmMbLoginAsk(this)) return;
+        this._lmSpawn('hello');
     }
     /* sends (sendFbToken .. startStaticPositionController): spect/unit-send.js (ARCH-A12) */
 
@@ -1625,15 +1573,10 @@ class Spect {
             /* AUTH-3: the hello read (_lmSpawnReady) written before its spawn or login below,
              * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
             this._lmUnitSync('hello')
-            /* one unit logs in with the other provider's account (lmMbTokenSlot), the
-             * others play as guests: one account on two sockets logs the other out. A unit
-             * with a saved account of its own (spect/mb-login.js lmMbAccReady) logs in with it.
-             * A repeated hello after this socket's first spawn went out asks for nothing. */
-            if (this._lmSpawnGen === this.connectionGeneration) {
-                /* nothing */
-            } else if (!lmMbAccReady(this) && typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
-                this._lmSpawn('hello')
-            } else {
+            /* the socket's one login decision (getTheOppositeSocialToken: a saved account, one
+             * unit asked, else a guest). A repeated hello after this socket's first spawn went
+             * out asks for nothing. */
+            if (this._lmSpawnGen !== this.connectionGeneration) {
                 /* every socket of the holder logs in the same way, by connection
                  * generation (getTheOppositeSocialToken is once per socket: the token,
                  * then the login answer spawns it). The same server URL as before

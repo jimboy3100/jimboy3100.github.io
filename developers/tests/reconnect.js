@@ -5309,28 +5309,163 @@ pending.push((async () => {
     const failOk = !!r2 && r2 !== r1 && r2.settled === true;
     check('#136 packet-dispatcher: _lmOp87 keeps this socket\'s v3 challenge open until its token or its failure settles it (an ordinary Play has failed() too)', openOk && tokenOk && failedOwn && failOk, JSON.stringify({ openOk, tokenOk, failedOwn, failOk }));
 })();
-/* #136 DEP-05: a unit whose opposite login is Google (the main player on Facebook) asks _lmGoogleLoginReady
- * (spect.js getTheOppositeSocialToken, the real code) before it waits: not ready (loading, blocked, absent):
- * guest at once, no login wait, no click; ready: the wait (_lmPendLogin) and one click, as before */
+/* #136 DEP-05 and owner report 2026-12-11 (BUG 2): the one login decision of a unit's socket (the real
+ * spect.js getTheOppositeSocialToken, spect/unit-spawn.js, spect/mb-login.js and mb-players.js
+ * lmMbTokenSlot over a registry of slots): 1. its own saved account, 2. a free one of the bank (reserved
+ * before it is sent), 3. asked: the lowest-slot unit without an account, once per arena, one prompt at a
+ * time, a sign-in library still loading waited for 6 s at most, 4. a guest. P1 here plays with Facebook:
+ * the units' login is Google. Fails on the old code (a Google library not ready: P2 a guest at once with a
+ * console line only; P3 took the login P2 never had). */
 (() => {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const sp = sourceAst.symbols(rd('LMexpress/engine/spect.js'), 'spect.js');
-    const run = (ready) => {
+    const mbp = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
+    const src = rd('LMexpress/engine/spect/unit-spawn.js') + '\n' + rd('LMexpress/engine/spect/mb-login.js') + '\n' + mbp.symbol('lmMbTokenSlot') +
+        '\nObject.assign(Spect.prototype, {' + sp.symbol('Spect/getTheOppositeSocialToken') + '});';
+    const nowS = Math.floor(Date.now() / 1000);
+    const scene = (o) => {
         const log = [];
-        const win = { MultiPending: null };
-        if (ready !== null)
-            win._lmGoogleLoginReady = () => ready;
-        const doc = { getElementById: (id) => (id === 'gplusLogin' ? { click() { log.push('click'); } } : null) };
-        const master = { context: 'facebook', accessTokenGPlus: null, accessTokenFB: null };
-        const unit = Object.assign(new Function('window', 'document', 'master', 'lmMbAccLogin', 'lmMbTokenUsable', 'MultiTokenReady', 'console', 'return ({' + sp.symbol('Spect/getTheOppositeSocialToken') + '});')(win, doc, master, () => false, () => true, () => { log.push('token'); }, { log() { }, warn() { } }), {
-            _lmServerType: 'official', integrity: true, accessTokenSent: false, _lmSpawnGen: 0, connectionGeneration: 3,
-            _lmSpawn(why) { log.push('spawn:' + why); }, _lmPendLogin(p) { log.push('pend:' + p); win.MultiPending = this; }
-        });
-        unit.getTheOppositeSocialToken();
-        return log.join() + (win.MultiPending ? ' pending' : '');
+        const toasts = [];
+        const timers = [];
+        let clock = 0, tid = 0, ready = o.ready;
+        const slots = [null, null, null, null, null, null, null];
+        const store = { lmMbAccounts: JSON.stringify((o.accounts || []).map((a) => ({
+                id: 'g:' + a.sub, provider: 'google', name: a.sub, email: a.sub + '@example.com', token: 'jwt.' + a.sub, exp: (nowS + 3600) * 1000, used: 1
+            }))) };
+        const master = { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
+        const reg = { slots, tokenSlot: 0, isCurrent: (u) => !!u && slots[u.slotId] === u };
+        const ctx = {
+            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, String, isFinite,
+            setInterval() { return 0; }, addEventListener() { },
+            setTimeout(fn, ms) { timers.push({ at: clock + ms, fn, id: ++tid }); return tid; },
+            clearTimeout(id) { const i = timers.findIndex((t) => t.id === id); if (i >= 0)
+                timers.splice(i, 1); },
+            localStorage: { getItem: (k) => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
+            document: { getElementById: (id) => (id === 'gplusLogin' ? { click() { log.push('click'); } } : null), addEventListener() { } },
+            toastr: { warning(msg, _t, op) { toasts.push(op && op.onclick ? { msg, onclick: op.onclick } : { msg }); }, info(msg) { toasts.push({ msg }); } },
+            lmT: (k, a) => k + (a ? ':' + a.join('|') : ''), _lmG1e: (s) => String(s),
+            _lmGoogleLoginReady: () => ready, MultiPending: null, lmMbPlayers: reg,
+            _lmDecodeJwtPayload: (t) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: nowS + 3600, email: t.slice(4) + '@example.com' } : null),
+            Spect: function Spect() { },
+            _lmMergeDescriptors: (obj, d) => Object.defineProperties(obj, Object.getOwnPropertyDescriptors(d))
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(src, ctx);
+        const fn = (n) => ctx[n];
+        const accOf = (u) => {
+            const list = fn('lmMbAccList')();
+            const a = list.find((x) => x.unit === u);
+            return a ? a.id : '';
+        };
+        const unit = (slot, ws = 'wss://arena-1') => {
+            const u = Object.assign(Object.create(ctx.Spect.prototype), {
+                integrity: true, connectionGeneration: 1, slotEpoch: slot, slotId: slot, number: slot, ws, closedByUser: false, accessTokenSent: false,
+                _lmSpawnGen: 0, active: false, player: true, _lmServerType: 'official', _lmUnitSync() { },
+                _lmSpawn(k) { log.push('P' + slot + ' spawn:' + k); this._lmSpawnGen = this.connectionGeneration; return true; },
+                /* as sendAccessToken: once per socket; the account reserved for this unit when it goes out */
+                sendGplusToken(t) { log.push('P' + slot + ' token:' + t + '@' + this.connectionGeneration + (accOf(this) ? ' reserved' : '')); this.accessTokenSent = true; }
+            });
+            slots[slot] = u;
+            return u;
+        };
+        const advance = (ms) => {
+            const end = clock + ms;
+            for (;;) {
+                timers.sort((a, b) => a.at - b.at || a.id - b.id);
+                const t = timers[0];
+                if (!t || t.at > end)
+                    break;
+                timers.shift();
+                clock = t.at;
+                t.fn();
+            }
+            clock = end;
+        };
+        /* the popup's answer (master-oauth.js, gapi's multibox branch): saved to the bank, then lmMbLoginDone */
+        const answer = (token) => {
+            const req = fn('lmMbLoginReq')('google');
+            master.accessTokenGPlus = token;
+            fn('lmMbAccSave')('google', token);
+            return fn('lmMbLoginDone')(req);
+        };
+        const cancel = () => fn('lmMbLoginCancelled')(fn('lmMbLoginReq')('google'));
+        return { ctx, reg, log, toasts, unit, advance, answer, cancel, accOf, setReady: (r) => { ready = r; } };
     };
-    const loading = run(false), absent = run(null), ok = run(true);
-    check('#136 DEP-05 a unit\'s Google login: not ready or no ready check: guest at once with no login wait or click; ready: the login wait and one click', loading === 'spawn:hello' && absent === 'spawn:hello' && ok === 'pend:google,click pending', [loading, absent, ok].join(' | '));
+    const notices = (s) => s.toasts.filter((t) => !!t.onclick);
+    /* Google's library still loading at P2's hello (the first Tab), ready 2 s later: P2 waits (no spawn,
+     * nothing clicked), then its popup opens and its answer logs P2 in on this socket, saved and reserved */
+    {
+        const s = scene({ ready: false });
+        const p2 = s.unit(2);
+        p2.getTheOppositeSocialToken();
+        const waits = s.ctx.MultiPending === p2 && s.log.length === 0 && s.reg.tokenSlot === 2;
+        s.advance(2000);
+        s.setReady(true);
+        s.advance(250);
+        const done = s.answer('jwt.p2acc');
+        s.advance(10000);
+        check('BUG 2 login: Google not ready at P2\'s hello, ready within the bound: P2 waits (no guest spawn), then its popup and its answer log P2 in on this socket (saved, reserved)', waits && done && s.log.join() === 'click,P2 token:jwt.p2acc@1 reserved' && s.ctx.MultiPending === null && s.accOf(p2) === 'g:p2acc', JSON.stringify({ waits, done, log: s.log }));
+    }
+    /* never ready: the bound (6 s) ends the wait, P2 a guest now with a notice; its click (Google ready by
+     * then) logs the playing guest in on its current socket: no reconnect, its life goes on */
+    {
+        const s = scene({ ready: false });
+        const p2 = s.unit(2);
+        p2.getTheOppositeSocialToken();
+        s.advance(5750);
+        const before = s.log.join();
+        s.advance(250);
+        const guest = s.log.join() === 'P2 spawn:hello' && s.ctx.MultiPending === null;
+        const n = notices(s);
+        const said = n.length === 1 && n[0].msg.indexOf('game2.mbAcc.guestClick:P2|Google') >= 0;
+        p2.active = true;
+        s.setReady(true);
+        if (n[0] && n[0].onclick)
+            n[0].onclick();
+        const done = s.answer('jwt.p2late');
+        check('BUG 2 login: the bound expires (6 s, nothing before): P2 plays as a guest with a notice; its click logs the playing P2 in on its current socket (no reconnect, life kept, saved)', before === '' && guest && said && done && s.log.join() === 'P2 spawn:hello,click,P2 token:jwt.p2late@1 reserved' &&
+            p2.connectionGeneration === 1 && p2.active === true && s.accOf(p2) === 'g:p2late', JSON.stringify({ before, guest, said, done, log: s.log, toasts: s.toasts.map((t) => t.msg) }));
+    }
+    /* P3 never takes the login while P2 can still log in: P3's hello before P2's (P2 without an account, not
+     * asked yet), and while P2 waits; quiet (no notice, popup or tokenSlot) */
+    {
+        const s = scene({ ready: false });
+        const p2 = s.unit(2), p3 = s.unit(3);
+        p3.getTheOppositeSocialToken();
+        const firstQuiet = s.log.join() === 'P3 spawn:hello' && s.ctx.MultiPending === null && s.reg.tokenSlot === 0 && s.toasts.length === 0;
+        p2.getTheOppositeSocialToken();
+        p3.connectionGeneration = 2;
+        p3.getTheOppositeSocialToken();
+        check('BUG 2 login: P3 is never asked while P2 can still log in (P3\'s hello first, and during P2\'s wait): a quiet guest, tokenSlot stays P2\'s, P2 keeps its wait', firstQuiet && s.log.join() === 'P3 spawn:hello,P3 spawn:hello' && s.ctx.MultiPending === p2 && s.reg.tokenSlot === 2 && s.toasts.length === 0, JSON.stringify({ firstQuiet, log: s.log, tokenSlot: s.reg.tokenSlot }));
+    }
+    /* once per arena: P2 asked (popup) and cancelled plays as a guest; its reconnect in the same arena and
+     * P3 are not asked again; a new arena asks P2 again */
+    {
+        const s = scene({ ready: true });
+        const p2 = s.unit(2), p3 = s.unit(3);
+        p2.getTheOppositeSocialToken();
+        const asked = s.log.join() === 'click';
+        s.cancel();
+        p2.connectionGeneration = 2;
+        p2.getTheOppositeSocialToken();
+        p3.getTheOppositeSocialToken();
+        const sameArena = s.log.join();
+        p2.connectionGeneration = 3;
+        p2.ws = 'wss://arena-2';
+        p2.getTheOppositeSocialToken();
+        check('BUG 2 login: P2 asked once per arena: cancelled, a guest; its reconnect there and P3 are not asked again (quiet guests); a new arena asks P2 again', asked && sameArena === 'click,P2 spawn:hello,P2 spawn:hello,P3 spawn:hello' && s.log.join() === sameArena + ',click' && notices(s).length === 0, JSON.stringify({ asked, log: s.log }));
+    }
+    /* the bank first: a free saved account logs P2 in, reserved before it is sent, nobody asked; P3 never gets
+     * that account (one account, one socket) */
+    {
+        const s = scene({ ready: true, accounts: [{ sub: 'free' }] });
+        const p2 = s.unit(2), p3 = s.unit(3);
+        p2.getTheOppositeSocialToken();
+        const p3Before = s.log.length;
+        p3.getTheOppositeSocialToken();
+        check('BUG 2 login: a free saved account of the bank logs P2 in (reserved before it is sent, nobody asked); P3 never gets that account (P3, now the lowest unit without one, is the one asked)', s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log[1] === 'click' && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0, JSON.stringify({ log: s.log }));
+    }
 })();
 /* Saved multibox accounts (spect/mb-login.js, the real file): while a forced refresh of the main Google login
  * runs (reason 11, 14, 15: master.accessToken null, master._lmTokenDropped the dropped token), a unit's hello
@@ -5404,7 +5539,7 @@ pending.push((async () => {
         vm.createContext(ctx);
         vm.runInContext(spawnSrc + '\n' + mbSrc, ctx);
         const unit = Object.assign(Object.create(ctx.Spect.prototype), {
-            integrity: true, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0,
+            integrity: true, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0, ws: 'wss://arena-1',
             _lmSpawn(k) { log.push('spawn:' + k); return true; }, _lmUnitSync() { },
             /* as sendAccessToken: a sent token marks the socket (accessTokenSent) */
             sendGplusToken(t) { log.push('gtoken:' + t); this.accessTokenSent = true; },
@@ -5412,8 +5547,8 @@ pending.push((async () => {
             getTheOppositeSocialToken() { log.push('old flow'); }
         });
         const fn = (n) => ctx[n];
-        /* the hello (spect.js case 242: lmMbAccReady, then getTheOppositeSocialToken -> lmMbAccLogin) */
-        const hello = () => { const r = fn('lmMbAccReady')(unit); return r + '/' + fn('lmMbAccLogin')(unit); };
+        /* the hello's login decision (spect.js getTheOppositeSocialToken): a saved account (steps 1-2), asked (step 3), else a guest */
+        const hello = () => fn('lmMbAccLogin')(unit) ? 'acc' : fn('lmMbLoginAsk')(unit) ? 'ask' : 'guest';
         /* the 60 s login wait's timer */
         const expire = () => { for (const [id, t] of [...timers])
             if (t.ms === 60000) {
@@ -5436,7 +5571,7 @@ pending.push((async () => {
     a.master.accessTokenGPlus = 'jwt.unit';
     a.fn('lmMbAccSave')('google', 'jwt.unit');
     const done = a.fn('lmMbLoginDone')(req);
-    check('mbgis agar.io (no silent Google refresh), P1 on Facebook: an expired saved Google account waits for the login (60 s) with a notice, nothing sent or clicked before the player\'s click', helloA === 'true/true' && waiting && waitsAuto, JSON.stringify({ helloA, log: a.log, toasts: a.toasts.map((t) => t.msg), timers: [...a.timers.values()].map((t) => t.ms) }));
+    check('mbgis agar.io (no silent Google refresh), P1 on Facebook: an expired saved Google account waits for the login (60 s) with a notice, nothing sent or clicked before the player\'s click', helloA === 'ask' && waiting && waitsAuto, JSON.stringify({ helloA, log: a.log, toasts: a.toasts.map((t) => t.msg), timers: [...a.timers.values()].map((t) => t.ms) }));
     check('    ... the notice\'s click opens Google\'s popup for P2, its answer logs P2 in with that account; P1\'s login untouched, no guest spawn, the wait\'s timer gone', done && a.log.join() === 'click,gtoken:jwt.unit' && a.ctx.MultiPending === null && a.master.context === 'facebook' && a.master.accessToken === 'fb-p1' &&
         ![...a.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ done, log: a.log, mp: a.ctx.MultiPending === null, master: a.master }));
     /* no click: after 60 s the wait ends without a spawn (owner report 2026-12-08: P2 spawned by itself as a
@@ -5449,7 +5584,7 @@ pending.push((async () => {
         b.toasts.some((t) => t.msg.indexOf('game2.mbAcc.loginHold:P2') >= 0);
     b.unit.connectionGeneration = 2;
     const again = b.hello();
-    check('    ... no click: when the 60 s wait ends P2 (never lived) spawns nothing and waits for the player, a notice says so; its next hello within 10 min is not held again (the old flow)', held && again === 'false/false' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again, hold: b.unit._lmHoldGuest, toasts: b.toasts.map((t) => t.msg) }));
+    check('    ... no click: when the 60 s wait ends P2 (never lived) spawns nothing and waits for the player, a notice says so; its next hello in that arena is not asked again (a guest)', held && again === 'guest' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again, hold: b.unit._lmHoldGuest, toasts: b.toasts.map((t) => t.msg) }));
     /* chosen during the wait (the roster chip: respawn's _lmRespAuth of this slot) or Background auto-respawn on:
      * the guest spawn at the end of the wait is the player's, as before */
     const bc = scene({ p1: 'facebook' });
@@ -5496,13 +5631,15 @@ pending.push((async () => {
     const gReq = g.s.fn('lmMbLoginReq')('google');
     const ownsG = !!gReq && gReq.unit === g.s.unit && g.s.unit._lmAccClick !== gReq.id;
     check('    ... with user activation (a click or key just now) or a browser without navigator.userActivation: no notice, the popup opens at once as before; the click\'s request is P2\'s (old flow answer)', live.asked === false && live.notice.length === 0 && live.s.ctx.MultiPending === null && noApi.asked === false && noApi.notice.length === 0 && ownsG, JSON.stringify({ live: [live.asked, live.notice], noApi: [noApi.asked, noApi.notice], ownsG }));
-    /* P1 on Google: gapi.auth2's one user is P1's, so no unit popup; our sites: the silent refresh, no click */
+    /* P1 on Google: gapi.auth2's one user is P1's, so no Google for the unit (its login is Facebook's, here
+     * not loaded: the bounded wait); our sites: the silent refresh, no click */
     const c = scene({ p1: 'google' });
     const helloC = c.hello();
+    const cProv = c.ctx.MultiPending === c.unit ? c.unit._lmPendProv : null;
     const d = scene({ p1: 'facebook', gis: true });
     const helloD = d.hello();
-    check('    ... P1 on Google: no wait, notice or popup for the unit (the old flow); with GIS (our sites): the silent refresh instead of a click', helloC === 'false/false' && c.ctx.MultiPending === null && c.toasts.length === 0 && c.log.length === 0 &&
-        helloD === 'true/true' && d.log[0] === 'gis' && !d.toasts.some((t) => !!t.onclick), JSON.stringify({ helloC, c: c.log, helloD, d: d.log, dt: d.toasts.map((t) => t.msg) }));
+    check('    ... P1 on Google: no Google wait, notice or popup for the unit (its login is Facebook\'s); with GIS (our sites): the silent refresh instead of a click', helloC === 'ask' && cProv === 'facebook' && !c.toasts.some((t) => t.msg.indexOf('Google') >= 0 || t.msg.indexOf('reloginClick') >= 0) && c.log.length === 0 &&
+        helloD === 'acc' && d.log[0] === 'gis' && !d.toasts.some((t) => !!t.onclick), JSON.stringify({ helloC, c: c.log, helloD, d: d.log, dt: d.toasts.map((t) => t.msg) }));
     /* bhmbiso (LM-R01): P2 waits for the click that signs its saved Google account in again (no tokenSlot
      * taken); another unit's hello (P3 reconnecting, or added meanwhile) runs the old flow (the real spect.js
      * getTheOppositeSocialToken). Its own login wait (_lmPendLogin) ended P2's at once and P2 spawned as a guest

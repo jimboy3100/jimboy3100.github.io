@@ -590,15 +590,17 @@ function lmMbRemoveUnit(sp: LmMbUnit | null | undefined, reason?: string): boole
     return true;
 }
 window.lmMbRemoveUnit = lmMbRemoveUnit;
-/** Login with the other provider's account (spect.js case 242): one unit at a time holds it, the
- * first to ask while no unit in a slot holds it; the others play as guests (one account on two
- * sockets logs the other out, and they kept kicking each other). A unit without a slot (older
- * spect.js) asks as before.
+/** The prompt of step 3 of a unit's login (spect/mb-login.js lmMbLoginMayAsk, owner 2026-12-11): one
+ * unit at a time is asked for the other provider's login; tokenSlot is the slot asked last. Another
+ * slot is refused only while that unit's prompt is open (window.MultiPending, its login wait): one
+ * popup or click notice at a time. Who is asked first (the lowest slot without an account, once per
+ * arena) is decided by lmMbLoginMayAsk; one account on two sockets is kept out by the bank's
+ * reservation (lmMbAccUser), not here. A unit without a slot (older spect.js) asks as before.
  * @param {LmMbUnit | null | undefined} sp @returns {boolean} */
 function lmMbTokenSlot(sp: LmMbUnit | null | undefined): boolean {
     if (!sp || !(sp.slotId >= 2)) return true;
-    var reg = lmMbPlayers, h = reg.tokenSlot;
-    if (h && h !== sp.slotId && reg.slots[h]) return false;
+    var reg = lmMbPlayers, h = reg.tokenSlot, holder = h && h !== sp.slotId ? reg.slots[h] : null;
+    if (holder && window.MultiPending === holder && holder._lmPendBound()) return false;
     if (!reg.isCurrent(sp)) return false;
     reg.tokenSlot = sp.slotId;
     return true;

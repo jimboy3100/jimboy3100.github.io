@@ -293,13 +293,12 @@ interface Spect {
     removePlayerCell?: boolean;
     _lmHasSpawned?: boolean;
     /* the login popup it waits for (_lmPendLogin): its id, provider, slot epoch; the 60 s timer;
-     * the next hello plays as guest (a refused token); the Facebook toast shown once */
+     * the next hello plays as guest (a refused token) */
     _lmPendId?: number;
     _lmPendProv?: string | null;
     _lmPendEpoch?: number;
     _multiPendingTimer?: number | null;
     _lmGuestNext?: boolean;
-    _fbUnavailableToastShown?: boolean;
     /* saved multibox accounts (spect/mb-login.js): the socket generation whose saved-account login
      * (a silent refresh) runs, and the one that skips the saved accounts (their refresh failed) */
     _lmAccGen?: number;

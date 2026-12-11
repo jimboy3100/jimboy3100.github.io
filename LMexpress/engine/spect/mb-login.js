@@ -130,9 +130,10 @@ function MultiTokenReady(spector, fromLogin) {
  * hello (spect.js getTheOppositeSocialToken), the account it had before (a reconnect) or a free one
  * (not P1's, not another live unit's): with a valid token at once, else after a silent refresh
  * (Google: One Tap with the saved e-mail as login hint; Facebook: the SDK's status, when that account
- * is the browser's Facebook session; on agar.io's own page, which has no silent Google refresh, a click
- * on a notice: lmMbAccAskClick). With none, the old flow runs (one unit at a time logs in with
- * the other provider's popup) and the popup's answer is saved here too.
+ * is the browser's Facebook session). With none, the lowest-slot unit without an account is asked,
+ * once per arena (lmMbLoginAsk below; on agar.io's own page, which has no silent Google refresh, a saved
+ * Google account's click notice: lmMbAccAskClick), and the answer is saved here too; else a guest.
+ * The order of these steps is spect.js getTheOppositeSocialToken's.
  * Units in play get their token refreshed silently near its expiry (visibilitychange, online,
  * pageshow, every 5 min), so a reconnect does not need the popup again. */
 var LM_MB_ACC_KEY = 'lmMbAccounts';
@@ -448,17 +449,11 @@ function lmMbAccPick(unit) {
     }
     return best;
 }
-/** @param {Spect} unit @returns {boolean} spect.js (the hello): unit logs in with a saved account */
-function lmMbAccReady(unit) {
-    var gen = unit.connectionGeneration;
-    /* a token goes only to agar.io's servers (sendAccessToken: integrity) */
-    if (!unit.integrity || unit._lmAccSkip === gen)
-        return false;
-    return unit._lmAccGen === gen || lmMbAccClickWaits(unit) || !!lmMbAccPick(unit) || !!lmMbAccClickPick(unit);
-}
 /** @param {Spect} unit @returns {boolean} */
-/* spect.js getTheOppositeSocialToken: unit logs in with its saved account (true: sent, or its silent
- * refresh runs and its answer logs it in). false: no saved account for it, the old flow runs. */
+/* Steps 1 and 2 of a unit socket's login (spect.js getTheOppositeSocialToken): unit logs in with its
+ * own saved account of before, else a free one of the bank (lmMbAccPick), reserved (acc.unit) before
+ * its token is sent (true: sent, or its silent refresh runs and its answer logs it in; a token goes
+ * only to agar.io's servers: sendAccessToken, integrity). false: no saved account for it (steps 3-4). */
 function lmMbAccLogin(unit) {
     var gen = unit.connectionGeneration;
     if (!unit.integrity || unit._lmAccSkip === gen)
@@ -467,7 +462,7 @@ function lmMbAccLogin(unit) {
         return true;
     var a = lmMbAccPick(unit);
     if (!a)
-        return lmMbAccAskClick(unit);
+        return false;
     var acc = a, prevUnit = acc.unit || null;
     /* taken by this unit now: no other unit picks it while its refresh runs */
     acc.unit = unit;
@@ -498,13 +493,9 @@ function lmMbAccLogin(unit) {
             if (!ok)
                 lmMbAccToast('warning', lmT('game2.mbAcc.refreshFailed', ['P' + (unit.slotId || unit.number), acc.name || lmT('game2.mbAcc.unnamed', [acc.provider === 'google' ? 'Google' : 'Facebook'])]));
         }
-        /* no saved account for this socket: the old flow (one unit at a time logs in with the other
-         * provider's popup, the others play as guests) */
+        /* no saved account for this socket: the decision goes on at step 3 (asked, or a guest) */
         unit._lmAccSkip = gen;
-        if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(unit))
-            unit._lmSpawn('hello');
-        else
-            unit.getTheOppositeSocialToken();
+        unit.getTheOppositeSocialToken();
     }, true);
     return true;
 }
@@ -556,27 +547,13 @@ function lmMbAccClickPick(unit) {
     }
     return best;
 }
-/** @param {Spect} unit @returns {boolean} unit's socket waits for the click of lmMbAccAskClick (a reconnect takes the wait over) */
-function lmMbAccClickWaits(unit) {
-    return window.MultiPending === unit && !!unit._lmAccClick && unit._lmAccClick === unit._lmPendId;
-}
-/** @param {Spect} unit @returns {boolean} true: unit waits for the click, or went on without it (as after a failed refresh) */
+/** @param {Spect} unit @returns {boolean} true: unit waits for the click (a prompt of step 3, lmMbLoginAsk);
+ * false: no such account, or Google's sign-in not ready (lmMbLoginAsk waits for it, bounded) */
 function lmMbAccAskClick(unit) {
     var a = lmMbAccClickPick(unit);
-    if (!a)
+    if (!a || !lmMbLoginReady('google'))
         return false;
-    var gen = unit.connectionGeneration;
     a.failAt = Date.now();
-    var gBtn = typeof document !== 'undefined' ? document.getElementById('gplusLogin') : null;
-    if (!gBtn || typeof window._lmGoogleLoginReady !== 'function' || !window._lmGoogleLoginReady()) {
-        /* Google's library not ready here: the old flow (one unit logs in with the other provider, guests) */
-        unit._lmAccSkip = gen;
-        if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(unit))
-            unit._lmSpawn('hello');
-        else
-            unit.getTheOppositeSocialToken();
-        return true;
-    }
     var id = lmMbLoginClickWait(unit, 'google', lmT('game2.mbAcc.reloginClick', ['P' + (unit.slotId || unit.number), a.name || a.email || lmT('game2.mbAcc.unnamed', ['Google'])]));
     unit._lmAccClick = id;
     return true;
@@ -612,6 +589,149 @@ function lmMbLoginAskClick(unit, provider) {
         return false;
     lmMbLoginClickWait(unit, provider, lmT('game2.mbAcc.loginClick', ['P' + (unit.slotId || unit.number), provider === 'google' ? 'Google' : 'Facebook']));
     return true;
+}
+/* ---- Step 3 of a unit socket's login: asked (spect.js getTheOppositeSocialToken) -------------------
+ * Only when the bank had nothing for it (steps 1-2, lmMbAccLogin), and only the lowest-slot unit still
+ * without an account (normally P2), once per arena (the server it plays on: a decline, a cancel or a
+ * wait that ran out is not asked again there; a new arena asks again), one prompt at a time
+ * (lmMbTokenSlot, window.MultiPending). The provider is the one P1 does not play with (never P1's
+ * account; on agar.io's page no Google for a unit while P1 plays with Google: gapi.auth2 holds one user).
+ * Its answer is saved to the bank by master-oauth.js (lmMbAccSave), reserved (lmMbAccAttach) and sent on
+ * the unit's current socket (lmMbLoginDone -> MultiTokenReady); an account another player plays with:
+ * the "taken" notice and a guest. Owner report 2026-12-11: P2 got no login when Google's library was
+ * still loading at the first Tab (a guest with a console line only, and the click of a saved account
+ * was later offered to P3); now P2 waits for it LM_MB_LOGIN_READY_MS at most, then plays as a guest with
+ * a notice whose click still logs it in on its current socket (lmMbLoginLate), no reconnect. */
+var LM_MB_LOGIN_READY_MS = 6000;
+var LM_MB_LOGIN_READY_STEP = 250;
+/* the arena (its server address) where a unit was asked last: never again there */
+var _lmMbLoginArena = '';
+/** @param {Spect} unit @returns {string} the server unit plays on (connect(): legendmod.ws) */
+function lmMbLoginArenaOf(unit) {
+    return String(unit.ws || '');
+}
+/** @returns {'google' | 'facebook' | null} the provider a unit logs in with: the one P1 does not play with (null: P1 not logged in) */
+function lmMbLoginProvider() {
+    if (typeof master === 'undefined' || !master)
+        return null;
+    return master.context === 'facebook' ? 'google' : master.context === 'google' ? 'facebook' : null;
+}
+/** @param {'google' | 'facebook'} provider @returns {boolean} a click on its login starts a sign-in now (master-oauth.js) */
+function lmMbLoginReady(provider) {
+    if (provider === 'facebook')
+        return !!(window.FB && typeof window.FB.login === 'function' && typeof window.facebookRelogin === 'function');
+    var gBtn = typeof document !== 'undefined' ? document.getElementById('gplusLogin') : null;
+    return !!gBtn && typeof window._lmGoogleLoginReady === 'function' && window._lmGoogleLoginReady();
+}
+/** @param {Spect} unit @returns {boolean} unit may be asked now (step 3): on agar.io (a token goes nowhere else), not
+ * asked in this arena yet, no lower slot's unit still without an account (it is asked first), no other
+ * unit's prompt open (one at a time: tokenSlot) */
+function lmMbLoginMayAsk(unit) {
+    if (!unit.integrity || (_lmMbLoginArena && _lmMbLoginArena === lmMbLoginArenaOf(unit)))
+        return false;
+    var mp = window.MultiPending;
+    if (mp && mp !== unit && mp._lmPendBound())
+        return false;
+    var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
+    if (reg && unit.slotId >= 2) {
+        for (var s = 2; s < unit.slotId; s++) {
+            var o = reg.slots[s];
+            if (o && !o._lmRemoved && !o.closedByUser && !o.accessTokenSent)
+                return false;
+        }
+    }
+    return typeof lmMbTokenSlot !== 'function' || lmMbTokenSlot(unit);
+}
+/** @param {Spect} unit @param {'google' | 'facebook'} provider */
+/* the prompt itself, the provider's sign-in ready: the click of a saved Google account (lmMbAccAskClick),
+ * else the notice whose click opens the popup (no user activation), else the popup now */
+function lmMbLoginOpen(unit, provider) {
+    if (provider === 'google' && lmMbAccAskClick(unit))
+        return;
+    if (lmMbLoginAskClick(unit, provider))
+        return;
+    unit._lmPendLogin(provider);
+    if (provider === 'google') {
+        var gBtn = document.getElementById('gplusLogin');
+        if (gBtn)
+            gBtn.click();
+    }
+    else
+        master.facebookLogin('multibox');
+}
+/** @param {Spect} unit @returns {boolean} step 3: true, unit is asked (or the last popup's token, its account free,
+ * went out); false: not asked (step 4, a guest) */
+function lmMbLoginAsk(unit) {
+    var provider = lmMbLoginProvider();
+    if (!provider || !lmMbLoginMayAsk(unit))
+        return false;
+    var prov = provider;
+    /* the last popup's answer kept in master, its account free (lmMbTokenUsable): no second popup */
+    var cached = prov === 'google' ? master.accessTokenGPlus : master.accessTokenFB;
+    if (cached && lmMbTokenUsable(unit, cached, prov === 'google' ? master.accessTokenGPlusAt : master.accessTokenFBAt)) {
+        MultiTokenReady(unit);
+        return true;
+    }
+    _lmMbLoginArena = lmMbLoginArenaOf(unit);
+    if (lmMbLoginReady(prov)) {
+        lmMbLoginOpen(unit, prov);
+        return true;
+    }
+    /* not ready yet (its library still loading): the unit waits for it as for its popup (_lmPendLogin:
+     * no spawn meanwhile), LM_MB_LOGIN_READY_MS at most (LM-R01), then plays as a guest now with a notice
+     * whose click still logs it in. Its socket or slot changing, a cancel or another login ends the wait. */
+    unit._lmPendLogin(prov);
+    var id = unit._lmPendId, left = Math.ceil(LM_MB_LOGIN_READY_MS / LM_MB_LOGIN_READY_STEP);
+    var step = function () {
+        if (window.MultiPending !== unit || unit._lmPendId !== id || !unit._lmPendBound())
+            return;
+        if (lmMbLoginReady(prov)) {
+            lmMbLoginOpen(unit, prov);
+            return;
+        }
+        if (--left > 0) {
+            setTimeout(step, LM_MB_LOGIN_READY_STEP);
+            return;
+        }
+        if (unit._lmLoginEnd(true))
+            lmMbLoginGuestNotice(unit, prov);
+    };
+    setTimeout(step, LM_MB_LOGIN_READY_STEP);
+    return true;
+}
+/** @param {Spect} unit @param {'google' | 'facebook'} provider */
+/* unit plays as a guest because its sign-in was not ready: said, with a notice whose click logs it in on
+ * this socket (lmMbLoginLate) */
+function lmMbLoginGuestNotice(unit, provider) {
+    var gen = unit.connectionGeneration, epoch = unit.slotEpoch;
+    if (typeof toastr === 'undefined' || !toastr)
+        return;
+    toastr.warning('<b>[' + _lmG1e(lmT('game2.tag.multibox')) + ']:</b> ' +
+        _lmG1e(lmT('game2.mbAcc.guestClick', ['P' + (unit.slotId || unit.number), provider === 'google' ? 'Google' : 'Facebook'])), '', { timeOut: 60000, extendedTimeOut: 5000, onclick: function () { lmMbLoginLate(unit, gen, epoch, provider); } });
+}
+/** @param {Spect} unit @param {number} gen @param {number} epoch @param {'google' | 'facebook'} provider @returns {boolean}
+ * the provider's popup opened for unit (true) */
+/* The click on lmMbLoginGuestNotice: unit, already a guest on this socket (gen) and slot (epoch), logs in
+ * now; inside that click the popup may open (lmMbAccClick). Its answer is saved to the bank and sent on
+ * the same socket (lmMbLoginDone -> MultiTokenReady: sendAccessToken, once per socket), with no
+ * reconnect and no end of the life: agar.io takes a token on a socket that already plays (the main
+ * client sends one after a login during play, master.doLoginWithFB -> login()), and the unit's next
+ * spawn on it plays with that account. Nothing when the socket or slot changed, a token went out on it
+ * already, or another unit's prompt is open. */
+function lmMbLoginLate(unit, gen, epoch, provider) {
+    if (unit.closedByUser || unit.connectionGeneration !== gen || unit.slotEpoch !== epoch || unit.accessTokenSent)
+        return false;
+    if (unit.slotId && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(unit))
+        return false;
+    var mp = window.MultiPending;
+    if (mp && mp !== unit && mp._lmPendBound()) {
+        lmMbAccToast('info', lmT('game2.mbAcc.busy'));
+        return false;
+    }
+    unit._lmPendLogin(provider);
+    var id = unit._lmPendId || 0;
+    unit._lmLoginClick = id;
+    return lmMbAccClick(unit, id, provider);
 }
 /** @param {Spect} unit @param {number} id @param {'google' | 'facebook'} [provider] @returns {boolean} the notice's click: the
  * provider's popup opens for unit (true) */
@@ -667,8 +787,15 @@ function lmMbAccClickDone(unit) {
         return;
     }
     var a = lmMbAccByToken(master.accessTokenGPlus), user = lmMbAccUser(a, unit);
-    if (a && !user && lmMbAccValid(a, Date.now()) && lmMbAccSend(unit, a))
-        return;
+    if (a && !user && lmMbAccValid(a, Date.now())) {
+        /* reserved for unit before its token goes out (no other unit picks it meanwhile) */
+        var prevUnit = a.unit || null;
+        a.unit = unit;
+        if (lmMbAccSend(unit, a))
+            return;
+        if (a.unit === unit)
+            a.unit = prevUnit;
+    }
     if (user)
         lmMbAccToast('warning', lmT('game2.mbAcc.taken', [user]));
     unit._lmSpawn('hello');

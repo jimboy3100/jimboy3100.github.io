@@ -5308,5 +5308,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "game2.mbAcc.guestClick": {
+    "en": "{0} plays as a guest: the {1} sign-in was not ready yet. Click here to sign {0} in with {1}; it applies without a reconnect.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
