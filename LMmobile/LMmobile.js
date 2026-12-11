@@ -263,6 +263,9 @@
         /* lock down browser zoom — only our JS pinch handler zooms */
         'html,body{touch-action:pan-x pan-y}' +
             'canvas{touch-action:none}' +
+            /* Limit browser scroll chaining only while the touch-only game surface is active. */
+            'html.lm-mobile-playing,html.lm-mobile-playing body{overscroll-behavior:none}' +
+            '@media(prefers-reduced-motion:reduce){.lm-b,.lm-d,#lm-mb-mobile .lm-mb-mobile-face{transition:none!important}}' +
             /* ── Safe area insets for notched phones / iPads ── */
             ':root{--lm-sa-l:0px;--lm-sa-t:0px;--lm-sa-r:0px;--lm-sa-b:0px}' +
             '@supports(padding:env(safe-area-inset-top)){' +
@@ -317,6 +320,11 @@
             'font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.4)}' +
             '.lm-b.p{transform:scale(.88);background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);' +
             'border-color:rgba(1,217,204,.65);border-color:color-mix(in srgb,var(--lm-mc,#01d9cc) 65%,transparent);box-shadow:0 0 14px rgba(1,217,204,.25);box-shadow:0 0 14px color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent)}' +
+            /* Optional themed press ripple; no element allocation per touch or animation loop. */
+            'body.lm-touch-ripple .lm-b{position:relative}' +
+            'body.lm-touch-ripple .lm-b.p:after,body.lm-touch-ripple #lm-mb-mobile.p .lm-mb-mobile-face:after{content:"";position:absolute;inset:0;border:2px solid var(--lm-mc,#01d9cc);border-radius:50%;pointer-events:none;animation:lm-touch-ring .32s ease-out both}' +
+            '@keyframes lm-touch-ring{from{transform:scale(.75);opacity:.85}to{transform:scale(1.35);opacity:0}}' +
+            '@media(prefers-reduced-motion:reduce){body.lm-touch-ripple .lm-b.p:after,body.lm-touch-ripple #lm-mb-mobile.p .lm-mb-mobile-face:after{animation:none;opacity:0}}' +
             /* action buttons: BIG, thumb-friendly */
             '.lm-a{width:clamp(72px,20vmin,100px);height:clamp(72px,20vmin,100px)}' +
             '.lm-u{width:clamp(48px,13vmin,60px);height:clamp(48px,13vmin,60px);font-size:20px;' +
@@ -564,24 +572,33 @@
          * Works in browser; gracefully degrades in Google Play WebView/TWA
          * where fullscreen/orientation are handled by AndroidManifest instead.
          * Phones only: a touch laptop is never forced into fullscreen or landscape. */
+        var fullscreenPending = false;
         function goFullscreenLandscape() {
-            if (!_lmmTouchOnly)
+            if (!_lmmTouchOnly || fullscreenPending || document.hidden)
                 return;
+            var el = document.documentElement;
+            var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+            if (!rfs || document.fullscreenElement || document.webkitFullscreenElement)
+                return;
+            /* On a tablet, preserve portrait play rather than forcing landscape. */
+            var phone = Math.min(window.innerWidth, window.innerHeight) < 768;
+            fullscreenPending = true;
             try {
-                /* the prefixed calls of older WebKit and IE */
-                var el = document.documentElement;
-                var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-                if (rfs && !document.fullscreenElement && !document.webkitFullscreenElement) {
-                    rfs.call(el).then(function () {
-                        /* lock() is missing from the DOM types (not every browser has it: the try) */
-                        try { /** @type {ScreenOrientation & { lock(o: string): Promise<void> }} */
-                            (screen.orientation).lock('landscape').catch(function () { });
-                        }
-                        catch (e) { }
-                    }).catch(function () { });
-                }
+                Promise.resolve(rfs.call(el)).then(function () {
+                    if (!phone || document.hidden || !document.fullscreenElement)
+                        return;
+                    var orientation = screen.orientation;
+                    if (orientation && typeof orientation.lock === 'function') {
+                        return orientation.lock('landscape');
+                    }
+                    return undefined;
+                }).catch(function () { }).then(function () {
+                    fullscreenPending = false;
+                });
             }
-            catch (e) { }
+            catch (e) {
+                fullscreenPending = false;
+            }
         }
         /* ── Auto-fullscreen on Play button tap (phones) ── */
         if (_lmmTouchOnly)
@@ -660,7 +677,7 @@
          *  USER PREFERENCES (localStorage)
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
-        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
+        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', mbSwipe: false, tacticalRadial: false, penAim: false, touchRipple: false, voiceTactical: false, stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
         /* Native wrappers retain their original feedback. Android's JS interface may
          * exist before its telemetry helper arrives. */
         function nativeFeedbackHost() {
@@ -732,6 +749,12 @@
                         prefs.quickCmds = !!saved.quickCmds;
                     if (typeof saved.mbMode === 'string' && /^(auto|instant|hold)$/.test(saved.mbMode))
                         prefs.mbMode = saved.mbMode;
+                    if (saved.mbSwipe !== undefined)
+                        prefs.mbSwipe = saved.mbSwipe === true;
+                    for (var k of ['tacticalRadial', 'penAim', 'touchRipple', 'voiceTactical']) {
+                        if (saved[k] !== undefined)
+                            prefs[k] = saved[k] === true;
+                    }
                     if (saved.stopOnRelease !== undefined)
                         prefs.stopOnRelease = !!saved.stopOnRelease;
                     if (saved.pingBtn !== undefined)
@@ -813,6 +836,12 @@
                 '<label>' + spLbl('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
                 '<input type="range" id="lm-hf" min="0" max="100" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
                 '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
+                (_lmmTouchOnly && !window.lmxNative ?
+                    '<label><input type="checkbox" id="lm-mbswipe"' + (prefs.mbSwipe ? ' checked' : '') + '> ' + spLbl('misc.mobile.mbSwipe', 'lm-t') + '</label>' : '') +
+                (_lmmTouchOnly && !window.lmxNative && typeof window.DeviceOrientationEvent === 'function' ?
+                    '<label><input type="checkbox" id="lm-tiltaim"> ' + spLbl('misc.mobile.tiltAim', 'lm-t') + '</label>' : '') +
+                (_lmmTouchOnly && !window.lmxNative && typeof window.DeviceMotionEvent === 'function' ?
+                    '<label><input type="checkbox" id="lm-shakezoom"> ' + spLbl('misc.mobile.shakeZoom', 'lm-t') + '</label>' : '') +
                 '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + (browserFeedback && typeof navigator.vibrate !== 'function' ? ' disabled' : '') + '> ' + spLbl(browserFeedback ? 'misc.mobile.feedback.mute' : 'misc.mobile.noVibration', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + spLbl('misc.mobile.stopRelease', 'lm-t') + '</label>' +
                 '<label' + (browserFeedback ? ' style="display:none"' : '') + '><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + spLbl('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
@@ -829,6 +858,15 @@
                     '</div>' : '') +
                 '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + spLbl('misc.mobile.quickChat', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.pingButton', 'lm-t') + '</label>' +
+                (_lmmTouchOnly && !window.lmxNative ?
+                    '<label><input type="checkbox" id="lm-tactical-radial"' + (prefs.tacticalRadial ? ' checked' : '') + '> ' + spLbl('misc.mobile.tacticalRadial', 'lm-t') + '</label>' +
+                        '<label><input type="checkbox" id="lm-touch-ripple"' + (prefs.touchRipple ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchRipple', 'lm-t') + '</label>' +
+                        (typeof window.PointerEvent === 'function' ?
+                            '<label><input type="checkbox" id="lm-pen-aim"' + (prefs.penAim ? ' checked' : '') + '> ' + spLbl('misc.mobile.penAim', 'lm-t') + '</label>' : '') +
+                        (window.SpeechRecognition || window.webkitSpeechRecognition ?
+                            '<label><input type="checkbox" id="lm-voice-tactical"' + (prefs.voiceTactical ? ' checked' : '') + '> ' + spLbl('misc.mobile.voiceTactical', 'lm-t') + '</label>' : '') +
+                        (typeof window.SpeechSynthesisUtterance === 'function' && window.speechSynthesis ?
+                            '<label><input type="checkbox" id="lm-read-team"> ' + spLbl('misc.mobile.readTeam', 'lm-t') + '</label>' : '') : '') +
                 '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchDir', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + spLbl('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
                 '<label>' + spLbl('pkg.agm.jsSize', 'lm-t') + ' <span id="lm-jss-v">' + Math.round(prefs.jsSize * 100) + '%</span></label>' +
@@ -848,10 +886,13 @@
                 '</div>' +
                 '<div class="lm-presets">' +
                 '<button type="button" id="lm-share-exp">' + spLbl('misc.mobile.shareExport') + '</button>' +
+                (_lmmTouchOnly && !window.lmxNative && typeof navigator.share === 'function' ?
+                    '<button type="button" id="lm-share-native">' + spLbl('misc.mobile.shareNative') + '</button>' : '') +
                 '<button type="button" id="lm-share-imp">' + spLbl('misc.mobile.shareImport') + '</button>' +
                 '</div>' +
                 '<input type="text" id="lm-share-box" style="display:none;width:100%;margin-top:4px;font-size:11px;padding:3px 6px;box-sizing:border-box;" placeholder="' + escH(T('misc.mobile.sharePh')) + '" aria-label="' + escH(T('misc.mobile.sharePh')) + '">' +
-                '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>';
+                '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>' +
+                (_lmmTouchOnly && !window.lmxNative ? '<div class="lm-presets"><button type="button" id="lm-left-preset">' + spLbl('pkg.agm.presetLeft') + '</button></div>' : '');
         }
         function mountSettingsPanel() {
             sp.innerHTML = buildSettingsHtml();
@@ -885,6 +926,17 @@
             if (open) {
                 mbMod().cancel();
                 mbMod().syncManage();
+                cancelPen();
+                var voice = window.LM && window.LM.voice;
+                if (voice && voice.cancelOnce)
+                    voice.cancelOnce();
+                if (tiltEnabled && jId !== null) {
+                    if (tiltMoved)
+                        mbAim = null;
+                    tiltBlockedJoy = mbJoySeq;
+                    tiltBase = null;
+                    tiltMoved = false;
+                }
             }
             sp.classList.toggle('on', open);
             bCfg.setAttribute('aria-expanded', String(open));
@@ -900,7 +952,7 @@
                 setSettingsOpen(false);
                 return;
             }
-            var v = mbViewport();
+            var v = mbViewport({ x: a.left + a.width / 2, y: a.top + a.height / 2 });
             var g = rootL.contains(bCfg) ? rootL.getBoundingClientRect() : a;
             var gap = 8;
             var vw = v.right - v.left, vh = v.bottom - v.top;
@@ -1009,6 +1061,16 @@
         });
         mmNeed(sp.querySelector('#lm-op')).addEventListener('change', function () { savePrefs(); });
         mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () { openEditor(); });
+        var leftPreset = sp.querySelector('#lm-left-preset');
+        if (leftPreset)
+            leftPreset.addEventListener('click', function () {
+                setSettingsOpen(false);
+                loadEditor(function () {
+                    var ed = window.LMMobileEditor;
+                    if (ed && ed.openPreset)
+                        ed.openPreset('left');
+                });
+            });
         function applyMobilePreset(kind) {
             if (kind === 'std') {
                 prefs.btnOpacity = 0.65;
@@ -1208,7 +1270,30 @@
             shareToast('success', 'misc.mobile.shareImported');
         }
         mmNeed(sp.querySelector('#lm-share-exp')).addEventListener('click', function () {
-            var code = encodeShareCode(prefs, readSavedLayout());
+            showShareCode(encodeShareCode(prefs, readSavedLayout()));
+        });
+        var nativeShare = sp.querySelector('#lm-share-native');
+        if (nativeShare)
+            nativeShare.addEventListener('click', function () {
+                var code = encodeShareCode(prefs, readSavedLayout());
+                /* Invoke the share sheet before any focus or asynchronous operation. */
+                try {
+                    var data = { text: code };
+                    if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
+                        navigator.share(data).catch(function (err) {
+                            if (err instanceof DOMException && err.name === 'AbortError')
+                                return;
+                            /* No stale panel/keyboard changes after leaving the page or closing settings. */
+                            if (!document.hidden && sp.classList.contains('on'))
+                                showShareCode(code);
+                        });
+                        return;
+                    }
+                }
+                catch (e) { /* Fall back to the existing export control. */ }
+                showShareCode(code);
+            });
+        function showShareCode(code) {
             shareBox.style.display = 'block';
             shareBox.value = code;
             shareBox.focus();
@@ -1222,7 +1307,7 @@
             else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
                 navigator.clipboard.writeText(code).then(function () { shareToast('success', 'misc.mobile.shareCopied'); }, function () { });
             }
-        });
+        }
         mmNeed(sp.querySelector('#lm-share-imp')).addEventListener('click', importFromBox);
         var psSel = mmNeed(mmAsType(sp.querySelector('#lm-ps'), window.HTMLSelectElement));
         psSel.addEventListener('change', function () {
@@ -1313,6 +1398,40 @@
         buildQuickCmds();
         ctl('#lm-qcmd').addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); positionSettingsPanel(); });
         ctl('#lm-pingbtn').addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); positionSettingsPanel(); });
+        var radialToggle = mmAsType(sp.querySelector('#lm-tactical-radial'), window.HTMLInputElement);
+        if (radialToggle)
+            radialToggle.addEventListener('change', function () {
+                prefs.tacticalRadial = this.checked;
+                savePrefs();
+                buildPingButton();
+                layoutRefresh();
+                positionSettingsPanel();
+            });
+        var rippleToggle = mmAsType(sp.querySelector('#lm-touch-ripple'), window.HTMLInputElement);
+        if (rippleToggle)
+            rippleToggle.addEventListener('change', function () { prefs.touchRipple = this.checked; savePrefs(); syncRipple(); });
+        var penToggle = mmAsType(sp.querySelector('#lm-pen-aim'), window.HTMLInputElement);
+        if (penToggle)
+            penToggle.addEventListener('change', function () { cancelPen(); prefs.penAim = this.checked; savePrefs(); });
+        var voiceToggle = mmAsType(sp.querySelector('#lm-voice-tactical'), window.HTMLInputElement);
+        if (voiceToggle)
+            voiceToggle.addEventListener('change', function () { prefs.voiceTactical = this.checked; savePrefs(); buildVoiceButton(); layoutRefresh(); positionSettingsPanel(); });
+        var readToggle = mmAsType(sp.querySelector('#lm-read-team'), window.HTMLInputElement);
+        if (readToggle)
+            readToggle.addEventListener('change', function () {
+                var voice = window.LM && window.LM.voice;
+                if (voice && voice.setTeamReading)
+                    this.checked = voice.setTeamReading(this.checked);
+                else
+                    this.checked = false;
+            });
+        var swipeToggle = mmAsType(sp.querySelector('#lm-mbswipe'), window.HTMLInputElement);
+        if (swipeToggle)
+            swipeToggle.addEventListener('change', function () {
+                mbMod().cancel();
+                prefs.mbSwipe = this.checked;
+                savePrefs();
+            });
         ctl('#lm-fixjs').addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
         ctl('#lm-jss').addEventListener('input', function () {
             prefs.jsSize = parseInt(this.value, 10) / 100;
@@ -1449,16 +1568,62 @@
             catch (e) { }
             return sa;
         }
-        function mbViewport() {
+        function mobileSegments() {
+            if (!_lmmTouchOnly || window.lmxNative)
+                return [];
+            var v = window.viewport;
+            var old = window.visualViewport;
+            var segments = v && v.segments || old && old.segments;
+            if (!segments || segments.length < 2 || segments.length > 4)
+                return [];
+            return Array.from(segments).filter(function (r) {
+                return Number.isFinite(r.left) && Number.isFinite(r.top) &&
+                    Number.isFinite(r.width) && Number.isFinite(r.height) && r.width > 0 && r.height > 0;
+            });
+        }
+        /* Choose the pane nearest the anchor (usually the control that opens a popup).
+         * Intersect it with the visible/safe viewport so the keyboard and notches still win. */
+        function mbViewport(anchor) {
             var v = window.visualViewport;
             var sa = mbSafeInsets();
             var l = v ? v.offsetLeft : 0, t = v ? v.offsetTop : 0;
             var w = v ? v.width : window.innerWidth, h = v ? v.height : window.innerHeight;
-            return {
+            var bounds = {
                 left: l + Math.max(6, sa.l + 4),
                 top: t + Math.max(6, sa.t + 4),
                 right: l + w - Math.max(6, sa.r + 4),
                 bottom: t + h - Math.max(6, sa.b + 4)
+            };
+            var segments = mobileSegments();
+            if (segments.length < 2)
+                return bounds;
+            var x = anchor ? anchor.x : bounds.right, y = anchor ? anchor.y : bounds.bottom;
+            var best = bounds, score = Infinity;
+            segments.forEach(function (r) {
+                var q = { left: Math.max(bounds.left, r.left + 4), top: Math.max(bounds.top, r.top + 4),
+                    right: Math.min(bounds.right, r.right - 4), bottom: Math.min(bounds.bottom, r.bottom - 4) };
+                if (q.right <= q.left || q.bottom <= q.top)
+                    return;
+                var dx = Math.max(q.left - x, 0, x - q.right), dy = Math.max(q.top - y, 0, y - q.bottom);
+                var d = dx * dx + dy * dy;
+                if (d < score) {
+                    best = q;
+                    score = d;
+                }
+            });
+            return best;
+        }
+        function fitMobileSegment(r) {
+            if (mobileSegments().length < 2)
+                return r;
+            var v = mbViewport({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+            var scale = Math.min(1, (v.right - v.left) / r.w, (v.bottom - v.top) / r.h);
+            if (!(scale > 0))
+                return r;
+            var w = r.w * scale, h = r.h * scale;
+            return {
+                x: Math.max(v.left, Math.min(v.right - w, r.x + (r.w - w) / 2)),
+                y: Math.max(v.top, Math.min(v.bottom - h, r.y + (r.h - h) / 2)), w: w, h: h
             };
         }
         /* the switcher (LMmobile-mb.js) once installed; until then (or when it failed to load) a
@@ -1490,7 +1655,25 @@
             settingsOpen: function () { return !!(typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on')); },
             hardControls: function () { return [bSplit, bFeed, bDbl, b16]; },
             joy: function () { return { zone: joyZone, r: JR, held: typeof jId !== 'undefined' && jId !== null && typeof org !== 'undefined' && org ? org : null }; },
-            swapReset: function () { swStart = null; swFiredAt = 0; mbStopClear(); mbRebaseHeldAim(); },
+            swapReset: function () {
+                cancelPen();
+                var voice = window.LM && window.LM.voice;
+                if (voice && voice.cancelOnce)
+                    voice.cancelOnce();
+                swStart = null;
+                swFiredAt = 0;
+                mbStopClear();
+                /* A sensor gesture belongs to the player it began on. Manual held
+                 * joystick input still uses the existing rebase policy. */
+                if (tiltEnabled && tiltBase && tiltBase.stamp.joy === mbJoySeq) {
+                    if (tiltMoved)
+                        mbAim = null;
+                    tiltBlockedJoy = mbJoySeq;
+                    tiltBase = null;
+                    tiltMoved = false;
+                }
+                mbRebaseHeldAim();
+            },
             stopPending: function () { return mbStopT !== null; }, stopClear: function () { mbStopClear(); }, clearAim: function () { mbClearAim(); }
         };
         /* installs LMmobile-mb.js once it is there: at the end of boot, or when it arrives later */
@@ -1503,7 +1686,8 @@
         /* optional team ping (the desktop ping hotkeys): tap = "Go here"; hold (or slide) opens a
          * 4-way choice, slide the thumb towards one and lift to send it (lifting without sliding
          * sends nothing). The ping goes where the joystick aims. */
-        var bPing = null, pingRad = null;
+        var bPing = null, bTactical = null;
+        var pingWheels = [];
         /* [ping type, x, y, icon, text key] */
         /** @type {[number, number, number, string, string][]} */
         var PING_DIRS = [[5, 0, -1, '\u271A', 'misc.mobile.pingHelp'], [6, -1, 0, '\u26A0', 'misc.mobile.pingDanger'],
@@ -1517,36 +1701,44 @@
             if (typeof application !== 'undefined' && application && typeof application.sendTeamPing === 'function')
                 application.sendTeamPing(type);
         }
-        /* A3 fix: single theme-change observer for radial colors, disconnected on rebuild */
-        var _pingThemeObs = null;
-        /* Exposed cancel callback so _syncMenuState can cancel the radial from outside
-         * buildPingButton's lexical scope (the holdT timer lives inside it). */
-        var _cancelPing = null;
+        function mobileTacticalOwner() {
+            if (mbDeferredBlocked() || typeof captureContextOwner !== 'function' || typeof contextOwnerCurrent !== 'function')
+                return null;
+            var lm = window.legendmod, app = window.application;
+            if (!lm || !app || !(lm.gameMode === ':party' || !lm.integrity) || typeof app.lmMarkerPoint !== 'function')
+                return null;
+            var at = app.lmMarkerPoint();
+            if (!at)
+                return null;
+            var captured = captureContextOwner(typeof lmSessionType === 'function' ? lmSessionType() : '', at[0], at[1]);
+            return contextOwnerCurrent(captured) ? captured : null;
+        }
+        /* Both optional wheels share the original gesture implementation. Rebuild and
+         * cancel them together; no extra observers or per-frame work. */
+        function _cancelPing() {
+            pingWheels.forEach(function (w) { w.cancel(); });
+        }
         function buildPingButton() {
-            /* B3: cancel any active ping gesture before tearing down the button */
-            if (_cancelPing) {
-                _cancelPing();
-                _cancelPing = null;
-            }
-            if (bPing && bPing.parentNode)
-                bPing.parentNode.removeChild(bPing);
-            if (pingRad && pingRad.parentNode)
-                pingRad.parentNode.removeChild(pingRad);
-            /* A3: disconnect the previous observer before creating a new one */
-            if (_pingThemeObs) {
-                _pingThemeObs.disconnect();
-                _pingThemeObs = null;
-            }
-            bPing = null;
-            pingRad = null;
-            if (!prefs.pingBtn)
-                return;
-            var b = bPing = mkd('\uD83D\uDCCD');
+            pingWheels.forEach(function (w) { w.cancel(); w.button.remove(); w.panel.remove(); });
+            pingWheels = [];
+            bPing = prefs.pingBtn ? buildPingWheel(false) : null;
+            bTactical = _lmmTouchOnly && !window.lmxNative && prefs.tacticalRadial ? buildPingWheel(true) : null;
+        }
+        function buildPingWheel(tactical) {
+            var b = mkd(tactical ? '\u2694' : '\uD83D\uDCCD');
             b.classList.add('lm-nomenu');
-            var rad = pingRad = mk('div');
-            rad.id = 'lm-ping-rad';
-            rad.style.cssText = 'position:fixed;display:none;z-index:100002;pointer-events:none;width:0;height:0';
-            var items = PING_DIRS.map(function (d) {
+            if (tactical) {
+                b.title = T('misc.mobile.tacticalRadial');
+                b.setAttribute('data-i18n-title', 'misc.mobile.tacticalRadial');
+            }
+            var rad = mk('div');
+            rad.id = tactical ? 'lm-tactical-rad' : 'lm-ping-rad';
+            rad.style.cssText = 'position:fixed;display:none;z-index:100002;pointer-events:none;width:0;height:0;transform-origin:0 0';
+            var dirs = tactical ?
+                [[9, 0, -1, '\u2694', 'game2.ctxAttack'], [10, -1, 0, '\u2694', 'game2.ctxFight'], [11, 1, 0, '\u279C', 'game2.ctxRun']] : PING_DIRS;
+            var owner = null;
+            var ownerFocus = 0;
+            var items = dirs.map(function (d) {
                 var it = mk('div'), itLbl = mk('span');
                 itLbl.setAttribute('data-i18n', d[4]);
                 itLbl.textContent = T(d[4]);
@@ -1568,6 +1760,7 @@
                 var x = Math.max(115, Math.min(window.innerWidth - 115, sx)), y = Math.max(70, Math.min(window.innerHeight - 70, sy));
                 rad.style.left = x + 'px';
                 rad.style.top = y + 'px';
+                rad.style.transform = '';
                 rad.style.display = 'block';
                 /* a longer translation (Polish "Niebezpieczeństwo") reached past the screen edge:
                  * move the choice in by what its labels need (measured once, on opening) */
@@ -1581,7 +1774,15 @@
                 });
                 /* #146 LM-C04: inside the visible screen less a notch or rounded corner (the safe area
                  * the multibox picker keeps), not the whole layout viewport */
-                var vp = mbViewport();
+                var vp = mbViewport({ x: sx, y: sy });
+                var scale = Math.min(1, (vp.right - vp.left) / Math.max(1, r - l), (vp.bottom - vp.top) / Math.max(1, bt - t));
+                if (scale > 0 && scale < 1) {
+                    rad.style.transform = 'scale(' + scale + ')';
+                    l = x + (l - x) * scale;
+                    r = x + (r - x) * scale;
+                    t = y + (t - y) * scale;
+                    bt = y + (bt - y) * scale;
+                }
                 var dx = l < vp.left ? vp.left - l : r > vp.right ? vp.right - r : 0;
                 var dy = t < vp.top ? vp.top - t : bt > vp.bottom ? vp.bottom - bt : 0;
                 if (dx)
@@ -1589,38 +1790,17 @@
                 if (dy)
                     rad.style.top = (y + dy) + 'px';
             }
-            /* M6: Cache radial colors — only refresh on theme change, not every touch move */
-            var _cachedSelBg = '', _cachedDefBg = '';
-            function refreshRadColors() {
-                var _lmSt = getComputedStyle(document.documentElement);
-                _cachedSelBg = 'rgba(1,160,150,.95)';
-                _cachedDefBg = 'rgba(0,36,62,.88)';
-                try {
-                    var _mc = _lmSt.getPropertyValue('--lm-mc').trim();
-                    if (_mc)
-                        _cachedSelBg = _mc;
-                }
-                catch (e) { }
-                try {
-                    var _pc = _lmSt.getPropertyValue('--lm-pc').trim();
-                    if (_pc)
-                        _cachedDefBg = _pc;
-                }
-                catch (e) { }
-            }
-            refreshRadColors();
-            /* refresh on theme change (a theme changes --lm-mc and --lm-pc) */
-            if (typeof MutationObserver !== 'undefined') {
-                _pingThemeObs = new MutationObserver(refreshRadColors);
-                _pingThemeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
-            }
             /** @param {number} x @param {number} y */
             function setPick(x, y) {
                 var dx = x - sx, dy = y - sy;
                 pick = 0;
-                if (dx * dx + dy * dy >= 256)
-                    pick = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 6 : 7) : (dy < 0 ? 5 : 8);
-                items.forEach(function (it, i) { it.style.background = PING_DIRS[i][0] === pick ? _cachedSelBg : _cachedDefBg; });
+                if (dx * dx + dy * dy >= 256) {
+                    if (tactical)
+                        pick = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 10 : 11) : (dy < 0 ? 9 : 0);
+                    else
+                        pick = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 6 : 7) : (dy < 0 ? 5 : 8);
+                }
+                items.forEach(function (it, i) { it.style.background = dirs[i][0] === pick ? 'var(--lm-mc,#01a096)' : 'var(--lm-pc,#00243e)'; });
             }
             /** @param {TouchEvent} e */
             function findT(e) {
@@ -1632,7 +1812,8 @@
             /** @param {boolean} send */
             function finish(send) {
                 clearTimeout(holdT);
-                var wasOpen = open, p = pick;
+                var wasOpen = open, p = pick, captured = owner;
+                owner = null;
                 tid = null;
                 open = false;
                 pick = 0;
@@ -1640,7 +1821,13 @@
                 b.classList.remove('p');
                 if (!send)
                     return;
-                if (!wasOpen)
+                if (tactical) {
+                    if (ownerFocus === mbFocusSeq() && captured && contextOwnerCurrent(captured) && !mbDeferredBlocked()) {
+                        if (wasOpen && p)
+                            window.application.sendTeamPing(p, captured.x, captured.y);
+                    }
+                }
+                else if (!wasOpen)
                     sendPing(7);
                 else if (p)
                     sendPing(p);
@@ -1648,8 +1835,15 @@
             b.addEventListener('touchstart', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                if (tid !== null)
+                if (tid !== null || !e.changedTouches.length)
                     return;
+                _cancelPing();
+                if (tactical) {
+                    owner = mobileTacticalOwner();
+                    ownerFocus = mbFocusSeq();
+                    if (!owner)
+                        return;
+                }
                 var t = e.changedTouches[0];
                 tid = t.identifier;
                 sx = t.clientX;
@@ -1682,10 +1876,52 @@
             b.addEventListener('touchcancel', function (e) { if (findT(e))
                 finish(false); }, { passive: true });
             /* expose finish(false) so the menu sync can cancel a held radial from outside */
-            _cancelPing = function () { finish(false); };
+            pingWheels.push({ button: b, panel: rad, cancel: function () { finish(false); } });
             drawerInsert(b);
+            return b;
         }
         buildPingButton();
+        var bVoice = null;
+        function buildVoiceButton() {
+            if (bVoice) {
+                var voice = window.LM && window.LM.voice;
+                if (voice && voice.cancelOnce)
+                    voice.cancelOnce();
+                bVoice.remove();
+                bVoice = null;
+            }
+            if (!_lmmTouchOnly || window.lmxNative || !prefs.voiceTactical || !(window.SpeechRecognition || window.webkitSpeechRecognition))
+                return;
+            var b = bVoice = mk('button');
+            b.type = 'button';
+            b.id = 'lm-voice-tactical-btn';
+            b.className = 'lm-d lm-b lm-nomenu';
+            b.textContent = '\uD83C\uDFA4';
+            b.setAttribute('aria-pressed', 'false');
+            b.setAttribute('data-i18n-title', 'misc.mobile.voiceTactical');
+            b.setAttribute('data-i18n-aria-label', 'misc.mobile.voiceTactical');
+            b.title = T('misc.mobile.voiceTactical');
+            b.setAttribute('aria-label', b.title);
+            b.addEventListener('click', function () {
+                var voice = window.LM && window.LM.voice;
+                if (!voice || !voice.listenOnce || !prefs.voiceTactical)
+                    return;
+                var owner = mobileTacticalOwner(), focus = mbFocusSeq();
+                if (!owner)
+                    return;
+                voice.listenOnce(function (text) {
+                    if (!owner || bVoice !== b || !prefs.voiceTactical || mbDeferredBlocked() || focus !== mbFocusSeq() || !contextOwnerCurrent(owner))
+                        return;
+                    /* Exact phrases only; no arbitrary speech is sent as chat or a command. */
+                    var word = text.trim().toLowerCase().replace(/[.!?]+$/, '').trim();
+                    var type = word === 'attack' ? 9 : word === 'fight' ? 10 : word === 'run' ? 11 : 0;
+                    if (type)
+                        window.application.sendTeamPing(type, owner.x, owner.y);
+                }, 'en-US');
+            });
+            drawerInsert(b);
+        }
+        buildVoiceButton();
         /* optional zoom in/out buttons: dispatch WheelEvent like the pinch-to-zoom handler */
         var bZoomIn = null, bZoomOut = null;
         function buildZoomButtons() {
@@ -1826,7 +2062,9 @@
             [['lm-sw', 'swipeSplit'], ['lm-novib', 'muteVibration'], ['lm-stoprel', 'stopOnRelease'], ['lm-taphap', 'tapHaptic'],
                 ['lm-qcmd', 'quickCmds'], ['lm-pingbtn', 'pingBtn'], ['lm-tdir', 'targetMode'],
                 ['lm-fixjs', 'fixedJoystick'], ['lm-lbc', 'lbCompact'], ['lm-zoombtn', 'zoomBtns'], ['lm-freespec', 'freeSpecBtn'],
-                ['lm-respbtn', 'respawnBtn']
+                ['lm-respbtn', 'respawnBtn'], ['lm-mbswipe', 'mbSwipe'],
+                ['lm-tactical-radial', 'tacticalRadial'], ['lm-touch-ripple', 'touchRipple'],
+                ['lm-pen-aim', 'penAim'], ['lm-voice-tactical', 'voiceTactical']
             ].forEach(function (c) { var el = q(c[0]); if (el)
                 el.checked = !!prefs[c[1]]; });
             if (browserFeedback) {
@@ -1853,6 +2091,8 @@
             buildQuickCmds();
             mbMod().build();
             buildPingButton();
+            buildVoiceButton();
+            syncRipple();
             buildZoomButtons();
             buildFreeSpecButton();
             buildActionButtons();
@@ -1860,7 +2100,11 @@
             applyPrefs();
             repositionButtons();
         }
-        /* ── Press effects ── */
+        function syncRipple() {
+            document.body.classList.toggle('lm-touch-ripple', _lmmTouchOnly && !window.lmxNative && prefs.touchRipple);
+        }
+        syncRipple();
+        /* Press effects */
         [bMenu, bChat, bSplit, bFeed, bDbl, b16, bAI, bPaus, bRwd, bFwd, bWave].forEach(function (b) {
             b.addEventListener('touchstart', function () {
                 b.classList.add('p');
@@ -2146,6 +2390,10 @@
          * through a 2 s check when its change was missed), so a Feed held there kept feeding. Keys and
          * gamepad buttons are not touched (feedStop only ends the feed the Feed button started). */
         function releaseHeld() {
+            cancelPen();
+            var voice = window.LM && window.LM.voice;
+            if (voice && voice.cancelOnce)
+                voice.cancelOnce();
             mbMod().cancel();
             mbClearAim();
             mbStopClear();
@@ -2161,8 +2409,7 @@
             chatDismissId = null;
             downAt = {};
             restIds = {};
-            if (_cancelPing)
-                _cancelPing();
+            _cancelPing();
             if (window.application && typeof window.application._lmMbRosterTapCancel === 'function')
                 window.application._lmMbRosterTapCancel();
         }
@@ -2175,13 +2422,16 @@
          * opening does not take the screen away, but a Feed held through it kept feeding under the
          * keyboard */
         function releaseActions() {
+            cancelPen();
+            var voice = window.LM && window.LM.voice;
+            if (voice && voice.cancelOnce)
+                voice.cancelOnce();
             mbMod().cancel();
             mbStopClear();
             swStart = null;
             swFiredAt = 0;
             feedStop();
-            if (_cancelPing)
-                _cancelPing();
+            _cancelPing();
             if (window.application && typeof window.application._lmMbRosterTapCancel === 'function')
                 window.application._lmMbRosterTapCancel();
         }
@@ -2351,6 +2601,181 @@
         var mbAim = null;
         var mbJoySeq = 0;
         var mbStopT = null;
+        var tiltBlockedJoy = -1;
+        var tiltEnabled = false, tiltRequest = 0, tiltLast = 0, tiltMoved = false;
+        var tiltBase = null;
+        var tiltToggle = mmAsType(sp.querySelector('#lm-tiltaim'), window.HTMLInputElement);
+        function tiltDisable() {
+            ++tiltRequest;
+            if (tiltMoved)
+                mbAim = null;
+            tiltEnabled = false;
+            tiltBase = null;
+            tiltMoved = false;
+            window.removeEventListener('deviceorientation', tiltAim);
+            if (tiltToggle)
+                tiltToggle.checked = false;
+        }
+        function tiltAim(e) {
+            if (!tiltEnabled || jId === null || pOn || prefs.targetMode ||
+                mbDeferredBlocked() || tiltBlockedJoy === mbJoySeq)
+                return;
+            if (typeof mbRegistry === 'function' && mbRegistry() && typeof window.lmMbCanSteer === 'function') {
+                var p = mbPlayer(mbPlayerNo());
+                if (!p || !window.lmMbCanSteer(p))
+                    return;
+            }
+            if (e.beta === null || e.gamma === null || !isFinite(e.beta) || !isFinite(e.gamma))
+                return;
+            var now = performance.now();
+            if (now - tiltLast < 33)
+                return;
+            tiltLast = now;
+            var angle = screen.orientation ? screen.orientation.angle :
+                (typeof window.orientation === 'number' ? window.orientation : 0);
+            if (!tiltBase || tiltBase.stamp.joy !== mbJoySeq) {
+                tiltBase = { beta: e.beta, gamma: e.gamma, angle: angle, stamp: mbInputStamp() };
+                tiltMoved = false;
+                return;
+            }
+            if (angle !== tiltBase.angle || !mbInputValid(tiltBase.stamp)) {
+                tiltBlockedJoy = mbJoySeq;
+                tiltBase = null;
+                return;
+            }
+            var b = ((e.beta - tiltBase.beta + 540) % 360) - 180;
+            var g = e.gamma - tiltBase.gamma;
+            var a = angle * Math.PI / 180;
+            var x = g * Math.cos(a) + b * Math.sin(a);
+            var y = b * Math.cos(a) - g * Math.sin(a);
+            var d = Math.sqrt(x * x + y * y);
+            if (d < 3) {
+                if (tiltMoved) {
+                    tiltMoved = false;
+                    mbAim = null;
+                    mouseAtCell();
+                }
+                return;
+            }
+            var magnitude = Math.min(1, (d - 3) / 22) * JR * prefs.jsSensitivity;
+            var dx = x / d * magnitude, dy = y / d * magnitude;
+            tiltMoved = true;
+            mbAim = { id: jId, target: false, x: dx, y: dy };
+            mbAimAt(dx, dy);
+        }
+        if (tiltToggle)
+            tiltToggle.addEventListener('change', function () {
+                if (!this.checked) {
+                    tiltDisable();
+                    return;
+                }
+                var request = ++tiltRequest;
+                var sensor = window.DeviceOrientationEvent;
+                function activate(result) {
+                    if (request !== tiltRequest || document.hidden || !tiltToggle || !tiltToggle.checked)
+                        return;
+                    if (result !== 'granted') {
+                        tiltDisable();
+                        return;
+                    }
+                    tiltEnabled = true;
+                    tiltBase = null;
+                    tiltMoved = false;
+                    tiltBlockedJoy = mbJoySeq; /* fresh joystick grip required */
+                    window.addEventListener('deviceorientation', tiltAim, { passive: true });
+                }
+                try {
+                    if (typeof sensor.requestPermission === 'function') {
+                        sensor.requestPermission().then(activate, function () { if (request === tiltRequest)
+                            tiltDisable(); });
+                    }
+                    else
+                        activate('granted');
+                }
+                catch (e) {
+                    tiltDisable();
+                }
+            });
+        var shakeToggle = mmAsType(sp.querySelector('#lm-shakezoom'), window.HTMLInputElement);
+        var shakeEnabled = false, shakeRequest = 0, shakePeak = 0, shakeHigh = false, shakeLast = 0;
+        function shakeDisable() {
+            ++shakeRequest;
+            shakeEnabled = false;
+            shakePeak = 0;
+            shakeHigh = false;
+            window.removeEventListener('devicemotion', shakeZoom);
+            if (shakeToggle)
+                shakeToggle.checked = false;
+        }
+        function shakeZoom(e) {
+            if (!shakeEnabled || jId !== null || penId !== null || pOn || mbDeferredBlocked() || mbMod().busy()) {
+                shakePeak = 0;
+                shakeHigh = false;
+                return;
+            }
+            var linear = e.acceleration;
+            var gravity = e.accelerationIncludingGravity;
+            function valid(v) {
+                return !!v && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' &&
+                    isFinite(v.x) && isFinite(v.y) && isFinite(v.z);
+            }
+            var v = valid(linear) ? linear : valid(gravity) ? gravity : null;
+            if (!v)
+                return;
+            var high = Math.hypot(v.x, v.y, v.z) >= (v === linear ? 16 : 20);
+            if (!high) {
+                shakeHigh = false;
+                return;
+            }
+            if (shakeHigh)
+                return; /* only count the rising edge */
+            shakeHigh = true;
+            var now = performance.now();
+            var span = now - shakePeak;
+            if (shakePeak && span >= 100 && span <= 600 && now - shakeLast >= 1500) {
+                shakePeak = 0;
+                shakeLast = now;
+                var app = window.application;
+                if (app && typeof app.setZoom === 'function')
+                    app.setZoom(1);
+            }
+            else if (!shakePeak || span > 600)
+                shakePeak = now;
+        }
+        if (shakeToggle)
+            shakeToggle.addEventListener('change', function () {
+                if (!this.checked) {
+                    shakeDisable();
+                    return;
+                }
+                var request = ++shakeRequest;
+                var sensor = window.DeviceMotionEvent;
+                function activate(result) {
+                    if (request !== shakeRequest || document.hidden || !shakeToggle || !shakeToggle.checked)
+                        return;
+                    if (result !== 'granted') {
+                        shakeDisable();
+                        return;
+                    }
+                    shakeEnabled = true;
+                    shakePeak = 0;
+                    shakeHigh = false;
+                    shakeLast = -1500;
+                    window.addEventListener('devicemotion', shakeZoom, { passive: true });
+                }
+                try {
+                    if (typeof sensor.requestPermission === 'function') {
+                        sensor.requestPermission().then(activate, function () { if (request === shakeRequest)
+                            shakeDisable(); });
+                    }
+                    else
+                        activate('granted');
+                }
+                catch (e) {
+                    shakeDisable();
+                }
+            });
+        window.addEventListener('pagehide', function () { tiltDisable(); shakeDisable(); });
         function mbStopClear() {
             if (mbStopT !== null) {
                 clearTimeout(mbStopT);
@@ -2423,6 +2848,12 @@
             /* M4: Dead zone — movements inside the threshold are ignored */
             if (rawD < 8)
                 return false;
+            /* Manual thumb movement takes precedence for the remainder of this grip. */
+            if (tiltEnabled) {
+                tiltBlockedJoy = mbJoySeq;
+                tiltBase = null;
+                tiltMoved = false;
+            }
             var dx = rx0 * prefs.jsSensitivity;
             var dy = ry0 * prefs.jsSensitivity;
             /* Response curve: modify distance scaling while preserving direction. */
@@ -2528,6 +2959,93 @@
         var restIds = {};
         // JS sensitivity now comes from prefs (live-updated by slider)
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
+        var penId = null, penStamp = null;
+        function penMode() { return _lmmTouchOnly && !window.lmxNative && prefs.penAim; }
+        function cancelPen() {
+            var id = penId;
+            penId = null;
+            penStamp = null;
+            if (id !== null) {
+                try {
+                    if (mmNeed(canvas).hasPointerCapture(id))
+                        mmNeed(canvas).releasePointerCapture(id);
+                }
+                catch (e) { }
+            }
+        }
+        function penMove(e) {
+            if (penId !== e.pointerId)
+                return;
+            if (e.cancelable)
+                e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!penMode() || mbDeferredBlocked() || !mbInputValid(penStamp)) {
+                cancelPen();
+                return;
+            }
+            var p = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, true, cellPt) : null;
+            var x = p ? p.x : window.innerWidth / 2, y = p ? p.y : window.innerHeight / 2;
+            /* Pressure changes aim distance, never split/feed or the game's speed rules.
+             * Non-pressure pens report the standard 0.5; keep their usual absolute aim. */
+            var force = Number.isFinite(e.pressure) ? Math.max(0, Math.min(1, e.pressure)) : 0.5;
+            var gain = Math.min(1.5, 0.5 + force);
+            mouseAt(x + (e.clientX - x) * gain, y + (e.clientY - y) * gain);
+        }
+        if (_lmmTouchOnly && !window.lmxNative && typeof window.PointerEvent === 'function') {
+            canvas.addEventListener('pointerdown', function (e) {
+                if (!penMode() || e.pointerType !== 'pen' || e.button !== 0 || jId !== null || pOn || mbDeferredBlocked())
+                    return;
+                if (penId !== null)
+                    return;
+                if (e.cancelable)
+                    e.preventDefault();
+                e.stopImmediatePropagation();
+                mbClearAim();
+                swStart = null;
+                penId = e.pointerId;
+                penStamp = mbInputStamp();
+                try {
+                    mmNeed(canvas).setPointerCapture(e.pointerId);
+                }
+                catch (err) { }
+                penMove(e);
+            }, true);
+            canvas.addEventListener('pointermove', penMove, true);
+            canvas.addEventListener('pointerup', function (e) {
+                if (e.pointerId !== penId)
+                    return;
+                if (e.cancelable)
+                    e.preventDefault();
+                e.stopImmediatePropagation();
+                if (prefs.stopOnRelease && mbInputValid(penStamp) && !mbDeferredBlocked())
+                    mouseAtCell();
+                cancelPen();
+            }, true);
+            canvas.addEventListener('pointercancel', function (e) { if (e.pointerId === penId)
+                cancelPen(); }, true);
+            canvas.addEventListener('lostpointercapture', function (e) { if (e.pointerId === penId)
+                cancelPen(); }, true);
+            /* Compatibility events must not steer or fire a second command. A finger on
+             * a separate action button is unaffected (the handlers are canvas-local). */
+            ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (name) {
+                mmNeed(canvas).addEventListener(name, function (e) {
+                    if (penId === null)
+                        return;
+                    if (e.cancelable)
+                        e.preventDefault();
+                    e.stopImmediatePropagation();
+                }, { capture: true, passive: false });
+            });
+            ['mousemove', 'mousedown', 'mouseup', 'click'].forEach(function (name) {
+                mmNeed(canvas).addEventListener(name, function (e) {
+                    if (penMode() && e.isTrusted && (_lmLastPtrType === 'pen' || penId !== null || e.pointerType === 'pen')) {
+                        if (e.cancelable)
+                            e.preventDefault();
+                        e.stopImmediatePropagation();
+                    }
+                }, true);
+            });
+        }
         window.addEventListener('resize', function () {
             /* rotated with the thumb down: the old centre is in the other orientation's
              * coordinates (the cell jumped to a wrong direction) - start again on the next touch */
@@ -2535,6 +3053,7 @@
                 jId = null;
                 jHide();
             }
+            cancelPen();
             mbMod().cancel();
             mbClearAim();
             pOn = false;
@@ -2573,6 +3092,9 @@
                 org.x = t.clientX;
                 org.y = t.clientY;
             }
+            /* Fixed joystick touches outside the neutral zone never become sensor steering. */
+            if (tiltEnabled && Math.hypot(t.clientX - org.x, t.clientY - org.y) >= 8)
+                tiltBlockedJoy = mbJoySeq;
             /* Direction on touch: the cell goes toward the touch point, no joystick shown */
             if (prefs.targetMode) {
                 mbAim = { id: jId, target: true, x: t.clientX, y: t.clientY };
@@ -3511,9 +4033,28 @@
                 if (q.width >= 1 && q.height >= 1 && q.bottom > vh - 120 && q.left < lim)
                     lim = q.left;
             });
+            var segmented = mobileSegments().length >= 2;
+            if (segmented)
+                lim = Math.min(lim, mbViewport({ x: 0, y: vh }).right);
             var dmw = Math.floor(Math.max(48, (lim - 8 - drawer.getBoundingClientRect().left) / (prefs.btnScale || 1))) + 'px';
             if (drawer.style.maxWidth !== dmw)
                 drawer.style.maxWidth = dmw;
+            /* The default groups keep their existing homes; on a segmented viewport only,
+             * shift a group that intersects a hinge into a fitting pane. */
+            if (segmented) {
+                [rootR, smallR].forEach(function (el) {
+                    var q = el.getBoundingClientRect();
+                    if (q.width <= 0 || q.height <= 0)
+                        return;
+                    var fitted = fitMobileSegment({ x: q.left, y: q.top, w: q.width, h: q.height });
+                    if (fitted.w + 0.5 < q.width || fitted.h + 0.5 < q.height)
+                        return;
+                    if (Math.abs(fitted.x - q.left) > 0.5)
+                        el.style.right = (vw - fitted.x - fitted.w) + 'px';
+                    if (Math.abs(fitted.y - q.top) > 0.5)
+                        el.style.bottom = (vh - fitted.y - fitted.h) + 'px';
+                });
+            }
             /* controls placed in the control editor are not in these groups: they only get
              * clamped to the (maybe rotated or resized) screen */
             layoutRefresh();
@@ -3758,12 +4299,13 @@
             controls: function () {
                 return { split: bSplit, feed: bFeed, x4: bDbl, x16: b16, multibox: mbMod().button(),
                     q1: quickBtns[0] || null, q2: quickBtns[1] || null, q3: quickBtns[2] || null, q4: quickBtns[3] || null,
-                    chat: bChat, ping: bPing || null, wave: bWave, autoplay: bAI, pause: bPaus,
+                    chat: bChat, ping: bPing || null, tactical: bTactical, voiceTactical: bVoice, wave: bWave, autoplay: bAI, pause: bPaus,
                     rewind: bRwd, forward: bFwd, gear: bCfg, menu: bMenu,
                     zoomIn: bZoomIn || null, zoomOut: bZoomOut || null, freeSpec: bFreeSpec || null,
                     respawn: bResp || null };
             },
             home: ctlHome,
+            fitRect: fitMobileSegment,
             setJoyZone: /** @param {LmMobileJoyZone | null} z */ function (z) { joyZone = z || null; },
             setHook: /** @param {(() => void) | null} fn */ function (fn) { layoutHook = typeof fn === 'function' ? fn : null; },
             reposition: function () { repositionButtons(); },
@@ -3831,11 +4373,13 @@
         var _prevMenuVisible = isMenuVisible();
         /* Split/Feed/4x/16x sat above the menu (z-index) and ate its taps; hide them there */
         document.body.classList.toggle('lm-menu', !!_prevMenuVisible);
+        document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !_prevMenuVisible);
         hudTaps();
         checkOrientation();
         function _syncMenuState() {
             var nowVisible = isMenuVisible();
             document.body.classList.toggle('lm-menu', !!nowVisible);
+            document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !nowVisible);
             hudTaps();
             if (nowVisible !== _prevMenuVisible) {
                 setSettingsOpen(false);
@@ -3864,8 +4408,11 @@
             window._lmHooks.on('menuVisibility', function () { _syncMenuState(); syncPowerSaver(); });
         /* the settings panel closes when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
-            if (document.hidden)
+            if (document.hidden) {
                 setSettingsOpen(false);
+                tiltDisable();
+                shakeDisable();
+            }
         });
         /* ═══════════════════════════════════════════════════════
          *  TAP CANVAS TO CLOSE DRAWER
@@ -3982,7 +4529,10 @@
                 if (typeof nav.getBattery === 'function') {
                     nav.getBattery().then(function (bat) {
                         var upd = function () {
-                            _webBatteryLow = !bat.charging && typeof bat.level === 'number' && bat.level <= 0.2;
+                            /* Enter at 20%, leave above 25% (or when charging): avoid repeatedly
+                             * reallocating the canvas when a battery report oscillates. */
+                            _webBatteryLow = !bat.charging && typeof bat.level === 'number' &&
+                                bat.level <= (_webBatteryLow ? 0.25 : 0.2);
                             syncPowerSaver();
                         };
                         upd();

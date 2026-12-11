@@ -167,7 +167,7 @@
             var pr = mbPanel.getBoundingClientRect ? mbPanel.getBoundingClientRect() : mbPanelRect;
             if (!pr || !mbSameRect(pr, mbPanelRect, 2))
                 return false;
-            var v = mbViewport();
+            var v = mbViewport({ x: (mbAnchorRect.left + mbAnchorRect.right) / 2, y: (mbAnchorRect.top + mbAnchorRect.bottom) / 2 });
             if (!mbFits(pr, { left: v.left - 2, top: v.top - 2, right: v.right + 2, bottom: v.bottom + 2 }))
                 return false;
             var H = window._lmMobileHost;
@@ -299,7 +299,11 @@
             }
             var t = e.changedTouches[0];
             var tok = ++mbToken;
-            var instant = mbInstant();
+            /* Swiping is opt-in. With multiple attached slots, delay the tap until
+             * release so a swipe cannot first commit a different slot. */
+            var swipe = !window.lmxNative && !!host.prefs().mbSwipe && !!mbRegistry() && mbAttachedCount() >= 2 &&
+                !!window.application && typeof window.application.mbSelectAdjacent === 'function';
+            var instant = !swipe && mbInstant();
             /** @type {LmMbGesture} */
             var g = {
                 id: t.identifier,
@@ -313,7 +317,8 @@
                 committed: false,
                 started: typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now(),
                 eventAt: typeof e.timeStamp === 'number' && isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : -1,
-                roster: instant || !mbRegistry() ? null : mbCaptureRoster()
+                roster: instant || !mbRegistry() ? null : mbCaptureRoster(),
+                swipe: swipe, swipeMoved: false, focus: mbPlayerNo()
             };
             mbGesture = g;
             bMb.classList.add('p');
@@ -346,8 +351,11 @@
             }
             var dx = t.clientX - g.x, dy = t.clientY - g.y;
             if (dx * dx + dy * dy > MB_SLOP2) {
-                g.cancelled = true;
                 mbStopTimer();
+                if (g.swipe && Math.abs(dy) <= Math.abs(dx))
+                    g.swipeMoved = true;
+                else
+                    g.cancelled = true;
                 if (bMb)
                     bMb.classList.remove('p');
             }
@@ -400,12 +408,21 @@
                 return;
             }
             var dx = t.clientX - g.x, dy = t.clientY - g.y;
-            if (dx * dx + dy * dy > MB_SLOP2)
-                return;
             var dt = e && typeof e.timeStamp === 'number' ? e.timeStamp - g.eventAt : NaN;
             var heldFor = g.eventAt >= 0 && isFinite(dt) && dt >= 0
                 ? dt
                 : ((typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - g.started);
+            if (g.swipeMoved || dx * dx + dy * dy > MB_SLOP2) {
+                if (g.swipe && host.prefs().mbSwipe && g.focus === mbPlayerNo() && heldFor < MB_HOLD &&
+                    Math.abs(dx) >= 40 && Math.abs(dx) >= Math.abs(dy) * 1.5) {
+                    var app = window.application;
+                    if (app && typeof app.mbSelectAdjacent === 'function') {
+                        app.mbSelectAdjacent(dx < 0 ? 1 : -1);
+                        syncMbIndicator();
+                    }
+                }
+                return;
+            }
             if (heldFor >= MB_HOLD) {
                 mbOpenSelector(g.session);
                 return;
@@ -686,7 +703,8 @@
         function mbPositionPanel() {
             if (!mbPanel || !bMb)
                 return false;
-            var v = mbViewport(), a = bMb.getBoundingClientRect();
+            var a = bMb.getBoundingClientRect();
+            var v = mbViewport({ x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 });
             if (!a || !(a.right > a.left) || !(a.bottom > a.top))
                 return false;
             var n = mbChoices.length, maxCols = Math.min(3, n);
@@ -770,11 +788,12 @@
                 }
                 return;
             }
-            var v = mbViewport(), w = 48, h = 48, g = 8;
+            var w = 48, h = 48, g = 8;
             var H = window._lmMobileHost, c = H ? H.controls() : null;
             var obstacles = mbCollectObstacles(c, false);
             var f = mbVisibleRect(c && c.feed), s = mbVisibleRect(c && c.split);
             var a = f || s, cand = [];
+            var v = mbViewport(a ? { x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 } : undefined);
             if (a) {
                 cand.push(mbRectAt(a.left - g - w, a.top + (a.height - h) / 2, w, h));
                 cand.push(mbRectAt(a.right + g, a.top + (a.height - h) / 2, w, h));
@@ -939,6 +958,8 @@
             }
         }
         function mbOnSwap() {
+            if (mbGesture && mbGesture.swipe && !mbGesture.committed)
+                mbCancel();
             host.swapReset();
             syncMbIndicator();
         }

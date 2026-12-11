@@ -65,7 +65,7 @@ const methods = [
     srcAst.members('LM/closeConnection', 'isSocketOpen')
 ].join(',\n');
 /* the body of the file-level window.addEventListener('online', ...) of ogario.v4.js */
-const onlineBody = srcAst.body("/window.addEventListener('online')");
+const onlineBody = srcAst.body('networkBack');
 function mkStub() {
     const f = function () { return p; };
     const p = new Proxy(f, { get: (_t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 1 : k === 'then' ? undefined : p, set: () => true, apply: () => p });
@@ -1407,6 +1407,51 @@ pending.push((async () => {
         u.m.onDisconnect({ ws: 'wss://main.agar.io', socket: { id: 'main' }, connectSeq: 3 });
         check('AUTH-REALM11: a reason 11 recorded for another socket (a unit\'s) does not refresh or log out P1', u.fbGetLoginCalls.length === 0 && u.m.accessToken === 'p1-fb' && u.m.context === 'facebook' && u.s.loggedIn === true &&
             !u.toasts.some((t) => t.msg.indexOf('joined as guest') >= 0), JSON.stringify({ refreshes: u.fbGetLoginCalls.length, tok: u.m.accessToken, toasts: u.toasts }));
+    }
+    /* Mobile NetworkInformation is just a hint to the same guarded recovery owners.
+     * Unchanged transport, native shell, desktop, hidden and offline states do not trigger it. */
+    {
+        const source = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js'), 'utf8');
+        const prefix = source.slice(0, source.indexOf('    /* Protocol inventory')) + '\n})();';
+        let now = 10000, calls = 0;
+        const handlers = {};
+        const connection = { type: 'wifi', effectiveType: '4g', addEventListener(_n, f) { handlers.change = f; } };
+        const c = { legendmod: { _lmReopenLost() { calls++; } }, application: {},
+            master: { _lmNetworkBack() { calls++; } }, Spect: Object.assign(function () { }, { _lmNetworkBack() { calls++; } }),
+            LM_IS_MOBILE: true, lmxNative: undefined, document: { hidden: false },
+            navigator: { connection, onLine: true }, Date: { now: () => now },
+            addEventListener(n, f) { handlers[n] = f; }, console,
+            window: null };
+        c.window = c;
+        vm.runInNewContext(prefix, c);
+        handlers.change();
+        const unchanged = calls === 0;
+        connection.type = 'cellular';
+        handlers.change();
+        const mobile = calls === 3;
+        connection.type = 'wifi';
+        now += 100;
+        handlers.change();
+        const limited = calls === 3;
+        now += 2000;
+        c.document.hidden = true;
+        connection.type = 'cellular';
+        handlers.change();
+        c.document.hidden = false;
+        c.lmxNative = {};
+        connection.type = 'wifi';
+        handlers.change();
+        c.lmxNative = undefined;
+        c.navigator.onLine = false;
+        connection.type = 'cellular';
+        handlers.change();
+        c.navigator.onLine = true;
+        c.LM_IS_MOBILE = false;
+        connection.type = 'wifi';
+        handlers.change();
+        const ignored = calls === 3;
+        handlers.online();
+        check('mobile handover: changed transport calls existing owners once; unchanged, rapid, hidden, native, offline, desktop hints ignored; normal online still works', unchanged && mobile && limited && ignored && calls === 6, calls);
     }
     /* 6n. The network away and back on agar.io (a Wi-Fi drop, a phone between networks). While the device is
      * offline (navigator.onLine false) a reconnect fails at once: it counted toward the new arena (after 2) and

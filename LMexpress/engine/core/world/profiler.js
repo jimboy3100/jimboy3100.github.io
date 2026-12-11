@@ -16,7 +16,7 @@
      * - P1 on agar.io: the same arena (master-client.js _lmNetworkBack);
      * - the multibox units and the spectators (Full Map tiles): their own reconnect,
      *   the tiles spaced (spect.js Spect._lmNetworkBack). */
-    window.addEventListener('online', function () {
+    function networkBack() {
         try {
             LM._lmReopenLost();
         }
@@ -37,7 +37,32 @@
         catch (e) {
             console.error('[LM] network back (multibox units, spectators):', e);
         }
-    });
+    }
+    window.addEventListener('online', networkBack);
+    /* A mobile handover may keep navigator.onLine true throughout. Treat a
+     * reported transport/type change as a recovery hint, not as a reason to
+     * close healthy sockets. The same owners above decide whether to reconnect.
+     * No additional polling, heartbeats, requests or reconnect loop. */
+    if (typeof navigator !== 'undefined') {
+        var connection = navigator.connection;
+        if (connection && typeof connection.addEventListener === 'function') {
+            var networkKind = function () { return connection ? connection.type || connection.effectiveType || '' : ''; };
+            var previousKind = networkKind(), lastHint = 0;
+            connection.addEventListener('change', function () {
+                var kind = networkKind();
+                if (kind === previousKind)
+                    return;
+                previousKind = kind;
+                if (!kind || kind === 'none' || !window.LM_IS_MOBILE || window.lmxNative || document.hidden || !navigator.onLine)
+                    return;
+                var now = Date.now();
+                if (now - lastHint < 1000)
+                    return;
+                lastHint = now;
+                networkBack();
+            });
+        }
+    }
     /* Protocol inventory (developer tool, off unless window._lmProtocolAuditEnabled = true in the
      * console): which raw opcodes and protobuf (102) types an official agar.io server really
      * sends, per game mode, with min/max size; the last byte of each opcode-69 ghost record

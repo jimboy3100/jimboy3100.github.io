@@ -1531,7 +1531,7 @@ const msgText = (html) => {
         const noop = () => { };
         const ctx = {
             innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 },
-            document: { getElementById: () => null }, tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, positionSettingsPanel: noop, mbMod: () => ({ place: noop })
+            document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, positionSettingsPanel: noop, mbMod: () => ({ place: noop })
         };
         ctx.window = ctx;
         vm.createContext(ctx);
@@ -3077,6 +3077,50 @@ unnamedLeaderboard();
         const fireInst = (idx, t, e) => { (instances[idx].on[t] || []).forEach((f) => f(e)); };
         return { c, css, instances, warns, sent, click: () => clicks['.voice-start'](), fireInst, runTimers: () => { const cp = timers.splice(0); cp.forEach((f) => f()); } };
     };
+    /* One-shot tactical recognition owns exactly one existing recognizer session.
+     * Results are delivered only to the caller, never as ordinary chat. */
+    {
+        const r = makePerInstanceVoice();
+        r.c.LM_IS_MOBILE = true;
+        const voice = r.c.LM.voice;
+        const heard = [];
+        const started = voice.listenOnce(t => heard.push(t), 'en-US');
+        r.fireInst(0, 'result', { results: { item: () => ({ item: () => ({ transcript: 'attack' }) }) } });
+        r.fireInst(0, 'end');
+        r.runTimers();
+        const oneShot = started && heard.join() === 'attack' && r.sent.length === 0 && r.instances.length === 1 && r.c.voiceStarted === null;
+        voice.listenOnce(t => heard.push(t), 'en-US');
+        voice.cancelOnce();
+        r.fireInst(1, 'result', { results: { item: () => ({ item: () => ({ transcript: 'stale' }) }) } });
+        r.click();
+        const dictationSafe = !voice.listenOnce(t => heard.push(t), 'en-US') && r.c.voiceStarted === true;
+        r.click();
+        check('mobile tactical recognition: one result, no chat leak, no automatic restart, cancelled callbacks ignored, dictation preserved', oneShot && heard.join() === 'attack' && dictationSafe, heard.join());
+        let now = 10000;
+        const spoken = [];
+        const local = { lang: 'en-US', localService: true }, remote = { lang: 'en-US', localService: false };
+        let voices = [remote, local];
+        r.c.Date = { now: () => now };
+        r.c.navigator = { language: 'en-US' };
+        r.c.SpeechSynthesisUtterance = function (text) { this.text = text; };
+        r.c.speechSynthesis = { speaking: false, pending: false, getVoices: () => voices,
+            speak: (u) => spoken.push(u), cancel() { } };
+        const enabled = voice.setTeamReading(true);
+        spoken[0]?.onend?.();
+        now += 2000;
+        voice.readTeamMessage('Alpha', 'Help here');
+        voice.readTeamMessage('Beta', 'Queued message');
+        const bounded = spoken.length === 2 && spoken[1]?.text === 'Alpha: Help here' && spoken.every(u => u.voice?.localService === true);
+        spoken[1]?.onend?.();
+        now += 2000;
+        voices = [remote];
+        voice.readTeamMessage('Alpha', 'No cloud voice');
+        voices = [local];
+        voice.readTeamMessage('Alpha', 'https://example.com');
+        voice.setTeamReading(false);
+        voice.readTeamMessage('Alpha', 'Disabled');
+        check('mobile team speech: opt-in, local-only voice, no queued flood, links skipped, disable respected', enabled && bounded && spoken.length === 2, spoken.map(u => u.text));
+    }
     const r2 = makePerInstanceVoice();
     r2.click(); // attempt 1 start
     r2.click(); // stop -> abort attempt 1

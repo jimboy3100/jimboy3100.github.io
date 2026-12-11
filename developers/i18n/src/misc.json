@@ -2789,6 +2789,36 @@
   "misc.mobile.powerOff": {
     "en": "Off"
   },
+  "misc.mobile.tacticalRadial": {
+    "en": "Tactical ping wheel (hold: Attack, Fight, Run)"
+  },
+  "misc.mobile.touchRipple": {
+    "en": "Touch ripple effects"
+  },
+  "misc.mobile.penAim": {
+    "en": "Stylus aiming with pressure sensitivity"
+  },
+  "misc.mobile.voiceTactical": {
+    "en": "Voice tactical button (say Attack, Fight or Run in English)"
+  },
+  "misc.mobile.readTeamReady": {
+    "en": "Team message reading enabled"
+  },
+  "misc.mobile.readTeam": {
+    "en": "Read team messages aloud (local voice only)"
+  },
+  "misc.mobile.shareNative": {
+    "en": "Share settings"
+  },
+  "misc.mobile.mbSwipe": {
+    "en": "Swipe Multibox button to switch players"
+  },
+  "misc.mobile.shakeZoom": {
+    "en": "Shake to reset zoom"
+  },
+  "misc.mobile.tiltAim": {
+    "en": "Tilt aiming (hold neutral joystick)"
+  },
   "misc.mobile.shareExport": {
     "en": "Export Code"
   },
