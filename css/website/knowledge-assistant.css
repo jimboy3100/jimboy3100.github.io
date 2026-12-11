@@ -162,3 +162,9 @@ body:has(#lm-bridge-reset) .lm-help-assistant{--ha-offset:66px}
 .lm-help-skin-tile{min-width:0;border:1px solid var(--ha-border);border-radius:8px;padding:7px;display:grid;justify-items:center;gap:5px;text-align:center;overflow-wrap:anywhere}
 .lm-help-skin-tile img{width:72px;height:72px;border-radius:50%;object-fit:contain;background:var(--ha-surface)}
 .lm-help-assistant .lm-help-skin-tile button{width:100%;font-size:11px;min-height:32px}
+
+/* Historical tool results remain readable; disabled fieldsets cannot dispatch stale actions. */
+.lm-help-assistant .lm-help-tool-session{border:0;padding:0;margin:5px 0 0;min-inline-size:0}
+.lm-help-assistant .lm-help-tool-session[data-retired=true] :is(button,input,select,textarea):disabled{opacity:.55;cursor:default}
+.lm-help-tool-retired{margin-top:8px;padding-top:6px;border-top:1px solid var(--ha-border)}
+.lm-help-assistant .lm-help-manual-copy{min-height:60px}

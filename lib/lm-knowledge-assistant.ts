@@ -2413,7 +2413,11 @@
     "Theme Workshop": "site.index.assistantToolMediaTopicTheme",
     "Search YouTube": "site.index.assistantToolMediaYouTube",
     "Search Twitch": "site.index.assistantToolMediaTwitch",
-    "Community videos may be outdated or unrelated. Check the official guide before following instructions.": "site.index.assistantToolMediaDisclaimer"
+    "Community videos may be outdated or unrelated. Check the official guide before following instructions.": "site.index.assistantToolMediaDisclaimer",
+    "This tool session has ended. Open it again to make changes.": "site.index.assistantToolSessionEnded",
+    "Open again": "site.index.assistantToolReopen",
+    "Select and copy this text manually": "site.index.assistantToolManualCopyLabel",
+    "Copy manually": "site.index.assistantToolManualCopy"
 };
     function ui(text:string,...args:string[]):string{
         const key=toolTextKeys[text];
@@ -2439,6 +2443,9 @@
     let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptionGroups: Array<{ box: HTMLElement; choices: KaChoice[] }>=[];
     let activeAskSeq = 0;
     let toolGeneration=0;
+    let activeTool:{host:HTMLElement;body:HTMLFieldSetElement;query:string}|null=null;
+    let controllerToolStop:(()=>void)|null=null;
+    let translationToolRequest:AbortController|null=null;
     let frameToolStop:(()=>void)|null=null;
     let wizardState={browser:'',step:0,complete:false};
     let wizardTicket=0;
@@ -2452,7 +2459,7 @@
     const nativeMode=el('small','lm-help-mode');names.append(nativeMode);
     function setNativeMode(key: string){nativeMode.textContent=t(key);nativeMode.title=nativeMode.textContent||'';}
     function cancelNative(){
-        stopFrameTool();nativeCheck++;nativeRequest?.abort();nativeDownload?.abort();translationDownload?.abort();imageToolRequest?.abort();imageToolRequest=null;
+        retireTool();nativeCheck++;nativeRequest?.abort();nativeDownload?.abort();translationDownload?.abort();imageToolRequest?.abort();imageToolRequest=null;
         nativeRequest=null;nativeDownload=null;translationDownload=null;nativeReady=false;nativeEnable.hidden=true;setNativeMode('NativeStandard');
     }
     async function checkNative(){
@@ -2785,11 +2792,9 @@
         provenance.append(summary,el('small','',d.context+(d.updated?' · '+t('Updated')+' '+d.updated:'')));
         link(provenance,d.source,t('SourceDocument'));if(d.link&&d.link!==d.source)link(provenance,d.link,t('ReadMore'));
         sources.append(provenance);
-        if(navigator.clipboard&&navigator.clipboard.writeText){
-            const copy=el('button','lm-help-copy');copy.type='button';setIcon(copy,'file-code');accessible(copy,t('Copy'));
-            copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(d.title+'\n'+body);setIcon(copy,'check-circle');accessible(copy,t('Copied'));}catch(_){accessible(copy,t('CopyFailed'));}});
-            sources.append(copy);
-        }
+        const copy=el('button','lm-help-copy');copy.type='button';setIcon(copy,'file-code');accessible(copy,t('Copy'));
+        copyWithFallback(sources,copy,()=>d.title+'\n'+body,ok=>{if(ok)setIcon(copy,'check-circle');accessible(copy,ok?t('Copied'):ui('Copy manually'));});
+        sources.append(copy);
         section.append(sources);
     }
     function renderNative(parent: Element,body: string,developer=false){
@@ -2826,6 +2831,7 @@
             webgpu:'gpu' in navigator,secure:globalThis.isSecureContext===true});
     }
     function renderSettingsReview(m:Element):void{
+        const generation=toolGeneration;
         const picker=el('input','lm-help-settings-file');picker.type='file';picker.accept='.json,application/json';
         picker.setAttribute('aria-label',t('SupportSettingsFile'));m.append(picker);
         const result=el('div','lm-help-result');result.setAttribute('role','status');m.append(result);
@@ -2835,7 +2841,7 @@
             if(!file)return;
             if(file.size>1024*1024){result.textContent=t('SupportSettingsTooLarge');return;}
             picker.disabled=true;result.textContent=t('Loading');
-            const active=()=>current===seq&&openedRevision===revision&&!panel.hidden&&m.isConnected;
+            const active=()=>current===seq&&openedRevision===revision&&generation===toolGeneration&&!panel.hidden&&m.isConnected;
             try{
                 const [raw,schema]=await Promise.all([file.text(),cached('/knowledge/settings.json')]);
                 if(!active())return;
@@ -2908,9 +2914,34 @@
         button.classList.add('lm-help-nav-'+direction);
         const icon=el('span','lm-help-nav-icon');icon.setAttribute('aria-hidden','true');button.append(icon);
     }
+    // One active tool owns its execution context. Historical cards remain
+    // readable but cannot dispatch stale file operations or start new work.
+    function retireTool():void{
+        stopFrameTool();
+        controllerToolStop?.();controllerToolStop=null;
+        translationToolRequest?.abort();translationToolRequest=null;
+        imageToolRequest?.abort();imageToolRequest=null;
+        const old=activeTool;activeTool=null;
+        if(!old)return;
+        toolGeneration++;
+        old.body.disabled=true;
+        old.body.setAttribute('data-retired','true');
+        if(!old.host.isConnected)return;
+        const footer=el('div','lm-help-tool-retired');
+        footer.append(el('small','',ui('This tool session has ended. Open it again to make changes.')));
+        toolQuestion(footer,'Open again',old.query);
+        old.host.append(footer);
+    }
+    function beginTool(title:string,query:string):HTMLFieldSetElement{
+        retireTool();
+        const host=message(title),body=el('fieldset','lm-help-tool-session');
+        body.setAttribute('aria-label',title);host.append(body);
+        activeTool={host,body,query};
+        return body;
+    }
     function toolButton(parent:Element,label:string,run:()=>void):HTMLButtonElement{
         const b=el('button','lm-help-tool-button',ui(label));b.type='button';
-        b.addEventListener('click',()=>{if(!panel.hidden&&b.isConnected)run();});parent.append(b);return b;
+        b.addEventListener('click',()=>{if(!panel.hidden&&b.isConnected&&!b.disabled&&!b.closest?.('fieldset[disabled]'))run();});parent.append(b);return b;
     }
     function toolLinks(parent:Element,urls:ReadonlyArray<readonly [string,string]>){
         const group=el('div','lm-help-inline-links lm-help-action-links');
@@ -2941,9 +2972,28 @@
             setTimeout(()=>{if(ticket===highlightTicket){target.classList.remove('lm-help-highlight');highlighted=null;}},2500);
         },0);
     }
+    function copyWithFallback(parent:Element,button:HTMLButtonElement,value:()=>string,onResult:(ok:boolean)=>void):void{
+        let manual:HTMLTextAreaElement|null=null;
+        button.addEventListener('click',()=>{
+            if(panel.hidden||!button.isConnected||button.closest?.('fieldset[disabled]'))return;
+            const text=value();
+            manual?.remove();manual=null;
+            const fallback=()=>{
+                if(panel.hidden||!button.isConnected||button.closest?.('fieldset[disabled]'))return;
+                manual=el('textarea','lm-help-manual-copy');manual.readOnly=true;manual.value=text;
+                manual.rows=3;manual.setAttribute('aria-label',ui('Select and copy this text manually'));
+                parent.append(manual);manual.focus();manual.select();onResult(false);
+            };
+            try{
+                if(navigator.clipboard?.writeText){
+                    void navigator.clipboard.writeText(text).then(()=>{if(button.isConnected&&!button.closest?.('fieldset[disabled]'))onResult(true);},fallback);
+                }else fallback();
+            }catch(_){fallback();}
+        });
+    }
     function toolCopy(parent:Element,label:string,value:()=>string){
-        if(!navigator.clipboard?.writeText)return;
-        const b=toolButton(parent,label,()=>{void navigator.clipboard.writeText(value()).then(()=>{if(b.isConnected)b.textContent=t('Copied');},()=>{if(b.isConnected)b.textContent=t('CopyFailed');});});
+        const b=el('button','lm-help-tool-button',ui(label));b.type='button';parent.append(b);
+        copyWithFallback(parent,b,value,ok=>{b.textContent=ok?t('Copied'):ui('Copy manually');});
     }
     function toolQuestion(parent:Element,label:string,query:string){
         toolButton(parent,label,()=>{if(!busy)void ask(query,ui(label),undefined,true);});
@@ -3266,7 +3316,8 @@
     function renderController(m:Element,active:()=>boolean):void{
         m.append(el('p','',ui('Connect a controller, press a button, then sample its inputs. This test never sends gameplay input.')));
         const result=el('div','lm-help-result');result.setAttribute('aria-live','off');m.append(result);
-        let run=0;
+        let run=0,timer:ReturnType<typeof setTimeout>|undefined;
+        const cancel=()=>{run++;if(timer!==undefined){clearTimeout(timer);timer=undefined;}if(controllerToolStop===cancel)controllerToolStop=null;};
         const sample=()=>{
             result.replaceChildren();
             try{
@@ -3280,12 +3331,14 @@
                 }
             }catch(_){result.textContent=ui('Gamepad API unavailable or no controller detected.');}
         };
-        toolButton(m,'Sample controller',()=>{run++;if(active())sample();});
+        toolButton(m,'Sample controller',()=>{cancel();if(active())sample();});
         toolButton(m,'Start 10-second test',()=>{
+            if(!active())return;
+            cancel();controllerToolStop=cancel;
             const ticket=++run,deadline=Date.now()+10000;let count=0;
-            const tick=()=>{if(ticket!==run||!active())return;if(Date.now()>=deadline||count++>=40){result.append(el('p','',ui('Test ended.')));return;}sample();setTimeout(tick,250);};tick();
+            const tick=()=>{if(ticket!==run||!active()){cancel();return;}if(Date.now()>=deadline||count++>=40){cancel();result.append(el('p','',ui('Test ended.')));return;}sample();timer=setTimeout(tick,250);};tick();
         });
-        toolButton(m,'Stop test',()=>{run++;result.append(el('p','',ui('Test ended.')));});
+        toolButton(m,'Stop test',()=>{cancel();result.append(el('p','',ui('Test ended.')));});
     }
     function renderSetupInterview(m:Element):void{
         m.append(el('p','',ui('Choose your main goal. Preview a shipped preset before changing anything in the game.')));
@@ -3319,7 +3372,7 @@
         let pending:AbortController|null=null;
         const run=toolButton(m,'Translate locally',()=>{
             if(!active()||!input.value.trim())return;
-            pending?.abort();const owner=new AbortController();pending=owner;run.disabled=true;
+            pending?.abort();const owner=new AbortController();pending=owner;translationToolRequest=owner;run.disabled=true;
             const text=input.value.slice(0,1000),from=source.value,to=target.value;
             out.textContent=t('Loading');
             void (async()=>{
@@ -3328,7 +3381,7 @@
                     if(pending!==owner||!active()||owner.signal.aborted)return;
                     out.textContent=result||ui('Local translation is unavailable for this language pair.');
                 }catch(_){if(pending===owner&&active())out.textContent=ui('Local translation is unavailable for this language pair.');}
-                finally{if(pending===owner){pending=null;run.disabled=false;}}
+                finally{if(pending===owner){pending=null;run.disabled=false;}if(translationToolRequest===owner)translationToolRequest=null;}
             })();
         });out.setAttribute('aria-label',ui('Translated text'));
     }
@@ -3648,9 +3701,10 @@
         m.append(el('p','',ui("Search named skins from Legend Mod's existing low-resolution and vanilla collections. Only first-party images are previewed here.")));
         const controls=el('div','lm-help-tool-grid'),view=el('div','lm-help-result'),nav=el('div','lm-help-tool-grid lm-help-step-nav'),searchBox=el('input','lm-help-tool-input');
         searchBox.type='search';searchBox.maxLength=100;searchBox.placeholder=ui('Search skin names');searchBox.setAttribute('aria-label',ui('Search skin names'));m.append(searchBox,controls,view,nav);
-        let category='vanillaskins',page=0;const pageSize=8,buttons=new Map<string,HTMLButtonElement>();
+        let category:'vanillaskins'|'lowres'='vanillaskins',page=0;const pageSize=8,buttons=new Map<string,HTMLButtonElement>();
+        const catalogue={vanillaskins:catalogueSkins(raw,'vanillaskins','').map(s=>({...s,search:norm(s.name)})),lowres:catalogueSkins(raw,'lowres','').map(s=>({...s,search:norm(s.name)}))};
         const paint=()=>{
-            const rows=catalogueSkins(raw,category,searchBox.value),pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(page,pages-1);
+            const q=norm(searchBox.value).slice(0,100),rows=catalogue[category].filter(s=>!q||s.search.includes(q)),pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(page,pages-1);
             for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===category));
             view.replaceChildren(el('p','',ui('{0} matching skins',String(rows.length))));
             const grid=el('div','lm-help-tool-grid lm-help-skin-grid');view.append(grid);
@@ -3708,7 +3762,7 @@
     async function renderInteractiveTool(question:string):Promise<boolean>{
         const action=interactiveAction(question);
         if(!action||['status','diagnose','review','report'].includes(action.id))return false;
-        const m=message(ui(action.label)),generation=++toolGeneration,opened=revision;
+        const m=beginTool(ui(action.label),question),generation=++toolGeneration,opened=revision;
         const request=activeAskSeq;
         const active=()=>generation===toolGeneration&&opened===revision&&request===activeAskSeq&&!panel.hidden&&m.isConnected;
         if(action.id==='community'){renderCommunity(m);reveal(m);return true;}
@@ -3801,7 +3855,7 @@
         const report=/^(?:prepare a bug report|prepare bug report|create a bug report|draft a bug report)$/.test(q);
         const server=/\bexpanding land\b/.test(q)&&/\b(?:server status|online now|offline now|player count|how many players online)\b/.test(q);
         if(!diagnostic&&!report&&!server&&!settings)return false;
-        const m=message(t(settings?'SupportSettingsIntro':server?'SupportServerSnapshot':report?'SupportReportIntro':'SupportBrowserIntro'));
+        const m=beginTool(t(settings?'SupportSettingsIntro':server?'SupportServerSnapshot':report?'SupportReportIntro':'SupportBrowserIntro'),question);
         if(settings){renderSettingsReview(m);reveal(m);return true;}
         if(server){
             // Reuse the status owner and its last displayed values. Never add a poller.
@@ -3832,11 +3886,8 @@
         if(report){
             const editor=el('textarea','');editor.value=draft;editor.rows=10;editor.maxLength=8000;
             editor.setAttribute('aria-label',t('SupportReportEditor'));m.append(editor);
-            if(navigator.clipboard?.writeText){
-                const copy=el('button','lm-help-copy',t('SupportCopyReport'));copy.type='button';
-                copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(editor.value);copy.textContent=t('Copied');}catch(_){copy.textContent=t('CopyFailed');}});
-                m.append(copy);
-            }
+            const copy=el('button','lm-help-copy',t('SupportCopyReport'));copy.type='button';m.append(copy);
+            copyWithFallback(m,copy,()=>editor.value,ok=>{copy.textContent=ok?t('Copied'):ui('Copy manually');});
             shareText(m,'Share reviewed report',()=>editor.value);
             link(m,githubRoot+'/issues/new',t('SupportOpenIssue'));
         }
@@ -3853,7 +3904,7 @@
         }
         if(chosen){question=chosen.query;displayQuestion=t(chosen.label);}
         clearOptions(sourceGroup);
-        stopFrameTool();imageToolRequest?.abort();imageToolRequest=null;
+        retireTool();
         const immediate=conversationIntent(question);
         if(immediate&&!technicalQuestion(question)){message(displayQuestion,true);input.value='';
             if(immediate.kind==='diagnostic'){previous='';showOptions(immediate, !sourceGroup);}else {if(immediate.intro==='Identity'||immediate.intro==='Capabilities')previous='';reveal(message(t(immediate.intro!)));}
@@ -4020,7 +4071,7 @@
         panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));
         if(open){restoreTopic();if(!log.children.length){launcherOpen=true;welcomeDashboard();}updateSuggestions();close.focus({preventScroll:true});void checkNative();}else{toolGeneration++;stopVoice();cancelNative();nativeEnable.disabled=false;launch.focus({preventScroll:true});}
     }
-    reset.addEventListener('click',()=>{if(busy)return;stopFrameTool();imageToolRequest?.abort();imageToolRequest=null;toolGeneration++;wizardTicket++;wizardState={browser:'',step:0,complete:false};stopVoice();previous='';persistTopic();clearOptions();guideGroup=null;launcherOpen=true;launcherView='tools';launcherMore=false;panel.setAttribute('data-conversation','false');log.replaceChildren();welcome=null;input.value='';status.textContent='';welcomeDashboard();updateSuggestions();toolsTab.focus({preventScroll:true});});
+    reset.addEventListener('click',()=>{if(busy)return;retireTool();toolGeneration++;wizardTicket++;wizardState={browser:'',step:0,complete:false};stopVoice();previous='';persistTopic();clearOptions();guideGroup=null;launcherOpen=true;launcherView='tools';launcherMore=false;panel.setAttribute('data-conversation','false');log.replaceChildren();welcome=null;input.value='';status.textContent='';welcomeDashboard();updateSuggestions();toolsTab.focus({preventScroll:true});});
     toolsButton.addEventListener('click',()=>{if(busy||panel.hidden)return;if(launcherOpen){hideSuggestions();return;}launcherOpen=true;updateSuggestions();(launcherView==='tools'?toolsTab:topicsTab).focus({preventScroll:true});});
     launch.addEventListener('click',()=>toggle(panel.hidden));close.addEventListener('click',()=>toggle(false));
     root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.stopPropagation();toggle(false);}});
